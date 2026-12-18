@@ -11,10 +11,11 @@ published yet.
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage` | none |
 | `ContextIndex.Engine` | net11.0 | change-token/content-hash skip rules, `SourceSynchronizer`, `InMemoryVectorIndex` | none |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
+| `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
-Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, vector ranking, architecture and closure) and
-`tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store). The store contract tests (REQUIRED and OPTIONAL) and the in-memory
-store live in `tests/Shared` until the `ContextIndex.Engine.Testing` package exists.
+Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
+closure) and `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store). Both run the contract suites of
+`ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 
 ## Planned (names only; no project yet)
 
@@ -30,4 +31,3 @@ store live in `tests/Shared` until the `ContextIndex.Engine.Testing` package exi
 | `ContextIndex.Engine.Chat.LlamaCpp` | llama.cpp backend (the host adds the native backends) |
 | `ContextIndex.Engine.WebSearch` | web search provider and page fetcher |
 | `ContextIndex.Engine.Hosting` | dependency-injection registration and hosted-service adapters |
-| `ContextIndex.Engine.Testing` | REQUIRED/OPTIONAL store contract tests, run-journal contract tests, in-memory store, fakes |

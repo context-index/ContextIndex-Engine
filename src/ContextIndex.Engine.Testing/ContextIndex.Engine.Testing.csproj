@@ -1,0 +1,23 @@
+<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test support for stores and hosts (design 4.1, 6): the REQUIRED and OPTIONAL store contract tests as abstract xunit.v3
+       classes with a store factory, the in-memory store that runs every optional feature on the engine defaults, the capability
+       checks and fakes. Only the xunit.v3 library packages (no runner, no test-platform choice): the consuming test project picks
+       its runner. -->
+  <PropertyGroup>
+    <RootNamespace>ContextIndex.Engine.Testing</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <IsTestProject>false</IsTestProject>
+    <Description>Store contract tests (REQUIRED and OPTIONAL), an in-memory index store and test fakes for ContextIndex Engine stores.</Description>
+    <!-- xUnit1051: the contract tests pass TestContext.Current.CancellationToken where it matters; not every call needs it. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.extensibility.core" />
+    <PackageReference Include="xunit.v3.assert" />
+  </ItemGroup>
+</Project>

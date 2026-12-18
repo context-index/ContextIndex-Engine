@@ -123,7 +123,7 @@ public sealed class IndexStoreBaseTests
         await Assert.ThrowsAsync<StoreUnavailableException>(async () =>
             await store.OpenAsync(StoreOpenMode.ReadOnly, StoreUpgradePolicy.AllowUpgrades, Ct));
         Assert.False(store.IsOpen);
-        Assert.False(storage.SchemaCreated);
+        Assert.False(storage.HasSchema);
     }
 
     [Fact]

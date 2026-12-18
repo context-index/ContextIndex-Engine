@@ -4,6 +4,7 @@
     <Project Path="src/ContextIndex.Engine.Abstractions/ContextIndex.Engine.Abstractions.csproj" />
     <Project Path="src/ContextIndex.Engine/ContextIndex.Engine.csproj" />
     <Project Path="src/ContextIndex.Engine.Store.Sqlite/ContextIndex.Engine.Store.Sqlite.csproj" />
+    <Project Path="src/ContextIndex.Engine.Testing/ContextIndex.Engine.Testing.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ContextIndex.Engine.Tests/ContextIndex.Engine.Tests.csproj" />
