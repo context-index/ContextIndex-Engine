@@ -1,0 +1,30 @@
+# Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+
+# Build output
+bin/
+obj/
+artifacts/
+TestResults/
+*.binlog
+
+# IDE and user files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+
+# Local package feeds and test data
+local-feed/
+*.nupkg
+*.snupkg
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Local-only notes and secrets (never committed)
+*.local.md
+.env
+.env.*
