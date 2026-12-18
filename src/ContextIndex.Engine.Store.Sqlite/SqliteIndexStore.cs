@@ -18,8 +18,11 @@ namespace ContextIndex.Engine.Store.Sqlite;
 /// </summary>
 public sealed partial class SqliteIndexStore : IndexStoreBase
 {
-    /// <summary>Schema version in <c>PRAGMA user_version</c>. A change resets older files (they are rebuilt).</summary>
-    public const int SchemaVersion = 1;
+    /// <summary>
+    /// Schema version in <c>PRAGMA user_version</c>. A change resets older files (they are rebuilt). Version 2: chunk ids are
+    /// AUTOINCREMENT (never reused, which the incremental vector refresh relies on).
+    /// </summary>
+    public const int SchemaVersion = 2;
 
     private const string FormatFingerprintProperty = "format_fingerprint";
 
@@ -36,6 +39,15 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
     }
 
     public string DatabasePath => _path;
+
+    /// <summary>Options of the in-memory vector indexes behind native vector search (re-ranking, idle time).</summary>
+    public InMemoryVectorIndexOptions VectorIndexOptions { get; init; } = InMemoryVectorIndexOptions.Default;
+
+    /// <summary>
+    /// Releases the memory of the in-memory vector indexes for <paramref name="reason"/> (idle or memory pressure, design 3.4);
+    /// the next vector search loads again. Returns the number of indexes that unloaded.
+    /// </summary>
+    public int TrimVectorIndexes(VectorIndexTrimReason reason) => _vectorIndexes.Values.Count(index => index.Trim(reason));
 
     public override StoreCapabilities Capabilities => StoreCapabilities.AllNative;
 

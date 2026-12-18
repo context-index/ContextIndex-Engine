@@ -1,6 +1,9 @@
 #nullable enable
-const ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SchemaVersion = 1 -> int
+const ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SchemaVersion = 2 -> int
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.DatabasePath.get -> string!
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SqliteIndexStore(string! databasePath) -> void
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.TrimVectorIndexes(ContextIndex.Engine.Vectors.VectorIndexTrimReason reason) -> int
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.VectorIndexOptions.get -> ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.VectorIndexOptions.init -> void
 override ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.Capabilities.get -> ContextIndex.Engine.Storage.StoreCapabilities!

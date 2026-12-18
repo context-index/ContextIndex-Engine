@@ -103,6 +103,40 @@ public sealed partial class SqliteIndexStore
 
     // ---------------------------------------------------------------- vectors (optional, native)
 
+    /// <summary>Native: one query by primary key for all chunk ids.</summary>
+    protected override async ValueTask<IReadOnlyList<StoredVector>> GetVectorsCoreAsync(
+        string collectionId, string model, IReadOnlyList<long> chunkIds, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = Command(connection, string.Empty);
+        command.Parameters.AddWithValue("@c", collectionId);
+        command.Parameters.AddWithValue("@m", model);
+        var byId = new Dictionary<long, StoredVector>(chunkIds.Count);
+        foreach (var batch in chunkIds.Distinct().Chunk(500))
+        {
+            command.CommandText = $"SELECT {VectorColumns} {VectorJoin} AND e.chunk_id IN " + AddList(command, "id", batch, id => id) + ";";
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var vector = ReadVector(reader);
+                byId[vector.ChunkId] = vector;
+            }
+            foreach (var name in command.Parameters.Cast<SqliteParameter>().Where(p => p.ParameterName.StartsWith("@id", StringComparison.Ordinal)).ToArray())
+            {
+                command.Parameters.Remove(name);
+            }
+        }
+        var vectors = new List<StoredVector>(byId.Count);
+        foreach (var chunkId in chunkIds)
+        {
+            if (byId.TryGetValue(chunkId, out var vector))
+            {
+                vectors.Add(vector);
+            }
+        }
+        return vectors;
+    }
+
     /// <summary>Native: one streaming query over the whole model.</summary>
     protected override async IAsyncEnumerable<StoredVector> LoadVectorsCoreAsync(
         string collectionId, string model, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -128,7 +162,7 @@ public sealed partial class SqliteIndexStore
         var hits = new List<VectorHit>();
         foreach (var collectionId in query.Filter.CollectionIds.Distinct(StringComparer.Ordinal))
         {
-            var index = _vectorIndexes.GetOrAdd((collectionId, query.Model), key => new InMemoryVectorIndex(this, key.Collection, key.Model));
+            var index = _vectorIndexes.GetOrAdd((collectionId, query.Model), key => new InMemoryVectorIndex(this, key.Collection, key.Model, VectorIndexOptions));
             hits.AddRange(await index.SearchAsync(query.Vector, query.Limit, query.Filter, cancellationToken));
         }
         return [.. hits.OrderByDescending(hit => hit.Score).ThenBy(hit => hit.ChunkId).Take(query.Limit)];

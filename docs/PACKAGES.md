@@ -9,13 +9,14 @@ published yet.
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage` | none |
-| `ContextIndex.Engine` | net11.0 | change-token/content-hash skip rules, `SourceSynchronizer`, `InMemoryVectorIndex` | none |
+| `ContextIndex.Engine` | net11.0 | change-token/content-hash skip rules, `SourceSynchronizer`, `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading) | none |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
 closure) and `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store). Both run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
+`benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
 ## Planned (names only; no project yet)
 

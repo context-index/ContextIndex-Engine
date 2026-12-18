@@ -45,6 +45,7 @@ public sealed class ArchitectureTests
         Assert.Equal(CapabilityLevel.Emulated, defaults.ReadSnapshot);
         Assert.Equal(CapabilityLevel.NotSupported, defaults.Transfer);
         Assert.Equal(CapabilityLevel.NotSupported, defaults.Graph);
+        Assert.Equal(CapabilityLevel.Emulated, defaults.VectorRead);
         Assert.All(Enum.GetValues<StoreFeature>(), f => Assert.Equal(CapabilityLevel.Native, StoreCapabilities.AllNative.Get(f)));
     }
 

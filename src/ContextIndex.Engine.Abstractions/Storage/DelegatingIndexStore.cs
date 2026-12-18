@@ -133,6 +133,10 @@ public abstract class DelegatingIndexStore : IndexStoreBase
         IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken) =>
         Inner.UpsertStreamedDocumentCoreAsync(document, chunks, cancellationToken);
 
+    protected internal override ValueTask<IReadOnlyList<StoredVector>> GetVectorsCoreAsync(
+        string collectionId, string model, IReadOnlyList<long> chunkIds, CancellationToken cancellationToken) =>
+        Inner.GetVectorsCoreAsync(collectionId, model, chunkIds, cancellationToken);
+
     protected internal override IAsyncEnumerable<StoredVector> LoadVectorsCoreAsync(
         string collectionId, string model, CancellationToken cancellationToken) =>
         Inner.LoadVectorsCoreAsync(collectionId, model, cancellationToken);

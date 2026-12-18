@@ -349,6 +349,24 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return ReadVectorsCoreAsync(collectionId, model, afterChunkId, limit, cancellationToken);
     }
 
+    /// <summary>
+    /// The vectors of <paramref name="chunkIds"/> for a model that exist in the collection, in the order of
+    /// <paramref name="chunkIds"/> (the in-memory ranker re-ranks its candidates with them, design 3.4).
+    /// </summary>
+    public ValueTask<IReadOnlyList<StoredVector>> GetVectorsAsync(
+        string collectionId, string model, IReadOnlyList<long> chunkIds, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentException.ThrowIfNullOrEmpty(model);
+        ArgumentNullException.ThrowIfNull(chunkIds);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(chunkIds.Count, MaxListLimit, nameof(chunkIds));
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.VectorRead);
+        return chunkIds.Count == 0
+            ? ValueTask.FromResult<IReadOnlyList<StoredVector>>([])
+            : GetVectorsCoreAsync(collectionId, model, chunkIds, cancellationToken);
+    }
+
     /// <summary>All vectors of a model as one stream (bulk load for the in-memory ranker).</summary>
     public IAsyncEnumerable<StoredVector> LoadVectorsAsync(
         string collectionId, string model, CancellationToken cancellationToken = default)
@@ -581,7 +599,9 @@ public abstract class IndexStoreBase : IAsyncDisposable
         string collectionId, Guid sourceId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Writes validated documents. Each document is atomic (all chunks or nothing). A document whose content hash and analyzer
+    /// Writes validated documents. Each document is atomic (all chunks or nothing). New chunks get positive ids greater than every
+    /// chunk id the store has handed out before; ids are never reused, also after deletions (the in-memory ranker refreshes
+    /// incrementally by reading the vectors after its highest loaded id). A document whose content hash and analyzer
     /// fingerprint equal the stored ones keeps its chunks and vectors (only its other fields change). Otherwise its chunks are
     /// replaced and its old vectors removed.
     /// </summary>
@@ -666,6 +686,29 @@ public abstract class IndexStoreBase : IAsyncDisposable
             cursor = page.NextCursor;
         }
         while (cursor is not null);
+    }
+
+    /// <summary>
+    /// Default (Emulated): one <see cref="ReadVectorsCoreAsync"/> call per chunk id (the first vector after <c>id - 1</c>).
+    /// </summary>
+    [StoreFeatureMember(StoreFeature.VectorRead)]
+    protected internal virtual async ValueTask<IReadOnlyList<StoredVector>> GetVectorsCoreAsync(
+        string collectionId, string model, IReadOnlyList<long> chunkIds, CancellationToken cancellationToken)
+    {
+        var vectors = new List<StoredVector>(chunkIds.Count);
+        foreach (var chunkId in chunkIds)
+        {
+            if (chunkId <= 0)
+            {
+                continue;
+            }
+            var page = await ReadVectorsCoreAsync(collectionId, model, chunkId - 1, 1, cancellationToken);
+            if (page.Items.Count > 0 && page.Items[0].ChunkId == chunkId)
+            {
+                vectors.Add(page.Items[0]);
+            }
+        }
+        return vectors;
     }
 
     /// <summary>Default (NotSupported): the engine ranks vectors in memory.</summary>

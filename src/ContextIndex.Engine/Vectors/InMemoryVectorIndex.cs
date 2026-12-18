@@ -6,42 +6,113 @@ using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Vectors;
 
+/// <summary>Options of <see cref="InMemoryVectorIndex"/>.</summary>
+public sealed record InMemoryVectorIndexOptions
+{
+    public static InMemoryVectorIndexOptions Default { get; } = new();
+
+    /// <summary>
+    /// Candidates re-ranked with float32 vectors per requested hit (design 3.4). The int8 ranking picks
+    /// <c>max(limit × RerankFactor, MinRerankCandidates)</c> candidates; 0 turns re-ranking off.
+    /// </summary>
+    public int RerankFactor { get; init; } = 4;
+
+    public int MinRerankCandidates { get; init; } = 32;
+
+    /// <summary>Time without a search after which <see cref="InMemoryVectorIndex.UnloadIfIdle"/> drops the vectors.</summary>
+    public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromMinutes(10);
+
+    public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// After this many incremental refreshes the next refresh is a full load. It bounds how long a change that adds no vector is
+    /// missed when no re-ranked candidate reveals it (a document rewritten with the same content but another kind or language).
+    /// </summary>
+    public int FullReloadAfterRefreshes { get; init; } = 64;
+}
+
+/// <summary>Why vector indexes are asked to release memory.</summary>
+public enum VectorIndexTrimReason
+{
+    /// <summary>Only indexes unused for their idle timeout unload.</summary>
+    Idle,
+
+    /// <summary>The process is under memory pressure: every index unloads.</summary>
+    MemoryPressure,
+}
+
 /// <summary>
 /// The engine's default vector search (design 3.4, decision 8): ranks the vectors of one collection and one model in memory.
-/// Vectors are loaded lazily on the first search through <see cref="IndexStoreBase.LoadVectorsAsync"/>, normalised and kept as int8
-/// with one scale per vector; a search scores every allowed vector with SIMD int8 dot products (approximate cosine similarity).
-/// When the store's generation moved since the load, the next search reloads. Searches read an immutable snapshot without locks.
-/// Not yet done (phase 1/2): float32 re-ranking of the best candidates, incremental refresh, idle and memory-pressure unloading
-/// (only <see cref="Unload"/> exists) and the size limit measurements.
+/// <list type="bullet">
+/// <item>Vectors are loaded lazily on the first search (<see cref="IndexStoreBase.LoadVectorsAsync"/>, or paged reads), normalised
+/// and kept as int8 with one scale per vector; a search scores every allowed vector with SIMD int8 dot products.</item>
+/// <item>The best candidates are re-ranked with their float32 vectors (<see cref="IndexStoreBase.GetVectorsAsync"/>, optional
+/// feature <see cref="StoreFeature.VectorRead"/>), so returned scores are exact cosine similarities.</item>
+/// <item>When the store's generation moved, the next search refreshes incrementally: it reads only the vectors after the highest
+/// loaded chunk id (stores never reuse chunk ids). It reloads fully when a vector may have been stored for a lower chunk id (a
+/// chunk below the highest loaded id was still pending at the last refresh, or the generation moved during it), when re-ranking
+/// finds a candidate deleted or changed (its document, kind or language; the search then runs once more), after
+/// <see cref="InMemoryVectorIndexOptions.FullReloadAfterRefreshes"/> refreshes, and when the store cannot read vectors by chunk
+/// id.</item>
+/// <item><see cref="UnloadIfIdle"/>, <see cref="Trim"/> and <see cref="VectorIndexTrimmer"/> drop the vectors after an idle time or
+/// under memory pressure; the next search loads again.</item>
+/// </list>
+/// Searches read an immutable snapshot without locks; loads and refreshes are serialised.
 /// </summary>
 public sealed class InMemoryVectorIndex : IDisposable
 {
+    private const int PageSize = 1_000;
+
     private readonly IndexStoreBase _store;
+    private readonly InMemoryVectorIndexOptions _options;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private Snapshot? _snapshot;
+    private long _lastUsedUtcTicks;
+    private int _fullLoads;
+    private int _incrementalRefreshes;
 
-    public InMemoryVectorIndex(IndexStoreBase store, string collectionId, string model)
+    public InMemoryVectorIndex(IndexStoreBase store, string collectionId, string model, InMemoryVectorIndexOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         CollectionId.ThrowIfInvalid(collectionId);
         ArgumentException.ThrowIfNullOrEmpty(model);
+        options ??= InMemoryVectorIndexOptions.Default;
+        ArgumentOutOfRangeException.ThrowIfNegative(options.RerankFactor, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.MinRerankCandidates, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.IdleTimeout, TimeSpan.Zero, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.FullReloadAfterRefreshes, nameof(options));
+        ArgumentNullException.ThrowIfNull(options.TimeProvider, nameof(options));
         _store = store;
+        _options = options;
         Collection = collectionId;
         Model = model;
+        Touch();
     }
 
     public string Collection { get; }
 
     public string Model { get; }
 
-    /// <summary>Number of vectors in the loaded snapshot (0 before the first search).</summary>
+    /// <summary>Number of vectors in the loaded snapshot (0 when nothing is loaded).</summary>
     public int Count => Volatile.Read(ref _snapshot)?.Count ?? 0;
 
-    /// <summary>Store generation the loaded snapshot belongs to, or null before the first search.</summary>
+    /// <summary>True while vectors are loaded.</summary>
+    public bool IsLoaded => Volatile.Read(ref _snapshot) is not null;
+
+    /// <summary>Store generation the loaded snapshot belongs to, or null when nothing is loaded.</summary>
     public long? LoadedGeneration => Volatile.Read(ref _snapshot)?.Generation;
 
     /// <summary>Vectors skipped at load because their dimension differs from the first vector's.</summary>
     public int SkippedVectors => Volatile.Read(ref _snapshot)?.Skipped ?? 0;
+
+    /// <summary>Approximate managed memory of the loaded snapshot in bytes (0 when nothing is loaded).</summary>
+    public long LoadedBytes => Volatile.Read(ref _snapshot)?.ApproximateBytes ?? 0;
+
+    /// <summary>Full loads since construction (diagnostics and tests).</summary>
+    public int FullLoads => Volatile.Read(ref _fullLoads);
+
+    /// <summary>Incremental refreshes since construction (diagnostics and tests).</summary>
+    public int IncrementalRefreshes => Volatile.Read(ref _incrementalRefreshes);
 
     /// <summary>
     /// The best <paramref name="limit"/> vectors for <paramref name="query"/> that pass <paramref name="filter"/> (the collection is
@@ -55,55 +126,118 @@ public sealed class InMemoryVectorIndex : IDisposable
         {
             throw new ArgumentException("The query vector is empty.", nameof(query));
         }
-        var snapshot = await GetCurrentSnapshotAsync(cancellationToken);
-        if (snapshot.Count == 0)
+        Touch();
+        var predicate = CreatePredicate(filter);
+        var rerank = _options.RerankFactor > 0 && _store.Capabilities.IsCallable(StoreFeature.VectorRead);
+        for (var attempt = 0; ; attempt++)
         {
-            return [];
+            var snapshot = await GetCurrentSnapshotAsync(cancellationToken);
+            if (snapshot.Count == 0)
+            {
+                return [];
+            }
+            if (query.Length != snapshot.Dimensions)
+            {
+                throw new ArgumentException(
+                    $"The query has {query.Length} dimensions; the vectors of the index have {snapshot.Dimensions}.", nameof(query));
+            }
+            var quantizedQuery = new sbyte[snapshot.Dimensions];
+            if (!Quantize(query.Span, quantizedQuery, out var queryScale))
+            {
+                return [];
+            }
+            var candidates = rerank ? Math.Max(limit * _options.RerankFactor, Math.Max(limit, _options.MinRerankCandidates)) : limit;
+            var ranked = Rank(snapshot, quantizedQuery, queryScale, candidates, predicate, cancellationToken);
+            if (!rerank)
+            {
+                return ranked.Count > limit ? ranked[..limit] : ranked;
+            }
+            var reranked = await RerankAsync(snapshot, query, ranked, limit, cancellationToken);
+            if (reranked is not null || attempt > 0)
+            {
+                return reranked ?? [];
+            }
+            // A candidate was deleted or changed since the load: reload fully and search once more.
+            Interlocked.CompareExchange(ref _snapshot, snapshot with { NeedsFullReload = true }, snapshot);
         }
-        if (query.Length != snapshot.Dimensions)
-        {
-            throw new ArgumentException(
-                $"The query has {query.Length} dimensions; the vectors of model '{Model}' have {snapshot.Dimensions}.", nameof(query));
-        }
-        var quantizedQuery = new sbyte[snapshot.Dimensions];
-        if (!Quantize(query.Span, quantizedQuery, out var queryScale))
-        {
-            return [];
-        }
-        return Rank(snapshot, quantizedQuery, queryScale, limit, CreatePredicate(filter), cancellationToken);
     }
 
     /// <summary>Drops the loaded vectors; the next search loads again.</summary>
     public void Unload() => Volatile.Write(ref _snapshot, null);
 
+    /// <summary>Drops the loaded vectors when no search ran for <see cref="InMemoryVectorIndexOptions.IdleTimeout"/>.</summary>
+    public bool UnloadIfIdle()
+    {
+        if (!IsLoaded)
+        {
+            return false;
+        }
+        var idleFor = _options.TimeProvider.GetUtcNow().UtcTicks - Volatile.Read(ref _lastUsedUtcTicks);
+        if (idleFor < _options.IdleTimeout.Ticks)
+        {
+            return false;
+        }
+        Unload();
+        return true;
+    }
+
+    /// <summary>Releases memory for <paramref name="reason"/>; returns true when the vectors were dropped.</summary>
+    public bool Trim(VectorIndexTrimReason reason)
+    {
+        if (reason == VectorIndexTrimReason.Idle)
+        {
+            return UnloadIfIdle();
+        }
+        var loaded = IsLoaded;
+        Unload();
+        return loaded;
+    }
+
     public void Dispose() => _loadGate.Dispose();
+
+    private void Touch() => Volatile.Write(ref _lastUsedUtcTicks, _options.TimeProvider.GetUtcNow().UtcTicks);
 
     private async ValueTask<Snapshot> GetCurrentSnapshotAsync(CancellationToken cancellationToken)
     {
         var generation = await CurrentGenerationAsync(cancellationToken);
         var snapshot = Volatile.Read(ref _snapshot);
-        if (snapshot is not null && (generation is null || snapshot.Generation == generation))
+        if (IsCurrent(snapshot, generation))
         {
-            return snapshot;
+            return snapshot!;
         }
         await _loadGate.WaitAsync(cancellationToken);
         try
         {
             snapshot = Volatile.Read(ref _snapshot);
-            if (snapshot is not null && (generation is null || snapshot.Generation == generation))
+            if (IsCurrent(snapshot, generation))
             {
-                return snapshot;
+                return snapshot!;
             }
-            // The generation is read before loading: a write during the load leaves a snapshot that is stale on the next search.
-            snapshot = await LoadAsync(generation ?? 0, cancellationToken);
-            Volatile.Write(ref _snapshot, snapshot);
-            return snapshot;
+            var canRefresh = snapshot is not null && !snapshot.NeedsFullReload && !snapshot.MayHaveGaps && generation is not null
+                && snapshot.RefreshesSinceLoad < _options.FullReloadAfterRefreshes
+                && _store.Capabilities.IsCallable(StoreFeature.VectorRead);
+            Snapshot next;
+            if (canRefresh)
+            {
+                next = await RefreshAsync(snapshot!, generation!.Value, cancellationToken);
+                Interlocked.Increment(ref _incrementalRefreshes);
+            }
+            else
+            {
+                next = await LoadAsync(generation ?? 0, cancellationToken);
+                Interlocked.Increment(ref _fullLoads);
+            }
+            Volatile.Write(ref _snapshot, next);
+            return next;
         }
         finally
         {
             _loadGate.Release();
         }
     }
+
+    private static bool IsCurrent(Snapshot? snapshot, long? generation) =>
+        snapshot is not null && !snapshot.NeedsFullReload && (generation is null || snapshot.Generation == generation);
 
     private async ValueTask<long?> CurrentGenerationAsync(CancellationToken cancellationToken) =>
         _store.Capabilities.IsCallable(StoreFeature.Generation)
@@ -112,6 +246,9 @@ public sealed class InMemoryVectorIndex : IDisposable
 
     private async ValueTask<Snapshot> LoadAsync(long generation, CancellationToken cancellationToken)
     {
+        // Pending chunks are read first: a chunk that is pending now and gets its vector during the load may lie below the highest
+        // loaded id; the snapshot then forces a full reload at the next generation change.
+        var firstPending = await FirstPendingChunkIdAsync(cancellationToken);
         var builder = new SnapshotBuilder();
         if (_store.Capabilities.IsCallable(StoreFeature.BulkVectorLoad))
         {
@@ -122,19 +259,85 @@ public sealed class InMemoryVectorIndex : IDisposable
         }
         else
         {
-            long? cursor = null;
-            do
-            {
-                var page = await _store.ReadVectorsAsync(Collection, Model, cursor, 1_000, cancellationToken);
-                foreach (var vector in page.Items)
-                {
-                    builder.Add(vector);
-                }
-                cursor = page.NextCursor;
-            }
-            while (cursor is not null);
+            await ReadPagesAsync(builder, afterChunkId: null, cancellationToken);
         }
-        return builder.Build(generation);
+        return builder.Build(generation, firstPending, await MovedDuringAsync(generation, cancellationToken));
+    }
+
+    private async ValueTask<Snapshot> RefreshAsync(Snapshot previous, long generation, CancellationToken cancellationToken)
+    {
+        var firstPending = await FirstPendingChunkIdAsync(cancellationToken);
+        var builder = new SnapshotBuilder(previous);
+        await ReadPagesAsync(builder, previous.MaxChunkId, cancellationToken);
+        return builder.Build(generation, firstPending, await MovedDuringAsync(generation, cancellationToken)) with
+        {
+            RefreshesSinceLoad = previous.RefreshesSinceLoad + 1,
+        };
+    }
+
+    private async ValueTask ReadPagesAsync(SnapshotBuilder builder, long? afterChunkId, CancellationToken cancellationToken)
+    {
+        var cursor = afterChunkId;
+        do
+        {
+            var page = await _store.ReadVectorsAsync(Collection, Model, cursor, PageSize, cancellationToken);
+            foreach (var vector in page.Items)
+            {
+                builder.Add(vector);
+            }
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+    }
+
+    private async ValueTask<long?> FirstPendingChunkIdAsync(CancellationToken cancellationToken)
+    {
+        var page = await _store.GetPendingEmbeddingsPageAsync(Collection, Model, afterChunkId: null, limit: 1, cancellationToken);
+        return page.Items.Count == 0 ? null : page.Items[0].ChunkId;
+    }
+
+    private async ValueTask<bool> MovedDuringAsync(long generation, CancellationToken cancellationToken) =>
+        await CurrentGenerationAsync(cancellationToken) is { } now && now != generation;
+
+    /// <summary>
+    /// Scores <paramref name="ranked"/> with their float32 vectors. Returns null when a candidate no longer exists or its document,
+    /// kind or language changed since the snapshot was loaded.
+    /// </summary>
+    private async ValueTask<List<VectorHit>?> RerankAsync(
+        Snapshot snapshot, ReadOnlyMemory<float> query, List<VectorHit> ranked, int limit, CancellationToken cancellationToken)
+    {
+        if (ranked.Count == 0)
+        {
+            return ranked;
+        }
+        var stored = await _store.GetVectorsAsync(Collection, Model, [.. ranked.Select(hit => hit.ChunkId)], cancellationToken);
+        var byId = new Dictionary<long, StoredVector>(stored.Count);
+        foreach (var vector in stored)
+        {
+            byId[vector.ChunkId] = vector;
+        }
+        var queryNorm = Norm(query.Span);
+        var hits = new List<VectorHit>(ranked.Count);
+        foreach (var candidate in ranked)
+        {
+            if (!byId.TryGetValue(candidate.ChunkId, out var vector) || !snapshot.Matches(candidate.ChunkId, vector))
+            {
+                return null;
+            }
+            if (vector.Vector.Length != query.Length)
+            {
+                continue;
+            }
+            var norm = Norm(vector.Vector.Span);
+            if (norm == 0 || queryNorm == 0)
+            {
+                continue;
+            }
+            var score = DotFloat(query.Span, vector.Vector.Span) / (queryNorm * norm);
+            hits.Add(new VectorHit(candidate.ChunkId, vector.DocumentId, vector.SourceId, vector.Kind, score));
+        }
+        hits.Sort(static (x, y) => y.Score != x.Score ? y.Score.CompareTo(x.Score) : x.ChunkId.CompareTo(y.ChunkId));
+        return hits.Count > limit ? hits[..limit] : hits;
     }
 
     private static Func<Snapshot, int, bool>? CreatePredicate(SearchFilter? filter)
@@ -250,6 +453,19 @@ public sealed class InMemoryVectorIndex : IDisposable
         return sum;
     }
 
+    /// <summary>Dot product of two float32 vectors in double precision.</summary>
+    internal static double DotFloat(ReadOnlySpan<float> left, ReadOnlySpan<float> right)
+    {
+        double sum = 0;
+        for (var i = 0; i < left.Length; i++)
+        {
+            sum += (double)left[i] * right[i];
+        }
+        return sum;
+    }
+
+    private static double Norm(ReadOnlySpan<float> vector) => Math.Sqrt(DotFloat(vector, vector));
+
     private sealed class WorstFirst : IComparer<(float Score, long ChunkId)>
     {
         public static readonly WorstFirst Instance = new();
@@ -262,7 +478,7 @@ public sealed class InMemoryVectorIndex : IDisposable
         }
     }
 
-    private sealed class Snapshot
+    private sealed record Snapshot
     {
         public required long Generation { get; init; }
 
@@ -276,6 +492,7 @@ public sealed class InMemoryVectorIndex : IDisposable
 
         public required float[] Scales { get; init; }
 
+        /// <summary>Ascending (vectors arrive ordered by chunk id), so a candidate is found by binary search.</summary>
         public required long[] ChunkIds { get; init; }
 
         public required long[] DocumentIds { get; init; }
@@ -285,6 +502,32 @@ public sealed class InMemoryVectorIndex : IDisposable
         public required string[] Kinds { get; init; }
 
         public required string?[] Languages { get; init; }
+
+        /// <summary>The highest loaded chunk id, or null when nothing was loaded.</summary>
+        public required long? MaxChunkId { get; init; }
+
+        /// <summary>A vector may later be stored for a chunk id below <see cref="MaxChunkId"/>: refresh by a full load.</summary>
+        public required bool MayHaveGaps { get; init; }
+
+        /// <summary>Re-ranking found a deleted or changed candidate: the next search loads fully.</summary>
+        public bool NeedsFullReload { get; init; }
+
+        public int RefreshesSinceLoad { get; init; }
+
+        public long ApproximateBytes =>
+            Data.LongLength + Scales.LongLength * sizeof(float) + ChunkIds.LongLength * sizeof(long) * 2
+            + SourceIds.LongLength * 16 + Kinds.LongLength * IntPtr.Size * 2;
+
+        /// <summary>True when <paramref name="stored"/> still has the document, kind and language this snapshot holds.</summary>
+        public bool Matches(long chunkId, StoredVector stored)
+        {
+            var i = Array.BinarySearch(ChunkIds, 0, Count, chunkId);
+            return i >= 0
+                && DocumentIds[i] == stored.DocumentId
+                && SourceIds[i] == stored.SourceId
+                && string.Equals(Kinds[i], stored.Kind, StringComparison.Ordinal)
+                && string.Equals(Languages[i], stored.Language, StringComparison.Ordinal);
+        }
     }
 
     private sealed class SnapshotBuilder
@@ -299,10 +542,42 @@ public sealed class InMemoryVectorIndex : IDisposable
         private readonly Dictionary<string, string> _strings = new(StringComparer.Ordinal);
         private int _dimensions;
         private int _skipped;
+        private long? _maxChunkId;
         private sbyte[] _buffer = [];
+
+        public SnapshotBuilder()
+        {
+        }
+
+        /// <summary>Starts from <paramref name="previous"/> (incremental refresh: new vectors are appended).</summary>
+        public SnapshotBuilder(Snapshot previous)
+        {
+            _dimensions = previous.Dimensions;
+            _buffer = new sbyte[_dimensions];
+            _skipped = previous.Skipped;
+            _maxChunkId = previous.MaxChunkId;
+            _data.AddRange(previous.Data);
+            _scales.AddRange(previous.Scales);
+            _chunkIds.AddRange(previous.ChunkIds);
+            _documentIds.AddRange(previous.DocumentIds);
+            _sourceIds.AddRange(previous.SourceIds);
+            foreach (var kind in previous.Kinds)
+            {
+                _kinds.Add(Intern(kind));
+            }
+            foreach (var language in previous.Languages)
+            {
+                _languages.Add(language is null ? null : Intern(language));
+            }
+        }
 
         public void Add(StoredVector vector)
         {
+            if (_maxChunkId is { } max && vector.ChunkId <= max)
+            {
+                return;
+            }
+            _maxChunkId = vector.ChunkId;
             if (_dimensions == 0)
             {
                 _dimensions = vector.Vector.Length;
@@ -322,7 +597,7 @@ public sealed class InMemoryVectorIndex : IDisposable
             _languages.Add(vector.Language is null ? null : Intern(vector.Language));
         }
 
-        public Snapshot Build(long generation) => new()
+        public Snapshot Build(long generation, long? firstPendingChunkId, bool generationMovedDuringBuild) => new()
         {
             Generation = generation,
             Dimensions = _dimensions,
@@ -335,6 +610,9 @@ public sealed class InMemoryVectorIndex : IDisposable
             SourceIds = [.. _sourceIds],
             Kinds = [.. _kinds],
             Languages = [.. _languages],
+            MaxChunkId = _maxChunkId,
+            MayHaveGaps = generationMovedDuringBuild
+                || (firstPendingChunkId is { } pending && _maxChunkId is { } max && pending < max),
         };
 
         private string Intern(string value)
@@ -345,5 +623,83 @@ public sealed class InMemoryVectorIndex : IDisposable
             }
             return interned;
         }
+    }
+}
+
+/// <summary>
+/// Releases the memory of registered <see cref="InMemoryVectorIndex"/>es (design 3.4): on every tick of its timer it unloads idle
+/// indexes, and every index when the process is under memory pressure (the GC's memory load reached its high-load threshold, or the
+/// host's own signal). Hosts may also call <see cref="Trim"/> from their own memory notifications.
+/// </summary>
+public sealed class VectorIndexTrimmer : IDisposable
+{
+    private readonly Lock _gate = new();
+    private readonly List<InMemoryVectorIndex> _indexes = [];
+    private readonly Func<bool> _isUnderMemoryPressure;
+    private ITimer? _timer;
+
+    /// <param name="isUnderMemoryPressure">The host's pressure signal; default: the GC reports a memory load at or above its high threshold.</param>
+    public VectorIndexTrimmer(Func<bool>? isUnderMemoryPressure = null) =>
+        _isUnderMemoryPressure = isUnderMemoryPressure ?? IsGcMemoryLoadHigh;
+
+    public void Register(InMemoryVectorIndex index)
+    {
+        ArgumentNullException.ThrowIfNull(index);
+        lock (_gate)
+        {
+            if (!_indexes.Contains(index))
+            {
+                _indexes.Add(index);
+            }
+        }
+    }
+
+    public void Unregister(InMemoryVectorIndex index)
+    {
+        lock (_gate)
+        {
+            _indexes.Remove(index);
+        }
+    }
+
+    /// <summary>Asks every registered index to release memory for <paramref name="reason"/>; returns how many unloaded.</summary>
+    public int Trim(VectorIndexTrimReason reason)
+    {
+        InMemoryVectorIndex[] indexes;
+        lock (_gate)
+        {
+            indexes = [.. _indexes];
+        }
+        return indexes.Count(index => index.Trim(reason));
+    }
+
+    /// <summary>One periodic check: memory pressure unloads everything, otherwise idle indexes unload.</summary>
+    public int Tick() => Trim(_isUnderMemoryPressure() ? VectorIndexTrimReason.MemoryPressure : VectorIndexTrimReason.Idle);
+
+    /// <summary>Runs <see cref="Tick"/> every <paramref name="period"/> until disposed.</summary>
+    public void Start(TimeSpan period, TimeProvider? timeProvider = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
+        lock (_gate)
+        {
+            _timer?.Dispose();
+            _timer = (timeProvider ?? TimeProvider.System).CreateTimer(_ => Tick(), null, period, period);
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _timer?.Dispose();
+            _timer = null;
+            _indexes.Clear();
+        }
+    }
+
+    private static bool IsGcMemoryLoadHigh()
+    {
+        var info = GC.GetGCMemoryInfo();
+        return info.HighMemoryLoadThresholdBytes > 0 && info.MemoryLoadBytes >= info.HighMemoryLoadThresholdBytes;
     }
 }

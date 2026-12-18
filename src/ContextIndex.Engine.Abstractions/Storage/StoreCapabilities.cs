@@ -33,6 +33,9 @@ public enum StoreFeature
     ReadSnapshot,
     Transfer,
     Graph,
+
+    /// <summary>Reading the float32 vectors of given chunk ids (the in-memory ranker re-ranks its best candidates with them).</summary>
+    VectorRead,
 }
 
 /// <summary>
@@ -59,6 +62,7 @@ public sealed record StoreCapabilities
         ReadSnapshot = CapabilityLevel.Native,
         Transfer = CapabilityLevel.Native,
         Graph = CapabilityLevel.Native,
+        VectorRead = CapabilityLevel.Native,
     };
 
     public CapabilityLevel StreamedWrite { get; init; } = CapabilityLevel.Emulated;
@@ -86,6 +90,9 @@ public sealed record StoreCapabilities
 
     public CapabilityLevel Graph { get; init; } = CapabilityLevel.NotSupported;
 
+    /// <summary>Emulated by default: one paged read per chunk id.</summary>
+    public CapabilityLevel VectorRead { get; init; } = CapabilityLevel.Emulated;
+
     public CapabilityLevel Get(StoreFeature feature) => feature switch
     {
         StoreFeature.StreamedWrite => StreamedWrite,
@@ -100,6 +107,7 @@ public sealed record StoreCapabilities
         StoreFeature.ReadSnapshot => ReadSnapshot,
         StoreFeature.Transfer => Transfer,
         StoreFeature.Graph => Graph,
+        StoreFeature.VectorRead => VectorRead,
         _ => throw new ArgumentOutOfRangeException(nameof(feature), feature, null),
     };
 

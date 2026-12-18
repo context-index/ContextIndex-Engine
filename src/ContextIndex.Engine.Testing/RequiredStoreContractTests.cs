@@ -536,6 +536,29 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
     }
 
     [Fact]
+    public async Task Chunk_ids_increase_and_are_never_reused_after_deletes_or_rewrites()
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, Doc("a", ["a1", "a2"]), Doc("b", ["b1", "b2"]));
+        var before = new List<long>();
+        foreach (var key in new[] { "a", "b" })
+        {
+            var document = (await store.FindDocumentAsync(CollectionA, SourceA, key, Ct))!;
+            before.AddRange((await ChunksOfAsync(store, document.Id)).Select(c => c.Id));
+        }
+        Assert.All(before, id => Assert.True(id > 0));
+        var highest = before.Max();
+
+        await store.DeleteDocumentsAsync(CollectionA, SourceA, ["b"], Ct);
+        await WriteAsync(store, Doc("c", ["c1", "c2"]), Doc("a", ["a1 changed", "a2"]));
+        foreach (var key in new[] { "a", "c" })
+        {
+            var document = (await store.FindDocumentAsync(CollectionA, SourceA, key, Ct))!;
+            Assert.All(await ChunksOfAsync(store, document.Id), chunk => Assert.True(chunk.Id > highest, $"chunk id {chunk.Id} was reused"));
+        }
+    }
+
+    [Fact]
     public async Task Delete_source_removes_only_that_source()
     {
         var store = await OpenStoreAsync();

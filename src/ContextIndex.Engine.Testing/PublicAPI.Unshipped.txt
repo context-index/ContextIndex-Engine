@@ -36,6 +36,7 @@ ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Statistics_coun
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Streamed_write_round_trips_and_rejects_bad_ordinals() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Sweep_removes_unseen_documents_and_keeps_documents_written_during_the_run() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_index_maintenance_succeeds_and_changes_no_result() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_read_by_chunk_id_equals_the_paged_read() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_search_sees_new_vectors_after_writes() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.A_document_becomes_visible_with_all_its_chunks_or_not_at_all() -> System.Threading.Tasks.Task!
@@ -43,6 +44,7 @@ ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Batch_delete_of
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Cancelled_calls_change_nothing() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Changed_content_replaces_chunks_and_drops_their_vectors() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Changed_token_with_equal_content_updates_only_the_token() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Chunk_ids_increase_and_are_never_reused_after_deletes_or_rewrites() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Chunk_pages_are_ordered_by_ordinal() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Collections_and_sources_are_isolated() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Concurrent_readers_see_consistent_results() -> System.Threading.Tasks.Task!

@@ -37,7 +37,7 @@ public sealed class EmulatedDefaultsMemoryTests : IDisposable
         await store.MarkSeenAsync(run, ["written during the run"], Ct);
 
         Assert.Equal(keys.Length - seen.Length, await store.RemoveUnseenAsync(run, Ct));
-        Assert.Empty(_directory.GetFiles());
+        Assert.Empty(await RemainingFilesAsync(collect: false));
         Assert.Equal(
             seen.Append("written during the run").Order(StringComparer.Ordinal),
             (await store.GetDocumentStatesAsync("c", Source, Ct)).Select(s => s.Key).Order(StringComparer.Ordinal));
@@ -61,13 +61,7 @@ public sealed class EmulatedDefaultsMemoryTests : IDisposable
         await using var store = await OpenAsync(new SpillingStore(_directory.FullName, threshold: 5));
         await store.UpsertDocumentsAsync([.. Enumerable.Range(0, 20).Select(i => Document("key " + i))], Ct);
         await BeginAndAbandonAsync(store);
-        for (var attempt = 0; attempt < 10 && _directory.GetFiles().Length > 0; attempt++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            await Task.Delay(50, Ct);
-        }
-        Assert.Empty(_directory.GetFiles());
+        Assert.Empty(await RemainingFilesAsync(collect: true));
     }
 
     [Fact]
@@ -85,7 +79,7 @@ public sealed class EmulatedDefaultsMemoryTests : IDisposable
         await store.MarkSeenAsync(run, keys[1..], Ct);
         Assert.Equal(1, await store.RemoveUnseenAsync(run, Ct));
         Assert.Null(await store.FindDocumentAsync("c", Source, "k0", Ct));
-        Assert.Empty(_directory.GetFiles());
+        Assert.Empty(await RemainingFilesAsync(collect: false));
     }
 
     [Fact]
@@ -114,6 +108,28 @@ public sealed class EmulatedDefaultsMemoryTests : IDisposable
         {
             // A file still open on Windows: the temporary folder is cleaned up later.
         }
+    }
+
+    /// <summary>
+    /// The files left in the spill folder, after waiting up to two seconds: Windows removes a delete-on-close file only when the
+    /// last handle to it closes, and another process (a virus scanner) may hold one for a moment.
+    /// </summary>
+    private async Task<FileInfo[]> RemainingFilesAsync(bool collect)
+    {
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            if (collect)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+            if (_directory.GetFiles().Length == 0)
+            {
+                break;
+            }
+            await Task.Delay(50, Ct);
+        }
+        return _directory.GetFiles();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

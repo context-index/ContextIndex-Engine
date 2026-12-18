@@ -381,6 +381,7 @@ ContextIndex.Engine.Storage.IndexStoreBase.GetMetaAsync(string! key, System.Thre
 ContextIndex.Engine.Storage.IndexStoreBase.GetPendingEmbeddingsPageAsync(string! collectionId, string! model, long? afterChunkId, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.PendingChunkPage!>
 ContextIndex.Engine.Storage.IndexStoreBase.GetSectionsAsync(long documentId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentSection!>!>
 ContextIndex.Engine.Storage.IndexStoreBase.GetStatisticsAsync(string! collectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.StoreStatistics!>
+ContextIndex.Engine.Storage.IndexStoreBase.GetVectorsAsync(string! collectionId, string! model, System.Collections.Generic.IReadOnlyList<long>! chunkIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredVector!>!>
 ContextIndex.Engine.Storage.IndexStoreBase.ImportAsync(ContextIndex.Engine.Storage.IStoreImportReader! reader, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.ImportResult!>
 ContextIndex.Engine.Storage.IndexStoreBase.IndexStoreBase() -> void
 ContextIndex.Engine.Storage.IndexStoreBase.IsOpen.get -> bool
@@ -441,6 +442,8 @@ ContextIndex.Engine.Storage.StoreCapabilities.Transfer.get -> ContextIndex.Engin
 ContextIndex.Engine.Storage.StoreCapabilities.Transfer.init -> void
 ContextIndex.Engine.Storage.StoreCapabilities.VectorIndexMaintenance.get -> ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Storage.StoreCapabilities.VectorIndexMaintenance.init -> void
+ContextIndex.Engine.Storage.StoreCapabilities.VectorRead.get -> ContextIndex.Engine.Storage.CapabilityLevel
+ContextIndex.Engine.Storage.StoreCapabilities.VectorRead.init -> void
 ContextIndex.Engine.Storage.StoreCapabilities.VectorSearch.get -> ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Storage.StoreCapabilities.VectorSearch.init -> void
 ContextIndex.Engine.Storage.StoreFeature
@@ -455,6 +458,7 @@ ContextIndex.Engine.Storage.StoreFeature.StreamedWrite = 0 -> ContextIndex.Engin
 ContextIndex.Engine.Storage.StoreFeature.Sweep = 7 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.Transfer = 10 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.VectorIndexMaintenance = 3 -> ContextIndex.Engine.Storage.StoreFeature
+ContextIndex.Engine.Storage.StoreFeature.VectorRead = 12 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.VectorSearch = 2 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeatureMemberAttribute
 ContextIndex.Engine.Storage.StoreFeatureMemberAttribute.Feature.get -> ContextIndex.Engine.Storage.StoreFeature
@@ -688,6 +692,7 @@ override ContextIndex.Engine.Storage.DelegatingIndexStore.GetMetaCoreAsync(strin
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetPendingEmbeddingsPageCoreAsync(string! collectionId, string! model, long? afterChunkId, int limit, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.PendingChunkPage!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetSectionsCoreAsync(long documentId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentSection!>!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetStatisticsCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.StoreStatistics!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.GetVectorsCoreAsync(string! collectionId, string! model, System.Collections.Generic.IReadOnlyList<long>! chunkIds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredVector!>!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.ImportCoreAsync(ContextIndex.Engine.Storage.IStoreImportReader! reader, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.ImportResult!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.KeywordSearchCoreAsync(ContextIndex.Engine.KeywordQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.KeywordHit!>!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.ListDocumentsCoreAsync(ContextIndex.Engine.DocumentListQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.DocumentPage!>
@@ -843,6 +848,7 @@ virtual ContextIndex.Engine.Storage.IndexStoreBase.ExportCoreAsync(string! colle
 virtual ContextIndex.Engine.Storage.IndexStoreBase.GetGenerationCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.GetGraphCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.GraphData!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.GetStatisticsCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.StoreStatistics!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.GetVectorsCoreAsync(string! collectionId, string! model, System.Collections.Generic.IReadOnlyList<long>! chunkIds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredVector!>!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.ImportCoreAsync(ContextIndex.Engine.Storage.IStoreImportReader! reader, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.ImportResult!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.LoadVectorsCoreAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.StoredVector!>!
 virtual ContextIndex.Engine.Storage.IndexStoreBase.MaintainVectorIndexCoreAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask

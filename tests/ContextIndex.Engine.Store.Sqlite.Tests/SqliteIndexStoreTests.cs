@@ -2,6 +2,7 @@
 
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
+using ContextIndex.Engine.Vectors;
 using Microsoft.Data.Sqlite;
 
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
@@ -109,6 +110,22 @@ public sealed class SqliteIndexStoreTests : IAsyncDisposable
         await writer.UpsertDocumentsAsync([Document("b")], Ct);
         await EmbedAsync(writer, vector);
         Assert.Equal(2, (await reader.SearchVectorsAsync(query, Ct)).Count);
+    }
+
+    [Fact]
+    public async Task Vector_indexes_unload_on_request_and_load_again()
+    {
+        await using var store = new SqliteIndexStore(_factory.PathOf("trim"));
+        await store.OpenAsync(cancellationToken: Ct);
+        float[] vector = [0, 1, 0, 0];
+        await store.UpsertDocumentsAsync([Document("a")], Ct);
+        await EmbedAsync(store, vector);
+        var query = new VectorQuery("m", vector, 10, new SearchFilter(["c"]));
+        Assert.Equal(1.0, Assert.Single(await store.SearchVectorsAsync(query, Ct)).Score, 1e-9);
+        Assert.Equal(0, store.TrimVectorIndexes(VectorIndexTrimReason.Idle));
+        Assert.Equal(1, store.TrimVectorIndexes(VectorIndexTrimReason.MemoryPressure));
+        Assert.Equal(0, store.TrimVectorIndexes(VectorIndexTrimReason.MemoryPressure));
+        Assert.Single(await store.SearchVectorsAsync(query, Ct));
     }
 
     [Fact]
