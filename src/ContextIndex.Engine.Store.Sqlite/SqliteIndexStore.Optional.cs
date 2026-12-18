@@ -311,7 +311,7 @@ public sealed partial class SqliteIndexStore
 
     /// <summary>
     /// Native generation-stamped snapshot from the transactional counter. (A snapshot that holds one SQLite read transaction for a
-    /// whole multi-call read needs read members bound to the snapshot; that is not part of the contract yet.)
+    /// whole multi-call read needs read members bound to the snapshot; see docs/proposals/READ-SNAPSHOT.md.)
     /// </summary>
     protected override async ValueTask<ReadSnapshot> BeginReadSnapshotCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
