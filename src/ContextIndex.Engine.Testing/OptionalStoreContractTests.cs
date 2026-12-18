@@ -83,6 +83,24 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
     }
 
     [Fact]
+    public async Task Native_streamed_write_keeps_memory_bounded()
+    {
+        var store = await OpenStoreAsync();
+        if (store.Capabilities.StreamedWrite != CapabilityLevel.Native)
+        {
+            return;
+        }
+        // About 96 MB of chunk text (UTF-16) arrives as a stream; a bounded write holds none of the early chunks at its end and
+        // its live heap grows by less than half of the stream.
+        var measurement = await StreamedWriteProbe.MeasureAsync(
+            store, Doc("large streamed") with { Chunks = [] }, chunkCount: 12_000, chunkLength: 4_000, Ct);
+        Assert.Equal(1, measurement.Result.Written);
+        Assert.True(measurement.IsBounded(), measurement.ToString());
+        var stored = (await store.FindDocumentAsync(CollectionA, SourceA, "large streamed", Ct))!;
+        Assert.Equal(12_000, stored.ChunkCount);
+    }
+
+    [Fact]
     public async Task Bulk_load_equals_the_paged_read()
     {
         var store = await OpenStoreAsync();

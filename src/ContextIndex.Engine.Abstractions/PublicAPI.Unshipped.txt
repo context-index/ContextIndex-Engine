@@ -54,6 +54,7 @@ const ContextIndex.Engine.EngineMessageCodes.StoreSchemaOutdated = "StoreSchemaO
 const ContextIndex.Engine.Storage.IndexStoreBase.GenerationMetaKeyPrefix = "engine.generation." -> string!
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxListLimit = 10000 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxSearchLimit = 1000 -> int
+const ContextIndex.Engine.Storage.IndexStoreBase.SweepSpillThreshold = 100000 -> int
 ContextIndex.Engine.ChangeToken
 ContextIndex.Engine.ChunkEmbedding
 ContextIndex.Engine.ChunkEmbedding.<Clone>$() -> ContextIndex.Engine.ChunkEmbedding!
@@ -361,6 +362,10 @@ ContextIndex.Engine.Storage.IndexStoreBase.DeleteCollectionAsync(string! collect
 ContextIndex.Engine.Storage.IndexStoreBase.DeleteDocumentsAsync(string! collectionId, System.Guid sourceId, System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 ContextIndex.Engine.Storage.IndexStoreBase.DeleteSourceAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 ContextIndex.Engine.Storage.IndexStoreBase.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Storage.IndexStoreBase.EmulatedSweepSpillDirectory.get -> string?
+ContextIndex.Engine.Storage.IndexStoreBase.EmulatedSweepSpillDirectory.init -> void
+ContextIndex.Engine.Storage.IndexStoreBase.EmulatedSweepSpillThreshold.get -> int
+ContextIndex.Engine.Storage.IndexStoreBase.EmulatedSweepSpillThreshold.init -> void
 ContextIndex.Engine.Storage.IndexStoreBase.ExportAsync(string! collectionId, ContextIndex.Engine.Storage.IStoreExportWriter! writer, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentAsync(string! collectionId, System.Guid sourceId, string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.StoredDocument?>
 ContextIndex.Engine.Storage.IndexStoreBase.GetChunksAsync(System.Collections.Generic.IReadOnlyList<long>! chunkIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredChunk!>!>

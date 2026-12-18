@@ -26,12 +26,31 @@ public abstract class IndexStoreBase : IAsyncDisposable
     public const int MaxListLimit = 10_000;
     public const int MaxSearchLimit = 1_000;
 
+    /// <summary>
+    /// Above this number of keys the emulated sweep keeps its key sets in temporary files instead of memory (design 3.3).
+    /// </summary>
+    public const int SweepSpillThreshold = 100_000;
+
     private const int StatisticsPageSize = 1_000;
     private const int VectorPageSize = 1_000;
 
     private int _openMode = -1;
     private int _disposed;
     private long _emulatedRunCounter;
+    private int _sweepSpillThreshold = SweepSpillThreshold;
+
+    /// <summary>
+    /// Number of keys above which the emulated sweep spills to temporary files. Default <see cref="SweepSpillThreshold"/>; a store
+    /// may lower it to bound memory further.
+    /// </summary>
+    protected int EmulatedSweepSpillThreshold
+    {
+        get => _sweepSpillThreshold;
+        init => _sweepSpillThreshold = value >= 1 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+    }
+
+    /// <summary>Folder of the emulated sweep's temporary files; null means the system's temporary folder.</summary>
+    protected string? EmulatedSweepSpillDirectory { get; init; }
 
     /// <summary>What the store does natively, emulated, as a no-op or not at all. Never throws.</summary>
     public virtual StoreCapabilities Capabilities => StoreCapabilities.Defaults;
@@ -684,17 +703,33 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// <summary>
     /// Default (Emulated): takes the keys of <see cref="GetDocumentStatesCoreAsync"/> as the unseen set. Documents written after
     /// <c>BeginRun</c> are not in the set and survive. Not atomic with the last write: a crash leaves old documents for the next run.
+    /// Above <see cref="EmulatedSweepSpillThreshold"/> keys the unseen and seen sets live in temporary files (deleted when the run
+    /// ends or is abandoned), so memory stays bounded during a long run.
     /// </summary>
     [StoreFeatureMember(StoreFeature.Sweep)]
     protected internal virtual async ValueTask<SweepRun> BeginRunCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken)
     {
         var states = await GetDocumentStatesCoreAsync(collectionId, sourceId, cancellationToken);
-        var unseen = new HashSet<string>(states.Count, StringComparer.Ordinal);
-        foreach (var state in states)
+        EmulatedSweep sweep;
+        if (states.Count > _sweepSpillThreshold)
         {
-            unseen.Add(state.Key);
+            var keys = new string[states.Count];
+            for (var i = 0; i < keys.Length; i++)
+            {
+                keys[i] = states[i].Key;
+            }
+            sweep = new EmulatedSweep(this, SpilledKeySet.Create(keys, _sweepSpillThreshold, SpillDirectory()));
         }
-        return new SweepRun(collectionId, sourceId, Interlocked.Increment(ref _emulatedRunCounter), new EmulatedSweep(this, unseen));
+        else
+        {
+            var unseen = new HashSet<string>(states.Count, StringComparer.Ordinal);
+            foreach (var state in states)
+            {
+                unseen.Add(state.Key);
+            }
+            sweep = new EmulatedSweep(this, unseen);
+        }
+        return new SweepRun(collectionId, sourceId, Interlocked.Increment(ref _emulatedRunCounter), sweep);
     }
 
     [StoreFeatureMember(StoreFeature.Sweep)]
@@ -703,9 +738,16 @@ public abstract class IndexStoreBase : IAsyncDisposable
         var sweep = EmulatedSweep.Of(this, run);
         lock (sweep.Gate)
         {
-            foreach (var key in keys)
+            if (sweep.Spilled is { } spilled)
             {
-                sweep.Unseen.Remove(key);
+                spilled.MarkSeen(keys);
+            }
+            else
+            {
+                foreach (var key in keys)
+                {
+                    sweep.Unseen?.Remove(key);
+                }
             }
         }
         return ValueTask.CompletedTask;
@@ -715,13 +757,19 @@ public abstract class IndexStoreBase : IAsyncDisposable
     protected internal virtual async ValueTask<int> RemoveUnseenCoreAsync(SweepRun run, CancellationToken cancellationToken)
     {
         var sweep = EmulatedSweep.Of(this, run);
-        string[] unseen;
+        IReadOnlyCollection<string> unseen;
         lock (sweep.Gate)
         {
-            unseen = [.. sweep.Unseen];
-            sweep.Unseen.Clear();
+            unseen = sweep.TakeUnseen();
         }
-        return unseen.Length == 0 ? 0 : await DeleteDocumentsCoreAsync(run.CollectionId, run.SourceId, unseen, cancellationToken);
+        try
+        {
+            return unseen.Count == 0 ? 0 : await DeleteDocumentsCoreAsync(run.CollectionId, run.SourceId, unseen, cancellationToken);
+        }
+        finally
+        {
+            (unseen as IDisposable)?.Dispose();
+        }
     }
 
     /// <summary>Default (Emulated): counts by paging through the document list; vector count and sizes unknown.</summary>
@@ -905,17 +953,57 @@ public abstract class IndexStoreBase : IAsyncDisposable
         }
     }
 
-    private sealed class EmulatedSweep(IndexStoreBase owner, HashSet<string> unseen)
+    private string SpillDirectory()
     {
+        // Only a folder the store's code chose (never input data); confined to an existing absolute folder.
+        var directory = Path.GetFullPath(EmulatedSweepSpillDirectory ?? Path.GetTempPath());
+        return Directory.Exists(directory)
+            ? directory
+            : throw new DirectoryNotFoundException("The folder for the sweep's temporary files does not exist.");
+    }
+
+    /// <summary>The state of one emulated sweep run: the unseen keys in memory, or spilled to temporary files.</summary>
+    private sealed class EmulatedSweep
+    {
+        public EmulatedSweep(IndexStoreBase owner, HashSet<string> unseen)
+        {
+            Owner = owner;
+            Unseen = unseen;
+        }
+
+        public EmulatedSweep(IndexStoreBase owner, SpilledKeySet spilled)
+        {
+            Owner = owner;
+            Spilled = spilled;
+        }
+
         public Lock Gate { get; } = new();
 
-        public HashSet<string> Unseen { get; } = unseen;
+        public HashSet<string>? Unseen { get; private set; }
+
+        public SpilledKeySet? Spilled { get; private set; }
+
+        private IndexStoreBase Owner { get; }
 
         public static EmulatedSweep Of(IndexStoreBase store, SweepRun run) =>
             run.StoreState is EmulatedSweep sweep && ReferenceEquals(sweep.Owner, store)
                 ? sweep
                 : throw new ArgumentException("The sweep run was not started by this store.", nameof(run));
 
-        private IndexStoreBase Owner { get; } = owner;
+        /// <summary>The keys never marked seen; the run is finished afterwards (a second call returns none). Caller holds the gate.</summary>
+        public IReadOnlyCollection<string> TakeUnseen()
+        {
+            if (Spilled is { } spilled)
+            {
+                Spilled = null;
+                using (spilled)
+                {
+                    return spilled.TakeUnseen();
+                }
+            }
+            string[] unseen = Unseen is null ? [] : [.. Unseen];
+            Unseen = null;
+            return unseen;
+        }
     }
 }
