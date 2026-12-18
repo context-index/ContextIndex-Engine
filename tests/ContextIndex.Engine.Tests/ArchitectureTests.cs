@@ -1,0 +1,88 @@
+// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+
+using ContextIndex.Engine.Storage;
+using ContextIndex.Engine.Testing;
+
+namespace ContextIndex.Engine.Tests;
+
+/// <summary>Capability consistency checker, store-contract shape and package closure of the core packages (design 3.3, 4.4).</summary>
+public sealed class ArchitectureTests
+{
+    [Fact]
+    public void Every_optional_member_is_marked_with_its_feature_and_every_feature_has_a_member()
+    {
+        var members = StoreCapabilityChecks.FeatureMembers();
+        var optional = StoreCapabilityChecks.VirtualMembers()
+            .Where(m => !m.IsAbstract && m.Name.EndsWith("CoreAsync", StringComparison.Ordinal) && m.Name != "DisposeCoreAsync")
+            .ToArray();
+        Assert.Equal(optional.Select(m => m.Name).Order(), members.Select(m => m.Method.Name).Order());
+        Assert.Equal(Enum.GetValues<StoreFeature>().Order(), members.Select(m => m.Feature).Distinct().Order());
+    }
+
+    [Fact]
+    public void Public_entry_points_are_not_virtual()
+    {
+        var publicVirtual = typeof(IndexStoreBase).GetMethods()
+            .Where(m => m.DeclaringType == typeof(IndexStoreBase) && m.IsVirtual && !m.IsFinal && m.Name != "get_Capabilities")
+            .Select(m => m.Name)
+            .ToArray();
+        Assert.Empty(publicVirtual);
+    }
+
+    [Fact]
+    public void Default_capabilities_match_the_design_table()
+    {
+        var defaults = StoreCapabilities.Defaults;
+        Assert.Equal(CapabilityLevel.Emulated, defaults.StreamedWrite);
+        Assert.Equal(CapabilityLevel.Emulated, defaults.BulkVectorLoad);
+        Assert.Equal(CapabilityLevel.NotSupported, defaults.VectorSearch);
+        Assert.Equal(CapabilityLevel.NoOp, defaults.VectorIndexMaintenance);
+        Assert.Equal(CapabilityLevel.NoOp, defaults.PruneEmbeddings);
+        Assert.Equal(CapabilityLevel.NotSupported, defaults.Deduplication);
+        Assert.Equal(CapabilityLevel.Emulated, defaults.Generation);
+        Assert.Equal(CapabilityLevel.Emulated, defaults.Sweep);
+        Assert.Equal(CapabilityLevel.Emulated, defaults.Statistics);
+        Assert.Equal(CapabilityLevel.Emulated, defaults.ReadSnapshot);
+        Assert.Equal(CapabilityLevel.NotSupported, defaults.Transfer);
+        Assert.Equal(CapabilityLevel.NotSupported, defaults.Graph);
+        Assert.All(Enum.GetValues<StoreFeature>(), f => Assert.Equal(CapabilityLevel.Native, StoreCapabilities.AllNative.Get(f)));
+    }
+
+    [Fact]
+    public void The_consistency_check_finds_misdeclared_stores()
+    {
+        Assert.Empty(StoreCapabilityChecks.FindInconsistencies(typeof(InMemoryIndexStore), StoreCapabilities.Defaults));
+        var claimsNative = StoreCapabilityChecks.FindInconsistencies(
+            typeof(InMemoryIndexStore), StoreCapabilities.Defaults with { Graph = CapabilityLevel.Native });
+        Assert.Equal(2, claimsNative.Count);
+        var overridesButNotSupported = StoreCapabilityChecks.FindInconsistencies(
+            typeof(StatisticsStore), StoreCapabilities.Defaults with { Statistics = CapabilityLevel.NotSupported });
+        Assert.Contains("GetStatisticsCoreAsync", Assert.Single(overridesButNotSupported), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_in_memory_store_overrides_no_optional_member()
+    {
+        var missing = StoreCapabilityChecks.MissingOverrides(typeof(InMemoryIndexStore));
+        Assert.Equal(
+            StoreCapabilityChecks.VirtualMembers().Where(m => !m.IsAbstract).Select(m => m.Name).Order(),
+            missing.Order());
+    }
+
+    [Theory]
+    [InlineData("ContextIndex.Engine.Abstractions")]
+    [InlineData("ContextIndex.Engine")]
+    public void Core_packages_have_no_banned_dependency(string project) => Assert.Empty(PackageClosure.FindBanned(project));
+
+    [Theory]
+    [InlineData("ContextIndex.Engine.Abstractions")]
+    [InlineData("ContextIndex.Engine")]
+    public void Core_packages_have_no_third_party_package_yet(string project) =>
+        Assert.Empty(PackageClosure.Read(project).Packages);
+
+    private sealed class StatisticsStore : InMemoryIndexStore
+    {
+        protected override ValueTask<StoreStatistics> GetStatisticsCoreAsync(string collectionId, CancellationToken cancellationToken) =>
+            base.GetStatisticsCoreAsync(collectionId, cancellationToken);
+    }
+}

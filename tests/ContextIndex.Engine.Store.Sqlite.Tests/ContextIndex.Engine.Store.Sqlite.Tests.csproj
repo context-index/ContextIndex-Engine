@@ -1,0 +1,24 @@
+<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>ContextIndex.Engine.Store.Sqlite.Tests</RootNamespace>
+    <!-- xUnit1051: tests pass TestContext.Current.CancellationToken where it matters; not every call needs it. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Store.Sqlite\ContextIndex.Engine.Store.Sqlite.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The store contract tests, the in-memory store and the closure reader (later: package ContextIndex.Engine.Testing). -->
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

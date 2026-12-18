@@ -1,0 +1,67 @@
+// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+
+using System.Reflection;
+using ContextIndex.Engine.Storage;
+
+namespace ContextIndex.Engine.Testing;
+
+/// <summary>Reflection checks of design 3.3: capability consistency and reference-store completeness.</summary>
+public static class StoreCapabilityChecks
+{
+    private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+    /// <summary>The optional (virtual, non-abstract) <c>…Core</c> members of <see cref="IndexStoreBase"/> with their feature.</summary>
+    public static IReadOnlyList<(MethodInfo Method, StoreFeature Feature)> FeatureMembers() =>
+    [
+        .. typeof(IndexStoreBase).GetMethods(Instance)
+            .Where(m => m.DeclaringType == typeof(IndexStoreBase) && m.IsVirtual && !m.IsAbstract)
+            .Select(m => (Method: m, Attribute: m.GetCustomAttribute<StoreFeatureMemberAttribute>()))
+            .Where(x => x.Attribute is not null)
+            .Select(x => (x.Method, x.Attribute!.Feature)),
+    ];
+
+    /// <summary>Every virtual member (methods and property getters) declared by <see cref="IndexStoreBase"/>.</summary>
+    public static IReadOnlyList<MethodInfo> VirtualMembers() =>
+    [
+        .. typeof(IndexStoreBase).GetMethods(Instance)
+            .Where(m => m.DeclaringType == typeof(IndexStoreBase) && m.IsVirtual && !m.IsFinal),
+    ];
+
+    public static bool IsOverriddenBy(MethodInfo baseMethod, Type storeType)
+    {
+        var parameterTypes = baseMethod.GetParameters().Select(p => p.ParameterType).ToArray();
+        var method = storeType.GetMethod(baseMethod.Name, Instance, binder: null, parameterTypes, modifiers: null);
+        return method is not null && method.DeclaringType != typeof(IndexStoreBase)
+            && method.GetBaseDefinition().DeclaringType == typeof(IndexStoreBase);
+    }
+
+    /// <summary>
+    /// Inconsistencies between what a store overrides and what it declares: overriding a member of a feature declared NotSupported,
+    /// or declaring a feature Native without overriding all its members.
+    /// </summary>
+    public static IReadOnlyList<string> FindInconsistencies(Type storeType, StoreCapabilities capabilities)
+    {
+        var problems = new List<string>();
+        foreach (var group in FeatureMembers().GroupBy(x => x.Feature))
+        {
+            var level = capabilities.Get(group.Key);
+            foreach (var (method, _) in group)
+            {
+                var overridden = IsOverriddenBy(method, storeType);
+                if (overridden && level == CapabilityLevel.NotSupported)
+                {
+                    problems.Add($"{storeType.Name} overrides {method.Name} but declares {group.Key} NotSupported.");
+                }
+                if (!overridden && level == CapabilityLevel.Native)
+                {
+                    problems.Add($"{storeType.Name} declares {group.Key} Native but does not override {method.Name}.");
+                }
+            }
+        }
+        return problems;
+    }
+
+    /// <summary>The virtual members of <see cref="IndexStoreBase"/> a store does not override (reference-store completeness).</summary>
+    public static IReadOnlyList<string> MissingOverrides(Type storeType) =>
+        [.. VirtualMembers().Where(m => !IsOverriddenBy(m, storeType)).Select(m => m.Name)];
+}

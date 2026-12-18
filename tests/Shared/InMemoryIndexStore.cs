@@ -1,0 +1,480 @@
+// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+
+using System.Globalization;
+using ContextIndex.Engine;
+using ContextIndex.Engine.Storage;
+
+namespace ContextIndex.Engine.Testing;
+
+/// <summary>Storage shared by the <see cref="InMemoryIndexStore"/> instances that "reopen" it.</summary>
+public sealed class InMemoryStorage
+{
+    internal readonly Lock Gate = new();
+    internal readonly Dictionary<string, string> Meta = new(StringComparer.Ordinal);
+    internal readonly SortedDictionary<long, StoredDocument> Documents = [];
+    internal readonly SortedDictionary<long, StoredChunk> Chunks = [];
+    internal readonly Dictionary<(long ChunkId, string Model), float[]> Vectors = [];
+    internal readonly Dictionary<(string Collection, Guid Source, string Key), long> Identities = [];
+    internal readonly Dictionary<long, List<long>> ChunksByDocument = [];
+    internal readonly Dictionary<long, List<string>> ModelsByChunk = [];
+    internal bool SchemaCreated;
+    internal string? FormatFingerprint;
+    internal long NextDocumentId = 1;
+    internal long NextChunkId = 1;
+}
+
+/// <summary>
+/// A store that implements only the required (abstract) members of <see cref="IndexStoreBase"/>: every optional feature runs on the
+/// engine-shipped default (Emulated, NoOp or NotSupported). It checks that the defaults work and is the test double of the engine
+/// tests (later: package <c>ContextIndex.Engine.Testing</c>).
+/// </summary>
+public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
+{
+    public InMemoryIndexStore()
+        : this(new InMemoryStorage())
+    {
+    }
+
+    public InMemoryStorage Storage { get; } = storage;
+
+    protected override ValueTask<StoreInfo> OpenCoreAsync(StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            if (!Storage.SchemaCreated)
+            {
+                if (policy == StoreUpgradePolicy.NoUpgrades)
+                {
+                    throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaMissing));
+                }
+                Storage.SchemaCreated = true;
+            }
+            return ValueTask.FromResult(new StoreInfo(Storage.FormatFingerprint, 1, WasReset: false));
+        }
+    }
+
+    protected override ValueTask<string?> GetFormatFingerprintCoreAsync(CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            return ValueTask.FromResult(Storage.FormatFingerprint);
+        }
+    }
+
+    protected override ValueTask SetFormatFingerprintCoreAsync(string fingerprint, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            Storage.FormatFingerprint = fingerprint;
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    protected override ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            return ValueTask.FromResult(Storage.Meta.GetValueOrDefault(key));
+        }
+    }
+
+    protected override ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            if (value is null)
+            {
+                Storage.Meta.Remove(key);
+            }
+            else
+            {
+                Storage.Meta[key] = value;
+            }
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    protected override ValueTask<IReadOnlyList<DocumentState>> GetDocumentStatesCoreAsync(
+        string collectionId, Guid sourceId, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            IReadOnlyList<DocumentState> states =
+            [
+                .. Storage.Documents.Values
+                    .Where(d => d.CollectionId == collectionId && d.SourceId == sourceId)
+                    .Select(d => new DocumentState(d.SourceId, d.Key, d.ChangeToken, d.ContentHash, d.AnalyzerFingerprint)),
+            ];
+            return ValueTask.FromResult(states);
+        }
+    }
+
+    protected override ValueTask UpsertDocumentsCoreAsync(IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (Storage.Gate)
+        {
+            foreach (var document in documents)
+            {
+                var existing = Find(document.CollectionId, document.SourceId, document.Key);
+                var keepChunks = existing is not null
+                    && existing.ContentHash == document.ContentHash
+                    && existing.AnalyzerFingerprint == document.AnalyzerFingerprint;
+                var id = existing?.Id ?? Storage.NextDocumentId++;
+                if (existing is not null && !keepChunks)
+                {
+                    RemoveChunks(existing.Id);
+                }
+                if (!keepChunks)
+                {
+                    foreach (var chunk in document.Chunks)
+                    {
+                        var chunkId = Storage.NextChunkId++;
+                        if (!Storage.ChunksByDocument.TryGetValue(id, out var list))
+                        {
+                            Storage.ChunksByDocument[id] = list = [];
+                        }
+                        list.Add(chunkId);
+                        Storage.Chunks[chunkId] = new StoredChunk
+                        {
+                            Id = chunkId,
+                            DocumentId = id,
+                            Ordinal = chunk.Ordinal,
+                            Text = chunk.Text,
+                            SearchText = chunk.SearchText,
+                            TextHash = chunk.TextHash,
+                            Lines = chunk.Lines,
+                            HeadingPath = chunk.HeadingPath is null ? null : [.. chunk.HeadingPath],
+                            Page = chunk.Page,
+                        };
+                    }
+                }
+                Storage.Identities[(document.CollectionId, document.SourceId, document.Key)] = id;
+                Storage.Documents[id] = new StoredDocument
+                {
+                    Id = id,
+                    CollectionId = document.CollectionId,
+                    SourceId = document.SourceId,
+                    Key = document.Key,
+                    Kind = document.Kind,
+                    ContentHash = document.ContentHash,
+                    ChangeToken = document.ChangeToken,
+                    Title = document.Title,
+                    Language = document.Language,
+                    AnalyzerFingerprint = document.AnalyzerFingerprint,
+                    Attributes = new Dictionary<string, string>(
+                        document.Attributes ?? new Dictionary<string, string>(), StringComparer.Ordinal),
+                    ChunkCount = keepChunks ? existing!.ChunkCount : document.Chunks.Count,
+                };
+            }
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    protected override ValueTask<int> UpdateRevisionsCoreAsync(
+        string collectionId, IReadOnlyList<RevisionUpdate> updates, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            var updated = 0;
+            foreach (var update in updates)
+            {
+                if (Find(collectionId, update.SourceId, update.Key) is { } document)
+                {
+                    Storage.Documents[document.Id] = document with { ChangeToken = update.ChangeToken };
+                    updated++;
+                }
+            }
+            return ValueTask.FromResult(updated);
+        }
+    }
+
+    protected override ValueTask<IReadOnlyList<StoredDocument>> GetDocumentsCoreAsync(
+        IReadOnlyList<long> documentIds, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            IReadOnlyList<StoredDocument> documents =
+                [.. documentIds.Where(Storage.Documents.ContainsKey).Select(id => Storage.Documents[id])];
+            return ValueTask.FromResult(documents);
+        }
+    }
+
+    protected override ValueTask<StoredDocument?> FindDocumentCoreAsync(
+        string collectionId, Guid sourceId, string key, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            return ValueTask.FromResult(Find(collectionId, sourceId, key));
+        }
+    }
+
+    protected override ValueTask<DocumentPage> ListDocumentsCoreAsync(DocumentListQuery query, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            var items = Storage.Documents.Values
+                .Where(d => d.CollectionId == query.CollectionId && d.Id > (query.AfterId ?? 0))
+                .Where(d => query.SourceId is null || d.SourceId == query.SourceId)
+                .Where(d => query.Kind is null || d.Kind == query.Kind)
+                .Where(d => query.Language is null || d.Language == query.Language)
+                .Take(query.Limit + 1)
+                .ToList();
+            if (items.Count > query.Limit)
+            {
+                items.RemoveAt(items.Count - 1);
+                return ValueTask.FromResult(new DocumentPage(items, items[^1].Id));
+            }
+            return ValueTask.FromResult(new DocumentPage(items, null));
+        }
+    }
+
+    protected override ValueTask<IReadOnlyList<StoredChunk>> GetChunksCoreAsync(
+        IReadOnlyList<long> chunkIds, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            IReadOnlyList<StoredChunk> chunks = [.. chunkIds.Where(Storage.Chunks.ContainsKey).Select(id => Storage.Chunks[id])];
+            return ValueTask.FromResult(chunks);
+        }
+    }
+
+    protected override ValueTask<IReadOnlyList<StoredChunk>> GetDocumentChunkPageCoreAsync(
+        long documentId, int fromOrdinal, int count, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            IReadOnlyList<StoredChunk> chunks =
+            [
+                .. Storage.Chunks.Values
+                    .Where(c => c.DocumentId == documentId && c.Ordinal >= fromOrdinal)
+                    .OrderBy(c => c.Ordinal)
+                    .Take(count),
+            ];
+            return ValueTask.FromResult(chunks);
+        }
+    }
+
+    protected override ValueTask<IReadOnlyList<DocumentSection>> GetSectionsCoreAsync(long documentId, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var sections = new List<DocumentSection>();
+            foreach (var chunk in Storage.Chunks.Values.Where(c => c.DocumentId == documentId).OrderBy(c => c.Ordinal))
+            {
+                if (chunk.HeadingPath is { } path && seen.Add(string.Join('\u0001', path)))
+                {
+                    sections.Add(new DocumentSection(path, chunk.Ordinal));
+                }
+            }
+            return ValueTask.FromResult<IReadOnlyList<DocumentSection>>(sections);
+        }
+    }
+
+    protected override ValueTask<string?> GetDocumentContentCoreAsync(long documentId, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            if (!Storage.Documents.ContainsKey(documentId))
+            {
+                return ValueTask.FromResult<string?>(null);
+            }
+            return ValueTask.FromResult<string?>(string.Join('\n',
+                Storage.Chunks.Values.Where(c => c.DocumentId == documentId).OrderBy(c => c.Ordinal).Select(c => c.Text)));
+        }
+    }
+
+    protected override ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(KeywordQuery query, CancellationToken cancellationToken)
+    {
+        var terms = query.Terms.Where(t => !string.IsNullOrWhiteSpace(t)).ToHashSet(StringComparer.Ordinal);
+        lock (Storage.Gate)
+        {
+            var hits = new List<KeywordHit>();
+            foreach (var chunk in Storage.Chunks.Values)
+            {
+                var document = Storage.Documents[chunk.DocumentId];
+                if (!Matches(document, query.Filter))
+                {
+                    continue;
+                }
+                var score = Tokenize(chunk.SearchText ?? chunk.Text).Count(terms.Contains);
+                if (score > 0)
+                {
+                    hits.Add(new KeywordHit(chunk.Id, document.Id, document.SourceId, document.Key, document.Kind, score));
+                }
+            }
+            IReadOnlyList<KeywordHit> ranked =
+                [.. hits.OrderByDescending(h => h.Score).ThenBy(h => h.ChunkId).Take(query.Limit)];
+            return ValueTask.FromResult(ranked);
+        }
+    }
+
+    protected override ValueTask<PendingChunkPage> GetPendingEmbeddingsPageCoreAsync(
+        string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            var items = Storage.Chunks.Values
+                .Where(c => c.Id > (afterChunkId ?? 0)
+                    && Storage.Documents[c.DocumentId].CollectionId == collectionId
+                    && !Storage.Vectors.ContainsKey((c.Id, model)))
+                .Take(limit + 1)
+                .Select(c => new PendingChunk(c.Id, c.DocumentId, c.Text, c.SearchText, c.TextHash))
+                .ToList();
+            if (items.Count > limit)
+            {
+                items.RemoveAt(items.Count - 1);
+                return ValueTask.FromResult(new PendingChunkPage(items, items[^1].ChunkId));
+            }
+            return ValueTask.FromResult(new PendingChunkPage(items, null));
+        }
+    }
+
+    protected override ValueTask StoreEmbeddingsCoreAsync(
+        string collectionId, string model, IReadOnlyList<ChunkEmbedding> embeddings, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            foreach (var embedding in embeddings)
+            {
+                if (Storage.Chunks.TryGetValue(embedding.ChunkId, out var chunk)
+                    && Storage.Documents[chunk.DocumentId].CollectionId == collectionId)
+                {
+                    Storage.Vectors[(embedding.ChunkId, model)] = embedding.Vector.ToArray();
+                    if (!Storage.ModelsByChunk.TryGetValue(embedding.ChunkId, out var models))
+                    {
+                        Storage.ModelsByChunk[embedding.ChunkId] = models = [];
+                    }
+                    if (!models.Contains(model, StringComparer.Ordinal))
+                    {
+                        models.Add(model);
+                    }
+                }
+            }
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    protected override ValueTask<VectorPage> ReadVectorsCoreAsync(
+        string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            var items = Storage.Chunks.Values
+                .Where(c => c.Id > (afterChunkId ?? 0) && Storage.Documents[c.DocumentId].CollectionId == collectionId)
+                .Where(c => Storage.Vectors.ContainsKey((c.Id, model)))
+                .Take(limit + 1)
+                .Select(c =>
+                {
+                    var document = Storage.Documents[c.DocumentId];
+                    return new StoredVector(c.Id, c.DocumentId, document.SourceId, document.Kind, document.Language,
+                        Storage.Vectors[(c.Id, model)].ToArray());
+                })
+                .ToList();
+            if (items.Count > limit)
+            {
+                items.RemoveAt(items.Count - 1);
+                return ValueTask.FromResult(new VectorPage(items, items[^1].ChunkId));
+            }
+            return ValueTask.FromResult(new VectorPage(items, null));
+        }
+    }
+
+    protected override ValueTask<int> DeleteDocumentsCoreAsync(
+        string collectionId, Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
+    {
+        var keySet = keys.ToHashSet(StringComparer.Ordinal);
+        lock (Storage.Gate)
+        {
+            return ValueTask.FromResult(RemoveDocuments(d =>
+                d.CollectionId == collectionId && d.SourceId == sourceId && keySet.Contains(d.Key)));
+        }
+    }
+
+    protected override ValueTask<int> DeleteSourceCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            return ValueTask.FromResult(RemoveDocuments(d => d.CollectionId == collectionId && d.SourceId == sourceId));
+        }
+    }
+
+    protected override ValueTask DeleteCollectionCoreAsync(string collectionId, CancellationToken cancellationToken)
+    {
+        lock (Storage.Gate)
+        {
+            RemoveDocuments(d => d.CollectionId == collectionId);
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Words: maximal runs of letters, digits and combining marks.</summary>
+    internal static IEnumerable<string> Tokenize(string text)
+    {
+        var start = -1;
+        for (var i = 0; i <= text.Length; i++)
+        {
+            var inWord = i < text.Length && IsWordCharacter(text, i);
+            if (inWord && start < 0)
+            {
+                start = i;
+            }
+            else if (!inWord && start >= 0)
+            {
+                yield return text[start..i];
+                start = -1;
+            }
+        }
+    }
+
+    private static bool IsWordCharacter(string text, int index) => CharUnicodeInfo.GetUnicodeCategory(text, index) switch
+    {
+        UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter
+            or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.DecimalDigitNumber
+            or UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber or UnicodeCategory.NonSpacingMark
+            or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Surrogate => true,
+        _ => false,
+    };
+
+    private static bool Matches(StoredDocument document, SearchFilter filter) =>
+        filter.CollectionIds.Contains(document.CollectionId, StringComparer.Ordinal)
+        && (filter.SourceIds is null || filter.SourceIds.Contains(document.SourceId))
+        && (filter.Kinds is null || filter.Kinds.Contains(document.Kind, StringComparer.Ordinal))
+        && (filter.Languages is null || (document.Language is { } language && filter.Languages.Contains(language, StringComparer.Ordinal)));
+
+    private StoredDocument? Find(string collectionId, Guid sourceId, string key) =>
+        Storage.Identities.TryGetValue((collectionId, sourceId, key), out var id) ? Storage.Documents[id] : null;
+
+    private int RemoveDocuments(Func<StoredDocument, bool> predicate)
+    {
+        var doomed = Storage.Documents.Values.Where(predicate).Select(d => d.Id).ToList();
+        foreach (var id in doomed)
+        {
+            RemoveChunks(id);
+            var document = Storage.Documents[id];
+            Storage.Identities.Remove((document.CollectionId, document.SourceId, document.Key));
+            Storage.Documents.Remove(id);
+        }
+        return doomed.Count;
+    }
+
+    private void RemoveChunks(long documentId)
+    {
+        if (!Storage.ChunksByDocument.Remove(documentId, out var chunkIds))
+        {
+            return;
+        }
+        foreach (var chunkId in chunkIds)
+        {
+            Storage.Chunks.Remove(chunkId);
+            if (Storage.ModelsByChunk.Remove(chunkId, out var models))
+            {
+                foreach (var model in models)
+                {
+                    Storage.Vectors.Remove((chunkId, model));
+                }
+            }
+        }
+    }
+}

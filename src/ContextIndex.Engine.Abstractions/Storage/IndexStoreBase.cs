@@ -1,0 +1,921 @@
+// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+
+using System.Globalization;
+using System.Runtime.CompilerServices;
+
+namespace ContextIndex.Engine.Storage;
+
+/// <summary>
+/// The one store contract of the engine (design 3.3, decision 7). Public members are non-virtual entry points: they validate input
+/// (key, kind and change-token rules, read-only mode, cancellation), keep the generation counter and then call protected
+/// <c>…Core</c> members. Three tiers:
+/// <list type="number">
+/// <item>abstract <c>…Core</c> members: required, no default can emulate them;</item>
+/// <item>virtual <c>…Core</c> members with a working default (optional behaviour), marked with <see cref="StoreFeatureMemberAttribute"/>;</item>
+/// <item><see cref="Capabilities"/>: per feature Native, Emulated, NoOp or NotSupported.</item>
+/// </list>
+/// Construction and <see cref="OpenAsync"/> never fail because of a capability. Calling a member of a NotSupported feature throws
+/// <see cref="StoreFeatureNotSupportedException"/>; the engine never does, because it checks <see cref="Capabilities"/> first.
+/// Stores allow concurrent readers; there is one writer per collection (the host's write lease).
+/// </summary>
+public abstract class IndexStoreBase : IAsyncDisposable
+{
+    /// <summary>Meta key prefix of the emulated generation counter.</summary>
+    public const string GenerationMetaKeyPrefix = "engine.generation.";
+
+    public const int MaxListLimit = 10_000;
+    public const int MaxSearchLimit = 1_000;
+
+    private const int StatisticsPageSize = 1_000;
+    private const int VectorPageSize = 1_000;
+
+    private int _openMode = -1;
+    private int _disposed;
+    private long _emulatedRunCounter;
+
+    /// <summary>What the store does natively, emulated, as a no-op or not at all. Never throws.</summary>
+    public virtual StoreCapabilities Capabilities => StoreCapabilities.Defaults;
+
+    public bool IsOpen => Volatile.Read(ref _openMode) >= 0;
+
+    /// <summary>The mode the store was opened with, or null before <see cref="OpenAsync"/>.</summary>
+    public StoreOpenMode? OpenMode => Volatile.Read(ref _openMode) is var mode and >= 0 ? (StoreOpenMode)mode : null;
+
+    // ---------------------------------------------------------------- lifecycle
+
+    /// <summary>Opens the store. <see cref="StoreOpenMode.ReadOnly"/> implies <see cref="StoreUpgradePolicy.NoUpgrades"/>.</summary>
+    public async ValueTask<StoreInfo> OpenAsync(
+        StoreOpenMode mode = StoreOpenMode.ReadWrite,
+        StoreUpgradePolicy policy = StoreUpgradePolicy.AllowUpgrades,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (IsOpen)
+        {
+            throw new InvalidOperationException("The index store is already open.");
+        }
+        var effectivePolicy = mode == StoreOpenMode.ReadOnly ? StoreUpgradePolicy.NoUpgrades : policy;
+        var info = await OpenCoreAsync(mode, effectivePolicy, cancellationToken);
+        Volatile.Write(ref _openMode, (int)mode);
+        return info;
+    }
+
+    public ValueTask<string?> GetFormatFingerprintAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureOpen(cancellationToken);
+        return GetFormatFingerprintCoreAsync(cancellationToken);
+    }
+
+    public ValueTask SetFormatFingerprintAsync(string fingerprint, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(fingerprint);
+        EnsureWritable(cancellationToken);
+        return SetFormatFingerprintCoreAsync(fingerprint, cancellationToken);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+        await DisposeCoreAsync();
+        GC.SuppressFinalize(this);
+    }
+
+    // ---------------------------------------------------------------- meta
+
+    /// <summary>Reads a free-form meta value (design 3.2, Q2), or null.</summary>
+    public ValueTask<string?> GetMetaAsync(string key, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        EnsureOpen(cancellationToken);
+        return GetMetaCoreAsync(key, cancellationToken);
+    }
+
+    /// <summary>Writes a free-form meta value; null removes the key.</summary>
+    public ValueTask SetMetaAsync(string key, string? value, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        EnsureWritable(cancellationToken);
+        return SetMetaCoreAsync(key, value, cancellationToken);
+    }
+
+    // ---------------------------------------------------------------- document write
+
+    /// <summary>Key, change token, content hash and analyzer fingerprint of every document of a source.</summary>
+    public ValueTask<IReadOnlyList<DocumentState>> GetDocumentStatesAsync(
+        string collectionId, Guid sourceId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureOpen(cancellationToken);
+        return GetDocumentStatesCoreAsync(collectionId, sourceId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes documents with their chunks. Each document becomes visible with all its chunks or not at all. Invalid documents are
+    /// rejected before the store is called and reported in the result; they are never truncated or altered.
+    /// </summary>
+    public async ValueTask<UpsertResult> UpsertDocumentsAsync(
+        IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        EnsureWritable(cancellationToken);
+        var valid = new List<IndexDocument>(documents.Count);
+        var rejected = new List<DocumentRejection>();
+        var identities = new HashSet<(string, Guid, string)>();
+        foreach (var document in documents)
+        {
+            ArgumentNullException.ThrowIfNull(document, nameof(documents));
+            var reason = ValidateDocument(document, requireNoChunks: false);
+            if (reason is null && !identities.Add((document.CollectionId, document.SourceId, document.Key)))
+            {
+                reason = new EngineMessage(EngineMessageCodes.DuplicateKeyInBatch);
+            }
+            if (reason is null)
+            {
+                valid.Add(document);
+            }
+            else
+            {
+                rejected.Add(new DocumentRejection(document.CollectionId, document.SourceId, document.Key, reason));
+            }
+        }
+        if (valid.Count > 0)
+        {
+            await UpsertDocumentsCoreAsync(valid, cancellationToken);
+            await AdvanceGenerationAsync(valid.Select(d => d.CollectionId));
+        }
+        return new UpsertResult(valid.Count, rejected);
+    }
+
+    /// <summary>Updates only the change tokens of stored documents (their content hash is unchanged). Returns the number updated.</summary>
+    public async ValueTask<int> UpdateRevisionsAsync(
+        string collectionId, IReadOnlyList<RevisionUpdate> updates, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentNullException.ThrowIfNull(updates);
+        foreach (var update in updates)
+        {
+            DocumentKey.ThrowIfInvalid(update.Key);
+            if (ChangeToken.Validate(update.ChangeToken) is { } reason)
+            {
+                throw new EngineValidationException(reason);
+            }
+        }
+        EnsureWritable(cancellationToken);
+        if (updates.Count == 0)
+        {
+            return 0;
+        }
+        var updated = await UpdateRevisionsCoreAsync(collectionId, updates, cancellationToken);
+        await AdvanceGenerationAsync([collectionId]);
+        return updated;
+    }
+
+    /// <summary>Writes one document whose chunks arrive as a stream. <paramref name="document"/> must have no chunks itself.</summary>
+    public async ValueTask<UpsertResult> UpsertStreamedDocumentAsync(
+        IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(chunks);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.StreamedWrite);
+        if (ValidateDocument(document, requireNoChunks: true) is { } reason)
+        {
+            return new UpsertResult(0, [new DocumentRejection(document.CollectionId, document.SourceId, document.Key, reason)]);
+        }
+        var result = await UpsertStreamedDocumentCoreAsync(document, chunks, cancellationToken);
+        if (result.Written > 0)
+        {
+            await AdvanceGenerationAsync([document.CollectionId]);
+        }
+        return result;
+    }
+
+    // ---------------------------------------------------------------- read
+
+    public async ValueTask<StoredDocument?> GetDocumentAsync(long documentId, CancellationToken cancellationToken = default)
+    {
+        EnsureOpen(cancellationToken);
+        var documents = await GetDocumentsCoreAsync([documentId], cancellationToken);
+        return documents.Count == 0 ? null : documents[0];
+    }
+
+    /// <summary>The documents with the given ids that exist, in the order of <paramref name="documentIds"/>.</summary>
+    public ValueTask<IReadOnlyList<StoredDocument>> GetDocumentsAsync(
+        IReadOnlyList<long> documentIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(documentIds);
+        EnsureOpen(cancellationToken);
+        return GetDocumentsCoreAsync(documentIds, cancellationToken);
+    }
+
+    public ValueTask<StoredDocument?> FindDocumentAsync(
+        string collectionId, Guid sourceId, string key, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        DocumentKey.ThrowIfInvalid(key);
+        EnsureOpen(cancellationToken);
+        return FindDocumentCoreAsync(collectionId, sourceId, key, cancellationToken);
+    }
+
+    public ValueTask<DocumentPage> ListDocumentsAsync(DocumentListQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        CollectionId.ThrowIfInvalid(query.CollectionId);
+        if (query.Kind is not null && DocumentKind.Validate(query.Kind) is { } reason)
+        {
+            throw new EngineValidationException(reason);
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.Limit, 1, nameof(query));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(query.Limit, MaxListLimit, nameof(query));
+        EnsureOpen(cancellationToken);
+        return ListDocumentsCoreAsync(query, cancellationToken);
+    }
+
+    /// <summary>The chunks with the given ids that exist, in the order of <paramref name="chunkIds"/>.</summary>
+    public ValueTask<IReadOnlyList<StoredChunk>> GetChunksAsync(
+        IReadOnlyList<long> chunkIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(chunkIds);
+        EnsureOpen(cancellationToken);
+        return GetChunksCoreAsync(chunkIds, cancellationToken);
+    }
+
+    /// <summary>Up to <paramref name="count"/> chunks of a document with ordinal ≥ <paramref name="fromOrdinal"/>, ordered by ordinal.</summary>
+    public ValueTask<IReadOnlyList<StoredChunk>> GetDocumentChunkPageAsync(
+        long documentId, int fromOrdinal, int count, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, MaxListLimit);
+        EnsureOpen(cancellationToken);
+        return GetDocumentChunkPageCoreAsync(documentId, fromOrdinal, count, cancellationToken);
+    }
+
+    /// <summary>The distinct heading paths of a document in reading order, with the ordinal of their first chunk.</summary>
+    public ValueTask<IReadOnlyList<DocumentSection>> GetSectionsAsync(long documentId, CancellationToken cancellationToken = default)
+    {
+        EnsureOpen(cancellationToken);
+        return GetSectionsCoreAsync(documentId, cancellationToken);
+    }
+
+    /// <summary>The text of a document: its chunk texts in ordinal order, or null when the document does not exist.</summary>
+    public ValueTask<string?> GetDocumentContentAsync(long documentId, CancellationToken cancellationToken = default)
+    {
+        EnsureOpen(cancellationToken);
+        return GetDocumentContentCoreAsync(documentId, cancellationToken);
+    }
+
+    // ---------------------------------------------------------------- keyword search
+
+    public ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchAsync(KeywordQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(query.OriginalText, nameof(query));
+        ArgumentNullException.ThrowIfNull(query.Terms, nameof(query));
+        ValidateFilter(query.Filter);
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.Limit, 1, nameof(query));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(query.Limit, MaxSearchLimit, nameof(query));
+        EnsureOpen(cancellationToken);
+        return KeywordSearchCoreAsync(query, cancellationToken);
+    }
+
+    // ---------------------------------------------------------------- vectors
+
+    /// <summary>Chunks of a collection without a vector for <paramref name="model"/>, ordered by chunk id.</summary>
+    public ValueTask<PendingChunkPage> GetPendingEmbeddingsPageAsync(
+        string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentException.ThrowIfNullOrEmpty(model);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, MaxListLimit);
+        EnsureOpen(cancellationToken);
+        return GetPendingEmbeddingsPageCoreAsync(collectionId, model, afterChunkId, limit, cancellationToken);
+    }
+
+    public async ValueTask StoreEmbeddingsAsync(
+        string collectionId, string model, IReadOnlyList<ChunkEmbedding> embeddings, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentException.ThrowIfNullOrEmpty(model);
+        ArgumentNullException.ThrowIfNull(embeddings);
+        foreach (var embedding in embeddings)
+        {
+            if (embedding.Vector.IsEmpty)
+            {
+                throw new ArgumentException("An embedding vector is empty.", nameof(embeddings));
+            }
+        }
+        EnsureWritable(cancellationToken);
+        if (embeddings.Count == 0)
+        {
+            return;
+        }
+        await StoreEmbeddingsCoreAsync(collectionId, model, embeddings, cancellationToken);
+        await AdvanceGenerationAsync([collectionId]);
+    }
+
+    /// <summary>One page of the vectors of a model, ordered by chunk id, without gaps or duplicates.</summary>
+    public ValueTask<VectorPage> ReadVectorsAsync(
+        string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentException.ThrowIfNullOrEmpty(model);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, MaxListLimit);
+        EnsureOpen(cancellationToken);
+        return ReadVectorsCoreAsync(collectionId, model, afterChunkId, limit, cancellationToken);
+    }
+
+    /// <summary>All vectors of a model as one stream (bulk load for the in-memory ranker).</summary>
+    public IAsyncEnumerable<StoredVector> LoadVectorsAsync(
+        string collectionId, string model, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentException.ThrowIfNullOrEmpty(model);
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.BulkVectorLoad);
+        return LoadVectorsCoreAsync(collectionId, model, cancellationToken);
+    }
+
+    /// <summary>Native vector search. NotSupported by default: the engine then ranks in memory (design 3.4).</summary>
+    public ValueTask<IReadOnlyList<VectorHit>> SearchVectorsAsync(VectorQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentException.ThrowIfNullOrEmpty(query.Model, nameof(query));
+        if (query.Vector.IsEmpty)
+        {
+            throw new ArgumentException("The query vector is empty.", nameof(query));
+        }
+        ValidateFilter(query.Filter);
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.Limit, 1, nameof(query));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(query.Limit, MaxSearchLimit, nameof(query));
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.VectorSearch);
+        return SearchVectorsCoreAsync(query, cancellationToken);
+    }
+
+    public ValueTask MaintainVectorIndexAsync(string collectionId, string model, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentException.ThrowIfNullOrEmpty(model);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.VectorIndexMaintenance);
+        return MaintainVectorIndexCoreAsync(collectionId, model, cancellationToken);
+    }
+
+    /// <summary>Removes the vectors of every model not in <paramref name="activeModels"/>. Returns the number removed.</summary>
+    public ValueTask<long> PruneEmbeddingsAsync(IReadOnlyCollection<string> activeModels, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(activeModels);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.PruneEmbeddings);
+        return PruneEmbeddingsCoreAsync(activeModels, cancellationToken);
+    }
+
+    /// <summary>
+    /// Deduplication (Q6): gives pending chunks of a collection the vector of another chunk with the same text hash and model, so
+    /// they need no embedding run. Returns the number of chunks that received a vector.
+    /// </summary>
+    public async ValueTask<long> ReuseEmbeddingsAsync(string collectionId, string model, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentException.ThrowIfNullOrEmpty(model);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Deduplication);
+        var reused = await ReuseEmbeddingsCoreAsync(collectionId, model, cancellationToken);
+        if (reused > 0)
+        {
+            await AdvanceGenerationAsync([collectionId]);
+        }
+        return reused;
+    }
+
+    // ---------------------------------------------------------------- generation
+
+    /// <summary>A counter raised on every committed write or delete of the collection (Q7).</summary>
+    public ValueTask<long> GetGenerationAsync(string collectionId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.Generation);
+        return GetGenerationCoreAsync(collectionId, cancellationToken);
+    }
+
+    // ---------------------------------------------------------------- deletion
+
+    /// <summary>Deletes documents by key in one transaction, whatever the number of keys. Returns the number deleted.</summary>
+    public async ValueTask<int> DeleteDocumentsAsync(
+        string collectionId, Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentNullException.ThrowIfNull(keys);
+        foreach (var key in keys)
+        {
+            DocumentKey.ThrowIfInvalid(key);
+        }
+        EnsureWritable(cancellationToken);
+        if (keys.Count == 0)
+        {
+            return 0;
+        }
+        var deleted = await DeleteDocumentsCoreAsync(collectionId, sourceId, keys, cancellationToken);
+        await AdvanceGenerationAsync([collectionId]);
+        return deleted;
+    }
+
+    public async ValueTask<int> DeleteSourceAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureWritable(cancellationToken);
+        var deleted = await DeleteSourceCoreAsync(collectionId, sourceId, cancellationToken);
+        await AdvanceGenerationAsync([collectionId]);
+        return deleted;
+    }
+
+    /// <summary>Deletes every document, chunk, vector and graph entry of a collection.</summary>
+    public async ValueTask DeleteCollectionAsync(string collectionId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureWritable(cancellationToken);
+        await DeleteCollectionCoreAsync(collectionId, cancellationToken);
+        await AdvanceGenerationAsync([collectionId]);
+    }
+
+    // ---------------------------------------------------------------- sweep
+
+    /// <summary>Starts a sweep over a source: documents not marked seen before <see cref="RemoveUnseenAsync"/> are deleted.</summary>
+    public ValueTask<SweepRun> BeginRunAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Sweep);
+        return BeginRunCoreAsync(collectionId, sourceId, cancellationToken);
+    }
+
+    public ValueTask MarkSeenAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(keys);
+        foreach (var key in keys)
+        {
+            DocumentKey.ThrowIfInvalid(key);
+        }
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Sweep);
+        return keys.Count == 0 ? ValueTask.CompletedTask : MarkSeenCoreAsync(run, keys, cancellationToken);
+    }
+
+    /// <summary>Deletes the documents of the run's source that were not marked seen. Returns the number deleted.</summary>
+    public async ValueTask<int> RemoveUnseenAsync(SweepRun run, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Sweep);
+        var removed = await RemoveUnseenCoreAsync(run, cancellationToken);
+        if (removed > 0)
+        {
+            await AdvanceGenerationAsync([run.CollectionId]);
+        }
+        return removed;
+    }
+
+    // ---------------------------------------------------------------- statistics, snapshot
+
+    public ValueTask<StoreStatistics> GetStatisticsAsync(string collectionId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.Statistics);
+        return GetStatisticsCoreAsync(collectionId, cancellationToken);
+    }
+
+    public ValueTask<ReadSnapshot> BeginReadSnapshotAsync(string collectionId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.ReadSnapshot);
+        return BeginReadSnapshotCoreAsync(collectionId, cancellationToken);
+    }
+
+    // ---------------------------------------------------------------- transfer
+
+    /// <summary>Writes every document of a collection, with chunks and vectors, in the neutral transfer format.</summary>
+    public ValueTask ExportAsync(string collectionId, IStoreExportWriter writer, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentNullException.ThrowIfNull(writer);
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.Transfer);
+        return ExportCoreAsync(collectionId, writer, cancellationToken);
+    }
+
+    public async ValueTask<ImportResult> ImportAsync(IStoreImportReader reader, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Transfer);
+        var result = await ImportCoreAsync(reader, cancellationToken);
+        await AdvanceGenerationAsync(result.CollectionIds);
+        return result;
+    }
+
+    // ---------------------------------------------------------------- graph
+
+    /// <summary>Replaces the whole graph of a collection.</summary>
+    public async ValueTask ReplaceGraphAsync(string collectionId, GraphData graph, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentNullException.ThrowIfNull(graph);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Graph);
+        await ReplaceGraphCoreAsync(collectionId, graph, cancellationToken);
+        await AdvanceGenerationAsync([collectionId]);
+    }
+
+    public ValueTask<GraphData> GetGraphAsync(string collectionId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.Graph);
+        return GetGraphCoreAsync(collectionId, cancellationToken);
+    }
+
+    // ================================================================ tier 1: required (abstract)
+
+    /// <summary>Opens or creates the storage. Must not fail because of a capability.</summary>
+    protected abstract ValueTask<StoreInfo> OpenCoreAsync(
+        StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<string?> GetFormatFingerprintCoreAsync(CancellationToken cancellationToken);
+
+    protected abstract ValueTask SetFormatFingerprintCoreAsync(string fingerprint, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken);
+
+    protected abstract ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<IReadOnlyList<DocumentState>> GetDocumentStatesCoreAsync(
+        string collectionId, Guid sourceId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Writes validated documents. Each document is atomic (all chunks or nothing). A document whose content hash and analyzer
+    /// fingerprint equal the stored ones keeps its chunks and vectors (only its other fields change). Otherwise its chunks are
+    /// replaced and its old vectors removed.
+    /// </summary>
+    protected abstract ValueTask UpsertDocumentsCoreAsync(IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<int> UpdateRevisionsCoreAsync(
+        string collectionId, IReadOnlyList<RevisionUpdate> updates, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<IReadOnlyList<StoredDocument>> GetDocumentsCoreAsync(
+        IReadOnlyList<long> documentIds, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<StoredDocument?> FindDocumentCoreAsync(
+        string collectionId, Guid sourceId, string key, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<DocumentPage> ListDocumentsCoreAsync(DocumentListQuery query, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<IReadOnlyList<StoredChunk>> GetChunksCoreAsync(
+        IReadOnlyList<long> chunkIds, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<IReadOnlyList<StoredChunk>> GetDocumentChunkPageCoreAsync(
+        long documentId, int fromOrdinal, int count, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<IReadOnlyList<DocumentSection>> GetSectionsCoreAsync(long documentId, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<string?> GetDocumentContentCoreAsync(long documentId, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(KeywordQuery query, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<PendingChunkPage> GetPendingEmbeddingsPageCoreAsync(
+        string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken);
+
+    protected abstract ValueTask StoreEmbeddingsCoreAsync(
+        string collectionId, string model, IReadOnlyList<ChunkEmbedding> embeddings, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<VectorPage> ReadVectorsCoreAsync(
+        string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Deletes documents by key in one transaction (the store batches internally).</summary>
+    protected abstract ValueTask<int> DeleteDocumentsCoreAsync(
+        string collectionId, Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken);
+
+    protected abstract ValueTask<int> DeleteSourceCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken);
+
+    protected abstract ValueTask DeleteCollectionCoreAsync(string collectionId, CancellationToken cancellationToken);
+
+    // ================================================================ tier 2: optional (virtual, engine-shipped defaults)
+
+    /// <summary>Default (Emulated): collects the chunks, then one <see cref="UpsertDocumentsCoreAsync"/>. Memory is not bounded.</summary>
+    [StoreFeatureMember(StoreFeature.StreamedWrite)]
+    protected virtual async ValueTask<UpsertResult> UpsertStreamedDocumentCoreAsync(
+        IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken)
+    {
+        var collected = new List<DocumentChunk>();
+        int? previous = null;
+        await foreach (var chunk in chunks.WithCancellation(cancellationToken))
+        {
+            if (ValidateNextChunk(previous, chunk) is { } reason)
+            {
+                return new UpsertResult(0, [new DocumentRejection(document.CollectionId, document.SourceId, document.Key, reason)]);
+            }
+            previous = chunk.Ordinal;
+            collected.Add(chunk);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        await UpsertDocumentsCoreAsync([document with { Chunks = collected }], cancellationToken);
+        return new UpsertResult(1, []);
+    }
+
+    /// <summary>Default (Emulated): pages through <see cref="ReadVectorsCoreAsync"/>.</summary>
+    [StoreFeatureMember(StoreFeature.BulkVectorLoad)]
+    protected virtual async IAsyncEnumerable<StoredVector> LoadVectorsCoreAsync(
+        string collectionId, string model, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        long? cursor = null;
+        do
+        {
+            var page = await ReadVectorsCoreAsync(collectionId, model, cursor, VectorPageSize, cancellationToken);
+            foreach (var vector in page.Items)
+            {
+                yield return vector;
+            }
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+    }
+
+    /// <summary>Default (NotSupported): the engine ranks vectors in memory.</summary>
+    [StoreFeatureMember(StoreFeature.VectorSearch)]
+    protected virtual ValueTask<IReadOnlyList<VectorHit>> SearchVectorsCoreAsync(
+        VectorQuery query, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.VectorSearch);
+
+    /// <summary>Default (NoOp): nothing to maintain.</summary>
+    [StoreFeatureMember(StoreFeature.VectorIndexMaintenance)]
+    protected virtual ValueTask MaintainVectorIndexCoreAsync(string collectionId, string model, CancellationToken cancellationToken) =>
+        ValueTask.CompletedTask;
+
+    /// <summary>Default (NoOp): vectors of inactive models are kept.</summary>
+    [StoreFeatureMember(StoreFeature.PruneEmbeddings)]
+    protected virtual ValueTask<long> PruneEmbeddingsCoreAsync(
+        IReadOnlyCollection<string> activeModels, CancellationToken cancellationToken) => ValueTask.FromResult(0L);
+
+    /// <summary>Default (NotSupported): vectors are per chunk.</summary>
+    [StoreFeatureMember(StoreFeature.Deduplication)]
+    protected virtual ValueTask<long> ReuseEmbeddingsCoreAsync(string collectionId, string model, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.Deduplication);
+
+    /// <summary>
+    /// Default (Emulated): the counter <c>engine.generation.&lt;collection&gt;</c> in meta, raised by the entry points after every
+    /// committed write. A store that declares Generation Native raises its own counter inside its write transactions.
+    /// </summary>
+    [StoreFeatureMember(StoreFeature.Generation)]
+    protected virtual async ValueTask<long> GetGenerationCoreAsync(string collectionId, CancellationToken cancellationToken)
+    {
+        var value = await GetMetaCoreAsync(GenerationMetaKeyPrefix + collectionId, cancellationToken);
+        return value is null ? 0 : long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Default (Emulated): takes the keys of <see cref="GetDocumentStatesCoreAsync"/> as the unseen set. Documents written after
+    /// <c>BeginRun</c> are not in the set and survive. Not atomic with the last write: a crash leaves old documents for the next run.
+    /// </summary>
+    [StoreFeatureMember(StoreFeature.Sweep)]
+    protected virtual async ValueTask<SweepRun> BeginRunCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken)
+    {
+        var states = await GetDocumentStatesCoreAsync(collectionId, sourceId, cancellationToken);
+        var unseen = new HashSet<string>(states.Count, StringComparer.Ordinal);
+        foreach (var state in states)
+        {
+            unseen.Add(state.Key);
+        }
+        return new SweepRun(collectionId, sourceId, Interlocked.Increment(ref _emulatedRunCounter), new EmulatedSweep(this, unseen));
+    }
+
+    [StoreFeatureMember(StoreFeature.Sweep)]
+    protected virtual ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
+    {
+        var sweep = EmulatedSweep.Of(this, run);
+        lock (sweep.Gate)
+        {
+            foreach (var key in keys)
+            {
+                sweep.Unseen.Remove(key);
+            }
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    [StoreFeatureMember(StoreFeature.Sweep)]
+    protected virtual async ValueTask<int> RemoveUnseenCoreAsync(SweepRun run, CancellationToken cancellationToken)
+    {
+        var sweep = EmulatedSweep.Of(this, run);
+        string[] unseen;
+        lock (sweep.Gate)
+        {
+            unseen = [.. sweep.Unseen];
+            sweep.Unseen.Clear();
+        }
+        return unseen.Length == 0 ? 0 : await DeleteDocumentsCoreAsync(run.CollectionId, run.SourceId, unseen, cancellationToken);
+    }
+
+    /// <summary>Default (Emulated): counts by paging through the document list; vector count and sizes unknown.</summary>
+    [StoreFeatureMember(StoreFeature.Statistics)]
+    protected virtual async ValueTask<StoreStatistics> GetStatisticsCoreAsync(string collectionId, CancellationToken cancellationToken)
+    {
+        long documents = 0, chunks = 0;
+        long? cursor = null;
+        do
+        {
+            var page = await ListDocumentsCoreAsync(
+                new DocumentListQuery(collectionId) { AfterId = cursor, Limit = StatisticsPageSize }, cancellationToken);
+            foreach (var document in page.Items)
+            {
+                documents++;
+                chunks += document.ChunkCount;
+            }
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+        return new StoreStatistics(documents, chunks, Vectors: null, SizeBytes: null);
+    }
+
+    /// <summary>Default (Emulated): generation check; a multi-call read is repeated when the generation moved.</summary>
+    [StoreFeatureMember(StoreFeature.ReadSnapshot)]
+    protected virtual async ValueTask<ReadSnapshot> BeginReadSnapshotCoreAsync(string collectionId, CancellationToken cancellationToken)
+    {
+        EnsureCallable(StoreFeature.Generation);
+        var generation = await GetGenerationCoreAsync(collectionId, cancellationToken);
+        return new ReadSnapshot(collectionId, generation, ct => GetGenerationCoreAsync(collectionId, ct));
+    }
+
+    /// <summary>Default (NotSupported).</summary>
+    [StoreFeatureMember(StoreFeature.Transfer)]
+    protected virtual ValueTask ExportCoreAsync(string collectionId, IStoreExportWriter writer, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.Transfer);
+
+    /// <summary>Default (NotSupported). Implementations validate every document with <see cref="ValidateDocument"/>.</summary>
+    [StoreFeatureMember(StoreFeature.Transfer)]
+    protected virtual ValueTask<ImportResult> ImportCoreAsync(IStoreImportReader reader, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.Transfer);
+
+    /// <summary>Default (NotSupported).</summary>
+    [StoreFeatureMember(StoreFeature.Graph)]
+    protected virtual ValueTask ReplaceGraphCoreAsync(string collectionId, GraphData graph, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.Graph);
+
+    /// <summary>Default (NotSupported).</summary>
+    [StoreFeatureMember(StoreFeature.Graph)]
+    protected virtual ValueTask<GraphData> GetGraphCoreAsync(string collectionId, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.Graph);
+
+    /// <summary>Releases the store's resources. Default: nothing to release.</summary>
+    protected virtual ValueTask DisposeCoreAsync() => ValueTask.CompletedTask;
+
+    // ================================================================ helpers for stores
+
+    /// <summary>Validates a document against the rules of design 3.2; returns null when valid.</summary>
+    protected internal static EngineMessage? ValidateDocument(IndexDocument document, bool requireNoChunks)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (CollectionId.Validate(document.CollectionId) is { } collectionReason)
+        {
+            return collectionReason;
+        }
+        if (DocumentKey.Validate(document.Key) is { } keyReason)
+        {
+            return keyReason;
+        }
+        if (DocumentKind.Validate(document.Kind) is { } kindReason)
+        {
+            return kindReason;
+        }
+        if (ChangeToken.Validate(document.ChangeToken) is { } tokenReason)
+        {
+            return tokenReason;
+        }
+        if (string.IsNullOrEmpty(document.ContentHash))
+        {
+            return EngineMessage.Create(EngineMessageCodes.DocumentInvalid, ("Reason", "the content hash is empty"));
+        }
+        if (document.Chunks is null)
+        {
+            return EngineMessage.Create(EngineMessageCodes.DocumentInvalid, ("Reason", "the chunk list is null"));
+        }
+        if (requireNoChunks && document.Chunks.Count > 0)
+        {
+            return EngineMessage.Create(EngineMessageCodes.DocumentInvalid, ("Reason", "a streamed document carries its chunks in the stream"));
+        }
+        int? previous = null;
+        foreach (var chunk in document.Chunks)
+        {
+            if (ValidateNextChunk(previous, chunk) is { } chunkReason)
+            {
+                return chunkReason;
+            }
+            previous = chunk.Ordinal;
+        }
+        return null;
+    }
+
+    /// <summary>Validates the next chunk of a document: non-null, ordinal non-negative and greater than the previous one.</summary>
+    protected internal static EngineMessage? ValidateNextChunk(int? previousOrdinal, DocumentChunk? chunk)
+    {
+        if (chunk is null || chunk.Text is null || string.IsNullOrEmpty(chunk.TextHash))
+        {
+            return EngineMessage.Create(EngineMessageCodes.DocumentInvalid, ("Reason", "a chunk is null or has no text"));
+        }
+        return chunk.Ordinal < 0 || (previousOrdinal is { } previous && chunk.Ordinal <= previous)
+            ? new EngineMessage(EngineMessageCodes.ChunkOrdinalsInvalid)
+            : null;
+    }
+
+    private static void ValidateFilter(SearchFilter? filter)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(filter.CollectionIds, nameof(filter));
+        if (filter.CollectionIds.Count == 0)
+        {
+            throw new ArgumentException("A search needs at least one collection.", nameof(filter));
+        }
+        foreach (var collectionId in filter.CollectionIds)
+        {
+            CollectionId.ThrowIfInvalid(collectionId);
+        }
+        if (filter.Kinds is not null)
+        {
+            foreach (var kind in filter.Kinds)
+            {
+                if (DocumentKind.Validate(kind) is { } reason)
+                {
+                    throw new EngineValidationException(reason);
+                }
+            }
+        }
+    }
+
+    private void EnsureOpen(CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!IsOpen)
+        {
+            throw new StoreNotOpenException();
+        }
+    }
+
+    private void EnsureWritable(CancellationToken cancellationToken)
+    {
+        EnsureOpen(cancellationToken);
+        if (OpenMode == StoreOpenMode.ReadOnly)
+        {
+            throw new StoreReadOnlyException();
+        }
+    }
+
+    private void EnsureCallable(StoreFeature feature)
+    {
+        if (!Capabilities.IsCallable(feature))
+        {
+            throw new StoreFeatureNotSupportedException(feature);
+        }
+    }
+
+    /// <summary>
+    /// Raises the emulated generation counter after a committed write. Runs without cancellation: the write is already committed and
+    /// readers must see that the generation moved.
+    /// </summary>
+    private async ValueTask AdvanceGenerationAsync(IEnumerable<string> collectionIds)
+    {
+        if (Capabilities.Generation != CapabilityLevel.Emulated)
+        {
+            return;
+        }
+        foreach (var collectionId in collectionIds.Distinct(StringComparer.Ordinal))
+        {
+            var key = GenerationMetaKeyPrefix + collectionId;
+            var current = await GetMetaCoreAsync(key, CancellationToken.None);
+            var next = (current is null ? 0 : long.Parse(current, NumberStyles.None, CultureInfo.InvariantCulture)) + 1;
+            await SetMetaCoreAsync(key, next.ToString(CultureInfo.InvariantCulture), CancellationToken.None);
+        }
+    }
+
+    private sealed class EmulatedSweep(IndexStoreBase owner, HashSet<string> unseen)
+    {
+        public Lock Gate { get; } = new();
+
+        public HashSet<string> Unseen { get; } = unseen;
+
+        public static EmulatedSweep Of(IndexStoreBase store, SweepRun run) =>
+            run.StoreState is EmulatedSweep sweep && ReferenceEquals(sweep.Owner, store)
+                ? sweep
+                : throw new ArgumentException("The sweep run was not started by this store.", nameof(run));
+
+        private IndexStoreBase Owner { get; } = owner;
+    }
+}
