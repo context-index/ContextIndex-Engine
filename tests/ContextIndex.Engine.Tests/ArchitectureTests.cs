@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
 
+using System.Text.Json;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
 
@@ -70,10 +71,37 @@ public sealed class ArchitectureTests
             missing.Order());
     }
 
+    public static TheoryData<string> Packages() => [.. PackageClosure.SourceProjects()];
+
     [Theory]
-    [InlineData("ContextIndex.Engine.Abstractions")]
-    [InlineData("ContextIndex.Engine")]
-    public void Core_packages_have_no_banned_dependency(string project) => Assert.Empty(PackageClosure.FindBanned(project));
+    [MemberData(nameof(Packages))]
+    public void No_package_has_a_banned_dependency_through_project_references_or_restored_packages(string project) =>
+        Assert.Empty(PackageClosure.FindBanned(project));
+
+    [Fact]
+    public void The_closure_follows_project_references_and_package_framework_references()
+    {
+        Assert.Equal(["ContextIndex.Engine.Abstractions"], PackageClosure.Closure("ContextIndex.Engine").Projects);
+        Assert.Equal(
+            ["ContextIndex.Engine", "ContextIndex.Engine.Abstractions"], PackageClosure.Closure("ContextIndex.Engine.Testing").Projects);
+
+        using var root = JsonDocument.Parse("""
+            {"targets": {"net11.0": {
+                "Npgsql/9.0.0": {"type": "package"},
+                "Some.Package/1.0.0": {"type": "package", "frameworkReferences": ["Microsoft.AspNetCore.App"]},
+                "Fake.Project/1.0.0": {"type": "project"}}},
+             "project": {"frameworks": {"net11.0": {"dependencies": {}}}}}
+            """);
+        var nested = """
+            {"targets": {"net11.0": {}},
+             "project": {"frameworks": {"net11.0": {"frameworkReferences": {"Microsoft.AspNetCore.App": {"privateAssets": "none"}}}}}}
+            """;
+        var withNestedReference = PackageClosure.Closure(
+            root.RootElement, name => name == "Fake.Project" ? JsonDocument.Parse(nested) : null);
+        Assert.Equal(["Fake.Project"], withNestedReference.Projects);
+        Assert.Equal(["Npgsql", "Microsoft.AspNetCore.App"], PackageClosure.FindBanned(withNestedReference));
+        Assert.Throws<InvalidOperationException>(() => PackageClosure.Closure(root.RootElement, _ => null));
+    }
 
     [Theory]
     [InlineData("ContextIndex.Engine.Abstractions")]

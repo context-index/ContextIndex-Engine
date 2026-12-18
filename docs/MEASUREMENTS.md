@@ -28,3 +28,16 @@ build, other work running on the machine at the same time.
 
 The first row also pays the JIT compilation of the search path. Index memory follows the arithmetic of design 3.4 (about one
 byte per dimension per chunk plus a fixed part per vector).
+
+## Deployment size of the SQLite store closure (design 4.4)
+
+How measured: `ClosureTests.The_win_x64_deployment_size_of_the_sqlite_store_closure_is_measured` sums the engine assemblies of the
+closure of `ContextIndex.Engine.Store.Sqlite` (Store.Sqlite, Engine, Abstractions as built for the tests), the runtime assemblies
+of its restored packages and their native assets for `win-x64` (from the NuGet packages folder). No limit is enforced yet: this is
+the first recorded number. The Study app's whole package set (design 4.4) can be measured the same way once its packages exist.
+
+| Date | Build | Engine assemblies (B) | Package assemblies (B) | Native assets (B) | Total (B) |
+|---|---|---:|---:|---:|---:|
+| 2026-12-18 | Release | 381,952 | 528,696 | 1,972,224 | 2,882,872 |
+
+Native assets: `e_sqlite3.dll` (win-x64) from the `SQLite` package that `Microsoft.Data.Sqlite` 11.0.1 pulls in.
