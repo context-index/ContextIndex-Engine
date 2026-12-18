@@ -1,0 +1,590 @@
+// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Dapper;
+using Microsoft.Data.Sqlite;
+
+namespace ContextIndex.Engine.Store.Sqlite;
+
+public sealed partial class SqliteIndexStore
+{
+    private const string DocumentColumns =
+        "d.id, d.collection_id, d.source_id, d.doc_key, d.kind, d.content_hash, d.change_token, d.title, d.language, " +
+        "d.analyzer_fingerprint, d.attributes, d.chunk_count";
+
+    private const string ChunkColumns =
+        "c.id, c.document_id, c.ordinal, c.text, c.search_text, c.text_hash, c.line_start, c.line_end, c.heading_path, c.page";
+
+    // ---------------------------------------------------------------- write
+
+    protected override async ValueTask<IReadOnlyList<DocumentState>> GetDocumentStatesCoreAsync(
+        string collectionId, Guid sourceId, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = Command(connection,
+            "SELECT source_id, doc_key, change_token, content_hash, analyzer_fingerprint FROM documents " +
+            "WHERE collection_id = @c AND source_id = @s ORDER BY id;");
+        command.Parameters.AddWithValue("@c", collectionId);
+        command.Parameters.AddWithValue("@s", SourceText(sourceId));
+        var states = new List<DocumentState>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            states.Add(new DocumentState(
+                ParseSource(reader.GetString(0)),
+                reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.GetString(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4)));
+        }
+        return states;
+    }
+
+    protected override async ValueTask UpsertDocumentsCoreAsync(
+        IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken)
+    {
+        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        await using (connection)
+        await using (transaction)
+        {
+            var writer = new DocumentWriter(connection, transaction);
+            await using (writer)
+            {
+                foreach (var document in documents)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await writer.WriteAsync(document, document.Chunks, cancellationToken);
+                }
+            }
+            foreach (var collectionId in documents.Select(d => d.CollectionId).Distinct(StringComparer.Ordinal))
+            {
+                await BumpGenerationAsync(connection, transaction, collectionId);
+            }
+            await transaction.CommitAsync(cancellationToken);
+        }
+    }
+
+    protected override async ValueTask<UpsertResult> UpsertStreamedDocumentCoreAsync(
+        IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken)
+    {
+        // Native: chunks are written as they arrive inside one transaction (memory bounded by one chunk); the document becomes
+        // visible at commit, or not at all when the stream fails, is cancelled or has invalid ordinals.
+        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        await using (connection)
+        await using (transaction)
+        {
+            var writer = new DocumentWriter(connection, transaction);
+            await using (writer)
+            {
+                var reason = await writer.WriteStreamedAsync(document, chunks, cancellationToken);
+                if (reason is not null)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    return new UpsertResult(0, [new DocumentRejection(document.CollectionId, document.SourceId, document.Key, reason)]);
+                }
+            }
+            await BumpGenerationAsync(connection, transaction, document.CollectionId);
+            await transaction.CommitAsync(cancellationToken);
+            return new UpsertResult(1, []);
+        }
+    }
+
+    protected override async ValueTask<int> UpdateRevisionsCoreAsync(
+        string collectionId, IReadOnlyList<RevisionUpdate> updates, CancellationToken cancellationToken)
+    {
+        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        await using (connection)
+        await using (transaction)
+        {
+            await using var command = Command(connection,
+                "UPDATE documents SET change_token = @t WHERE collection_id = @c AND source_id = @s AND doc_key = @k;", transaction);
+            command.Parameters.AddWithValue("@c", collectionId);
+            var source = command.Parameters.Add("@s", SqliteType.Text);
+            var key = command.Parameters.Add("@k", SqliteType.Text);
+            var token = command.Parameters.Add("@t", SqliteType.Text);
+            var updated = 0;
+            foreach (var update in updates)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                source.Value = SourceText(update.SourceId);
+                key.Value = update.Key;
+                token.Value = (object?)update.ChangeToken ?? DBNull.Value;
+                updated += await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+            await BumpGenerationAsync(connection, transaction, collectionId);
+            await transaction.CommitAsync(cancellationToken);
+            return updated;
+        }
+    }
+
+    // ---------------------------------------------------------------- read
+
+    protected override async ValueTask<IReadOnlyList<StoredDocument>> GetDocumentsCoreAsync(
+        IReadOnlyList<long> documentIds, CancellationToken cancellationToken)
+    {
+        if (documentIds.Count == 0)
+        {
+            return [];
+        }
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = Command(connection,
+            $"SELECT {DocumentColumns} FROM documents d WHERE d.id IN (SELECT value FROM json_each(@ids));");
+        command.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(documentIds, Json));
+        var byId = new Dictionary<long, StoredDocument>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var document = ReadDocument(reader);
+            byId[document.Id] = document;
+        }
+        return [.. documentIds.Where(byId.ContainsKey).Select(id => byId[id])];
+    }
+
+    protected override async ValueTask<StoredDocument?> FindDocumentCoreAsync(
+        string collectionId, Guid sourceId, string key, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = Command(connection,
+            $"SELECT {DocumentColumns} FROM documents d WHERE d.collection_id = @c AND d.source_id = @s AND d.doc_key = @k;");
+        command.Parameters.AddWithValue("@c", collectionId);
+        command.Parameters.AddWithValue("@s", SourceText(sourceId));
+        command.Parameters.AddWithValue("@k", key);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ReadDocument(reader) : null;
+    }
+
+    protected override async ValueTask<DocumentPage> ListDocumentsCoreAsync(
+        DocumentListQuery query, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = Command(connection, string.Empty);
+        var sql = new StringBuilder($"SELECT {DocumentColumns} FROM documents d WHERE d.collection_id = @c AND d.id > @after");
+        command.Parameters.AddWithValue("@c", query.CollectionId);
+        command.Parameters.AddWithValue("@after", query.AfterId ?? 0);
+        if (query.SourceId is { } sourceId)
+        {
+            sql.Append(" AND d.source_id = @s");
+            command.Parameters.AddWithValue("@s", SourceText(sourceId));
+        }
+        if (query.Kind is not null)
+        {
+            sql.Append(" AND d.kind = @kind");
+            command.Parameters.AddWithValue("@kind", query.Kind);
+        }
+        if (query.Language is not null)
+        {
+            sql.Append(" AND d.language = @language");
+            command.Parameters.AddWithValue("@language", query.Language);
+        }
+        sql.Append(" ORDER BY d.id LIMIT @limit;");
+        command.Parameters.AddWithValue("@limit", query.Limit + 1);
+        command.CommandText = sql.ToString();
+        var items = new List<StoredDocument>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            items.Add(ReadDocument(reader));
+        }
+        if (items.Count > query.Limit)
+        {
+            items.RemoveAt(items.Count - 1);
+            return new DocumentPage(items, items[^1].Id);
+        }
+        return new DocumentPage(items, null);
+    }
+
+    protected override async ValueTask<IReadOnlyList<StoredChunk>> GetChunksCoreAsync(
+        IReadOnlyList<long> chunkIds, CancellationToken cancellationToken)
+    {
+        if (chunkIds.Count == 0)
+        {
+            return [];
+        }
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = Command(connection,
+            $"SELECT {ChunkColumns} FROM chunks c WHERE c.id IN (SELECT value FROM json_each(@ids));");
+        command.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(chunkIds, Json));
+        var byId = new Dictionary<long, StoredChunk>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var chunk = ReadChunk(reader);
+            byId[chunk.Id] = chunk;
+        }
+        return [.. chunkIds.Where(byId.ContainsKey).Select(id => byId[id])];
+    }
+
+    protected override async ValueTask<IReadOnlyList<StoredChunk>> GetDocumentChunkPageCoreAsync(
+        long documentId, int fromOrdinal, int count, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = Command(connection,
+            $"SELECT {ChunkColumns} FROM chunks c WHERE c.document_id = @d AND c.ordinal >= @from ORDER BY c.ordinal LIMIT @n;");
+        command.Parameters.AddWithValue("@d", documentId);
+        command.Parameters.AddWithValue("@from", fromOrdinal);
+        command.Parameters.AddWithValue("@n", count);
+        var chunks = new List<StoredChunk>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            chunks.Add(ReadChunk(reader));
+        }
+        return chunks;
+    }
+
+    protected override async ValueTask<IReadOnlyList<DocumentSection>> GetSectionsCoreAsync(
+        long documentId, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = Command(connection,
+            "SELECT ordinal, heading_path FROM chunks WHERE document_id = @d AND heading_path IS NOT NULL ORDER BY ordinal;");
+        command.Parameters.AddWithValue("@d", documentId);
+        var sections = new List<DocumentSection>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var json = reader.GetString(1);
+            if (seen.Add(json))
+            {
+                sections.Add(new DocumentSection(JsonSerializer.Deserialize<string[]>(json, Json) ?? [], reader.GetInt32(0)));
+            }
+        }
+        return sections;
+    }
+
+    protected override async ValueTask<string?> GetDocumentContentCoreAsync(long documentId, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        var exists = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+            "SELECT COUNT(*) FROM documents WHERE id = @documentId;", new { documentId }, cancellationToken: cancellationToken));
+        if (exists == 0)
+        {
+            return null;
+        }
+        var texts = await connection.QueryAsync<string>(new CommandDefinition(
+            "SELECT text FROM chunks WHERE document_id = @documentId ORDER BY ordinal;", new { documentId },
+            cancellationToken: cancellationToken));
+        return string.Join('\n', texts);
+    }
+
+    // ---------------------------------------------------------------- keyword search
+
+    protected override async ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(
+        KeywordQuery query, CancellationToken cancellationToken)
+    {
+        var match = BuildMatch(query.Terms);
+        if (match is null)
+        {
+            return [];
+        }
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = Command(connection, string.Empty);
+        command.Parameters.AddWithValue("@q", match);
+        command.Parameters.AddWithValue("@n", query.Limit);
+        var sql = new StringBuilder(
+            "SELECT c.id, c.document_id, d.source_id, d.doc_key, d.kind, bm25(chunks_fts) AS score " +
+            "FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid JOIN documents d ON d.id = c.document_id " +
+            "WHERE chunks_fts MATCH @q");
+        sql.Append(" AND d.collection_id IN ").Append(AddList(command, "c", query.Filter.CollectionIds, v => v));
+        if (query.Filter.SourceIds is { } sources)
+        {
+            sql.Append(" AND d.source_id IN ").Append(AddList(command, "s", sources, v => SourceText(v)));
+        }
+        if (query.Filter.Kinds is { } kinds)
+        {
+            sql.Append(" AND d.kind IN ").Append(AddList(command, "k", kinds, v => v));
+        }
+        if (query.Filter.Languages is { } languages)
+        {
+            sql.Append(" AND d.language IN ").Append(AddList(command, "l", languages, v => v));
+        }
+        sql.Append(" ORDER BY score, c.id LIMIT @n;");
+        command.CommandText = sql.ToString();
+        var hits = new List<KeywordHit>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            hits.Add(new KeywordHit(
+                reader.GetInt64(0), reader.GetInt64(1), ParseSource(reader.GetString(2)), reader.GetString(3), reader.GetString(4),
+                -reader.GetDouble(5)));
+        }
+        return hits;
+    }
+
+    /// <summary>FTS5 query: every non-empty term as a quoted phrase, joined with OR; null when there is no term.</summary>
+    private static string? BuildMatch(IReadOnlyList<string> terms)
+    {
+        var phrases = terms
+            .Where(term => !string.IsNullOrWhiteSpace(term))
+            .Select(term => "\"" + term.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"")
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return phrases.Length == 0 ? null : string.Join(" OR ", phrases);
+    }
+
+    // ---------------------------------------------------------------- deletion
+
+    protected override async ValueTask<int> DeleteDocumentsCoreAsync(
+        string collectionId, Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
+    {
+        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        await using (connection)
+        await using (transaction)
+        {
+            await FillKeyTableAsync(connection, transaction, keys, cancellationToken);
+            var deleted = await DeleteDocumentsWhereAsync(connection, transaction,
+                "collection_id = @c AND source_id = @s AND doc_key IN (SELECT k FROM temp.work_keys)",
+                new { c = collectionId, s = SourceText(sourceId) });
+            await BumpGenerationAsync(connection, transaction, collectionId);
+            await transaction.CommitAsync(cancellationToken);
+            return deleted;
+        }
+    }
+
+    protected override async ValueTask<int> DeleteSourceCoreAsync(
+        string collectionId, Guid sourceId, CancellationToken cancellationToken)
+    {
+        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        await using (connection)
+        await using (transaction)
+        {
+            var parameters = new { c = collectionId, s = SourceText(sourceId) };
+            var deleted = await DeleteDocumentsWhereAsync(connection, transaction, "collection_id = @c AND source_id = @s", parameters);
+            await connection.ExecuteAsync(
+                "DELETE FROM sweep_runs WHERE collection_id = @c AND source_id = @s;", parameters, transaction);
+            await BumpGenerationAsync(connection, transaction, collectionId);
+            await transaction.CommitAsync(cancellationToken);
+            return deleted;
+        }
+    }
+
+    protected override async ValueTask DeleteCollectionCoreAsync(string collectionId, CancellationToken cancellationToken)
+    {
+        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        await using (connection)
+        await using (transaction)
+        {
+            var parameters = new { c = collectionId };
+            await DeleteDocumentsWhereAsync(connection, transaction, "collection_id = @c", parameters);
+            await connection.ExecuteAsync("DELETE FROM sweep_runs WHERE collection_id = @c;", parameters, transaction);
+            await connection.ExecuteAsync("DELETE FROM graph_nodes WHERE collection_id = @c;", parameters, transaction);
+            await connection.ExecuteAsync("DELETE FROM graph_edges WHERE collection_id = @c;", parameters, transaction);
+            // The generation counter stays (it must never go back) and is raised.
+            await BumpGenerationAsync(connection, transaction, collectionId);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        DropVectorIndexes(collectionId);
+    }
+
+    // ---------------------------------------------------------------- row readers
+
+    private static StoredDocument ReadDocument(SqliteDataReader reader) => new()
+    {
+        Id = reader.GetInt64(0),
+        CollectionId = reader.GetString(1),
+        SourceId = ParseSource(reader.GetString(2)),
+        Key = reader.GetString(3),
+        Kind = reader.GetString(4),
+        ContentHash = reader.GetString(5),
+        ChangeToken = reader.IsDBNull(6) ? null : reader.GetString(6),
+        Title = reader.IsDBNull(7) ? null : reader.GetString(7),
+        Language = reader.IsDBNull(8) ? null : reader.GetString(8),
+        AnalyzerFingerprint = reader.IsDBNull(9) ? null : reader.GetString(9),
+        Attributes = reader.IsDBNull(10)
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : new Dictionary<string, string>(
+                JsonSerializer.Deserialize<Dictionary<string, string>>(reader.GetString(10), Json) ?? [], StringComparer.Ordinal),
+        ChunkCount = reader.GetInt32(11),
+    };
+
+    private static StoredChunk ReadChunk(SqliteDataReader reader) => new()
+    {
+        Id = reader.GetInt64(0),
+        DocumentId = reader.GetInt64(1),
+        Ordinal = reader.GetInt32(2),
+        Text = reader.GetString(3),
+        SearchText = reader.IsDBNull(4) ? null : reader.GetString(4),
+        TextHash = reader.GetString(5),
+        Lines = reader.IsDBNull(6) || reader.IsDBNull(7) ? null : new LineRange(reader.GetInt32(6), reader.GetInt32(7)),
+        HeadingPath = reader.IsDBNull(8) ? null : JsonSerializer.Deserialize<string[]>(reader.GetString(8), Json),
+        Page = reader.IsDBNull(9) ? null : reader.GetInt32(9),
+    };
+
+    /// <summary>Writes documents and their chunks on one write transaction with prepared commands.</summary>
+    private sealed class DocumentWriter : IAsyncDisposable
+    {
+        private readonly SqliteConnection _connection;
+        private readonly SqliteTransaction _transaction;
+        private readonly SqliteCommand _find;
+        private readonly SqliteCommand _insertChunk;
+        private readonly SqliteCommand _insertFts;
+        private readonly Dictionary<(string, string), long> _runs = [];
+
+        public DocumentWriter(SqliteConnection connection, SqliteTransaction transaction)
+        {
+            _connection = connection;
+            _transaction = transaction;
+            _find = Command(connection,
+                "SELECT id, content_hash, analyzer_fingerprint FROM documents " +
+                "WHERE collection_id = @c AND source_id = @s AND doc_key = @k;", transaction);
+            _find.Parameters.Add("@c", SqliteType.Text);
+            _find.Parameters.Add("@s", SqliteType.Text);
+            _find.Parameters.Add("@k", SqliteType.Text);
+            _insertChunk = Command(connection,
+                "INSERT INTO chunks(document_id, ordinal, text, search_text, text_hash, line_start, line_end, heading_path, page) " +
+                "VALUES(@d, @o, @t, @st, @h, @ls, @le, @hp, @p); SELECT last_insert_rowid();", transaction);
+            foreach (var name in new[] { "@d", "@o", "@t", "@st", "@h", "@ls", "@le", "@hp", "@p" })
+            {
+                _insertChunk.Parameters.Add(new SqliteParameter { ParameterName = name });
+            }
+            _insertFts = Command(connection, "INSERT INTO chunks_fts(rowid, search_text) VALUES(@id, @st);", transaction);
+            _insertFts.Parameters.Add("@id", SqliteType.Integer);
+            _insertFts.Parameters.Add("@st", SqliteType.Text);
+        }
+
+        /// <summary>
+        /// Writes one document. Same content hash and analyzer fingerprint: only the document fields change, chunks and vectors stay.
+        /// Otherwise the chunks are replaced and the old vectors removed. Returns the document id.
+        /// </summary>
+        public async Task<long> WriteAsync(IndexDocument document, IReadOnlyList<DocumentChunk> chunks, CancellationToken cancellationToken)
+        {
+            var (id, keepChunks) = await PrepareAsync(document, chunks.Count, cancellationToken);
+            if (!keepChunks)
+            {
+                foreach (var chunk in chunks)
+                {
+                    await InsertChunkAsync(id, chunk, cancellationToken);
+                }
+            }
+            return id;
+        }
+
+        /// <summary>Streams the chunks of one document into the transaction; returns a rejection reason or null.</summary>
+        public async Task<EngineMessage?> WriteStreamedAsync(
+            IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken)
+        {
+            var (id, _) = await PrepareAsync(document, chunkCount: 0, cancellationToken, forceReplace: true);
+            int? previous = null;
+            var count = 0;
+            await foreach (var chunk in chunks.WithCancellation(cancellationToken))
+            {
+                if (ValidateNextChunk(previous, chunk) is { } reason)
+                {
+                    return reason;
+                }
+                previous = chunk.Ordinal;
+                await InsertChunkAsync(id, chunk, cancellationToken);
+                count++;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            await _connection.ExecuteAsync(
+                "UPDATE documents SET chunk_count = @count WHERE id = @id;", new { count, id }, _transaction);
+            return null;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _find.DisposeAsync();
+            await _insertChunk.DisposeAsync();
+            await _insertFts.DisposeAsync();
+        }
+
+        private async Task<(long Id, bool KeepChunks)> PrepareAsync(
+            IndexDocument document, int chunkCount, CancellationToken cancellationToken, bool forceReplace = false)
+        {
+            var source = SourceText(document.SourceId);
+            _find.Parameters["@c"].Value = document.CollectionId;
+            _find.Parameters["@s"].Value = source;
+            _find.Parameters["@k"].Value = document.Key;
+            long? existingId = null;
+            var sameContent = false;
+            await using (var reader = await _find.ExecuteReaderAsync(cancellationToken))
+            {
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    existingId = reader.GetInt64(0);
+                    sameContent = !forceReplace
+                        && string.Equals(reader.GetString(1), document.ContentHash, StringComparison.Ordinal)
+                        && string.Equals(reader.IsDBNull(2) ? null : reader.GetString(2), document.AnalyzerFingerprint,
+                            StringComparison.Ordinal);
+                }
+            }
+            var run = await CurrentRunAsync(document.CollectionId, source);
+            var fields = new
+            {
+                c = document.CollectionId,
+                s = source,
+                k = document.Key,
+                kind = document.Kind,
+                hash = document.ContentHash,
+                token = document.ChangeToken,
+                title = document.Title,
+                language = document.Language,
+                fingerprint = document.AnalyzerFingerprint,
+                attributes = document.Attributes is { Count: > 0 } attributes ? JsonSerializer.Serialize(attributes, Json) : null,
+                count = chunkCount,
+                run,
+                id = existingId ?? 0,
+            };
+            if (existingId is { } id)
+            {
+                if (sameContent)
+                {
+                    // Identical content: the chunks and their vectors stay; the other fields may change.
+                    await _connection.ExecuteAsync(
+                        "UPDATE documents SET kind = @kind, change_token = @token, title = @title, language = @language, " +
+                        "attributes = @attributes, seen_run = MAX(seen_run, @run) WHERE id = @id;", fields, _transaction);
+                    return (id, true);
+                }
+                const string oldChunks = "SELECT id FROM chunks WHERE document_id = @id";
+                await _connection.ExecuteAsync($"DELETE FROM embeddings WHERE chunk_id IN ({oldChunks});", fields, _transaction);
+                await _connection.ExecuteAsync($"DELETE FROM chunks_fts WHERE rowid IN ({oldChunks});", fields, _transaction);
+                await _connection.ExecuteAsync("DELETE FROM chunks WHERE document_id = @id;", fields, _transaction);
+                await _connection.ExecuteAsync(
+                    "UPDATE documents SET kind = @kind, content_hash = @hash, change_token = @token, title = @title, " +
+                    "language = @language, analyzer_fingerprint = @fingerprint, attributes = @attributes, chunk_count = @count, " +
+                    "seen_run = MAX(seen_run, @run) WHERE id = @id;", fields, _transaction);
+                return (id, false);
+            }
+            var newId = await _connection.ExecuteScalarAsync<long>(
+                "INSERT INTO documents(collection_id, source_id, doc_key, kind, content_hash, change_token, title, language, " +
+                "analyzer_fingerprint, attributes, chunk_count, seen_run) " +
+                "VALUES(@c, @s, @k, @kind, @hash, @token, @title, @language, @fingerprint, @attributes, @count, @run); " +
+                "SELECT last_insert_rowid();", fields, _transaction);
+            return (newId, false);
+        }
+
+        private async Task<long> CurrentRunAsync(string collectionId, string source)
+        {
+            if (!_runs.TryGetValue((collectionId, source), out var run))
+            {
+                run = await _connection.ExecuteScalarAsync<long?>(
+                    "SELECT last_run FROM sweep_runs WHERE collection_id = @c AND source_id = @s;",
+                    new { c = collectionId, s = source }, _transaction) ?? 0;
+                _runs[(collectionId, source)] = run;
+            }
+            return run;
+        }
+
+        private async Task InsertChunkAsync(long documentId, DocumentChunk chunk, CancellationToken cancellationToken)
+        {
+            var p = _insertChunk.Parameters;
+            p["@d"].Value = documentId;
+            p["@o"].Value = chunk.Ordinal;
+            p["@t"].Value = chunk.Text;
+            p["@st"].Value = (object?)chunk.SearchText ?? DBNull.Value;
+            p["@h"].Value = chunk.TextHash;
+            p["@ls"].Value = chunk.Lines is { } lines ? lines.Start : DBNull.Value;
+            p["@le"].Value = chunk.Lines is { } range ? range.End : DBNull.Value;
+            p["@hp"].Value = chunk.HeadingPath is { } path ? JsonSerializer.Serialize(path, Json) : DBNull.Value;
+            p["@p"].Value = chunk.Page is { } page ? page : DBNull.Value;
+            var chunkId = Convert.ToInt64(await _insertChunk.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+            _insertFts.Parameters["@id"].Value = chunkId;
+            _insertFts.Parameters["@st"].Value = chunk.SearchText ?? chunk.Text;
+            await _insertFts.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
+}
