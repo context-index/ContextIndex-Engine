@@ -2,6 +2,7 @@
 
 using System.Numerics;
 using System.Runtime.InteropServices;
+using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Vectors;
@@ -29,6 +30,12 @@ public sealed record InMemoryVectorIndexOptions
     /// missed when no re-ranked candidate reveals it (a document rewritten with the same content but another kind or language).
     /// </summary>
     public int FullReloadAfterRefreshes { get; init; } = 64;
+
+    /// <summary>
+    /// Receives <see cref="StoreFeatureUnavailable"/> once per store when a feature the index would use is off: reading vectors by
+    /// chunk id (no re-rank) or the generation counter (the index then cannot see the store's changes until it is unloaded).
+    /// </summary>
+    public IEngineEventSink? Events { get; init; }
 }
 
 /// <summary>Why vector indexes are asked to release memory.</summary>
@@ -129,6 +136,14 @@ public sealed class InMemoryVectorIndex : IDisposable
         Touch();
         var predicate = CreatePredicate(filter);
         var rerank = _options.RerankFactor > 0 && _store.Capabilities.IsCallable(StoreFeature.VectorRead);
+        if (_options.RerankFactor > 0 && !rerank)
+        {
+            StoreFeatureNotices.ReportOnce(_store, StoreFeature.VectorRead, _options.Events);
+        }
+        if (!_store.Capabilities.IsCallable(StoreFeature.Generation))
+        {
+            StoreFeatureNotices.ReportOnce(_store, StoreFeature.Generation, _options.Events);
+        }
         for (var attempt = 0; ; attempt++)
         {
             var snapshot = await GetCurrentSnapshotAsync(cancellationToken);

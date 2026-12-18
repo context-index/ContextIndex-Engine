@@ -1,4 +1,26 @@
 #nullable enable
+const ContextIndex.Engine.Events.EngineFormat.Current = "contextindex-engine-format-1" -> string!
+ContextIndex.Engine.Events.EngineFormat
+ContextIndex.Engine.Events.EngineStoreOpener
+ContextIndex.Engine.Events.EngineStoreOpenOptions
+ContextIndex.Engine.Events.EngineStoreOpenOptions.<Clone>$() -> ContextIndex.Engine.Events.EngineStoreOpenOptions!
+ContextIndex.Engine.Events.EngineStoreOpenOptions.EngineFormat.get -> string!
+ContextIndex.Engine.Events.EngineStoreOpenOptions.EngineFormat.init -> void
+ContextIndex.Engine.Events.EngineStoreOpenOptions.EngineStoreOpenOptions() -> void
+ContextIndex.Engine.Events.EngineStoreOpenOptions.Equals(ContextIndex.Engine.Events.EngineStoreOpenOptions? other) -> bool
+ContextIndex.Engine.Events.EngineStoreOpenOptions.Mode.get -> ContextIndex.Engine.Storage.StoreOpenMode
+ContextIndex.Engine.Events.EngineStoreOpenOptions.Mode.init -> void
+ContextIndex.Engine.Events.EngineStoreOpenOptions.Policy.get -> ContextIndex.Engine.Storage.StoreUpgradePolicy
+ContextIndex.Engine.Events.EngineStoreOpenOptions.Policy.init -> void
+ContextIndex.Engine.Events.EngineStoreOpenResult
+ContextIndex.Engine.Events.EngineStoreOpenResult.<Clone>$() -> ContextIndex.Engine.Events.EngineStoreOpenResult!
+ContextIndex.Engine.Events.EngineStoreOpenResult.Deconstruct(out ContextIndex.Engine.Storage.StoreInfo! Info, out bool RebuildRequired) -> void
+ContextIndex.Engine.Events.EngineStoreOpenResult.EngineStoreOpenResult(ContextIndex.Engine.Storage.StoreInfo! Info, bool RebuildRequired) -> void
+ContextIndex.Engine.Events.EngineStoreOpenResult.Equals(ContextIndex.Engine.Events.EngineStoreOpenResult? other) -> bool
+ContextIndex.Engine.Events.EngineStoreOpenResult.Info.get -> ContextIndex.Engine.Storage.StoreInfo!
+ContextIndex.Engine.Events.EngineStoreOpenResult.Info.init -> void
+ContextIndex.Engine.Events.EngineStoreOpenResult.RebuildRequired.get -> bool
+ContextIndex.Engine.Events.EngineStoreOpenResult.RebuildRequired.init -> void
 ContextIndex.Engine.Indexing.ContentDecision
 ContextIndex.Engine.Indexing.ContentDecision.Reindex = 2 -> ContextIndex.Engine.Indexing.ContentDecision
 ContextIndex.Engine.Indexing.ContentDecision.Unchanged = 0 -> ContextIndex.Engine.Indexing.ContentDecision
@@ -38,6 +60,8 @@ ContextIndex.Engine.Indexing.SyncOptions.AnalyzerFingerprint.init -> void
 ContextIndex.Engine.Indexing.SyncOptions.BatchSize.get -> int
 ContextIndex.Engine.Indexing.SyncOptions.BatchSize.init -> void
 ContextIndex.Engine.Indexing.SyncOptions.Equals(ContextIndex.Engine.Indexing.SyncOptions? other) -> bool
+ContextIndex.Engine.Indexing.SyncOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Indexing.SyncOptions.Events.init -> void
 ContextIndex.Engine.Indexing.SyncOptions.IgnoreChangeTokens.get -> bool
 ContextIndex.Engine.Indexing.SyncOptions.IgnoreChangeTokens.init -> void
 ContextIndex.Engine.Indexing.SyncOptions.RemoveMissing.get -> bool
@@ -81,6 +105,8 @@ ContextIndex.Engine.Vectors.InMemoryVectorIndex.UnloadIfIdle() -> bool
 ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions
 ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.<Clone>$() -> ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!
 ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Equals(ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? other) -> bool
+ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Events.init -> void
 ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.FullReloadAfterRefreshes.get -> int
 ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.FullReloadAfterRefreshes.init -> void
 ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.IdleTimeout.get -> System.TimeSpan
@@ -103,6 +129,12 @@ ContextIndex.Engine.Vectors.VectorIndexTrimmer.VectorIndexTrimmer(System.Func<bo
 ContextIndex.Engine.Vectors.VectorIndexTrimReason
 ContextIndex.Engine.Vectors.VectorIndexTrimReason.Idle = 0 -> ContextIndex.Engine.Vectors.VectorIndexTrimReason
 ContextIndex.Engine.Vectors.VectorIndexTrimReason.MemoryPressure = 1 -> ContextIndex.Engine.Vectors.VectorIndexTrimReason
+override ContextIndex.Engine.Events.EngineStoreOpenOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Events.EngineStoreOpenOptions.GetHashCode() -> int
+override ContextIndex.Engine.Events.EngineStoreOpenOptions.ToString() -> string!
+override ContextIndex.Engine.Events.EngineStoreOpenResult.Equals(object? obj) -> bool
+override ContextIndex.Engine.Events.EngineStoreOpenResult.GetHashCode() -> int
+override ContextIndex.Engine.Events.EngineStoreOpenResult.ToString() -> string!
 override ContextIndex.Engine.Indexing.ExtractedDocument.Equals(object? obj) -> bool
 override ContextIndex.Engine.Indexing.ExtractedDocument.GetHashCode() -> int
 override ContextIndex.Engine.Indexing.ExtractedDocument.ToString() -> string!
@@ -118,6 +150,11 @@ override ContextIndex.Engine.Indexing.SyncResult.ToString() -> string!
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.GetHashCode() -> int
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.ToString() -> string!
+static ContextIndex.Engine.Events.EngineStoreOpener.OpenAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.Events.EngineStoreOpenOptions? options = null, ContextIndex.Engine.Events.IEngineEventSink? events = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Events.EngineStoreOpenResult!>
+static ContextIndex.Engine.Events.EngineStoreOpenOptions.operator !=(ContextIndex.Engine.Events.EngineStoreOpenOptions? left, ContextIndex.Engine.Events.EngineStoreOpenOptions? right) -> bool
+static ContextIndex.Engine.Events.EngineStoreOpenOptions.operator ==(ContextIndex.Engine.Events.EngineStoreOpenOptions? left, ContextIndex.Engine.Events.EngineStoreOpenOptions? right) -> bool
+static ContextIndex.Engine.Events.EngineStoreOpenResult.operator !=(ContextIndex.Engine.Events.EngineStoreOpenResult? left, ContextIndex.Engine.Events.EngineStoreOpenResult? right) -> bool
+static ContextIndex.Engine.Events.EngineStoreOpenResult.operator ==(ContextIndex.Engine.Events.EngineStoreOpenResult? left, ContextIndex.Engine.Events.EngineStoreOpenResult? right) -> bool
 static ContextIndex.Engine.Indexing.DocumentChangeDetector.CanSkipWithoutReading(ContextIndex.Engine.DocumentState? stored, string? incomingChangeToken, string? analyzerFingerprint, bool ignoreChangeTokens = false) -> bool
 static ContextIndex.Engine.Indexing.DocumentChangeDetector.DecideAfterExtraction(ContextIndex.Engine.DocumentState? stored, string? incomingChangeToken, string! contentHash, string? analyzerFingerprint) -> ContextIndex.Engine.Indexing.ContentDecision
 static ContextIndex.Engine.Indexing.ExtractedDocument.operator !=(ContextIndex.Engine.Indexing.ExtractedDocument? left, ContextIndex.Engine.Indexing.ExtractedDocument? right) -> bool

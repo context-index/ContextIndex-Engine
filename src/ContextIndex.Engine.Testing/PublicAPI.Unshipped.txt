@@ -38,6 +38,11 @@ ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Sweep_removes_u
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_index_maintenance_succeeds_and_changes_no_result() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_read_by_chunk_id_equals_the_paged_read() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_search_sees_new_vectors_after_writes() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RecordingEventSink
+ContextIndex.Engine.Testing.RecordingEventSink.Events.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Events.EngineEvent!>!
+ContextIndex.Engine.Testing.RecordingEventSink.OfType<T>() -> System.Collections.Generic.IReadOnlyList<T!>!
+ContextIndex.Engine.Testing.RecordingEventSink.Publish(ContextIndex.Engine.Events.EngineEvent! engineEvent) -> void
+ContextIndex.Engine.Testing.RecordingEventSink.RecordingEventSink() -> void
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.A_document_becomes_visible_with_all_its_chunks_or_not_at_all() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Batch_delete_of_100000_keys_runs_in_one_call() -> System.Threading.Tasks.Task!
