@@ -1,0 +1,242 @@
+// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.Json;
+using ContextIndex.Engine.Storage;
+using ContextIndex.Engine.Vectors;
+using Dapper;
+using Microsoft.Data.Sqlite;
+
+namespace ContextIndex.Engine.Store.Sqlite;
+
+/// <summary>
+/// The reference index store (design 3.3): one SQLite file, every member of <see cref="IndexStoreBase"/> implemented and every
+/// feature <see cref="CapabilityLevel.Native"/>. Keys are stored as TEXT with the BINARY collation (ordinal, never normalised).
+/// Writes run in IMMEDIATE transactions that also raise the collection's generation counter. Old schemas are reset, never migrated.
+/// Construction never touches the file; <see cref="IndexStoreBase.OpenAsync"/> opens or creates it.
+/// </summary>
+public sealed partial class SqliteIndexStore : IndexStoreBase
+{
+    /// <summary>Schema version in <c>PRAGMA user_version</c>. A change resets older files (they are rebuilt).</summary>
+    public const int SchemaVersion = 1;
+
+    private const string FormatFingerprintProperty = "format_fingerprint";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.General);
+
+    private readonly string _path;
+    private readonly ConcurrentDictionary<(string Collection, string Model), InMemoryVectorIndex> _vectorIndexes = new();
+    private string _connectionString = string.Empty;
+
+    public SqliteIndexStore(string databasePath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(databasePath);
+        _path = databasePath;
+    }
+
+    public string DatabasePath => _path;
+
+    public override StoreCapabilities Capabilities => StoreCapabilities.AllNative;
+
+    // ---------------------------------------------------------------- lifecycle
+
+    protected override async ValueTask<StoreInfo> OpenCoreAsync(
+        StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken)
+    {
+        var exists = File.Exists(_path);
+        if (!exists && (mode == StoreOpenMode.ReadOnly || policy == StoreUpgradePolicy.NoUpgrades))
+        {
+            throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaMissing));
+        }
+        _connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = _path,
+            Mode = mode == StoreOpenMode.ReadOnly
+                ? SqliteOpenMode.ReadOnly
+                : exists ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadWriteCreate,
+            Pooling = true,
+            DefaultTimeout = 30,
+        }.ToString();
+
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        var version = await connection.ExecuteScalarAsync<long>("PRAGMA user_version;");
+        var wasReset = false;
+        if (version > SchemaVersion)
+        {
+            throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaNewer));
+        }
+        if (version < SchemaVersion)
+        {
+            if (policy == StoreUpgradePolicy.NoUpgrades)
+            {
+                throw new StoreUnavailableException(new EngineMessage(
+                    version == 0 ? EngineMessageCodes.StoreSchemaMissing : EngineMessageCodes.StoreSchemaOutdated));
+            }
+            wasReset = version != 0;
+            await SqliteSchema.ResetAsync(connection, cancellationToken);
+        }
+        var fingerprint = await connection.ExecuteScalarAsync<string?>(
+            "SELECT value FROM store_props WHERE name = @name;", new { name = FormatFingerprintProperty });
+        return new StoreInfo(fingerprint, SchemaVersion, wasReset);
+    }
+
+    protected override async ValueTask<string?> GetFormatFingerprintCoreAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<string?>(
+            new CommandDefinition("SELECT value FROM store_props WHERE name = @name;", new { name = FormatFingerprintProperty },
+                cancellationToken: cancellationToken));
+    }
+
+    protected override async ValueTask SetFormatFingerprintCoreAsync(string fingerprint, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "INSERT INTO store_props(name, value) VALUES(@name, @value) ON CONFLICT(name) DO UPDATE SET value = excluded.value;",
+            new { name = FormatFingerprintProperty, value = fingerprint }, cancellationToken: cancellationToken));
+    }
+
+    protected override ValueTask DisposeCoreAsync()
+    {
+        foreach (var index in _vectorIndexes.Values)
+        {
+            index.Dispose();
+        }
+        _vectorIndexes.Clear();
+        if (_connectionString.Length > 0)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            SqliteConnection.ClearPool(connection);
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    // ---------------------------------------------------------------- meta
+
+    protected override async ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<string?>(
+            new CommandDefinition("SELECT value FROM meta WHERE key = @key;", new { key }, cancellationToken: cancellationToken));
+    }
+
+    protected override async ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        var sql = value is null
+            ? "DELETE FROM meta WHERE key = @key;"
+            : "INSERT INTO meta(key, value) VALUES(@key, @value) ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
+        await connection.ExecuteAsync(new CommandDefinition(sql, new { key, value }, cancellationToken: cancellationToken));
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private async ValueTask<SqliteConnection> OpenConnectionAsync(CancellationToken cancellationToken)
+    {
+        var connection = new SqliteConnection(_connectionString);
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>Opens a connection with an IMMEDIATE transaction (one writer at a time).</summary>
+    private async ValueTask<(SqliteConnection Connection, SqliteTransaction Transaction)> BeginWriteAsync(
+        CancellationToken cancellationToken)
+    {
+        var connection = await OpenConnectionAsync(cancellationToken);
+        try
+        {
+            var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+            return (connection, transaction);
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static Task BumpGenerationAsync(SqliteConnection connection, SqliteTransaction transaction, string collectionId) =>
+        connection.ExecuteAsync(
+            "INSERT INTO generations(collection_id, generation) VALUES(@collectionId, 1) " +
+            "ON CONFLICT(collection_id) DO UPDATE SET generation = generation + 1;",
+            new { collectionId }, transaction);
+
+    private static string SourceText(Guid sourceId) => sourceId.ToString("D", CultureInfo.InvariantCulture);
+
+    private static Guid ParseSource(string value) => Guid.ParseExact(value, "D");
+
+    private static SqliteCommand Command(SqliteConnection connection, string sql, SqliteTransaction? transaction = null)
+    {
+        var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.Transaction = transaction;
+        return command;
+    }
+
+    /// <summary>Adds <c>@{prefix}0..n</c> parameters and returns the SQL list "(@p0, @p1, ...)".</summary>
+    private static string AddList<T>(SqliteCommand command, string prefix, IEnumerable<T> values, Func<T, object> convert)
+    {
+        var names = new List<string>();
+        foreach (var value in values)
+        {
+            var name = "@" + prefix + names.Count.ToString(CultureInfo.InvariantCulture);
+            command.Parameters.AddWithValue(name, convert(value));
+            names.Add(name);
+        }
+        return "(" + string.Join(", ", names) + ")";
+    }
+
+    /// <summary>Fills the connection's temporary key table with <paramref name="keys"/>.</summary>
+    private static async Task FillKeyTableAsync(
+        SqliteConnection connection, SqliteTransaction transaction, IEnumerable<string> keys, CancellationToken cancellationToken)
+    {
+        await connection.ExecuteAsync(
+            "CREATE TEMP TABLE IF NOT EXISTS work_keys(k TEXT PRIMARY KEY) WITHOUT ROWID; DELETE FROM temp.work_keys;",
+            transaction: transaction);
+        await using var insert = Command(connection, "INSERT OR IGNORE INTO temp.work_keys(k) VALUES(@k);", transaction);
+        var parameter = insert.Parameters.Add("@k", SqliteType.Text);
+        foreach (var key in keys)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            parameter.Value = key;
+            await insert.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>Deletes the documents matching <paramref name="where"/> with their chunks, search rows and vectors. Returns the count.</summary>
+    private static async Task<int> DeleteDocumentsWhereAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string where, object parameters)
+    {
+        await connection.ExecuteAsync("DROP TABLE IF EXISTS temp.doomed;", transaction: transaction);
+        await connection.ExecuteAsync(
+            $"CREATE TEMP TABLE doomed AS SELECT id FROM documents WHERE {where};", parameters, transaction);
+        const string chunkIds = "SELECT c.id FROM chunks c WHERE c.document_id IN (SELECT id FROM temp.doomed)";
+        await connection.ExecuteAsync($"DELETE FROM embeddings WHERE chunk_id IN ({chunkIds});", transaction: transaction);
+        await connection.ExecuteAsync($"DELETE FROM chunks_fts WHERE rowid IN ({chunkIds});", transaction: transaction);
+        await connection.ExecuteAsync("DELETE FROM chunks WHERE document_id IN (SELECT id FROM temp.doomed);", transaction: transaction);
+        var deleted = await connection.ExecuteAsync(
+            "DELETE FROM documents WHERE id IN (SELECT id FROM temp.doomed);", transaction: transaction);
+        await connection.ExecuteAsync("DROP TABLE temp.doomed;", transaction: transaction);
+        return deleted;
+    }
+
+    private void DropVectorIndexes(string collectionId)
+    {
+        foreach (var key in _vectorIndexes.Keys.Where(key => key.Collection == collectionId).ToArray())
+        {
+            if (_vectorIndexes.TryRemove(key, out var index))
+            {
+                index.Dispose();
+            }
+        }
+    }
+}
