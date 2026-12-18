@@ -65,7 +65,9 @@ public abstract class StoreTestBase<TFactory> : IAsyncDisposable
             Chunks = [.. chunkTexts.Select((text, i) => new DocumentChunk(i, text))],
         };
 
-    protected static IndexDocument Doc(string key, string text = "content") => Doc(key, [text]);
+    protected static IndexDocument Doc(string key) => Doc(key, ["content"]);
+
+    protected static IndexDocument Doc(string key, string text) => Doc(key, [text]);
 
     protected static async Task<UpsertResult> WriteAsync(IndexStoreBase store, params IndexDocument[] documents)
     {

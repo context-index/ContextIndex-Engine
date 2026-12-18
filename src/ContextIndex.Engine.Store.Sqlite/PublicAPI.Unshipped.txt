@@ -1,0 +1,6 @@
+#nullable enable
+const ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SchemaVersion = 1 -> int
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.DatabasePath.get -> string!
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SqliteIndexStore(string! databasePath) -> void
+override ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.Capabilities.get -> ContextIndex.Engine.Storage.StoreCapabilities!

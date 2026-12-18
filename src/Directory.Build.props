@@ -1,0 +1,12 @@
+<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <!-- Public API tracking for every package (design 4.3): PublicAPI.Shipped.txt (released API) and PublicAPI.Unshipped.txt (API
+       added since the last release) next to each project. An undeclared public symbol (RS0016), a declared symbol that no longer
+       exists (RS0017) and nullability mismatches (RS0036, RS0037) fail the build (.editorconfig makes them errors). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+</Project>

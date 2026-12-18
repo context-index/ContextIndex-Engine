@@ -42,20 +42,22 @@ public static class PackageClosure
     /// <summary>Package ids (all target frameworks) and framework references of a project under <c>src/</c>.</summary>
     public static (IReadOnlyList<string> Packages, IReadOnlyList<string> FrameworkReferences) Read(string projectName)
     {
-        var assets = Path.Combine(RepositoryRoot(), "src", projectName, "obj", "project.assets.json");
-        if (!File.Exists(assets))
-        {
-            throw new InvalidOperationException($"{assets} does not exist: restore the solution first.");
-        }
+        var assets = AssetsPath(projectName);
         using var json = JsonDocument.Parse(File.ReadAllText(assets));
+        // Build-only references (PrivateAssets="all", for example the public API analyzer) never reach a consumer.
+        var buildOnly = DirectDependencies(json.RootElement)
+            .Where(d => string.Equals(d.Value, "All", StringComparison.OrdinalIgnoreCase))
+            .Select(d => d.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var packages = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var target in json.RootElement.GetProperty("targets").EnumerateObject())
         {
             foreach (var library in target.Value.EnumerateObject())
             {
-                if (library.Value.TryGetProperty("type", out var type) && type.GetString() == "package")
+                var name = library.Name.Split('/')[0];
+                if (library.Value.TryGetProperty("type", out var type) && type.GetString() == "package" && !buildOnly.Contains(name))
                 {
-                    packages.Add(library.Name.Split('/')[0]);
+                    packages.Add(name);
                 }
             }
         }
@@ -71,6 +73,38 @@ public static class PackageClosure
             }
         }
         return ([.. packages], [.. frameworkReferences]);
+    }
+
+    /// <summary>The direct package references of a project under <c>src/</c> with their suppressed assets ("All" = build only).</summary>
+    public static IReadOnlyDictionary<string, string> DirectDependencies(string projectName)
+    {
+        using var json = JsonDocument.Parse(File.ReadAllText(AssetsPath(projectName)));
+        return DirectDependencies(json.RootElement);
+    }
+
+    private static Dictionary<string, string> DirectDependencies(JsonElement root)
+    {
+        var dependencies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var framework in root.GetProperty("project").GetProperty("frameworks").EnumerateObject())
+        {
+            if (!framework.Value.TryGetProperty("dependencies", out var direct))
+            {
+                continue;
+            }
+            foreach (var dependency in direct.EnumerateObject())
+            {
+                dependencies[dependency.Name] = dependency.Value.TryGetProperty("suppressParent", out var suppress)
+                    ? suppress.GetString() ?? string.Empty
+                    : string.Empty;
+            }
+        }
+        return dependencies;
+    }
+
+    private static string AssetsPath(string projectName)
+    {
+        var assets = Path.Combine(RepositoryRoot(), "src", projectName, "obj", "project.assets.json");
+        return File.Exists(assets) ? assets : throw new InvalidOperationException($"{assets} does not exist: restore the solution first.");
     }
 
     /// <summary>The banned packages and framework references found in a project's closure.</summary>
