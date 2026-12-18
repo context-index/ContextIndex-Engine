@@ -8,7 +8,7 @@ published yet.
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `StoreCapabilities`, `EngineMessage` | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage` | none |
 | `ContextIndex.Engine` | net11.0 | change-token/content-hash skip rules, `SourceSynchronizer`, `InMemoryVectorIndex` | none |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 

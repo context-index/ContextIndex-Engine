@@ -39,3 +39,17 @@ public sealed class SqliteStoreFactory : IStoreFactory
 public sealed class SqliteStoreRequiredContractTests : RequiredStoreContractTests<SqliteStoreFactory>;
 
 public sealed class SqliteStoreOptionalContractTests : OptionalStoreContractTests<SqliteStoreFactory>;
+
+/// <summary>Creates <see cref="CallCountingIndexStore"/> decorators over SQLite stores (design 3.3: decorators keep the contract).</summary>
+public sealed class DecoratedSqliteStoreFactory : IStoreFactory
+{
+    private readonly SqliteStoreFactory _inner = new();
+
+    public IndexStoreBase Create(string storage) => new CallCountingIndexStore(_inner.Create(storage));
+
+    public ValueTask DisposeAsync() => _inner.DisposeAsync();
+}
+
+public sealed class DecoratedSqliteStoreRequiredContractTests : RequiredStoreContractTests<DecoratedSqliteStoreFactory>;
+
+public sealed class DecoratedSqliteStoreOptionalContractTests : OptionalStoreContractTests<DecoratedSqliteStoreFactory>;

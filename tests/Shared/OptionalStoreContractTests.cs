@@ -18,7 +18,7 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
     public void Capabilities_are_consistent_with_the_overridden_members()
     {
         var store = CreateStore();
-        Assert.Empty(StoreCapabilityChecks.FindInconsistencies(store.GetType(), store.Capabilities));
+        Assert.Empty(StoreCapabilityChecks.FindInconsistencies(store));
     }
 
     [Fact]

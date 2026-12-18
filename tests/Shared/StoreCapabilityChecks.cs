@@ -61,6 +61,17 @@ public static class StoreCapabilityChecks
         return problems;
     }
 
+    /// <summary>
+    /// The inconsistencies of a store instance. A decorator (<see cref="DelegatingIndexStore"/>) forwards every member and declares
+    /// the capabilities of the store it wraps, so the innermost store is checked.
+    /// </summary>
+    public static IReadOnlyList<string> FindInconsistencies(IndexStoreBase store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        var checkedStore = store is DelegatingIndexStore delegating ? delegating.Innermost : store;
+        return FindInconsistencies(checkedStore.GetType(), store.Capabilities);
+    }
+
     /// <summary>The virtual members of <see cref="IndexStoreBase"/> a store does not override (reference-store completeness).</summary>
     public static IReadOnlyList<string> MissingOverrides(Type storeType) =>
         [.. VirtualMembers().Where(m => !IsOverriddenBy(m, storeType)).Select(m => m.Name)];
