@@ -120,6 +120,7 @@ public sealed class PageTextTests
         { "nested lists", string.Concat(Enumerable.Repeat("<ul><li>", 250_000)) + "deep" },
         { "formatting", string.Concat(Enumerable.Range(0, 500).Select(i => $"<font size={i}>")) + string.Concat(Enumerable.Repeat("<p>x", 400_000)) },
         { "end tags", string.Concat(Enumerable.Repeat("<b>", 500)) + string.Concat(Enumerable.Repeat("</i>", 500_000)) + "deep" },
+        { "end tags behind a block", "<i><p>" + string.Concat(Enumerable.Repeat("<b>", 100_000)) + string.Concat(Enumerable.Repeat("</i>", 420_000)) },
         { "attributes", "<p " + string.Concat(Enumerable.Range(0, 250_000).Select(i => $"a{i} ")) + ">deep</p>" },
         { "same attribute", "<p " + string.Concat(Enumerable.Repeat("style ", 330_000)) + ">deep</p>" },
         { "open comment", "<p>deep</p>" + string.Concat(Enumerable.Repeat("<!--", 500_000)) },

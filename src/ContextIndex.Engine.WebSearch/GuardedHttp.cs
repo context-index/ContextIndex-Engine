@@ -5,7 +5,6 @@
 
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
 using ContextIndex.Engine.Events;
 
 namespace ContextIndex.Engine.WebSearch;
@@ -104,8 +103,6 @@ internal sealed class GuardedHttp : IDisposable
             MaxResponseDrainSize = 0,
             PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-            // Servers send addresses with letters outside ASCII unescaped, as UTF-8.
-            ResponseHeaderEncodingSelector = (_, _) => Encoding.UTF8,
             ConnectCallback = ConnectAsync,
         })
         {

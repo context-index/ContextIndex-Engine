@@ -184,6 +184,18 @@ public sealed class AddressTests
     }
 
     [Fact]
+    public async Task An_IPv4_address_in_IPv6_form_follows_the_rules_of_IPv4()
+    {
+        await using var web = new FakeWeb().Page("site.test/", "<p>public</p>").Page("wiki.lan/", "<p>internal</p>")
+            .Name("site.test", $"::ffff:{FakeWeb.PublicAddress}").Name("wiki.lan", "::ffff:10.0.0.1").Name("other.lan", "::ffff:169.254.169.254");
+        using var fetcher = web.Fetcher(options => options with { InternalTargets = [new("wiki.lan", 80), new("other.lan", 80)] });
+        Assert.Equal("public", (await fetcher.FetchAsync(new Uri("http://site.test/"))).Text.Value);
+        Assert.Equal("internal", (await fetcher.FetchAsync(new Uri("http://wiki.lan/"))).Text.Value);
+        await Refused(fetcher, "http://other.lan/", EngineMessageCodes.WebAddressBlocked);
+        Assert.Equal([FakeWeb.PublicAddress, "10.0.0.1"], web.Connections.Select(endpoint => endpoint.Address.ToString()));
+    }
+
+    [Fact]
     public async Task An_address_in_the_list_opens_only_itself()
     {
         await using var web = new FakeWeb().Page("10.0.0.5/", "<p>internal</p>").Name("name.test", "10.0.0.5");
