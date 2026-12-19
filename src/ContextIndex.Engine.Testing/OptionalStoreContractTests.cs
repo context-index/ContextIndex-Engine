@@ -373,6 +373,214 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
     }
 
     [Fact]
+    public async Task Emulated_read_snapshot_reads_from_the_store_itself()
+    {
+        var store = await OpenStoreAsync();
+        if (store.Capabilities.ReadSnapshot != CapabilityLevel.Emulated)
+        {
+            return;
+        }
+        await WriteAsync(store, Doc("a"));
+        var snapshot = await store.BeginReadSnapshotAsync(CollectionA, Ct);
+        Assert.Same(store, snapshot.Reader);
+        Assert.Equal(await store.GetGenerationAsync(CollectionA, Ct), snapshot.Generation);
+        await snapshot.DisposeAsync();
+        await snapshot.DisposeAsync();
+        Assert.False(await snapshot.IsCurrentAsync(Ct));
+        Assert.NotNull(await store.FindDocumentAsync(CollectionA, SourceA, "a", Ct));
+    }
+
+    [Fact]
+    public async Task Native_read_snapshot_hides_later_writes_from_every_read_member()
+    {
+        var store = await OpenStoreAsync();
+        if (store.Capabilities.ReadSnapshot != CapabilityLevel.Native)
+        {
+            return;
+        }
+        await WriteAsync(store,
+            Doc("a", ["alpha one", "alpha two"]) with
+            {
+                Chunks = [new DocumentChunk(0, "alpha one") { HeadingPath = ["H1"] }, new DocumentChunk(1, "alpha two") { HeadingPath = ["H2"] }],
+            },
+            Doc("b", ["alpha three"], sourceId: SourceB));
+        await EmbedAllAsync(store);
+        await WriteAsync(store, Doc("pending", ["alpha four"]));
+        await store.SetMetaAsync("host", "before", Ct);
+        var before = await ReadEverythingAsync(store);
+
+        await using (var snapshot = await store.BeginReadSnapshotAsync(CollectionA, Ct))
+        {
+            Assert.Equal(before, await ReadEverythingAsync(snapshot.Reader));
+
+            // A writer is not blocked by the snapshot: every kind of write commits while it is held.
+            await WriteWhileHeldAsync(store).WaitAsync(TimeSpan.FromSeconds(20), Ct);
+
+            Assert.Equal(before, await ReadEverythingAsync(snapshot.Reader));
+            Assert.False(await snapshot.IsCurrentAsync(Ct));
+            Assert.NotEqual(snapshot.Generation, await store.GetGenerationAsync(CollectionA, Ct));
+            Assert.Equal(snapshot.Generation, await snapshot.Reader.GetGenerationAsync(CollectionA, Ct));
+            Assert.NotEqual(before, await ReadEverythingAsync(store));
+        }
+        await using var next = await store.BeginReadSnapshotAsync(CollectionA, Ct);
+        Assert.True(await next.IsCurrentAsync(Ct));
+        Assert.Equal(await ReadEverythingAsync(store), await ReadEverythingAsync(next.Reader));
+    }
+
+    [Fact]
+    public async Task Native_read_snapshot_stays_consistent_under_a_steady_writer()
+    {
+        var store = await OpenStoreAsync();
+        if (store.Capabilities.ReadSnapshot != CapabilityLevel.Native)
+        {
+            return;
+        }
+        // Every write keeps "left" and "right" at the same number, so any mix of two states is visible.
+        Task WritePairAsync(int i) => WriteAsync(store, Doc("left", [$"n{i}"]), Doc("right", [$"n{i}"]));
+        await WritePairAsync(0);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var written = 0;
+        var writer = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await WritePairAsync(written + 1);
+                Interlocked.Increment(ref written);
+            }
+        }, Ct);
+        for (var round = 0; round < 20; round++)
+        {
+            await using var snapshot = await store.BeginReadSnapshotAsync(CollectionA, Ct);
+            var left = (await snapshot.Reader.FindDocumentAsync(CollectionA, SourceA, "left", Ct))!;
+            var leftText = await snapshot.Reader.GetDocumentContentAsync(left.Id, Ct);
+            var seen = Volatile.Read(ref written);
+            while (Volatile.Read(ref written) == seen && !writer.IsCompleted)
+            {
+                await Task.Delay(1, Ct);
+            }
+            var right = (await snapshot.Reader.FindDocumentAsync(CollectionA, SourceA, "right", Ct))!;
+            Assert.Equal(leftText, await snapshot.Reader.GetDocumentContentAsync(right.Id, Ct));
+        }
+        await stop.CancelAsync();
+        await writer;
+    }
+
+    [Fact]
+    public async Task Native_read_snapshot_reader_serves_concurrent_and_nested_reads()
+    {
+        var store = await OpenStoreAsync();
+        if (store.Capabilities.ReadSnapshot != CapabilityLevel.Native)
+        {
+            return;
+        }
+        await WriteAsync(store, [.. Enumerable.Range(0, 20).Select(i => Doc($"d{i}", [$"text {i}"]))]);
+        await EmbedAllAsync(store);
+        await using var snapshot = await store.BeginReadSnapshotAsync(CollectionA, Ct);
+        var reader = snapshot.Reader;
+        var found = await Task.WhenAll(Enumerable.Range(0, 20)
+            .Select(i => Task.Run(async () => await reader.FindDocumentAsync(CollectionA, SourceA, $"d{i}", Ct), Ct)));
+        Assert.Equal(Enumerable.Range(0, 20).Select(i => $"d{i}"), found.Select(d => d!.Key));
+
+        async Task<int> ReadInsideTheVectorStreamAsync()
+        {
+            var count = 0;
+            await foreach (var vector in reader.LoadVectorsAsync(CollectionA, Model, Ct))
+            {
+                Assert.NotNull(await reader.GetDocumentAsync(vector.DocumentId, Ct));
+                count++;
+            }
+            return count;
+        }
+        Assert.Equal(20, await ReadInsideTheVectorStreamAsync().WaitAsync(TimeSpan.FromSeconds(20), Ct));
+
+        var nested = await reader.BeginReadSnapshotAsync(CollectionA, Ct);
+        Assert.Equal(snapshot.Generation, nested.Generation);
+        await nested.DisposeAsync();
+        Assert.NotNull(await reader.FindDocumentAsync(CollectionA, SourceA, "d0", Ct));
+    }
+
+    [Fact]
+    public async Task Native_read_snapshot_reader_rejects_writes()
+    {
+        var store = await OpenStoreAsync();
+        if (store.Capabilities.ReadSnapshot != CapabilityLevel.Native)
+        {
+            return;
+        }
+        await WriteAsync(store, Doc("a"));
+        await using var snapshot = await store.BeginReadSnapshotAsync(CollectionA, Ct);
+        var reader = snapshot.Reader;
+        Assert.Equal(StoreOpenMode.ReadOnly, reader.OpenMode);
+        Func<Task>[] writes =
+        [
+            async () => await reader.UpsertDocumentsAsync([Doc("b")], Ct),
+            async () => await reader.DeleteDocumentsAsync(CollectionA, SourceA, ["a"], Ct),
+            async () => await reader.DeleteCollectionAsync(CollectionA, Ct),
+            async () => await reader.SetMetaAsync("host", "x", Ct),
+            async () => await reader.SetFormatFingerprintAsync("x", Ct),
+            async () => await reader.StoreEmbeddingsAsync(CollectionA, Model, [new ChunkEmbedding(1, Vector(1))], Ct),
+        ];
+        foreach (var write in writes)
+        {
+            await Assert.ThrowsAsync<StoreReadOnlyException>(write);
+        }
+        Assert.True(await snapshot.IsCurrentAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Native_read_snapshot_ends_when_disposed()
+    {
+        var store = await OpenStoreAsync();
+        if (store.Capabilities.ReadSnapshot != CapabilityLevel.Native)
+        {
+            return;
+        }
+        await WriteAsync(store, Doc("a"));
+        var snapshot = await store.BeginReadSnapshotAsync(CollectionA, Ct);
+        Assert.True(await snapshot.IsCurrentAsync(Ct));
+        await snapshot.DisposeAsync();
+        await snapshot.DisposeAsync();
+        Assert.False(await snapshot.IsCurrentAsync(Ct));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+            await snapshot.Reader.FindDocumentAsync(CollectionA, SourceA, "a", Ct));
+        await WriteAsync(store, Doc("b"));
+        Assert.NotNull(await store.FindDocumentAsync(CollectionA, SourceA, "b", Ct));
+    }
+
+    [Fact]
+    public async Task Read_snapshot_older_than_a_schema_reset_is_never_current_again()
+    {
+        var store = await OpenStoreAsync();
+        if (!store.Capabilities.IsCallable(StoreFeature.ReadSnapshot))
+        {
+            return;
+        }
+        await WriteAsync(store, Doc("a"));
+        await using var snapshot = await store.BeginReadSnapshotAsync(CollectionA, Ct);
+        Assert.True(await snapshot.IsCurrentAsync(Ct));
+        if (!await Factory.MarkSchemaOutdatedAsync("main", Ct))
+        {
+            return;
+        }
+        var resetting = CreateStore();
+        Assert.True((await resetting.OpenAsync(cancellationToken: Ct)).WasReset);
+        Assert.Null(await resetting.FindDocumentAsync(CollectionA, SourceA, "a", Ct));
+        Assert.False(await snapshot.IsCurrentAsync(Ct));
+
+        // The rebuild repeats the writes: a counter that started again must not make the old snapshot look current.
+        for (var i = 0; i < 3; i++)
+        {
+            await WriteAsync(resetting, Doc("a"));
+            Assert.False(await snapshot.IsCurrentAsync(Ct), $"current again after write {i + 1}");
+        }
+        if (store.Capabilities.ReadSnapshot == CapabilityLevel.Native)
+        {
+            Assert.Equal(snapshot.Generation, await snapshot.Reader.GetGenerationAsync(CollectionA, Ct));
+            Assert.NotNull(await snapshot.Reader.FindDocumentAsync(CollectionA, SourceA, "a", Ct));
+        }
+    }
+
+    [Fact]
     public async Task Export_then_import_round_trips_documents_chunks_and_vectors()
     {
         var source = await OpenStoreAsync("export-source");
@@ -431,6 +639,87 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
         Assert.Empty((await store.GetGraphAsync(CollectionB, Ct)).Nodes);
         await store.ReplaceGraphAsync(CollectionA, GraphData.Empty, Ct);
         Assert.Empty((await store.GetGraphAsync(CollectionA, Ct)).Nodes);
+    }
+
+    private static async Task WriteWhileHeldAsync(IndexStoreBase store)
+    {
+        await WriteAsync(store, Doc("a", ["alpha changed"]), Doc("new", ["alpha new"]));
+        await store.UpdateRevisionsAsync(CollectionA, [new RevisionUpdate(SourceA, "pending", "changed-token")], Ct);
+        await store.DeleteDocumentsAsync(CollectionA, SourceB, ["b"], Ct);
+        await EmbedAllAsync(store);
+        await store.SetMetaAsync("host", "after", Ct);
+        await store.SetFormatFingerprintAsync("after", Ct);
+        if (store.Capabilities.IsCallable(StoreFeature.Graph))
+        {
+            await store.ReplaceGraphAsync(CollectionA, new GraphData([new GraphNode("n", "type", "N")], []), Ct);
+        }
+    }
+
+    /// <summary>The result of every read member for <c>CollectionA</c>, as comparable lines.</summary>
+    private static async Task<List<string>> ReadEverythingAsync(IndexStoreBase store)
+    {
+        var lines = new List<string>();
+        void Add(string member, params object?[] values) => lines.Add(member + ": " + string.Join(" | ", values));
+        static string Numbers(ReadOnlyMemory<float> vector) => string.Join(",", vector.ToArray());
+
+        Add("meta", await store.GetMetaAsync("host", Ct));
+        Add("fingerprint", await store.GetFormatFingerprintAsync(Ct));
+        Add("generation", await store.GetGenerationAsync(CollectionA, Ct));
+        foreach (var source in new[] { SourceA, SourceB })
+        {
+            foreach (var state in await store.GetDocumentStatesAsync(CollectionA, source, Ct))
+            {
+                Add("state", state);
+            }
+        }
+        var documents = await ListAllAsync(store, new DocumentListQuery(CollectionA) { Limit = 2 });
+        // Fixed ids as well: rows deleted or added by a later write must show as they were.
+        long[] documentIds = [.. Enumerable.Range(1, 10)];
+        long[] chunkIds = [.. Enumerable.Range(1, 20)];
+        foreach (var document in documents.Concat(await store.GetDocumentsAsync(documentIds, Ct)))
+        {
+            Add("document", document.Id, document.Key, document.ChangeToken, document.ContentHash, document.ChunkCount);
+            Add("found", (await store.FindDocumentAsync(CollectionA, document.SourceId, document.Key, Ct))?.Id);
+            Add("by id", (await store.GetDocumentAsync(document.Id, Ct))?.Key);
+            Add("content", await store.GetDocumentContentAsync(document.Id, Ct));
+            Add("page", [.. (await ChunksOfAsync(store, document.Id)).Select(c => c.Text)]);
+            Add("sections", [.. (await store.GetSectionsAsync(document.Id, Ct)).Select(s => string.Join("/", s.HeadingPath))]);
+        }
+        Add("chunks", [.. (await store.GetChunksAsync(chunkIds, Ct)).Select(c => $"{c.Id} {c.Text}")]);
+        var filter = new SearchFilter([CollectionA]);
+        Add("keyword", [.. (await store.KeywordSearchAsync(new KeywordQuery("alpha", ["alpha"], filter) { Limit = 50 }, Ct)).Select(h => $"{h.ChunkId} {h.DocumentKey}")]);
+        Add("pending", [.. (await store.GetPendingEmbeddingsPageAsync(CollectionA, Model, null, 50, Ct)).Items.Select(p => p.ChunkId)]);
+        Add("vectors", [.. (await store.ReadVectorsAsync(CollectionA, Model, null, 50, Ct)).Items.Select(v => $"{v.ChunkId} {Numbers(v.Vector)}")]);
+        if (store.Capabilities.IsCallable(StoreFeature.VectorRead))
+        {
+            Add("vectors by id", [.. (await store.GetVectorsAsync(CollectionA, Model, chunkIds, Ct)).Select(v => v.ChunkId)]);
+        }
+        if (store.Capabilities.IsCallable(StoreFeature.BulkVectorLoad))
+        {
+            await foreach (var vector in store.LoadVectorsAsync(CollectionA, Model, Ct))
+            {
+                Add("loaded", vector.ChunkId);
+            }
+        }
+        Add("vector search", [.. (await VectorSearchAsync(store, Vector(1), filter)).Select(h => $"{h.ChunkId} {h.Score:0.0000}")]);
+        if (store.Capabilities.IsCallable(StoreFeature.Statistics))
+        {
+            Add("statistics", await store.GetStatisticsAsync(CollectionA, Ct));
+        }
+        if (store.Capabilities.IsCallable(StoreFeature.Graph))
+        {
+            Add("graph", [.. (await store.GetGraphAsync(CollectionA, Ct)).Nodes.Select(n => n.Id)]);
+        }
+        if (store.Capabilities.IsCallable(StoreFeature.Transfer))
+        {
+            var writer = new ListExportWriter();
+            await store.ExportAsync(CollectionA, writer, Ct);
+            foreach (var exported in writer.Documents)
+            {
+                Add("export", exported.Document.Key, exported.Document.Chunks.Count, exported.Vectors.Count);
+            }
+        }
+        return lines;
     }
 
     private static double Cosine(ReadOnlySpan<float> a, ReadOnlySpan<float> b)

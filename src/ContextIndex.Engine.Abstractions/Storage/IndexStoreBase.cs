@@ -530,6 +530,11 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return GetStatisticsCoreAsync(collectionId, cancellationToken);
     }
 
+    /// <summary>
+    /// Begins a read snapshot: read through <see cref="ReadSnapshot.Reader"/> and dispose the snapshot soon. With a Native store the
+    /// reader sees the whole store as it was at this moment; <paramref name="collectionId"/> selects the generation the snapshot
+    /// reports and watches.
+    /// </summary>
     public ValueTask<ReadSnapshot> BeginReadSnapshotAsync(string collectionId, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
@@ -836,13 +841,18 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return new StoreStatistics(documents, chunks, Vectors: null, SizeBytes: null);
     }
 
-    /// <summary>Default (Emulated): generation check; a multi-call read is repeated when the generation moved.</summary>
+    /// <summary>
+    /// Default (Emulated): nothing is held. The snapshot's reader is this store, and a multi-call read is repeated when the
+    /// generation moved. A store that discards its content when it opens (schema reset) must keep the generation metas rising, so
+    /// that a snapshot taken before the reset is never current again, or override this member.
+    /// </summary>
     [StoreFeatureMember(StoreFeature.ReadSnapshot)]
     protected internal virtual async ValueTask<ReadSnapshot> BeginReadSnapshotCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
         EnsureCallable(StoreFeature.Generation);
         var generation = await GetGenerationCoreAsync(collectionId, cancellationToken);
-        return new ReadSnapshot(collectionId, generation, ct => GetGenerationCoreAsync(collectionId, ct));
+        return new ReadSnapshot(
+            collectionId, generation, this, async ct => await GetGenerationCoreAsync(collectionId, ct) == generation);
     }
 
     /// <summary>Default (NotSupported).</summary>

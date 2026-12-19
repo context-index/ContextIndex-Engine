@@ -18,5 +18,11 @@ public sealed class InMemoryStoreFactory : IStoreFactory
         return new InMemoryIndexStore(shared);
     }
 
+    public ValueTask<bool> MarkSchemaOutdatedAsync(string storage, CancellationToken cancellationToken)
+    {
+        _storages[storage].MarkSchemaOutdated();
+        return ValueTask.FromResult(true);
+    }
+
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

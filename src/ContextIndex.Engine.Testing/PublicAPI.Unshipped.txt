@@ -165,3 +165,13 @@ static readonly ContextIndex.Engine.Testing.KeyVectors.Invalid -> System.Collect
 static readonly ContextIndex.Engine.Testing.KeyVectors.Valid -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 static readonly ContextIndex.Engine.Testing.StoreTestBase<TFactory>.SourceA -> System.Guid
 static readonly ContextIndex.Engine.Testing.StoreTestBase<TFactory>.SourceB -> System.Guid
+ContextIndex.Engine.Testing.IStoreFactory.MarkSchemaOutdatedAsync(string! storage, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Testing.InMemoryStorage.MarkSchemaOutdated() -> void
+ContextIndex.Engine.Testing.InMemoryStoreFactory.MarkSchemaOutdatedAsync(string! storage, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Emulated_read_snapshot_reads_from_the_store_itself() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_hides_later_writes_from_every_read_member() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_stays_consistent_under_a_steady_writer() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_reader_serves_concurrent_and_nested_reads() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_reader_rejects_writes() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_ends_when_disposed() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Read_snapshot_older_than_a_schema_reset_is_never_current_again() -> System.Threading.Tasks.Task!

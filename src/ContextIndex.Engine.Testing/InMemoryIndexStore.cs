@@ -18,6 +18,7 @@ public sealed class InMemoryStorage
     internal readonly Dictionary<long, List<long>> ChunksByDocument = [];
     internal readonly Dictionary<long, List<string>> ModelsByChunk = [];
     internal bool SchemaCreated;
+    internal bool SchemaOutdated;
     internal string? FormatFingerprint;
     internal long NextDocumentId = 1;
     internal long NextChunkId = 1;
@@ -32,6 +33,37 @@ public sealed class InMemoryStorage
                 return SchemaCreated;
             }
         }
+    }
+
+    /// <summary>The next open that may upgrade discards the content, as a store does with an older schema.</summary>
+    public void MarkSchemaOutdated()
+    {
+        lock (Gate)
+        {
+            SchemaOutdated = SchemaCreated;
+        }
+    }
+
+    /// <summary>
+    /// Discards everything but the id counters and the generation counters, which rise by one: a snapshot taken before the reset is
+    /// never current again (the rule of the emulated read snapshot). Caller holds the gate.
+    /// </summary>
+    internal void Reset()
+    {
+        var generations = Meta.Where(pair => pair.Key.StartsWith(IndexStoreBase.GenerationMetaKeyPrefix, StringComparison.Ordinal)).ToArray();
+        Meta.Clear();
+        foreach (var (key, value) in generations)
+        {
+            Meta[key] = (long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture);
+        }
+        Documents.Clear();
+        Chunks.Clear();
+        Vectors.Clear();
+        Identities.Clear();
+        ChunksByDocument.Clear();
+        ModelsByChunk.Clear();
+        FormatFingerprint = null;
+        SchemaOutdated = false;
     }
 }
 
@@ -61,7 +93,16 @@ public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
                 }
                 Storage.SchemaCreated = true;
             }
-            return ValueTask.FromResult(new StoreInfo(Storage.FormatFingerprint, 1, WasReset: false));
+            var wasReset = Storage.SchemaOutdated;
+            if (wasReset)
+            {
+                if (policy == StoreUpgradePolicy.NoUpgrades)
+                {
+                    throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaOutdated));
+                }
+                Storage.Reset();
+            }
+            return ValueTask.FromResult(new StoreInfo(Storage.FormatFingerprint, 1, wasReset));
         }
     }
 

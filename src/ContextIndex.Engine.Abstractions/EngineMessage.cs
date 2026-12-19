@@ -61,6 +61,7 @@ public static class EngineMessageCodes
     public const string StoreSchemaMissing = "StoreSchemaMissing";
     public const string StoreSchemaOutdated = "StoreSchemaOutdated";
     public const string StoreSchemaNewer = "StoreSchemaNewer";
+    public const string ReadSnapshotExpired = "ReadSnapshotExpired";
 }
 
 internal static class EngineMessageTexts
@@ -83,6 +84,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreSchemaMissing] = "The index store has no schema and may not create one in this mode.",
         [EngineMessageCodes.StoreSchemaOutdated] = "The index store schema is older than this engine and may not be changed in this mode.",
         [EngineMessageCodes.StoreSchemaNewer] = "The index store was written by a newer engine.",
+        [EngineMessageCodes.ReadSnapshotExpired] = "The read snapshot is closed (for example because it was unused for too long).",
     };
 
     public static string Format(EngineMessage message)

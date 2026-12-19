@@ -50,7 +50,10 @@ public sealed class StoreFeatureNotSupportedException(StoreFeature feature)
         EngineMessage.Create(EngineMessageCodes.StoreFeatureNotSupported, ("Feature", feature.ToString()));
 }
 
-/// <summary>The store cannot be opened as requested (for example: no schema and the mode forbids creating one).</summary>
+/// <summary>
+/// The store cannot be opened as requested (for example: no schema and the mode forbids creating one), or the reader of a read
+/// snapshot was used after the store closed the snapshot (<see cref="EngineMessageCodes.ReadSnapshotExpired"/>).
+/// </summary>
 public sealed class StoreUnavailableException(EngineMessage message)
     : InvalidOperationException(message.EnglishText), IEngineMessageException
 {

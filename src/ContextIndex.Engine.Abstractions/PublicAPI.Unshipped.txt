@@ -46,6 +46,7 @@ const ContextIndex.Engine.EngineMessageCodes.KeyInvalid = "KeyInvalid" -> string
 const ContextIndex.Engine.EngineMessageCodes.KeyTooLong = "KeyTooLong" -> string!
 const ContextIndex.Engine.EngineMessageCodes.KindInvalid = "KindInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.KindTooLong = "KindTooLong" -> string!
+const ContextIndex.Engine.EngineMessageCodes.ReadSnapshotExpired = "ReadSnapshotExpired" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreFeatureNotSupported = "StoreFeatureNotSupported" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreNotOpen = "StoreNotOpen" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreReadOnly = "StoreReadOnly" -> string!
@@ -441,7 +442,8 @@ ContextIndex.Engine.Storage.ReadSnapshot.CollectionId.get -> string!
 ContextIndex.Engine.Storage.ReadSnapshot.DisposeAsync() -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Storage.ReadSnapshot.Generation.get -> long
 ContextIndex.Engine.Storage.ReadSnapshot.IsCurrentAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-ContextIndex.Engine.Storage.ReadSnapshot.ReadSnapshot(string! collectionId, long generation, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<long>>! currentGeneration, System.Func<System.Threading.Tasks.ValueTask>? release = null) -> void
+ContextIndex.Engine.Storage.ReadSnapshot.Reader.get -> ContextIndex.Engine.Storage.IndexStoreBase!
+ContextIndex.Engine.Storage.ReadSnapshot.ReadSnapshot(string! collectionId, long generation, ContextIndex.Engine.Storage.IndexStoreBase! reader, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! isCurrent, System.Func<System.Threading.Tasks.ValueTask>? release = null) -> void
 ContextIndex.Engine.Storage.StoreCapabilities
 ContextIndex.Engine.Storage.StoreCapabilities.<Clone>$() -> ContextIndex.Engine.Storage.StoreCapabilities!
 ContextIndex.Engine.Storage.StoreCapabilities.BulkVectorLoad.get -> ContextIndex.Engine.Storage.CapabilityLevel

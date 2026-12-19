@@ -55,23 +55,40 @@ public sealed class SweepRun
 public sealed record StoreStatistics(long Documents, long Chunks, long? Vectors, long? SizeBytes);
 
 /// <summary>
-/// A read snapshot (design 3.3): a multi-call read is consistent when <see cref="IsCurrentAsync"/> still returns true at its end;
-/// otherwise the caller repeats the read.
+/// A read snapshot (design 3.3): several reads of one state of the store. Read through <see cref="Reader"/>.
+/// <list type="bullet">
+/// <item>Feature <see cref="StoreFeature.ReadSnapshot"/> Native: the snapshot holds a read transaction. Every read through
+/// <see cref="Reader"/> sees the state of the moment the snapshot began, whatever is written meanwhile; no retry is needed.
+/// Keep it short and dispose it: the store cannot release older data while it is held, and may close an unused one
+/// (<see cref="EngineMessageCodes.ReadSnapshotExpired"/>).</item>
+/// <item>Emulated: <see cref="Reader"/> is the store itself. A multi-call read is consistent when <see cref="IsCurrentAsync"/>
+/// still returns true at its end; otherwise the caller repeats it.</item>
+/// </list>
 /// </summary>
 public sealed class ReadSnapshot : IAsyncDisposable
 {
-    private readonly Func<CancellationToken, ValueTask<long>> _currentGeneration;
+    private readonly Func<CancellationToken, ValueTask<bool>> _isCurrent;
     private readonly Func<ValueTask>? _release;
+    private int _disposed;
 
+    /// <param name="collectionId">The collection <paramref name="generation"/> belongs to.</param>
+    /// <param name="generation">The collection's generation in the snapshot.</param>
+    /// <param name="reader">The open store whose reads run inside the snapshot; the store itself when nothing is held.</param>
+    /// <param name="isCurrent">Whether the collection is still in the state of the snapshot; false after a schema reset.</param>
+    /// <param name="release">Ends the held transaction; called at most once.</param>
     public ReadSnapshot(
         string collectionId,
         long generation,
-        Func<CancellationToken, ValueTask<long>> currentGeneration,
+        IndexStoreBase reader,
+        Func<CancellationToken, ValueTask<bool>> isCurrent,
         Func<ValueTask>? release = null)
     {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(isCurrent);
         CollectionId = collectionId;
         Generation = generation;
-        _currentGeneration = currentGeneration;
+        Reader = reader;
+        _isCurrent = isCurrent;
         _release = release;
     }
 
@@ -79,10 +96,24 @@ public sealed class ReadSnapshot : IAsyncDisposable
 
     public long Generation { get; }
 
-    public async ValueTask<bool> IsCurrentAsync(CancellationToken cancellationToken = default) =>
-        await _currentGeneration(cancellationToken) == Generation;
+    /// <summary>
+    /// The store to read from. The snapshot owns it: callers do not dispose it and do not use it after disposing the snapshot.
+    /// A reader of a Native snapshot is read-only.
+    /// </summary>
+    public IndexStoreBase Reader { get; }
 
-    public ValueTask DisposeAsync() => _release?.Invoke() ?? ValueTask.CompletedTask;
+    /// <summary>
+    /// True while the collection has not changed since the snapshot began. False after a committed write, after a schema reset, and
+    /// once the snapshot was disposed or closed by the store.
+    /// </summary>
+    public async ValueTask<bool> IsCurrentAsync(CancellationToken cancellationToken = default) =>
+        Volatile.Read(ref _disposed) == 0 && await _isCurrent(cancellationToken);
+
+    public ValueTask DisposeAsync() =>
+        Interlocked.Exchange(ref _disposed, 1) == 0 && _release is not null ? _release() : ValueTask.CompletedTask;
+
+    /// <summary>The same snapshot with another reader; it replaces this instance, which must not be used any more.</summary>
+    internal ReadSnapshot WithReader(IndexStoreBase reader) => new(CollectionId, Generation, reader, _isCurrent, _release);
 }
 
 /// <summary>A vector of an exported chunk, addressed by the chunk's ordinal (store ids do not travel).</summary>

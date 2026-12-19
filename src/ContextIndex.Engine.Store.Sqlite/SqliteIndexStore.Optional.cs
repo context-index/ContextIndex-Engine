@@ -22,7 +22,8 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<PendingChunkPage> GetPendingEmbeddingsPageCoreAsync(
         string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection,
             "SELECT c.id, c.document_id, c.text, c.search_text, c.text_hash FROM chunks c JOIN documents d ON d.id = c.document_id " +
             "WHERE d.collection_id = @c AND c.id > @after " +
@@ -80,7 +81,8 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<VectorPage> ReadVectorsCoreAsync(
         string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection,
             $"SELECT {VectorColumns} {VectorJoin} AND e.chunk_id > @after ORDER BY e.chunk_id LIMIT @n;");
         command.Parameters.AddWithValue("@c", collectionId);
@@ -107,7 +109,8 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<IReadOnlyList<StoredVector>> GetVectorsCoreAsync(
         string collectionId, string model, IReadOnlyList<long> chunkIds, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection, string.Empty);
         command.Parameters.AddWithValue("@c", collectionId);
         command.Parameters.AddWithValue("@m", model);
@@ -137,11 +140,23 @@ public sealed partial class SqliteIndexStore
         return vectors;
     }
 
-    /// <summary>Native: one streaming query over the whole model.</summary>
+    /// <summary>
+    /// Native: one streaming query over the whole model. A snapshot's reader pages instead: the pages are consistent inside its
+    /// transaction, and the one connection stays free for other reads between them.
+    /// </summary>
     protected override async IAsyncEnumerable<StoredVector> LoadVectorsCoreAsync(
         string collectionId, string model, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        if (_held is not null)
+        {
+            await foreach (var vector in base.LoadVectorsCoreAsync(collectionId, model, cancellationToken))
+            {
+                yield return vector;
+            }
+            yield break;
+        }
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection, $"SELECT {VectorColumns} {VectorJoin} ORDER BY e.chunk_id;");
         command.Parameters.AddWithValue("@c", collectionId);
         command.Parameters.AddWithValue("@m", model);
@@ -162,10 +177,18 @@ public sealed partial class SqliteIndexStore
         var hits = new List<VectorHit>();
         foreach (var collectionId in query.Filter.CollectionIds.Distinct(StringComparer.Ordinal))
         {
-            var index = _vectorIndexes.GetOrAdd((collectionId, query.Model), key => new InMemoryVectorIndex(this, key.Collection, key.Model, VectorIndexOptions));
-            hits.AddRange(await index.SearchAsync(query.Vector, query.Limit, query.Filter, cancellationToken));
+            hits.AddRange(_held is null
+                ? await SearchIndexAsync(query, collectionId, cancellationToken)
+                : await SearchSnapshotAsync(query, collectionId, cancellationToken));
         }
         return [.. hits.OrderByDescending(hit => hit.Score).ThenBy(hit => hit.ChunkId).Take(query.Limit)];
+    }
+
+    private ValueTask<IReadOnlyList<VectorHit>> SearchIndexAsync(
+        VectorQuery query, string collectionId, CancellationToken cancellationToken)
+    {
+        var index = _vectorIndexes.GetOrAdd((collectionId, query.Model), key => new InMemoryVectorIndex(this, key.Collection, key.Model, VectorIndexOptions));
+        return index.SearchAsync(query.Vector, query.Limit, query.Filter, cancellationToken);
     }
 
     /// <summary>Native: drops the in-memory vectors of the model, optimises the keyword index and the query planner statistics.</summary>
@@ -228,12 +251,13 @@ public sealed partial class SqliteIndexStore
         }
     }
 
-    // ---------------------------------------------------------------- generation, sweep, statistics, snapshot
+    // ---------------------------------------------------------------- generation, sweep, statistics
 
     /// <summary>Native: the counter in <c>generations</c>, raised inside every write transaction.</summary>
     protected override async ValueTask<long> GetGenerationCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         return await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
             "SELECT generation FROM generations WHERE collection_id = @collectionId;", new { collectionId },
             cancellationToken: cancellationToken)) ?? 0;
@@ -293,7 +317,8 @@ public sealed partial class SqliteIndexStore
 
     protected override async ValueTask<StoreStatistics> GetStatisticsCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         var row = await connection.QuerySingleAsync<(long Documents, long Chunks, long Vectors, long TextBytes, long VectorBytes)>(
             new CommandDefinition(
                 "SELECT " +
@@ -307,16 +332,6 @@ public sealed partial class SqliteIndexStore
                 "  JOIN documents d ON d.id = c.document_id WHERE d.collection_id = @c);",
                 new { c = collectionId }, cancellationToken: cancellationToken));
         return new StoreStatistics(row.Documents, row.Chunks, row.Vectors, row.TextBytes + row.VectorBytes);
-    }
-
-    /// <summary>
-    /// Native generation-stamped snapshot from the transactional counter. (A snapshot that holds one SQLite read transaction for a
-    /// whole multi-call read needs read members bound to the snapshot; see docs/proposals/READ-SNAPSHOT.md.)
-    /// </summary>
-    protected override async ValueTask<ReadSnapshot> BeginReadSnapshotCoreAsync(string collectionId, CancellationToken cancellationToken)
-    {
-        var generation = await GetGenerationCoreAsync(collectionId, cancellationToken);
-        return new ReadSnapshot(collectionId, generation, ct => GetGenerationCoreAsync(collectionId, ct));
     }
 
     // ---------------------------------------------------------------- transfer
@@ -450,7 +465,8 @@ public sealed partial class SqliteIndexStore
 
     protected override async ValueTask<GraphData> GetGraphCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         var nodes = new List<GraphNode>();
         await using (var command = Command(connection,
             "SELECT node_id, kind, label, source_id, doc_key FROM graph_nodes WHERE collection_id = @c ORDER BY node_id;"))
@@ -478,7 +494,8 @@ public sealed partial class SqliteIndexStore
 
     private async Task<IReadOnlyList<ExportedVector>> ReadDocumentVectorsAsync(long documentId, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection,
             "SELECT c.ordinal, e.model, e.vector FROM embeddings e JOIN chunks c ON c.id = e.chunk_id " +
             "WHERE c.document_id = @d ORDER BY c.ordinal, e.model;");
