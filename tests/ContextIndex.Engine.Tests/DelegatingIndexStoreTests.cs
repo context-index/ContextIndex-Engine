@@ -103,6 +103,21 @@ public sealed class DelegatingIndexStoreTests
     }
 
     [Fact]
+    public async Task The_reader_of_an_emulated_snapshot_is_the_outermost_decorator()
+    {
+        await using var store = new CallCountingIndexStore(new CallCountingIndexStore(new InMemoryIndexStore()));
+        await store.OpenAsync(cancellationToken: Ct);
+        await store.UpsertDocumentsAsync([Document("a")], Ct);
+        await using var snapshot = await store.BeginReadSnapshotAsync("c", Ct);
+        Assert.Same(store, snapshot.Reader);
+        Assert.NotNull(await snapshot.Reader.FindDocumentAsync("c", Source, "a", Ct));
+        Assert.Equal(1, store.CallsOf("FindDocumentCoreAsync"));
+        Assert.True(await snapshot.IsCurrentAsync(Ct));
+        await store.UpsertDocumentsAsync([Document("b")], Ct);
+        Assert.False(await snapshot.IsCurrentAsync(Ct));
+    }
+
+    [Fact]
     public async Task An_emulated_sweep_started_through_the_decorator_runs_on_the_inner_store()
     {
         await using var store = new CallCountingIndexStore(new InMemoryIndexStore());

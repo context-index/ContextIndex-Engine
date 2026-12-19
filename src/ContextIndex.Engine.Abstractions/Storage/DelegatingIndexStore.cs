@@ -170,8 +170,16 @@ public abstract class DelegatingIndexStore : IndexStoreBase
     protected internal override ValueTask<StoreStatistics> GetStatisticsCoreAsync(string collectionId, CancellationToken cancellationToken) =>
         Inner.GetStatisticsCoreAsync(collectionId, cancellationToken);
 
-    protected internal override ValueTask<ReadSnapshot> BeginReadSnapshotCoreAsync(string collectionId, CancellationToken cancellationToken) =>
-        Inner.BeginReadSnapshotCoreAsync(collectionId, cancellationToken);
+    /// <summary>
+    /// Forwards. When the inner store holds nothing (its snapshot's reader is the inner store itself), the reader becomes this
+    /// decorator, so reads stay observed. The reader of a held snapshot is the inner store's own: its reads bypass the decorator.
+    /// </summary>
+    protected internal override async ValueTask<ReadSnapshot> BeginReadSnapshotCoreAsync(
+        string collectionId, CancellationToken cancellationToken)
+    {
+        var snapshot = await Inner.BeginReadSnapshotCoreAsync(collectionId, cancellationToken);
+        return ReferenceEquals(snapshot.Reader, Inner) ? snapshot.WithReader(this) : snapshot;
+    }
 
     protected internal override ValueTask ExportCoreAsync(string collectionId, IStoreExportWriter writer, CancellationToken cancellationToken) =>
         Inner.ExportCoreAsync(collectionId, writer, cancellationToken);

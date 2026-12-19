@@ -316,7 +316,8 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<ReadSnapshot> BeginReadSnapshotCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
         var generation = await GetGenerationCoreAsync(collectionId, cancellationToken);
-        return new ReadSnapshot(collectionId, generation, ct => GetGenerationCoreAsync(collectionId, ct));
+        return new ReadSnapshot(
+            collectionId, generation, this, async ct => await GetGenerationCoreAsync(collectionId, ct) == generation);
     }
 
     // ---------------------------------------------------------------- transfer
