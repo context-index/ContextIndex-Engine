@@ -41,7 +41,12 @@ const ContextIndex.Engine.EngineMessageCodes.ChangeTokenTooLong = "ChangeTokenTo
 const ContextIndex.Engine.EngineMessageCodes.ChunkOrdinalsInvalid = "ChunkOrdinalsInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.CollectionIdInvalid = "CollectionIdInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.DocumentInvalid = "DocumentInvalid" -> string!
+const ContextIndex.Engine.EngineMessageCodes.DocumentTooLarge = "DocumentTooLarge" -> string!
 const ContextIndex.Engine.EngineMessageCodes.DuplicateKeyInBatch = "DuplicateKeyInBatch" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EditionTooLarge = "EditionTooLarge" -> string!
+const ContextIndex.Engine.EngineMessageCodes.IgnoreFileUnreadable = "IgnoreFileUnreadable" -> string!
+const ContextIndex.Engine.EngineMessageCodes.IgnorePatternInvalid = "IgnorePatternInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.KeyInvalid = "KeyInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.KeyTooLong = "KeyTooLong" -> string!
 const ContextIndex.Engine.EngineMessageCodes.KindInvalid = "KindInvalid" -> string!
@@ -49,16 +54,35 @@ const ContextIndex.Engine.EngineMessageCodes.KindTooLong = "KindTooLong" -> stri
 const ContextIndex.Engine.EngineMessageCodes.ReadSnapshotExpired = "ReadSnapshotExpired" -> string!
 const ContextIndex.Engine.EngineMessageCodes.SemanticSearchFailed = "SemanticSearchFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.SemanticSearchUnavailable = "SemanticSearchUnavailable" -> string!
+const ContextIndex.Engine.EngineMessageCodes.SourceDocumentMoved = "SourceDocumentMoved" -> string!
+const ContextIndex.Engine.EngineMessageCodes.SourceDocumentNotDownloaded = "SourceDocumentNotDownloaded" -> string!
+const ContextIndex.Engine.EngineMessageCodes.SourceDocumentUnreadable = "SourceDocumentUnreadable" -> string!
+const ContextIndex.Engine.EngineMessageCodes.SourceFolderUnreadable = "SourceFolderUnreadable" -> string!
+const ContextIndex.Engine.EngineMessageCodes.SourceKeyInvalid = "SourceKeyInvalid" -> string!
+const ContextIndex.Engine.EngineMessageCodes.SourcesOverlap = "SourcesOverlap" -> string!
+const ContextIndex.Engine.EngineMessageCodes.SourceUnavailable = "SourceUnavailable" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreAccessFailed = "StoreAccessFailed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreBusy = "StoreBusy" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreDamaged = "StoreDamaged" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreFailed = "StoreFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreFeatureNotSupported = "StoreFeatureNotSupported" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreFull = "StoreFull" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreIdInUse = "StoreIdInUse" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreNotOpen = "StoreNotOpen" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreNotRegistered = "StoreNotRegistered" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreNotSealed = "StoreNotSealed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreReadOnly = "StoreReadOnly" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreSchemaMissing = "StoreSchemaMissing" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreSchemaNewer = "StoreSchemaNewer" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreSchemaOutdated = "StoreSchemaOutdated" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreSealed = "StoreSealed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreSetBusy = "StoreSetBusy" -> string!
+const ContextIndex.Engine.EngineMessageCodes.TemporaryFolderMissing = "TemporaryFolderMissing" -> string!
 const ContextIndex.Engine.Runs.RunListQuery.MaxLimit = 10000 -> int
 const ContextIndex.Engine.SearchQuery.MaxTextLength = 1000 -> int
 const ContextIndex.Engine.SearchQuery.MaxWindow = 500 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.GenerationMetaKeyPrefix = "engine.generation." -> string!
+const ContextIndex.Engine.Storage.IndexStoreBase.InstanceIdMetaKey = "engine.instance_id" -> string!
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxListLimit = 10000 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxSearchLimit = 1000 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.SweepSpillThreshold = 100000 -> int
@@ -186,6 +210,7 @@ ContextIndex.Engine.EngineMessageCodes
 ContextIndex.Engine.EngineValidationException
 ContextIndex.Engine.EngineValidationException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
 ContextIndex.Engine.EngineValidationException.EngineValidationException(ContextIndex.Engine.EngineMessage! message) -> void
+ContextIndex.Engine.EngineValidationException.ErrorCode.get -> string!
 ContextIndex.Engine.Events.EngineEvent
 ContextIndex.Engine.Events.EngineEvent.EngineEvent() -> void
 ContextIndex.Engine.Events.EngineEvent.EngineEvent(ContextIndex.Engine.Events.EngineEvent! original) -> void
@@ -201,6 +226,10 @@ ContextIndex.Engine.Events.IndexReset
 ContextIndex.Engine.Events.IndexReset.Deconstruct(out int SchemaVersion) -> void
 ContextIndex.Engine.Events.IndexReset.Equals(ContextIndex.Engine.Events.IndexReset? other) -> bool
 ContextIndex.Engine.Events.IndexReset.IndexReset(int SchemaVersion) -> void
+ContextIndex.Engine.Events.IndexReset.InstanceId.get -> string?
+ContextIndex.Engine.Events.IndexReset.InstanceId.init -> void
+ContextIndex.Engine.Events.IndexReset.PreviousInstanceId.get -> string?
+ContextIndex.Engine.Events.IndexReset.PreviousInstanceId.init -> void
 ContextIndex.Engine.Events.IndexReset.SchemaVersion.get -> int
 ContextIndex.Engine.Events.IndexReset.SchemaVersion.init -> void
 ContextIndex.Engine.Events.MeasuredUnit
@@ -214,6 +243,8 @@ ContextIndex.Engine.Events.RebuildRequired.EngineFormat.init -> void
 ContextIndex.Engine.Events.RebuildRequired.Equals(ContextIndex.Engine.Events.RebuildRequired? other) -> bool
 ContextIndex.Engine.Events.RebuildRequired.HasStoredFormat.get -> bool
 ContextIndex.Engine.Events.RebuildRequired.HasStoredFormat.init -> void
+ContextIndex.Engine.Events.RebuildRequired.InstanceId.get -> string?
+ContextIndex.Engine.Events.RebuildRequired.InstanceId.init -> void
 ContextIndex.Engine.Events.RebuildRequired.RebuildRequired(string! EngineFormat, bool HasStoredFormat) -> void
 ContextIndex.Engine.Events.StageMeasured
 ContextIndex.Engine.Events.StageMeasured.Count.get -> long
@@ -239,6 +270,7 @@ ContextIndex.Engine.Events.StoreFeatureUnavailable.Level.init -> void
 ContextIndex.Engine.Events.StoreFeatureUnavailable.StoreFeatureUnavailable(ContextIndex.Engine.Storage.StoreFeature Feature, ContextIndex.Engine.Storage.CapabilityLevel Level) -> void
 ContextIndex.Engine.IEngineMessageException
 ContextIndex.Engine.IEngineMessageException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.IEngineMessageException.ErrorCode.get -> string!
 ContextIndex.Engine.IndexDocument
 ContextIndex.Engine.IndexDocument.<Clone>$() -> ContextIndex.Engine.IndexDocument!
 ContextIndex.Engine.IndexDocument.AnalyzerFingerprint.get -> string?
@@ -508,6 +540,72 @@ ContextIndex.Engine.SearchResult.ModeUsed.init -> void
 ContextIndex.Engine.SearchResult.SearchResult(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.SearchHit!>! Hits, ContextIndex.Engine.SearchMode ModeUsed) -> void
 ContextIndex.Engine.SearchResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>!
 ContextIndex.Engine.SearchResult.Warnings.init -> void
+ContextIndex.Engine.Sources.ISourceConnector
+ContextIndex.Engine.Sources.ISourceConnector.Id.get -> string!
+ContextIndex.Engine.Sources.ISourceConnector.ReadAsync(ContextIndex.Engine.Sources.SourceEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Sources.SourceContent!>
+ContextIndex.Engine.Sources.ISourceConnector.ScanAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Sources.SourceScan!>
+ContextIndex.Engine.Sources.SkippedSourceEntry
+ContextIndex.Engine.Sources.SkippedSourceEntry.<Clone>$() -> ContextIndex.Engine.Sources.SkippedSourceEntry!
+ContextIndex.Engine.Sources.SkippedSourceEntry.Deconstruct(out string! Key, out ContextIndex.Engine.Sources.SourceSkipReason Reason, out long? SizeBytes) -> void
+ContextIndex.Engine.Sources.SkippedSourceEntry.Equals(ContextIndex.Engine.Sources.SkippedSourceEntry? other) -> bool
+ContextIndex.Engine.Sources.SkippedSourceEntry.Key.get -> string!
+ContextIndex.Engine.Sources.SkippedSourceEntry.Key.init -> void
+ContextIndex.Engine.Sources.SkippedSourceEntry.Reason.get -> ContextIndex.Engine.Sources.SourceSkipReason
+ContextIndex.Engine.Sources.SkippedSourceEntry.Reason.init -> void
+ContextIndex.Engine.Sources.SkippedSourceEntry.SizeBytes.get -> long?
+ContextIndex.Engine.Sources.SkippedSourceEntry.SizeBytes.init -> void
+ContextIndex.Engine.Sources.SkippedSourceEntry.SkippedSourceEntry(string! Key, ContextIndex.Engine.Sources.SourceSkipReason Reason, long? SizeBytes = null) -> void
+ContextIndex.Engine.Sources.SourceContent
+ContextIndex.Engine.Sources.SourceContent.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Sources.SourceContent.Stream.get -> System.IO.Stream?
+ContextIndex.Engine.Sources.SourceContent.Text.get -> string?
+ContextIndex.Engine.Sources.SourceEntry
+ContextIndex.Engine.Sources.SourceEntry.<Clone>$() -> ContextIndex.Engine.Sources.SourceEntry!
+ContextIndex.Engine.Sources.SourceEntry.ChangeToken.get -> string?
+ContextIndex.Engine.Sources.SourceEntry.ChangeToken.init -> void
+ContextIndex.Engine.Sources.SourceEntry.Deconstruct(out string! Key, out string? ChangeToken) -> void
+ContextIndex.Engine.Sources.SourceEntry.Equals(ContextIndex.Engine.Sources.SourceEntry? other) -> bool
+ContextIndex.Engine.Sources.SourceEntry.Key.get -> string!
+ContextIndex.Engine.Sources.SourceEntry.Key.init -> void
+ContextIndex.Engine.Sources.SourceEntry.Kind.get -> string?
+ContextIndex.Engine.Sources.SourceEntry.Kind.init -> void
+ContextIndex.Engine.Sources.SourceEntry.ModifiedAt.get -> System.DateTimeOffset?
+ContextIndex.Engine.Sources.SourceEntry.ModifiedAt.init -> void
+ContextIndex.Engine.Sources.SourceEntry.SizeBytes.get -> long?
+ContextIndex.Engine.Sources.SourceEntry.SizeBytes.init -> void
+ContextIndex.Engine.Sources.SourceEntry.SourceEntry(string! Key, string? ChangeToken) -> void
+ContextIndex.Engine.Sources.SourceProblem
+ContextIndex.Engine.Sources.SourceProblem.<Clone>$() -> ContextIndex.Engine.Sources.SourceProblem!
+ContextIndex.Engine.Sources.SourceProblem.Deconstruct(out string? Key, out ContextIndex.Engine.EngineMessage! Message) -> void
+ContextIndex.Engine.Sources.SourceProblem.Equals(ContextIndex.Engine.Sources.SourceProblem? other) -> bool
+ContextIndex.Engine.Sources.SourceProblem.Key.get -> string?
+ContextIndex.Engine.Sources.SourceProblem.Key.init -> void
+ContextIndex.Engine.Sources.SourceProblem.Message.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.Sources.SourceProblem.Message.init -> void
+ContextIndex.Engine.Sources.SourceProblem.SourceProblem(string? Key, ContextIndex.Engine.EngineMessage! Message) -> void
+ContextIndex.Engine.Sources.SourceReadException
+ContextIndex.Engine.Sources.SourceReadException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.Sources.SourceReadException.SourceReadException(ContextIndex.Engine.EngineMessage! message, System.Exception? innerException = null) -> void
+ContextIndex.Engine.Sources.SourceScan
+ContextIndex.Engine.Sources.SourceScan.<Clone>$() -> ContextIndex.Engine.Sources.SourceScan!
+ContextIndex.Engine.Sources.SourceScan.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Sources.SourceEntry!>! Entries) -> void
+ContextIndex.Engine.Sources.SourceScan.Entries.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Sources.SourceEntry!>!
+ContextIndex.Engine.Sources.SourceScan.Entries.init -> void
+ContextIndex.Engine.Sources.SourceScan.Equals(ContextIndex.Engine.Sources.SourceScan? other) -> bool
+ContextIndex.Engine.Sources.SourceScan.IsCloudBacked.get -> bool
+ContextIndex.Engine.Sources.SourceScan.IsCloudBacked.init -> void
+ContextIndex.Engine.Sources.SourceScan.IsComplete.get -> bool
+ContextIndex.Engine.Sources.SourceScan.Notices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Sources.SourceProblem!>!
+ContextIndex.Engine.Sources.SourceScan.Notices.init -> void
+ContextIndex.Engine.Sources.SourceScan.Problems.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Sources.SourceProblem!>!
+ContextIndex.Engine.Sources.SourceScan.Problems.init -> void
+ContextIndex.Engine.Sources.SourceScan.Skipped.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Sources.SkippedSourceEntry!>!
+ContextIndex.Engine.Sources.SourceScan.Skipped.init -> void
+ContextIndex.Engine.Sources.SourceScan.SourceScan(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Sources.SourceEntry!>! Entries) -> void
+ContextIndex.Engine.Sources.SourceSkipReason
+ContextIndex.Engine.Sources.SourceSkipReason.CloudPlaceholder = 1 -> ContextIndex.Engine.Sources.SourceSkipReason
+ContextIndex.Engine.Sources.SourceSkipReason.Link = 2 -> ContextIndex.Engine.Sources.SourceSkipReason
+ContextIndex.Engine.Sources.SourceSkipReason.TooLarge = 0 -> ContextIndex.Engine.Sources.SourceSkipReason
 ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Storage.CapabilityLevel.Emulated = 2 -> ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Storage.CapabilityLevel.Native = 3 -> ContextIndex.Engine.Storage.CapabilityLevel
@@ -625,6 +723,7 @@ ContextIndex.Engine.Storage.IndexStoreBase.OpenMode.get -> ContextIndex.Engine.S
 ContextIndex.Engine.Storage.IndexStoreBase.PruneEmbeddingsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! activeModels, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<long>
 ContextIndex.Engine.Storage.IndexStoreBase.ReadVectorsAsync(string! collectionId, string! model, long? afterChunkId, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.VectorPage!>
 ContextIndex.Engine.Storage.IndexStoreBase.RemoveUnseenAsync(ContextIndex.Engine.Storage.SweepRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+ContextIndex.Engine.Storage.IndexStoreBase.RenewInstanceIdAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
 ContextIndex.Engine.Storage.IndexStoreBase.ReplaceGraphAsync(string! collectionId, ContextIndex.Engine.Storage.GraphData! graph, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Storage.IndexStoreBase.ReuseEmbeddingsAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<long>
 ContextIndex.Engine.Storage.IndexStoreBase.SearchVectorsAsync(ContextIndex.Engine.VectorQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.VectorHit!>!>
@@ -657,6 +756,8 @@ ContextIndex.Engine.Storage.StoreCapabilities.Generation.init -> void
 ContextIndex.Engine.Storage.StoreCapabilities.Get(ContextIndex.Engine.Storage.StoreFeature feature) -> ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Storage.StoreCapabilities.Graph.get -> ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Storage.StoreCapabilities.Graph.init -> void
+ContextIndex.Engine.Storage.StoreCapabilities.InstanceId.get -> ContextIndex.Engine.Storage.CapabilityLevel
+ContextIndex.Engine.Storage.StoreCapabilities.InstanceId.init -> void
 ContextIndex.Engine.Storage.StoreCapabilities.IsCallable(ContextIndex.Engine.Storage.StoreFeature feature) -> bool
 ContextIndex.Engine.Storage.StoreCapabilities.PruneEmbeddings.get -> ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Storage.StoreCapabilities.PruneEmbeddings.init -> void
@@ -682,6 +783,7 @@ ContextIndex.Engine.Storage.StoreFeature.BulkVectorLoad = 1 -> ContextIndex.Engi
 ContextIndex.Engine.Storage.StoreFeature.Deduplication = 5 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.Generation = 6 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.Graph = 11 -> ContextIndex.Engine.Storage.StoreFeature
+ContextIndex.Engine.Storage.StoreFeature.InstanceId = 13 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.PruneEmbeddings = 4 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.ReadSnapshot = 9 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.Statistics = 8 -> ContextIndex.Engine.Storage.StoreFeature
@@ -700,6 +802,12 @@ ContextIndex.Engine.Storage.StoreInfo.Deconstruct(out string? FormatFingerprint,
 ContextIndex.Engine.Storage.StoreInfo.Equals(ContextIndex.Engine.Storage.StoreInfo? other) -> bool
 ContextIndex.Engine.Storage.StoreInfo.FormatFingerprint.get -> string?
 ContextIndex.Engine.Storage.StoreInfo.FormatFingerprint.init -> void
+ContextIndex.Engine.Storage.StoreInfo.InstanceId.get -> string?
+ContextIndex.Engine.Storage.StoreInfo.InstanceId.init -> void
+ContextIndex.Engine.Storage.StoreInfo.IsSealed.get -> bool
+ContextIndex.Engine.Storage.StoreInfo.IsSealed.init -> void
+ContextIndex.Engine.Storage.StoreInfo.PreviousInstanceId.get -> string?
+ContextIndex.Engine.Storage.StoreInfo.PreviousInstanceId.init -> void
 ContextIndex.Engine.Storage.StoreInfo.SchemaVersion.get -> int
 ContextIndex.Engine.Storage.StoreInfo.SchemaVersion.init -> void
 ContextIndex.Engine.Storage.StoreInfo.StoreInfo(string? FormatFingerprint, int SchemaVersion, bool WasReset) -> void
@@ -797,18 +905,26 @@ ContextIndex.Engine.StoredVector.SourceId.init -> void
 ContextIndex.Engine.StoredVector.StoredVector(long ChunkId, long DocumentId, System.Guid SourceId, string! Kind, string? Language, System.ReadOnlyMemory<float> Vector) -> void
 ContextIndex.Engine.StoredVector.Vector.get -> System.ReadOnlyMemory<float>
 ContextIndex.Engine.StoredVector.Vector.init -> void
+ContextIndex.Engine.StoreFailureException
+ContextIndex.Engine.StoreFailureException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.StoreFailureException.ErrorCode.get -> string!
+ContextIndex.Engine.StoreFailureException.StoreFailureException(ContextIndex.Engine.EngineMessage! message, System.Exception? innerException = null) -> void
 ContextIndex.Engine.StoreFeatureNotSupportedException
 ContextIndex.Engine.StoreFeatureNotSupportedException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.StoreFeatureNotSupportedException.ErrorCode.get -> string!
 ContextIndex.Engine.StoreFeatureNotSupportedException.Feature.get -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.StoreFeatureNotSupportedException.StoreFeatureNotSupportedException(ContextIndex.Engine.Storage.StoreFeature feature) -> void
 ContextIndex.Engine.StoreNotOpenException
 ContextIndex.Engine.StoreNotOpenException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.StoreNotOpenException.ErrorCode.get -> string!
 ContextIndex.Engine.StoreNotOpenException.StoreNotOpenException() -> void
 ContextIndex.Engine.StoreReadOnlyException
 ContextIndex.Engine.StoreReadOnlyException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.StoreReadOnlyException.ErrorCode.get -> string!
 ContextIndex.Engine.StoreReadOnlyException.StoreReadOnlyException() -> void
 ContextIndex.Engine.StoreUnavailableException
 ContextIndex.Engine.StoreUnavailableException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.StoreUnavailableException.ErrorCode.get -> string!
 ContextIndex.Engine.StoreUnavailableException.StoreUnavailableException(ContextIndex.Engine.EngineMessage! message) -> void
 ContextIndex.Engine.UpsertResult
 ContextIndex.Engine.UpsertResult.<Clone>$() -> ContextIndex.Engine.UpsertResult!
@@ -948,6 +1064,18 @@ override ContextIndex.Engine.SearchQuery.ToString() -> string!
 override ContextIndex.Engine.SearchResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.SearchResult.GetHashCode() -> int
 override ContextIndex.Engine.SearchResult.ToString() -> string!
+override ContextIndex.Engine.Sources.SkippedSourceEntry.Equals(object? obj) -> bool
+override ContextIndex.Engine.Sources.SkippedSourceEntry.GetHashCode() -> int
+override ContextIndex.Engine.Sources.SkippedSourceEntry.ToString() -> string!
+override ContextIndex.Engine.Sources.SourceEntry.Equals(object? obj) -> bool
+override ContextIndex.Engine.Sources.SourceEntry.GetHashCode() -> int
+override ContextIndex.Engine.Sources.SourceEntry.ToString() -> string!
+override ContextIndex.Engine.Sources.SourceProblem.Equals(object? obj) -> bool
+override ContextIndex.Engine.Sources.SourceProblem.GetHashCode() -> int
+override ContextIndex.Engine.Sources.SourceProblem.ToString() -> string!
+override ContextIndex.Engine.Sources.SourceScan.Equals(object? obj) -> bool
+override ContextIndex.Engine.Sources.SourceScan.GetHashCode() -> int
+override ContextIndex.Engine.Sources.SourceScan.ToString() -> string!
 override ContextIndex.Engine.Storage.DelegatingIndexStore.BeginReadSnapshotCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.ReadSnapshot!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.BeginRunCoreAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.Capabilities.get -> ContextIndex.Engine.Storage.StoreCapabilities!
@@ -980,12 +1108,14 @@ override ContextIndex.Engine.Storage.DelegatingIndexStore.OpenCoreAsync(ContextI
 override ContextIndex.Engine.Storage.DelegatingIndexStore.PruneEmbeddingsCoreAsync(System.Collections.Generic.IReadOnlyCollection<string!>! activeModels, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.ReadVectorsCoreAsync(string! collectionId, string! model, long? afterChunkId, int limit, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.VectorPage!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.RemoveUnseenCoreAsync(ContextIndex.Engine.Storage.SweepRun! run, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.RenewInstanceIdCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.ReplaceGraphCoreAsync(string! collectionId, ContextIndex.Engine.Storage.GraphData! graph, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 override ContextIndex.Engine.Storage.DelegatingIndexStore.ReuseEmbeddingsCoreAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.SearchVectorsCoreAsync(ContextIndex.Engine.VectorQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.VectorHit!>!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.SetFormatFingerprintCoreAsync(string! fingerprint, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 override ContextIndex.Engine.Storage.DelegatingIndexStore.SetMetaCoreAsync(string! key, string? value, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 override ContextIndex.Engine.Storage.DelegatingIndexStore.StoreEmbeddingsCoreAsync(string! collectionId, string! model, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.ChunkEmbedding!>! embeddings, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+override ContextIndex.Engine.Storage.DelegatingIndexStore.TranslateFailure(System.Exception! exception) -> System.Exception?
 override ContextIndex.Engine.Storage.DelegatingIndexStore.UpdateRevisionsCoreAsync(string! collectionId, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.RevisionUpdate!>! updates, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.UpsertDocumentsCoreAsync(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.IndexDocument!>! documents, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 override ContextIndex.Engine.Storage.DelegatingIndexStore.UpsertStreamedDocumentCoreAsync(ContextIndex.Engine.IndexDocument! document, System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.DocumentChunk!>! chunks, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.UpsertResult!>
@@ -1112,6 +1242,16 @@ static ContextIndex.Engine.SearchQuery.operator !=(ContextIndex.Engine.SearchQue
 static ContextIndex.Engine.SearchQuery.operator ==(ContextIndex.Engine.SearchQuery? left, ContextIndex.Engine.SearchQuery? right) -> bool
 static ContextIndex.Engine.SearchResult.operator !=(ContextIndex.Engine.SearchResult? left, ContextIndex.Engine.SearchResult? right) -> bool
 static ContextIndex.Engine.SearchResult.operator ==(ContextIndex.Engine.SearchResult? left, ContextIndex.Engine.SearchResult? right) -> bool
+static ContextIndex.Engine.Sources.SkippedSourceEntry.operator !=(ContextIndex.Engine.Sources.SkippedSourceEntry? left, ContextIndex.Engine.Sources.SkippedSourceEntry? right) -> bool
+static ContextIndex.Engine.Sources.SkippedSourceEntry.operator ==(ContextIndex.Engine.Sources.SkippedSourceEntry? left, ContextIndex.Engine.Sources.SkippedSourceEntry? right) -> bool
+static ContextIndex.Engine.Sources.SourceContent.FromStream(System.IO.Stream! stream) -> ContextIndex.Engine.Sources.SourceContent!
+static ContextIndex.Engine.Sources.SourceContent.FromText(string! text) -> ContextIndex.Engine.Sources.SourceContent!
+static ContextIndex.Engine.Sources.SourceEntry.operator !=(ContextIndex.Engine.Sources.SourceEntry? left, ContextIndex.Engine.Sources.SourceEntry? right) -> bool
+static ContextIndex.Engine.Sources.SourceEntry.operator ==(ContextIndex.Engine.Sources.SourceEntry? left, ContextIndex.Engine.Sources.SourceEntry? right) -> bool
+static ContextIndex.Engine.Sources.SourceProblem.operator !=(ContextIndex.Engine.Sources.SourceProblem? left, ContextIndex.Engine.Sources.SourceProblem? right) -> bool
+static ContextIndex.Engine.Sources.SourceProblem.operator ==(ContextIndex.Engine.Sources.SourceProblem? left, ContextIndex.Engine.Sources.SourceProblem? right) -> bool
+static ContextIndex.Engine.Sources.SourceScan.operator !=(ContextIndex.Engine.Sources.SourceScan? left, ContextIndex.Engine.Sources.SourceScan? right) -> bool
+static ContextIndex.Engine.Sources.SourceScan.operator ==(ContextIndex.Engine.Sources.SourceScan? left, ContextIndex.Engine.Sources.SourceScan? right) -> bool
 static ContextIndex.Engine.Storage.ExportedDocument.operator !=(ContextIndex.Engine.Storage.ExportedDocument? left, ContextIndex.Engine.Storage.ExportedDocument? right) -> bool
 static ContextIndex.Engine.Storage.ExportedDocument.operator ==(ContextIndex.Engine.Storage.ExportedDocument? left, ContextIndex.Engine.Storage.ExportedDocument? right) -> bool
 static ContextIndex.Engine.Storage.ExportedVector.operator !=(ContextIndex.Engine.Storage.ExportedVector? left, ContextIndex.Engine.Storage.ExportedVector? right) -> bool
@@ -1124,6 +1264,7 @@ static ContextIndex.Engine.Storage.GraphNode.operator !=(ContextIndex.Engine.Sto
 static ContextIndex.Engine.Storage.GraphNode.operator ==(ContextIndex.Engine.Storage.GraphNode? left, ContextIndex.Engine.Storage.GraphNode? right) -> bool
 static ContextIndex.Engine.Storage.ImportResult.operator !=(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
 static ContextIndex.Engine.Storage.ImportResult.operator ==(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
+static ContextIndex.Engine.Storage.IndexStoreBase.NewInstanceId() -> string!
 static ContextIndex.Engine.Storage.IndexStoreBase.ValidateDocument(ContextIndex.Engine.IndexDocument! document, bool requireNoChunks) -> ContextIndex.Engine.EngineMessage?
 static ContextIndex.Engine.Storage.IndexStoreBase.ValidateNextChunk(int? previousOrdinal, ContextIndex.Engine.DocumentChunk? chunk) -> ContextIndex.Engine.EngineMessage?
 static ContextIndex.Engine.Storage.StoreCapabilities.AllNative.get -> ContextIndex.Engine.Storage.StoreCapabilities!
@@ -1168,54 +1309,11 @@ virtual ContextIndex.Engine.Storage.IndexStoreBase.MaintainVectorIndexCoreAsync(
 virtual ContextIndex.Engine.Storage.IndexStoreBase.MarkSeenCoreAsync(ContextIndex.Engine.Storage.SweepRun! run, System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 virtual ContextIndex.Engine.Storage.IndexStoreBase.PruneEmbeddingsCoreAsync(System.Collections.Generic.IReadOnlyCollection<string!>! activeModels, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.RemoveUnseenCoreAsync(ContextIndex.Engine.Storage.SweepRun! run, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.RenewInstanceIdCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.ReplaceGraphCoreAsync(string! collectionId, ContextIndex.Engine.Storage.GraphData! graph, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 virtual ContextIndex.Engine.Storage.IndexStoreBase.ReuseEmbeddingsCoreAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.SearchVectorsCoreAsync(ContextIndex.Engine.VectorQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.VectorHit!>!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.TranslateFailure(System.Exception! exception) -> System.Exception?
 virtual ContextIndex.Engine.Storage.IndexStoreBase.UpsertStreamedDocumentCoreAsync(ContextIndex.Engine.IndexDocument! document, System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.DocumentChunk!>! chunks, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.UpsertResult!>
 ~override ContextIndex.Engine.LineRange.Equals(object obj) -> bool
 ~override ContextIndex.Engine.LineRange.ToString() -> string
-ContextIndex.Engine.EngineValidationException.ErrorCode.get -> string!
-ContextIndex.Engine.Events.IndexReset.InstanceId.get -> string?
-ContextIndex.Engine.Events.IndexReset.InstanceId.init -> void
-ContextIndex.Engine.Events.IndexReset.PreviousInstanceId.get -> string?
-ContextIndex.Engine.Events.IndexReset.PreviousInstanceId.init -> void
-ContextIndex.Engine.Events.RebuildRequired.InstanceId.get -> string?
-ContextIndex.Engine.Events.RebuildRequired.InstanceId.init -> void
-ContextIndex.Engine.IEngineMessageException.ErrorCode.get -> string!
-ContextIndex.Engine.Storage.IndexStoreBase.RenewInstanceIdAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
-ContextIndex.Engine.Storage.StoreCapabilities.InstanceId.get -> ContextIndex.Engine.Storage.CapabilityLevel
-ContextIndex.Engine.Storage.StoreCapabilities.InstanceId.init -> void
-ContextIndex.Engine.Storage.StoreFeature.InstanceId = 13 -> ContextIndex.Engine.Storage.StoreFeature
-ContextIndex.Engine.Storage.StoreInfo.InstanceId.get -> string?
-ContextIndex.Engine.Storage.StoreInfo.InstanceId.init -> void
-ContextIndex.Engine.Storage.StoreInfo.IsSealed.get -> bool
-ContextIndex.Engine.Storage.StoreInfo.IsSealed.init -> void
-ContextIndex.Engine.Storage.StoreInfo.PreviousInstanceId.get -> string?
-ContextIndex.Engine.Storage.StoreInfo.PreviousInstanceId.init -> void
-ContextIndex.Engine.StoreFailureException
-ContextIndex.Engine.StoreFailureException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
-ContextIndex.Engine.StoreFailureException.ErrorCode.get -> string!
-ContextIndex.Engine.StoreFailureException.StoreFailureException(ContextIndex.Engine.EngineMessage! message, System.Exception? innerException = null) -> void
-ContextIndex.Engine.StoreFeatureNotSupportedException.ErrorCode.get -> string!
-ContextIndex.Engine.StoreNotOpenException.ErrorCode.get -> string!
-ContextIndex.Engine.StoreReadOnlyException.ErrorCode.get -> string!
-ContextIndex.Engine.StoreUnavailableException.ErrorCode.get -> string!
-const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> string!
-const ContextIndex.Engine.EngineMessageCodes.EditionTooLarge = "EditionTooLarge" -> string!
-const ContextIndex.Engine.EngineMessageCodes.StoreAccessFailed = "StoreAccessFailed" -> string!
-const ContextIndex.Engine.EngineMessageCodes.StoreBusy = "StoreBusy" -> string!
-const ContextIndex.Engine.EngineMessageCodes.StoreDamaged = "StoreDamaged" -> string!
-const ContextIndex.Engine.EngineMessageCodes.StoreFailed = "StoreFailed" -> string!
-const ContextIndex.Engine.EngineMessageCodes.StoreFull = "StoreFull" -> string!
-const ContextIndex.Engine.EngineMessageCodes.StoreIdInUse = "StoreIdInUse" -> string!
-const ContextIndex.Engine.EngineMessageCodes.StoreNotRegistered = "StoreNotRegistered" -> string!
-const ContextIndex.Engine.EngineMessageCodes.StoreNotSealed = "StoreNotSealed" -> string!
-const ContextIndex.Engine.EngineMessageCodes.StoreSealed = "StoreSealed" -> string!
-const ContextIndex.Engine.EngineMessageCodes.StoreSetBusy = "StoreSetBusy" -> string!
-const ContextIndex.Engine.EngineMessageCodes.TemporaryFolderMissing = "TemporaryFolderMissing" -> string!
-const ContextIndex.Engine.Storage.IndexStoreBase.InstanceIdMetaKey = "engine.instance_id" -> string!
-override ContextIndex.Engine.Storage.DelegatingIndexStore.RenewInstanceIdCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string!>
-override ContextIndex.Engine.Storage.DelegatingIndexStore.TranslateFailure(System.Exception! exception) -> System.Exception?
-static ContextIndex.Engine.Storage.IndexStoreBase.NewInstanceId() -> string!
-virtual ContextIndex.Engine.Storage.IndexStoreBase.RenewInstanceIdCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string!>
-virtual ContextIndex.Engine.Storage.IndexStoreBase.TranslateFailure(System.Exception! exception) -> System.Exception?

@@ -13,8 +13,8 @@ Status: early development. The public API is not stable yet and no packages are 
 
 | Path | Content |
 |---|---|
-| `src/ContextIndex.Engine.Abstractions` | contracts: document model, `IndexStoreBase`, `StoreCapabilities`, messages |
-| `src/ContextIndex.Engine` | engine core: skip rules, source synchronisation, in-memory vector index |
+| `src/ContextIndex.Engine.Abstractions` | contracts: document model, `IndexStoreBase`, `StoreCapabilities`, source connectors, messages |
+| `src/ContextIndex.Engine` | engine core: skip rules, source synchronisation, in-memory vector index, text chunking, file-system connector |
 | `src/ContextIndex.Engine.Store.Sqlite` | the complete reference store |
 | `tests/` | unit tests, REQUIRED/OPTIONAL store contract tests (`tests/Shared`), closure tests |
 | `docs/` | [packages](docs/PACKAGES.md), [provenance](docs/PROVENANCE.md), [fixes to port](docs/SYNC.md) |

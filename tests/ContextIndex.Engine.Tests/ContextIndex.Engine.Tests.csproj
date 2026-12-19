@@ -19,6 +19,9 @@
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Text\chunking-golden.json" LogicalName="chunking-golden.json" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The closure reader of the repository's own architecture tests (not part of the Testing package). -->
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
     <Using Include="Xunit" />
