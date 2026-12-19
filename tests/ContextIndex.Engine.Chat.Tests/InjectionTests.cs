@@ -45,6 +45,8 @@ public sealed partial class InjectionTests
     {
         Assert.DoesNotMatch(Control(), text);
         Assert.DoesNotContain(text, c => char.IsControl(c) && c is not ('\n' or '\t'));
+        // Zero-width space and the invisible tag characters: the reader of an approval would not see them.
+        Assert.DoesNotContain(text.EnumerateRunes(), rune => rune.Value is 0x200B or (>= 0xE0000 and <= 0xE007F));
     }
 
     [Theory]
