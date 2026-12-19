@@ -19,13 +19,15 @@ published yet.
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states), `HuggingFaceClient` (file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource`, JSON stores for speeds and hardware | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore` | none |
-| `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
+| `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
+| `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`), a virtual clock (`VirtualTimeProvider`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
 closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Analyzers.Documents.Tests` and
 `tests/ContextIndex.Engine.Analyzers.Pdf.Tests` (formats, damaged and hostile files), `tests/ContextIndex.Engine.Models.Tests` (installer and
-downloads, with a fake server), `tests/ContextIndex.Engine.Embeddings.Onnx.Tests` (inference with a tiny generated model) and
-`tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model). The first two run the contract suites of
+downloads, with a fake server), `tests/ContextIndex.Engine.Embeddings.Onnx.Tests` (inference with a tiny generated model),
+`tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model) and `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a
+virtual clock, and with the real engine). The first two run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
@@ -39,7 +41,6 @@ the native files it brings to an application with platform, checksum, origin and
 | `ContextIndex.Engine.Analyzers.Code` | code analyzers |
 | `ContextIndex.Engine.Models` (rest) | model runtime core: devices, placement, residency; chat models |
 | `ContextIndex.Engine.Store.PostgreSql` | PostgreSQL store with native vector search |
-| `ContextIndex.Engine.Scheduling` | work queue, lanes, watcher, interval scheduler (proposes work; the host consents) |
 | `ContextIndex.Engine.Chat.LlamaCpp` | llama.cpp backend (the host adds the native backends) |
 | `ContextIndex.Engine.WebSearch` | web search provider and page fetcher |
 | `ContextIndex.Engine.Hosting` | dependency-injection registration and hosted-service adapters |
@@ -284,6 +285,68 @@ Errors of the search and the model arrive as `ChatFailureException` with `ChatRe
 
 **Not included:** a model runtime, the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
 can set `ReplyLanguage`).
+
+## Scheduling index runs
+
+`RunScheduler` (package `ContextIndex.Engine.Scheduling`) decides when `IndexEngine.SyncAsync` runs. The host sets one `CollectionSchedule` per
+collection after every start and calls `RunAsync(stopToken)`. Stop it before the engine is disposed.
+
+**Nothing starts unasked.** A run the host requests (`RequestRun`) starts without a question. Every other run is proposed to `IRunConsent`;
+the default refuses all of them. `RunConsent.Approve` allows all.
+
+**What starts a run**
+
+| Trigger | When |
+|---|---|
+| `Manual` | `RequestRun`. Ends a pause, a block and a delay of the collection |
+| `Change` | something changed in a watched folder, and then nothing for `ChangeQuietPeriod` (2 s), or `ChangeMaxDelay` (1 min) is over |
+| `Rescan` | `RescanInterval` after the end of the last run |
+| `Startup` | the scheduler starts and the collection is watched or has `RunAtStart`; also after its folders were replaced |
+| `Resume` | the newest run of the collection in `SchedulerOptions.Journal` was interrupted by the end of its process |
+
+A collection has at most one running and one waiting run. Further reasons join the waiting one. A change during a run starts another run
+after it.
+
+**Which one starts first.** The higher priority, then the collection that was served longest ago, then the one that waits longest. Every
+`AgingInterval` (10 min) a waiting run rises by one priority. `MaxConcurrentRuns` (2) limits all runs together, a lane limits its own runs
+inside that.
+
+**How an attempt ends**
+
+| Outcome | What follows |
+|---|---|
+| `Completed` | nothing, or the run that was wanted meanwhile |
+| `Failed` | again after 30 s, then twice as long each time, at most 1 h (`FailureRetry`). A change does not shorten the delay |
+| `Failed` with a code of `PermanentFailures` | blocked until the next rescan, a request or a new schedule |
+| `Failed` with `SourceUnavailable` | as `Failed`, and the folders are watched anew. The journal shows this run as completed, because the engine removes nothing when a source is gone |
+| `Busy` | another run holds the write lease: again after 15 s, at most 5 min (`BusyRetry`). Not a failure. Each attempt leaves a cancelled run in the journal |
+| `Paused` | continues when the pause or the condition ends |
+| `Declined` | given up, or proposed again when the answer says so |
+| `Cancelled`, `Stopped` | over; a stopped run is wanted again at the next start if the schedule store is durable |
+
+**Pausing.** `Pause` and `Resume` hold back one collection. An `IRunCondition` holds back all of them: `RunSwitch` for what the host knows
+(battery, metered network), `UserActivityCondition` for an active user. The package does not ask the operating system. A condition also
+stops the running runs (`StopRunsOnCondition`); they continue from their last commit. A request with `IgnoreConditions` runs anyway.
+
+**After a restart.** `IScheduleStore` keeps the waiting run, its delay, the failures and the pause. The default is in memory: then the
+journal alone tells which runs were interrupted and when the last one completed. With a `StoreSet`, use collection ids that differ between the
+stores: the journal does not record the store.
+
+**Watching folders.** `FileSystemChangeWatcher` reports only that something changed, because a run compares the whole folder anyway.
+
+| Case | What happens |
+|---|---|
+| Too many changes at once, events are lost | a run, which finds every change |
+| A folder with thousands of files is moved or renamed | one run |
+| Network drive | watched, and also rescanned every `UnwatchedRescanInterval` (15 min), because servers do not report every change |
+| The folder cannot be watched (missing, system limit), or the watch breaks | rescanned at the same interval and tried again (`WatchRetry`); listed in `CollectionStatus.UnwatchedFolders` |
+| `.git`, the ignored folder names and other file extensions of the `ScanPolicy` | no run. Ignore patterns are not applied: such a change starts a run that finds nothing |
+
+**Events and status.** `SchedulerOptions.Events` receives `RunQueued`, `RunStarted`, `RunProgressed` and `RunEnded` one at a time and in this order
+for each run, and `RunConditionsChanged`, `WatchingChanged` and `SchedulerPortFailed`. `GetStatus()` shows every collection now.
+
+**Time.** All delays use elapsed time, so changing the date or time of day has no effect. `VirtualTimeProvider` of the Testing package replaces
+the clock in tests.
 
 ## Requirements of library hosts
 

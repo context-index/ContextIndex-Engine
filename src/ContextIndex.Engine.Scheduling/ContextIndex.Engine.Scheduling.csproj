@@ -1,0 +1,19 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- When index runs start: queue, limit, file changes, rescans, pauses, retries. Managed code without third-party packages. The engine
+       does not know this package (closure test). -->
+  <PropertyGroup>
+    <Description>Schedules the index runs of ContextIndex Engine: priorities and a shared limit over all collections, runs after file changes, periodic rescans, pausing on conditions of the host, retries with growing delays and continuing after a crash.</Description>
+    <RootNamespace>ContextIndex.Engine.Scheduling</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ContextIndex.Engine.Scheduling.Tests" />
+  </ItemGroup>
+</Project>

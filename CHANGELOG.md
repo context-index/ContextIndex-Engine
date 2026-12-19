@@ -24,4 +24,6 @@ First preview.
   `VectorSpaceGuard` keeps the vectors of different models apart.
 - `ContextIndex.Engine.Chat`: answers over the index with citations, prompts within a token budget, streaming, conversations, tools that run
   only after the host approved the call, one measurement per turn. The model comes from the host (`IChatModel`).
-- `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes.
+- `ContextIndex.Engine.Scheduling`: runs after file changes, periodic rescans, priorities and limits, pausing on conditions of the host, retries,
+  continuing after a crash.
+- `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes, a virtual clock.

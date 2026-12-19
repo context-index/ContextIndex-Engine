@@ -23,6 +23,7 @@ separate package `ContextIndex.Engine.Models` does, when your application starts
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
 | `ContextIndex.Engine.Embeddings.Onnx` | search by meaning with a local model |
 | `ContextIndex.Engine.Chat` | answers with citations from your own chat model, tools with approval |
+| `ContextIndex.Engine.Scheduling` | synchronising by itself: after file changes, periodically, with retries and pauses |
 | `ContextIndex.Engine.Abstractions` | writing a store, a connector or a host port |
 | `ContextIndex.Engine.Models` | downloading and installing model files |
 | `ContextIndex.Engine.Testing` | testing your own store against the contract |
@@ -78,6 +79,7 @@ foreach (var hit in result.Hits)
 | Search by meaning | with `ContextIndex.Engine.Embeddings.Onnx` and a model folder you provide, or with your own `IEmbeddingProvider` |
 | Chat over the index | you supply the model (`IChatModel`). No model runtime package yet |
 | Several stores searched together, read-only editions, resumable runs | available |
+| Synchronising after file changes, periodic rescans | available with `ContextIndex.Engine.Scheduling` |
 
 ## Platforms
 

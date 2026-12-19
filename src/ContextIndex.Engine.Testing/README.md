@@ -11,7 +11,7 @@ public sealed class MyStoreRequiredTests : RequiredStoreContractTests<MyStoreFac
 public sealed class MyStoreOptionalTests : OptionalStoreContractTests<MyStoreFactory>;
 ```
 
-It also contains run-journal contract tests, an in-memory store and fakes. The package brings the xunit.v3 libraries but no test runner.
+It also contains run-journal contract tests, an in-memory store, fakes and `VirtualTimeProvider`, a clock the test moves. The package brings the xunit.v3 libraries but no test runner.
 
 ## Status and licence
 
