@@ -6,6 +6,8 @@
   <!-- Local GGUF models through llama.cpp. Managed only: the application adds the native backend package it wants. -->
   <PropertyGroup>
     <Description>Local GGUF chat models for ContextIndex Engine through llama.cpp (LLamaSharp). Contains no native library: your application adds the LLamaSharp backend package for its platform.</Description>
+    <!-- The generated code of LibraryImport (LlamaNative). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>ContextIndex.Engine.Chat.LlamaCpp</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

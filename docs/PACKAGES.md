@@ -15,10 +15,13 @@ published yet.
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore` | none |
+| `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
-closure), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model) and `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite
+closure), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
+`tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` (the llama.cpp adapter with a fake runtime; with a real model when
+`CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model) and `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite
 store). The first and the last run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
@@ -33,7 +36,6 @@ store). The first and the last run the contract suites of
 | `ContextIndex.Engine.Embeddings.Onnx` | ONNX embeddings (managed ONNX Runtime only; the host picks the native package) |
 | `ContextIndex.Engine.Store.PostgreSql` | PostgreSQL store with native vector search |
 | `ContextIndex.Engine.Scheduling` | work queue, lanes, watcher, interval scheduler (proposes work; the host consents) |
-| `ContextIndex.Engine.Chat.LlamaCpp` | llama.cpp backend (the host adds the native backends) |
 | `ContextIndex.Engine.WebSearch` | web search provider and page fetcher |
 | `ContextIndex.Engine.Hosting` | dependency-injection registration and hosted-service adapters |
 
@@ -124,8 +126,54 @@ a host that needs it wraps `IChatRetriever`.
 **Ending.** A cancelled turn throws `OperationCanceledException` and passes on nothing more. Only finished turns are stored in the conversation.
 Errors of the search and the model arrive as `ChatFailureException` with `ChatRetrievalFailed` or `ChatModelFailed`.
 
-**Not included:** a model runtime, the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
+**Not included:** a model runtime (see "Local chat models"), the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
 can set `ReplyLanguage`).
+
+## Local chat models
+
+`LlamaCppChatModel` (package `ContextIndex.Engine.Chat.LlamaCpp`) runs a GGUF file with llama.cpp through LLamaSharp.
+
+**Native backends.** The package brings none. The application adds one or more of these packages, in exactly the version 0.30.0. Sizes are
+the unpacked native files of one platform.
+
+| Package | win-x64 | win-arm64 | linux-x64 | linux-arm64 | osx-arm64 |
+|---|---|---|---|---|---|
+| `LLamaSharp.Backend.Cpu` | 20 MB | 5 MB | 30 MB | 7 MB | 7 MB, with Metal |
+| `LLamaSharp.Backend.Vulkan.Windows`, `.Linux` | 55 MB | none | 58 MB | none | none |
+| `LLamaSharp.Backend.Cuda12.Windows`, `.Linux` | 541 MB | none | 549 MB | none | none |
+| `LLamaSharp.Backend.Cuda13.Windows`, `.Linux` | 145 MB | none | 162 MB | none | none |
+
+The CPU package is needed beside the Vulkan and CUDA packages: they take their processor part from it. By default a backend package copies the
+files of all its platforms into the output folder. On ARM64 under Windows and Linux a model runs on the processor only.
+
+**Residency.** `OpenAsync` checks the file, the runtime and the chat template and reads the vocabulary, so that tokens can be counted. The
+first answer loads the weights. Answers share them; each has its own context, only as large as its prompt and longest answer need.
+`IdleUnloadDelay` after the last answer, or with `UnloadAsync`, the weights are released. `Status` says whether the model is loaded.
+
+**Graphics processor.** `GpuLayers` sets how many layers run there (`AllGpuLayers`: all). If none is available, the model runs on the processor and
+`Status.Warning` carries `ChatGpuUnavailable`. The native library is chosen once per process, by the first model: if that one asks for no
+graphics processor, later ones get none from Vulkan or CUDA either.
+
+| Code | Meaning |
+|---|---|
+| `ChatModelNotFound` | the file does not exist |
+| `ChatModelLoadFailed` | the file is damaged, not readable or of an architecture this llama.cpp does not know |
+| `ChatModelOutOfMemory` | not enough memory for the weights or the context: a smaller model, a smaller `ContextTokens` or fewer `GpuLayers` can help |
+| `ChatRuntimeMissing` | no backend package for this platform, or its files cannot be loaded. The process must be restarted after installing one |
+| `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise |
+| `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
+| `ChatModelFailed` | the generation failed |
+
+**Limits.**
+
+- The model is not offered tools, because the tool-call formats of the models are not read yet.
+- A reasoning block is left out of the answer when it is written as `<think>...</think>` at the beginning. Other formats appear as text.
+- Only chat templates llama.cpp recognises work; it does not run the template program of a model.
+- The prompt is read anew for every answer.
+- `MaxParallelGenerations` lets answers take turns token by token: LLamaSharp computes one step at a time in the whole process.
+- A lack of graphics memory during a generation can end the process inside the driver or llama.cpp; no library can turn that into an error.
+- The native log is not shown. An application that wants it, or its own folder for the native files, configures `NativeLibraryConfig` of LLamaSharp
+  and sets `ConfigureNativeLibrary = false`.
 
 ## Requirements of library hosts
 

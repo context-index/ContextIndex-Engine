@@ -18,4 +18,6 @@ First preview.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
 - `ContextIndex.Engine.Chat`: answers over the index with citations, prompts within a token budget, streaming, conversations, tools that run
   only after the host approved the call, one measurement per turn. The model comes from the host (`IChatModel`).
+- `ContextIndex.Engine.Chat.LlamaCpp`: local GGUF models through llama.cpp, loaded on demand and unloaded when idle. The application adds the
+  native backend package.
 - `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes.

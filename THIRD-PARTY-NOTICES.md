@@ -16,8 +16,16 @@ copyleft.
 | Dapper | 2.1.100 | Apache-2.0 | 2019 Stack Exchange, Inc. | Store.Sqlite |
 | SQLitePCLRaw.bundle_e_sqlite3, SQLitePCLRaw.config.e_sqlite3, SQLitePCLRaw.core, SQLitePCLRaw.provider.e_sqlite3 | 3.0.5 | Apache-2.0 | 2014-2026 SourceGear, LLC | Store.Sqlite |
 | SQLite (native library `e_sqlite3`) | 3.53.4 | Public domain ([statement](https://sqlite.org/copyright.html)) | none (SQLite authors); packaging by SourceGear, LLC | Store.Sqlite |
+| LLamaSharp | 0.30.0 | MIT | SciSharp STACK 2026 | Chat.LlamaCpp |
+| CommunityToolkit.HighPerformance | 8.4.2 | MIT | .NET Foundation and Contributors | Chat.LlamaCpp |
+| Microsoft.Extensions.AI.Abstractions | 10.11.0 | MIT | Microsoft Corporation | Chat.LlamaCpp |
+| Microsoft.Bcl.AsyncInterfaces, Microsoft.Bcl.Memory, System.Numerics.Tensors | 10.0.13 | MIT | Microsoft Corporation | Chat.LlamaCpp |
+| System.Linq.Async, System.Interactive.Async | 7.0.1 | MIT | .NET Foundation and Contributors | Chat.LlamaCpp |
 | xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |
 | Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Testing |
+
+`ContextIndex.Engine.Chat.LlamaCpp` contains and brings in no native library. An application that adds a LLamaSharp backend package ships llama.cpp and ggml
+(MIT, The ggml authors) and must keep their notice; the CUDA packages also need NVIDIA's libraries, which have their own terms.
 
 `ContextIndex.Engine`, `ContextIndex.Engine.Abstractions` and `ContextIndex.Engine.Chat` have no third-party dependency.
 
@@ -29,6 +37,7 @@ Not part of any package and not needed by applications.
 |---|---|
 | Microsoft.CodeAnalysis.PublicApiAnalyzers | MIT |
 | Microsoft.NET.Test.Sdk | MIT |
+| LLamaSharp.Backend.Cpu (with llama.cpp and ggml) | MIT |
 | xunit.v3, xunit.runner.visualstudio | Apache-2.0 |
 
 Licence texts: [MIT](https://licenses.nuget.org/MIT), [Apache-2.0](https://licenses.nuget.org/Apache-2.0).

@@ -49,7 +49,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                 // Asked between two tensors; false ends the load.
                 LlamaProgressCallback progress = (_, _) => !cancellationToken.IsCancellationRequested;
                 native.progress_callback = progress;
-                var model = SafeLlamaModelHandle.LoadFromFile(options.ModelPath, native);
+                var model = LlamaNative.LoadModel(options.ModelPath, native);
                 GC.KeepAlive(progress);
                 return model;
             },

@@ -4,13 +4,14 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Runtime.InteropServices;
+using System.Text;
 using LLama.Exceptions;
 using LLama.Native;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
 /// <summary>The native library of this process, and the translation of its failures.</summary>
-internal static class LlamaNative
+internal static partial class LlamaNative
 {
     private static readonly Lock Setup = new();
     private static bool _loaded;
@@ -18,6 +19,9 @@ internal static class LlamaNative
     // llama.cpp reports why a load failed only in its log, on the thread that asked for the load.
     [ThreadStatic]
     private static bool _allocationFailed;
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate SafeLlamaModelHandle LoadModelFromFile([MarshalAs(UnmanagedType.LPUTF8Str)] string path, LLamaModelParams parameters);
 
     /// <summary>Loads the native library once per process. Which build is taken is decided by the first call.</summary>
     public static void EnsureLoaded(bool gpu, bool configure)
@@ -63,6 +67,29 @@ internal static class LlamaNative
         }
     }
 
+    /// <summary>
+    /// Loads a model. LLamaSharp hands the path to llama.cpp in the code page of Windows, llama.cpp expects UTF-8: a path with other letters than
+    /// ASCII would not be found. For such a path the function is called directly.
+    /// </summary>
+    public static SafeLlamaModelHandle LoadModel(string path, LLamaModelParams parameters)
+    {
+        if (!OperatingSystem.IsWindows() || Ascii.IsValid(path))
+        {
+            return SafeLlamaModelHandle.LoadFromFile(path, parameters);
+        }
+        // Fails with the reason when the file cannot be read; llama.cpp would not give one.
+        File.OpenRead(path).Dispose();
+        var load = Marshal.GetDelegateForFunctionPointer<LoadModelFromFile>(
+            NativeLibrary.GetExport(GetModuleHandle("llama.dll"), "llama_model_load_from_file"));
+        var model = load(path, parameters);
+        if (model.IsInvalid)
+        {
+            Exception failure = new LoadWeightsFailedException(path);
+            throw failure;
+        }
+        return model;
+    }
+
     internal static EngineMessage Describe(Exception exception, bool allocationFailed, string code) => exception switch
     {
         FileNotFoundException or DirectoryNotFoundException => new EngineMessage(EngineMessageCodes.ChatModelNotFound),
@@ -95,4 +122,8 @@ internal static class LlamaNative
             NativeLibrary.TryLoad(Path.Combine(Environment.SystemDirectory, "vulkan-1.dll"), out _);
         }
     }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial IntPtr GetModuleHandle(string name);
 }
