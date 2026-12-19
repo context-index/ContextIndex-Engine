@@ -102,8 +102,7 @@ public sealed class EngineHost
                 WaitingRuns = runs.Collections.Count(collection => collection.Activity is CollectionActivity.Queued
                     or CollectionActivity.WaitingForRetry or CollectionActivity.AwaitingConsent or CollectionActivity.WaitingForConditions),
                 PausedCollections = runs.Collections.Count(collection => collection.Activity == CollectionActivity.Paused),
-                FailingCollections = runs.Collections.Count(
-                    collection => collection.ConsecutiveFailures > 0 || collection.Activity == CollectionActivity.Blocked),
+                FailingCollections = runs.Collections.Count(collection => collection.ConsecutiveFailures > 0),
                 BlockedCollections = runs.Collections.Count(collection => collection.Activity == CollectionActivity.Blocked),
                 UnwatchedFolders = runs.Collections.Sum(collection => collection.UnwatchedFolders.Count),
                 BlockingConditions = runs.BlockingConditions,

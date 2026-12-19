@@ -103,9 +103,11 @@ public sealed class EngineHostTests
             options => options.OnOpened = (_, _, _) => throw new FormatException("not shown"));
         await Assert.ThrowsAsync<FormatException>(fixture.StartAsync);
         Assert.Equal(nameof(FormatException), fixture.Engine.GetStatus().ErrorCode);
-        Assert.Equal(EngineHostState.Failed, fixture.Engine.GetStatus().State);
+        var engine = fixture.Engine;
+        Assert.Equal(EngineHostState.Failed, engine.GetStatus().State);
         await fixture.DisposeHostAsync();
         Assert.Equal(["store"], fixture.Disposed);
+        Assert.Equal(EngineHostState.Failed, engine.GetStatus().State);
     }
 
     [Theory]
@@ -370,6 +372,19 @@ public sealed class EngineHostTests
         fixture.Services.AddContextIndexEngine();
         await fixture.StartAsync();
         Assert.Equal((true, EngineHealth.Degraded), (fixture.Engine.GetStatus().RebuildRequired, fixture.Engine.GetStatus().Health));
+
+        await using var several = new HostFixture();
+        several.Services.AddSingleton(_ =>
+        {
+            var stores = new StoreSet();
+            stores.Register(new StoreRegistration("one", _ => new InMemoryIndexStore(storage)));
+            return stores;
+        });
+        several.Services.AddContextIndexEngine();
+        await several.StartAsync();
+        Assert.Equal(EngineHealth.Healthy, several.Engine.GetStatus().Health);
+        _ = await several.Engine.Engine.SearchStoresAsync(Alpha);
+        Assert.Equal((true, EngineHealth.Degraded), (several.Engine.GetStatus().RebuildRequired, several.Engine.GetStatus().Health));
 
         await using var other = new HostFixture().AddEngine();
         await other.StartAsync();

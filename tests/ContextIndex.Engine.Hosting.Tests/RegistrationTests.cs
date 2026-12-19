@@ -56,6 +56,7 @@ public sealed class RegistrationTests
     [InlineData("""{ "Indexing": 5 }""", "in Indexing")]
     [InlineData("""{ "Indexer": { } , "Other": 1 }""", "unknown entry")]
     [InlineData("""{ "StopTimeout": "30" }""", "StopTimeout")]
+    [InlineData("""{ "Indexing": { "JournalWriteTimeout": "30" } }""", "Indexing:JournalWriteTimeout")]
     [InlineData("""{ "StopTimeout": "00:00:00" }""", "StopTimeout")]
     [InlineData("""{ "StopTimeout": "2.00:00:00" }""", "StopTimeout")]
     [InlineData("""{ "Scheduler": { "AgingInterval": "-00:01:00" } }""", "Scheduler:AgingInterval")]
