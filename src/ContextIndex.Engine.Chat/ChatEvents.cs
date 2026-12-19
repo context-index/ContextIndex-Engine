@@ -1,0 +1,138 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using ContextIndex.Engine.Events;
+
+namespace ContextIndex.Engine.Chat;
+
+/// <summary>A question to answer.</summary>
+public sealed record ChatTurnRequest(string Question)
+{
+    /// <summary>The id of the turn in events, approvals and audit records.</summary>
+    public Guid TurnId { get; init; } = Guid.NewGuid();
+
+    /// <summary>The conversation in <see cref="ChatOptions.Conversations"/>; null: the turn stands alone.</summary>
+    public string? ConversationId { get; init; }
+
+    /// <summary>Where to search for passages; null: answer without a search.</summary>
+    public ChatSearchScope? Search { get; init; }
+
+    /// <summary>The text to search for instead of the question, for example a follow-up question completed by the host.</summary>
+    public string? SearchText { get; init; }
+
+    /// <summary>The English name of the language to answer in, for example <c>German</c>; null: the language of the question.</summary>
+    public string? ReplyLanguage { get; init; }
+
+    /// <summary>The model may ask for the registered tools.</summary>
+    public bool AllowTools { get; init; } = true;
+}
+
+/// <summary>What happens during a turn, in order. The last event of a finished turn is <see cref="ChatTurnCompleted"/>.</summary>
+public abstract record ChatEvent;
+
+/// <summary>The search is done (only for turns with a search).</summary>
+/// <param name="Sources">The passages the model gets.</param>
+/// <param name="Warnings">Why passages may be missing.</param>
+public sealed record ChatSourcesFound(IReadOnlyList<ChatSource> Sources, IReadOnlyList<EngineMessage> Warnings) : ChatEvent;
+
+/// <summary>The next piece of the answer. All pieces together are <see cref="ChatAnswer.Text"/>.</summary>
+public sealed record ChatTextDelta(string Text) : ChatEvent;
+
+/// <summary>A tool call ended.</summary>
+public sealed record ChatToolCallFinished(ChatToolResult Result) : ChatEvent;
+
+/// <summary>The turn is finished and stored.</summary>
+public sealed record ChatTurnCompleted(ChatAnswer Answer) : ChatEvent;
+
+/// <summary>A tool call of a turn.</summary>
+/// <param name="CallId">The call within the turn.</param>
+/// <param name="ToolName">The name the model used.</param>
+/// <param name="Outcome">How it ended.</param>
+public sealed record ChatToolResult(string CallId, string ToolName, ToolCallOutcome Outcome)
+{
+    /// <summary>The id the answer cites the result by, for example <c>D1</c>; null when the model got no result.</summary>
+    public string? SourceId { get; init; }
+
+    /// <summary>The text the model got, filtered and cut; null when it got no result.</summary>
+    public string? Text { get; init; }
+}
+
+/// <summary>A finished answer. The text is output of a model: a host shows it as untrusted text.</summary>
+public sealed record ChatAnswer(Guid TurnId, string Text)
+{
+    /// <summary>The passages the model got.</summary>
+    public IReadOnlyList<ChatSource> Sources { get; init; } = [];
+
+    /// <summary>The passages the answer cites, in the order of their first citation.</summary>
+    public IReadOnlyList<ChatSource> Citations { get; init; } = [];
+
+    /// <summary>The tool results the answer cites, in the order of their first citation.</summary>
+    public IReadOnlyList<ChatToolResult> CitedToolResults { get; init; } = [];
+
+    /// <summary>Ids the answer cites although the model got no such source. A host must not show them as sources.</summary>
+    public IReadOnlyList<string> UnknownCitations { get; init; } = [];
+
+    /// <summary>The tool calls, in order.</summary>
+    public IReadOnlyList<ChatToolResult> ToolCalls { get; init; } = [];
+
+    /// <summary>Found passages that did not fit into the prompt.</summary>
+    public int OmittedSources { get; init; }
+
+    /// <summary>Loaded earlier turns that did not fit into the prompt.</summary>
+    public int OmittedTurns { get; init; }
+
+    /// <summary>What went wrong without ending the turn.</summary>
+    public IReadOnlyList<EngineMessage> Warnings { get; init; } = [];
+}
+
+/// <summary>How a turn ended.</summary>
+public enum ChatTurnOutcome
+{
+    /// <summary>The answer is complete.</summary>
+    Completed,
+
+    /// <summary>The turn was cancelled, or the host stopped reading.</summary>
+    Cancelled,
+
+    /// <summary>The turn failed.</summary>
+    Failed,
+}
+
+/// <summary>The measurements of one turn, published once when it ends. Carries no question, answer, key or tool name.</summary>
+public sealed record ChatTurnMeasured(Guid TurnId, ChatTurnOutcome Outcome) : EngineEvent
+{
+    /// <summary>From the start to the end of the turn. It includes the time the host took to read the events.</summary>
+    public TimeSpan Total { get; init; }
+
+    /// <summary>The time of the search.</summary>
+    public TimeSpan Retrieval { get; init; }
+
+    /// <summary>From the start of the turn to the first text of the answer; null without text.</summary>
+    public TimeSpan? FirstToken { get; init; }
+
+    /// <summary>The time the model took until its first output, over all rounds.</summary>
+    public TimeSpan PromptProcessing { get; init; }
+
+    /// <summary>The time the model took after its first output, over all rounds, without the time of the host.</summary>
+    public TimeSpan Generation { get; init; }
+
+    /// <summary>The time the host took to approve tool calls.</summary>
+    public TimeSpan Approval { get; init; }
+
+    /// <summary>The time of the tools and the result filter.</summary>
+    public TimeSpan Tools { get; init; }
+
+    /// <summary>Tokens of all prompts of the turn.</summary>
+    public int PromptTokens { get; init; }
+
+    /// <summary>Generated tokens.</summary>
+    public int OutputTokens { get; init; }
+
+    /// <summary>Tool calls, also those that did not run.</summary>
+    public int ToolCalls { get; init; }
+
+    /// <summary>Generated tokens per second of <see cref="Generation"/>; null when nothing was measured.</summary>
+    public double? TokensPerSecond => OutputTokens > 0 && Generation > TimeSpan.Zero ? OutputTokens / Generation.TotalSeconds : null;
+}

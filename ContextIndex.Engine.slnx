@@ -6,6 +6,7 @@
   <Folder Name="/src/">
     <Project Path="src/ContextIndex.Engine.Abstractions/ContextIndex.Engine.Abstractions.csproj" />
     <Project Path="src/ContextIndex.Engine/ContextIndex.Engine.csproj" />
+    <Project Path="src/ContextIndex.Engine.Chat/ContextIndex.Engine.Chat.csproj" />
     <Project Path="src/ContextIndex.Engine.Store.Sqlite/ContextIndex.Engine.Store.Sqlite.csproj" />
     <Project Path="src/ContextIndex.Engine.Testing/ContextIndex.Engine.Testing.csproj" />
   </Folder>
@@ -14,6 +15,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ContextIndex.Engine.Tests/ContextIndex.Engine.Tests.csproj" />
+    <Project Path="tests/ContextIndex.Engine.Chat.Tests/ContextIndex.Engine.Chat.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Store.Sqlite.Tests/ContextIndex.Engine.Store.Sqlite.Tests.csproj" />
   </Folder>
 </Solution>
