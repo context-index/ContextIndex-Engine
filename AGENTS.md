@@ -13,7 +13,8 @@ These rules apply to people and automated tools alike.
 - **Public API.** New public members need an XML comment and an entry in `PublicAPI.Unshipped.txt`. Removing or changing a member in
   `PublicAPI.Shipped.txt` is a breaking change.
 - **Dependencies.** Core packages and the SQLite store never reference ASP.NET Core, EF Core, Npgsql or a ContextIndex product package
-  (checked by tests). All packages restore from nuget.org. New dependencies go into `THIRD-PARTY-NOTICES.md`.
+  (checked by tests). All packages restore from nuget.org. New dependencies go into `THIRD-PARTY-NOTICES.md`
+  and their native files into `natives.json` (`docs/RELEASING.md`, "When a dependency changed").
 - **Everything here is public.** No secrets, names of private projects, internal host names or paths of a developer's machine in files,
   branch names, commit messages or pull requests.
 - **Copied code.** Code copied from ContextIndex gets a trailer `Imported-From: ContextIndex@<commit> <path>` and a row in

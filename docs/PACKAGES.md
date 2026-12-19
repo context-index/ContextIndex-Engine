@@ -21,6 +21,9 @@ closure) and `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store). Both
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
+Every package also contains its licence, `THIRD-PARTY-NOTICES.md`, an SPDX SBOM (`_manifest/spdx_2.3/manifest.spdx.json`) and `natives.json`,
+the native files it brings to an application with platform, checksum, origin and licence (`RELEASING.md`).
+
 ## Planned (names only; no project yet)
 
 | Package | Content |

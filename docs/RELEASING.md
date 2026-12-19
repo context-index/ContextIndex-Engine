@@ -12,7 +12,8 @@ Packages are published to nuget.org only by the workflow `release.yml`, started 
 2. `CHANGELOG.md` has the version with its date, and "Index rebuild required" when the index format changed.
 3. The entries of `PublicAPI.Unshipped.txt` move to `PublicAPI.Shipped.txt` in every package.
 4. From the second release on, `PackageValidationBaselineVersion` in `src/Directory.Build.props` is the last released version.
-5. CI is green on `main`.
+5. `natives.json` and `THIRD-PARTY-NOTICES.md` match the dependencies (see "When a dependency changed"). CI checks this.
+6. CI is green on `main`.
 
 ## The release
 
@@ -21,12 +22,13 @@ git tag v0.1.0-preview.1 <commit on main>
 git push origin v0.1.0-preview.1
 ```
 
-The workflow checks that the tag matches the version and that the commit is on `main`, builds, tests, packs, and checks the packages with
-`scripts/check-packages.py`. The job `publish` then waits for approval in the environment `nuget.org`. It uses nuget.org Trusted
-Publishing: GitHub's identity token is exchanged for a key that is valid for a short time, so no API key is stored.
+The workflow checks that the tag matches the version and that the commit is on `main`, builds, tests, packs, adds an SBOM to every package
+with `scripts/make-sbom.py`, and checks the packages with `scripts/check-packages.py`. The job `publish` then waits for approval in the
+environment `nuget.org`. It uses nuget.org Trusted Publishing: GitHub's identity token is exchanged for a key that is valid for a short
+time, so no API key is stored.
 
 It publishes only when the repository is public and the repository variable `NUGET_PUBLISH_ENABLED` is `true`. Otherwise the run ends
-after the checks and keeps the packages as a workflow artifact.
+after the checks and keeps the packages and the SBOMs as workflow artifacts.
 
 A published version cannot be replaced or deleted on nuget.org, only unlisted. Fix a mistake with a new version.
 
@@ -34,8 +36,49 @@ A published version cannot be replaced or deleted on nuget.org, only unlisted. F
 
 ```
 dotnet pack ContextIndex.Engine.slnx -c Release -o artifacts/packages
+python scripts/make-sbom.py artifacts/packages artifacts/sbom
 python scripts/check-packages.py artifacts/packages
 ```
+
+On a developer's machine, set the environment variable `CI` to `true` for the build and the pack. Otherwise the check finds local paths in
+the assemblies. Use an empty folder: packages of an older version in it are an error. The scripts need Python 3.11 or newer and no network.
+
+## What is checked about third parties
+
+| File | Content | Made by |
+|---|---|---|
+| `_manifest/spdx_2.3/manifest.spdx.json` in every package | SPDX 2.3 SBOM: the files of the package with checksums, and every direct and transitive dependency with version, checksum, licence, source and commit | `make-sbom.py`, after every pack |
+| `natives.json` in the repository and in every package | every native file that a package contains or brings through a dependency: platform, size, SHA-256, origin, licence | `make-natives.py`, after a dependency changed |
+| `THIRD-PARTY-NOTICES.md` | the notices for people | by hand |
+| `scripts/third-party-licences.json` | the compatible licences, and the licences a person has read (`reviewed`, `natives`) | by hand |
+
+`check-packages.py` fails when
+
+- a package has no SBOM or one that does not describe it;
+- `natives.json` lists a native file wrongly, not at all, or without a known origin and licence;
+- a native library is missing for `win-x64`, `linux-x64`, `linux-arm64` or `osx-arm64`, or is built for another processor. A missing
+  `win-arm64` is only reported as a note;
+- a dependency is missing in the notices, or its version or licence there is wrong, or the notices list a dependency that is gone;
+- a licence is unknown or not on the list of compatible licences.
+
+The versions come from the restore result of the build, so run the scripts on the machine that packed. An application can get a newer
+version of a dependency when it asks for one itself.
+
+## When a dependency changed
+
+1. Update the table in `THIRD-PARTY-NOTICES.md`.
+2. Build and pack, then run `python scripts/make-natives.py artifacts/packages`. Read the difference in `natives.json` and commit it.
+3. Pack again, because every package contains `natives.json`, then run `make-sbom.py` and `check-packages.py`.
+
+**Unknown licence:** the package has only a licence file or an address instead of an SPDX expression. Read it, then add an entry to
+`reviewed` in `scripts/third-party-licences.json` with the SPDX identifier and the reason. The entry holds for that licence file
+(`licenceFileSha256`, printed by the check), or with an address only for that `version`.
+
+**Incompatible licence:** do not add it to `allowed` to make the check pass. Copyleft dependencies are not accepted; anything else is the
+maintainer's decision.
+
+**A native file in a package of the engine itself:** add its file name to `natives` in `scripts/third-party-licences.json` with `version`,
+`source`, `commit` and `licence`.
 
 ## Signing
 

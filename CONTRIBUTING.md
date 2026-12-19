@@ -31,6 +31,7 @@ check is not running, external contributions are not merged.
 4. Declare new public members in the `PublicAPI.Unshipped.txt` of the package; the build fails otherwise. Every public member has an XML
    documentation comment.
 5. A new dependency needs an entry in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Copyleft dependencies are not accepted.
+   `natives.json` is updated with it ([how](docs/RELEASING.md#when-a-dependency-changed)).
 6. Note user-visible changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Setup
