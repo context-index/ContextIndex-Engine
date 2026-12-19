@@ -110,11 +110,13 @@ public abstract class IndexEngineTests<TFactory> : StoreTestBase<TFactory>
         {
             reading.TrySetResult();
             goOn.Task.GetAwaiter().GetResult();
+            // The cancellation arrives on another thread.
+            Assert.True(connector.ReadToken.WaitHandle.WaitOne(TimeSpan.FromSeconds(30)));
         };
         var run = engine.SyncAsync(CollectionA, cancellationToken: Ct).AsTask();
         await reading.Task.WaitAsync(Ct);
         var disposing = engine.DisposeAsync().AsTask();
-        Assert.False(disposing.IsCompleted);
+        Assert.NotEqual(disposing, await Task.WhenAny(disposing, Task.Delay(200, Ct)));
         goOn.SetResult();
         await disposing.WaitAsync(Ct);
         var result = await run;

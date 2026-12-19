@@ -20,6 +20,9 @@ public sealed class ScriptedConnector : ISourceConnector
 
     public string Id => "scripted";
 
+    /// <summary>The cancellation token of the last read.</summary>
+    public CancellationToken ReadToken { get; private set; }
+
     /// <summary>Called with the key before a document is opened.</summary>
     public Action<string>? BeforeRead { get; set; }
 
@@ -57,6 +60,7 @@ public sealed class ScriptedConnector : ISourceConnector
 
     public ValueTask<SourceContent> ReadAsync(SourceEntry entry, CancellationToken cancellationToken = default)
     {
+        ReadToken = cancellationToken;
         BeforeRead?.Invoke(entry.Key);
         _reads.Add(entry.Key);
         return ValueTask.FromResult(_documents[entry.Key].Open());
@@ -473,6 +477,35 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
         await pipeline.RunAsync(CollectionA, [other], cancellationToken: Ct);
         Assert.Null(await open.Store.GetMetaAsync(CheckpointKey, Ct));
         Assert.Equal("changed", await TextOfAsync(open.Store, "b"));
+    }
+
+    [Fact]
+    public async Task A_repair_run_does_not_trust_the_checkpoint_of_an_ordinary_run()
+    {
+        var open = await OpenAsync();
+        var pipeline = Pipeline(open, new IndexPipelineOptions { BatchSize = 1 });
+        _connector.Set("a", "old", "1");
+        _connector.Set("b", "no token");
+        _connector.Set("c", "no token");
+        Completed(await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+
+        // The ordinary run passes over "a" by its token and stops behind "b".
+        _connector.Set("a", "new behind the same token", "1");
+        _connector.BeforeRead = key =>
+        {
+            if (key == "c")
+            {
+                throw new InvalidOperationException();
+            }
+        };
+        Assert.Equal(IndexRunState.Failed, (await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct)).Run.State);
+        Assert.NotNull(await open.Store.GetMetaAsync(CheckpointKey, Ct));
+
+        _connector.BeforeRead = null;
+        _connector.TakeReads();
+        Completed(await pipeline.RunAsync(CollectionA, [Source()], new IndexRunOptions { IgnoreChangeTokens = true }, cancellationToken: Ct));
+        Assert.Equal(["a", "b", "c"], _connector.TakeReads());
+        Assert.Equal("new behind the same token", await TextOfAsync(open.Store, "a"));
     }
 
     [Fact]
