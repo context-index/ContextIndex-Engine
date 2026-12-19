@@ -19,7 +19,8 @@ copyleft.
 | xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |
 | Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Testing |
 
-`ContextIndex.Engine`, `ContextIndex.Engine.Abstractions` and `ContextIndex.Engine.Scheduling` have no third-party dependency.
+`ContextIndex.Engine`, `ContextIndex.Engine.Abstractions`, `ContextIndex.Engine.Hosting` and `ContextIndex.Engine.Scheduling` have no third-party
+dependency.
 
 ## Build and test only
 
@@ -28,6 +29,7 @@ Not part of any package and not needed by applications.
 | Package | Licence |
 |---|---|
 | Microsoft.CodeAnalysis.PublicApiAnalyzers | MIT |
+| Microsoft.Extensions.Hosting | MIT |
 | Microsoft.NET.Test.Sdk | MIT |
 | xunit.v3, xunit.runner.visualstudio | Apache-2.0 |
 

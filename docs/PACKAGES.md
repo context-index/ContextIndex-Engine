@@ -13,6 +13,7 @@ published yet.
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`) | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
+| `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`), a virtual clock (`VirtualTimeProvider`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
@@ -34,7 +35,6 @@ closure) and `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store). Both
 | `ContextIndex.Engine.Chat` | chat orchestration with host-approved tools |
 | `ContextIndex.Engine.Chat.LlamaCpp` | llama.cpp backend (the host adds the native backends) |
 | `ContextIndex.Engine.WebSearch` | web search provider and page fetcher |
-| `ContextIndex.Engine.Hosting` | dependency-injection registration and hosted-service adapters |
 
 ## Opening an index, synchronising and searching
 
@@ -145,6 +145,59 @@ for each run, and `RunConditionsChanged`, `WatchingChanged` and `SchedulerPortFa
 
 **Time.** All delays use elapsed time, so changing the date or time of day has no effect. `VirtualTimeProvider` of the Testing package replaces
 the clock in tests.
+
+## Running in a generic host
+
+`AddContextIndexEngine` (package `ContextIndex.Engine.Hosting`) registers one engine in the service container of a generic host; the README of
+the package has an example. The application registers the store as a singleton: `IndexStoreBase` or `StoreSet`.
+
+**What the container has.** `EngineHost`, `IndexEngine`, `RunScheduler`, `EngineOptions`, `SchedulerOptions` and `IRunJournal` (in memory unless the
+application registers one), all singletons. `IndexEngine` and `RunScheduler` exist from the start of the host on. A service that is created
+earlier, such as another hosted service, takes `EngineHost` and reads `Engine` in its `StartAsync`.
+
+**Ports.** These are used when the application registers them as singletons: `IRunJournal`, `IWriteLease`, `IEngineEventSink`, `IRunExecutor`,
+`IScheduleStore`, `IRunConsent`, every `IRunCondition`, `IChangeWatcher`, `TimeProvider`. A `StoreSet` has its own options and gets none of them.
+
+**Starting and stopping**
+
+| Step | What happens |
+|---|---|
+| before the first `StartAsync` | the store opens, then `OnOpened` sets the collections and schedules. A failure fails the start of the host |
+| after the last `StartAsync` | the scheduler starts |
+| `StopAsync` | the runs are cancelled; the scheduler waits for them and saves what is still wanted |
+| after the last `StopAsync` | the engine cancels other work, waits for it and closes the stores |
+| disposing without a stop | the same two steps, before the container disposes the engine, the store and the journal |
+
+**Time limit.** `StopTimeout` (20 s) limits the waiting in both stopping steps together. Keep it below `HostOptions.ShutdownTimeout` (30 s). Work
+that ignores its cancellation, for example on a network drive that does not answer, is left behind with a warning in the log. The store
+is then disposed under it. Committed documents stay; the next start marks the run as interrupted and continues it.
+
+**Settings.** `EngineHostingOptions.Configuration` takes a configuration section. It is read once, when the host starts. An unknown or invalid
+setting fails the start. Times are written as `hours:minutes:seconds`.
+
+| Setting | Default |
+|---|---|
+| `StopTimeout` | `00:00:20` |
+| `Indexing:BatchSize`, `Indexing:MaxBufferedBytes`, `Indexing:JournalWriteTimeout` | 64, 1048576, `00:00:10` |
+| `Scheduler:MaxConcurrentRuns`, `Scheduler:Lanes:<name>` | 2, no lanes |
+| `Scheduler:AgingInterval`, `Scheduler:ChangeQuietPeriod`, `Scheduler:ChangeMaxDelay`, `Scheduler:UnwatchedRescanInterval` | `00:10:00`, `00:00:02`, `00:01:00`, `00:15:00` |
+| `Scheduler:FailureRetry:Initial` and `:Maximum` | `00:00:30`, `01:00:00` |
+| `Scheduler:BusyRetry:Initial` and `:Maximum` | `00:00:15`, `00:05:00` |
+| `Scheduler:WatchRetry:Initial` and `:Maximum` | `00:00:30`, `00:15:00` |
+| `Scheduler:StopRunsOnCondition` | `true` |
+
+Ports of the container replace settings, and `ConfigureEngine` and `ConfigureScheduler` have the last word. Runs the scheduler wants to start
+by itself still need `IRunConsent`; there is no setting for it.
+
+**Health.** `EngineHost.GetStatus()` returns state, health, error code and counts. It contains no path, collection id or exception text.
+
+| Health | When |
+|---|---|
+| `Healthy` | the engine is open |
+| `Degraded` | searches work, but the scheduler has ended with an error, a store must be rebuilt, or a collection fails or is blocked |
+| `Unhealthy` | the engine is not open: before and during the start, after a failed start, while and after stopping |
+
+The package has no dependency on a health-check library; a check of the host maps these three values.
 
 ## Requirements of library hosts
 

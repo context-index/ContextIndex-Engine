@@ -18,4 +18,6 @@ First preview.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
 - `ContextIndex.Engine.Scheduling`: runs after file changes, periodic rescans, priorities and limits, pausing on conditions of the host, retries,
   continuing after a crash.
+- `ContextIndex.Engine.Hosting`: the engine and the scheduler in a .NET generic host, stopping within a time limit, settings from the
+  configuration, health status.
 - `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes, a virtual clock.

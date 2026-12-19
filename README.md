@@ -21,6 +21,7 @@ The engine has no UI, no server and no accounts, and it makes no network calls. 
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
 | `ContextIndex.Engine.Scheduling` | synchronising by itself: after file changes, periodically, with retries and pauses |
+| `ContextIndex.Engine.Hosting` | running the engine and the scheduler in a .NET generic host |
 | `ContextIndex.Engine.Abstractions` | writing a store, a connector or a host port |
 | `ContextIndex.Engine.Testing` | testing your own store against the contract |
 

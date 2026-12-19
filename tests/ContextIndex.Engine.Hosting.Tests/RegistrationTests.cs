@@ -134,19 +134,35 @@ public sealed class RegistrationTests
     }
 
     [Fact]
-    public void The_package_depends_only_on_the_two_abstractions()
+    public void The_package_brings_no_other_package()
     {
-        const string Hosting = "ContextIndex.Engine.Hosting";
-        Assert.Equal(
-            ["Microsoft.CodeAnalysis.PublicApiAnalyzers", "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Hosting.Abstractions"],
-            PackageClosure.DirectDependencies(Hosting).Keys.Order(StringComparer.Ordinal));
-        var closure = PackageClosure.Closure(Hosting);
+        var closure = PackageClosure.Closure("ContextIndex.Engine.Hosting");
+        Assert.Empty(closure.Packages);
         Assert.Equal(["ContextIndex.Engine", "ContextIndex.Engine.Abstractions", "ContextIndex.Engine.Scheduling"], closure.Projects);
         Assert.Equal(["Microsoft.NETCore.App"], closure.FrameworkReferences);
-        Assert.All(closure.Packages, package => Assert.Matches(@"^Microsoft\.Extensions\.[A-Za-z.]+$", package));
-        Assert.All(
-            closure.Packages.Where(package => !package.EndsWith(".Abstractions", StringComparison.Ordinal)),
-            package => Assert.Contains(package, new[] { "Microsoft.Extensions.Options", "Microsoft.Extensions.Primitives" }));
+    }
+
+    /// <summary>The abstractions are part of .NET, so a package closure does not show who uses them; the assemblies do.</summary>
+    [Fact]
+    public void Only_the_hosting_package_uses_the_abstractions_of_the_host_and_nothing_but_abstractions()
+    {
+        Assert.Equal(
+            [
+                "Microsoft.Extensions.Configuration.Abstractions", "Microsoft.Extensions.DependencyInjection.Abstractions",
+                "Microsoft.Extensions.Hosting.Abstractions", "Microsoft.Extensions.Logging.Abstractions",
+            ],
+            ExtensionsOf(typeof(EngineHost)));
+        Assert.Empty(ExtensionsOf(typeof(IRunJournal)));
+        Assert.Empty(ExtensionsOf(typeof(IndexEngine)));
+        Assert.Empty(ExtensionsOf(typeof(RunScheduler)));
+        Assert.Empty(ExtensionsOf(typeof(Store.Sqlite.SqliteIndexStore)));
+        Assert.Empty(ExtensionsOf(typeof(InMemoryIndexStore)));
+
+        static string[] ExtensionsOf(Type type) =>
+        [
+            .. type.Assembly.GetReferencedAssemblies().Select(reference => reference.Name!)
+                .Where(name => name.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal)).Order(StringComparer.Ordinal),
+        ];
     }
 
     private static IConfiguration Json(string json) =>
