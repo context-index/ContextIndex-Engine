@@ -42,7 +42,7 @@ public sealed class PublicApiFileTests
         {
             Assert.Contains($"dotnet_diagnostic.{rule}.severity = error", editorConfig);
         }
-        Assert.Equal(5, ProjectNames().Length);
+        Assert.Equal(6, ProjectNames().Length);
         foreach (var project in ProjectNames())
         {
             Assert.Equal("All", PackageClosure.DirectDependencies(project)["Microsoft.CodeAnalysis.PublicApiAnalyzers"]);

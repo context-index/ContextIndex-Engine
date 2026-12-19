@@ -12,6 +12,9 @@ namespace ContextIndex.Engine.Tests;
 /// <summary>Capability consistency checker, store-contract shape and package closure of the core packages.</summary>
 public sealed class ArchitectureTests
 {
+    /// <summary>The only package that may use the generic host.</summary>
+    private const string Hosting = "ContextIndex.Engine.Hosting";
+
     [Fact]
     public void Every_optional_member_is_marked_with_its_feature_and_every_feature_has_a_member()
     {
@@ -80,7 +83,16 @@ public sealed class ArchitectureTests
     [Theory]
     [MemberData(nameof(Packages))]
     public void No_package_has_a_banned_dependency_through_project_references_or_restored_packages(string project) =>
-        Assert.Empty(PackageClosure.FindBanned(project));
+        Assert.Equal(project == Hosting ? ["Microsoft.Extensions.Hosting.Abstractions"] : [], PackageClosure.FindBanned(project));
+
+    [Fact]
+    public void No_other_package_knows_the_hosting_package_or_its_dependencies() =>
+        Assert.All(PackageClosure.SourceProjects().Where(project => project != Hosting), project =>
+        {
+            var closure = PackageClosure.Closure(project);
+            Assert.DoesNotContain(Hosting, closure.Projects);
+            Assert.DoesNotContain(closure.Packages, package => package.StartsWith("Microsoft.Extensions.", StringComparison.OrdinalIgnoreCase));
+        });
 
     [Fact]
     public void The_closure_follows_project_references_and_package_framework_references()
