@@ -26,6 +26,8 @@ public sealed record FileSource : CollectionSource
 
     internal override bool HasPathKeys => true;
 
+    internal override bool SkipsGeneratedFiles => Policy.SkipGeneratedFiles;
+
     internal override ISourceConnector CreateConnector() => new FileSystemConnector(this);
 
     /// <summary>

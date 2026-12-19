@@ -77,6 +77,7 @@ public sealed record ScanPolicy
         [
             ".git", ".svn", "$RECYCLE.BIN", "System Volume Information", ".Trashes", ".Spotlight-V100", ".fseventsd",
         ],
+        SkipGeneratedFiles = false,
     };
 
     /// <summary>File extensions to list, with or without the leading dot, compared without case. Empty: every file.</summary>
@@ -101,6 +102,13 @@ public sealed record ScanPolicy
 
     /// <summary>Larger files are not listed but reported as skipped, and refused when they grow after the scan.</summary>
     public long MaxFileSizeBytes { get; init; } = DefaultMaxFileSizeBytes;
+
+    /// <summary>
+    /// Leave out text files that name a generator near their beginning (<c>@generated</c>, <c>&lt;auto-generated&gt;</c>); they are
+    /// reported with <see cref="EngineMessageCodes.DocumentGenerated"/>. A change makes the next run read every document again.
+    /// Default: true; false in <see cref="Documents"/>, where such a marker is usually a part of the text.
+    /// </summary>
+    public bool SkipGeneratedFiles { get; init; } = true;
 
     /// <summary>What to do with files whose content is only in the cloud.</summary>
     public CloudPlaceholderMode CloudPlaceholders { get; init; } = CloudPlaceholderMode.Index;

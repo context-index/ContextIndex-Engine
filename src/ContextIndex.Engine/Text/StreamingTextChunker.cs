@@ -14,6 +14,9 @@ namespace ContextIndex.Engine.Text;
 /// <param name="HeadingPath">The heading path from this line on (null: unchanged; empty: none).</param>
 public readonly record struct LineBoundary(bool Starts, bool Strong, IReadOnlyList<string>? HeadingPath)
 {
+    /// <summary>A chunk always ends before the line, however small it is (a new page).</summary>
+    public bool Always { get; init; }
+
     /// <summary>The line starts nothing new.</summary>
     public static LineBoundary None => default;
 }
@@ -161,7 +164,7 @@ public sealed class StreamingTextChunker
     {
         var head = _lineHead.ToString();
         var boundary = _classifier.Classify(head.AsSpan().TrimEnd('\n').TrimEnd('\r'), _line);
-        if (boundary.Starts && (_current.Length >= _target || (boundary.Strong && _current.Length >= _target / 4)))
+        if (boundary.Always || (boundary.Starts && (_current.Length >= _target || (boundary.Strong && _current.Length >= _target / 4))))
         {
             Flush();
         }

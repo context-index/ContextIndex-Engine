@@ -68,7 +68,8 @@ foreach (var hit in result.Hits)
 | Area | State |
 |---|---|
 | Text, Markdown, source code and other text files | indexed |
-| PDF, Word, PowerPoint, Excel | not yet: reported as rejected, not indexed |
+| Word, PowerPoint, Excel, HTML | text with headings and pages, with the package `ContextIndex.Engine.Analyzers.Documents` |
+| PDF | not yet: reported as rejected, not indexed |
 | Keyword search | works without any model |
 | Search by meaning | you supply the embeddings: `HybridSearchOptions.EmbedderFor` for queries and vectors for the stored passages. No embedding package yet |
 | Several stores searched together, read-only editions, resumable runs | available |

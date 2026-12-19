@@ -73,6 +73,14 @@ public static class EngineMessageCodes
     public const string DocumentTooLarge = "DocumentTooLarge";
     /// <summary>The format of the document has no reader.</summary>
     public const string DocumentFormatUnsupported = "DocumentFormatUnsupported";
+    /// <summary>The document has more text, parts or nesting than its analyzer reads.</summary>
+    public const string DocumentTooComplex = "DocumentTooComplex";
+    /// <summary>Reading the document took longer than allowed.</summary>
+    public const string DocumentTimeout = "DocumentTimeout";
+    /// <summary>The document is damaged, or it is not a document of its format.</summary>
+    public const string DocumentDamaged = "DocumentDamaged";
+    /// <summary>The document is protected by a password.</summary>
+    public const string DocumentEncrypted = "DocumentEncrypted";
     /// <summary>The document contains binary data instead of text.</summary>
     public const string DocumentNotText = "DocumentNotText";
     /// <summary>The document was written by a generator and is left out.</summary>
@@ -164,6 +172,10 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChunkOrdinalsInvalid] = "The chunk ordinals of the document must be non-negative and strictly increasing.",
         [EngineMessageCodes.DocumentTooLarge] = "The document is larger than the limit of {LimitBytes} bytes.",
         [EngineMessageCodes.DocumentFormatUnsupported] = "The format of the document has no reader.",
+        [EngineMessageCodes.DocumentTooComplex] = "The content of the document ({Format}) exceeds the limit {Limit} of {Maximum}.",
+        [EngineMessageCodes.DocumentTimeout] = "Reading the document ({Format}) took longer than {LimitSeconds} seconds.",
+        [EngineMessageCodes.DocumentDamaged] = "The document is damaged or is no {Format} document.",
+        [EngineMessageCodes.DocumentEncrypted] = "The document ({Format}) is protected with a password.",
         [EngineMessageCodes.DocumentNotText] = "The document contains binary data instead of text.",
         [EngineMessageCodes.DocumentGenerated] = "The document was written by a generator and is left out.",
         [EngineMessageCodes.SourceUnavailable] = "The source cannot be read at the moment.",
