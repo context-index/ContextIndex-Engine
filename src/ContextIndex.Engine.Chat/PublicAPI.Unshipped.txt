@@ -1,1 +1,609 @@
 #nullable enable
+abstract ContextIndex.Engine.Chat.ChatEvent.<Clone>$() -> ContextIndex.Engine.Chat.ChatEvent!
+abstract ContextIndex.Engine.Chat.ChatModelUpdate.<Clone>$() -> ContextIndex.Engine.Chat.ChatModelUpdate!
+ContextIndex.Engine.Chat.ChatAnswer
+ContextIndex.Engine.Chat.ChatAnswer.<Clone>$() -> ContextIndex.Engine.Chat.ChatAnswer!
+ContextIndex.Engine.Chat.ChatAnswer.ChatAnswer(System.Guid TurnId, string! Text) -> void
+ContextIndex.Engine.Chat.ChatAnswer.Citations.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSource!>!
+ContextIndex.Engine.Chat.ChatAnswer.Citations.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.CitedToolResults.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatToolResult!>!
+ContextIndex.Engine.Chat.ChatAnswer.CitedToolResults.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.Deconstruct(out System.Guid TurnId, out string! Text) -> void
+ContextIndex.Engine.Chat.ChatAnswer.Equals(ContextIndex.Engine.Chat.ChatAnswer? other) -> bool
+ContextIndex.Engine.Chat.ChatAnswer.OmittedSources.get -> int
+ContextIndex.Engine.Chat.ChatAnswer.OmittedSources.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.OmittedTurns.get -> int
+ContextIndex.Engine.Chat.ChatAnswer.OmittedTurns.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.Sources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSource!>!
+ContextIndex.Engine.Chat.ChatAnswer.Sources.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.Text.get -> string!
+ContextIndex.Engine.Chat.ChatAnswer.Text.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.ToolCalls.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatToolResult!>!
+ContextIndex.Engine.Chat.ChatAnswer.ToolCalls.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.TurnId.get -> System.Guid
+ContextIndex.Engine.Chat.ChatAnswer.TurnId.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.UnknownCitations.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Chat.ChatAnswer.UnknownCitations.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.Warnings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>!
+ContextIndex.Engine.Chat.ChatAnswer.Warnings.init -> void
+ContextIndex.Engine.Chat.ChatEvent
+ContextIndex.Engine.Chat.ChatEvent.ChatEvent() -> void
+ContextIndex.Engine.Chat.ChatEvent.ChatEvent(ContextIndex.Engine.Chat.ChatEvent! original) -> void
+ContextIndex.Engine.Chat.ChatFailureException
+ContextIndex.Engine.Chat.ChatFailureException.ChatFailureException(ContextIndex.Engine.EngineMessage! message, System.Exception? innerException = null) -> void
+ContextIndex.Engine.Chat.ChatFailureException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.Chat.ChatFailureException.ErrorCode.get -> string!
+ContextIndex.Engine.Chat.ChatLimits
+ContextIndex.Engine.Chat.ChatLimits.<Clone>$() -> ContextIndex.Engine.Chat.ChatLimits!
+ContextIndex.Engine.Chat.ChatLimits.ApprovalTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Chat.ChatLimits.ApprovalTimeout.init -> void
+ContextIndex.Engine.Chat.ChatLimits.ChatLimits() -> void
+ContextIndex.Engine.Chat.ChatLimits.Equals(ContextIndex.Engine.Chat.ChatLimits? other) -> bool
+ContextIndex.Engine.Chat.ChatLimits.HistoryShare.get -> double
+ContextIndex.Engine.Chat.ChatLimits.HistoryShare.init -> void
+ContextIndex.Engine.Chat.ChatLimits.MaxHistoryTurns.get -> int
+ContextIndex.Engine.Chat.ChatLimits.MaxHistoryTurns.init -> void
+ContextIndex.Engine.Chat.ChatLimits.MaxOutputTokens.get -> int
+ContextIndex.Engine.Chat.ChatLimits.MaxOutputTokens.init -> void
+ContextIndex.Engine.Chat.ChatLimits.MaxToolArgumentLength.get -> int
+ContextIndex.Engine.Chat.ChatLimits.MaxToolArgumentLength.init -> void
+ContextIndex.Engine.Chat.ChatLimits.MaxToolCallsPerRound.get -> int
+ContextIndex.Engine.Chat.ChatLimits.MaxToolCallsPerRound.init -> void
+ContextIndex.Engine.Chat.ChatLimits.MaxToolResultTokens.get -> int
+ContextIndex.Engine.Chat.ChatLimits.MaxToolResultTokens.init -> void
+ContextIndex.Engine.Chat.ChatLimits.MaxToolRounds.get -> int
+ContextIndex.Engine.Chat.ChatLimits.MaxToolRounds.init -> void
+ContextIndex.Engine.Chat.ChatLimits.ToolTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Chat.ChatLimits.ToolTimeout.init -> void
+ContextIndex.Engine.Chat.ChatMessage
+ContextIndex.Engine.Chat.ChatMessage.<Clone>$() -> ContextIndex.Engine.Chat.ChatMessage!
+ContextIndex.Engine.Chat.ChatMessage.ChatMessage(ContextIndex.Engine.Chat.ChatRole Role, string! Content) -> void
+ContextIndex.Engine.Chat.ChatMessage.Content.get -> string!
+ContextIndex.Engine.Chat.ChatMessage.Content.init -> void
+ContextIndex.Engine.Chat.ChatMessage.Deconstruct(out ContextIndex.Engine.Chat.ChatRole Role, out string! Content) -> void
+ContextIndex.Engine.Chat.ChatMessage.Equals(ContextIndex.Engine.Chat.ChatMessage? other) -> bool
+ContextIndex.Engine.Chat.ChatMessage.Role.get -> ContextIndex.Engine.Chat.ChatRole
+ContextIndex.Engine.Chat.ChatMessage.Role.init -> void
+ContextIndex.Engine.Chat.ChatMessage.ToolCallId.get -> string?
+ContextIndex.Engine.Chat.ChatMessage.ToolCallId.init -> void
+ContextIndex.Engine.Chat.ChatMessage.ToolCalls.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatToolCall!>!
+ContextIndex.Engine.Chat.ChatMessage.ToolCalls.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo
+ContextIndex.Engine.Chat.ChatModelInfo.<Clone>$() -> ContextIndex.Engine.Chat.ChatModelInfo!
+ContextIndex.Engine.Chat.ChatModelInfo.ChatModelInfo(int ContextTokens) -> void
+ContextIndex.Engine.Chat.ChatModelInfo.ContextTokens.get -> int
+ContextIndex.Engine.Chat.ChatModelInfo.ContextTokens.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo.Deconstruct(out int ContextTokens) -> void
+ContextIndex.Engine.Chat.ChatModelInfo.Equals(ContextIndex.Engine.Chat.ChatModelInfo? other) -> bool
+ContextIndex.Engine.Chat.ChatModelInfo.MessageOverheadTokens.get -> int
+ContextIndex.Engine.Chat.ChatModelInfo.MessageOverheadTokens.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo.SupportsTools.get -> bool
+ContextIndex.Engine.Chat.ChatModelInfo.SupportsTools.init -> void
+ContextIndex.Engine.Chat.ChatModelRequest
+ContextIndex.Engine.Chat.ChatModelRequest.<Clone>$() -> ContextIndex.Engine.Chat.ChatModelRequest!
+ContextIndex.Engine.Chat.ChatModelRequest.ChatModelRequest(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatMessage!>! Messages) -> void
+ContextIndex.Engine.Chat.ChatModelRequest.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatMessage!>! Messages) -> void
+ContextIndex.Engine.Chat.ChatModelRequest.Equals(ContextIndex.Engine.Chat.ChatModelRequest? other) -> bool
+ContextIndex.Engine.Chat.ChatModelRequest.MaxOutputTokens.get -> int
+ContextIndex.Engine.Chat.ChatModelRequest.MaxOutputTokens.init -> void
+ContextIndex.Engine.Chat.ChatModelRequest.Messages.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatMessage!>!
+ContextIndex.Engine.Chat.ChatModelRequest.Messages.init -> void
+ContextIndex.Engine.Chat.ChatModelRequest.Temperature.get -> double
+ContextIndex.Engine.Chat.ChatModelRequest.Temperature.init -> void
+ContextIndex.Engine.Chat.ChatModelRequest.Tools.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatToolDefinition!>!
+ContextIndex.Engine.Chat.ChatModelRequest.Tools.init -> void
+ContextIndex.Engine.Chat.ChatModelText
+ContextIndex.Engine.Chat.ChatModelText.ChatModelText(string! Text) -> void
+ContextIndex.Engine.Chat.ChatModelText.Deconstruct(out string! Text) -> void
+ContextIndex.Engine.Chat.ChatModelText.Equals(ContextIndex.Engine.Chat.ChatModelText? other) -> bool
+ContextIndex.Engine.Chat.ChatModelText.Text.get -> string!
+ContextIndex.Engine.Chat.ChatModelText.Text.init -> void
+ContextIndex.Engine.Chat.ChatModelToolCall
+ContextIndex.Engine.Chat.ChatModelToolCall.Call.get -> ContextIndex.Engine.Chat.ChatToolCall!
+ContextIndex.Engine.Chat.ChatModelToolCall.Call.init -> void
+ContextIndex.Engine.Chat.ChatModelToolCall.ChatModelToolCall(ContextIndex.Engine.Chat.ChatToolCall! Call) -> void
+ContextIndex.Engine.Chat.ChatModelToolCall.Deconstruct(out ContextIndex.Engine.Chat.ChatToolCall! Call) -> void
+ContextIndex.Engine.Chat.ChatModelToolCall.Equals(ContextIndex.Engine.Chat.ChatModelToolCall? other) -> bool
+ContextIndex.Engine.Chat.ChatModelUpdate
+ContextIndex.Engine.Chat.ChatModelUpdate.ChatModelUpdate() -> void
+ContextIndex.Engine.Chat.ChatModelUpdate.ChatModelUpdate(ContextIndex.Engine.Chat.ChatModelUpdate! original) -> void
+ContextIndex.Engine.Chat.ChatModelUsage
+ContextIndex.Engine.Chat.ChatModelUsage.ChatModelUsage(int PromptTokens, int OutputTokens) -> void
+ContextIndex.Engine.Chat.ChatModelUsage.Deconstruct(out int PromptTokens, out int OutputTokens) -> void
+ContextIndex.Engine.Chat.ChatModelUsage.Equals(ContextIndex.Engine.Chat.ChatModelUsage? other) -> bool
+ContextIndex.Engine.Chat.ChatModelUsage.OutputTokens.get -> int
+ContextIndex.Engine.Chat.ChatModelUsage.OutputTokens.init -> void
+ContextIndex.Engine.Chat.ChatModelUsage.PromptTokens.get -> int
+ContextIndex.Engine.Chat.ChatModelUsage.PromptTokens.init -> void
+ContextIndex.Engine.Chat.ChatOptions
+ContextIndex.Engine.Chat.ChatOptions.<Clone>$() -> ContextIndex.Engine.Chat.ChatOptions!
+ContextIndex.Engine.Chat.ChatOptions.Approval.get -> ContextIndex.Engine.Chat.IToolApproval?
+ContextIndex.Engine.Chat.ChatOptions.Approval.init -> void
+ContextIndex.Engine.Chat.ChatOptions.Audit.get -> ContextIndex.Engine.Chat.IToolAudit?
+ContextIndex.Engine.Chat.ChatOptions.Audit.init -> void
+ContextIndex.Engine.Chat.ChatOptions.ChatOptions() -> void
+ContextIndex.Engine.Chat.ChatOptions.Conversations.get -> ContextIndex.Engine.Chat.IConversationStore?
+ContextIndex.Engine.Chat.ChatOptions.Conversations.init -> void
+ContextIndex.Engine.Chat.ChatOptions.Equals(ContextIndex.Engine.Chat.ChatOptions? other) -> bool
+ContextIndex.Engine.Chat.ChatOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Chat.ChatOptions.Events.init -> void
+ContextIndex.Engine.Chat.ChatOptions.Limits.get -> ContextIndex.Engine.Chat.ChatLimits!
+ContextIndex.Engine.Chat.ChatOptions.Limits.init -> void
+ContextIndex.Engine.Chat.ChatOptions.Prompts.get -> ContextIndex.Engine.Chat.ChatPromptProfile!
+ContextIndex.Engine.Chat.ChatOptions.Prompts.init -> void
+ContextIndex.Engine.Chat.ChatOptions.ResultFilter.get -> ContextIndex.Engine.Chat.IToolResultFilter?
+ContextIndex.Engine.Chat.ChatOptions.ResultFilter.init -> void
+ContextIndex.Engine.Chat.ChatOptions.Retriever.get -> ContextIndex.Engine.Chat.IChatRetriever?
+ContextIndex.Engine.Chat.ChatOptions.Retriever.init -> void
+ContextIndex.Engine.Chat.ChatOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Chat.ChatOptions.TimeProvider.init -> void
+ContextIndex.Engine.Chat.ChatOptions.Tools.get -> ContextIndex.Engine.Chat.ChatToolRegistry?
+ContextIndex.Engine.Chat.ChatOptions.Tools.init -> void
+ContextIndex.Engine.Chat.ChatOrchestrator
+ContextIndex.Engine.Chat.ChatOrchestrator.AnswerAsync(ContextIndex.Engine.Chat.ChatTurnRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.Chat.ChatEvent!>!
+ContextIndex.Engine.Chat.ChatOrchestrator.ChatOrchestrator(ContextIndex.Engine.Chat.IChatModel! model, ContextIndex.Engine.Chat.ChatOptions? options = null) -> void
+ContextIndex.Engine.Chat.ChatPassage
+ContextIndex.Engine.Chat.ChatPassage.<Clone>$() -> ContextIndex.Engine.Chat.ChatPassage!
+ContextIndex.Engine.Chat.ChatPassage.ChatPassage(ContextIndex.Engine.SearchHit! Hit) -> void
+ContextIndex.Engine.Chat.ChatPassage.Deconstruct(out ContextIndex.Engine.SearchHit! Hit) -> void
+ContextIndex.Engine.Chat.ChatPassage.Equals(ContextIndex.Engine.Chat.ChatPassage? other) -> bool
+ContextIndex.Engine.Chat.ChatPassage.Hit.get -> ContextIndex.Engine.SearchHit!
+ContextIndex.Engine.Chat.ChatPassage.Hit.init -> void
+ContextIndex.Engine.Chat.ChatPassage.StoreId.get -> string?
+ContextIndex.Engine.Chat.ChatPassage.StoreId.init -> void
+ContextIndex.Engine.Chat.ChatPromptProfile
+ContextIndex.Engine.Chat.ChatPromptProfile.<Clone>$() -> ContextIndex.Engine.Chat.ChatPromptProfile!
+ContextIndex.Engine.Chat.ChatPromptProfile.AnswerRules.get -> string!
+ContextIndex.Engine.Chat.ChatPromptProfile.AnswerRules.init -> void
+ContextIndex.Engine.Chat.ChatPromptProfile.ChatPromptProfile() -> void
+ContextIndex.Engine.Chat.ChatPromptProfile.Equals(ContextIndex.Engine.Chat.ChatPromptProfile? other) -> bool
+ContextIndex.Engine.Chat.ChatPromptProfile.PassageIdPrefix.get -> string!
+ContextIndex.Engine.Chat.ChatPromptProfile.PassageIdPrefix.init -> void
+ContextIndex.Engine.Chat.ChatPromptProfile.Role.get -> string!
+ContextIndex.Engine.Chat.ChatPromptProfile.Role.init -> void
+ContextIndex.Engine.Chat.ChatPromptProfile.ToolResultIdPrefix.get -> string!
+ContextIndex.Engine.Chat.ChatPromptProfile.ToolResultIdPrefix.init -> void
+ContextIndex.Engine.Chat.ChatRetrievalResult
+ContextIndex.Engine.Chat.ChatRetrievalResult.<Clone>$() -> ContextIndex.Engine.Chat.ChatRetrievalResult!
+ContextIndex.Engine.Chat.ChatRetrievalResult.ChatRetrievalResult(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatPassage!>! Passages) -> void
+ContextIndex.Engine.Chat.ChatRetrievalResult.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatPassage!>! Passages) -> void
+ContextIndex.Engine.Chat.ChatRetrievalResult.Equals(ContextIndex.Engine.Chat.ChatRetrievalResult? other) -> bool
+ContextIndex.Engine.Chat.ChatRetrievalResult.Passages.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatPassage!>!
+ContextIndex.Engine.Chat.ChatRetrievalResult.Passages.init -> void
+ContextIndex.Engine.Chat.ChatRetrievalResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>!
+ContextIndex.Engine.Chat.ChatRetrievalResult.Warnings.init -> void
+ContextIndex.Engine.Chat.ChatRole
+ContextIndex.Engine.Chat.ChatRole.Assistant = 2 -> ContextIndex.Engine.Chat.ChatRole
+ContextIndex.Engine.Chat.ChatRole.System = 0 -> ContextIndex.Engine.Chat.ChatRole
+ContextIndex.Engine.Chat.ChatRole.Tool = 3 -> ContextIndex.Engine.Chat.ChatRole
+ContextIndex.Engine.Chat.ChatRole.User = 1 -> ContextIndex.Engine.Chat.ChatRole
+ContextIndex.Engine.Chat.ChatSearchScope
+ContextIndex.Engine.Chat.ChatSearchScope.<Clone>$() -> ContextIndex.Engine.Chat.ChatSearchScope!
+ContextIndex.Engine.Chat.ChatSearchScope.ChatSearchScope(System.Collections.Generic.IReadOnlyList<string!>! CollectionIds) -> void
+ContextIndex.Engine.Chat.ChatSearchScope.CollectionIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Chat.ChatSearchScope.CollectionIds.init -> void
+ContextIndex.Engine.Chat.ChatSearchScope.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! CollectionIds) -> void
+ContextIndex.Engine.Chat.ChatSearchScope.Equals(ContextIndex.Engine.Chat.ChatSearchScope? other) -> bool
+ContextIndex.Engine.Chat.ChatSearchScope.Kinds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Chat.ChatSearchScope.Kinds.init -> void
+ContextIndex.Engine.Chat.ChatSearchScope.Languages.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Chat.ChatSearchScope.Languages.init -> void
+ContextIndex.Engine.Chat.ChatSearchScope.MaxPassages.get -> int
+ContextIndex.Engine.Chat.ChatSearchScope.MaxPassages.init -> void
+ContextIndex.Engine.Chat.ChatSearchScope.Mode.get -> ContextIndex.Engine.SearchMode
+ContextIndex.Engine.Chat.ChatSearchScope.Mode.init -> void
+ContextIndex.Engine.Chat.ChatSearchScope.SourceIds.get -> System.Collections.Generic.IReadOnlyList<System.Guid>?
+ContextIndex.Engine.Chat.ChatSearchScope.SourceIds.init -> void
+ContextIndex.Engine.Chat.ChatSearchScope.Stores.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Stores.StoreTarget!>?
+ContextIndex.Engine.Chat.ChatSearchScope.Stores.init -> void
+ContextIndex.Engine.Chat.ChatSource
+ContextIndex.Engine.Chat.ChatSource.<Clone>$() -> ContextIndex.Engine.Chat.ChatSource!
+ContextIndex.Engine.Chat.ChatSource.ChatSource(string! Id, ContextIndex.Engine.Citation! Citation, string! Text) -> void
+ContextIndex.Engine.Chat.ChatSource.ChunkId.get -> long
+ContextIndex.Engine.Chat.ChatSource.ChunkId.init -> void
+ContextIndex.Engine.Chat.ChatSource.Citation.get -> ContextIndex.Engine.Citation!
+ContextIndex.Engine.Chat.ChatSource.Citation.init -> void
+ContextIndex.Engine.Chat.ChatSource.Deconstruct(out string! Id, out ContextIndex.Engine.Citation! Citation, out string! Text) -> void
+ContextIndex.Engine.Chat.ChatSource.DocumentId.get -> long
+ContextIndex.Engine.Chat.ChatSource.DocumentId.init -> void
+ContextIndex.Engine.Chat.ChatSource.Equals(ContextIndex.Engine.Chat.ChatSource? other) -> bool
+ContextIndex.Engine.Chat.ChatSource.Id.get -> string!
+ContextIndex.Engine.Chat.ChatSource.Id.init -> void
+ContextIndex.Engine.Chat.ChatSource.StoreId.get -> string?
+ContextIndex.Engine.Chat.ChatSource.StoreId.init -> void
+ContextIndex.Engine.Chat.ChatSource.Text.get -> string!
+ContextIndex.Engine.Chat.ChatSource.Text.init -> void
+ContextIndex.Engine.Chat.ChatSourcesFound
+ContextIndex.Engine.Chat.ChatSourcesFound.ChatSourcesFound(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSource!>! Sources, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>! Warnings) -> void
+ContextIndex.Engine.Chat.ChatSourcesFound.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSource!>! Sources, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>! Warnings) -> void
+ContextIndex.Engine.Chat.ChatSourcesFound.Equals(ContextIndex.Engine.Chat.ChatSourcesFound? other) -> bool
+ContextIndex.Engine.Chat.ChatSourcesFound.Sources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSource!>!
+ContextIndex.Engine.Chat.ChatSourcesFound.Sources.init -> void
+ContextIndex.Engine.Chat.ChatSourcesFound.Warnings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>!
+ContextIndex.Engine.Chat.ChatSourcesFound.Warnings.init -> void
+ContextIndex.Engine.Chat.ChatTextDelta
+ContextIndex.Engine.Chat.ChatTextDelta.ChatTextDelta(string! Text) -> void
+ContextIndex.Engine.Chat.ChatTextDelta.Deconstruct(out string! Text) -> void
+ContextIndex.Engine.Chat.ChatTextDelta.Equals(ContextIndex.Engine.Chat.ChatTextDelta? other) -> bool
+ContextIndex.Engine.Chat.ChatTextDelta.Text.get -> string!
+ContextIndex.Engine.Chat.ChatTextDelta.Text.init -> void
+ContextIndex.Engine.Chat.ChatToolCall
+ContextIndex.Engine.Chat.ChatToolCall.<Clone>$() -> ContextIndex.Engine.Chat.ChatToolCall!
+ContextIndex.Engine.Chat.ChatToolCall.Arguments.get -> string!
+ContextIndex.Engine.Chat.ChatToolCall.Arguments.init -> void
+ContextIndex.Engine.Chat.ChatToolCall.ChatToolCall(string! Id, string! ToolName, string! Arguments) -> void
+ContextIndex.Engine.Chat.ChatToolCall.Deconstruct(out string! Id, out string! ToolName, out string! Arguments) -> void
+ContextIndex.Engine.Chat.ChatToolCall.Equals(ContextIndex.Engine.Chat.ChatToolCall? other) -> bool
+ContextIndex.Engine.Chat.ChatToolCall.Id.get -> string!
+ContextIndex.Engine.Chat.ChatToolCall.Id.init -> void
+ContextIndex.Engine.Chat.ChatToolCall.ToolName.get -> string!
+ContextIndex.Engine.Chat.ChatToolCall.ToolName.init -> void
+ContextIndex.Engine.Chat.ChatToolCallFinished
+ContextIndex.Engine.Chat.ChatToolCallFinished.ChatToolCallFinished(ContextIndex.Engine.Chat.ChatToolResult! Result) -> void
+ContextIndex.Engine.Chat.ChatToolCallFinished.Deconstruct(out ContextIndex.Engine.Chat.ChatToolResult! Result) -> void
+ContextIndex.Engine.Chat.ChatToolCallFinished.Equals(ContextIndex.Engine.Chat.ChatToolCallFinished? other) -> bool
+ContextIndex.Engine.Chat.ChatToolCallFinished.Result.get -> ContextIndex.Engine.Chat.ChatToolResult!
+ContextIndex.Engine.Chat.ChatToolCallFinished.Result.init -> void
+ContextIndex.Engine.Chat.ChatToolDefinition
+ContextIndex.Engine.Chat.ChatToolDefinition.<Clone>$() -> ContextIndex.Engine.Chat.ChatToolDefinition!
+ContextIndex.Engine.Chat.ChatToolDefinition.ChatToolDefinition(string! Name, string! Description, string! ParametersSchema) -> void
+ContextIndex.Engine.Chat.ChatToolDefinition.Deconstruct(out string! Name, out string! Description, out string! ParametersSchema) -> void
+ContextIndex.Engine.Chat.ChatToolDefinition.Description.get -> string!
+ContextIndex.Engine.Chat.ChatToolDefinition.Description.init -> void
+ContextIndex.Engine.Chat.ChatToolDefinition.Equals(ContextIndex.Engine.Chat.ChatToolDefinition? other) -> bool
+ContextIndex.Engine.Chat.ChatToolDefinition.Name.get -> string!
+ContextIndex.Engine.Chat.ChatToolDefinition.Name.init -> void
+ContextIndex.Engine.Chat.ChatToolDefinition.ParametersSchema.get -> string!
+ContextIndex.Engine.Chat.ChatToolDefinition.ParametersSchema.init -> void
+ContextIndex.Engine.Chat.ChatToolRegistry
+ContextIndex.Engine.Chat.ChatToolRegistry.Add(ContextIndex.Engine.Chat.IChatTool! tool) -> ContextIndex.Engine.Chat.ChatToolRegistry!
+ContextIndex.Engine.Chat.ChatToolRegistry.ChatToolRegistry() -> void
+ContextIndex.Engine.Chat.ChatToolRegistry.Definitions.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatToolDefinition!>!
+ContextIndex.Engine.Chat.ChatToolResult
+ContextIndex.Engine.Chat.ChatToolResult.<Clone>$() -> ContextIndex.Engine.Chat.ChatToolResult!
+ContextIndex.Engine.Chat.ChatToolResult.CallId.get -> string!
+ContextIndex.Engine.Chat.ChatToolResult.CallId.init -> void
+ContextIndex.Engine.Chat.ChatToolResult.ChatToolResult(string! CallId, string! ToolName, ContextIndex.Engine.Chat.ToolCallOutcome Outcome) -> void
+ContextIndex.Engine.Chat.ChatToolResult.Deconstruct(out string! CallId, out string! ToolName, out ContextIndex.Engine.Chat.ToolCallOutcome Outcome) -> void
+ContextIndex.Engine.Chat.ChatToolResult.Equals(ContextIndex.Engine.Chat.ChatToolResult? other) -> bool
+ContextIndex.Engine.Chat.ChatToolResult.Outcome.get -> ContextIndex.Engine.Chat.ToolCallOutcome
+ContextIndex.Engine.Chat.ChatToolResult.Outcome.init -> void
+ContextIndex.Engine.Chat.ChatToolResult.SourceId.get -> string?
+ContextIndex.Engine.Chat.ChatToolResult.SourceId.init -> void
+ContextIndex.Engine.Chat.ChatToolResult.Text.get -> string?
+ContextIndex.Engine.Chat.ChatToolResult.Text.init -> void
+ContextIndex.Engine.Chat.ChatToolResult.ToolName.get -> string!
+ContextIndex.Engine.Chat.ChatToolResult.ToolName.init -> void
+ContextIndex.Engine.Chat.ChatTurn
+ContextIndex.Engine.Chat.ChatTurn.<Clone>$() -> ContextIndex.Engine.Chat.ChatTurn!
+ContextIndex.Engine.Chat.ChatTurn.Answer.get -> string!
+ContextIndex.Engine.Chat.ChatTurn.Answer.init -> void
+ContextIndex.Engine.Chat.ChatTurn.ChatTurn(string! Question, string! Answer) -> void
+ContextIndex.Engine.Chat.ChatTurn.Citations.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSource!>!
+ContextIndex.Engine.Chat.ChatTurn.Citations.init -> void
+ContextIndex.Engine.Chat.ChatTurn.Deconstruct(out string! Question, out string! Answer) -> void
+ContextIndex.Engine.Chat.ChatTurn.Equals(ContextIndex.Engine.Chat.ChatTurn? other) -> bool
+ContextIndex.Engine.Chat.ChatTurn.FinishedAt.get -> System.DateTimeOffset
+ContextIndex.Engine.Chat.ChatTurn.FinishedAt.init -> void
+ContextIndex.Engine.Chat.ChatTurn.Question.get -> string!
+ContextIndex.Engine.Chat.ChatTurn.Question.init -> void
+ContextIndex.Engine.Chat.ChatTurnCompleted
+ContextIndex.Engine.Chat.ChatTurnCompleted.Answer.get -> ContextIndex.Engine.Chat.ChatAnswer!
+ContextIndex.Engine.Chat.ChatTurnCompleted.Answer.init -> void
+ContextIndex.Engine.Chat.ChatTurnCompleted.ChatTurnCompleted(ContextIndex.Engine.Chat.ChatAnswer! Answer) -> void
+ContextIndex.Engine.Chat.ChatTurnCompleted.Deconstruct(out ContextIndex.Engine.Chat.ChatAnswer! Answer) -> void
+ContextIndex.Engine.Chat.ChatTurnCompleted.Equals(ContextIndex.Engine.Chat.ChatTurnCompleted? other) -> bool
+ContextIndex.Engine.Chat.ChatTurnMeasured
+ContextIndex.Engine.Chat.ChatTurnMeasured.Approval.get -> System.TimeSpan
+ContextIndex.Engine.Chat.ChatTurnMeasured.Approval.init -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.ChatTurnMeasured(System.Guid TurnId, ContextIndex.Engine.Chat.ChatTurnOutcome Outcome) -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.Deconstruct(out System.Guid TurnId, out ContextIndex.Engine.Chat.ChatTurnOutcome Outcome) -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.Equals(ContextIndex.Engine.Chat.ChatTurnMeasured? other) -> bool
+ContextIndex.Engine.Chat.ChatTurnMeasured.FirstToken.get -> System.TimeSpan?
+ContextIndex.Engine.Chat.ChatTurnMeasured.FirstToken.init -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.Generation.get -> System.TimeSpan
+ContextIndex.Engine.Chat.ChatTurnMeasured.Generation.init -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.Outcome.get -> ContextIndex.Engine.Chat.ChatTurnOutcome
+ContextIndex.Engine.Chat.ChatTurnMeasured.Outcome.init -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.OutputTokens.get -> int
+ContextIndex.Engine.Chat.ChatTurnMeasured.OutputTokens.init -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.PromptProcessing.get -> System.TimeSpan
+ContextIndex.Engine.Chat.ChatTurnMeasured.PromptProcessing.init -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.PromptTokens.get -> int
+ContextIndex.Engine.Chat.ChatTurnMeasured.PromptTokens.init -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.Retrieval.get -> System.TimeSpan
+ContextIndex.Engine.Chat.ChatTurnMeasured.Retrieval.init -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.TokensPerSecond.get -> double?
+ContextIndex.Engine.Chat.ChatTurnMeasured.ToolCalls.get -> int
+ContextIndex.Engine.Chat.ChatTurnMeasured.ToolCalls.init -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.Tools.get -> System.TimeSpan
+ContextIndex.Engine.Chat.ChatTurnMeasured.Tools.init -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.Total.get -> System.TimeSpan
+ContextIndex.Engine.Chat.ChatTurnMeasured.Total.init -> void
+ContextIndex.Engine.Chat.ChatTurnMeasured.TurnId.get -> System.Guid
+ContextIndex.Engine.Chat.ChatTurnMeasured.TurnId.init -> void
+ContextIndex.Engine.Chat.ChatTurnOutcome
+ContextIndex.Engine.Chat.ChatTurnOutcome.Cancelled = 1 -> ContextIndex.Engine.Chat.ChatTurnOutcome
+ContextIndex.Engine.Chat.ChatTurnOutcome.Completed = 0 -> ContextIndex.Engine.Chat.ChatTurnOutcome
+ContextIndex.Engine.Chat.ChatTurnOutcome.Failed = 2 -> ContextIndex.Engine.Chat.ChatTurnOutcome
+ContextIndex.Engine.Chat.ChatTurnRequest
+ContextIndex.Engine.Chat.ChatTurnRequest.<Clone>$() -> ContextIndex.Engine.Chat.ChatTurnRequest!
+ContextIndex.Engine.Chat.ChatTurnRequest.AllowTools.get -> bool
+ContextIndex.Engine.Chat.ChatTurnRequest.AllowTools.init -> void
+ContextIndex.Engine.Chat.ChatTurnRequest.ChatTurnRequest(string! Question) -> void
+ContextIndex.Engine.Chat.ChatTurnRequest.ConversationId.get -> string?
+ContextIndex.Engine.Chat.ChatTurnRequest.ConversationId.init -> void
+ContextIndex.Engine.Chat.ChatTurnRequest.Deconstruct(out string! Question) -> void
+ContextIndex.Engine.Chat.ChatTurnRequest.Equals(ContextIndex.Engine.Chat.ChatTurnRequest? other) -> bool
+ContextIndex.Engine.Chat.ChatTurnRequest.Question.get -> string!
+ContextIndex.Engine.Chat.ChatTurnRequest.Question.init -> void
+ContextIndex.Engine.Chat.ChatTurnRequest.ReplyLanguage.get -> string?
+ContextIndex.Engine.Chat.ChatTurnRequest.ReplyLanguage.init -> void
+ContextIndex.Engine.Chat.ChatTurnRequest.Search.get -> ContextIndex.Engine.Chat.ChatSearchScope?
+ContextIndex.Engine.Chat.ChatTurnRequest.Search.init -> void
+ContextIndex.Engine.Chat.ChatTurnRequest.SearchText.get -> string?
+ContextIndex.Engine.Chat.ChatTurnRequest.SearchText.init -> void
+ContextIndex.Engine.Chat.ChatTurnRequest.TurnId.get -> System.Guid
+ContextIndex.Engine.Chat.ChatTurnRequest.TurnId.init -> void
+ContextIndex.Engine.Chat.EngineChatRetriever
+ContextIndex.Engine.Chat.EngineChatRetriever.EngineChatRetriever(ContextIndex.Engine.IndexEngine! engine) -> void
+ContextIndex.Engine.Chat.EngineChatRetriever.RetrieveAsync(string! text, ContextIndex.Engine.Chat.ChatSearchScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Chat.ChatRetrievalResult!>
+ContextIndex.Engine.Chat.IChatModel
+ContextIndex.Engine.Chat.IChatModel.CountTokens(string! text) -> int
+ContextIndex.Engine.Chat.IChatModel.GenerateAsync(ContextIndex.Engine.Chat.ChatModelRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.Chat.ChatModelUpdate!>!
+ContextIndex.Engine.Chat.IChatModel.Info.get -> ContextIndex.Engine.Chat.ChatModelInfo!
+ContextIndex.Engine.Chat.IChatRetriever
+ContextIndex.Engine.Chat.IChatRetriever.RetrieveAsync(string! text, ContextIndex.Engine.Chat.ChatSearchScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Chat.ChatRetrievalResult!>
+ContextIndex.Engine.Chat.IChatTool
+ContextIndex.Engine.Chat.IChatTool.Definition.get -> ContextIndex.Engine.Chat.ChatToolDefinition!
+ContextIndex.Engine.Chat.IChatTool.Effect.get -> ContextIndex.Engine.Chat.ToolEffect
+ContextIndex.Engine.Chat.IChatTool.RunAsync(System.Text.Json.JsonElement arguments, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+ContextIndex.Engine.Chat.IConversationStore
+ContextIndex.Engine.Chat.IConversationStore.AppendAsync(string! conversationId, ContextIndex.Engine.Chat.ChatTurn! turn, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Chat.IConversationStore.LoadAsync(string! conversationId, int maxTurns, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatTurn!>!>
+ContextIndex.Engine.Chat.InMemoryConversationStore
+ContextIndex.Engine.Chat.InMemoryConversationStore.AppendAsync(string! conversationId, ContextIndex.Engine.Chat.ChatTurn! turn, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Chat.InMemoryConversationStore.InMemoryConversationStore() -> void
+ContextIndex.Engine.Chat.InMemoryConversationStore.LoadAsync(string! conversationId, int maxTurns, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatTurn!>!>
+ContextIndex.Engine.Chat.InMemoryConversationStore.Remove(string! conversationId) -> bool
+ContextIndex.Engine.Chat.IToolApproval
+ContextIndex.Engine.Chat.IToolApproval.ApproveAsync(ContextIndex.Engine.Chat.ToolCallProposal! proposal, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Chat.ToolApprovalDecision!>
+ContextIndex.Engine.Chat.IToolAudit
+ContextIndex.Engine.Chat.IToolAudit.RecordAsync(ContextIndex.Engine.Chat.ToolAuditRecord! record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Chat.IToolResultFilter
+ContextIndex.Engine.Chat.IToolResultFilter.FilterAsync(ContextIndex.Engine.Chat.ToolCallProposal! proposal, string! result, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+ContextIndex.Engine.Chat.ToolApprovalDecision
+ContextIndex.Engine.Chat.ToolApprovalDecision.<Clone>$() -> ContextIndex.Engine.Chat.ToolApprovalDecision!
+ContextIndex.Engine.Chat.ToolApprovalDecision.EditedArguments.get -> System.Text.Json.JsonElement?
+ContextIndex.Engine.Chat.ToolApprovalDecision.Equals(ContextIndex.Engine.Chat.ToolApprovalDecision? other) -> bool
+ContextIndex.Engine.Chat.ToolApprovalDecision.IsApproved.get -> bool
+ContextIndex.Engine.Chat.ToolAuditRecord
+ContextIndex.Engine.Chat.ToolAuditRecord.<Clone>$() -> ContextIndex.Engine.Chat.ToolAuditRecord!
+ContextIndex.Engine.Chat.ToolAuditRecord.CallId.get -> string!
+ContextIndex.Engine.Chat.ToolAuditRecord.CallId.init -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.ConversationId.get -> string?
+ContextIndex.Engine.Chat.ToolAuditRecord.ConversationId.init -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.Deconstruct(out System.Guid TurnId, out string! CallId, out string! ToolName, out ContextIndex.Engine.Chat.ToolCallOutcome Outcome) -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.Duration.get -> System.TimeSpan
+ContextIndex.Engine.Chat.ToolAuditRecord.Duration.init -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.Effect.get -> ContextIndex.Engine.Chat.ToolEffect?
+ContextIndex.Engine.Chat.ToolAuditRecord.Effect.init -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.Equals(ContextIndex.Engine.Chat.ToolAuditRecord? other) -> bool
+ContextIndex.Engine.Chat.ToolAuditRecord.Outcome.get -> ContextIndex.Engine.Chat.ToolCallOutcome
+ContextIndex.Engine.Chat.ToolAuditRecord.Outcome.init -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.ProposedArguments.get -> string!
+ContextIndex.Engine.Chat.ToolAuditRecord.ProposedArguments.init -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.ResultDigest.get -> string?
+ContextIndex.Engine.Chat.ToolAuditRecord.ResultDigest.init -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.ToolAuditRecord(System.Guid TurnId, string! CallId, string! ToolName, ContextIndex.Engine.Chat.ToolCallOutcome Outcome) -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.ToolName.get -> string!
+ContextIndex.Engine.Chat.ToolAuditRecord.ToolName.init -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.TurnId.get -> System.Guid
+ContextIndex.Engine.Chat.ToolAuditRecord.TurnId.init -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.UsedArguments.get -> string?
+ContextIndex.Engine.Chat.ToolAuditRecord.UsedArguments.init -> void
+ContextIndex.Engine.Chat.ToolAuditRecord.WasApproved.get -> bool
+ContextIndex.Engine.Chat.ToolAuditRecord.WasApproved.init -> void
+ContextIndex.Engine.Chat.ToolCallOutcome
+ContextIndex.Engine.Chat.ToolCallOutcome.Cancelled = 6 -> ContextIndex.Engine.Chat.ToolCallOutcome
+ContextIndex.Engine.Chat.ToolCallOutcome.Completed = 0 -> ContextIndex.Engine.Chat.ToolCallOutcome
+ContextIndex.Engine.Chat.ToolCallOutcome.Failed = 4 -> ContextIndex.Engine.Chat.ToolCallOutcome
+ContextIndex.Engine.Chat.ToolCallOutcome.InvalidArguments = 3 -> ContextIndex.Engine.Chat.ToolCallOutcome
+ContextIndex.Engine.Chat.ToolCallOutcome.Refused = 1 -> ContextIndex.Engine.Chat.ToolCallOutcome
+ContextIndex.Engine.Chat.ToolCallOutcome.TimedOut = 5 -> ContextIndex.Engine.Chat.ToolCallOutcome
+ContextIndex.Engine.Chat.ToolCallOutcome.UnknownTool = 2 -> ContextIndex.Engine.Chat.ToolCallOutcome
+ContextIndex.Engine.Chat.ToolCallProposal
+ContextIndex.Engine.Chat.ToolCallProposal.<Clone>$() -> ContextIndex.Engine.Chat.ToolCallProposal!
+ContextIndex.Engine.Chat.ToolCallProposal.AfterUntrustedText.get -> bool
+ContextIndex.Engine.Chat.ToolCallProposal.AfterUntrustedText.init -> void
+ContextIndex.Engine.Chat.ToolCallProposal.Arguments.get -> System.Text.Json.JsonElement
+ContextIndex.Engine.Chat.ToolCallProposal.Arguments.init -> void
+ContextIndex.Engine.Chat.ToolCallProposal.CallId.get -> string!
+ContextIndex.Engine.Chat.ToolCallProposal.CallId.init -> void
+ContextIndex.Engine.Chat.ToolCallProposal.ConversationId.get -> string?
+ContextIndex.Engine.Chat.ToolCallProposal.ConversationId.init -> void
+ContextIndex.Engine.Chat.ToolCallProposal.Deconstruct(out System.Guid TurnId, out string! CallId, out string! ToolName, out ContextIndex.Engine.Chat.ToolEffect Effect, out System.Text.Json.JsonElement Arguments) -> void
+ContextIndex.Engine.Chat.ToolCallProposal.Effect.get -> ContextIndex.Engine.Chat.ToolEffect
+ContextIndex.Engine.Chat.ToolCallProposal.Effect.init -> void
+ContextIndex.Engine.Chat.ToolCallProposal.Equals(ContextIndex.Engine.Chat.ToolCallProposal? other) -> bool
+ContextIndex.Engine.Chat.ToolCallProposal.ToolCallProposal(System.Guid TurnId, string! CallId, string! ToolName, ContextIndex.Engine.Chat.ToolEffect Effect, System.Text.Json.JsonElement Arguments) -> void
+ContextIndex.Engine.Chat.ToolCallProposal.ToolName.get -> string!
+ContextIndex.Engine.Chat.ToolCallProposal.ToolName.init -> void
+ContextIndex.Engine.Chat.ToolCallProposal.TurnId.get -> System.Guid
+ContextIndex.Engine.Chat.ToolCallProposal.TurnId.init -> void
+ContextIndex.Engine.Chat.ToolEffect
+ContextIndex.Engine.Chat.ToolEffect.Network = 3 -> ContextIndex.Engine.Chat.ToolEffect
+ContextIndex.Engine.Chat.ToolEffect.ReadExternal = 1 -> ContextIndex.Engine.Chat.ToolEffect
+ContextIndex.Engine.Chat.ToolEffect.ReadIndex = 0 -> ContextIndex.Engine.Chat.ToolEffect
+ContextIndex.Engine.Chat.ToolEffect.RunQuery = 2 -> ContextIndex.Engine.Chat.ToolEffect
+ContextIndex.Engine.Chat.ToolEffect.Write = 4 -> ContextIndex.Engine.Chat.ToolEffect
+override ContextIndex.Engine.Chat.ChatAnswer.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatAnswer.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatAnswer.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatEvent.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatEvent.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatEvent.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatLimits.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatLimits.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatLimits.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatMessage.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatMessage.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatMessage.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatModelInfo.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatModelInfo.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatModelInfo.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatModelRequest.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatModelRequest.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatModelRequest.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatModelText.<Clone>$() -> ContextIndex.Engine.Chat.ChatModelText!
+override ContextIndex.Engine.Chat.ChatModelText.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatModelText.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatModelText.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatModelToolCall.<Clone>$() -> ContextIndex.Engine.Chat.ChatModelToolCall!
+override ContextIndex.Engine.Chat.ChatModelToolCall.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatModelToolCall.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatModelToolCall.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatModelUpdate.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatModelUpdate.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatModelUpdate.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatModelUsage.<Clone>$() -> ContextIndex.Engine.Chat.ChatModelUsage!
+override ContextIndex.Engine.Chat.ChatModelUsage.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatModelUsage.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatModelUsage.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatOptions.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatOptions.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatPassage.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatPassage.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatPassage.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatPromptProfile.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatPromptProfile.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatPromptProfile.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatRetrievalResult.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatRetrievalResult.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatRetrievalResult.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatSearchScope.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatSearchScope.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatSearchScope.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatSource.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatSource.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatSource.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatSourcesFound.<Clone>$() -> ContextIndex.Engine.Chat.ChatSourcesFound!
+override ContextIndex.Engine.Chat.ChatSourcesFound.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatSourcesFound.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatSourcesFound.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatTextDelta.<Clone>$() -> ContextIndex.Engine.Chat.ChatTextDelta!
+override ContextIndex.Engine.Chat.ChatTextDelta.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatTextDelta.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatTextDelta.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatToolCall.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatToolCall.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatToolCall.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatToolCallFinished.<Clone>$() -> ContextIndex.Engine.Chat.ChatToolCallFinished!
+override ContextIndex.Engine.Chat.ChatToolCallFinished.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatToolCallFinished.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatToolCallFinished.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatToolDefinition.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatToolDefinition.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatToolDefinition.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatToolResult.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatToolResult.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatToolResult.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatTurn.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatTurn.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatTurn.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatTurnCompleted.<Clone>$() -> ContextIndex.Engine.Chat.ChatTurnCompleted!
+override ContextIndex.Engine.Chat.ChatTurnCompleted.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatTurnCompleted.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatTurnCompleted.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatTurnMeasured.<Clone>$() -> ContextIndex.Engine.Chat.ChatTurnMeasured!
+override ContextIndex.Engine.Chat.ChatTurnMeasured.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatTurnMeasured.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatTurnMeasured.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatTurnRequest.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatTurnRequest.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatTurnRequest.ToString() -> string!
+override ContextIndex.Engine.Chat.ToolApprovalDecision.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ToolApprovalDecision.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ToolApprovalDecision.ToString() -> string!
+override ContextIndex.Engine.Chat.ToolAuditRecord.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ToolAuditRecord.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ToolAuditRecord.ToString() -> string!
+override ContextIndex.Engine.Chat.ToolCallProposal.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ToolCallProposal.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ToolCallProposal.ToString() -> string!
+override sealed ContextIndex.Engine.Chat.ChatModelText.Equals(ContextIndex.Engine.Chat.ChatModelUpdate? other) -> bool
+override sealed ContextIndex.Engine.Chat.ChatModelToolCall.Equals(ContextIndex.Engine.Chat.ChatModelUpdate? other) -> bool
+override sealed ContextIndex.Engine.Chat.ChatModelUsage.Equals(ContextIndex.Engine.Chat.ChatModelUpdate? other) -> bool
+override sealed ContextIndex.Engine.Chat.ChatSourcesFound.Equals(ContextIndex.Engine.Chat.ChatEvent? other) -> bool
+override sealed ContextIndex.Engine.Chat.ChatTextDelta.Equals(ContextIndex.Engine.Chat.ChatEvent? other) -> bool
+override sealed ContextIndex.Engine.Chat.ChatToolCallFinished.Equals(ContextIndex.Engine.Chat.ChatEvent? other) -> bool
+override sealed ContextIndex.Engine.Chat.ChatTurnCompleted.Equals(ContextIndex.Engine.Chat.ChatEvent? other) -> bool
+override sealed ContextIndex.Engine.Chat.ChatTurnMeasured.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+static ContextIndex.Engine.Chat.ChatAnswer.operator !=(ContextIndex.Engine.Chat.ChatAnswer? left, ContextIndex.Engine.Chat.ChatAnswer? right) -> bool
+static ContextIndex.Engine.Chat.ChatAnswer.operator ==(ContextIndex.Engine.Chat.ChatAnswer? left, ContextIndex.Engine.Chat.ChatAnswer? right) -> bool
+static ContextIndex.Engine.Chat.ChatEvent.operator !=(ContextIndex.Engine.Chat.ChatEvent? left, ContextIndex.Engine.Chat.ChatEvent? right) -> bool
+static ContextIndex.Engine.Chat.ChatEvent.operator ==(ContextIndex.Engine.Chat.ChatEvent? left, ContextIndex.Engine.Chat.ChatEvent? right) -> bool
+static ContextIndex.Engine.Chat.ChatLimits.operator !=(ContextIndex.Engine.Chat.ChatLimits? left, ContextIndex.Engine.Chat.ChatLimits? right) -> bool
+static ContextIndex.Engine.Chat.ChatLimits.operator ==(ContextIndex.Engine.Chat.ChatLimits? left, ContextIndex.Engine.Chat.ChatLimits? right) -> bool
+static ContextIndex.Engine.Chat.ChatMessage.operator !=(ContextIndex.Engine.Chat.ChatMessage? left, ContextIndex.Engine.Chat.ChatMessage? right) -> bool
+static ContextIndex.Engine.Chat.ChatMessage.operator ==(ContextIndex.Engine.Chat.ChatMessage? left, ContextIndex.Engine.Chat.ChatMessage? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelInfo.operator !=(ContextIndex.Engine.Chat.ChatModelInfo? left, ContextIndex.Engine.Chat.ChatModelInfo? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelInfo.operator ==(ContextIndex.Engine.Chat.ChatModelInfo? left, ContextIndex.Engine.Chat.ChatModelInfo? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelRequest.operator !=(ContextIndex.Engine.Chat.ChatModelRequest? left, ContextIndex.Engine.Chat.ChatModelRequest? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelRequest.operator ==(ContextIndex.Engine.Chat.ChatModelRequest? left, ContextIndex.Engine.Chat.ChatModelRequest? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelText.operator !=(ContextIndex.Engine.Chat.ChatModelText? left, ContextIndex.Engine.Chat.ChatModelText? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelText.operator ==(ContextIndex.Engine.Chat.ChatModelText? left, ContextIndex.Engine.Chat.ChatModelText? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelToolCall.operator !=(ContextIndex.Engine.Chat.ChatModelToolCall? left, ContextIndex.Engine.Chat.ChatModelToolCall? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelToolCall.operator ==(ContextIndex.Engine.Chat.ChatModelToolCall? left, ContextIndex.Engine.Chat.ChatModelToolCall? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelUpdate.operator !=(ContextIndex.Engine.Chat.ChatModelUpdate? left, ContextIndex.Engine.Chat.ChatModelUpdate? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelUpdate.operator ==(ContextIndex.Engine.Chat.ChatModelUpdate? left, ContextIndex.Engine.Chat.ChatModelUpdate? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelUsage.operator !=(ContextIndex.Engine.Chat.ChatModelUsage? left, ContextIndex.Engine.Chat.ChatModelUsage? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelUsage.operator ==(ContextIndex.Engine.Chat.ChatModelUsage? left, ContextIndex.Engine.Chat.ChatModelUsage? right) -> bool
+static ContextIndex.Engine.Chat.ChatOptions.operator !=(ContextIndex.Engine.Chat.ChatOptions? left, ContextIndex.Engine.Chat.ChatOptions? right) -> bool
+static ContextIndex.Engine.Chat.ChatOptions.operator ==(ContextIndex.Engine.Chat.ChatOptions? left, ContextIndex.Engine.Chat.ChatOptions? right) -> bool
+static ContextIndex.Engine.Chat.ChatPassage.operator !=(ContextIndex.Engine.Chat.ChatPassage? left, ContextIndex.Engine.Chat.ChatPassage? right) -> bool
+static ContextIndex.Engine.Chat.ChatPassage.operator ==(ContextIndex.Engine.Chat.ChatPassage? left, ContextIndex.Engine.Chat.ChatPassage? right) -> bool
+static ContextIndex.Engine.Chat.ChatPromptProfile.operator !=(ContextIndex.Engine.Chat.ChatPromptProfile? left, ContextIndex.Engine.Chat.ChatPromptProfile? right) -> bool
+static ContextIndex.Engine.Chat.ChatPromptProfile.operator ==(ContextIndex.Engine.Chat.ChatPromptProfile? left, ContextIndex.Engine.Chat.ChatPromptProfile? right) -> bool
+static ContextIndex.Engine.Chat.ChatRetrievalResult.operator !=(ContextIndex.Engine.Chat.ChatRetrievalResult? left, ContextIndex.Engine.Chat.ChatRetrievalResult? right) -> bool
+static ContextIndex.Engine.Chat.ChatRetrievalResult.operator ==(ContextIndex.Engine.Chat.ChatRetrievalResult? left, ContextIndex.Engine.Chat.ChatRetrievalResult? right) -> bool
+static ContextIndex.Engine.Chat.ChatSearchScope.operator !=(ContextIndex.Engine.Chat.ChatSearchScope? left, ContextIndex.Engine.Chat.ChatSearchScope? right) -> bool
+static ContextIndex.Engine.Chat.ChatSearchScope.operator ==(ContextIndex.Engine.Chat.ChatSearchScope? left, ContextIndex.Engine.Chat.ChatSearchScope? right) -> bool
+static ContextIndex.Engine.Chat.ChatSource.operator !=(ContextIndex.Engine.Chat.ChatSource? left, ContextIndex.Engine.Chat.ChatSource? right) -> bool
+static ContextIndex.Engine.Chat.ChatSource.operator ==(ContextIndex.Engine.Chat.ChatSource? left, ContextIndex.Engine.Chat.ChatSource? right) -> bool
+static ContextIndex.Engine.Chat.ChatSourcesFound.operator !=(ContextIndex.Engine.Chat.ChatSourcesFound? left, ContextIndex.Engine.Chat.ChatSourcesFound? right) -> bool
+static ContextIndex.Engine.Chat.ChatSourcesFound.operator ==(ContextIndex.Engine.Chat.ChatSourcesFound? left, ContextIndex.Engine.Chat.ChatSourcesFound? right) -> bool
+static ContextIndex.Engine.Chat.ChatTextDelta.operator !=(ContextIndex.Engine.Chat.ChatTextDelta? left, ContextIndex.Engine.Chat.ChatTextDelta? right) -> bool
+static ContextIndex.Engine.Chat.ChatTextDelta.operator ==(ContextIndex.Engine.Chat.ChatTextDelta? left, ContextIndex.Engine.Chat.ChatTextDelta? right) -> bool
+static ContextIndex.Engine.Chat.ChatToolCall.operator !=(ContextIndex.Engine.Chat.ChatToolCall? left, ContextIndex.Engine.Chat.ChatToolCall? right) -> bool
+static ContextIndex.Engine.Chat.ChatToolCall.operator ==(ContextIndex.Engine.Chat.ChatToolCall? left, ContextIndex.Engine.Chat.ChatToolCall? right) -> bool
+static ContextIndex.Engine.Chat.ChatToolCallFinished.operator !=(ContextIndex.Engine.Chat.ChatToolCallFinished? left, ContextIndex.Engine.Chat.ChatToolCallFinished? right) -> bool
+static ContextIndex.Engine.Chat.ChatToolCallFinished.operator ==(ContextIndex.Engine.Chat.ChatToolCallFinished? left, ContextIndex.Engine.Chat.ChatToolCallFinished? right) -> bool
+static ContextIndex.Engine.Chat.ChatToolDefinition.operator !=(ContextIndex.Engine.Chat.ChatToolDefinition? left, ContextIndex.Engine.Chat.ChatToolDefinition? right) -> bool
+static ContextIndex.Engine.Chat.ChatToolDefinition.operator ==(ContextIndex.Engine.Chat.ChatToolDefinition? left, ContextIndex.Engine.Chat.ChatToolDefinition? right) -> bool
+static ContextIndex.Engine.Chat.ChatToolResult.operator !=(ContextIndex.Engine.Chat.ChatToolResult? left, ContextIndex.Engine.Chat.ChatToolResult? right) -> bool
+static ContextIndex.Engine.Chat.ChatToolResult.operator ==(ContextIndex.Engine.Chat.ChatToolResult? left, ContextIndex.Engine.Chat.ChatToolResult? right) -> bool
+static ContextIndex.Engine.Chat.ChatTurn.operator !=(ContextIndex.Engine.Chat.ChatTurn? left, ContextIndex.Engine.Chat.ChatTurn? right) -> bool
+static ContextIndex.Engine.Chat.ChatTurn.operator ==(ContextIndex.Engine.Chat.ChatTurn? left, ContextIndex.Engine.Chat.ChatTurn? right) -> bool
+static ContextIndex.Engine.Chat.ChatTurnCompleted.operator !=(ContextIndex.Engine.Chat.ChatTurnCompleted? left, ContextIndex.Engine.Chat.ChatTurnCompleted? right) -> bool
+static ContextIndex.Engine.Chat.ChatTurnCompleted.operator ==(ContextIndex.Engine.Chat.ChatTurnCompleted? left, ContextIndex.Engine.Chat.ChatTurnCompleted? right) -> bool
+static ContextIndex.Engine.Chat.ChatTurnMeasured.operator !=(ContextIndex.Engine.Chat.ChatTurnMeasured? left, ContextIndex.Engine.Chat.ChatTurnMeasured? right) -> bool
+static ContextIndex.Engine.Chat.ChatTurnMeasured.operator ==(ContextIndex.Engine.Chat.ChatTurnMeasured? left, ContextIndex.Engine.Chat.ChatTurnMeasured? right) -> bool
+static ContextIndex.Engine.Chat.ChatTurnRequest.operator !=(ContextIndex.Engine.Chat.ChatTurnRequest? left, ContextIndex.Engine.Chat.ChatTurnRequest? right) -> bool
+static ContextIndex.Engine.Chat.ChatTurnRequest.operator ==(ContextIndex.Engine.Chat.ChatTurnRequest? left, ContextIndex.Engine.Chat.ChatTurnRequest? right) -> bool
+static ContextIndex.Engine.Chat.ToolApprovalDecision.Approve() -> ContextIndex.Engine.Chat.ToolApprovalDecision!
+static ContextIndex.Engine.Chat.ToolApprovalDecision.ApproveWith(System.Text.Json.JsonElement arguments) -> ContextIndex.Engine.Chat.ToolApprovalDecision!
+static ContextIndex.Engine.Chat.ToolApprovalDecision.operator !=(ContextIndex.Engine.Chat.ToolApprovalDecision? left, ContextIndex.Engine.Chat.ToolApprovalDecision? right) -> bool
+static ContextIndex.Engine.Chat.ToolApprovalDecision.operator ==(ContextIndex.Engine.Chat.ToolApprovalDecision? left, ContextIndex.Engine.Chat.ToolApprovalDecision? right) -> bool
+static ContextIndex.Engine.Chat.ToolApprovalDecision.Refuse() -> ContextIndex.Engine.Chat.ToolApprovalDecision!
+static ContextIndex.Engine.Chat.ToolAuditRecord.operator !=(ContextIndex.Engine.Chat.ToolAuditRecord? left, ContextIndex.Engine.Chat.ToolAuditRecord? right) -> bool
+static ContextIndex.Engine.Chat.ToolAuditRecord.operator ==(ContextIndex.Engine.Chat.ToolAuditRecord? left, ContextIndex.Engine.Chat.ToolAuditRecord? right) -> bool
+static ContextIndex.Engine.Chat.ToolCallProposal.operator !=(ContextIndex.Engine.Chat.ToolCallProposal? left, ContextIndex.Engine.Chat.ToolCallProposal? right) -> bool
+static ContextIndex.Engine.Chat.ToolCallProposal.operator ==(ContextIndex.Engine.Chat.ToolCallProposal? left, ContextIndex.Engine.Chat.ToolCallProposal? right) -> bool
+virtual ContextIndex.Engine.Chat.ChatEvent.EqualityContract.get -> System.Type!
+virtual ContextIndex.Engine.Chat.ChatEvent.Equals(ContextIndex.Engine.Chat.ChatEvent? other) -> bool
+virtual ContextIndex.Engine.Chat.ChatEvent.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual ContextIndex.Engine.Chat.ChatModelUpdate.EqualityContract.get -> System.Type!
+virtual ContextIndex.Engine.Chat.ChatModelUpdate.Equals(ContextIndex.Engine.Chat.ChatModelUpdate? other) -> bool
+virtual ContextIndex.Engine.Chat.ChatModelUpdate.PrintMembers(System.Text.StringBuilder! builder) -> bool
