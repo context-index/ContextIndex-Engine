@@ -11,6 +11,7 @@
 *.yml text eol=lf
 *.py text eol=lf
 *.png binary
+*.pdf binary
 scripts/git-hooks/* text eol=lf
 LICENSE.md text eol=lf
 LICENSES/** text eol=lf
