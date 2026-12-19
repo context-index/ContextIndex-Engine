@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Scheduling;
 using ContextIndex.Engine.Storage;
@@ -83,7 +84,7 @@ public sealed class EngineHostTests
     public async Task A_store_that_does_not_open_fails_the_start_and_is_disposed()
     {
         await using var fixture = new HostFixture();
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "missing.db");
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
         fixture.Services.AddSingleton<IndexStoreBase>(_ => new SqliteIndexStore(path));
         fixture.Services.AddContextIndexEngine(options => options.StoreMode = StoreOpenMode.ReadOnly);
         var failure = await Assert.ThrowsAnyAsync<Exception>(fixture.StartAsync);
@@ -92,6 +93,7 @@ public sealed class EngineHostTests
         Assert.Equal(Assert.IsAssignableFrom<IEngineMessageException>(failure).ErrorCode, status.ErrorCode);
         Assert.Equal(LogLevel.Error, Assert.Single(fixture.Log.Entries).Level);
         Assert.Throws<InvalidOperationException>(() => fixture.Engine.Engine);
+        Assert.False(File.Exists(path));
     }
 
     [Fact]
@@ -200,8 +202,10 @@ public sealed class EngineHostTests
         var saved = new InMemoryScheduleStore();
         await using var fixture = new HostFixture();
         var executor = AddGatedExecutor(fixture, ignoresCancellation: true);
-        fixture.Services.AddSingleton<IScheduleStore>(saved);
-        fixture.AddEngine(options => options.StopTimeout = TimeSpan.FromMilliseconds(200));
+        var limit = TimeSpan.FromMilliseconds(200);
+        var clock = new RecordingClock();
+        fixture.Services.AddSingleton<IScheduleStore>(saved).AddSingleton<TimeProvider>(clock);
+        fixture.AddEngine(options => options.StopTimeout = limit);
         await fixture.StartAsync();
         var gate = executor();
         fixture.Scheduler.RequestRun(HostFixture.NotesRef);
@@ -212,6 +216,7 @@ public sealed class EngineHostTests
         Assert.Equal(RunTrigger.Manual, Assert.Single(await saved.LoadAsync()).PendingTrigger);
         await fixture.DisposeHostAsync();
         gate.Gate.SetResult();
+        Assert.Single(clock.Delays, limit);
     }
 
     [Fact]
@@ -254,6 +259,27 @@ public sealed class EngineHostTests
         Assert.Equal(0, Assert.Single(await saved.LoadAsync()).ConsecutiveFailures);
         Assert.Equal(["store", "journal"], fixture.Disposed);
         Assert.Equal(EngineHostState.Stopped, engine.GetStatus().State);
+    }
+
+    [Fact]
+    public async Task When_the_host_gives_up_waiting_the_disposal_still_closes_everything()
+    {
+        await using var fixture = new HostFixture();
+        var executor = AddGatedExecutor(fixture, ignoresCancellation: true);
+        fixture.AddEngine();
+        await fixture.StartAsync();
+        var engine = fixture.Engine;
+        var gate = executor();
+        fixture.Scheduler.RequestRun(HostFixture.NotesRef);
+        await gate.Started.Task.WaitAsync(HostFixture.Limit);
+
+        _ = await Record.ExceptionAsync(() => fixture.Host.StopAsync(new CancellationToken(canceled: true)).WaitAsync(HostFixture.Limit));
+        Assert.Equal(1, engine.GetStatus().RunningRuns);
+        var disposal = fixture.DisposeHostAsync();
+        gate.Gate.SetResult();
+        await disposal;
+        Assert.Equal(["store"], fixture.Disposed);
+        Assert.Equal((0, EngineHostState.Stopped), (engine.GetStatus().RunningRuns, engine.GetStatus().State));
     }
 
     [Fact]
@@ -331,6 +357,28 @@ public sealed class EngineHostTests
         Assert.Null(status.ErrorCode);
     }
 
+    [Fact]
+    public async Task An_index_of_another_format_degrades_the_engine_and_a_missing_folder_is_only_counted()
+    {
+        var storage = new InMemoryStorage();
+        await using (var old = new InMemoryIndexStore(storage))
+        {
+            await EngineStoreOpener.OpenAsync(old, new EngineStoreOpenOptions { EngineFormat = "format-0" });
+        }
+        await using var fixture = new HostFixture();
+        fixture.Services.AddSingleton<IndexStoreBase>(_ => new InMemoryIndexStore(storage));
+        fixture.Services.AddContextIndexEngine();
+        await fixture.StartAsync();
+        Assert.Equal((true, EngineHealth.Degraded), (fixture.Engine.GetStatus().RebuildRequired, fixture.Engine.GetStatus().Health));
+
+        await using var other = new HostFixture().AddEngine();
+        await other.StartAsync();
+        var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        other.Scheduler.SetSchedule(new CollectionSchedule(HostFixture.NotesRef) { WatchedFolders = [new(missing)] });
+        await UntilAsync(() => other.Engine.GetStatus().UnwatchedFolders == 1);
+        Assert.Equal((false, EngineHealth.Healthy), (other.Engine.GetStatus().RebuildRequired, other.Engine.GetStatus().Health));
+    }
+
     private static (EngineHostState State, EngineHealth Health) StateOf(HostFixture fixture) =>
         fixture.Engine.GetStatus() is var status ? (status.State, status.Health) : default;
 
@@ -352,6 +400,18 @@ public sealed class EngineHostTests
         fixture.Services.AddSingleton<IRunExecutor>(
             services => new GatedExecutor(services.GetRequiredService<IndexEngine>(), ignoresCancellation));
         return () => (GatedExecutor)fixture.Host.Services.GetRequiredService<IRunExecutor>();
+    }
+
+    /// <summary>The system clock, with the delays somebody waited for.</summary>
+    private sealed class RecordingClock : TimeProvider
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<TimeSpan> Delays { get; } = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Delays.Enqueue(dueTime);
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
     }
 
     private abstract class User(EngineHost host) : IHostedService

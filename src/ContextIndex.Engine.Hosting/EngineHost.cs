@@ -136,7 +136,6 @@ public sealed class EngineHost
                 _engine = engine;
             }
             // The container disposes in reverse order of creation: the closer, which stops the runs, must come last.
-            _ = _services.GetRequiredService<IndexEngine>();
             var scheduler = _options.UseScheduler ? _services.GetRequiredService<RunScheduler>() : null;
             _ = _services.GetRequiredService<EngineHostCloser>();
             lock (_gate)
