@@ -86,6 +86,77 @@ ContextIndex.Engine.Indexing.SyncResult.Skipped.init -> void
 ContextIndex.Engine.Indexing.SyncResult.SyncResult(int Skipped, int Extracted, int Unchanged, int RevisionsUpdated, int Reindexed, int Removed, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentRejection!>! Rejected) -> void
 ContextIndex.Engine.Indexing.SyncResult.Unchanged.get -> int
 ContextIndex.Engine.Indexing.SyncResult.Unchanged.init -> void
+ContextIndex.Engine.Runs.IndexRunContext
+ContextIndex.Engine.Runs.IndexRunContext.Counts.get -> ContextIndex.Engine.Runs.RunCounts!
+ContextIndex.Engine.Runs.IndexRunContext.Counts.set -> void
+ContextIndex.Engine.Runs.IndexRunContext.Measure(ContextIndex.Engine.Events.EngineStage stage) -> ContextIndex.Engine.Runs.StageMeasurement!
+ContextIndex.Engine.Runs.IndexRunContext.RunId.get -> System.Guid
+ContextIndex.Engine.Runs.IndexRunner
+ContextIndex.Engine.Runs.IndexRunner.IndexRunner(ContextIndex.Engine.Runs.IRunJournal! journal, ContextIndex.Engine.Runs.IndexRunnerOptions? options = null) -> void
+ContextIndex.Engine.Runs.IndexRunner.RecoverStaleRunsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Runs.IndexRun!>!>
+ContextIndex.Engine.Runs.IndexRunner.RunAsync(string! collectionId, System.Guid? sourceId, System.Func<ContextIndex.Engine.Runs.IndexRunContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! work, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.IndexRunOutcome!>
+ContextIndex.Engine.Runs.IndexRunnerOptions
+ContextIndex.Engine.Runs.IndexRunnerOptions.<Clone>$() -> ContextIndex.Engine.Runs.IndexRunnerOptions!
+ContextIndex.Engine.Runs.IndexRunnerOptions.Equals(ContextIndex.Engine.Runs.IndexRunnerOptions? other) -> bool
+ContextIndex.Engine.Runs.IndexRunnerOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Runs.IndexRunnerOptions.Events.init -> void
+ContextIndex.Engine.Runs.IndexRunnerOptions.IndexRunnerOptions() -> void
+ContextIndex.Engine.Runs.IndexRunnerOptions.IsOwnerAlive.get -> System.Func<string!, bool>?
+ContextIndex.Engine.Runs.IndexRunnerOptions.IsOwnerAlive.init -> void
+ContextIndex.Engine.Runs.IndexRunnerOptions.JournalWriteTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Runs.IndexRunnerOptions.JournalWriteTimeout.init -> void
+ContextIndex.Engine.Runs.IndexRunnerOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Runs.IndexRunnerOptions.TimeProvider.init -> void
+ContextIndex.Engine.Runs.IndexRunOutcome
+ContextIndex.Engine.Runs.IndexRunOutcome.<Clone>$() -> ContextIndex.Engine.Runs.IndexRunOutcome!
+ContextIndex.Engine.Runs.IndexRunOutcome.Deconstruct(out ContextIndex.Engine.Runs.IndexRun! Run, out System.Exception? Exception, out System.Exception? JournalException) -> void
+ContextIndex.Engine.Runs.IndexRunOutcome.Equals(ContextIndex.Engine.Runs.IndexRunOutcome? other) -> bool
+ContextIndex.Engine.Runs.IndexRunOutcome.Exception.get -> System.Exception?
+ContextIndex.Engine.Runs.IndexRunOutcome.Exception.init -> void
+ContextIndex.Engine.Runs.IndexRunOutcome.IndexRunOutcome(ContextIndex.Engine.Runs.IndexRun! Run, System.Exception? Exception, System.Exception? JournalException) -> void
+ContextIndex.Engine.Runs.IndexRunOutcome.JournalException.get -> System.Exception?
+ContextIndex.Engine.Runs.IndexRunOutcome.JournalException.init -> void
+ContextIndex.Engine.Runs.IndexRunOutcome.Run.get -> ContextIndex.Engine.Runs.IndexRun!
+ContextIndex.Engine.Runs.IndexRunOutcome.Run.init -> void
+ContextIndex.Engine.Runs.InMemoryRunJournal
+ContextIndex.Engine.Runs.InMemoryRunJournal.FinishAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Runs.InMemoryRunJournal.GetAsync(System.Guid runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.IndexRun?>
+ContextIndex.Engine.Runs.InMemoryRunJournal.InMemoryRunJournal() -> void
+ContextIndex.Engine.Runs.InMemoryRunJournal.ListAsync(ContextIndex.Engine.Runs.RunListQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Runs.IndexRun!>!>
+ContextIndex.Engine.Runs.InMemoryRunJournal.StartAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Runs.StageMeasurement
+ContextIndex.Engine.Runs.StageMeasurement.Count.get -> long
+ContextIndex.Engine.Runs.StageMeasurement.Count.set -> void
+ContextIndex.Engine.Runs.StageMeasurement.Dispose() -> void
+ContextIndex.Engine.Searching.HybridSearcher
+ContextIndex.Engine.Searching.HybridSearcher.Dispose() -> void
+ContextIndex.Engine.Searching.HybridSearcher.HybridSearcher(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.Searching.HybridSearchOptions? options = null) -> void
+ContextIndex.Engine.Searching.HybridSearcher.SearchAsync(ContextIndex.Engine.SearchQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.SearchResult!>
+ContextIndex.Engine.Searching.HybridSearchOptions
+ContextIndex.Engine.Searching.HybridSearchOptions.<Clone>$() -> ContextIndex.Engine.Searching.HybridSearchOptions!
+ContextIndex.Engine.Searching.HybridSearchOptions.EmbedderFor.get -> System.Func<string!, ContextIndex.Engine.Searching.QueryEmbedder?>!
+ContextIndex.Engine.Searching.HybridSearchOptions.EmbedderFor.init -> void
+ContextIndex.Engine.Searching.HybridSearchOptions.Equals(ContextIndex.Engine.Searching.HybridSearchOptions? other) -> bool
+ContextIndex.Engine.Searching.HybridSearchOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Searching.HybridSearchOptions.Events.init -> void
+ContextIndex.Engine.Searching.HybridSearchOptions.HybridSearchOptions() -> void
+ContextIndex.Engine.Searching.HybridSearchOptions.KeywordTerms.get -> System.Func<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+ContextIndex.Engine.Searching.HybridSearchOptions.KeywordTerms.init -> void
+ContextIndex.Engine.Searching.HybridSearchOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Searching.HybridSearchOptions.TimeProvider.init -> void
+ContextIndex.Engine.Searching.HybridSearchOptions.Trimmer.get -> ContextIndex.Engine.Vectors.VectorIndexTrimmer?
+ContextIndex.Engine.Searching.HybridSearchOptions.Trimmer.init -> void
+ContextIndex.Engine.Searching.HybridSearchOptions.VectorIndex.get -> ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!
+ContextIndex.Engine.Searching.HybridSearchOptions.VectorIndex.init -> void
+ContextIndex.Engine.Searching.QueryEmbedder
+ContextIndex.Engine.Searching.QueryEmbedder.<Clone>$() -> ContextIndex.Engine.Searching.QueryEmbedder!
+ContextIndex.Engine.Searching.QueryEmbedder.Deconstruct(out string! Model, out System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<float>>>! EmbedAsync) -> void
+ContextIndex.Engine.Searching.QueryEmbedder.EmbedAsync.get -> System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<float>>>!
+ContextIndex.Engine.Searching.QueryEmbedder.EmbedAsync.init -> void
+ContextIndex.Engine.Searching.QueryEmbedder.Equals(ContextIndex.Engine.Searching.QueryEmbedder? other) -> bool
+ContextIndex.Engine.Searching.QueryEmbedder.Model.get -> string!
+ContextIndex.Engine.Searching.QueryEmbedder.Model.init -> void
+ContextIndex.Engine.Searching.QueryEmbedder.QueryEmbedder(string! Model, System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<float>>>! EmbedAsync) -> void
 ContextIndex.Engine.Vectors.InMemoryVectorIndex
 ContextIndex.Engine.Vectors.InMemoryVectorIndex.Collection.get -> string!
 ContextIndex.Engine.Vectors.InMemoryVectorIndex.Count.get -> int
@@ -147,6 +218,18 @@ override ContextIndex.Engine.Indexing.SyncOptions.ToString() -> string!
 override ContextIndex.Engine.Indexing.SyncResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.Indexing.SyncResult.GetHashCode() -> int
 override ContextIndex.Engine.Indexing.SyncResult.ToString() -> string!
+override ContextIndex.Engine.Runs.IndexRunnerOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Runs.IndexRunnerOptions.GetHashCode() -> int
+override ContextIndex.Engine.Runs.IndexRunnerOptions.ToString() -> string!
+override ContextIndex.Engine.Runs.IndexRunOutcome.Equals(object? obj) -> bool
+override ContextIndex.Engine.Runs.IndexRunOutcome.GetHashCode() -> int
+override ContextIndex.Engine.Runs.IndexRunOutcome.ToString() -> string!
+override ContextIndex.Engine.Searching.HybridSearchOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Searching.HybridSearchOptions.GetHashCode() -> int
+override ContextIndex.Engine.Searching.HybridSearchOptions.ToString() -> string!
+override ContextIndex.Engine.Searching.QueryEmbedder.Equals(object? obj) -> bool
+override ContextIndex.Engine.Searching.QueryEmbedder.GetHashCode() -> int
+override ContextIndex.Engine.Searching.QueryEmbedder.ToString() -> string!
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.GetHashCode() -> int
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.ToString() -> string!
@@ -166,6 +249,14 @@ static ContextIndex.Engine.Indexing.SyncOptions.operator !=(ContextIndex.Engine.
 static ContextIndex.Engine.Indexing.SyncOptions.operator ==(ContextIndex.Engine.Indexing.SyncOptions? left, ContextIndex.Engine.Indexing.SyncOptions? right) -> bool
 static ContextIndex.Engine.Indexing.SyncResult.operator !=(ContextIndex.Engine.Indexing.SyncResult? left, ContextIndex.Engine.Indexing.SyncResult? right) -> bool
 static ContextIndex.Engine.Indexing.SyncResult.operator ==(ContextIndex.Engine.Indexing.SyncResult? left, ContextIndex.Engine.Indexing.SyncResult? right) -> bool
+static ContextIndex.Engine.Runs.IndexRunnerOptions.operator !=(ContextIndex.Engine.Runs.IndexRunnerOptions? left, ContextIndex.Engine.Runs.IndexRunnerOptions? right) -> bool
+static ContextIndex.Engine.Runs.IndexRunnerOptions.operator ==(ContextIndex.Engine.Runs.IndexRunnerOptions? left, ContextIndex.Engine.Runs.IndexRunnerOptions? right) -> bool
+static ContextIndex.Engine.Runs.IndexRunOutcome.operator !=(ContextIndex.Engine.Runs.IndexRunOutcome? left, ContextIndex.Engine.Runs.IndexRunOutcome? right) -> bool
+static ContextIndex.Engine.Runs.IndexRunOutcome.operator ==(ContextIndex.Engine.Runs.IndexRunOutcome? left, ContextIndex.Engine.Runs.IndexRunOutcome? right) -> bool
+static ContextIndex.Engine.Searching.HybridSearchOptions.operator !=(ContextIndex.Engine.Searching.HybridSearchOptions? left, ContextIndex.Engine.Searching.HybridSearchOptions? right) -> bool
+static ContextIndex.Engine.Searching.HybridSearchOptions.operator ==(ContextIndex.Engine.Searching.HybridSearchOptions? left, ContextIndex.Engine.Searching.HybridSearchOptions? right) -> bool
+static ContextIndex.Engine.Searching.QueryEmbedder.operator !=(ContextIndex.Engine.Searching.QueryEmbedder? left, ContextIndex.Engine.Searching.QueryEmbedder? right) -> bool
+static ContextIndex.Engine.Searching.QueryEmbedder.operator ==(ContextIndex.Engine.Searching.QueryEmbedder? left, ContextIndex.Engine.Searching.QueryEmbedder? right) -> bool
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Default.get -> ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.operator !=(ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? left, ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? right) -> bool
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.operator ==(ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? left, ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? right) -> bool

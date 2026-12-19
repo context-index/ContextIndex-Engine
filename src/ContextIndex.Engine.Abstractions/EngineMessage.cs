@@ -58,6 +58,8 @@ public static class EngineMessageCodes
     public const string StoreReadOnly = "StoreReadOnly";
     public const string StoreNotOpen = "StoreNotOpen";
     public const string StoreFeatureNotSupported = "StoreFeatureNotSupported";
+    public const string SemanticSearchUnavailable = "SemanticSearchUnavailable";
+    public const string SemanticSearchFailed = "SemanticSearchFailed";
     public const string StoreSchemaMissing = "StoreSchemaMissing";
     public const string StoreSchemaOutdated = "StoreSchemaOutdated";
     public const string StoreSchemaNewer = "StoreSchemaNewer";
@@ -81,6 +83,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreReadOnly] = "The index store is open read-only.",
         [EngineMessageCodes.StoreNotOpen] = "The index store is not open.",
         [EngineMessageCodes.StoreFeatureNotSupported] = "The index store does not support {Feature}.",
+        [EngineMessageCodes.SemanticSearchUnavailable] = "Searched collections without an embedding model: {Count}.",
+        [EngineMessageCodes.SemanticSearchFailed] = "Semantic search with the model {Model} failed ({Error}).",
         [EngineMessageCodes.StoreSchemaMissing] = "The index store has no schema and may not create one in this mode.",
         [EngineMessageCodes.StoreSchemaOutdated] = "The index store schema is older than this engine and may not be changed in this mode.",
         [EngineMessageCodes.StoreSchemaNewer] = "The index store was written by a newer engine.",

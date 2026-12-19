@@ -177,3 +177,35 @@ ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_sna
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_reader_rejects_writes() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_ends_when_disposed() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Read_snapshot_older_than_a_schema_reset_is_never_current_again() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FaultyRunJournal
+ContextIndex.Engine.Testing.FaultyRunJournal.FaultyRunJournal(ContextIndex.Engine.Runs.IRunJournal! inner) -> void
+ContextIndex.Engine.Testing.FaultyRunJournal.BeforeStart.get -> System.Func<int, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+ContextIndex.Engine.Testing.FaultyRunJournal.BeforeStart.init -> void
+ContextIndex.Engine.Testing.FaultyRunJournal.BeforeFinish.get -> System.Func<int, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+ContextIndex.Engine.Testing.FaultyRunJournal.BeforeFinish.init -> void
+ContextIndex.Engine.Testing.FaultyRunJournal.Finishes.get -> int
+ContextIndex.Engine.Testing.FaultyRunJournal.StartAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Testing.FaultyRunJournal.FinishAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Testing.FaultyRunJournal.GetAsync(System.Guid runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.IndexRun?>
+ContextIndex.Engine.Testing.FaultyRunJournal.ListAsync(ContextIndex.Engine.Runs.RunListQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Runs.IndexRun!>!>
+ContextIndex.Engine.Testing.IRunJournalFactory
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Only_one_of_many_concurrent_ends_is_recorded() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_end_of_an_unknown_run_is_added() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.IRunJournalFactory.Create(string! storage) -> ContextIndex.Engine.Runs.IRunJournal!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Runs_are_listed_newest_first_with_filters_and_a_deterministic_order() -> System.Threading.Tasks.Task!
+static ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Stages() -> Xunit.TheoryData<ContextIndex.Engine.Events.EngineStage?>!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_that_finishes_its_work_is_completed() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_cancelled_at_any_stage_is_cancelled(ContextIndex.Engine.Events.EngineStage? stage) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_that_throws_at_any_stage_is_failed(ContextIndex.Engine.Events.EngineStage? stage) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.RunJournalContractTests() -> void
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_whose_start_cannot_be_written_does_not_work_and_is_failed() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_cancelled_while_its_start_is_written_is_cancelled() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_end_is_written_again_when_the_first_write_fails_also_after_cancellation(bool cancel) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_whose_end_was_never_written_is_interrupted_by_the_recovery() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Runs_of_a_killed_process_are_interrupted_and_others_stay() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_recovery_leaves_a_working_run_of_this_process_alone() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_round_trips_from_start_to_end_also_in_a_later_journal() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_starts_once_and_only_in_state_running() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_first_terminal_state_wins(ContextIndex.Engine.Runs.IndexRunState first) -> System.Threading.Tasks.Task!

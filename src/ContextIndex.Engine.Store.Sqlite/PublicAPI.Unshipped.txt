@@ -23,3 +23,11 @@ override ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.ToString() -
 static ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.Default.get -> ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions!
 static ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.operator !=(ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions? left, ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions? right) -> bool
 static ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.operator ==(ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions? left, ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions? right) -> bool
+ContextIndex.Engine.Store.Sqlite.SqliteRunJournal.ListAsync(ContextIndex.Engine.Runs.RunListQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Runs.IndexRun!>!>
+ContextIndex.Engine.Store.Sqlite.SqliteRunJournal.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Store.Sqlite.SqliteRunJournal
+ContextIndex.Engine.Store.Sqlite.SqliteRunJournal.SqliteRunJournal(string! databasePath) -> void
+ContextIndex.Engine.Store.Sqlite.SqliteRunJournal.DatabasePath.get -> string!
+ContextIndex.Engine.Store.Sqlite.SqliteRunJournal.StartAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Store.Sqlite.SqliteRunJournal.FinishAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Store.Sqlite.SqliteRunJournal.GetAsync(System.Guid runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.IndexRun?>
