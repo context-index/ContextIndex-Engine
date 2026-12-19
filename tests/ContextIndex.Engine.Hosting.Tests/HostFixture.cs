@@ -35,7 +35,7 @@ internal sealed class HostFixture : IAsyncDisposable
 
     public static CollectionRef NotesRef { get; } = new("notes");
 
-    public HostApplicationBuilder Builder { get; } = Host.CreateApplicationBuilder(
+    public HostApplicationBuilder Builder { get; } = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(
         new HostApplicationBuilderSettings { DisableDefaults = true });
 
     public IServiceCollection Services => Builder.Services;
