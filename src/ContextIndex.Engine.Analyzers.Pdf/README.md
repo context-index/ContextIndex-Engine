@@ -37,8 +37,9 @@ PdfAnalyzers.Create(new PdfAnalyzerOptions { Helper = PdfHelperCommand.ThisAppli
 ## Limits of the format
 
 Scanned pages without a text layer have no text; text recognition is not included. Headings are not recognised. Arabic, Hebrew and Persian
-text is put into reading order. Some fonts draw the dots of Arabic letters as glyphs of their own (Noto Naskh Arabic and Noto Kufi Arabic in
-PDF files printed by a browser); many words of such files are incomplete. The package is managed code without native files.
+text is put into reading order. Some fonts draw the dots of Arabic letters as glyphs of their own (Noto Naskh Arabic, Noto Kufi Arabic). Their
+words are complete when the file states the text of such letters (`ActualText`), as files printed by Edge do; without it many words are
+incomplete. The package is managed code without native files.
 
 ## Status and licence
 

@@ -15,9 +15,9 @@ namespace ContextIndex.Engine.Analyzers.Pdf.Tests;
 /// </summary>
 public sealed class RightToLeftTests
 {
-    private static async Task<string> ReadAsync(IReadOnlyList<IReadOnlyList<string>> lines, bool rightToLeft = false)
+    private static async Task<string> ReadAsync(IReadOnlyList<IReadOnlyList<string>> lines, bool rightToLeft = false, IReadOnlyDictionary<string, string>? actual = null)
     {
-        await using var content = SourceContent.FromStream(new MemoryStream(PdfFile.Glyphs(lines, rightToLeft)));
+        await using var content = SourceContent.FromStream(new MemoryStream(PdfFile.Glyphs(lines, rightToLeft, actual)));
         var document = await PdfAnalyzers.Create()[0].AnalyzeAsync(DocumentKind.Pdf, content, TestContext.Current.CancellationToken);
         return string.Join('\n', document.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries)).Normalize(NormalizationForm.FormC);
     }
@@ -46,6 +46,15 @@ public sealed class RightToLeftTests
         string[] line = [.. parts.SelectMany((part, i) => i == 0 ? Glyphs(part) : ["لمج", .. Glyphs(part)])];
         Assert.Equal(3, parts.Length);
         Assert.Equal("يلمع المجلد الجديد في المجموعة الأولى للإعلام.", await ReadAsync([line]));
+    }
+
+    [Fact]
+    public async Task The_text_the_file_states_for_a_glyph_replaces_what_the_font_makes_of_it()
+    {
+        // A yeh without dots and a glyph without a letter, as the Noto fonts have them.
+        Assert.Equal("بيت", await ReadAsync([["ت", "\u0649", "\u25CC"]], actual: new Dictionary<string, string> { ["\u0649"] = "ي", ["\u25CC"] = "ب" }));
+        // Left-to-right text and a text longer than a word stay what the glyphs say.
+        Assert.Equal("بيت A", await ReadAsync([["A", " ", "ت", "ي", "ب"]], actual: new Dictionary<string, string> { ["A"] = "B", ["ي"] = new('س', 65) }));
     }
 
     [Fact]

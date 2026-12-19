@@ -7,24 +7,25 @@ using ContextIndex.Engine.Sources;
 
 namespace ContextIndex.Engine.Analyzers.Pdf.Tests;
 
-/// <summary>The quality gate for Arabic text: how many words of the corpus are read right and in order, per font.</summary>
+/// <summary>The quality gate for Arabic text: how many words of the corpus are read right and in order, per font. The stored
+/// files never change, so they must stay complete; the others depend on the browser and the fonts of the computer.</summary>
 public sealed class ArabicCorpusTests(ITestOutputHelper output)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData("Noto Naskh Arabic", 16, 16)]
-    [InlineData("Noto Kufi Arabic", 15, 15)]
-    [InlineData("Noto Sans Arabic", 93, 93)]
-    [InlineData("Amiri", 90, 90)]
+    [InlineData("Noto Naskh Arabic", 100, 100)]
+    [InlineData("Noto Kufi Arabic", 100, 100)]
+    [InlineData("Noto Sans Arabic", 100, 100)]
+    [InlineData("Amiri", 100, 100)]
     public async Task Stored_files_reach_their_threshold(string font, int right, int plain) =>
         await GateAsync(font, await ArabicCorpus.StoredAsync(font), right, plain);
 
     [Theory]
-    [InlineData("Arial", "arial.ttf", 93, 93)]
-    [InlineData("Tahoma", "tahoma.ttf", 93, 93)]
-    [InlineData("Times New Roman", "times.ttf", 93, 93)]
-    [InlineData("Segoe UI", "segoeui.ttf", 94, 94)]
+    [InlineData("Arial", "arial.ttf", 98, 98)]
+    [InlineData("Tahoma", "tahoma.ttf", 98, 98)]
+    [InlineData("Times New Roman", "times.ttf", 98, 98)]
+    [InlineData("Segoe UI", "segoeui.ttf", 98, 98)]
     public async Task Printed_files_reach_their_threshold(string font, string file, int right, int plain)
     {
         Assert.SkipUnless(ArabicCorpus.Browser is not null && ArabicCorpus.HasFont(file), $"Needs Microsoft Edge and the font {font}.");
