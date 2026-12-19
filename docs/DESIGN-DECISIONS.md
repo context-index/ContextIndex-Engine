@@ -24,3 +24,4 @@ revision includes them.
 | 9 | 3.7 | The fingerprint is kept per document and contains the analyzer of its kind. A new analyzer version reads only the documents of its kinds again. |
 | 10 | 3.7 | The content hash of an analyzed document covers its text and, unless its lines are those of the source, its title, headings and pages. A paragraph that becomes a heading is a change. |
 | 11 | 3.7 | When an analyzer refuses a document or fails, its older indexed version stays and the next run tries it again. |
+| 12 | 3.11, 5.4 | PDF has no analyzer yet. PdfPig 0.1.16, the managed library ContextIndex uses, ends the process with a stack overflow on deeply nested page trees and form objects, and cannot be cancelled inside a page. It needs a process of its own or a reader with limits (section 9, question 5). |
