@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+version = 1
+
+# Data, images, agreement and licence texts, and files whose format allows no comment (every line of a PublicAPI file is an API entry).
+[[annotations]]
+path = ["**/*.json", "**/*.png", "**/PublicAPI.Shipped.txt", "**/PublicAPI.Unshipped.txt", "LICENSE.md", "CONTRIBUTOR_ASSIGNMENT.md"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Husam Ebish"
+SPDX-License-Identifier = "LicenseRef-ContextIndex-Engine-1.0"

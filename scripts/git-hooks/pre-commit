@@ -1,0 +1,28 @@
+#!/bin/sh
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+# Pre-commit hook: adds the licence header to the staged files that lack it (tools/release/licence_headers.py --fix), stages the
+# rewritten files and lets the commit continue. It fails only when a staged file cannot be fixed (no comment syntax known and not
+# excluded in REUSE.toml).
+# Enable once per clone (worktrees share it):  git config core.hooksPath scripts/git-hooks
+# Skip once: git commit --no-verify
+set -e
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+# Branches from before the licence tooling have no header tool.
+[ -f tools/release/licence_headers.py ] || exit 0
+python=
+for candidate in python3 python py; do
+  if "$candidate" -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" >/dev/null 2>&1; then python="$candidate"; break; fi
+done
+[ -n "$python" ] || { echo "pre-commit: Python 3.11 or newer is needed for the licence header tool." >&2; exit 1; }
+fixed="$("$python" tools/release/licence_headers.py --fix)" || { echo "$fixed" >&2; echo "pre-commit: a staged file cannot get its licence header (see above)." >&2; exit 1; }
+# The tool prints CRLF on Windows: strip the carriage returns after the status check (a pipe would hide the tool's exit status).
+fixed="$(printf '%s' "$fixed" | tr -d '\r')"
+printf '%s\n' "$fixed" | while IFS= read -r line; do
+  case "$line" in
+    "fixed: "*) git add -- "${line#fixed: }"; echo "pre-commit: licence header added to ${line#fixed: }" ;;
+  esac
+done

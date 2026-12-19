@@ -1,0 +1,8 @@
+#!/bin/sh
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+# Commit-msg hook (owner decision 2026-12-19): the owner is the only contributor, so every AI attribution line is removed from
+# the commit message (Co-Authored-By, Claude-Session, "Generated with ..."). Enabled by: git config core.hooksPath scripts/git-hooks
+sed -E -i '/^(Co-Authored-By:|Claude-Session:|.*Generated with \[?Claude)/Id' "$1"

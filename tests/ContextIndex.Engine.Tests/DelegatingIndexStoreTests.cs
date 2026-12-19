@@ -1,11 +1,14 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Tests;
 
-/// <summary><see cref="DelegatingIndexStore"/>: forwards every member, applies the entry-point rules once (design 3.3).</summary>
+/// <summary><see cref="DelegatingIndexStore"/>: forwards every member, applies the entry-point rules once.</summary>
 public sealed class DelegatingIndexStoreTests
 {
     private static readonly Guid Source = Guid.Parse("6c2b8f0e-1d3a-4f5b-8e7c-9a0b1c2d3e01");

@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -11,7 +14,7 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite;
 
 /// <summary>
-/// The reference index store (design 3.3): one SQLite file, every member of <see cref="IndexStoreBase"/> implemented and every
+/// The reference index store: one SQLite file, every member of <see cref="IndexStoreBase"/> implemented and every
 /// feature <see cref="CapabilityLevel.Native"/>. Keys are stored as TEXT with the BINARY collation (ordinal, never normalised).
 /// Writes run in IMMEDIATE transactions that also raise the collection's generation counter. Old schemas are reset, never migrated.
 /// Construction never touches the file; <see cref="IndexStoreBase.OpenAsync"/> opens or creates it.
@@ -32,23 +35,26 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
     private readonly ConcurrentDictionary<(string Collection, string Model), InMemoryVectorIndex> _vectorIndexes = new();
     private string _connectionString = string.Empty;
 
+    /// <summary>Creates a store for a database file. The file is opened or created by <see cref="IndexStoreBase.OpenAsync"/>.</summary>
     public SqliteIndexStore(string databasePath)
     {
         ArgumentException.ThrowIfNullOrEmpty(databasePath);
         _path = databasePath;
     }
 
+    /// <summary>The file; empty when the store reads an edition from a stream.</summary>
     public string DatabasePath => _path;
 
     /// <summary>Options of the in-memory vector indexes behind native vector search (re-ranking, idle time).</summary>
     public InMemoryVectorIndexOptions VectorIndexOptions { get; init; } = InMemoryVectorIndexOptions.Default;
 
     /// <summary>
-    /// Releases the memory of the in-memory vector indexes for <paramref name="reason"/> (idle or memory pressure, design 3.4);
+    /// Releases the memory of the in-memory vector indexes for <paramref name="reason"/> (idle or memory pressure);
     /// the next vector search loads again. Returns the number of indexes that unloaded.
     /// </summary>
     public int TrimVectorIndexes(VectorIndexTrimReason reason) => _vectorIndexes.Values.Count(index => index.Trim(reason));
 
+    /// <inheritdoc/>
     public override StoreCapabilities Capabilities => StoreCapabilities.AllNative;
 
     /// <summary>For tests: runs after an open found an old or missing schema and before it takes the write lock for the reset.</summary>
@@ -56,6 +62,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     // ---------------------------------------------------------------- lifecycle
 
+    /// <inheritdoc/>
     protected override async ValueTask<StoreInfo> OpenCoreAsync(
         StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken)
     {
@@ -63,12 +70,13 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         {
             return await OpenSnapshotReaderAsync(cancellationToken);
         }
-        var exists = File.Exists(_path);
+        var exists = _openEdition is not null || File.Exists(_path);
         if (!exists && (mode == StoreOpenMode.ReadOnly || policy == StoreUpgradePolicy.NoUpgrades))
         {
             throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaMissing));
         }
-        _connectionString = new SqliteConnectionStringBuilder
+        _sealed = _openEdition is not null || (exists && await EditionSeal.IsSealedAsync(_path, cancellationToken));
+        _connectionString = _sealed ? await OpenEditionAsync(mode == StoreOpenMode.ReadOnly, cancellationToken) : new SqliteConnectionStringBuilder
         {
             DataSource = _path,
             Mode = mode == StoreOpenMode.ReadOnly
@@ -80,6 +88,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
         await using var connection = await OpenConnectionAsync(cancellationToken);
         var version = await connection.ExecuteScalarAsync<long>("PRAGMA user_version;");
+        string? previousInstanceId = null;
         if (version < SchemaVersion)
         {
             if (policy == StoreUpgradePolicy.NoUpgrades)
@@ -92,16 +101,49 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
                 await BeforeSchemaReset();
             }
             // Another store may have reset the file since the read above: the version found under the write lock decides.
-            version = await SqliteSchema.ResetIfOlderAsync(connection, cancellationToken);
+            (version, previousInstanceId) = await SqliteSchema.ResetIfOlderAsync(connection, cancellationToken);
         }
         if (version > SchemaVersion)
         {
             throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaNewer));
         }
         var wasReset = version != 0 && version < SchemaVersion;
-        return new StoreInfo(await ReadFingerprintAsync(connection, cancellationToken), SchemaVersion, wasReset);
+        if (mode == StoreOpenMode.ReadWrite)
+        {
+            // Files written before the id existed have none. Another store may add it at the same moment: the first one wins.
+            await connection.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO store_props(name, value) SELECT @name, @value " +
+                "WHERE NOT EXISTS (SELECT 1 FROM store_props WHERE name = @name) ON CONFLICT(name) DO NOTHING;",
+                new { name = SqliteSchema.InstanceProperty, value = NewInstanceId() }, cancellationToken: cancellationToken));
+        }
+        return new StoreInfo(await ReadFingerprintAsync(connection, cancellationToken), SchemaVersion, wasReset)
+        {
+            InstanceId = await ReadInstanceIdAsync(connection, cancellationToken),
+            PreviousInstanceId = previousInstanceId,
+            IsSealed = _sealed,
+        };
     }
 
+    /// <summary>Native: the id in <c>store_props</c>, written when the schema is created.</summary>
+    protected override async ValueTask<string> RenewInstanceIdCoreAsync(CancellationToken cancellationToken)
+    {
+        var id = NewInstanceId();
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "INSERT INTO store_props(name, value) VALUES(@name, @value) ON CONFLICT(name) DO UPDATE SET value = excluded.value;",
+            new { name = SqliteSchema.InstanceProperty, value = id }, cancellationToken: cancellationToken));
+        return id;
+    }
+
+    /// <inheritdoc/>
+    protected override Exception? TranslateFailure(Exception exception) => SqliteFailures.Translate(exception);
+
+    private static Task<string?> ReadInstanceIdAsync(SqliteConnection connection, CancellationToken cancellationToken) =>
+        connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT value FROM store_props WHERE name = @name;", new { name = SqliteSchema.InstanceProperty },
+            cancellationToken: cancellationToken));
+
+    /// <inheritdoc/>
     protected override async ValueTask<string?> GetFormatFingerprintCoreAsync(CancellationToken cancellationToken)
     {
         await using var lease = await OpenReadAsync(cancellationToken);
@@ -114,6 +156,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             "SELECT value FROM store_props WHERE name = @name;", new { name = FormatFingerprintProperty },
             cancellationToken: cancellationToken));
 
+    /// <inheritdoc/>
     protected override async ValueTask SetFormatFingerprintCoreAsync(string fingerprint, CancellationToken cancellationToken)
     {
         await using var connection = await OpenConnectionAsync(cancellationToken);
@@ -122,6 +165,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             new { name = FormatFingerprintProperty, value = fingerprint }, cancellationToken: cancellationToken));
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask DisposeCoreAsync()
     {
         foreach (var reader in _snapshotReaders.Keys)
@@ -142,10 +186,12 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             using var connection = new SqliteConnection(_connectionString);
             SqliteConnection.ClearPool(connection);
         }
+        _image = null;
     }
 
     // ---------------------------------------------------------------- meta
 
+    /// <inheritdoc/>
     protected override async ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken)
     {
         await using var lease = await OpenReadAsync(cancellationToken);
@@ -154,6 +200,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             new CommandDefinition("SELECT value FROM meta WHERE key = @key;", new { key }, cancellationToken: cancellationToken));
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken)
     {
         await using var connection = await OpenConnectionAsync(cancellationToken);
@@ -170,8 +217,8 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
     /// code or another read member: the held connection serves one read at a time.
     /// </summary>
     private async ValueTask<ReadLease> OpenReadAsync(CancellationToken cancellationToken) => _held is null
-        ? new ReadLease(await OpenConnectionAsync(cancellationToken), null)
-        : new ReadLease(await _held.AcquireAsync(cancellationToken), _held);
+        ? new ReadLease(await OpenConnectionAsync(cancellationToken), null, _image)
+        : new ReadLease(await _held.AcquireAsync(cancellationToken), _held, null);
 
     private async ValueTask<SqliteConnection> OpenConnectionAsync(CancellationToken cancellationToken)
     {
@@ -183,6 +230,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         try
         {
             await connection.OpenAsync(cancellationToken);
+            _image?.Attach(connection);
             return connection;
         }
         catch
@@ -274,20 +322,21 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         return deleted;
     }
 
-    private readonly struct ReadLease(SqliteConnection connection, HeldReadTransaction? held) : IAsyncDisposable
+    private readonly struct ReadLease(SqliteConnection connection, HeldReadTransaction? held, EditionImage? image) : IAsyncDisposable
     {
         public SqliteConnection Connection => connection;
 
         public bool IsHeld => held is not null;
 
-        public ValueTask DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
             if (held is null)
             {
-                return connection.DisposeAsync();
+                await connection.DisposeAsync();
+                GC.KeepAlive(image);
+                return;
             }
             held.Release();
-            return ValueTask.CompletedTask;
         }
     }
 

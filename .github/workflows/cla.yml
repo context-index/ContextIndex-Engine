@@ -1,0 +1,64 @@
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+# Contributor Copyright Assignment Agreement (CCA) check: CLA Assistant Lite (contributor-assistant/github-action, pinned to the v2.6.1
+# commit). A pull request author who has not accepted the agreement is asked to comment the acceptance sentence below; the record (GitHub
+# user and id, pull request, comment id and time) is written to the maintainer's private signature repository. The sentence names the
+# agreement version and the SHA-256 of CONTRIBUTOR_ASSIGNMENT.md (LF line endings), so each record is bound to the exact text. A changed
+# agreement needs a new version, the new hash in both places below and a new signatures folder; scripts/check-workflows.py fails otherwise.
+#
+# The job runs only when the repository variable CCA_ENABLED is "true". It needs the secret PERSONAL_ACCESS_TOKEN: a fine-grained token
+# limited to the signature repository with Contents read and write.
+#
+# pull_request_target runs with this repository's token. It is allowed here only because this workflow never fetches or runs pull request
+# code: keep it to the single pinned action step, without checkout, run steps or references to the pull request's head.
+# scripts/check-workflows.py refuses anything else.
+name: CCA
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, closed, synchronize]
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: write
+  statuses: write
+
+jobs:
+  cca:
+    runs-on: ubuntu-latest
+    if: >-
+      vars.CCA_ENABLED == 'true' &&
+      (github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request &&
+       (startsWith(github.event.comment.body, 'recheck') ||
+        contains(github.event.comment.body, 'I have read the ContextIndex Engine Contributor Copyright Assignment Agreement 1.0 (SHA-256 8c6c270f221dabfd61c1255c563c2123396d8b83021a07d7c2f22bd60d6b1eb0) and I hereby accept it.'))))
+    steps:
+      - name: Contributor Copyright Assignment Agreement
+        uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08 # v2.6.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PERSONAL_ACCESS_TOKEN: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
+        with:
+          path-to-document: https://github.com/context-index/ContextIndex-Engine/blob/main/CONTRIBUTOR_ASSIGNMENT.md
+          path-to-signatures: signatures/engine-cca-1.0/cla.json
+          branch: main
+          remote-organization-name: context-index
+          remote-repository-name: contextindex-cla-signatures
+          allowlist: husam-ebish,dependabot[bot],github-actions[bot]
+          lock-pullrequest-aftermerge: true
+          custom-notsigned-prcomment: >-
+            Thank you for your contribution. Before it can be incorporated, every author of this pull request must accept the
+            [ContextIndex Engine Contributor Copyright Assignment Agreement 1.0](https://github.com/context-index/ContextIndex-Engine/blob/main/CONTRIBUTOR_ASSIGNMENT.md)
+            (see [CONTRIBUTING.md](https://github.com/context-index/ContextIndex-Engine/blob/main/CONTRIBUTING.md)). Read it, then post the
+            sentence below as a separate comment, exactly as written: a comment that adds, removes or changes any word or character
+            is not accepted (spaces and empty lines around the sentence do not matter), and an edited comment does not count, so
+            post a new one. If an employer, client or co-author owns rights in this work, tell us before you sign.
+          custom-pr-sign-comment: I have read the ContextIndex Engine Contributor Copyright Assignment Agreement 1.0 (SHA-256 8c6c270f221dabfd61c1255c563c2123396d8b83021a07d7c2f22bd60d6b1eb0) and I hereby accept it.
+          custom-allsigned-prcomment: All authors of this pull request have accepted the ContextIndex Engine Contributor Copyright Assignment Agreement 1.0. Maintainers still verify co-authors and employer rights before merging.
+          signed-commit-message: "Engine CCA 1.0 accepted by $contributorName in $owner/$repo"
+          create-file-commit-message: "Engine CCA 1.0 acceptance records"

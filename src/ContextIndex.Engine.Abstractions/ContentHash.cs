@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Security.Cryptography;
 using System.Text;
@@ -11,8 +14,10 @@ namespace ContextIndex.Engine;
 /// </summary>
 public static class ContentHash
 {
+    /// <summary>Length of a hash: SHA-256 as lower-case hexadecimal digits.</summary>
     public const int Length = 64;
 
+    /// <summary>The content hash of a text.</summary>
     public static string Compute(string text)
     {
         ArgumentNullException.ThrowIfNull(text);

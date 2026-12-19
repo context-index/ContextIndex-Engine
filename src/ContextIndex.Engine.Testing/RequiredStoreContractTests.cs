@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine;
 using ContextIndex.Engine.Indexing;
@@ -9,7 +12,7 @@ using Xunit;
 namespace ContextIndex.Engine.Testing;
 
 /// <summary>
-/// REQUIRED store contract tests (design 3.3, 6): every store must pass them, whatever its capabilities. A store's test project
+/// REQUIRED store contract tests: every store must pass them, whatever its capabilities. A store's test project
 /// derives one class from this with its factory.
 /// </summary>
 public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFactory>

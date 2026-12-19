@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Collections;
 using System.Text;
@@ -6,7 +9,7 @@ using System.Text;
 namespace ContextIndex.Engine.Storage;
 
 /// <summary>
-/// The key sets of an emulated sweep run kept in temporary files instead of memory (design 3.3: the emulated sweep spills above
+/// The key sets of an emulated sweep run kept in temporary files instead of memory (the emulated sweep spills above
 /// <see cref="IndexStoreBase.SweepSpillThreshold"/> keys). Keys are partitioned by an ordinal hash into buckets of about half the
 /// threshold; every bucket has one file of unseen keys (written once at the start) and one file of keys marked seen (appended).
 /// At the end each bucket's seen keys are loaded, its unseen keys streamed and the difference written to a result file, so memory

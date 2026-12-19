@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Diagnostics;
 using System.Globalization;
@@ -9,7 +12,7 @@ using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
 using ContextIndex.Engine.Vectors;
 
-// Measures the in-memory vector path (design 3.4): load time, index memory (from its array sizes), and p50/p95 query latency with and without float32 re-rank.
+// Measures the in-memory vector path: load time, index memory (from its array sizes), and p50/p95 query latency with and without float32 re-rank.
 // The vectors come from a synthetic store that generates them from the chunk id, so the store itself holds nothing; the numbers
 // cover only the engine's index. They describe the machine they ran on and are not limits or promises. The first search of the
 // first row also pays the JIT compilation of the search path.

@@ -1,11 +1,14 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Reflection;
 using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Testing;
 
-/// <summary>Reflection checks of design 3.3: capability consistency and reference-store completeness.</summary>
+/// <summary>Reflection checks: capability consistency and reference-store completeness.</summary>
 public static class StoreCapabilityChecks
 {
     private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;

@@ -1,4 +1,7 @@
-<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -17,6 +20,9 @@
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine\ContextIndex.Engine.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Text\chunking-golden.json" LogicalName="chunking-golden.json" />
   </ItemGroup>
   <ItemGroup>
     <!-- The closure reader of the repository's own architecture tests (not part of the Testing package). -->

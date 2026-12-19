@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -9,8 +12,8 @@ namespace ContextIndex.Engine.Store.Sqlite;
 internal static class SqliteSchema
 {
     /// <summary>
-    /// Property with a random id written whenever the schema is created: it tells the content before a reset from the content after
-    /// it. Files created before the property existed have none until their next reset, which is just as distinct.
+    /// Property with a random id written whenever the schema is created (public as <c>StoreInfo.InstanceId</c>): it tells the content before a reset from the content after
+    /// it. Files created before the property existed get one at their next read-write open.
     /// </summary>
     public const string InstanceProperty = "instance_id";
 
@@ -90,9 +93,10 @@ internal static class SqliteSchema
     /// open stores and processes still compare with them: generations rise by one, so none returns to a value from before the
     /// reset, and chunk ids are not reused, so an incremental refresh cannot keep an old vector under a new chunk's id.
     /// The version is read under the write lock. Nothing is dropped when it is already current or newer: another store reset the
-    /// file first and may have written to it. Returns the version that was found (0: no schema yet).
+    /// file first and may have written to it. Returns the version that was found (0: no schema yet) and the instance id before the reset.
     /// </summary>
-    public static async Task<long> ResetIfOlderAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    public static async Task<(long Found, string? PreviousInstanceId)> ResetIfOlderAsync(
+        SqliteConnection connection, CancellationToken cancellationToken)
     {
         // journal_mode cannot change inside a transaction: set it first.
         await connection.ExecuteAsync(new CommandDefinition("PRAGMA journal_mode = WAL;", cancellationToken: cancellationToken));
@@ -101,8 +105,12 @@ internal static class SqliteSchema
         var found = await connection.ExecuteScalarAsync<long>("PRAGMA user_version;", transaction: transaction);
         if (found >= SqliteIndexStore.SchemaVersion)
         {
-            return found;
+            return (found, null);
         }
+        var previousInstanceId = await TableExistsAsync(connection, transaction, "store_props")
+            ? await connection.ExecuteScalarAsync<string?>(
+                "SELECT value FROM store_props WHERE name = @name;", new { name = InstanceProperty }, transaction)
+            : null;
         IEnumerable<(string Collection, long Generation)> generations = await TableExistsAsync(connection, transaction, "generations")
             ? await connection.QueryAsync<(string, long)>(
                 "SELECT collection_id, generation FROM generations;", transaction: transaction)
@@ -130,7 +138,7 @@ internal static class SqliteSchema
             new { name = InstanceProperty, value = Guid.NewGuid().ToString("N") }, transaction);
         await connection.ExecuteAsync($"PRAGMA user_version = {SqliteIndexStore.SchemaVersion};", transaction: transaction);
         await transaction.CommitAsync(cancellationToken);
-        return found;
+        return (found, previousInstanceId);
     }
 
     private static async Task<bool> TableExistsAsync(SqliteConnection connection, SqliteTransaction transaction, string table) =>

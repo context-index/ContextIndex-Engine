@@ -1,9 +1,13 @@
-<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Contracts: document model, store contract (IndexStoreBase), capabilities, messages. No third-party dependency (design 4.1). -->
+  <!-- Contracts: document model, store contract (IndexStoreBase), capabilities, messages. No third-party dependency. -->
   <PropertyGroup>
     <TargetFramework></TargetFramework>
     <TargetFrameworks>$(EngineAbstractionsTargetFrameworks)</TargetFrameworks>
+    <Description>Contracts of ContextIndex Engine: the connector-neutral document model, the index-store contract (IndexStoreBase) with capability reporting, source connectors, run journal, events and error codes. No third-party dependencies.</Description>
     <RootNamespace>ContextIndex.Engine</RootNamespace>
   </PropertyGroup>
 </Project>

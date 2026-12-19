@@ -1,0 +1,628 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Text;
+using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Files;
+using ContextIndex.Engine.Indexing;
+using ContextIndex.Engine.Runs;
+using ContextIndex.Engine.Searching;
+using ContextIndex.Engine.Sources;
+using ContextIndex.Engine.Storage;
+using ContextIndex.Engine.Text;
+
+namespace ContextIndex.Engine.Testing;
+
+/// <summary>A connector over documents in memory that records reads and can fail or change on purpose.</summary>
+public sealed class ScriptedConnector : ISourceConnector
+{
+    private readonly SortedDictionary<string, (string? Token, Func<SourceContent> Open)> _documents = new(StringComparer.Ordinal);
+    private readonly List<string> _reads = [];
+
+    public string Id => "scripted";
+
+    /// <summary>The cancellation token of the last read.</summary>
+    public CancellationToken ReadToken { get; private set; }
+
+    /// <summary>Called with the key before a document is opened.</summary>
+    public Action<string>? BeforeRead { get; set; }
+
+    public IReadOnlyList<SkippedSourceEntry> Skipped { get; set; } = [];
+
+    public IReadOnlyList<SourceProblem> Problems { get; set; } = [];
+
+    /// <summary>Lists the documents in the wrong order.</summary>
+    public bool ReverseOrder { get; set; }
+
+    /// <summary>The keys opened since the last call, in order.</summary>
+    public string[] TakeReads()
+    {
+        string[] reads = [.. _reads];
+        _reads.Clear();
+        return reads;
+    }
+
+    public void Set(string key, string text, string? token = null) => _documents[key] = (token, () => SourceContent.FromText(text));
+
+    public void SetBytes(string key, byte[] bytes, string? token = null) =>
+        _documents[key] = (token, () => SourceContent.FromStream(new MemoryStream(bytes)));
+
+    public void Remove(string key) => _documents.Remove(key);
+
+    public ValueTask<SourceScan> ScanAsync(CancellationToken cancellationToken = default)
+    {
+        var entries = _documents.Select(document => new SourceEntry(document.Key, document.Value.Token)).ToList();
+        if (ReverseOrder)
+        {
+            entries.Reverse();
+        }
+        return ValueTask.FromResult(new SourceScan(entries) { Skipped = Skipped, Problems = Problems });
+    }
+
+    public ValueTask<SourceContent> ReadAsync(SourceEntry entry, CancellationToken cancellationToken = default)
+    {
+        ReadToken = cancellationToken;
+        BeforeRead?.Invoke(entry.Key);
+        _reads.Add(entry.Key);
+        return ValueTask.FromResult(_documents[entry.Key].Open());
+    }
+}
+
+/// <summary>The sync pipeline over a store: run with the SQLite store and with the engine's emulated features.</summary>
+public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
+    where TFactory : IStoreFactory, new()
+{
+    private static readonly string CheckpointKey = $"engine.run.{SourceA:D}.checkpoint";
+
+    private readonly InMemoryRunJournal _journal = new();
+    private readonly RecordingEventSink _events = new();
+    private readonly ScriptedConnector _connector = new();
+
+    private async Task<(IndexStoreBase Store, EngineStoreOpenResult Opened)> OpenAsync(
+        StoreOpenMode mode = StoreOpenMode.ReadWrite, string storage = "main")
+    {
+        var store = CreateStore(storage);
+        return (store, await EngineStoreOpener.OpenAsync(store, new EngineStoreOpenOptions { Mode = mode }, null, Ct));
+    }
+
+    private IndexPipeline Pipeline((IndexStoreBase Store, EngineStoreOpenResult Opened) open, IndexPipelineOptions? options = null) =>
+        new(open.Store, open.Opened, _journal, (options ?? new IndexPipelineOptions()) with { Runner = new IndexRunnerOptions { Events = _events } });
+
+    private ConnectorSource Source(bool paths = false) => ConnectorSource.Create(SourceA, _connector) with { KeysArePaths = paths };
+
+    private static SyncResult Completed(IndexRunResult result)
+    {
+        Assert.Null(result.Exception);
+        Assert.Null(result.JournalException);
+        Assert.Equal(IndexRunState.Completed, result.Run.State);
+        return result.Sources[0].Documents;
+    }
+
+    private static string[] Codes(SyncResult result) => [.. result.Rejected.Select(rejection => rejection.Key + ":" + rejection.Reason.Code)];
+
+    private static async Task<string?> TextOfAsync(IndexStoreBase store, string key) =>
+        await store.FindDocumentAsync(CollectionA, SourceA, key, Ct) is { } document ? await store.GetDocumentContentAsync(document.Id, Ct) : null;
+
+    private static async Task<List<StoredChunk>> ChunksAsync(IndexStoreBase store, string key) =>
+        await ChunksOfAsync(store, (await store.FindDocumentAsync(CollectionA, SourceA, key, Ct))!.Id);
+
+    private static async Task<string> SearchAsync(IndexStoreBase store, string text)
+    {
+        using var searcher = new HybridSearcher(store);
+        var result = await searcher.SearchAsync(new SearchQuery(text, [CollectionA], SearchMode.Keyword), Ct);
+        return string.Join(' ', result.Hits.Select(hit => hit.Citation.Passage.DocumentKey));
+    }
+
+    [Fact]
+    public async Task A_folder_is_indexed_searched_and_kept_up_to_date()
+    {
+        var root = Directory.CreateTempSubdirectory("contextindex-engine-pipeline-").FullName;
+        try
+        {
+            void Write(string key, string text)
+            {
+                var path = Path.Combine(root, key);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, text);
+            }
+            Write("guide/install.md", "# Setup\n\nRun the installer.\n\n## Network\n\nOpen the firewall port.\n");
+            Write("notes.txt", "Remember the milk.");
+            Write("arabic.md", "# درس\n\nكَتَبَ الولدُ الرسالة.\n");
+            var open = await OpenAsync();
+            var pipeline = Pipeline(open);
+            FileSource[] sources = [FileSource.Create(SourceA, root, ScanPolicy.Documents)];
+
+            var first = Completed(await pipeline.RunAsync(CollectionA, sources, cancellationToken: Ct));
+            Assert.Equal(3, first.Reindexed);
+            Assert.Equal("guide/install.md", await SearchAsync(open.Store, "firewall"));
+            Assert.Equal("guide/install.md", await SearchAsync(open.Store, "guide"));
+            Assert.Equal("arabic.md", await SearchAsync(open.Store, "كتب"));
+            Assert.Equal("arabic.md", await SearchAsync(open.Store, "كَتَبَ"));
+            var document = (await open.Store.FindDocumentAsync(CollectionA, SourceA, "guide/install.md", Ct))!;
+            Assert.Equal("Setup", document.Title);
+            Assert.Equal(DocumentKind.Markdown, document.Kind);
+
+            var second = Completed(await pipeline.RunAsync(CollectionA, sources, cancellationToken: Ct));
+            Assert.Equal((3, 0, 0), (second.Skipped, second.Extracted, second.Removed));
+
+            Write("notes.txt", "Remember the bread and the butter.");
+            Write("new.txt", "Fresh coffee.");
+            File.Delete(Path.Combine(root, "arabic.md"));
+            var third = Completed(await pipeline.RunAsync(CollectionA, sources, cancellationToken: Ct));
+            Assert.Equal((1, 2, 1), (third.Skipped, third.Reindexed, third.Removed));
+            Assert.Equal("", await SearchAsync(open.Store, "milk"));
+            Assert.Equal("", await SearchAsync(open.Store, "كتب"));
+            Assert.Equal("new.txt", await SearchAsync(open.Store, "coffee"));
+
+            // A folder that is gone (an unplugged drive) removes nothing.
+            Directory.Delete(root, recursive: true);
+            var gone = await pipeline.RunAsync(CollectionA, sources, cancellationToken: Ct);
+            Assert.Equal(0, Completed(gone).Removed);
+            Assert.False(gone.Sources[0].IsComplete);
+            Assert.Equal("new.txt", await SearchAsync(open.Store, "coffee"));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Equal_content_keeps_the_passages_and_only_new_tokens_are_written()
+    {
+        var open = await OpenAsync();
+        var pipeline = Pipeline(open);
+        _connector.Set("a", "alpha", "1");
+        _connector.Set("b", "beta");
+        Completed(await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+        var chunk = Assert.Single(await ChunksAsync(open.Store, "a")).Id;
+
+        _connector.Set("a", "alpha", "2");
+        _connector.TakeReads();
+        var changedToken = Completed(await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+        Assert.Equal((0, 1, 1, 0), (changedToken.Skipped, changedToken.RevisionsUpdated, changedToken.Unchanged, changedToken.Reindexed));
+        Assert.Equal(["a", "b"], _connector.TakeReads());
+        Assert.Equal(chunk, Assert.Single(await ChunksAsync(open.Store, "a")).Id);
+
+        Completed(await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+        Assert.Equal(["b"], _connector.TakeReads());
+
+        // The content behind an unchanged token changed: only a repair run notices.
+        _connector.Set("a", "gamma", "2");
+        Assert.Equal(1, Completed(await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct)).Skipped);
+        Assert.Equal(1, Completed(await pipeline.RunAsync(
+            CollectionA, [Source()], new IndexRunOptions { IgnoreChangeTokens = true }, cancellationToken: Ct)).Reindexed);
+        Assert.Equal("gamma", await TextOfAsync(open.Store, "a"));
+    }
+
+    [Fact]
+    public async Task Another_chunk_size_cuts_every_document_again()
+    {
+        var open = await OpenAsync();
+        _connector.Set("a", string.Concat(Enumerable.Repeat("A line of forty characters in the text.\n", 50)), "1");
+        Completed(await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+        var before = (await ChunksAsync(open.Store, "a")).Count;
+        var small = Source() with { Chunking = new ChunkerOptions { TargetCharacters = 200, MaxCharacters = 400 } };
+        Assert.Equal(1, Completed(await Pipeline(open).RunAsync(CollectionA, [small], cancellationToken: Ct)).Reindexed);
+        Assert.True((await ChunksAsync(open.Store, "a")).Count > before);
+    }
+
+    [Fact]
+    public async Task A_document_that_cannot_be_read_is_reported_and_keeps_its_indexed_version()
+    {
+        var open = await OpenAsync();
+        string[] keys = ["a", "b", "c", "d"];
+        foreach (var key in keys)
+        {
+            _connector.Set(key, "old " + key, "1");
+        }
+        Completed(await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+        foreach (var key in keys)
+        {
+            _connector.Set(key, "new " + key, "2");
+        }
+        _connector.BeforeRead = key =>
+        {
+            switch (key)
+            {
+                case "a": throw new SourceReadException(new EngineMessage(EngineMessageCodes.SourceDocumentMoved));
+                case "b": throw new IOException("a message with a path");
+                case "c": throw new UnauthorizedAccessException();
+            }
+        };
+        var run = await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct);
+        var result = Completed(run);
+        Assert.Equal(["a:SourceDocumentMoved", "b:SourceDocumentUnreadable", "c:SourceDocumentUnreadable"], Codes(result));
+        Assert.Equal((1, 0), (result.Reindexed, result.Removed));
+        Assert.Equal(3, run.Run.Counts.Rejected);
+        Assert.Equal("old a", await TextOfAsync(open.Store, "a"));
+        Assert.Equal("old b", await TextOfAsync(open.Store, "b"));
+        Assert.Equal("old c", await TextOfAsync(open.Store, "c"));
+        Assert.Equal("new d", await TextOfAsync(open.Store, "d"));
+
+        _connector.BeforeRead = null;
+        Assert.Equal(3, Completed(await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct)).Reindexed);
+        Assert.Equal("new a", await TextOfAsync(open.Store, "a"));
+    }
+
+    [Fact]
+    public async Task Documents_without_text_are_refused_and_their_old_text_is_removed()
+    {
+        var open = await OpenAsync();
+        _connector.Set("a.txt", "readable once", "1");
+        Completed(await Pipeline(open).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+
+        _connector.SetBytes("a.txt", [1, 0, 2, 0, 3], "2");
+        _connector.SetBytes("b.pdf", "%PDF-1.7 looks like text"u8.ToArray(), "1");
+        _connector.SetBytes("c.cs", "// <auto-generated/>\nclass C;"u8.ToArray(), "1");
+        _connector.SetBytes("d.txt", "  \n \n"u8.ToArray(), "1");
+        _connector.Set("e.pdf", "text a host extracted", "1");
+        var result = Completed(await Pipeline(open).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+        Assert.Equal(["a.txt:DocumentNotText", "b.pdf:DocumentFormatUnsupported", "c.cs:DocumentGenerated"], Codes(result));
+        Assert.Equal((2, 1), (result.Reindexed, result.Removed));
+        Assert.Null(await TextOfAsync(open.Store, "a.txt"));
+        Assert.Empty(await ChunksAsync(open.Store, "d.txt"));
+        Assert.Equal("text a host extracted", await TextOfAsync(open.Store, "e.pdf"));
+    }
+
+    [Fact]
+    public async Task Only_a_complete_scan_removes_documents_and_skipped_ones_stay()
+    {
+        var open = await OpenAsync();
+        string[] keys = ["big", "cloud", "gone", "link", "stays"];
+        foreach (var key in keys)
+        {
+            _connector.Set(key, key, "1");
+        }
+        Completed(await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+        foreach (var key in keys[..4])
+        {
+            _connector.Remove(key);
+        }
+        _connector.Skipped =
+        [
+            new SkippedSourceEntry("big", SourceSkipReason.TooLarge, 10), new SkippedSourceEntry("cloud", SourceSkipReason.CloudPlaceholder),
+            new SkippedSourceEntry("link", SourceSkipReason.Link), new SkippedSourceEntry("never indexed", SourceSkipReason.TooLarge, 10),
+        ];
+        _connector.Problems = [new SourceProblem("folder", new EngineMessage(EngineMessageCodes.SourceFolderUnreadable))];
+        var incomplete = await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct);
+        Assert.Equal(0, Completed(incomplete).Removed);
+        Assert.False(incomplete.Sources[0].IsComplete);
+
+        _connector.Problems = [];
+        var complete = await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct);
+        Assert.Equal(2, Completed(complete).Removed);
+        Assert.Equal(4, complete.Sources[0].Skipped.Count);
+        var left = await ListAllAsync(open.Store, new DocumentListQuery(CollectionA));
+        Assert.Equal("big cloud stays", string.Join(' ', left.Select(document => document.Key).Order(StringComparer.Ordinal)));
+    }
+
+    public static TheoryData<string, string, bool> Encodings => new()
+    {
+        { "utf-8", "a.md", false }, { "utf-8", "a.md", true }, { "utf-16", "a.md", true }, { "utf-16BE", "a.txt", true },
+        { "utf-32", "a.yaml", true }, { "windows-1252", "a.txt", false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Encodings))]
+    public async Task A_streamed_document_gives_the_passages_of_a_buffered_one(string encodingName, string key, bool bom)
+    {
+        // One of the cases has Windows line breaks.
+        var lineBreak = encodingName == "windows-1252" ? "\r\n" : "\n";
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(encodingName) ?? Encoding.GetEncoding(encodingName);
+        var text = string.Concat(Enumerable.Range(1, 400).Select(i => $"# Part {i}\n\nCafé number {i} and CustomerId{i}Value.\n\nkey{i}: value{lineBreak}"));
+        byte[] bytes = [.. bom ? encoding.GetPreamble() : [], .. encoding.GetBytes(text)];
+        _connector.SetBytes(key, bytes);
+        var buffered = await OpenAsync();
+        Assert.Equal(1, Completed(await Pipeline(buffered).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct)).Reindexed);
+        Assert.Single(_connector.TakeReads());
+        var expected = await ChunksAsync(buffered.Store, key);
+        var document = (await buffered.Store.FindDocumentAsync(CollectionA, SourceA, key, Ct))!;
+        Assert.True(expected.Count > 10);
+        Assert.Equal(text, await TextOfAsync(buffered.Store, key));
+        Assert.All(expected, chunk => Assert.Equal(ContentHash.Compute(chunk.Text), chunk.TextHash));
+        Assert.Equal(ContentHash.Compute(text), document.ContentHash);
+
+        // The streamed run recognises the content in the first store and writes the same passages into an empty one.
+        var small = new IndexPipelineOptions { MaxBufferedBytes = 1000 };
+        Assert.Equal(1, Completed(await Pipeline(buffered, small).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct)).Unchanged);
+        var streamed = await OpenAsync(storage: "streamed");
+        Assert.Equal(1, Completed(await Pipeline(streamed, small).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct)).Reindexed);
+        Assert.Equal(document.Title, (await streamed.Store.FindDocumentAsync(CollectionA, SourceA, key, Ct))!.Title);
+        var actual = await ChunksAsync(streamed.Store, key);
+        Assert.Equal(expected.Count, actual.Count);
+        foreach (var (one, other) in expected.Zip(actual))
+        {
+            Assert.Equal((one.Ordinal, one.Text, one.SearchText, one.Lines), (other.Ordinal, other.Text, other.SearchText, other.Lines));
+            Assert.Equal(one.HeadingPath, other.HeadingPath);
+        }
+        Assert.Equal(1, Completed(await Pipeline(streamed, small).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct)).Unchanged);
+    }
+
+    [Fact]
+    public async Task Streamed_documents_without_text_are_refused_or_empty()
+    {
+        var open = await OpenAsync();
+        _connector.SetBytes("binary.txt", new byte[5000]);
+        _connector.SetBytes("blank.txt", Encoding.UTF8.GetBytes(new string('\n', 5000)));
+        _connector.SetBytes("generated.cs", Encoding.UTF8.GetBytes("// @generated\n" + new string('x', 5000)));
+        var result = Completed(await Pipeline(open, new IndexPipelineOptions { MaxBufferedBytes = 1000 })
+            .RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+        Assert.Equal(["binary.txt:DocumentNotText", "generated.cs:DocumentGenerated"], Codes(result));
+        Assert.Empty(await ChunksAsync(open.Store, "blank.txt"));
+    }
+
+    [Fact]
+    public async Task A_document_that_changes_between_the_two_readings_keeps_its_old_version()
+    {
+        static byte[] Text(string word) => Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat(word + " ", 1000)));
+        var open = await OpenAsync();
+        var pipeline = Pipeline(open, new IndexPipelineOptions { MaxBufferedBytes = 1000 });
+        _connector.SetBytes("a", Text("old"));
+        _connector.Set("b", "small");
+        Completed(await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+
+        _connector.SetBytes("a", Text("new"));
+        var reads = 0;
+        _connector.BeforeRead = key =>
+        {
+            // The beginning, the first pass, the second pass.
+            if (key == "a" && ++reads == 3)
+            {
+                _connector.SetBytes("a", Text("newer"));
+            }
+        };
+        var result = Completed(await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+        Assert.Equal(["a:SourceDocumentChanged"], Codes(result));
+        Assert.Equal((0, 0), (result.Reindexed, result.Removed));
+        Assert.StartsWith("old ", await TextOfAsync(open.Store, "a"), StringComparison.Ordinal);
+
+        Assert.Equal(1, Completed(await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct)).Reindexed);
+        Assert.StartsWith("newer ", await TextOfAsync(open.Store, "a"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cancelled_run_keeps_what_it_committed_and_the_next_one_goes_on_there(bool repair)
+    {
+        var open = await OpenAsync();
+        var pipeline = Pipeline(open, new IndexPipelineOptions { BatchSize = 2 });
+        // Without tokens, or in a repair run, only the checkpoint tells what was done.
+        var token = repair ? "1" : null;
+        var run = new IndexRunOptions { IgnoreChangeTokens = repair };
+        string[] keys = ["a", "b", "c", "d", "e", "f"];
+        foreach (var key in keys)
+        {
+            _connector.Set(key, "text " + key, token);
+        }
+        _connector.ReverseOrder = true;
+        await WriteAsync(open.Store, Doc("z-missing", "still here"));
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        _connector.BeforeRead = key =>
+        {
+            if (key == "e")
+            {
+                cancellation.Cancel();
+                cancellation.Token.ThrowIfCancellationRequested();
+            }
+        };
+        var cancelled = await pipeline.RunAsync(CollectionA, [Source()], run, cancellationToken: cancellation.Token);
+        Assert.Equal(IndexRunState.Cancelled, cancelled.Run.State);
+        Assert.Null(cancelled.Run.ReasonCode);
+        Assert.Equal(4, cancelled.Run.Counts.Reindexed);
+        Assert.Empty(cancelled.Sources);
+        Assert.Equal(IndexRunState.Cancelled, (await _journal.GetAsync(cancelled.Run.Id, Ct))!.State);
+        Assert.Equal("text d", await TextOfAsync(open.Store, "d"));
+        Assert.Null(await TextOfAsync(open.Store, "e"));
+        Assert.Equal("still here", await TextOfAsync(open.Store, "z-missing"));
+        Assert.NotNull(await open.Store.GetMetaAsync(CheckpointKey, Ct));
+
+        _connector.BeforeRead = null;
+        _connector.TakeReads();
+        var resumed = Completed(await pipeline.RunAsync(CollectionA, [Source()], run, cancellationToken: Ct));
+        Assert.Equal(["e", "f"], _connector.TakeReads());
+        Assert.Equal((4, 4, 2, 1), (resumed.Skipped, resumed.Resumed, resumed.Reindexed, resumed.Removed));
+        Assert.Null(await open.Store.GetMetaAsync(CheckpointKey, Ct));
+
+        // A finished run leaves no checkpoint: the next one reads everything again.
+        Assert.Equal(6, Completed(await pipeline.RunAsync(CollectionA, [Source()], run, cancellationToken: Ct)).Extracted);
+    }
+
+    [Fact]
+    public async Task A_checkpoint_counts_only_for_the_same_kind_of_run_and_not_for_changed_documents()
+    {
+        var open = await OpenAsync();
+        var pipeline = Pipeline(open, new IndexPipelineOptions { BatchSize = 1 });
+        var repair = new IndexRunOptions { IgnoreChangeTokens = true };
+        string[] keys = ["a", "b", "c"];
+        foreach (var key in keys)
+        {
+            _connector.Set(key, "text " + key, "1");
+        }
+        void FailAt(string? failing) => _connector.BeforeRead = key =>
+        {
+            if (key == failing)
+            {
+                throw new InvalidOperationException();
+            }
+        };
+        FailAt("c");
+        var failed = await pipeline.RunAsync(CollectionA, [Source()], repair, cancellationToken: Ct);
+        Assert.Equal((IndexRunState.Failed, nameof(InvalidOperationException)), (failed.Run.State, failed.Run.ReasonCode));
+
+        FailAt(null);
+        _connector.Set("a", "changed", "2");
+        _connector.TakeReads();
+        Completed(await pipeline.RunAsync(CollectionA, [Source()], repair, cancellationToken: Ct));
+        Assert.Equal(["a", "c"], _connector.TakeReads());
+        Assert.Equal("changed", await TextOfAsync(open.Store, "a"));
+
+        // Another chunk size is other work.
+        FailAt("c");
+        await pipeline.RunAsync(CollectionA, [Source()], repair, cancellationToken: Ct);
+        Assert.NotNull(await open.Store.GetMetaAsync(CheckpointKey, Ct));
+        FailAt(null);
+        _connector.TakeReads();
+        var other = Source() with { Chunking = new ChunkerOptions { TargetCharacters = 300 } };
+        Completed(await pipeline.RunAsync(CollectionA, [other], repair, cancellationToken: Ct));
+        Assert.Equal(keys, _connector.TakeReads());
+
+        // With tokens no checkpoint is needed or written.
+        FailAt("c");
+        _connector.Set("b", "changed", "2");
+        _connector.Set("c", "changed", "2");
+        await pipeline.RunAsync(CollectionA, [other], cancellationToken: Ct);
+        Assert.Null(await open.Store.GetMetaAsync(CheckpointKey, Ct));
+        Assert.Equal("changed", await TextOfAsync(open.Store, "b"));
+    }
+
+    [Fact]
+    public async Task A_repair_run_does_not_trust_the_checkpoint_of_an_ordinary_run()
+    {
+        var open = await OpenAsync();
+        var pipeline = Pipeline(open, new IndexPipelineOptions { BatchSize = 1 });
+        _connector.Set("a", "old", "1");
+        _connector.Set("b", "no token");
+        _connector.Set("c", "no token");
+        Completed(await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+
+        // The ordinary run passes over "a" by its token and stops behind "b".
+        _connector.Set("a", "new behind the same token", "1");
+        _connector.BeforeRead = key =>
+        {
+            if (key == "c")
+            {
+                throw new InvalidOperationException();
+            }
+        };
+        Assert.Equal(IndexRunState.Failed, (await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct)).Run.State);
+        Assert.NotNull(await open.Store.GetMetaAsync(CheckpointKey, Ct));
+
+        _connector.BeforeRead = null;
+        _connector.TakeReads();
+        Completed(await pipeline.RunAsync(CollectionA, [Source()], new IndexRunOptions { IgnoreChangeTokens = true }, cancellationToken: Ct));
+        Assert.Equal(["a", "b", "c"], _connector.TakeReads());
+        Assert.Equal("new behind the same token", await TextOfAsync(open.Store, "a"));
+    }
+
+    [Fact]
+    public async Task A_run_reports_its_stages_counts_and_progress()
+    {
+        var open = await OpenAsync();
+        var pipeline = Pipeline(open, new IndexPipelineOptions { BatchSize = 2, MaxBufferedBytes = 1000 });
+        _connector.SetBytes("a", "one"u8.ToArray());
+        _connector.Set("b", "two");
+        _connector.SetBytes("c", Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("A line of text.\n", 500))));
+        var progress = new ListProgress();
+        var result = await pipeline.RunAsync(CollectionA, [Source()], null, progress, Ct);
+        Completed(result);
+        long chunks = 2 + (await ChunksAsync(open.Store, "c")).Count;
+
+        (EngineStage, long, MeasuredUnit)[] expected =
+        [
+            (EngineStage.Parse, 3, MeasuredUnit.Documents), (EngineStage.Chunk, chunks, MeasuredUnit.Chunks),
+            (EngineStage.Write, 3, MeasuredUnit.Documents),
+        ];
+        Assert.Equal(expected, result.Run.Stages.Select(stage => (stage.Stage, stage.Count, stage.Unit)));
+        var measured = _events.OfType<StageMeasured>();
+        Assert.Equal(expected, measured.Select(stage => (stage.Stage, stage.Count, stage.Unit)));
+        Assert.All(measured, stage => Assert.Equal(result.Run.Id, stage.RunId));
+        var stored = (await _journal.GetAsync(result.Run.Id, Ct))!;
+        Assert.Equal(new RunCounts { Reindexed = 3 }, stored.Counts);
+        Assert.Equal(SourceA, stored.SourceId);
+        (int, int, long)[] steps = [(2, 3, 2), (3, 3, 3)];
+        Assert.Equal(steps, progress.Steps.Select(step => (step.Processed, step.Total, step.Counts.Reindexed)));
+    }
+
+    [Fact]
+    public async Task Several_sources_are_one_run_and_do_not_touch_each_other()
+    {
+        var open = await OpenAsync();
+        var second = new ScriptedConnector();
+        _connector.Set("same", "first");
+        second.Set("same", "second");
+        CollectionSource[] sources = [Source(), ConnectorSource.Create(SourceB, second)];
+        var result = await Pipeline(open).RunAsync(CollectionA, sources, cancellationToken: Ct);
+        Completed(result);
+        Assert.Equal([SourceA, SourceB], result.Sources.Select(source => source.SourceId));
+        Assert.Equal(2, result.Run.Counts.Reindexed);
+        Assert.Null(result.Run.SourceId);
+        Assert.Single(await _journal.ListAsync(new RunListQuery(), Ct));
+
+        _connector.Remove("same");
+        Assert.Equal(1, Completed(await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct)).Removed);
+        Assert.Equal(SourceB, Assert.Single(await ListAllAsync(open.Store, new DocumentListQuery(CollectionA))).SourceId);
+
+        await Assert.ThrowsAsync<ArgumentException>(async () => await Pipeline(open).RunAsync(CollectionA, [], cancellationToken: Ct));
+        await Assert.ThrowsAsync<ArgumentException>(
+            async () => await Pipeline(open).RunAsync(CollectionA, [Source(), Source()], cancellationToken: Ct));
+        var folder = Path.GetTempPath();
+        CollectionSource[] overlapping =
+            [FileSource.Create(SourceA, folder, ScanPolicy.Documents), FileSource.Create(SourceB, folder, ScanPolicy.Documents)];
+        var refused = await Pipeline(open).RunAsync(CollectionA, overlapping, cancellationToken: Ct);
+        Assert.Equal((IndexRunState.Failed, EngineMessageCodes.SourcesOverlap), (refused.Run.State, refused.Run.ReasonCode));
+    }
+
+    [Fact]
+    public async Task A_second_run_on_the_collection_is_cancelled_and_reported()
+    {
+        var open = await OpenAsync();
+        var other = new ScriptedConnector();
+        other.Set("x", "other collection");
+        _connector.Set("a", "alpha");
+        IndexRunResult? second = null;
+        IndexRunResult? elsewhere = null;
+        IndexRunResult Run(string collection, CollectionSource source) =>
+            Pipeline(open).RunAsync(collection, [source], cancellationToken: Ct).AsTask().GetAwaiter().GetResult();
+        _connector.BeforeRead = _ =>
+        {
+            second = Run(CollectionA, Source());
+            elsewhere = Run(CollectionB, ConnectorSource.Create(SourceB, other));
+        };
+        Completed(await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+        Assert.Equal((IndexRunState.Cancelled, EngineMessageCodes.IndexingElsewhere), (second!.Run.State, second.Run.ReasonCode));
+        Assert.Equal(EngineMessageCodes.IndexingElsewhere, (await _journal.GetAsync(second.Run.Id, Ct))!.ReasonCode);
+        Assert.Equal(
+            new IndexingElsewhere(CollectionA, null) { InstanceId = open.Opened.Info.InstanceId }, Assert.Single(_events.OfType<IndexingElsewhere>()));
+        Completed(elsewhere!);
+
+        // The lease is released, also after a failure.
+        _connector.BeforeRead = _ => throw new InvalidOperationException();
+        Assert.Equal(IndexRunState.Failed, (await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct)).Run.State);
+        _connector.BeforeRead = null;
+        Completed(await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+    }
+
+    [Fact]
+    public async Task A_read_only_store_and_one_of_another_format_are_not_written()
+    {
+        _connector.Set("a", "alpha");
+        var writable = await OpenAsync();
+        await writable.Store.SetFormatFingerprintAsync("another format", Ct);
+        await writable.Store.DisposeAsync();
+
+        var outdated = await OpenAsync();
+        Assert.True(outdated.Opened.RebuildRequired);
+        var refused = await Pipeline(outdated).RunAsync(CollectionA, [Source()], cancellationToken: Ct);
+        Assert.Equal((IndexRunState.Failed, EngineMessageCodes.StoreRebuildRequired), (refused.Run.State, refused.Run.ReasonCode));
+        await outdated.Store.DisposeAsync();
+
+        var readOnly = await OpenAsync(StoreOpenMode.ReadOnly);
+        var failed = await Pipeline(readOnly).RunAsync(CollectionA, [Source()], cancellationToken: Ct);
+        Assert.Equal((IndexRunState.Failed, EngineMessageCodes.StoreReadOnly), (failed.Run.State, failed.Run.ReasonCode));
+        Assert.Empty(_connector.TakeReads());
+    }
+
+    private sealed class ListProgress : IProgress<IndexProgress>
+    {
+        public List<IndexProgress> Steps { get; } = [];
+
+        public void Report(IndexProgress value) => Steps.Add(value);
+    }
+}

@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Runtime.CompilerServices;
 using ContextIndex.Engine;
@@ -11,6 +14,7 @@ namespace ContextIndex.Engine.Testing;
 /// <param name="MaxRetainedGrowthBytes">Largest growth of the live managed heap (after a full collection) seen during the stream.</param>
 /// <param name="EarlyChunksStillAlive">Chunks of the first half of the stream still reachable when the stream ended.</param>
 /// <param name="EarlyChunksTracked">Chunks of the first half of the stream that were tracked.</param>
+/// <param name="Result">What the store reported for the write.</param>
 public sealed record StreamedWriteMeasurement(
     long StreamedBytes, long MaxRetainedGrowthBytes, int EarlyChunksStillAlive, int EarlyChunksTracked, UpsertResult Result)
 {
@@ -23,7 +27,7 @@ public sealed record StreamedWriteMeasurement(
 }
 
 /// <summary>
-/// Measures whether a store's streamed write keeps memory bounded (design 6, OPTIONAL "streamed upsert with bounded memory"). The
+/// Measures whether a store's streamed write keeps memory bounded (OPTIONAL "streamed upsert with bounded memory"). The
 /// stream produces large chunks lazily; while it runs the probe samples the live managed heap after full collections, and it keeps
 /// weak references to chunks of the first half. A write that collects the chunks before storing them (the emulated default) keeps
 /// them all reachable and its heap grows with the stream; a bounded write drops every chunk once it is written.

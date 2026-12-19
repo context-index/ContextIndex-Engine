@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
 using ContextIndex.Engine;
@@ -51,7 +54,12 @@ public sealed class InMemoryStorage
     internal void Reset()
     {
         var generations = Meta.Where(pair => pair.Key.StartsWith(IndexStoreBase.GenerationMetaKeyPrefix, StringComparison.Ordinal)).ToArray();
+        var instanceId = Meta.GetValueOrDefault(IndexStoreBase.InstanceIdMetaKey);
         Meta.Clear();
+        if (instanceId is not null)
+        {
+            Meta[IndexStoreBase.InstanceIdMetaKey] = instanceId; // The open that resets reports it and replaces it.
+        }
         foreach (var (key, value) in generations)
         {
             Meta[key] = (long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture);

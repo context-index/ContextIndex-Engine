@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine;
 using ContextIndex.Engine.Storage;
@@ -8,7 +11,7 @@ using Xunit;
 namespace ContextIndex.Engine.Testing;
 
 /// <summary>
-/// OPTIONAL store contract tests (design 3.3, 6), per feature: Native or Emulated → the feature works; NoOp → the call succeeds and
+/// OPTIONAL store contract tests, per feature: Native or Emulated → the feature works; NoOp → the call succeeds and
 /// changes nothing; NotSupported → the member throws only <see cref="StoreFeatureNotSupportedException"/> and indexing, search and
 /// deletion still work. Plus the capability consistency check.
 /// </summary>
@@ -20,6 +23,51 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
     {
         var store = CreateStore();
         Assert.Empty(StoreCapabilityChecks.FindInconsistencies(store));
+    }
+
+    [Fact]
+    public async Task The_store_id_survives_reopening_and_changes_only_by_renewal_or_reset()
+    {
+        string id;
+        await using (var store = CreateStore())
+        {
+            if (!store.Capabilities.IsCallable(StoreFeature.InstanceId))
+            {
+                return;
+            }
+            id = (await store.OpenAsync(cancellationToken: Ct)).InstanceId!;
+            Assert.Matches("^[0-9a-f]{32}$", id);
+            await WriteAsync(store, Doc("a"));
+        }
+        foreach (var mode in new[] { StoreOpenMode.ReadOnly, StoreOpenMode.ReadWrite })
+        {
+            await using var store = CreateStore();
+            var info = await store.OpenAsync(mode, cancellationToken: Ct);
+            Assert.Equal(id, info.InstanceId);
+            Assert.Null(info.PreviousInstanceId);
+            Assert.False(info.IsSealed);
+        }
+        await using (var other = CreateStore("other"))
+        {
+            Assert.NotEqual(id, (await other.OpenAsync(cancellationToken: Ct)).InstanceId);
+        }
+        string renewed;
+        await using (var store = CreateStore())
+        {
+            await store.OpenAsync(cancellationToken: Ct);
+            renewed = await store.RenewInstanceIdAsync(Ct);
+            Assert.NotEqual(id, renewed);
+            Assert.NotNull(await store.FindDocumentAsync(CollectionA, SourceA, "a", Ct));
+        }
+        if (await Factory.MarkSchemaOutdatedAsync("main", Ct))
+        {
+            await using var store = CreateStore();
+            var info = await store.OpenAsync(cancellationToken: Ct);
+            Assert.True(info.WasReset);
+            Assert.Equal(renewed, info.PreviousInstanceId);
+            Assert.NotNull(info.InstanceId);
+            Assert.NotEqual(renewed, info.InstanceId);
+        }
     }
 
     [Fact]
@@ -50,6 +98,7 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
             [StoreFeature.Transfer] = async () => await store.ExportAsync(CollectionA, new ListExportWriter(), Ct),
             [StoreFeature.Graph] = async () => await store.GetGraphAsync(CollectionA, Ct),
             [StoreFeature.VectorRead] = async () => await store.GetVectorsAsync(CollectionA, Model, [1], Ct),
+            [StoreFeature.InstanceId] = async () => await store.RenewInstanceIdAsync(Ct),
         };
         Assert.Equal(Enum.GetValues<StoreFeature>().Length, calls.Count);
         foreach (var (feature, call) in calls.Where(c => store.Capabilities.Get(c.Key) == CapabilityLevel.NotSupported))

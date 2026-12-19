@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Collections.Concurrent;
 using ContextIndex.Engine.Storage;
@@ -22,6 +25,7 @@ public sealed partial class SqliteIndexStore
     {
         _path = live._path;
         _live = live;
+        _sealed = live._sealed;
         _held = held;
         VectorIndexOptions = live.VectorIndexOptions;
         ReadSnapshotOptions = live.ReadSnapshotOptions;
@@ -48,7 +52,7 @@ public sealed partial class SqliteIndexStore
             var same = await ReadSnapshotStampAsync(collectionId, cancellationToken);
             return new ReadSnapshot(collectionId, same.Generation, this, ct => IsSnapshotCurrentAsync(collectionId, same, ct));
         }
-        var held = await HeldReadTransaction.BeginAsync(_path, ReadSnapshotOptions, cancellationToken);
+        var held = await HeldReadTransaction.BeginAsync(_connectionString, _image, ReadSnapshotOptions, cancellationToken);
         var reader = new SqliteIndexStore(this, held);
         try
         {
@@ -74,7 +78,11 @@ public sealed partial class SqliteIndexStore
             throw new StoreUnavailableException(new EngineMessage(
                 version > SchemaVersion ? EngineMessageCodes.StoreSchemaNewer : EngineMessageCodes.StoreSchemaOutdated));
         }
-        return new StoreInfo(await ReadFingerprintAsync(lease.Connection, cancellationToken), SchemaVersion, WasReset: false);
+        return new StoreInfo(await ReadFingerprintAsync(lease.Connection, cancellationToken), SchemaVersion, WasReset: false)
+        {
+            InstanceId = await ReadInstanceIdAsync(lease.Connection, cancellationToken),
+            IsSealed = _sealed,
+        };
     }
 
     /// <summary>
@@ -96,8 +104,17 @@ public sealed partial class SqliteIndexStore
         return await SearchIndexAsync(query, collectionId, cancellationToken);
     }
 
-    private async ValueTask<bool> IsSnapshotCurrentAsync(string collectionId, Stamp stamp, CancellationToken cancellationToken) =>
-        !_held!.IsClosed && await _live!.ReadStampAsync(collectionId, cancellationToken) == stamp;
+    private async ValueTask<bool> IsSnapshotCurrentAsync(string collectionId, Stamp stamp, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return !_held!.IsClosed && await _live!.ReadStampAsync(collectionId, cancellationToken) == stamp;
+        }
+        catch (SqliteException exception)
+        {
+            throw SqliteFailures.Translate(exception)!;
+        }
+    }
 
     /// <summary>
     /// The identity of a collection's state. The generation keeps rising over a schema reset; the instance id also tells a reset by

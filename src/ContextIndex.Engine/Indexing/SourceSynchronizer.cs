@@ -1,6 +1,11 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Runs;
+using ContextIndex.Engine.Sources;
 using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Indexing;
@@ -11,11 +16,23 @@ public sealed record SourceItem(string Key, string? ChangeToken);
 /// <summary>The extracted form of a source item: the full text (hashed for <see cref="IndexDocument.ContentHash"/>) and its chunks.</summary>
 public sealed record ExtractedDocument(string Kind, string Text, IReadOnlyList<DocumentChunk> Chunks)
 {
+    /// <summary>Title to show, or null.</summary>
     public string? Title { get; init; }
 
+    /// <summary>Language of the document, or null when unknown.</summary>
     public string? Language { get; init; }
 
+    /// <summary>Values to store with the document.</summary>
     public IReadOnlyDictionary<string, string>? Attributes { get; init; }
+
+    /// <summary><see cref="Engine.ContentHash"/> of the text when <see cref="Text"/> does not hold it; null: it is computed.</summary>
+    internal string? ContentHash { get; init; }
+
+    /// <summary>Reads the chunks while they are written, for a document too large for memory; <see cref="Chunks"/> is then empty.</summary>
+    internal Func<CancellationToken, IAsyncEnumerable<DocumentChunk>>? StreamedChunks { get; init; }
+
+    /// <summary>Why the document has no text to index. It is rejected, and an older version in the store is removed.</summary>
+    internal EngineMessage? Refusal { get; init; }
 }
 
 /// <summary>Options of one synchronisation of a source.</summary>
@@ -37,7 +54,25 @@ public sealed record SyncOptions
     /// Receives <see cref="StoreFeatureUnavailable"/> once per store when missing documents cannot be removed (sweep declared NoOp).
     /// </summary>
     public IEngineEventSink? Events { get; init; }
+
+    /// <summary>
+    /// The index run the synchronisation belongs to: its store writes are measured as <see cref="EngineStage.Write"/>, and
+    /// <see cref="IndexRunner"/> publishes one <see cref="StageMeasured"/> for them when the run ends. Null: not measured.
+    /// </summary>
+    public IndexRunContext? Run { get; init; }
+
+    /// <summary>Stored documents to keep although the source does not offer them.</summary>
+    internal IEnumerable<string> KeepKeys { get; init; } = [];
+
+    /// <summary>The last key an interrupted run of the same kind committed; the items must be ordered by key (ordinal).</summary>
+    internal string? ResumeAfterKey { get; init; }
+
+    /// <summary>Called after every commit.</summary>
+    internal Func<SyncCommit, CancellationToken, ValueTask>? Committed { get; init; }
 }
+
+/// <summary>What has been committed so far. <paramref name="LastKey"/> is the last key all of whose predecessors are done.</summary>
+internal sealed record SyncCommit(SyncResult Result, int Processed, string? LastKey);
 
 /// <summary>What a synchronisation did. <see cref="Extracted"/> counts calls of the extractor.</summary>
 public sealed record SyncResult(
@@ -47,15 +82,25 @@ public sealed record SyncResult(
     int RevisionsUpdated,
     int Reindexed,
     int Removed,
-    IReadOnlyList<DocumentRejection> Rejected);
+    IReadOnlyList<DocumentRejection> Rejected)
+{
+    /// <summary>The part of <see cref="Skipped"/> that was not read again because an interrupted run had committed it.</summary>
+    public int Resumed { get; init; }
+}
 
 /// <summary>
 /// Synchronises one source of a collection with a store using the skip rules of <see cref="DocumentChangeDetector"/>: unchanged
 /// documents are skipped by change token first, then by content hash. Missing documents are removed through the store's sweep when
 /// it supports one, otherwise by an explicit delete. Only optional store members whose capability allows the call are used.
+/// <para>A <see cref="SourceReadException"/> of the extractor rejects only its document: what the store has of it stays until the
+/// document can be read again or is no longer offered. Every other exception ends the synchronisation.</para>
 /// </summary>
 public static class SourceSynchronizer
 {
+    /// <summary>A batch is written when its passages reach this size, so that its memory does not depend on the batch size.</summary>
+    private const long MaxBatchCharacters = 4_000_000;
+
+    /// <summary>Brings the documents of one source in the store up to date.</summary>
     public static async ValueTask<SyncResult> SyncAsync(
         IndexStoreBase store,
         string collectionId,
@@ -87,88 +132,195 @@ public static class SourceSynchronizer
         }
         var run = useSweep ? await store.BeginRunAsync(collectionId, sourceId, cancellationToken) : null;
 
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var pendingSeen = new List<string>();
+        var offered = new HashSet<string>(StringComparer.Ordinal);
+        var kept = new HashSet<string>(StringComparer.Ordinal);
+        var pendingKept = new List<string>();
         var documents = new List<IndexDocument>();
         var revisions = new List<RevisionUpdate>();
         var rejected = new List<DocumentRejection>();
-        int skipped = 0, extracted = 0, unchanged = 0, revisionsUpdated = 0, reindexed = 0;
+        int skipped = 0, resumed = 0, extracted = 0, unchanged = 0, revisionsUpdated = 0, reindexed = 0, processed = 0, pending = 0;
+        long batchCharacters = 0;
+        string? lastKey = null;
 
-        async ValueTask FlushAsync()
+        SyncResult Result(int removed) =>
+            new(skipped, extracted, unchanged, revisionsUpdated, reindexed, removed, rejected) { Resumed = resumed };
+
+        void Keep(string key)
         {
-            if (documents.Count > 0)
+            if (kept.Add(key))
             {
-                var result = await store.UpsertDocumentsAsync(documents, cancellationToken);
-                reindexed += result.Written;
-                rejected.AddRange(result.Rejected);
-                documents.Clear();
-            }
-            if (revisions.Count > 0)
-            {
-                revisionsUpdated += await store.UpdateRevisionsAsync(collectionId, revisions, cancellationToken);
-                revisions.Clear();
-            }
-            if (run is not null && pendingSeen.Count > 0)
-            {
-                await store.MarkSeenAsync(run, pendingSeen, cancellationToken);
-                pendingSeen.Clear();
+                pendingKept.Add(key);
             }
         }
 
-        await foreach (var item in items.WithCancellation(cancellationToken))
+        void Reject(string key, EngineMessage reason) => rejected.Add(new DocumentRejection(collectionId, sourceId, key, reason));
+
+        async ValueTask FlushAsync()
+        {
+            if (pending == 0)
+            {
+                return;
+            }
+            if (documents.Count + revisions.Count + pendingKept.Count > 0)
+            {
+                using var write = options.Run?.Measure(EngineStage.Write);
+                if (documents.Count > 0)
+                {
+                    var result = await store.UpsertDocumentsAsync(documents, cancellationToken);
+                    if (write is not null)
+                    {
+                        write.Count = result.Written;
+                    }
+                    reindexed += result.Written;
+                    rejected.AddRange(result.Rejected);
+                    documents.Clear();
+                    batchCharacters = 0;
+                }
+                if (revisions.Count > 0)
+                {
+                    revisionsUpdated += await store.UpdateRevisionsAsync(collectionId, revisions, cancellationToken);
+                    revisions.Clear();
+                }
+                if (run is not null && pendingKept.Count > 0)
+                {
+                    await store.MarkSeenAsync(run, pendingKept, cancellationToken);
+                }
+                pendingKept.Clear();
+            }
+            pending = 0;
+            if (options.Committed is not null)
+            {
+                await options.Committed(new SyncCommit(Result(0), processed, lastKey), cancellationToken);
+            }
+        }
+
+        async ValueTask WriteStreamedAsync(
+            IndexDocument document, Func<CancellationToken, IAsyncEnumerable<DocumentChunk>> chunks)
+        {
+            // The batch first: documents are committed in the order they are offered.
+            await FlushAsync();
+            using var write = options.Run?.Measure(EngineStage.Write);
+            UpsertResult result;
+            if (store.Capabilities.IsCallable(StoreFeature.StreamedWrite))
+            {
+                result = await store.UpsertStreamedDocumentAsync(document, chunks(cancellationToken), cancellationToken);
+            }
+            else
+            {
+                var collected = new List<DocumentChunk>();
+                await foreach (var chunk in chunks(cancellationToken).WithCancellation(cancellationToken))
+                {
+                    collected.Add(chunk);
+                }
+                result = await store.UpsertDocumentsAsync([document with { Chunks = collected }], cancellationToken);
+            }
+            if (write is not null)
+            {
+                write.Count = result.Written;
+            }
+            reindexed += result.Written;
+            rejected.AddRange(result.Rejected);
+        }
+
+        async ValueTask ProcessAsync(SourceItem item)
         {
             if ((DocumentKey.Validate(item.Key) ?? ChangeToken.Validate(item.ChangeToken)) is { } reason)
             {
-                rejected.Add(new DocumentRejection(collectionId, sourceId, item.Key, reason));
-                continue;
+                Reject(item.Key, reason);
+                return;
             }
-            if (!seen.Add(item.Key))
+            if (!offered.Add(item.Key))
             {
-                rejected.Add(new DocumentRejection(
-                    collectionId, sourceId, item.Key, new EngineMessage(EngineMessageCodes.DuplicateKeyInBatch)));
-                continue;
+                Reject(item.Key, new EngineMessage(EngineMessageCodes.DuplicateKeyInBatch));
+                return;
             }
-            pendingSeen.Add(item.Key);
             stored.TryGetValue(item.Key, out var state);
-
             if (DocumentChangeDetector.CanSkipWithoutReading(
                     state, item.ChangeToken, options.AnalyzerFingerprint, options.IgnoreChangeTokens))
             {
                 skipped++;
+                Keep(item.Key);
+                return;
             }
-            else
+            if (WasCommittedBefore(item, state, options))
+            {
+                skipped++;
+                resumed++;
+                Keep(item.Key);
+                return;
+            }
+
+            extracted++;
+            try
             {
                 var document = await extract(item, cancellationToken);
-                extracted++;
-                var contentHash = ContentHash.Compute(document.Text);
+                if (document.Refusal is { } refusal)
+                {
+                    // It has no text (any more): what the store has of it goes with the missing documents.
+                    Reject(item.Key, refusal);
+                    return;
+                }
+                var contentHash = document.ContentHash ?? ContentHash.Compute(document.Text);
                 switch (DocumentChangeDetector.DecideAfterExtraction(state, item.ChangeToken, contentHash, options.AnalyzerFingerprint))
                 {
                     case ContentDecision.Unchanged:
                         unchanged++;
-                        break;
+                        Keep(item.Key);
+                        return;
                     case ContentDecision.UpdateRevision:
                         revisions.Add(new RevisionUpdate(sourceId, item.Key, item.ChangeToken));
-                        break;
-                    default:
-                        documents.Add(new IndexDocument
-                        {
-                            CollectionId = collectionId,
-                            SourceId = sourceId,
-                            Key = item.Key,
-                            Kind = document.Kind,
-                            ContentHash = contentHash,
-                            ChangeToken = item.ChangeToken,
-                            Title = document.Title,
-                            Language = document.Language,
-                            AnalyzerFingerprint = options.AnalyzerFingerprint,
-                            Attributes = document.Attributes,
-                            Chunks = document.Chunks,
-                        });
-                        break;
+                        Keep(item.Key);
+                        return;
+                }
+                var indexed = new IndexDocument
+                {
+                    CollectionId = collectionId,
+                    SourceId = sourceId,
+                    Key = item.Key,
+                    Kind = document.Kind,
+                    ContentHash = contentHash,
+                    ChangeToken = item.ChangeToken,
+                    Title = document.Title,
+                    Language = document.Language,
+                    AnalyzerFingerprint = options.AnalyzerFingerprint,
+                    Attributes = document.Attributes,
+                    Chunks = document.Chunks,
+                };
+                if (document.StreamedChunks is { } chunks)
+                {
+                    await WriteStreamedAsync(indexed, chunks);
+                    Keep(item.Key);
+                    return;
+                }
+                documents.Add(indexed);
+                Keep(item.Key);
+                foreach (var chunk in indexed.Chunks)
+                {
+                    batchCharacters += chunk.Text.Length;
                 }
             }
+            catch (SourceReadException exception)
+            {
+                Reject(item.Key, exception.EngineMessage);
+                Keep(item.Key);
+            }
+        }
 
-            if (documents.Count + revisions.Count + pendingSeen.Count >= options.BatchSize)
+        foreach (var key in options.KeepKeys)
+        {
+            if (stored.ContainsKey(key))
+            {
+                Keep(key);
+                pending++;
+            }
+        }
+        await foreach (var item in items.WithCancellation(cancellationToken))
+        {
+            await ProcessAsync(item);
+            processed++;
+            pending++;
+            lastKey = offered.Contains(item.Key) ? item.Key : lastKey;
+            if (pending >= options.BatchSize || batchCharacters >= MaxBatchCharacters)
             {
                 await FlushAsync();
             }
@@ -178,15 +330,28 @@ public static class SourceSynchronizer
         var removed = 0;
         if (run is not null)
         {
+            using var write = options.Run?.Measure(EngineStage.Write);
             removed = await store.RemoveUnseenAsync(run, cancellationToken);
         }
         else if (options.RemoveMissing && sweepLevel == CapabilityLevel.NotSupported)
         {
-            var missing = stored.Keys.Where(key => !seen.Contains(key)).ToArray();
+            using var write = options.Run?.Measure(EngineStage.Write);
+            var missing = stored.Keys.Where(key => !kept.Contains(key)).ToArray();
             removed = missing.Length == 0 ? 0 : await store.DeleteDocumentsAsync(collectionId, sourceId, missing, cancellationToken);
         }
         // Sweep NoOp: the store keeps missing documents by declaration.
 
-        return new SyncResult(skipped, extracted, unchanged, revisionsUpdated, reindexed, removed, rejected);
+        return Result(removed);
     }
+
+    /// <summary>
+    /// True when an interrupted run already committed the document (<see cref="SyncOptions.ResumeAfterKey"/>). A change token that moved
+    /// since then still makes it read.
+    /// </summary>
+    private static bool WasCommittedBefore(SourceItem item, DocumentState? state, SyncOptions options) =>
+        options.ResumeAfterKey is { } resumeAfter
+        && state is not null
+        && string.CompareOrdinal(item.Key, resumeAfter) <= 0
+        && (item.ChangeToken is null || string.Equals(item.ChangeToken, state.ChangeToken, StringComparison.Ordinal))
+        && string.Equals(state.AnalyzerFingerprint, options.AnalyzerFingerprint, StringComparison.Ordinal);
 }

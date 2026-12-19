@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -10,19 +13,22 @@ namespace ContextIndex.Engine.Vectors;
 /// <summary>Options of <see cref="InMemoryVectorIndex"/>.</summary>
 public sealed record InMemoryVectorIndexOptions
 {
+    /// <summary>The default options.</summary>
     public static InMemoryVectorIndexOptions Default { get; } = new();
 
     /// <summary>
-    /// Candidates re-ranked with float32 vectors per requested hit (design 3.4). The int8 ranking picks
+    /// Candidates re-ranked with float32 vectors per requested hit. The int8 ranking picks
     /// <c>max(limit × RerankFactor, MinRerankCandidates)</c> candidates; 0 turns re-ranking off.
     /// </summary>
     public int RerankFactor { get; init; } = 4;
 
+    /// <summary>Smallest number of candidates that are re-ranked.</summary>
     public int MinRerankCandidates { get; init; } = 32;
 
     /// <summary>Time without a search after which <see cref="InMemoryVectorIndex.UnloadIfIdle"/> drops the vectors.</summary>
     public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
     /// <summary>
@@ -36,6 +42,9 @@ public sealed record InMemoryVectorIndexOptions
     /// chunk id (no re-rank) or the generation counter (the index then cannot see the store's changes until it is unloaded).
     /// </summary>
     public IEngineEventSink? Events { get; init; }
+
+    /// <summary>A memory limit shared with other indexes; null: no limit.</summary>
+    public VectorMemoryBudget? Budget { get; init; }
 }
 
 /// <summary>Why vector indexes are asked to release memory.</summary>
@@ -49,7 +58,7 @@ public enum VectorIndexTrimReason
 }
 
 /// <summary>
-/// The engine's default vector search (design 3.4, decision 8): ranks the vectors of one collection and one model in memory.
+/// The engine's default vector search: ranks the vectors of one collection and one model in memory.
 /// <list type="bullet">
 /// <item>Vectors are loaded lazily on the first search (<see cref="IndexStoreBase.LoadVectorsAsync"/>, or paged reads), normalised
 /// and kept as int8 with one scale per vector; a search scores every allowed vector with SIMD int8 dot products.</item>
@@ -77,7 +86,9 @@ public sealed class InMemoryVectorIndex : IDisposable
     private long _lastUsedUtcTicks;
     private int _fullLoads;
     private int _incrementalRefreshes;
+    private volatile bool _disposed;
 
+    /// <summary>Creates an index for one collection and one embedding model. The vectors are loaded by the first search.</summary>
     public InMemoryVectorIndex(IndexStoreBase store, string collectionId, string model, InMemoryVectorIndexOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -96,8 +107,10 @@ public sealed class InMemoryVectorIndex : IDisposable
         Touch();
     }
 
+    /// <summary>The collection the index covers.</summary>
     public string Collection { get; }
 
+    /// <summary>The embedding model the index covers.</summary>
     public string Model { get; }
 
     /// <summary>Number of vectors in the loaded snapshot (0 when nothing is loaded).</summary>
@@ -134,6 +147,7 @@ public sealed class InMemoryVectorIndex : IDisposable
             throw new ArgumentException("The query vector is empty.", nameof(query));
         }
         Touch();
+        _options.Budget?.Touch(this);
         var predicate = CreatePredicate(filter);
         var rerank = _options.RerankFactor > 0 && _store.Capabilities.IsCallable(StoreFeature.VectorRead);
         if (_options.RerankFactor > 0 && !rerank)
@@ -178,7 +192,7 @@ public sealed class InMemoryVectorIndex : IDisposable
     }
 
     /// <summary>Drops the loaded vectors; the next search loads again.</summary>
-    public void Unload() => Volatile.Write(ref _snapshot, null);
+    public void Unload() => Publish(null);
 
     /// <summary>Drops the loaded vectors when no search ran for <see cref="InMemoryVectorIndexOptions.IdleTimeout"/>.</summary>
     public bool UnloadIfIdle()
@@ -208,7 +222,29 @@ public sealed class InMemoryVectorIndex : IDisposable
         return loaded;
     }
 
-    public void Dispose() => _loadGate.Dispose();
+    /// <summary>Releases the vectors.</summary>
+    public void Dispose()
+    {
+        _disposed = true;
+        _loadGate.Dispose();
+        Unload();
+    }
+
+    /// <summary>Called by the budget, which holds its lock and does the counting.</summary>
+    internal void Drop() => Volatile.Write(ref _snapshot, null);
+
+    private void Publish(Snapshot? next)
+    {
+        if (_options.Budget is { } budget)
+        {
+            // A load that ends after Dispose must not stay in the budget.
+            budget.Update(this, _disposed ? 0 : next?.ApproximateBytes ?? 0, () => Volatile.Write(ref _snapshot, _disposed ? null : next));
+        }
+        else
+        {
+            Volatile.Write(ref _snapshot, next);
+        }
+    }
 
     private void Touch() => Volatile.Write(ref _lastUsedUtcTicks, _options.TimeProvider.GetUtcNow().UtcTicks);
 
@@ -242,7 +278,7 @@ public sealed class InMemoryVectorIndex : IDisposable
                 next = await LoadAsync(generation ?? 0, cancellationToken);
                 Interlocked.Increment(ref _fullLoads);
             }
-            Volatile.Write(ref _snapshot, next);
+            Publish(next);
             return next;
         }
         finally
@@ -642,7 +678,7 @@ public sealed class InMemoryVectorIndex : IDisposable
 }
 
 /// <summary>
-/// Releases the memory of registered <see cref="InMemoryVectorIndex"/>es (design 3.4): on every tick of its timer it unloads idle
+/// Releases the memory of registered <see cref="InMemoryVectorIndex"/>es: on every tick of its timer it unloads idle
 /// indexes, and every index when the process is under memory pressure (the GC's memory load reached its high-load threshold, or the
 /// host's own signal). Hosts may also call <see cref="Trim"/> from their own memory notifications.
 /// </summary>
@@ -657,6 +693,7 @@ public sealed class VectorIndexTrimmer : IDisposable
     public VectorIndexTrimmer(Func<bool>? isUnderMemoryPressure = null) =>
         _isUnderMemoryPressure = isUnderMemoryPressure ?? IsGcMemoryLoadHigh;
 
+    /// <summary>Adds an index to the ones that are unloaded.</summary>
     public void Register(InMemoryVectorIndex index)
     {
         ArgumentNullException.ThrowIfNull(index);
@@ -669,6 +706,7 @@ public sealed class VectorIndexTrimmer : IDisposable
         }
     }
 
+    /// <summary>Removes an index.</summary>
     public void Unregister(InMemoryVectorIndex index)
     {
         lock (_gate)
@@ -702,6 +740,7 @@ public sealed class VectorIndexTrimmer : IDisposable
         }
     }
 
+    /// <summary>Stops the timer. The registered indexes are not disposed.</summary>
     public void Dispose()
     {
         lock (_gate)

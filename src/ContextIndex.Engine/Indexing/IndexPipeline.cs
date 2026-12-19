@@ -1,0 +1,212 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Runtime.CompilerServices;
+using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Files;
+using ContextIndex.Engine.Runs;
+using ContextIndex.Engine.Sources;
+using ContextIndex.Engine.Storage;
+
+namespace ContextIndex.Engine.Indexing;
+
+/// <summary>
+/// Brings a collection up to date with its sources in one run: lists each source, skips unchanged documents, cuts the
+/// others into passages, writes them and removes what is gone.
+/// <list type="bullet">
+/// <item>The run is in the journal and always ends Completed, Failed or Cancelled; it never throws what its work throws.</item>
+/// <item>A document that cannot be read is reported and keeps its indexed version; the run goes on.</item>
+/// <item>Documents are committed in batches. A run after an interrupted one goes on where that one stopped: committed documents are
+/// recognised by their change token, or by a checkpoint when the source has no tokens.</item>
+/// <item>One run per collection at a time (<see cref="IWriteLease"/>); a second one ends Cancelled.</item>
+/// </list>
+/// The store stays the caller's. Embeddings are not part of the run: new passages are pending in the store.
+/// </summary>
+public sealed class IndexPipeline
+{
+    private readonly IndexStoreBase _store;
+    private readonly EngineStoreOpenResult _opened;
+    private readonly IndexPipelineOptions _options;
+    private readonly IndexRunner _runner;
+
+    /// <param name="store">The open store.</param>
+    /// <param name="opened">What <see cref="EngineStoreOpener"/> found when it opened the store.</param>
+    /// <param name="journal">Records the runs.</param>
+    /// <param name="options">Null: the defaults.</param>
+    public IndexPipeline(IndexStoreBase store, EngineStoreOpenResult opened, IRunJournal journal, IndexPipelineOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(opened);
+        options ??= new IndexPipelineOptions();
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.BatchSize, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxBufferedBytes, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MaxBufferedBytes, Array.MaxLength / 2, nameof(options));
+        ArgumentNullException.ThrowIfNull(options.WriteLease, nameof(options));
+        _store = store;
+        _opened = opened;
+        _options = options;
+        _runner = new IndexRunner(journal, options.Runner);
+    }
+
+    /// <summary>Runs on the thread pool, never on the caller's thread.</summary>
+    /// <param name="collectionId">The collection.</param>
+    /// <param name="sources">The sources to synchronise, in this order. Documents of other sources of the collection stay.</param>
+    /// <param name="run">Null: the defaults.</param>
+    /// <param name="progress">Called on a thread-pool thread after every commit.</param>
+    /// <param name="cancellationToken">Ends the run after the current store call; committed documents stay.</param>
+    public async ValueTask<IndexRunResult> RunAsync(
+        string collectionId,
+        IReadOnlyList<CollectionSource> sources,
+        IndexRunOptions? run = null,
+        IProgress<IndexProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        Validate(sources);
+        run ??= new IndexRunOptions();
+        var reports = new List<SourceRunReport>();
+        var outcome = await Task.Run(
+            async () => await _runner.RunAsync(
+                collectionId,
+                sources.Count == 1 ? sources[0].Id : null,
+                (context, token) => SyncAsync(collectionId, sources, run, progress, reports, context, token),
+                cancellationToken),
+            CancellationToken.None);
+        return new IndexRunResult(outcome.Run, reports, outcome.Exception, outcome.JournalException);
+    }
+
+    internal static void Validate(IReadOnlyList<CollectionSource> sources)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        if (sources.Count == 0 || sources.Contains(null!) || sources.DistinctBy(source => source.Id).Count() != sources.Count)
+        {
+            throw new ArgumentException("A collection needs at least one source, and every source its own id.", nameof(sources));
+        }
+    }
+
+    /// <summary>See <see cref="IndexRunner.RecoverStaleRunsAsync"/>. Call it once after opening the store.</summary>
+    public ValueTask<IReadOnlyList<IndexRun>> RecoverStaleRunsAsync(CancellationToken cancellationToken = default) =>
+        _runner.RecoverStaleRunsAsync(cancellationToken);
+
+    private async ValueTask SyncAsync(
+        string collectionId,
+        IReadOnlyList<CollectionSource> sources,
+        IndexRunOptions run,
+        IProgress<IndexProgress>? progress,
+        List<SourceRunReport> reports,
+        IndexRunContext context,
+        CancellationToken cancellationToken)
+    {
+        if (_store.OpenMode == StoreOpenMode.ReadOnly)
+        {
+            throw new StoreReadOnlyException();
+        }
+        if (_opened.RebuildRequired)
+        {
+            // Passages of two formats in one index would not be comparable.
+            throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreRebuildRequired));
+        }
+        var acquired = await _options.WriteLease.TryAcquireAsync(_opened.Info.InstanceId ?? "", collectionId, cancellationToken);
+        if (acquired.Lease is null)
+        {
+            _options.Runner.Events?.Publish(new IndexingElsewhere(collectionId, acquired.Holder) { InstanceId = _opened.Info.InstanceId });
+            throw new WriteLeaseBusyException(new EngineMessage(EngineMessageCodes.IndexingElsewhere));
+        }
+        await using var lease = acquired.Lease;
+        FileSource.ThrowIfOverlapping(sources.OfType<FileSource>());
+        foreach (var source in sources)
+        {
+            reports.Add(await SyncSourceAsync(collectionId, source, run, progress, context, cancellationToken));
+        }
+    }
+
+    private async ValueTask<SourceRunReport> SyncSourceAsync(
+        string collectionId,
+        CollectionSource source,
+        IndexRunOptions run,
+        IProgress<IndexProgress>? progress,
+        IndexRunContext context,
+        CancellationToken cancellationToken)
+    {
+        var connector = source.CreateConnector();
+        var scan = await connector.ScanAsync(cancellationToken);
+        // The contract asks for this order, and the checkpoint depends on it: a connector that breaks it must not lose documents.
+        var entries = scan.Entries.OrderBy(entry => entry.Key, StringComparer.Ordinal).ToArray();
+        var byKey = new Dictionary<string, SourceEntry>(entries.Length, StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            byKey.TryAdd(entry.Key, entry);
+        }
+        var fingerprint = TextDocumentReader.FingerprintOf(source.Chunking, source.HasPathKeys);
+        var reader = new TextDocumentReader(connector, source.Chunking, source.HasPathKeys, _options.MaxBufferedBytes, context);
+
+        var checkpoint = await RunCheckpoint.ReadAsync(_store, source.Id, cancellationToken);
+        var hasCheckpoint = checkpoint is not null;
+        // Where every document has a token, the tokens already tell what an interrupted run has done.
+        var writesCheckpoint = run.IgnoreChangeTokens || entries.Any(entry => entry.ChangeToken is null);
+        var resumes = checkpoint is not null && checkpoint == new RunCheckpoint(collectionId, fingerprint, run.IgnoreChangeTokens, checkpoint.Key);
+        var before = context.Counts;
+
+        var result = await SourceSynchronizer.SyncAsync(
+            _store, collectionId, source.Id, ItemsOf(entries),
+            (item, token) => reader.ReadAsync(byKey[item.Key], token),
+            new SyncOptions
+            {
+                AnalyzerFingerprint = fingerprint,
+                IgnoreChangeTokens = run.IgnoreChangeTokens,
+                RemoveMissing = scan.IsComplete,
+                BatchSize = _options.BatchSize,
+                Events = _options.Runner.Events,
+                Run = context,
+                // They still exist. A link the policy no longer follows does not count: its documents are to go.
+                KeepKeys = scan.Skipped.Where(skipped => skipped.Reason != SourceSkipReason.Link).Select(skipped => skipped.Key),
+                ResumeAfterKey = resumes ? checkpoint!.Key : null,
+                Committed = async (commit, token) =>
+                {
+                    context.Counts = Add(before, commit.Result);
+                    if (writesCheckpoint && commit.LastKey is { } key
+                        && !(resumes && string.CompareOrdinal(key, checkpoint!.Key) <= 0))
+                    {
+                        await new RunCheckpoint(collectionId, fingerprint, run.IgnoreChangeTokens, key).WriteAsync(_store, source.Id, token);
+                        hasCheckpoint = true;
+                    }
+                    progress?.Report(new IndexProgress(context.RunId, source.Id, commit.Processed, entries.Length, context.Counts));
+                },
+            },
+            cancellationToken);
+        context.Counts = Add(before, result);
+        if (hasCheckpoint)
+        {
+            await RunCheckpoint.ClearAsync(_store, source.Id, cancellationToken);
+        }
+        return new SourceRunReport(source.Id, result)
+        {
+            Problems = scan.Problems,
+            Notices = scan.Notices,
+            Skipped = scan.Skipped,
+            IsCloudBacked = scan.IsCloudBacked,
+        };
+    }
+
+    private static async IAsyncEnumerable<SourceItem> ItemsOf(
+        SourceEntry[] entries, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await Task.CompletedTask;
+        foreach (var entry in entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return new SourceItem(entry.Key, entry.ChangeToken);
+        }
+    }
+
+    private static RunCounts Add(RunCounts counts, SyncResult result) => new()
+    {
+        Skipped = counts.Skipped + result.Skipped,
+        Unchanged = counts.Unchanged + result.Unchanged + result.RevisionsUpdated,
+        Reindexed = counts.Reindexed + result.Reindexed,
+        Removed = counts.Removed + result.Removed,
+        Rejected = counts.Rejected + result.Rejected.Count,
+    };
+}

@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
@@ -7,19 +10,22 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Events;
 
 /// <summary>
-/// The version of everything that shapes stored content (chunker, embedding text, keyword text, extraction, store schema; design
-/// 4.3). It is versioned apart from the packages; a change means old indexes are rebuilt, never migrated.
+/// The version of everything that shapes stored content (chunker, embedding text, keyword text, extraction, store schema).
+/// It is versioned apart from the packages; a change means old indexes are rebuilt, never migrated.
 /// </summary>
 public static class EngineFormat
 {
+    /// <summary>The format this version of the engine writes.</summary>
     public const string Current = "contextindex-engine-format-1";
 }
 
 /// <summary>How <see cref="EngineStoreOpener"/> opens a store.</summary>
 public sealed record EngineStoreOpenOptions
 {
+    /// <summary>How the store is opened.</summary>
     public StoreOpenMode Mode { get; init; } = StoreOpenMode.ReadWrite;
 
+    /// <summary>Whether the store may create or reset its schema.</summary>
     public StoreUpgradePolicy Policy { get; init; } = StoreUpgradePolicy.AllowUpgrades;
 
     /// <summary>The format the engine writes; a store with another stored format needs a rebuild.</summary>
@@ -30,12 +36,13 @@ public sealed record EngineStoreOpenOptions
 public sealed record EngineStoreOpenResult(StoreInfo Info, bool RebuildRequired);
 
 /// <summary>
-/// Opens a store the way the engine does (design 3.3): a reset schema raises <see cref="IndexReset"/>; a stored format different
+/// Opens a store the way the engine does: a reset schema raises <see cref="IndexReset"/>; a stored format different
 /// from the engine's raises <see cref="RebuildRequired"/> and changes nothing; a store without a format (new or just reset) gets the
 /// engine's format when it is writable.
 /// </summary>
 public static class EngineStoreOpener
 {
+    /// <summary>Opens <paramref name="store"/> and reports what was found.</summary>
     public static async ValueTask<EngineStoreOpenResult> OpenAsync(
         IndexStoreBase store,
         EngineStoreOpenOptions? options = null,
@@ -48,7 +55,11 @@ public static class EngineStoreOpener
         var info = await store.OpenAsync(options.Mode, options.Policy, cancellationToken);
         if (info.WasReset)
         {
-            events?.Publish(new IndexReset(info.SchemaVersion));
+            events?.Publish(new IndexReset(info.SchemaVersion)
+            {
+                InstanceId = info.InstanceId,
+                PreviousInstanceId = info.PreviousInstanceId,
+            });
         }
         var stored = info.FormatFingerprint;
         if (stored is null && options.Mode == StoreOpenMode.ReadWrite)
@@ -60,7 +71,7 @@ public static class EngineStoreOpener
         {
             return new EngineStoreOpenResult(info, RebuildRequired: false);
         }
-        events?.Publish(new RebuildRequired(options.EngineFormat, HasStoredFormat: stored is not null));
+        events?.Publish(new RebuildRequired(options.EngineFormat, HasStoredFormat: stored is not null) { InstanceId = info.InstanceId });
         return new EngineStoreOpenResult(info, RebuildRequired: true);
     }
 }

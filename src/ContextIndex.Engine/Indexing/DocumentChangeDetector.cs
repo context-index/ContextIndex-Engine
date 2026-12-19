@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Indexing;
 
@@ -16,7 +19,7 @@ public enum ContentDecision
 }
 
 /// <summary>
-/// The skip rules of design 3.2. Per document:
+/// The skip rules for unchanged documents. Per document:
 /// <list type="number">
 /// <item>change token present and equal to the stored token, same analyzer fingerprint: skip without reading or extracting;</item>
 /// <item>otherwise read and extract, compute the content hash; equal to the stored hash (same analyzer): update only the token;</item>

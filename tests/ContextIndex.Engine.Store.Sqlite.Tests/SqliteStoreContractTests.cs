@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
@@ -51,7 +54,7 @@ public sealed class SqliteStoreRequiredContractTests : RequiredStoreContractTest
 
 public sealed class SqliteStoreOptionalContractTests : OptionalStoreContractTests<SqliteStoreFactory>;
 
-/// <summary>Creates <see cref="CallCountingIndexStore"/> decorators over SQLite stores (design 3.3: decorators keep the contract).</summary>
+/// <summary>Creates <see cref="CallCountingIndexStore"/> decorators over SQLite stores (decorators keep the contract).</summary>
 public sealed class DecoratedSqliteStoreFactory : IStoreFactory
 {
     private readonly SqliteStoreFactory _inner = new();

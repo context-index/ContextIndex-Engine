@@ -1,4 +1,7 @@
-<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Provenance
 
 This repository has a fresh history. Code that is copied from ContextIndex arrives as a copy: each import commit names its origin
@@ -9,5 +12,10 @@ Code written new in this repository (not copied) is not listed here.
 
 | Area | Engine path | ContextIndex commit | ContextIndex path(s) | Import commit | Notes |
 |---|---|---|---|---|---|
+| Chunk building, line index | `src/ContextIndex.Engine/Text/ChunkBuilder.cs`, `LineIndex.cs`, `TextChunker.cs` | `07c5a1165` | `src/ContextIndex.Plugins.Sdk/Text/ChunkBuilder.cs`, `src/ContextIndex.Plugins.Sdk/Text/LineIndex.cs`, `src/ContextIndex.Modules.Indexing/Pipeline/DocumentBuilder.cs` | see the commit trailer | adapted; options and splitting of overlong lines are new |
+| Streamed chunking, line classifiers | `src/ContextIndex.Engine/Text/StreamingTextChunker.cs`, `LineClassifiers.cs` | `07c5a1165` | `src/ContextIndex.Modules.Indexing/Pipeline/LargeFiles/` | see the commit trailer | adapted; JSON has no structure-aware chunker yet |
+| Text decoding, keyword text, languages | `src/ContextIndex.Engine/Text/TextDecoder.cs`, `KeywordText.cs`, `SourceLanguages.cs` | `07c5a1165` | `src/ContextIndex.Modules.Indexing/Pipeline/TextDecoder.cs`, `src/ContextIndex.Core/Text/KeywordText.cs`, `src/ContextIndex.Core/Text/SourceLanguages.cs` | see the commit trailer | adapted; no process-wide encoding provider |
+| File selection | `src/ContextIndex.Engine/Files/ScanPolicy.cs`, `IgnoreMatcher.cs`, `SensitiveFiles.cs`, `FileKinds.cs` | `07c5a1165` | `src/ContextIndex.Modules.Indexing/FileSelection/FileFilter.cs`, `src/ContextIndex.Core/Text/IgnoreMatcher.cs`, `src/ContextIndex.Core/ClientAgents/`, `src/ContextIndex.Core/Indexing/AttachmentFormats.cs` | see the commit trailer | adapted to policy objects |
+| Real paths of opened files | `src/ContextIndex.Engine/Files/RealPath.cs` | `07c5a1165` | `src/ContextIndex.Modules.Projects/OpenedFiles.cs`, `WindowsPaths.cs`, `MacPaths.cs` | see the commit trailer | adapted |
 
-No area has been imported yet. Everything in the repository so far is new code written from the design.
+Everything else in the repository is new code written for the engine.
