@@ -1,0 +1,176 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+
+namespace ContextIndex.Engine.Analyzers.Pdf.Tests;
+
+/// <summary>Makes PDF files in memory, also hostile ones.</summary>
+internal static class PdfFile
+{
+    private const string Page =
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>/XObject<</X 6 0 R>>>>>>";
+
+    private const string OnePage = "<</Type/Pages/Kids[3 0 R]/Count 1>>";
+
+    private const string Helvetica = "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>";
+
+    /// <summary>A file with a page for every text; an empty text gives a page without text.</summary>
+    public static byte[] Pages(params string[] texts)
+    {
+        var objects = new List<byte[]>
+        {
+            Ascii("<</Type/Catalog/Pages 2 0 R>>"),
+            Ascii($"<</Type/Pages/Kids[{string.Join(' ', texts.Select((_, i) => $"{5 + (2 * i)} 0 R"))}]/Count {texts.Length}>>"),
+            Ascii(Helvetica),
+            Ascii("<</Title(The  title)>>"),
+        };
+        for (var i = 0; i < texts.Length; i++)
+        {
+            objects.Add(Ascii($"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents {6 + (2 * i)} 0 R/Resources<</Font<</F 3 0 R>>>>>>"));
+            objects.Add(Stream("", Ascii(texts[i].Length == 0 ? "" : $"BT /F 12 Tf 50 700 Td ({texts[i]}) Tj ET")));
+        }
+        return Write("/Info 4 0 R", [.. objects]);
+    }
+
+    /// <summary>A file that needs a password to open (RC4, 40 bits); the key belongs to no password.</summary>
+    public static byte[] Encrypted() => Write(
+        "/Encrypt 7 0 R/ID[<00112233445566778899AABBCCDDEEFF><00112233445566778899AABBCCDDEEFF>]",
+        Ascii("<</Type/Catalog/Pages 2 0 R>>"), Ascii(OnePage), Ascii(Page), Stream("", Ascii("BT ET")), Ascii(Helvetica), Ascii("null"),
+        Ascii($"<</Filter/Standard/V 1/R 2/P -4/O<{new string('A', 64)}>/U<{new string('B', 64)}>>>"));
+
+    public static byte[] PageTree(int levels)
+    {
+        var objects = new List<byte[]> { Ascii("<</Type/Catalog/Pages 2 0 R>>") };
+        for (var i = 0; i < levels; i++)
+        {
+            objects.Add(Ascii($"<</Type/Pages/Kids[{i + 3} 0 R]/Count 1{(i > 0 ? $"/Parent {i + 1} 0 R" : "")}>>"));
+        }
+        objects.Add(Ascii($"<</Type/Page/Parent {levels + 1} 0 R/MediaBox[0 0 600 800]>>"));
+        return Write("", [.. objects]);
+    }
+
+    /// <summary>Form objects that draw each other: <paramref name="levels"/> deep, each the next one <paramref name="calls"/> times.</summary>
+    public static byte[] Forms(int levels, int calls)
+    {
+        var forms = new List<byte[]>();
+        for (var i = 1; i < levels; i++)
+        {
+            forms.Add(Stream(
+                $"/Type/XObject/Subtype/Form/BBox[0 0 600 800]/Resources<</XObject<</X {6 + i} 0 R>>>>",
+                Ascii(string.Concat(Enumerable.Repeat("/X Do ", calls)))));
+        }
+        forms.Add(Stream("/Type/XObject/Subtype/Form/BBox[0 0 9 9]", Ascii("q Q")));
+        return OnePageFile(Stream("", Ascii("/X Do")), [.. forms]);
+    }
+
+    /// <summary>A page whose content is <paramref name="unit"/> again and again, compressed once or twice.</summary>
+    public static byte[] Bomb(string unit, long size, bool twice = false)
+    {
+        var block = Ascii(string.Concat(Enumerable.Repeat(unit, (1 << 20) / unit.Length)));
+        var data = Deflate(stream =>
+        {
+            for (long written = 0; written < size; written += block.Length)
+            {
+                stream.Write(block);
+            }
+        });
+        return OnePageFile(twice
+            ? Stream("/Filter[/FlateDecode/FlateDecode]", Deflate(stream => stream.Write(data)))
+            : Stream("/Filter/FlateDecode", data));
+    }
+
+    public static byte[] Letters(int count)
+    {
+        var line = $"({string.Concat(Enumerable.Repeat("Hello ", 100))}) Tj ";
+        return OnePageFile(Stream("/Filter/FlateDecode", Deflate(stream =>
+        {
+            stream.Write(Ascii("BT /F 12 Tf 50 700 Td "));
+            for (var i = 0; i < count / 600; i++)
+            {
+                stream.Write(Ascii(line));
+            }
+            stream.Write(Ascii(" ET"));
+        })));
+    }
+
+    /// <summary>
+    /// A page that places every glyph by itself, as PDF producers do. A glyph is the text its code stands for (a ligature: several
+    /// letters). <paramref name="lines"/> are the glyphs in the order of the file, drawn from left to right, or from right to left.
+    /// </summary>
+    public static byte[] Glyphs(IReadOnlyList<IReadOnlyList<string>> lines, bool rightToLeft = false)
+    {
+        var glyphs = lines.SelectMany(line => line).Distinct().ToList();
+        string Code(string glyph) => (0x21 + glyphs.IndexOf(glyph)).ToString("X2", CultureInfo.InvariantCulture);
+        var content = new StringBuilder();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            for (var n = 0; n < lines[i].Count; n++)
+            {
+                var x = rightToLeft ? 500 - (6 * (n + 1)) : 40 + (6 * n);
+                content.Append(CultureInfo.InvariantCulture, $"BT /F 10 Tf 1 0 0 1 {x} {780 - (20 * i)} Tm <{Code(lines[i][n])}> Tj ET\n");
+            }
+        }
+        var map = new StringBuilder("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Adobe-Identity-UCS def /CMapType 2 def\n")
+            .Append(CultureInfo.InvariantCulture, $"1 begincodespacerange <00> <FF> endcodespacerange {glyphs.Count} beginbfchar\n");
+        foreach (var glyph in glyphs)
+        {
+            map.Append(CultureInfo.InvariantCulture, $"<{Code(glyph)}> <{string.Concat(glyph.Select(c => ((int)c).ToString("X4", CultureInfo.InvariantCulture)))}>\n");
+        }
+        map.Append("endbfchar endcmap CMapName currentdict /CMap defineresource pop end end");
+        var font = $"<</Type/Font/Subtype/Type3/FontBBox[0 0 600 800]/FontMatrix[0.001 0 0 0.001 0 0]/CharProcs<</g 8 0 R>>"
+            + $"/Encoding<</Type/Encoding/Differences[33{string.Concat(glyphs.Select(_ => "/g"))}]>>/FirstChar 33/LastChar {32 + glyphs.Count}"
+            + $"/Widths[{string.Join(' ', glyphs.Select(_ => 600))}]/ToUnicode 7 0 R>>";
+        return Write(
+            "", Ascii("<</Type/Catalog/Pages 2 0 R>>"), Ascii(OnePage), Ascii(Page), Stream("", Ascii(content.ToString())), Ascii(font), Ascii("null"),
+            Stream("", Ascii(map.ToString())), Stream("", Ascii("600 0 d0")));
+    }
+
+    private static byte[] OnePageFile(byte[] content, params byte[][] forms) => Write(
+        "",
+        [
+            Ascii("<</Type/Catalog/Pages 2 0 R>>"), Ascii(OnePage), Ascii(Page), content, Ascii(Helvetica),
+            .. forms.Length == 0 ? [Ascii("null")] : forms,
+        ]);
+
+    private static byte[] Write(string trailer, params byte[][] objects)
+    {
+        var file = new MemoryStream();
+        file.Write("%PDF-1.7\n"u8);
+        var offsets = new List<long>();
+        for (var i = 0; i < objects.Length; i++)
+        {
+            offsets.Add(file.Position);
+            file.Write(Ascii($"{i + 1} 0 obj\n"));
+            file.Write(objects[i]);
+            file.Write("\nendobj\n"u8);
+        }
+        var table = file.Position;
+        file.Write(Ascii($"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n"));
+        foreach (var offset in offsets)
+        {
+            file.Write(Ascii($"{offset:D10} 00000 n \n"));
+        }
+        file.Write(Ascii($"trailer\n<</Size {objects.Length + 1}/Root 1 0 R{trailer}>>\nstartxref\n{table}\n%%EOF"));
+        return file.ToArray();
+    }
+
+    private static byte[] Stream(string dictionary, byte[] data) =>
+        [.. Ascii($"<<{dictionary}/Length {data.Length}>>stream\n"), .. data, .. "\nendstream"u8];
+
+    private static byte[] Deflate(Action<Stream> write)
+    {
+        var data = new MemoryStream();
+        using (var stream = new ZLibStream(data, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            write(stream);
+        }
+        return data.ToArray();
+    }
+
+    private static byte[] Ascii(string text) => Encoding.Latin1.GetBytes(text);
+}

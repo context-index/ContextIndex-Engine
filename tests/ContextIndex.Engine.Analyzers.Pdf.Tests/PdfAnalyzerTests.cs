@@ -1,0 +1,215 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Diagnostics;
+using System.Reflection;
+using ContextIndex.Engine.Analysis;
+using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Files;
+using ContextIndex.Engine.Indexing;
+using ContextIndex.Engine.Runs;
+using ContextIndex.Engine.Searching;
+using ContextIndex.Engine.Sources;
+using ContextIndex.Engine.Testing;
+
+namespace ContextIndex.Engine.Analyzers.Pdf.Tests;
+
+public sealed class PdfExceptionTests : EngineExceptionTests
+{
+    protected override Assembly[] Assemblies => [typeof(DocumentKey).Assembly, typeof(PdfAnalyzers).Assembly];
+}
+
+/// <summary>What the analyzer reads, and that a hostile file ends only its own helper process.</summary>
+public sealed class PdfAnalyzerTests(ITestOutputHelper output)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static async Task<AnalyzedDocument> AnalyzeAsync(byte[] bytes, PdfAnalyzerOptions? options = null, CancellationToken? cancellationToken = null)
+    {
+        await using var content = SourceContent.FromStream(new MemoryStream(bytes));
+        return await Assert.Single(PdfAnalyzers.Create(options)).AnalyzeAsync(DocumentKind.Pdf, content, cancellationToken ?? Ct);
+    }
+
+    private async Task<EngineMessage> RefusedAsync(byte[] bytes, PdfAnalyzerOptions? options = null)
+    {
+        var watch = Stopwatch.StartNew();
+        var exception = await Assert.ThrowsAsync<SourceReadException>(() => AnalyzeAsync(bytes, options));
+        output.WriteLine($"{bytes.Length / 1024} KB: {exception.EngineMessage} after {watch.Elapsed.TotalSeconds:0.0} s");
+        Assert.Equal(DocumentKind.Pdf, exception.EngineMessage.Args["Format"]);
+        Assert.DoesNotContain("{", exception.Message, StringComparison.Ordinal);
+        return exception.EngineMessage;
+    }
+
+    [Fact]
+    public async Task Pages_keep_their_numbers_and_the_document_its_title()
+    {
+        var document = await AnalyzeAsync(PdfFile.Pages("First page", "", "Third page"));
+        Assert.Equal("First page\n\nThird page", document.Text);
+        Assert.Equal([new(1, 1), new(3, 3)], document.Pages);
+        Assert.Equal("The title", document.Title);
+        Assert.False(document.HasSourceLines);
+        Assert.Equal("", (await AnalyzeAsync(PdfFile.Pages(""))).Text);
+    }
+
+    [Theory]
+    [InlineData("page tree with 50 000 levels", EngineMessageCodes.DocumentReaderCrashed)]
+    [InlineData("20 000 forms inside each other", EngineMessageCodes.DocumentReaderCrashed)]
+    [InlineData("forms that draw each other a billion times", EngineMessageCodes.DocumentTimeout)]
+    [InlineData("4 GB of spaces", EngineMessageCodes.DocumentTooComplex)]
+    [InlineData("600 MB of operators", EngineMessageCodes.DocumentTooComplex)]
+    [InlineData("8 GB of spaces compressed twice", EngineMessageCodes.DocumentTooComplex)]
+    [InlineData("5 million letters on a page", EngineMessageCodes.DocumentTooComplex)]
+    public async Task A_hostile_file_is_refused_and_the_next_one_is_read(string name, string code)
+    {
+        var bytes = name switch
+        {
+            "page tree with 50 000 levels" => PdfFile.PageTree(50_000),
+            "20 000 forms inside each other" => PdfFile.Forms(20_000, 1),
+            "forms that draw each other a billion times" => PdfFile.Forms(10, 10),
+            "4 GB of spaces" => PdfFile.Bomb(" ", 4L << 30),
+            "600 MB of operators" => PdfFile.Bomb("q Q ", 600L << 20),
+            "8 GB of spaces compressed twice" => PdfFile.Bomb(" ", 8L << 30, twice: true),
+            _ => PdfFile.Letters(5_000_000),
+        };
+        var options = new PdfAnalyzerOptions { MaxReadTime = TimeSpan.FromSeconds(code == EngineMessageCodes.DocumentTimeout ? 5 : 60) };
+        var refusal = await RefusedAsync(bytes, options);
+        Assert.Equal(code, refusal.Code);
+        if (code == EngineMessageCodes.DocumentTooComplex)
+        {
+            Assert.Equal(nameof(options.MaxMemoryBytes), refusal.Args["Limit"]);
+        }
+        Assert.Equal("Hello", (await AnalyzeAsync(PdfFile.Pages("Hello"))).Text);
+    }
+
+    [Fact]
+    public async Task Files_that_are_no_pdf_need_a_password_or_exceed_a_limit_are_refused()
+    {
+        Assert.Equal(EngineMessageCodes.DocumentDamaged, (await RefusedAsync([])).Code);
+        Assert.Equal(EngineMessageCodes.DocumentDamaged, (await RefusedAsync("just text"u8.ToArray())).Code);
+        Assert.Equal(EngineMessageCodes.DocumentDamaged, (await RefusedAsync("%PDF-1.7 and nothing else"u8.ToArray())).Code);
+        Assert.Equal(EngineMessageCodes.DocumentEncrypted, (await RefusedAsync(PdfFile.Encrypted())).Code);
+
+        var pages = PdfFile.Pages("one", "two", "three");
+        var options = new PdfAnalyzerOptions { MaxPages = 3, MaxTextCharacters = 11 };
+        Assert.Equal(3, (await AnalyzeAsync(pages, options)).Pages.Count);
+        var refusal = await RefusedAsync(pages, options with { MaxPages = 2 });
+        Assert.Equal((EngineMessageCodes.DocumentTooComplex, "MaxPages", "2"), (refusal.Code, refusal.Args["Limit"], refusal.Args["Maximum"]));
+        refusal = await RefusedAsync(pages, options with { MaxTextCharacters = 10 });
+        Assert.Equal((EngineMessageCodes.DocumentTooComplex, "MaxTextCharacters"), (refusal.Code, refusal.Args["Limit"]));
+    }
+
+    [Fact]
+    public async Task A_helper_that_does_not_start_or_does_not_answer_is_no_fault_of_the_file()
+    {
+        var missing = new PdfHelperCommand(Path.Combine(AppContext.BaseDirectory, "no-such-helper"), []);
+        Assert.Equal(EngineMessageCodes.DocumentReaderUnavailable, (await RefusedAsync(PdfFile.Pages("x"), new() { Helper = missing })).Code);
+        // It starts, but it is no helper.
+        var other = PdfHelperCommand.DotnetHost() with { Arguments = ["--version"] };
+        Assert.Equal(EngineMessageCodes.DocumentReaderUnavailable, (await RefusedAsync(PdfFile.Pages("x"), new() { Helper = other })).Code);
+        Assert.False(PdfHelper.RunIfRequested(["some", "other", "arguments"]));
+    }
+
+    [Fact]
+    public async Task A_cancelled_analysis_ends_its_helper()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        cancellation.CancelAfter(TimeSpan.FromSeconds(2));
+        var watch = Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => AnalyzeAsync(PdfFile.Forms(10, 10), cancellationToken: cancellation.Token));
+        // ReadAsync returns only after the process has ended.
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
+    public async Task A_helper_ends_when_the_app_is_gone()
+    {
+        var command = PdfHelperCommand.DotnetHost();
+        using var process = Process.Start(new ProcessStartInfo(command.FileName, [.. command.Arguments, PdfHelper.Argument, "100", "1000"])
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            CreateNoWindow = true,
+        })!;
+        var bytes = PdfFile.Forms(10, 10);
+        await process.StandardInput.BaseStream.WriteAsync(BitConverter.GetBytes(bytes.Length), Ct);
+        await process.StandardInput.BaseStream.WriteAsync(bytes, Ct);
+        await process.StandardInput.BaseStream.FlushAsync(Ct);
+        // Without the end of its input it would work on this file for hours.
+        process.StandardInput.Close();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            await process.WaitForExitAsync(limit.Token);
+            Assert.Equal(2, process.ExitCode);
+        }
+        finally
+        {
+            process.Kill();
+        }
+    }
+
+    [Fact]
+    public void Wrong_limits_are_rejected()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxPages = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxReadTime = TimeSpan.Zero }));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxMemoryBytes = PdfAnalyzerOptions.MinMemoryBytes - 1 }));
+    }
+
+    [Fact]
+    public void The_package_brings_one_managed_library_and_the_engine_does_not_know_it()
+    {
+        const string Package = "ContextIndex.Engine.Analyzers.Pdf";
+        var closure = PackageClosure.Closure(Package);
+        Assert.Empty(PackageClosure.FindBanned(closure));
+        Assert.Equal(["PdfPig"], closure.Packages);
+        Assert.Equal(["ContextIndex.Engine.Abstractions"], closure.Projects);
+        Assert.Equal(["Microsoft.NETCore.App"], closure.FrameworkReferences);
+        Assert.Empty(PackageClosure.MeasureDeployment(Package, "win-x64").NativeFiles);
+        Assert.Empty(PackageClosure.MeasureDeployment(Package, "linux-arm64").NativeFiles);
+        Assert.All(
+            PackageClosure.SourceProjects().Where(project => project != Package),
+            project => Assert.DoesNotContain(Package, PackageClosure.Closure(project).Projects));
+    }
+
+    [Fact]
+    public async Task In_a_run_only_the_hostile_file_fails_and_keeps_its_indexed_version()
+    {
+        var root = Directory.CreateTempSubdirectory("contextindex-engine-pdf-").FullName;
+        try
+        {
+            void Write(string name, byte[] bytes) => File.WriteAllBytes(Path.Combine(root, name), bytes);
+            Write("a.pdf", PdfFile.Pages("Harbour"));
+            await using var engine = await EngineBuilder.Create()
+                .UseStore(new InMemoryStoreFactory().Create("main")).AddAnalyzers(PdfAnalyzers.Create()).OpenAsync(Ct);
+            engine.SetCollection(new CollectionSpec("c", [FileSource.Create(Guid.NewGuid(), root, ScanPolicy.Documents)]));
+            await engine.SyncAsync("c", cancellationToken: Ct);
+
+            Write("a.pdf", PdfFile.PageTree(50_000));
+            Write("b.pdf", PdfFile.Pages("Garden", "Volcano"));
+            var run = await engine.SyncAsync("c", cancellationToken: Ct);
+            Assert.Null(run.Exception);
+            Assert.Equal(IndexRunState.Completed, run.Run.State);
+            var documents = Assert.Single(run.Sources).Documents;
+            var rejected = Assert.Single(documents.Rejected);
+            Assert.Equal(("a.pdf", EngineMessageCodes.DocumentReaderCrashed), (rejected.Key, rejected.Reason.Code));
+            Assert.Equal(1, documents.Reindexed);
+            Assert.Equal(2, Assert.Single(run.Run.Stages, stage => stage.Stage == EngineStage.Parse).Count);
+
+            async Task<Citation> FindAsync(string text) =>
+                Assert.Single((await engine.SearchAsync(new SearchQuery(text, ["c"], SearchMode.Keyword), Ct)).Hits).Citation;
+            Assert.Equal("a.pdf", (await FindAsync("Harbour")).Passage.DocumentKey);
+            var second = await FindAsync("Volcano");
+            Assert.Equal(("b.pdf", 2), (second.Passage.DocumentKey, second.Page));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}

@@ -15,11 +15,12 @@ published yet.
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | AngleSharp (only its HTML tokenizer) |
+| `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
-closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store) and `tests/ContextIndex.Engine.Analyzers.Documents.Tests`
-(formats, damaged and hostile files). The first two run the contract suites of
+closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Analyzers.Documents.Tests` and
+`tests/ContextIndex.Engine.Analyzers.Pdf.Tests` (formats, damaged and hostile files). The first two run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
@@ -111,7 +112,7 @@ of the analyzer are part of the fingerprint of its documents: a new version read
 | HTML | visible text; scripts and styles are left out, nothing is loaded | `h1` to `h6` |
 | Markdown | the source text, with its line numbers | headings |
 
-Plain text, source code and configuration files need no analyzer. PDF, RTF and the old Office formats (`doc`, `ppt`, `xls`) have none yet.
+Plain text, source code and configuration files need no analyzer. PDF has its own package, see below. RTF and the old Office formats (`doc`, `ppt`, `xls`) have none.
 
 **Limits** (`DocumentAnalyzerOptions`). A document above a limit is refused, never indexed in part.
 
@@ -129,6 +130,37 @@ Plain text, source code and configuration files need no analyzer. PDF, RTF and t
 Office files are read as a stream of XML without DTDs; HTML as a stream of tokens. No tree is built, so deep nesting costs no stack. Of the
 documents above 16 MiB, one is analyzed at a time in the process. The analyzers run in the host's process: the time limit ends an analyzer
 that checks its cancellation token, as those of this package do, but cannot stop foreign code that does not.
+
+## PDF
+
+```csharp
+EngineBuilder.Create().UseStore(store).AddAnalyzers(DocumentAnalyzers.Default).AddAnalyzers(PdfAnalyzers.Create())
+```
+
+A hostile PDF file can end the process that reads it, and no .NET code can catch that. `ContextIndex.Engine.Analyzers.Pdf` therefore starts a
+helper process for every document, sends it the file and receives the text. The app never loads PdfPig. An app without PDF does not need the
+package; the engine does not reference it.
+
+| App | Helper process |
+|---|---|
+| runs on an installed .NET runtime | the assembly of the package, started with the `dotnet` host, runtime configuration and libraries of the app; nothing to set up |
+| self-contained or single file | the app itself: `PdfAnalyzerOptions.Helper = PdfHelperCommand.ThisApplication`, and `PdfHelper.RunIfRequested(args)` first in `Main`. Without it `PdfAnalyzers.Create` throws `InvalidOperationException` |
+
+| Option | Default | Enforced by | Code |
+|---|---|---|---|
+| `MaxPdfBytes` | 256 MiB | the engine, before the helper starts | `DocumentTooLarge` |
+| `MaxMemoryBytes` (the whole helper) | 1 GiB | the heap limit of .NET; a job object on Windows; a watchdog that looks every 50 ms | `DocumentTooComplex` |
+| `MaxReadTime` | 1 minute | the app ends the helper | `DocumentTimeout` |
+| `MaxPages` | 10 000 | the helper | `DocumentTooComplex` |
+| `MaxTextCharacters` | 8 million | the helper; the app also limits the size of the answer | `DocumentTooComplex` |
+| `MaxHelpers` | 2 at the same time | the app | none: documents wait |
+
+A helper that crashes refuses its document with `DocumentReaderCrashed`. When the helper cannot be started at all, the code is
+`DocumentReaderUnavailable`. In both cases the indexed version stays, as for every refused document. A helper ends with its document, when the
+run is cancelled, and when the app ends. It costs about 0.6 seconds per document (measured on one Windows x64 PC, small files).
+
+A page that cannot be read refuses the whole document. A file without a text layer is indexed without text. Lines with Arabic, Hebrew or
+Persian text are put into reading order and presentation forms become plain letters.
 
 ## Requirements of library hosts
 
