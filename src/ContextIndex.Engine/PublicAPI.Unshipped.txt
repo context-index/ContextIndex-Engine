@@ -1,5 +1,10 @@
 #nullable enable
 const ContextIndex.Engine.Events.EngineFormat.Current = "contextindex-engine-format-1" -> string!
+const ContextIndex.Engine.Files.FileKinds.Unknown = "file" -> string!
+const ContextIndex.Engine.Files.ScanPolicy.DefaultMaxFileSizeBytes = 268435456 -> long
+const ContextIndex.Engine.Text.ChunkerOptions.DefaultMaxCharacters = 2400 -> int
+const ContextIndex.Engine.Text.ChunkerOptions.DefaultTargetCharacters = 1200 -> int
+const ContextIndex.Engine.Text.ChunkerOptions.MinTargetCharacters = 200 -> int
 ContextIndex.Engine.Events.EngineFormat
 ContextIndex.Engine.Events.EngineStoreOpener
 ContextIndex.Engine.Events.EngineStoreOpenOptions
@@ -21,6 +26,47 @@ ContextIndex.Engine.Events.EngineStoreOpenResult.Info.get -> ContextIndex.Engine
 ContextIndex.Engine.Events.EngineStoreOpenResult.Info.init -> void
 ContextIndex.Engine.Events.EngineStoreOpenResult.RebuildRequired.get -> bool
 ContextIndex.Engine.Events.EngineStoreOpenResult.RebuildRequired.init -> void
+ContextIndex.Engine.Files.CloudPlaceholderMode
+ContextIndex.Engine.Files.CloudPlaceholderMode.Index = 0 -> ContextIndex.Engine.Files.CloudPlaceholderMode
+ContextIndex.Engine.Files.CloudPlaceholderMode.Skip = 1 -> ContextIndex.Engine.Files.CloudPlaceholderMode
+ContextIndex.Engine.Files.FileKinds
+ContextIndex.Engine.Files.FileSource
+ContextIndex.Engine.Files.FileSource.<Clone>$() -> ContextIndex.Engine.Files.FileSource!
+ContextIndex.Engine.Files.FileSource.Equals(ContextIndex.Engine.Files.FileSource? other) -> bool
+ContextIndex.Engine.Files.FileSource.Id.get -> System.Guid
+ContextIndex.Engine.Files.FileSource.Policy.get -> ContextIndex.Engine.Files.ScanPolicy!
+ContextIndex.Engine.Files.FileSource.RootPath.get -> string!
+ContextIndex.Engine.Files.FileSystemConnector
+ContextIndex.Engine.Files.FileSystemConnector.FileSystemConnector(ContextIndex.Engine.Files.FileSource! source) -> void
+ContextIndex.Engine.Files.FileSystemConnector.Id.get -> string!
+ContextIndex.Engine.Files.FileSystemConnector.ReadAsync(ContextIndex.Engine.Sources.SourceEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Sources.SourceContent!>
+ContextIndex.Engine.Files.FileSystemConnector.ScanAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Sources.SourceScan!>
+ContextIndex.Engine.Files.LinkMode
+ContextIndex.Engine.Files.LinkMode.Follow = 2 -> ContextIndex.Engine.Files.LinkMode
+ContextIndex.Engine.Files.LinkMode.Skip = 0 -> ContextIndex.Engine.Files.LinkMode
+ContextIndex.Engine.Files.LinkMode.WithinRoot = 1 -> ContextIndex.Engine.Files.LinkMode
+ContextIndex.Engine.Files.ScanPolicy
+ContextIndex.Engine.Files.ScanPolicy.<Clone>$() -> ContextIndex.Engine.Files.ScanPolicy!
+ContextIndex.Engine.Files.ScanPolicy.CloudPlaceholders.get -> ContextIndex.Engine.Files.CloudPlaceholderMode
+ContextIndex.Engine.Files.ScanPolicy.CloudPlaceholders.init -> void
+ContextIndex.Engine.Files.ScanPolicy.Equals(ContextIndex.Engine.Files.ScanPolicy? other) -> bool
+ContextIndex.Engine.Files.ScanPolicy.Extensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Files.ScanPolicy.Extensions.init -> void
+ContextIndex.Engine.Files.ScanPolicy.IgnoredFolderNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Files.ScanPolicy.IgnoredFolderNames.init -> void
+ContextIndex.Engine.Files.ScanPolicy.IgnoreGlobs.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Files.ScanPolicy.IgnoreGlobs.init -> void
+ContextIndex.Engine.Files.ScanPolicy.Junctions.get -> ContextIndex.Engine.Files.LinkMode
+ContextIndex.Engine.Files.ScanPolicy.Junctions.init -> void
+ContextIndex.Engine.Files.ScanPolicy.MaxFileSizeBytes.get -> long
+ContextIndex.Engine.Files.ScanPolicy.MaxFileSizeBytes.init -> void
+ContextIndex.Engine.Files.ScanPolicy.RespectGitIgnore.get -> bool
+ContextIndex.Engine.Files.ScanPolicy.RespectGitIgnore.init -> void
+ContextIndex.Engine.Files.ScanPolicy.ScanPolicy() -> void
+ContextIndex.Engine.Files.ScanPolicy.SymbolicLinks.get -> ContextIndex.Engine.Files.LinkMode
+ContextIndex.Engine.Files.ScanPolicy.SymbolicLinks.init -> void
+ContextIndex.Engine.Files.ScanPolicy.WellKnownFiles.get -> bool
+ContextIndex.Engine.Files.ScanPolicy.WellKnownFiles.init -> void
 ContextIndex.Engine.Indexing.ContentDecision
 ContextIndex.Engine.Indexing.ContentDecision.Reindex = 2 -> ContextIndex.Engine.Indexing.ContentDecision
 ContextIndex.Engine.Indexing.ContentDecision.Unchanged = 0 -> ContextIndex.Engine.Indexing.ContentDecision
@@ -86,6 +132,92 @@ ContextIndex.Engine.Indexing.SyncResult.Skipped.init -> void
 ContextIndex.Engine.Indexing.SyncResult.SyncResult(int Skipped, int Extracted, int Unchanged, int RevisionsUpdated, int Reindexed, int Removed, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentRejection!>! Rejected) -> void
 ContextIndex.Engine.Indexing.SyncResult.Unchanged.get -> int
 ContextIndex.Engine.Indexing.SyncResult.Unchanged.init -> void
+ContextIndex.Engine.Text.ChunkBuilder
+ContextIndex.Engine.Text.ChunkerOptions
+ContextIndex.Engine.Text.ChunkerOptions.<Clone>$() -> ContextIndex.Engine.Text.ChunkerOptions!
+ContextIndex.Engine.Text.ChunkerOptions.ChunkerOptions() -> void
+ContextIndex.Engine.Text.ChunkerOptions.Equals(ContextIndex.Engine.Text.ChunkerOptions? other) -> bool
+ContextIndex.Engine.Text.ChunkerOptions.LineNumbers.get -> bool
+ContextIndex.Engine.Text.ChunkerOptions.LineNumbers.init -> void
+ContextIndex.Engine.Text.ChunkerOptions.MaxCharacters.get -> int
+ContextIndex.Engine.Text.ChunkerOptions.MaxCharacters.init -> void
+ContextIndex.Engine.Text.ChunkerOptions.SplitLongLines.get -> bool
+ContextIndex.Engine.Text.ChunkerOptions.SplitLongLines.init -> void
+ContextIndex.Engine.Text.ChunkerOptions.TargetCharacters.get -> int
+ContextIndex.Engine.Text.ChunkerOptions.TargetCharacters.init -> void
+ContextIndex.Engine.Text.ChunkSearchText
+ContextIndex.Engine.Text.ChunkSegment
+ContextIndex.Engine.Text.ChunkSegment.<Clone>$() -> ContextIndex.Engine.Text.ChunkSegment!
+ContextIndex.Engine.Text.ChunkSegment.Atomic.get -> bool
+ContextIndex.Engine.Text.ChunkSegment.Atomic.init -> void
+ContextIndex.Engine.Text.ChunkSegment.ChunkSegment(int StartLine, int EndLine, System.Collections.Generic.IReadOnlyList<string!>? HeadingPath = null, bool Atomic = false, bool StartsNewChunk = false) -> void
+ContextIndex.Engine.Text.ChunkSegment.Deconstruct(out int StartLine, out int EndLine, out System.Collections.Generic.IReadOnlyList<string!>? HeadingPath, out bool Atomic, out bool StartsNewChunk) -> void
+ContextIndex.Engine.Text.ChunkSegment.EndLine.get -> int
+ContextIndex.Engine.Text.ChunkSegment.EndLine.init -> void
+ContextIndex.Engine.Text.ChunkSegment.Equals(ContextIndex.Engine.Text.ChunkSegment? other) -> bool
+ContextIndex.Engine.Text.ChunkSegment.HeadingPath.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Text.ChunkSegment.HeadingPath.init -> void
+ContextIndex.Engine.Text.ChunkSegment.StartLine.get -> int
+ContextIndex.Engine.Text.ChunkSegment.StartLine.init -> void
+ContextIndex.Engine.Text.ChunkSegment.StartsNewChunk.get -> bool
+ContextIndex.Engine.Text.ChunkSegment.StartsNewChunk.init -> void
+ContextIndex.Engine.Text.DecodedText
+ContextIndex.Engine.Text.DecodedText.<Clone>$() -> ContextIndex.Engine.Text.DecodedText!
+ContextIndex.Engine.Text.DecodedText.Content.get -> string!
+ContextIndex.Engine.Text.DecodedText.Content.init -> void
+ContextIndex.Engine.Text.DecodedText.DecodedText(ContextIndex.Engine.Text.DecodeOutcome Outcome, string! Content, string! EncodingName) -> void
+ContextIndex.Engine.Text.DecodedText.Deconstruct(out ContextIndex.Engine.Text.DecodeOutcome Outcome, out string! Content, out string! EncodingName) -> void
+ContextIndex.Engine.Text.DecodedText.EncodingName.get -> string!
+ContextIndex.Engine.Text.DecodedText.EncodingName.init -> void
+ContextIndex.Engine.Text.DecodedText.Equals(ContextIndex.Engine.Text.DecodedText? other) -> bool
+ContextIndex.Engine.Text.DecodedText.Outcome.get -> ContextIndex.Engine.Text.DecodeOutcome
+ContextIndex.Engine.Text.DecodedText.Outcome.init -> void
+ContextIndex.Engine.Text.DecodeOutcome
+ContextIndex.Engine.Text.DecodeOutcome.Binary = 1 -> ContextIndex.Engine.Text.DecodeOutcome
+ContextIndex.Engine.Text.DecodeOutcome.Generated = 2 -> ContextIndex.Engine.Text.DecodeOutcome
+ContextIndex.Engine.Text.DecodeOutcome.Text = 0 -> ContextIndex.Engine.Text.DecodeOutcome
+ContextIndex.Engine.Text.ILineClassifier
+ContextIndex.Engine.Text.ILineClassifier.Classify(System.ReadOnlySpan<char> start, int line) -> ContextIndex.Engine.Text.LineBoundary
+ContextIndex.Engine.Text.ILineClassifier.Title.get -> string?
+ContextIndex.Engine.Text.KeywordText
+ContextIndex.Engine.Text.LineBoundary
+ContextIndex.Engine.Text.LineBoundary.Deconstruct(out bool Starts, out bool Strong, out System.Collections.Generic.IReadOnlyList<string!>? HeadingPath) -> void
+ContextIndex.Engine.Text.LineBoundary.Equals(ContextIndex.Engine.Text.LineBoundary other) -> bool
+ContextIndex.Engine.Text.LineBoundary.HeadingPath.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Text.LineBoundary.HeadingPath.init -> void
+ContextIndex.Engine.Text.LineBoundary.LineBoundary() -> void
+ContextIndex.Engine.Text.LineBoundary.LineBoundary(bool Starts, bool Strong, System.Collections.Generic.IReadOnlyList<string!>? HeadingPath) -> void
+ContextIndex.Engine.Text.LineBoundary.Starts.get -> bool
+ContextIndex.Engine.Text.LineBoundary.Starts.init -> void
+ContextIndex.Engine.Text.LineBoundary.Strong.get -> bool
+ContextIndex.Engine.Text.LineBoundary.Strong.init -> void
+ContextIndex.Engine.Text.LineClassifiers
+ContextIndex.Engine.Text.LineIndex
+ContextIndex.Engine.Text.LineIndex.Length.get -> int
+ContextIndex.Engine.Text.LineIndex.LineCount.get -> int
+ContextIndex.Engine.Text.LineIndex.LineIndex(string! text) -> void
+ContextIndex.Engine.Text.LineIndex.LineOf(int offset) -> int
+ContextIndex.Engine.Text.LineIndex.StartOf(int line) -> int
+ContextIndex.Engine.Text.StreamingTextChunker
+ContextIndex.Engine.Text.StreamingTextChunker.Characters.get -> long
+ContextIndex.Engine.Text.StreamingTextChunker.ChunkCount.get -> int
+ContextIndex.Engine.Text.StreamingTextChunker.ContentHash.get -> string!
+ContextIndex.Engine.Text.StreamingTextChunker.LineCount.get -> int
+ContextIndex.Engine.Text.StreamingTextChunker.Read(System.IO.TextReader! reader, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IEnumerable<ContextIndex.Engine.DocumentChunk!>!
+ContextIndex.Engine.Text.StreamingTextChunker.StreamingTextChunker(ContextIndex.Engine.Text.ILineClassifier! classifier, ContextIndex.Engine.Text.ChunkerOptions? options = null) -> void
+ContextIndex.Engine.Text.TextChunker
+ContextIndex.Engine.Text.TextDecoder
+ContextIndex.Engine.Text.TextHeading
+ContextIndex.Engine.Text.TextHeading.<Clone>$() -> ContextIndex.Engine.Text.TextHeading!
+ContextIndex.Engine.Text.TextHeading.Deconstruct(out int Line, out int Level, out string! Title) -> void
+ContextIndex.Engine.Text.TextHeading.Equals(ContextIndex.Engine.Text.TextHeading? other) -> bool
+ContextIndex.Engine.Text.TextHeading.Level.get -> int
+ContextIndex.Engine.Text.TextHeading.Level.init -> void
+ContextIndex.Engine.Text.TextHeading.Line.get -> int
+ContextIndex.Engine.Text.TextHeading.Line.init -> void
+ContextIndex.Engine.Text.TextHeading.TextHeading(int Line, int Level, string! Title) -> void
+ContextIndex.Engine.Text.TextHeading.Title.get -> string!
+ContextIndex.Engine.Text.TextHeading.Title.init -> void
 ContextIndex.Engine.Vectors.InMemoryVectorIndex
 ContextIndex.Engine.Vectors.InMemoryVectorIndex.Collection.get -> string!
 ContextIndex.Engine.Vectors.InMemoryVectorIndex.Count.get -> int
@@ -135,6 +267,12 @@ override ContextIndex.Engine.Events.EngineStoreOpenOptions.ToString() -> string!
 override ContextIndex.Engine.Events.EngineStoreOpenResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.EngineStoreOpenResult.GetHashCode() -> int
 override ContextIndex.Engine.Events.EngineStoreOpenResult.ToString() -> string!
+override ContextIndex.Engine.Files.FileSource.Equals(object? obj) -> bool
+override ContextIndex.Engine.Files.FileSource.GetHashCode() -> int
+override ContextIndex.Engine.Files.FileSource.ToString() -> string!
+override ContextIndex.Engine.Files.ScanPolicy.Equals(object? obj) -> bool
+override ContextIndex.Engine.Files.ScanPolicy.GetHashCode() -> int
+override ContextIndex.Engine.Files.ScanPolicy.ToString() -> string!
 override ContextIndex.Engine.Indexing.ExtractedDocument.Equals(object? obj) -> bool
 override ContextIndex.Engine.Indexing.ExtractedDocument.GetHashCode() -> int
 override ContextIndex.Engine.Indexing.ExtractedDocument.ToString() -> string!
@@ -147,6 +285,19 @@ override ContextIndex.Engine.Indexing.SyncOptions.ToString() -> string!
 override ContextIndex.Engine.Indexing.SyncResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.Indexing.SyncResult.GetHashCode() -> int
 override ContextIndex.Engine.Indexing.SyncResult.ToString() -> string!
+override ContextIndex.Engine.Text.ChunkerOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Text.ChunkerOptions.GetHashCode() -> int
+override ContextIndex.Engine.Text.ChunkerOptions.ToString() -> string!
+override ContextIndex.Engine.Text.ChunkSegment.Equals(object? obj) -> bool
+override ContextIndex.Engine.Text.ChunkSegment.GetHashCode() -> int
+override ContextIndex.Engine.Text.ChunkSegment.ToString() -> string!
+override ContextIndex.Engine.Text.DecodedText.Equals(object? obj) -> bool
+override ContextIndex.Engine.Text.DecodedText.GetHashCode() -> int
+override ContextIndex.Engine.Text.DecodedText.ToString() -> string!
+override ContextIndex.Engine.Text.LineBoundary.GetHashCode() -> int
+override ContextIndex.Engine.Text.TextHeading.Equals(object? obj) -> bool
+override ContextIndex.Engine.Text.TextHeading.GetHashCode() -> int
+override ContextIndex.Engine.Text.TextHeading.ToString() -> string!
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.GetHashCode() -> int
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.ToString() -> string!
@@ -155,6 +306,15 @@ static ContextIndex.Engine.Events.EngineStoreOpenOptions.operator !=(ContextInde
 static ContextIndex.Engine.Events.EngineStoreOpenOptions.operator ==(ContextIndex.Engine.Events.EngineStoreOpenOptions? left, ContextIndex.Engine.Events.EngineStoreOpenOptions? right) -> bool
 static ContextIndex.Engine.Events.EngineStoreOpenResult.operator !=(ContextIndex.Engine.Events.EngineStoreOpenResult? left, ContextIndex.Engine.Events.EngineStoreOpenResult? right) -> bool
 static ContextIndex.Engine.Events.EngineStoreOpenResult.operator ==(ContextIndex.Engine.Events.EngineStoreOpenResult? left, ContextIndex.Engine.Events.EngineStoreOpenResult? right) -> bool
+static ContextIndex.Engine.Files.FileKinds.ForPath(string! path, string? firstLine = null) -> string!
+static ContextIndex.Engine.Files.FileSource.Create(System.Guid id, string! rootPath, ContextIndex.Engine.Files.ScanPolicy! policy) -> ContextIndex.Engine.Files.FileSource!
+static ContextIndex.Engine.Files.FileSource.operator !=(ContextIndex.Engine.Files.FileSource? left, ContextIndex.Engine.Files.FileSource? right) -> bool
+static ContextIndex.Engine.Files.FileSource.operator ==(ContextIndex.Engine.Files.FileSource? left, ContextIndex.Engine.Files.FileSource? right) -> bool
+static ContextIndex.Engine.Files.FileSource.ThrowIfOverlapping(System.Collections.Generic.IEnumerable<ContextIndex.Engine.Files.FileSource!>! sources) -> void
+static ContextIndex.Engine.Files.ScanPolicy.Code.get -> ContextIndex.Engine.Files.ScanPolicy!
+static ContextIndex.Engine.Files.ScanPolicy.Documents.get -> ContextIndex.Engine.Files.ScanPolicy!
+static ContextIndex.Engine.Files.ScanPolicy.operator !=(ContextIndex.Engine.Files.ScanPolicy? left, ContextIndex.Engine.Files.ScanPolicy? right) -> bool
+static ContextIndex.Engine.Files.ScanPolicy.operator ==(ContextIndex.Engine.Files.ScanPolicy? left, ContextIndex.Engine.Files.ScanPolicy? right) -> bool
 static ContextIndex.Engine.Indexing.DocumentChangeDetector.CanSkipWithoutReading(ContextIndex.Engine.DocumentState? stored, string? incomingChangeToken, string? analyzerFingerprint, bool ignoreChangeTokens = false) -> bool
 static ContextIndex.Engine.Indexing.DocumentChangeDetector.DecideAfterExtraction(ContextIndex.Engine.DocumentState? stored, string? incomingChangeToken, string! contentHash, string? analyzerFingerprint) -> ContextIndex.Engine.Indexing.ContentDecision
 static ContextIndex.Engine.Indexing.ExtractedDocument.operator !=(ContextIndex.Engine.Indexing.ExtractedDocument? left, ContextIndex.Engine.Indexing.ExtractedDocument? right) -> bool
@@ -166,6 +326,39 @@ static ContextIndex.Engine.Indexing.SyncOptions.operator !=(ContextIndex.Engine.
 static ContextIndex.Engine.Indexing.SyncOptions.operator ==(ContextIndex.Engine.Indexing.SyncOptions? left, ContextIndex.Engine.Indexing.SyncOptions? right) -> bool
 static ContextIndex.Engine.Indexing.SyncResult.operator !=(ContextIndex.Engine.Indexing.SyncResult? left, ContextIndex.Engine.Indexing.SyncResult? right) -> bool
 static ContextIndex.Engine.Indexing.SyncResult.operator ==(ContextIndex.Engine.Indexing.SyncResult? left, ContextIndex.Engine.Indexing.SyncResult? right) -> bool
+static ContextIndex.Engine.Text.ChunkBuilder.Build(System.Collections.Generic.IReadOnlyList<string!>! lines, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Text.ChunkSegment!>! segments, ContextIndex.Engine.Text.ChunkerOptions? options = null) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentChunk!>!
+static ContextIndex.Engine.Text.ChunkerOptions.Default.get -> ContextIndex.Engine.Text.ChunkerOptions!
+static ContextIndex.Engine.Text.ChunkerOptions.operator !=(ContextIndex.Engine.Text.ChunkerOptions? left, ContextIndex.Engine.Text.ChunkerOptions? right) -> bool
+static ContextIndex.Engine.Text.ChunkerOptions.operator ==(ContextIndex.Engine.Text.ChunkerOptions? left, ContextIndex.Engine.Text.ChunkerOptions? right) -> bool
+static ContextIndex.Engine.Text.ChunkerOptions.WithoutLines.get -> ContextIndex.Engine.Text.ChunkerOptions!
+static ContextIndex.Engine.Text.ChunkSearchText.Apply(System.Collections.Generic.IEnumerable<ContextIndex.Engine.DocumentChunk!>! chunks, string? title, string? path = null, bool overlap = false) -> System.Collections.Generic.IEnumerable<ContextIndex.Engine.DocumentChunk!>!
+static ContextIndex.Engine.Text.ChunkSearchText.Build(string! text, string? title = null, System.Collections.Generic.IReadOnlyList<string!>? headingPath = null, string? path = null) -> string!
+static ContextIndex.Engine.Text.ChunkSegment.operator !=(ContextIndex.Engine.Text.ChunkSegment? left, ContextIndex.Engine.Text.ChunkSegment? right) -> bool
+static ContextIndex.Engine.Text.ChunkSegment.operator ==(ContextIndex.Engine.Text.ChunkSegment? left, ContextIndex.Engine.Text.ChunkSegment? right) -> bool
+static ContextIndex.Engine.Text.DecodedText.operator !=(ContextIndex.Engine.Text.DecodedText? left, ContextIndex.Engine.Text.DecodedText? right) -> bool
+static ContextIndex.Engine.Text.DecodedText.operator ==(ContextIndex.Engine.Text.DecodedText? left, ContextIndex.Engine.Text.DecodedText? right) -> bool
+static ContextIndex.Engine.Text.KeywordText.Normalize(string! text) -> string!
+static ContextIndex.Engine.Text.LineBoundary.None.get -> ContextIndex.Engine.Text.LineBoundary
+static ContextIndex.Engine.Text.LineBoundary.operator !=(ContextIndex.Engine.Text.LineBoundary left, ContextIndex.Engine.Text.LineBoundary right) -> bool
+static ContextIndex.Engine.Text.LineBoundary.operator ==(ContextIndex.Engine.Text.LineBoundary left, ContextIndex.Engine.Text.LineBoundary right) -> bool
+static ContextIndex.Engine.Text.LineClassifiers.Code() -> ContextIndex.Engine.Text.ILineClassifier!
+static ContextIndex.Engine.Text.LineClassifiers.Csv() -> ContextIndex.Engine.Text.ILineClassifier!
+static ContextIndex.Engine.Text.LineClassifiers.ForFileName(string! fileName) -> ContextIndex.Engine.Text.ILineClassifier!
+static ContextIndex.Engine.Text.LineClassifiers.Markdown() -> ContextIndex.Engine.Text.ILineClassifier!
+static ContextIndex.Engine.Text.LineClassifiers.PlainText() -> ContextIndex.Engine.Text.ILineClassifier!
+static ContextIndex.Engine.Text.LineClassifiers.Xml() -> ContextIndex.Engine.Text.ILineClassifier!
+static ContextIndex.Engine.Text.LineClassifiers.Yaml() -> ContextIndex.Engine.Text.ILineClassifier!
+static ContextIndex.Engine.Text.LineIndex.SplitLines(string! text) -> string![]!
+static ContextIndex.Engine.Text.TextChunker.Chunk(string! text, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Text.TextHeading!>? headings = null, ContextIndex.Engine.Text.ChunkerOptions? options = null) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentChunk!>!
+static ContextIndex.Engine.Text.TextDecoder.Decode(System.ReadOnlySpan<byte> bytes, bool detectGenerated = true) -> ContextIndex.Engine.Text.DecodedText!
+static ContextIndex.Engine.Text.TextDecoder.EncodingFromBom(System.ReadOnlySpan<byte> head) -> (System.Text.Encoding! Encoding, int BomLength)?
+static ContextIndex.Engine.Text.TextDecoder.Fallback.get -> System.Text.Encoding!
+static ContextIndex.Engine.Text.TextDecoder.Sniff(System.ReadOnlySpan<byte> head, bool detectGenerated = true) -> ContextIndex.Engine.Text.DecodeOutcome
+static ContextIndex.Engine.Text.TextDecoder.Utf8Strict.get -> System.Text.Encoding!
+static ContextIndex.Engine.Text.TextHeading.operator !=(ContextIndex.Engine.Text.TextHeading? left, ContextIndex.Engine.Text.TextHeading? right) -> bool
+static ContextIndex.Engine.Text.TextHeading.operator ==(ContextIndex.Engine.Text.TextHeading? left, ContextIndex.Engine.Text.TextHeading? right) -> bool
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Default.get -> ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.operator !=(ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? left, ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? right) -> bool
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.operator ==(ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? left, ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? right) -> bool
+~override ContextIndex.Engine.Text.LineBoundary.Equals(object obj) -> bool
+~override ContextIndex.Engine.Text.LineBoundary.ToString() -> string

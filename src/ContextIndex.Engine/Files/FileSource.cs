@@ -1,0 +1,60 @@
+// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+
+namespace ContextIndex.Engine.Files;
+
+/// <summary>A folder as a source of documents. Several sources with different policies may feed one collection, but must not overlap.</summary>
+public sealed record FileSource
+{
+    private FileSource(Guid id, string rootPath, ScanPolicy policy)
+    {
+        Id = id;
+        RootPath = rootPath;
+        Policy = policy;
+    }
+
+    public Guid Id { get; }
+
+    /// <summary>The full path of the folder. It may lie anywhere and need not exist when the source is created (removable drives).</summary>
+    public string RootPath { get; }
+
+    public ScanPolicy Policy { get; }
+
+    public static FileSource Create(Guid id, string rootPath, ScanPolicy policy)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(rootPath);
+        ArgumentNullException.ThrowIfNull(policy);
+        if (!Path.IsPathFullyQualified(rootPath))
+        {
+            throw new ArgumentException("The source folder must be a full path.", nameof(rootPath));
+        }
+        foreach (var name in policy.IgnoredFolderNames)
+        {
+            if (string.IsNullOrEmpty(name) || name.Contains('/') || name.Contains('\\'))
+            {
+                throw new ArgumentException("An ignored folder name must be a single name.", nameof(policy));
+            }
+        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(policy.MaxFileSizeBytes, nameof(policy));
+        return new FileSource(id, Path.GetFullPath(rootPath), policy);
+    }
+
+    /// <summary>
+    /// Throws <see cref="EngineValidationException"/> (<see cref="EngineMessageCodes.SourcesOverlap"/>) when a source folder is the folder
+    /// of another source or lies inside it, links and drive aliases resolved.
+    /// </summary>
+    public static void ThrowIfOverlapping(IEnumerable<FileSource> sources)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        var roots = sources.Select(s => RealPath.Of(s.RootPath) ?? s.RootPath).ToArray();
+        for (var i = 0; i < roots.Length; i++)
+        {
+            for (var j = 0; j < roots.Length; j++)
+            {
+                if (i != j && RealPath.IsSameOrInside(roots[i], roots[j]))
+                {
+                    throw new EngineValidationException(new EngineMessage(EngineMessageCodes.SourcesOverlap));
+                }
+            }
+        }
+    }
+}
