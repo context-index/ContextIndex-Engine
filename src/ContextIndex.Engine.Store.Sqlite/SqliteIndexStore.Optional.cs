@@ -22,6 +22,7 @@ public sealed partial class SqliteIndexStore
 
     // ---------------------------------------------------------------- vectors (required)
 
+    /// <inheritdoc/>
     protected override async ValueTask<PendingChunkPage> GetPendingEmbeddingsPageCoreAsync(
         string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken)
     {
@@ -51,6 +52,7 @@ public sealed partial class SqliteIndexStore
         return new PendingChunkPage(items, null);
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask StoreEmbeddingsCoreAsync(
         string collectionId, string model, IReadOnlyList<ChunkEmbedding> embeddings, CancellationToken cancellationToken)
     {
@@ -81,6 +83,7 @@ public sealed partial class SqliteIndexStore
         }
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<VectorPage> ReadVectorsCoreAsync(
         string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken)
     {
@@ -206,6 +209,7 @@ public sealed partial class SqliteIndexStore
             "INSERT INTO chunks_fts(chunks_fts) VALUES('optimize'); PRAGMA optimize;", cancellationToken: cancellationToken));
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<long> PruneEmbeddingsCoreAsync(
         IReadOnlyCollection<string> activeModels, CancellationToken cancellationToken)
     {
@@ -283,6 +287,7 @@ public sealed partial class SqliteIndexStore
         }
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {
         EnsureOwnRun(run);
@@ -299,6 +304,7 @@ public sealed partial class SqliteIndexStore
         }
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<int> RemoveUnseenCoreAsync(SweepRun run, CancellationToken cancellationToken)
     {
         EnsureOwnRun(run);
@@ -318,6 +324,7 @@ public sealed partial class SqliteIndexStore
         }
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<StoreStatistics> GetStatisticsCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
         await using var lease = await OpenReadAsync(cancellationToken);
@@ -339,6 +346,7 @@ public sealed partial class SqliteIndexStore
 
     // ---------------------------------------------------------------- transfer
 
+    /// <inheritdoc/>
     protected override async ValueTask ExportCoreAsync(string collectionId, IStoreExportWriter writer, CancellationToken cancellationToken)
     {
         long? cursor = null;
@@ -376,6 +384,7 @@ public sealed partial class SqliteIndexStore
         while (cursor is not null);
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<ImportResult> ImportCoreAsync(IStoreImportReader reader, CancellationToken cancellationToken)
     {
         int documents = 0, vectors = 0;
@@ -433,6 +442,7 @@ public sealed partial class SqliteIndexStore
 
     // ---------------------------------------------------------------- graph
 
+    /// <inheritdoc/>
     protected override async ValueTask ReplaceGraphCoreAsync(string collectionId, GraphData graph, CancellationToken cancellationToken)
     {
         var (connection, transaction) = await BeginWriteAsync(cancellationToken);
@@ -466,6 +476,7 @@ public sealed partial class SqliteIndexStore
         }
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<GraphData> GetGraphCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
         await using var lease = await OpenReadAsync(cancellationToken);

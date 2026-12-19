@@ -22,6 +22,7 @@ public sealed partial class SqliteIndexStore
 
     // ---------------------------------------------------------------- write
 
+    /// <inheritdoc/>
     protected override async ValueTask<IReadOnlyList<DocumentState>> GetDocumentStatesCoreAsync(
         string collectionId, Guid sourceId, CancellationToken cancellationToken)
     {
@@ -46,6 +47,7 @@ public sealed partial class SqliteIndexStore
         return states;
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask UpsertDocumentsCoreAsync(
         IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken)
     {
@@ -70,6 +72,7 @@ public sealed partial class SqliteIndexStore
         }
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<UpsertResult> UpsertStreamedDocumentCoreAsync(
         IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken)
     {
@@ -95,6 +98,7 @@ public sealed partial class SqliteIndexStore
         }
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<int> UpdateRevisionsCoreAsync(
         string collectionId, IReadOnlyList<RevisionUpdate> updates, CancellationToken cancellationToken)
     {
@@ -125,6 +129,7 @@ public sealed partial class SqliteIndexStore
 
     // ---------------------------------------------------------------- read
 
+    /// <inheritdoc/>
     protected override async ValueTask<IReadOnlyList<StoredDocument>> GetDocumentsCoreAsync(
         IReadOnlyList<long> documentIds, CancellationToken cancellationToken)
     {
@@ -147,6 +152,7 @@ public sealed partial class SqliteIndexStore
         return [.. documentIds.Where(byId.ContainsKey).Select(id => byId[id])];
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<StoredDocument?> FindDocumentCoreAsync(
         string collectionId, Guid sourceId, string key, CancellationToken cancellationToken)
     {
@@ -161,6 +167,7 @@ public sealed partial class SqliteIndexStore
         return await reader.ReadAsync(cancellationToken) ? ReadDocument(reader) : null;
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<DocumentPage> ListDocumentsCoreAsync(
         DocumentListQuery query, CancellationToken cancellationToken)
     {
@@ -202,6 +209,7 @@ public sealed partial class SqliteIndexStore
         return new DocumentPage(items, null);
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<IReadOnlyList<StoredChunk>> GetChunksCoreAsync(
         IReadOnlyList<long> chunkIds, CancellationToken cancellationToken)
     {
@@ -224,6 +232,7 @@ public sealed partial class SqliteIndexStore
         return [.. chunkIds.Where(byId.ContainsKey).Select(id => byId[id])];
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<IReadOnlyList<StoredChunk>> GetDocumentChunkPageCoreAsync(
         long documentId, int fromOrdinal, int count, CancellationToken cancellationToken)
     {
@@ -243,6 +252,7 @@ public sealed partial class SqliteIndexStore
         return chunks;
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<IReadOnlyList<DocumentSection>> GetSectionsCoreAsync(
         long documentId, CancellationToken cancellationToken)
     {
@@ -265,6 +275,7 @@ public sealed partial class SqliteIndexStore
         return sections;
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<string?> GetDocumentContentCoreAsync(long documentId, CancellationToken cancellationToken)
     {
         await using var lease = await OpenReadAsync(cancellationToken);
@@ -283,6 +294,7 @@ public sealed partial class SqliteIndexStore
 
     // ---------------------------------------------------------------- keyword search
 
+    /// <inheritdoc/>
     protected override async ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(
         KeywordQuery query, CancellationToken cancellationToken)
     {
@@ -339,6 +351,7 @@ public sealed partial class SqliteIndexStore
 
     // ---------------------------------------------------------------- deletion
 
+    /// <inheritdoc/>
     protected override async ValueTask<int> DeleteDocumentsCoreAsync(
         string collectionId, Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {
@@ -356,6 +369,7 @@ public sealed partial class SqliteIndexStore
         }
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask<int> DeleteSourceCoreAsync(
         string collectionId, Guid sourceId, CancellationToken cancellationToken)
     {
@@ -373,6 +387,7 @@ public sealed partial class SqliteIndexStore
         }
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask DeleteCollectionCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
         var (connection, transaction) = await BeginWriteAsync(cancellationToken);

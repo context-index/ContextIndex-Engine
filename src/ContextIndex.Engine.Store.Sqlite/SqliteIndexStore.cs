@@ -54,6 +54,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
     /// </summary>
     public int TrimVectorIndexes(VectorIndexTrimReason reason) => _vectorIndexes.Values.Count(index => index.Trim(reason));
 
+    /// <inheritdoc/>
     public override StoreCapabilities Capabilities => StoreCapabilities.AllNative;
 
     /// <summary>For tests: runs after an open found an old or missing schema and before it takes the write lock for the reset.</summary>
@@ -61,6 +62,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     // ---------------------------------------------------------------- lifecycle
 
+    /// <inheritdoc/>
     protected override async ValueTask<StoreInfo> OpenCoreAsync(
         StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken)
     {
@@ -133,6 +135,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         return id;
     }
 
+    /// <inheritdoc/>
     protected override Exception? TranslateFailure(Exception exception) => SqliteFailures.Translate(exception);
 
     private static Task<string?> ReadInstanceIdAsync(SqliteConnection connection, CancellationToken cancellationToken) =>
@@ -140,6 +143,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             "SELECT value FROM store_props WHERE name = @name;", new { name = SqliteSchema.InstanceProperty },
             cancellationToken: cancellationToken));
 
+    /// <inheritdoc/>
     protected override async ValueTask<string?> GetFormatFingerprintCoreAsync(CancellationToken cancellationToken)
     {
         await using var lease = await OpenReadAsync(cancellationToken);
@@ -152,6 +156,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             "SELECT value FROM store_props WHERE name = @name;", new { name = FormatFingerprintProperty },
             cancellationToken: cancellationToken));
 
+    /// <inheritdoc/>
     protected override async ValueTask SetFormatFingerprintCoreAsync(string fingerprint, CancellationToken cancellationToken)
     {
         await using var connection = await OpenConnectionAsync(cancellationToken);
@@ -160,6 +165,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             new { name = FormatFingerprintProperty, value = fingerprint }, cancellationToken: cancellationToken));
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask DisposeCoreAsync()
     {
         foreach (var reader in _snapshotReaders.Keys)
@@ -185,6 +191,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     // ---------------------------------------------------------------- meta
 
+    /// <inheritdoc/>
     protected override async ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken)
     {
         await using var lease = await OpenReadAsync(cancellationToken);
@@ -193,6 +200,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             new CommandDefinition("SELECT value FROM meta WHERE key = @key;", new { key }, cancellationToken: cancellationToken));
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken)
     {
         await using var connection = await OpenConnectionAsync(cancellationToken);
