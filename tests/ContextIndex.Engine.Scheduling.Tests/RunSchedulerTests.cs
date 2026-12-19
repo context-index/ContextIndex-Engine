@@ -135,6 +135,19 @@ public sealed class RunSchedulerTests
         Assert.Equal(["hot", "a", "b", "hot", "hot", "hot", "hot"], harness.Executor.Order);
     }
 
+    [Fact]
+    public void The_collection_served_longest_ago_goes_first()
+    {
+        var harness = new SchedulerHarness(options => options with { MaxConcurrentRuns = 1 }).Start(Plain("served"), Plain("x"), Plain("new"));
+        harness.Request("served");
+        harness.Executor.Last.Complete();
+        harness.Request("x");
+        harness.Request("served");
+        harness.Request("new");
+        harness.Executor.Last.Complete();
+        Assert.Equal(["served", "x", "new"], harness.Executor.Order);
+    }
+
     // ---- Changes ----
 
     [Fact]
@@ -552,6 +565,22 @@ public sealed class RunSchedulerTests
         Assert.Equal(0, harness.Clock.ActiveTimers);
         Assert.Throws<InvalidOperationException>(() => harness.Request("a"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Scheduler.RunAsync());
+    }
+
+    [Fact]
+    public async Task Stopping_waits_for_a_run_that_takes_long_to_end()
+    {
+        var harness = new SchedulerHarness().Start(Plain("a"));
+        harness.Executor.EndsOnCancel = false;
+        harness.Request("a");
+        var stopped = harness.StopAsync();
+
+        // The only wait for a time in these tests: something must not happen.
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.False(stopped.IsCompleted);
+        harness.Executor.Last.End(IndexRunState.Cancelled);
+        await stopped;
+        Assert.Equal("ended 1 Stopped", harness.Story()[^1]);
     }
 
     [Fact]

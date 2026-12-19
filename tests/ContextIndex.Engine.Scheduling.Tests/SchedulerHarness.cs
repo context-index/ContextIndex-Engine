@@ -117,6 +117,9 @@ internal sealed class FakeExecutor : IRunExecutor
 
     public string[] Order => [.. Runs.Select(run => run.Run.Collection.CollectionId)];
 
+    /// <summary>False: a cancelled run works on until the test ends it.</summary>
+    public bool EndsOnCancel { get; set; } = true;
+
     /// <summary>When set, a run ends at once this way.</summary>
     public Func<FakeRun, IndexRunResult>? Answer { get; set; }
 
@@ -132,7 +135,10 @@ internal sealed class FakeExecutor : IRunExecutor
         {
             return new(Answer(fake));
         }
-        cancellationToken.Register(() => fake.End(IndexRunState.Cancelled));
+        if (EndsOnCancel)
+        {
+            cancellationToken.Register(() => fake.End(IndexRunState.Cancelled));
+        }
         return new(fake.Result);
     }
 }
