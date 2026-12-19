@@ -38,6 +38,11 @@ ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Reused.init -> void
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Tokens.get -> long
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Tokens.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingProviderExtensions
+ContextIndex.Engine.Embeddings.StoreProbeVectors
+ContextIndex.Engine.Embeddings.StoreProbeVectors.ReadAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>?>
+ContextIndex.Engine.Embeddings.StoreProbeVectors.RemoveAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Embeddings.StoreProbeVectors.SaveAsync(string! key, System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>! vectors, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Embeddings.StoreProbeVectors.StoreProbeVectors(ContextIndex.Engine.Storage.IndexStoreBase! store) -> void
 ContextIndex.Engine.Embeddings.VectorSpaceGuard
 ContextIndex.Engine.EngineBuilder
 ContextIndex.Engine.EngineBuilder.OpenAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.IndexEngine!>

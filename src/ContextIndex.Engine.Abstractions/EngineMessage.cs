@@ -155,6 +155,8 @@ public static class EngineMessageCodes
     public const string EmbeddingRuntimeMissing = "EmbeddingRuntimeMissing";
     /// <summary>No chosen device can run the embedding model.</summary>
     public const string EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable";
+    /// <summary>The device computes other vectors than the ones the index was built with, so it is not used.</summary>
+    public const string EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch";
     /// <summary>The embedding model could not process a text.</summary>
     public const string EmbeddingTextFailed = "EmbeddingTextFailed";
     /// <summary>Passages could not be embedded; they stay pending and the next run tries them again.</summary>
@@ -219,6 +221,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.EmbeddingModelInvalid] = "The files of the embedding model cannot be used ({Reason}).",
         [EngineMessageCodes.EmbeddingRuntimeMissing] = "The native inference runtime is missing or does not fit; the application has to ship it.",
         [EngineMessageCodes.EmbeddingDeviceUnavailable] = "No chosen device can run the embedding model ({Error}).",
+        [EngineMessageCodes.EmbeddingDeviceMismatch] = "The device {Device} computes other vectors than the ones the index was built with (cosine {Cosine}).",
         [EngineMessageCodes.EmbeddingTextFailed] = "The embedding model could not process a text ({Error}).",
         [EngineMessageCodes.EmbeddingIncomplete] = "Not all passages could be embedded ({Error}); they stay pending and the next run tries them again.",
         [EngineMessageCodes.VectorSpaceMismatch] = "The collection has vectors of another embedding model ({Stored} instead of {Requested}).",

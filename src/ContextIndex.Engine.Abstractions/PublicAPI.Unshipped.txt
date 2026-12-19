@@ -184,6 +184,9 @@ ContextIndex.Engine.Embeddings.IEmbeddingProvider.Space.get -> ContextIndex.Engi
 ContextIndex.Engine.Embeddings.IHardwareProfileStore
 ContextIndex.Engine.Embeddings.IHardwareProfileStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.HardwareProfile!>!>
 ContextIndex.Engine.Embeddings.IHardwareProfileStore.SaveAsync(ContextIndex.Engine.Embeddings.HardwareProfile! profile, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Embeddings.IProbeVectorStore
+ContextIndex.Engine.Embeddings.IProbeVectorStore.ReadAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>?>
+ContextIndex.Engine.Embeddings.IProbeVectorStore.SaveAsync(string! key, System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>! vectors, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Embeddings.ISpeedSampleStore
 ContextIndex.Engine.Embeddings.ISpeedSampleStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.SpeedMeasurement!>!>
 ContextIndex.Engine.Embeddings.ISpeedSampleStore.RecordAsync(ContextIndex.Engine.Embeddings.SpeedSample! sample, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
@@ -1078,6 +1081,7 @@ const ContextIndex.Engine.EngineMessageCodes.DocumentTooLarge = "DocumentTooLarg
 const ContextIndex.Engine.EngineMessageCodes.DuplicateKeyInBatch = "DuplicateKeyInBatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionTooLarge = "EditionTooLarge" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingIncomplete = "EmbeddingIncomplete" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingModelInvalid = "EmbeddingModelInvalid" -> string!

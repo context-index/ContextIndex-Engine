@@ -57,6 +57,14 @@ public sealed record OnnxEmbeddingOptions
     /// <summary>Receives what was found at every load of the model. A failing store never fails a call.</summary>
     public IHardwareProfileStore? HardwareProfiles { get; init; }
 
+    /// <summary>
+    /// Keeps the vectors of three short texts. A device whose vectors differ from the stored ones (cosine below 0.99) is refused with
+    /// <see cref="EngineMessageCodes.EmbeddingDeviceMismatch"/>, and the next device is tried. The first load stores them; a failure to
+    /// store never fails a call, a failure to read does. Null: devices are compared with each other only. Use <c>StoreProbeVectors</c> for
+    /// an index store.
+    /// </summary>
+    public IProbeVectorStore? ProbeVectors { get; init; }
+
     /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
@@ -77,6 +85,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 {
     private const double MinDeviceCosine = 0.999;
     private const double MinBatchCosine = 0.99999;
+    private const double MinStoredCosine = 0.99;
+
+    /// <summary>The version of the stored probes; a change of <see cref="ProbeTexts"/> or <see cref="StoredProbes"/> needs a new one.</summary>
+    private const string ProbeVersion = "p1";
     private const int LengthStep = 16;
     private const int MinSampledTexts = 8;
     private const int MaxCharactersPerToken = 256;
@@ -89,6 +101,9 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         "تُشحن الطلبات بعد تأكيد الدفع.",
         "SELECT o.id, o.total FROM orders o JOIN customers c ON c.id = o.customer_id WHERE c.country = 'CH' ORDER BY o.total DESC;",
     ];
+
+    /// <summary>The probes whose vectors are stored: one sentence each in English, German and Arabic.</summary>
+    private static readonly Range StoredProbes = 1..4;
 
     private readonly OnnxEmbeddingModel _model;
     private readonly IEmbeddingModelSource _source;
@@ -150,6 +165,9 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     /// <summary>What became of the devices at the last load; empty before it.</summary>
     public IReadOnlyList<EmbeddingDeviceStatus> Devices => Volatile.Read(ref _devices);
+
+    /// <summary>The key of this model in <see cref="OnnxEmbeddingOptions.ProbeVectors"/>.</summary>
+    public string ProbeKey => $"{Space.Id}|{ProbeVersion}";
 
     internal MemoryGate Memory { get; }
 
@@ -356,6 +374,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         var statuses = new List<EmbeddingDeviceStatus>();
         float[]?[]? reference = null;
         Exception? failure = null;
+        EmbeddingException? mismatch = null;
+        var stored = _options.ProbeVectors is { } probeStore ? await probeStore.ReadAsync(ProbeKey, cancellationToken) : null;
         try
         {
             foreach (var module in _options.Devices)
@@ -367,6 +387,17 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                     opened = _options.OpenSession(module, modelPath);
                     var session = new ModelSession(opened, _model, tokenizer.PadId);
                     float[]?[] vectors = [.. probes.Select(probe => session.Run([probe], probe.Length, cancellationToken)[0])];
+                    if (stored is not null && StoredCosine(stored, vectors) is var storedCosine && !(storedCosine >= MinStoredCosine))
+                    {
+                        opened.Dispose();
+                        mismatch ??= new EmbeddingException(EngineMessage.Create(
+                            EngineMessageCodes.EmbeddingDeviceMismatch, ("Device", module.DeviceId), ("Cosine", Math.Round(storedCosine, 4))));
+                        statuses.Add(new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Inconsistent)
+                        {
+                            Error = EngineMessageCodes.EmbeddingDeviceMismatch,
+                        });
+                        continue;
+                    }
                     var cosine = reference is null ? (double?)null : MinCosine(reference, vectors);
                     if (cosine < MinDeviceCosine)
                     {
@@ -399,7 +430,15 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             }
             Volatile.Write(ref _devices, statuses.AsReadOnly());
             await SaveProfileAsync(statuses);
-            return devices.Count > 0 ? new LoadedModel(tokenizer, devices) : throw Unusable(failure!);
+            if (devices.Count == 0)
+            {
+                throw mismatch ?? Unusable(failure!);
+            }
+            if (stored is null)
+            {
+                await SaveProbesAsync(reference![StoredProbes]);
+            }
+            return new LoadedModel(tokenizer, devices);
         }
         catch
         {
@@ -410,6 +449,19 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             throw;
         }
     }
+
+    /// <summary>The smallest similarity with the stored vectors; 0 when they cannot be compared.</summary>
+    private static double StoredCosine(IReadOnlyList<ReadOnlyMemory<float>> stored, float[]?[] vectors)
+    {
+        var current = vectors[StoredProbes];
+        return stored.Count != current.Length
+            ? 0
+            : stored.Zip(current, (a, b) => b is null || a.Length != b.Length ? 0 : PoolingMath.Cosine(a.Span, b)).Min();
+    }
+
+    private ValueTask SaveProbesAsync(float[]?[] vectors) => _options.ProbeVectors is not { } store || vectors.Contains(null)
+        ? ValueTask.CompletedTask
+        : IgnoreStoreFailureAsync(() => store.SaveAsync(ProbeKey, [.. vectors.Select(vector => new ReadOnlyMemory<float>(vector))]));
 
     private (IEmbeddingTokenizer Tokenizer, int[][] Probes) LoadTokenizer(string path)
     {
