@@ -77,10 +77,14 @@ public sealed class ArchitectureTests
 
     public static TheoryData<string> Packages() => [.. PackageClosure.SourceProjects()];
 
+    /// <summary>The code analyzers are the only package that may bring the parsers of programming languages, and nothing else that is banned.</summary>
+    private static readonly string[] CodeParsers =
+        ["Microsoft.CodeAnalysis.Analyzers", "Microsoft.CodeAnalysis.Common", "Microsoft.CodeAnalysis.CSharp", "TreeSitter.DotNet"];
+
     [Theory]
     [MemberData(nameof(Packages))]
     public void No_package_has_a_banned_dependency_through_project_references_or_restored_packages(string project) =>
-        Assert.Empty(PackageClosure.FindBanned(project));
+        Assert.Equal(project == "ContextIndex.Engine.Analyzers.Code" ? CodeParsers : [], PackageClosure.FindBanned(project));
 
     [Fact]
     public void The_closure_follows_project_references_and_package_framework_references()
