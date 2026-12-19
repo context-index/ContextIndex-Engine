@@ -4,10 +4,20 @@ using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine;
 
-/// <summary>An exception that carries an <see cref="Engine.EngineMessage"/> for the host.</summary>
+/// <summary>
+/// An exception the engine throws on purpose; every exception type of the engine implements it (design 3.11, N6). It carries an
+/// <see cref="Engine.EngineMessage"/> for the host. Wrong use of the API (a null argument, a store opened twice) throws the plain .NET
+/// exceptions.
+/// </summary>
 public interface IEngineMessageException
 {
     EngineMessage EngineMessage { get; }
+
+    /// <summary>
+    /// The stable name of the error, one of <see cref="EngineMessageCodes"/>. It never contains a path, a key or text, so it may be
+    /// logged and sent in a report; <see cref="Exception.InnerException"/> and its message may not.
+    /// </summary>
+    string ErrorCode => EngineMessage.Code;
 }
 
 /// <summary>An input (key, kind, collection id, document) breaks a rule of the document model.</summary>
@@ -15,6 +25,9 @@ public sealed class EngineValidationException(EngineMessage message)
     : ArgumentException(message.EnglishText), IEngineMessageException
 {
     public EngineMessage EngineMessage { get; } = message;
+
+    /// <inheritdoc/>
+    public string ErrorCode => EngineMessage.Code;
 }
 
 /// <summary>A write was attempted on a store opened with <see cref="StoreOpenMode.ReadOnly"/>.</summary>
@@ -24,6 +37,9 @@ public sealed class StoreReadOnlyException()
     private static readonly EngineMessage Text = new(EngineMessageCodes.StoreReadOnly);
 
     public EngineMessage EngineMessage => Text;
+
+    /// <inheritdoc/>
+    public string ErrorCode => EngineMessage.Code;
 }
 
 /// <summary>A store member was called before <see cref="IndexStoreBase.OpenAsync"/> succeeded.</summary>
@@ -33,6 +49,9 @@ public sealed class StoreNotOpenException()
     private static readonly EngineMessage Text = new(EngineMessageCodes.StoreNotOpen);
 
     public EngineMessage EngineMessage => Text;
+
+    /// <inheritdoc/>
+    public string ErrorCode => EngineMessage.Code;
 }
 
 /// <summary>
@@ -46,16 +65,36 @@ public sealed class StoreFeatureNotSupportedException(StoreFeature feature)
 
     public EngineMessage EngineMessage { get; } = CreateMessage(feature);
 
+    /// <inheritdoc/>
+    public string ErrorCode => EngineMessage.Code;
+
     private static EngineMessage CreateMessage(StoreFeature feature) =>
         EngineMessage.Create(EngineMessageCodes.StoreFeatureNotSupported, ("Feature", feature.ToString()));
 }
 
 /// <summary>
-/// The store cannot be opened as requested (for example: no schema and the mode forbids creating one), or the reader of a read
+/// The store cannot be opened or used as requested (for example: no schema and the mode forbids creating one, or a sealed edition
+/// opened for writing), or the reader of a read
 /// snapshot was used after the store closed the snapshot (<see cref="EngineMessageCodes.ReadSnapshotExpired"/>).
 /// </summary>
 public sealed class StoreUnavailableException(EngineMessage message)
     : InvalidOperationException(message.EnglishText), IEngineMessageException
 {
     public EngineMessage EngineMessage { get; } = message;
+
+    /// <inheritdoc/>
+    public string ErrorCode => EngineMessage.Code;
+}
+
+/// <summary>
+/// The storage below a store failed: busy, damaged, full, not accessible. <see cref="Exception.InnerException"/> is the original error
+/// for a local log; its text can contain paths.
+/// </summary>
+public sealed class StoreFailureException(EngineMessage message, Exception? innerException = null)
+    : Exception(message.EnglishText, innerException), IEngineMessageException
+{
+    public EngineMessage EngineMessage { get; } = message;
+
+    /// <inheritdoc/>
+    public string ErrorCode => EngineMessage.Code;
 }

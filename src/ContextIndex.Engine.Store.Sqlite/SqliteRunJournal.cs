@@ -15,6 +15,8 @@ namespace ContextIndex.Engine.Store.Sqlite;
 public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
 {
     // The version is part of the name, because user_version belongs to the index schema.
+    internal const string TableName = "run_journal_1";
+
     private const string CreateTable = """
         CREATE TABLE IF NOT EXISTS run_journal_1(
             id TEXT PRIMARY KEY,
@@ -66,9 +68,12 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         {
             throw new ArgumentException("A run starts in state Running.", nameof(run));
         }
-        await using var connection = await OpenAsync(cancellationToken);
-        var added = await connection.ExecuteAsync(new CommandDefinition(
-            Insert + " ON CONFLICT(id) DO NOTHING;", Row.From(run), cancellationToken: cancellationToken));
+        var added = await TranslateAsync(async () =>
+        {
+            await using var connection = await OpenAsync(cancellationToken);
+            return await connection.ExecuteAsync(new CommandDefinition(
+                Insert + " ON CONFLICT(id) DO NOTHING;", Row.From(run), cancellationToken: cancellationToken));
+        });
         if (added == 0)
         {
             throw new InvalidOperationException("The run is already in the journal.");
@@ -83,25 +88,31 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         {
             throw new ArgumentException("A run ends in a terminal state.", nameof(run));
         }
-        await using var connection = await OpenAsync(cancellationToken);
-        // One statement, so that two processes cannot both end the run.
-        var changed = await connection.ExecuteAsync(new CommandDefinition(
-            Insert + $"""
-             ON CONFLICT(id) DO UPDATE SET
-                state = excluded.state, finished_ticks = excluded.finished_ticks, duration_ticks = excluded.duration_ticks,
-                reason_code = excluded.reason_code, counts = excluded.counts, stages = excluded.stages
-            WHERE run_journal_1.state = '{nameof(IndexRunState.Running)}';
-            """,
-            Row.From(run), cancellationToken: cancellationToken));
-        return changed > 0;
+        return await TranslateAsync(async () =>
+        {
+            await using var connection = await OpenAsync(cancellationToken);
+            // One statement, so that two processes cannot both end the run.
+            var changed = await connection.ExecuteAsync(new CommandDefinition(
+                Insert + $"""
+                 ON CONFLICT(id) DO UPDATE SET
+                    state = excluded.state, finished_ticks = excluded.finished_ticks, duration_ticks = excluded.duration_ticks,
+                    reason_code = excluded.reason_code, counts = excluded.counts, stages = excluded.stages
+                WHERE run_journal_1.state = '{nameof(IndexRunState.Running)}';
+                """,
+                Row.From(run), cancellationToken: cancellationToken));
+            return changed > 0;
+        });
     }
 
     public async ValueTask<IndexRun?> GetAsync(Guid runId, CancellationToken cancellationToken = default)
     {
-        await using var connection = await OpenAsync(cancellationToken);
-        var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
-            Select + " WHERE id = @id;", new { id = Text(runId) }, cancellationToken: cancellationToken));
-        return row?.ToRun();
+        return await TranslateAsync(async () =>
+        {
+            await using var connection = await OpenAsync(cancellationToken);
+            var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
+                Select + " WHERE id = @id;", new { id = Text(runId) }, cancellationToken: cancellationToken));
+            return row?.ToRun();
+        });
     }
 
     public async ValueTask<IReadOnlyList<IndexRun>> ListAsync(RunListQuery query, CancellationToken cancellationToken = default)
@@ -109,15 +120,18 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(query);
         ArgumentOutOfRangeException.ThrowIfLessThan(query.Limit, 1, nameof(query));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(query.Limit, RunListQuery.MaxLimit, nameof(query));
-        await using var connection = await OpenAsync(cancellationToken);
-        var rows = await connection.QueryAsync<Row>(new CommandDefinition(
-            Select + """
-             WHERE (@collectionId IS NULL OR collection_id = @collectionId) AND (@state IS NULL OR state = @state)
-            ORDER BY started_ticks DESC, id LIMIT @limit;
-            """,
-            new { collectionId = query.CollectionId, state = query.State?.ToString(), limit = query.Limit },
-            cancellationToken: cancellationToken));
-        return [.. rows.Select(row => row.ToRun())];
+        return await TranslateAsync<IReadOnlyList<IndexRun>>(async () =>
+        {
+            await using var connection = await OpenAsync(cancellationToken);
+            var rows = await connection.QueryAsync<Row>(new CommandDefinition(
+                Select + """
+                 WHERE (@collectionId IS NULL OR collection_id = @collectionId) AND (@state IS NULL OR state = @state)
+                ORDER BY started_ticks DESC, id LIMIT @limit;
+                """,
+                new { collectionId = query.CollectionId, state = query.State?.ToString(), limit = query.Limit },
+                cancellationToken: cancellationToken));
+            return [.. rows.Select(row => row.ToRun())];
+        });
     }
 
     /// <summary>Closes the pooled connections, so that the file can be moved or deleted.</summary>
@@ -126,6 +140,18 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         using var connection = new SqliteConnection(_connectionString);
         SqliteConnection.ClearPool(connection);
         return ValueTask.CompletedTask;
+    }
+
+    private static async ValueTask<T> TranslateAsync<T>(Func<ValueTask<T>> operation)
+    {
+        try
+        {
+            return await operation();
+        }
+        catch (SqliteException exception)
+        {
+            throw SqliteFailures.Translate(exception)!;
+        }
     }
 
     private async ValueTask<SqliteConnection> OpenAsync(CancellationToken cancellationToken)

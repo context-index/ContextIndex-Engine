@@ -48,7 +48,11 @@ public static class EngineStoreOpener
         var info = await store.OpenAsync(options.Mode, options.Policy, cancellationToken);
         if (info.WasReset)
         {
-            events?.Publish(new IndexReset(info.SchemaVersion));
+            events?.Publish(new IndexReset(info.SchemaVersion)
+            {
+                InstanceId = info.InstanceId,
+                PreviousInstanceId = info.PreviousInstanceId,
+            });
         }
         var stored = info.FormatFingerprint;
         if (stored is null && options.Mode == StoreOpenMode.ReadWrite)
@@ -60,7 +64,7 @@ public static class EngineStoreOpener
         {
             return new EngineStoreOpenResult(info, RebuildRequired: false);
         }
-        events?.Publish(new RebuildRequired(options.EngineFormat, HasStoredFormat: stored is not null));
+        events?.Publish(new RebuildRequired(options.EngineFormat, HasStoredFormat: stored is not null) { InstanceId = info.InstanceId });
         return new EngineStoreOpenResult(info, RebuildRequired: true);
     }
 }

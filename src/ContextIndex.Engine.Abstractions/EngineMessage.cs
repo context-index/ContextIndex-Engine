@@ -64,6 +64,19 @@ public static class EngineMessageCodes
     public const string StoreSchemaOutdated = "StoreSchemaOutdated";
     public const string StoreSchemaNewer = "StoreSchemaNewer";
     public const string ReadSnapshotExpired = "ReadSnapshotExpired";
+    public const string StoreBusy = "StoreBusy";
+    public const string StoreDamaged = "StoreDamaged";
+    public const string StoreFull = "StoreFull";
+    public const string StoreAccessFailed = "StoreAccessFailed";
+    public const string StoreFailed = "StoreFailed";
+    public const string StoreSealed = "StoreSealed";
+    public const string StoreNotSealed = "StoreNotSealed";
+    public const string EditionExists = "EditionExists";
+    public const string EditionTooLarge = "EditionTooLarge";
+    public const string StoreIdInUse = "StoreIdInUse";
+    public const string StoreNotRegistered = "StoreNotRegistered";
+    public const string StoreSetBusy = "StoreSetBusy";
+    public const string TemporaryFolderMissing = "TemporaryFolderMissing";
 }
 
 internal static class EngineMessageTexts
@@ -89,6 +102,19 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreSchemaOutdated] = "The index store schema is older than this engine and may not be changed in this mode.",
         [EngineMessageCodes.StoreSchemaNewer] = "The index store was written by a newer engine.",
         [EngineMessageCodes.ReadSnapshotExpired] = "The read snapshot is closed (for example because it was unused for too long).",
+        [EngineMessageCodes.StoreBusy] = "The index store is locked by another process or a long write.",
+        [EngineMessageCodes.StoreDamaged] = "The index store file is damaged or is not an index store.",
+        [EngineMessageCodes.StoreFull] = "The disk of the index store is full.",
+        [EngineMessageCodes.StoreAccessFailed] = "The index store file cannot be read or written.",
+        [EngineMessageCodes.StoreFailed] = "The index store failed ({Error}).",
+        [EngineMessageCodes.StoreSealed] = "The index store is a sealed edition and opens only read-only.",
+        [EngineMessageCodes.StoreNotSealed] = "The data is not a sealed edition of an index store.",
+        [EngineMessageCodes.EditionExists] = "A file with the name of the new edition already exists.",
+        [EngineMessageCodes.EditionTooLarge] = "The edition is larger than the limit of {MaxBytes} bytes for reading from a stream.",
+        [EngineMessageCodes.StoreIdInUse] = "Another writable store has the same store id; give the copy a new one.",
+        [EngineMessageCodes.StoreNotRegistered] = "The store is not registered in the store set.",
+        [EngineMessageCodes.StoreSetBusy] = "Too many stores are open and in use.",
+        [EngineMessageCodes.TemporaryFolderMissing] = "The folder for the temporary files does not exist.",
     };
 
     public static string Format(EngineMessage message)

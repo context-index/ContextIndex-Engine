@@ -36,6 +36,9 @@ public enum StoreFeature
 
     /// <summary>Reading the float32 vectors of given chunk ids (the in-memory ranker re-ranks its best candidates with them).</summary>
     VectorRead,
+
+    /// <summary>The random id of the store's content (<see cref="StoreInfo.InstanceId"/>).</summary>
+    InstanceId,
 }
 
 /// <summary>
@@ -63,6 +66,7 @@ public sealed record StoreCapabilities
         Transfer = CapabilityLevel.Native,
         Graph = CapabilityLevel.Native,
         VectorRead = CapabilityLevel.Native,
+        InstanceId = CapabilityLevel.Native,
     };
 
     public CapabilityLevel StreamedWrite { get; init; } = CapabilityLevel.Emulated;
@@ -93,6 +97,9 @@ public sealed record StoreCapabilities
     /// <summary>Emulated by default: one paged read per chunk id.</summary>
     public CapabilityLevel VectorRead { get; init; } = CapabilityLevel.Emulated;
 
+    /// <summary>Emulated by default: a value in meta.</summary>
+    public CapabilityLevel InstanceId { get; init; } = CapabilityLevel.Emulated;
+
     public CapabilityLevel Get(StoreFeature feature) => feature switch
     {
         StoreFeature.StreamedWrite => StreamedWrite,
@@ -108,6 +115,7 @@ public sealed record StoreCapabilities
         StoreFeature.Transfer => Transfer,
         StoreFeature.Graph => Graph,
         StoreFeature.VectorRead => VectorRead,
+        StoreFeature.InstanceId => InstanceId,
         _ => throw new ArgumentOutOfRangeException(nameof(feature), feature, null),
     };
 

@@ -193,5 +193,10 @@ public abstract class DelegatingIndexStore : IndexStoreBase
     protected internal override ValueTask<GraphData> GetGraphCoreAsync(string collectionId, CancellationToken cancellationToken) =>
         Inner.GetGraphCoreAsync(collectionId, cancellationToken);
 
+    protected internal override ValueTask<string> RenewInstanceIdCoreAsync(CancellationToken cancellationToken) =>
+        Inner.RenewInstanceIdCoreAsync(cancellationToken);
+
+    protected internal override Exception? TranslateFailure(Exception exception) => Inner.TranslateFailure(exception);
+
     protected internal override ValueTask DisposeCoreAsync() => _leaveInnerOpen ? ValueTask.CompletedTask : Inner.DisposeAsync();
 }

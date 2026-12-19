@@ -21,10 +21,24 @@ public abstract record EngineEvent;
 /// left unchanged; the host decides when the rebuild runs. <see cref="HasStoredFormat"/> is false when a read-only store carries no
 /// format at all.
 /// </summary>
-public sealed record RebuildRequired(string EngineFormat, bool HasStoredFormat) : EngineEvent;
+public sealed record RebuildRequired(string EngineFormat, bool HasStoredFormat) : EngineEvent
+{
+    /// <summary>The store (<see cref="StoreInfo.InstanceId"/>).</summary>
+    public string? InstanceId { get; init; }
+}
 
-/// <summary>The store discarded its content when it opened (an outdated schema was reset, design 3.3, Q7).</summary>
-public sealed record IndexReset(int SchemaVersion) : EngineEvent;
+/// <summary>
+/// The store discarded its content when it opened (an outdated schema was reset, design 3.3, Q7). The reset gave it a new id: a host
+/// that remembers stores by id replaces <see cref="PreviousInstanceId"/> with <see cref="InstanceId"/>.
+/// </summary>
+public sealed record IndexReset(int SchemaVersion) : EngineEvent
+{
+    /// <summary>The id since the reset (<see cref="StoreInfo.InstanceId"/>).</summary>
+    public string? InstanceId { get; init; }
+
+    /// <summary>The id before the reset; null when the store had none.</summary>
+    public string? PreviousInstanceId { get; init; }
+}
 
 /// <summary>
 /// An optional store feature the engine wanted is off for this store (design 3.3): raised once per store and sink. Hosts read

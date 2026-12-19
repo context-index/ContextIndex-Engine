@@ -51,7 +51,12 @@ public sealed class InMemoryStorage
     internal void Reset()
     {
         var generations = Meta.Where(pair => pair.Key.StartsWith(IndexStoreBase.GenerationMetaKeyPrefix, StringComparison.Ordinal)).ToArray();
+        var instanceId = Meta.GetValueOrDefault(IndexStoreBase.InstanceIdMetaKey);
         Meta.Clear();
+        if (instanceId is not null)
+        {
+            Meta[IndexStoreBase.InstanceIdMetaKey] = instanceId; // The open that resets reports it and replaces it.
+        }
         foreach (var (key, value) in generations)
         {
             Meta[key] = (long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture);

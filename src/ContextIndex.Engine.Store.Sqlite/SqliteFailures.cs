@@ -1,0 +1,27 @@
+// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+
+using Microsoft.Data.Sqlite;
+
+namespace ContextIndex.Engine.Store.Sqlite;
+
+/// <summary>Turns SQLite errors into engine exceptions with a stable error code.</summary>
+internal static class SqliteFailures
+{
+    public static Exception? Translate(Exception exception) => exception is SqliteException sqlite
+        ? new StoreFailureException(MessageOf(sqlite), sqlite)
+        : null;
+
+    /// <summary>A file that could not be read outside SQLite (the header of an index file).</summary>
+    public static StoreFailureException AccessFailed(Exception exception) =>
+        new(new EngineMessage(EngineMessageCodes.StoreAccessFailed), exception);
+
+    private static EngineMessage MessageOf(SqliteException exception) => exception.SqliteErrorCode switch
+    {
+        SQLitePCL.raw.SQLITE_BUSY or SQLitePCL.raw.SQLITE_LOCKED => new(EngineMessageCodes.StoreBusy),
+        SQLitePCL.raw.SQLITE_CORRUPT or SQLitePCL.raw.SQLITE_NOTADB => new(EngineMessageCodes.StoreDamaged),
+        SQLitePCL.raw.SQLITE_FULL => new(EngineMessageCodes.StoreFull),
+        SQLitePCL.raw.SQLITE_PERM or SQLitePCL.raw.SQLITE_READONLY or SQLitePCL.raw.SQLITE_IOERR or SQLitePCL.raw.SQLITE_CANTOPEN =>
+            new(EngineMessageCodes.StoreAccessFailed),
+        var code => EngineMessage.Create(EngineMessageCodes.StoreFailed, ("Error", "SQLite " + code)),
+    };
+}

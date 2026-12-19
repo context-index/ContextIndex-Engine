@@ -26,7 +26,22 @@ public enum StoreUpgradePolicy
 /// the engine then raises <c>IndexReset</c>. When several stores open an outdated index at the same time, only one resets it.
 /// A <see cref="FormatFingerprint"/> different from the engine's format raises <c>RebuildRequired</c>.
 /// </summary>
-public sealed record StoreInfo(string? FormatFingerprint, int SchemaVersion, bool WasReset);
+public sealed record StoreInfo(string? FormatFingerprint, int SchemaVersion, bool WasReset)
+{
+    /// <summary>
+    /// The public store id (design 3.11, N7): 32 random hexadecimal digits, made when the store was created and kept inside it. It is
+    /// not derived from a path, a name or a secret, so hosts may show and log it. It stays the same when the file is renamed or moved
+    /// and in every copy of the file (see <see cref="IndexStoreBase.RenewInstanceIdAsync"/>). It changes when an engine upgrade resets
+    /// the schema: <see cref="PreviousInstanceId"/> then has the old id. Null when a store opened read-only has none yet.
+    /// </summary>
+    public string? InstanceId { get; init; }
+
+    /// <summary>With <see cref="WasReset"/>: the id before the reset, or null when the store had none.</summary>
+    public string? PreviousInstanceId { get; init; }
+
+    /// <summary>The store is a sealed edition: it never changes and opens only with <see cref="StoreOpenMode.ReadOnly"/>.</summary>
+    public bool IsSealed { get; init; }
+}
 
 /// <summary>
 /// One sweep run over a source (design 3.3, Q2): keys marked seen survive, <c>RemoveUnseenAsync</c> deletes the rest.

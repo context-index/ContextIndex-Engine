@@ -14,6 +14,7 @@ namespace ContextIndex.Engine.Store.Sqlite;
 internal sealed class HeldReadTransaction : IAsyncDisposable
 {
     private readonly SqliteConnection _connection;
+    private readonly EditionImage? _image;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly TimeProvider _time;
     private readonly TimeSpan _idleTimeout;
@@ -21,9 +22,10 @@ internal sealed class HeldReadTransaction : IAsyncDisposable
     private long _lastUsed;
     private volatile bool _closed;
 
-    private HeldReadTransaction(SqliteConnection connection, SqliteReadSnapshotOptions options)
+    private HeldReadTransaction(SqliteConnection connection, EditionImage? image, SqliteReadSnapshotOptions options)
     {
         _connection = connection;
+        _image = image;
         _time = options.TimeProvider;
         _idleTimeout = options.IdleTimeout;
         _lastUsed = _time.GetTimestamp();
@@ -36,24 +38,27 @@ internal sealed class HeldReadTransaction : IAsyncDisposable
     public Action? Closed { get; set; }
 
     /// <summary>Starts the transaction. SQLite pins the state at the first read, not at BEGIN: the caller reads at once.</summary>
+    /// <param name="storeConnectionString">The connection string of the store.</param>
+    /// <param name="image">The edition the store reads from memory, or null.</param>
+    /// <param name="options">Idle time and clock.</param>
+    /// <param name="cancellationToken">Cancels the open.</param>
     public static async ValueTask<HeldReadTransaction> BeginAsync(
-        string databasePath, SqliteReadSnapshotOptions options, CancellationToken cancellationToken)
+        string storeConnectionString, EditionImage? image, SqliteReadSnapshotOptions options, CancellationToken cancellationToken)
     {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder(storeConnectionString)
         {
-            DataSource = databasePath,
-            Mode = SqliteOpenMode.ReadOnly,
+            Mode = image is null ? SqliteOpenMode.ReadOnly : SqliteOpenMode.Memory,
             Pooling = false,
-            DefaultTimeout = 30,
         }.ToString());
         try
         {
             await connection.OpenAsync(cancellationToken);
+            image?.Attach(connection);
             await using var command = connection.CreateCommand();
             // SQL instead of BeginTransaction(): the store's commands then need no transaction object.
             command.CommandText = "BEGIN DEFERRED;";
             await command.ExecuteNonQueryAsync(cancellationToken);
-            return new HeldReadTransaction(connection, options);
+            return new HeldReadTransaction(connection, image, options);
         }
         catch
         {
@@ -140,6 +145,7 @@ internal sealed class HeldReadTransaction : IAsyncDisposable
         _closed = true;
         _idleTimer.Dispose();
         _connection.Dispose();
+        GC.KeepAlive(_image);
         Closed?.Invoke();
     }
 }

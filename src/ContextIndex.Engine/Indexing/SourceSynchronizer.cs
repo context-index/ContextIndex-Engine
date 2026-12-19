@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
 
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Indexing;
@@ -37,6 +38,12 @@ public sealed record SyncOptions
     /// Receives <see cref="StoreFeatureUnavailable"/> once per store when missing documents cannot be removed (sweep declared NoOp).
     /// </summary>
     public IEngineEventSink? Events { get; init; }
+
+    /// <summary>
+    /// The index run the synchronisation belongs to: its store writes are measured as <see cref="EngineStage.Write"/>, and
+    /// <see cref="IndexRunner"/> publishes one <see cref="StageMeasured"/> for them when the run ends. Null: not measured.
+    /// </summary>
+    public IndexRunContext? Run { get; init; }
 }
 
 /// <summary>What a synchronisation did. <see cref="Extracted"/> counts calls of the extractor.</summary>
@@ -96,9 +103,18 @@ public static class SourceSynchronizer
 
         async ValueTask FlushAsync()
         {
+            if (documents.Count + revisions.Count + pendingSeen.Count == 0)
+            {
+                return;
+            }
+            using var write = options.Run?.Measure(EngineStage.Write);
             if (documents.Count > 0)
             {
                 var result = await store.UpsertDocumentsAsync(documents, cancellationToken);
+                if (write is not null)
+                {
+                    write.Count = result.Written;
+                }
                 reindexed += result.Written;
                 rejected.AddRange(result.Rejected);
                 documents.Clear();
@@ -178,10 +194,12 @@ public static class SourceSynchronizer
         var removed = 0;
         if (run is not null)
         {
+            using var write = options.Run?.Measure(EngineStage.Write);
             removed = await store.RemoveUnseenAsync(run, cancellationToken);
         }
         else if (options.RemoveMissing && sweepLevel == CapabilityLevel.NotSupported)
         {
+            using var write = options.Run?.Measure(EngineStage.Write);
             var missing = stored.Keys.Where(key => !seen.Contains(key)).ToArray();
             removed = missing.Length == 0 ? 0 : await store.DeleteDocumentsAsync(collectionId, sourceId, missing, cancellationToken);
         }
