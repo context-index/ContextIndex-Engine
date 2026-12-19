@@ -17,7 +17,7 @@ namespace ContextIndex.Engine.Indexing;
 /// Both ways give the same passages.
 /// </summary>
 internal sealed class TextDocumentReader(
-    ISourceConnector connector, ChunkerOptions chunking, bool keysArePaths, int bufferBytes, IndexRunContext run)
+    ISourceConnector connector, ChunkerOptions chunking, bool keysArePaths, bool skipGenerated, int bufferBytes, IndexRunContext run)
 {
     /// <summary>Enough for every check of <see cref="TextDecoder.Sniff"/>.</summary>
     private const int SniffBytes = 1 << 16;
@@ -29,9 +29,9 @@ internal sealed class TextDocumentReader(
         "doc", "docx", "ppt", "pptx", "xls", "xlsx", "image",
     };
 
-    /// <summary>Everything that decides how a text is cut; the number grows when the code changes its output.</summary>
-    public static string FingerprintOf(ChunkerOptions chunking, bool keysArePaths) => FormattableString.Invariant(
-        $"engine-text:1:{chunking.EffectiveTarget}:{chunking.EffectiveMax}:{chunking.LineNumbers}:{chunking.SplitLongLines}:{keysArePaths}");
+    /// <summary>Everything that decides whether and how a text is cut; the number grows when the code changes its output.</summary>
+    public static string FingerprintOf(ChunkerOptions chunking, bool keysArePaths, bool skipGenerated) => FormattableString.Invariant(
+        $"engine-text:1:{chunking.EffectiveTarget}:{chunking.EffectiveMax}:{chunking.LineNumbers}:{chunking.SplitLongLines}:{keysArePaths}:{skipGenerated}");
 
     public async ValueTask<ExtractedDocument> ReadAsync(SourceEntry entry, CancellationToken cancellationToken)
     {
@@ -55,11 +55,11 @@ internal sealed class TextDocumentReader(
                     DecodeOutcome outcome;
                     if (length <= bufferBytes)
                     {
-                        (outcome, text, _) = TextDecoder.Decode(buffer.AsSpan(0, length));
+                        (outcome, text, _) = TextDecoder.Decode(buffer.AsSpan(0, length), skipGenerated);
                     }
                     else
                     {
-                        outcome = TextDecoder.Sniff(buffer.AsSpan(0, Math.Min(length, SniffBytes)));
+                        outcome = TextDecoder.Sniff(buffer.AsSpan(0, Math.Min(length, SniffBytes)), skipGenerated);
                         large = LargeText.Of(buffer.AsSpan(0, length));
                     }
                     if (outcome != DecodeOutcome.Text)

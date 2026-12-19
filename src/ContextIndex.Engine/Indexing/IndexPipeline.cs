@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
 
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Files;
 using ContextIndex.Engine.Runs;
@@ -15,6 +16,9 @@ namespace ContextIndex.Engine.Indexing;
 /// <list type="bullet">
 /// <item>The run is in the journal and always ends Completed, Failed or Cancelled; it never throws what its work throws.</item>
 /// <item>A document that cannot be read is reported and keeps its indexed version; the run goes on.</item>
+/// <item>A source that fails as a whole is reported; the other sources are still processed and the run ends Failed.</item>
+/// <item>The store remembers the sources of a collection: the documents of a source that is no longer listed are removed
+/// (<see cref="IndexRunOptions.KeepUnlistedSources"/>).</item>
 /// <item>Documents are committed in batches. A run after an interrupted one goes on where that one stopped: committed documents are
 /// recognised by their change token, or by a checkpoint when the source has no tokens.</item>
 /// <item>One run per collection at a time (<see cref="IWriteLease"/>); a second one ends Cancelled.</item>
@@ -49,7 +53,10 @@ public sealed class IndexPipeline
 
     /// <summary>Runs on the thread pool, never on the caller's thread.</summary>
     /// <param name="collectionId">The collection.</param>
-    /// <param name="sources">The sources to synchronise, in this order. Documents of other sources of the collection stay.</param>
+    /// <param name="sources">
+    /// All sources of the collection, in this order. The documents of a source an earlier run synchronised and this list leaves out are
+    /// removed, unless <see cref="IndexRunOptions.KeepUnlistedSources"/> is set.
+    /// </param>
     /// <param name="run">Null: the defaults.</param>
     /// <param name="progress">Called on a thread-pool thread after every commit.</param>
     /// <param name="cancellationToken">Ends the run after the current store call; committed documents stay.</param>
@@ -64,14 +71,20 @@ public sealed class IndexPipeline
         Validate(sources);
         run ??= new IndexRunOptions();
         var reports = new List<SourceRunReport>();
+        var failures = new List<SourceFailure>();
+        var removed = new List<RemovedSource>();
         var outcome = await Task.Run(
             async () => await _runner.RunAsync(
                 collectionId,
                 sources.Count == 1 ? sources[0].Id : null,
-                (context, token) => SyncAsync(collectionId, sources, run, progress, reports, context, token),
+                (context, token) => SyncAsync(collectionId, sources, run, progress, reports, failures, removed, context, token),
                 cancellationToken),
             CancellationToken.None);
-        return new IndexRunResult(outcome.Run, reports, outcome.Exception, outcome.JournalException);
+        return new IndexRunResult(outcome.Run, reports, outcome.Exception, outcome.JournalException)
+        {
+            FailedSources = failures,
+            RemovedSources = removed,
+        };
     }
 
     internal static void Validate(IReadOnlyList<CollectionSource> sources)
@@ -93,6 +106,8 @@ public sealed class IndexPipeline
         IndexRunOptions run,
         IProgress<IndexProgress>? progress,
         List<SourceRunReport> reports,
+        List<SourceFailure> failures,
+        List<RemovedSource> removed,
         IndexRunContext context,
         CancellationToken cancellationToken)
     {
@@ -113,9 +128,58 @@ public sealed class IndexPipeline
         }
         await using var lease = acquired.Lease;
         FileSource.ThrowIfOverlapping(sources.OfType<FileSource>());
+
+        var listed = sources.Select(source => source.Id).ToHashSet();
+        var remembered = await CollectionSources.ReadAsync(_store, collectionId, cancellationToken);
+        if (!listed.IsSubsetOf(remembered))
+        {
+            // Before the first document is written: an interrupted run must not leave documents of a source nobody remembers.
+            await CollectionSources.WriteAsync(_store, collectionId, listed.Union(remembered), cancellationToken);
+        }
         foreach (var source in sources)
         {
-            reports.Add(await SyncSourceAsync(collectionId, source, run, progress, context, cancellationToken));
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                reports.Add(await SyncSourceAsync(collectionId, source, run, progress, context, cancellationToken));
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested && !IsStoreFailure(exception))
+            {
+                failures.Add(new SourceFailure(source.Id, exception));
+            }
+        }
+        // Last: documents that moved from a removed source to another one are already searchable there.
+        if (!run.KeepUnlistedSources)
+        {
+            await RemoveUnlistedAsync(collectionId, listed, remembered, removed, context, cancellationToken);
+        }
+        if (failures.Count > 0)
+        {
+            ExceptionDispatchInfo.Throw(failures[0].Exception);
+        }
+    }
+
+    /// <summary>The store serves all sources: when it fails, going on with the next source makes no sense.</summary>
+    private static bool IsStoreFailure(Exception exception) =>
+        exception is StoreFailureException or StoreUnavailableException or StoreReadOnlyException or StoreNotOpenException;
+
+    private async ValueTask RemoveUnlistedAsync(
+        string collectionId,
+        HashSet<Guid> listed,
+        IReadOnlyList<Guid> remembered,
+        List<RemovedSource> removed,
+        IndexRunContext context,
+        CancellationToken cancellationToken)
+    {
+        foreach (var sourceId in remembered.Where(id => !listed.Contains(id)))
+        {
+            using var write = context.Measure(EngineStage.Write);
+            var documents = await _store.DeleteSourceAsync(collectionId, sourceId, cancellationToken);
+            context.Counts = context.Counts with { Removed = context.Counts.Removed + documents };
+            removed.Add(new RemovedSource(sourceId, documents));
+            await RunCheckpoint.ClearAsync(_store, sourceId, cancellationToken);
+            await CollectionSources.WriteAsync(
+                _store, collectionId, listed.Union(remembered).Except(removed.Select(source => source.SourceId)), cancellationToken);
         }
     }
 
@@ -136,8 +200,9 @@ public sealed class IndexPipeline
         {
             byKey.TryAdd(entry.Key, entry);
         }
-        var fingerprint = TextDocumentReader.FingerprintOf(source.Chunking, source.HasPathKeys);
-        var reader = new TextDocumentReader(connector, source.Chunking, source.HasPathKeys, _options.MaxBufferedBytes, context);
+        var fingerprint = TextDocumentReader.FingerprintOf(source.Chunking, source.HasPathKeys, source.SkipsGeneratedFiles);
+        var reader = new TextDocumentReader(
+            connector, source.Chunking, source.HasPathKeys, source.SkipsGeneratedFiles, _options.MaxBufferedBytes, context);
 
         var checkpoint = await RunCheckpoint.ReadAsync(_store, source.Id, cancellationToken);
         var hasCheckpoint = checkpoint is not null;

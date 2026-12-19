@@ -88,6 +88,8 @@ ContextIndex.Engine.Files.ScanPolicy.MaxFileSizeBytes.init -> void
 ContextIndex.Engine.Files.ScanPolicy.RespectGitIgnore.get -> bool
 ContextIndex.Engine.Files.ScanPolicy.RespectGitIgnore.init -> void
 ContextIndex.Engine.Files.ScanPolicy.ScanPolicy() -> void
+ContextIndex.Engine.Files.ScanPolicy.SkipGeneratedFiles.get -> bool
+ContextIndex.Engine.Files.ScanPolicy.SkipGeneratedFiles.init -> void
 ContextIndex.Engine.Files.ScanPolicy.SymbolicLinks.get -> ContextIndex.Engine.Files.LinkMode
 ContextIndex.Engine.Files.ScanPolicy.SymbolicLinks.init -> void
 ContextIndex.Engine.Files.ScanPolicy.WellKnownFiles.get -> bool
@@ -171,19 +173,43 @@ ContextIndex.Engine.Indexing.IndexRunOptions.Equals(ContextIndex.Engine.Indexing
 ContextIndex.Engine.Indexing.IndexRunOptions.IgnoreChangeTokens.get -> bool
 ContextIndex.Engine.Indexing.IndexRunOptions.IgnoreChangeTokens.init -> void
 ContextIndex.Engine.Indexing.IndexRunOptions.IndexRunOptions() -> void
+ContextIndex.Engine.Indexing.IndexRunOptions.KeepUnlistedSources.get -> bool
+ContextIndex.Engine.Indexing.IndexRunOptions.KeepUnlistedSources.init -> void
 ContextIndex.Engine.Indexing.IndexRunResult
 ContextIndex.Engine.Indexing.IndexRunResult.<Clone>$() -> ContextIndex.Engine.Indexing.IndexRunResult!
 ContextIndex.Engine.Indexing.IndexRunResult.Deconstruct(out ContextIndex.Engine.Runs.IndexRun! Run, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Indexing.SourceRunReport!>! Sources, out System.Exception? Exception, out System.Exception? JournalException) -> void
 ContextIndex.Engine.Indexing.IndexRunResult.Equals(ContextIndex.Engine.Indexing.IndexRunResult? other) -> bool
 ContextIndex.Engine.Indexing.IndexRunResult.Exception.get -> System.Exception?
 ContextIndex.Engine.Indexing.IndexRunResult.Exception.init -> void
+ContextIndex.Engine.Indexing.IndexRunResult.FailedSources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Indexing.SourceFailure!>!
+ContextIndex.Engine.Indexing.IndexRunResult.FailedSources.init -> void
 ContextIndex.Engine.Indexing.IndexRunResult.IndexRunResult(ContextIndex.Engine.Runs.IndexRun! Run, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Indexing.SourceRunReport!>! Sources, System.Exception? Exception, System.Exception? JournalException) -> void
 ContextIndex.Engine.Indexing.IndexRunResult.JournalException.get -> System.Exception?
 ContextIndex.Engine.Indexing.IndexRunResult.JournalException.init -> void
+ContextIndex.Engine.Indexing.IndexRunResult.RemovedSources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Indexing.RemovedSource!>!
+ContextIndex.Engine.Indexing.IndexRunResult.RemovedSources.init -> void
 ContextIndex.Engine.Indexing.IndexRunResult.Run.get -> ContextIndex.Engine.Runs.IndexRun!
 ContextIndex.Engine.Indexing.IndexRunResult.Run.init -> void
 ContextIndex.Engine.Indexing.IndexRunResult.Sources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Indexing.SourceRunReport!>!
 ContextIndex.Engine.Indexing.IndexRunResult.Sources.init -> void
+ContextIndex.Engine.Indexing.RemovedSource
+ContextIndex.Engine.Indexing.RemovedSource.<Clone>$() -> ContextIndex.Engine.Indexing.RemovedSource!
+ContextIndex.Engine.Indexing.RemovedSource.Deconstruct(out System.Guid SourceId, out int Documents) -> void
+ContextIndex.Engine.Indexing.RemovedSource.Documents.get -> int
+ContextIndex.Engine.Indexing.RemovedSource.Documents.init -> void
+ContextIndex.Engine.Indexing.RemovedSource.Equals(ContextIndex.Engine.Indexing.RemovedSource? other) -> bool
+ContextIndex.Engine.Indexing.RemovedSource.RemovedSource(System.Guid SourceId, int Documents) -> void
+ContextIndex.Engine.Indexing.RemovedSource.SourceId.get -> System.Guid
+ContextIndex.Engine.Indexing.RemovedSource.SourceId.init -> void
+ContextIndex.Engine.Indexing.SourceFailure
+ContextIndex.Engine.Indexing.SourceFailure.<Clone>$() -> ContextIndex.Engine.Indexing.SourceFailure!
+ContextIndex.Engine.Indexing.SourceFailure.Deconstruct(out System.Guid SourceId, out System.Exception! Exception) -> void
+ContextIndex.Engine.Indexing.SourceFailure.Equals(ContextIndex.Engine.Indexing.SourceFailure? other) -> bool
+ContextIndex.Engine.Indexing.SourceFailure.Exception.get -> System.Exception!
+ContextIndex.Engine.Indexing.SourceFailure.Exception.init -> void
+ContextIndex.Engine.Indexing.SourceFailure.SourceFailure(System.Guid SourceId, System.Exception! Exception) -> void
+ContextIndex.Engine.Indexing.SourceFailure.SourceId.get -> System.Guid
+ContextIndex.Engine.Indexing.SourceFailure.SourceId.init -> void
 ContextIndex.Engine.Indexing.SourceItem
 ContextIndex.Engine.Indexing.SourceItem.<Clone>$() -> ContextIndex.Engine.Indexing.SourceItem!
 ContextIndex.Engine.Indexing.SourceItem.ChangeToken.get -> string?
@@ -606,6 +632,12 @@ override ContextIndex.Engine.Indexing.IndexRunOptions.ToString() -> string!
 override ContextIndex.Engine.Indexing.IndexRunResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.Indexing.IndexRunResult.GetHashCode() -> int
 override ContextIndex.Engine.Indexing.IndexRunResult.ToString() -> string!
+override ContextIndex.Engine.Indexing.RemovedSource.Equals(object? obj) -> bool
+override ContextIndex.Engine.Indexing.RemovedSource.GetHashCode() -> int
+override ContextIndex.Engine.Indexing.RemovedSource.ToString() -> string!
+override ContextIndex.Engine.Indexing.SourceFailure.Equals(object? obj) -> bool
+override ContextIndex.Engine.Indexing.SourceFailure.GetHashCode() -> int
+override ContextIndex.Engine.Indexing.SourceFailure.ToString() -> string!
 override ContextIndex.Engine.Indexing.SourceItem.Equals(object? obj) -> bool
 override ContextIndex.Engine.Indexing.SourceItem.GetHashCode() -> int
 override ContextIndex.Engine.Indexing.SourceItem.ToString() -> string!
@@ -705,6 +737,10 @@ static ContextIndex.Engine.Indexing.IndexRunOptions.operator !=(ContextIndex.Eng
 static ContextIndex.Engine.Indexing.IndexRunOptions.operator ==(ContextIndex.Engine.Indexing.IndexRunOptions? left, ContextIndex.Engine.Indexing.IndexRunOptions? right) -> bool
 static ContextIndex.Engine.Indexing.IndexRunResult.operator !=(ContextIndex.Engine.Indexing.IndexRunResult? left, ContextIndex.Engine.Indexing.IndexRunResult? right) -> bool
 static ContextIndex.Engine.Indexing.IndexRunResult.operator ==(ContextIndex.Engine.Indexing.IndexRunResult? left, ContextIndex.Engine.Indexing.IndexRunResult? right) -> bool
+static ContextIndex.Engine.Indexing.RemovedSource.operator !=(ContextIndex.Engine.Indexing.RemovedSource? left, ContextIndex.Engine.Indexing.RemovedSource? right) -> bool
+static ContextIndex.Engine.Indexing.RemovedSource.operator ==(ContextIndex.Engine.Indexing.RemovedSource? left, ContextIndex.Engine.Indexing.RemovedSource? right) -> bool
+static ContextIndex.Engine.Indexing.SourceFailure.operator !=(ContextIndex.Engine.Indexing.SourceFailure? left, ContextIndex.Engine.Indexing.SourceFailure? right) -> bool
+static ContextIndex.Engine.Indexing.SourceFailure.operator ==(ContextIndex.Engine.Indexing.SourceFailure? left, ContextIndex.Engine.Indexing.SourceFailure? right) -> bool
 static ContextIndex.Engine.Indexing.SourceItem.operator !=(ContextIndex.Engine.Indexing.SourceItem? left, ContextIndex.Engine.Indexing.SourceItem? right) -> bool
 static ContextIndex.Engine.Indexing.SourceItem.operator ==(ContextIndex.Engine.Indexing.SourceItem? left, ContextIndex.Engine.Indexing.SourceItem? right) -> bool
 static ContextIndex.Engine.Indexing.SourceRunReport.operator !=(ContextIndex.Engine.Indexing.SourceRunReport? left, ContextIndex.Engine.Indexing.SourceRunReport? right) -> bool

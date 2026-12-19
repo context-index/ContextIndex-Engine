@@ -65,9 +65,12 @@ The engine does not store the collections; the host sets them after every start.
 | Case | Result |
 |---|---|
 | A document cannot be read, or changes while it is read | reported in `Rejected`; its indexed version stays |
-| Binary, generated, or a format without a reader (PDF, Office, images) | reported in `Rejected`; an older indexed text is removed |
+| Binary, or a format without a reader (images; Office and PDF without an analyzer) | reported in `Rejected`; an older indexed text is removed |
+| A file with the mark of a generator, when `ScanPolicy.SkipGeneratedFiles` is on (default; off in `ScanPolicy.Documents`) | reported in `Rejected`; an older indexed text is removed |
 | Larger than the limit of the source, or only in the cloud | reported in `Skipped`; its indexed version stays |
-| The connector or the store fails | the run ends `Failed` with the error code; committed documents stay |
+| A source fails as a whole | reported in `FailedSources`; the other sources are processed, then the run ends `Failed` with the first error |
+| The store fails | the run ends `Failed` with the error code at once; committed documents stay |
+| A source is no longer listed | its documents are removed and reported in `RemovedSources`, unless `KeepUnlistedSources` is set |
 | Cancelled | the run ends `Cancelled`; committed documents stay, nothing is removed |
 | Another run writes to the collection | the run ends `Cancelled` with `IndexingElsewhere`, also as an event |
 | The store is read-only or has another engine format | the run ends `Failed` with `StoreReadOnly` or `StoreRebuildRequired` |
@@ -75,6 +78,9 @@ The engine does not store the collections; the host sets them after every start.
 **Resuming.** The next run continues after an interrupted one. Documents with change tokens need nothing for that. For the others the store's
 meta keeps the last committed key (`engine.run.<source>.checkpoint`) until a run finishes. A resumed run does not read the documents
 before it again (`SyncResult.Resumed`), so a change made to one of them after the interruption is found by the run after it.
+
+**Sources of a collection.** The store's meta keeps the ids of the sources that were synchronised (`engine.collection.<id>.sources`). A run gets
+all sources of its collection. For a run over a part of them, set `IndexRunOptions.KeepUnlistedSources`.
 
 **Several processes.** The default write lease works inside one process. When several processes open the same index, the host sets
 `IndexPipelineOptions.WriteLease`.

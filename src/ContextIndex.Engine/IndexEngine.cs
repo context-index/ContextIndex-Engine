@@ -77,8 +77,8 @@ public sealed class IndexEngine : IAsyncDisposable
 
     /// <summary>
     /// Says where the documents of a collection come from, or replaces that. Nothing is stored or indexed: a host sets its collections
-    /// after every start and calls <see cref="SyncAsync"/>. Documents of a source that is no longer listed stay in the store until
-    /// <see cref="IndexStoreBase.DeleteSourceAsync"/>.
+    /// after every start and calls <see cref="SyncAsync"/>. The next run removes the documents of sources that are no longer listed
+    /// (<see cref="IndexRunOptions.KeepUnlistedSources"/>).
     /// </summary>
     public void SetCollection(CollectionSpec collection)
     {
