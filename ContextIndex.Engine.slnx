@@ -8,6 +8,7 @@
     <Project Path="src/ContextIndex.Engine/ContextIndex.Engine.csproj" />
     <Project Path="src/ContextIndex.Engine.Store.Sqlite/ContextIndex.Engine.Store.Sqlite.csproj" />
     <Project Path="src/ContextIndex.Engine.Testing/ContextIndex.Engine.Testing.csproj" />
+    <Project Path="src/ContextIndex.Engine.WebSearch/ContextIndex.Engine.WebSearch.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/ContextIndex.Engine.Benchmarks/ContextIndex.Engine.Benchmarks.csproj" />
@@ -15,5 +16,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/ContextIndex.Engine.Tests/ContextIndex.Engine.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Store.Sqlite.Tests/ContextIndex.Engine.Store.Sqlite.Tests.csproj" />
+    <Project Path="tests/ContextIndex.Engine.WebSearch.Tests/ContextIndex.Engine.WebSearch.Tests.csproj" />
   </Folder>
 </Solution>

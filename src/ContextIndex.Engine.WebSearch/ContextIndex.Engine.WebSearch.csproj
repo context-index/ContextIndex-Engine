@@ -1,0 +1,20 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Web search and page text. The engine does not know this package. Of AngleSharp only the HTML tokenizer and the encodings are used. -->
+  <PropertyGroup>
+    <Description>Web search for applications built on ContextIndex Engine: a SearXNG provider and a page fetcher that connects only to public addresses, limits size, time and redirects, runs no script and returns the main text of a page marked as untrusted.</Description>
+    <RootNamespace>ContextIndex.Engine.WebSearch</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AngleSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ContextIndex.Engine.WebSearch.Tests" />
+  </ItemGroup>
+</Project>
