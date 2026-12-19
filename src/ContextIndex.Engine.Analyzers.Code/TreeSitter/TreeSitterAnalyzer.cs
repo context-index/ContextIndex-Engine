@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
 namespace ContextIndex.Engine.Analyzers.Code.TreeSitter;
 
 /// <summary>
@@ -31,7 +32,7 @@ internal sealed unsafe class TreeSitterAnalyzer(SyntaxRules rules, CodeAnalyzerO
                 continue;
             }
             // JSX is an error for the grammar of TypeScript, and a class in a header for the one of C: then the second one reads the file.
-            if (grammar.Parse(kind, text, options.MaxParserMemoryBytes, Walk, cancellationToken))
+            if (grammar.Parse(kind, text, Options.MaxParserMemoryBytes, Walk, cancellationToken))
             {
                 return;
             }
@@ -81,7 +82,7 @@ internal sealed unsafe class TreeSitterAnalyzer(SyntaxRules rules, CodeAnalyzerO
                             outline.Add(outline.WithLeading(line, rules.Leading), level, $"{rule.Word} {name}");
                             // Of several declarations in one statement only the first begins with it.
                             start = -1;
-                            outline.Title ??= rule.IsContainer && rule.Word is not ("namespace" or "module" or "mod") ? Outline.Clean(name) : null;
+                            outline.Title ??= rule.IsType ? Outline.Clean(name) : null;
                         }
                         if (rule.IsScope || (type == "namespace_definition" && !hasBody && name is not null))
                         {

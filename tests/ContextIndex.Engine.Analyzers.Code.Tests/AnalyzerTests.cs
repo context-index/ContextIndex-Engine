@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
 using System.Text;
 using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Sources;
@@ -259,7 +260,7 @@ public sealed class AnalyzerTests
             "Order", "1:1:package org.shop", "3:2:class Order", "6:3:Order(int id)", "7:3:add(U a)", "9:3:enum State", "11:2:record Point(int x)");
         await StructureAsync(
             "go", "package shop\n\n// Order is one.\ntype Order[T any] struct{ ID int }\n\nfunc (o *Order[T]) Add(x int) error { return nil }\nfunc New() *Order { return nil }\ntype (\n\tA int\n\tB int\n)\n",
-            null, "1:1:package shop", "3:2:type Order", "6:2:Order.Add(x int)", "7:2:New()", "8:2:type A", "10:2:type B");
+            "Order", "1:1:package shop", "3:2:type Order", "6:2:Order.Add(x int)", "7:2:New()", "8:2:type A", "10:2:type B");
     }
 
     [Fact]

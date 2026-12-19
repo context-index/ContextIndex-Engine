@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace ContextIndex.Engine.Analyzers.Code.CSharp;
@@ -18,16 +19,19 @@ internal static class CSharpNesting
 
     /// <summary>
     /// Tokens since the last separator, over all open brackets: nothing can be nested deeper without brackets. Also the number of
-    /// interpolated strings and of <c>#if</c> directives. Every one of them fits into <see cref="StackBytes"/>.
+    /// <c>#if</c> directives. Every one of them fits into <see cref="StackBytes"/>.
     /// </summary>
     public const int MaxRun = 10_000;
+
+    /// <summary>Open brackets and strings inside an interpolated string. The time of the lexer explodes with them.</summary>
+    public const int MaxInterpolationDepth = 250;
 
     /// <summary>The stack of the thread that parses. It is reserved, not used.</summary>
     public const int StackBytes = 64 * 1024 * 1024;
 
     public static void Check(string kind, string text, CSharpParseOptions options, CancellationToken cancellationToken)
     {
-        CheckLexer(kind, text);
+        CheckLexer(kind, text, cancellationToken);
         var open = new Stack<(SyntaxKind Close, int Run, int Angles)>();
         var (total, run, angles) = (0, 0, 0);
         var count = 0;
@@ -100,10 +104,12 @@ internal static class CSharpNesting
     }
 
     /// <summary>What already the lexer reads recursively: interpolated strings inside each other, and directives.</summary>
-    private static void CheckLexer(string kind, string text)
+    private static void CheckLexer(string kind, string text, CancellationToken cancellationToken)
     {
-        var strings = text.AsSpan().Count("$\"") + text.AsSpan().Count("$@\"");
-        Limit(kind, strings, MaxRun, "InterpolatedStrings");
+        if (InterpolatedStrings.AreDeeperThan(text, MaxInterpolationDepth, cancellationToken))
+        {
+            throw Refusals.TooComplex(kind, "InterpolationNesting", MaxInterpolationDepth);
+        }
         var conditions = 0;
         for (var at = text.IndexOf('#'); at >= 0; at = text.IndexOf('#', at + 1))
         {
@@ -120,16 +126,9 @@ internal static class CSharpNesting
         }
     }
 
-    /// <summary>The expressions in the string are parsed with it. Their brackets are counted as if none was closed.</summary>
-    private static int Interpolated(string token)
-    {
-        var count = token.AsSpan().Count("not");
-        foreach (var c in token)
-        {
-            count += c is '(' or '[' or '{' or '<' ? 1 : 0;
-        }
-        return Math.Max(1, count);
-    }
+    /// <summary>The expressions in the string are parsed with it: what can be nested in them without brackets.</summary>
+    private static int Interpolated(string token) =>
+        1 + MaxInterpolationDepth + token.AsSpan().Count("not") + token.AsSpan().Count('<');
 
     private static void Limit(string kind, int value, int maximum, string name)
     {

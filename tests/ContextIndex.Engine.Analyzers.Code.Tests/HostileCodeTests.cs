@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
 using System.Diagnostics;
 using ContextIndex.Engine.Sources;
 
@@ -29,6 +30,12 @@ public sealed class HostileCodeTests
         ["property patterns"] = ("class C{bool x=a is ", "{A:", "null", "}", ";}"),
         ["strings"] = ("class C{string x=", "$\"{", "1", "}\"", ";}"),
         ["expressions in a string"] = ("class C{string x=$\"{", "(", "1", ")", "}\";}"),
+        ["brackets in a raw string"] = ("class C{string x=$$\"\"\"{{", "(", "1", ")", "}}\"\"\";}"),
+        ["raw strings"] = ("class C{string x=", "$\"\"\"{", "1", "}\"\"\"", ";}"),
+        ["lists in verbatim strings"] = ("class C{string x=", "@$\"{new[]{", "1", "}}\"", ";}"),
+        ["patterns in a string"] = ("class C{string x=$\"{a is ", "not ", "null", "", "}\";}"),
+        ["behind text that is left out"] = ("#if A\n /* $@\" \"\"\"\n#endif\nclass C{string x=$\"{", "(", "1", ")", "}\";}"),
+        ["behind marks and comments"] = ("class C{string x=$\"{'\"' + '\\'' /* \" */ + @\"\\\" + \"\\\"\" + ", "[", "1", "]", "}\";}"),
         ["directives"] = ("", "#if A\n", "", "#endif\n", ""),
         ["condition"] = ("#if ", "(", "A", ")", "\n#endif\n"),
         ["negated condition"] = ("#if ", "!", "A", "", "\n#endif\n"),
@@ -152,7 +159,6 @@ public sealed class HostileCodeTests
         Assert.True(await ReadsAsync("csharp", $"class Data {{ static Row[] Rows = {{ {table} }}; }}"));
         var members = string.Concat(Enumerable.Range(0, 15_000).Select(i => $"/// <summary>A.</summary>\npublic Dictionary<string, List<int>> M{i}(int a) {{ return $\"{{a}}\"; }}\n"));
         var document = await AnalyzerTests.AnalyzeAsync("csharp", $"class Data {{\n{members}}}");
-        // The limit counts interpolated strings, not only nested ones.
         Assert.Equal(15_001, document.Headings.Count);
     }
 
@@ -203,6 +209,7 @@ public sealed class HostileCodeTests
             ("toml", "[a]\nb = \"\"\"c\"\"\"\n[[d]]"),
             .. new[] { "typescript", "python", "java", "go", "rust", "php", "ruby", "cpp" }.Select(kind => (kind, "class A { <b> def f(a): `${c}` } /* d */ <<E \"#{f}\" 'g'")),
         ];
+        const string Damage = "{}()[]<>\"'`$#/*\\\n\0\uD800=;a";
         var random = new Random(7);
         foreach (var (kind, text) in files)
         {
@@ -211,7 +218,7 @@ public sealed class HostileCodeTests
                 var characters = text.ToCharArray();
                 for (var change = 0; change <= round % 4; change++)
                 {
-                    characters[random.Next(characters.Length)] = "{}()[]<>\"'`$#/*\\\n\0\uD800=;a"[random.Next(25)];
+                    characters[random.Next(characters.Length)] = Damage[random.Next(Damage.Length)];
                 }
                 Assert.True(await ReadsAsync(kind, new string(characters, 0, random.Next(characters.Length + 1))));
             }

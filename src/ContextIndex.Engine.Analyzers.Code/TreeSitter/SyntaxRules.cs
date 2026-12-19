@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
 namespace ContextIndex.Engine.Analyzers.Code.TreeSitter;
 
 /// <summary>How a node of the syntax tree becomes a heading.</summary>
@@ -11,6 +12,9 @@ internal sealed record SyntaxRule(string Word = "", bool IsContainer = false)
 {
     /// <summary>The declarations behind it on the same level belong to it: <c>package a;</c>.</summary>
     public bool IsScope { get; init; }
+
+    /// <summary>The first type of a file is its title.</summary>
+    public bool IsType => Word is not ("" or "namespace" or "module" or "mod" or "impl" or "package" or "macro" or "#define");
 
     /// <summary>It counts only with a body: <c>struct a { … }</c>, not <c>struct a b;</c>.</summary>
     public bool NeedsBody { get; init; }

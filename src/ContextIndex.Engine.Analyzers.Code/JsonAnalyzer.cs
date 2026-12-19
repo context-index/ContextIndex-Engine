@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
 using System.Text;
 using System.Text.Json;
 
@@ -24,6 +25,7 @@ internal sealed class JsonAnalyzer(CodeAnalyzerOptions options) : CodeAnalyzer("
         var counted = 0;
         var count = 0;
         string? key = null;
+        var isObject = text.AsSpan().TrimStart("\uFEFF \t\n") is not ['[', ..];
         try
         {
             while (reader.Read())
@@ -32,7 +34,7 @@ internal sealed class JsonAnalyzer(CodeAnalyzerOptions options) : CodeAnalyzer("
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                 }
-                if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth <= 2)
+                if (isObject && reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth <= 2)
                 {
                     var start = (int)reader.TokenStartIndex;
                     line += bytes.AsSpan(counted, start - counted).Count((byte)'\n');

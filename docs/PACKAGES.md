@@ -156,7 +156,8 @@ Other languages are read as plain text as before. Syntax errors are no reason to
 | `CodeAnalyzerOptions.MaxFileBytes` | 2 MiB | the file is streamed as plain text |
 | `CodeAnalyzerOptions.MaxParserMemoryBytes` (growth of the process during one native parse) | 512 MiB | `DocumentTooComplex` |
 | C#: open brackets | 1000 | `DocumentTooComplex` |
-| C#: tokens since the last separator over all open brackets, interpolated strings, `#if` directives | 10 000 each | `DocumentTooComplex` |
+| C#: open brackets and strings inside an interpolated string | 250 | `DocumentTooComplex` |
+| C#: tokens since the last separator over all open brackets; `#if` directives | 10 000 each | `DocumentTooComplex` |
 | `IndexPipelineOptions.MaxAnalysisTime` | 2 minutes | `DocumentTimeout` |
 
 **Nesting.** Roslyn overflows the stack on deeply nested types, patterns, interpolated strings and directives, and a stack overflow ends the

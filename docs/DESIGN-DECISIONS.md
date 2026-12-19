@@ -35,6 +35,6 @@ revision includes them.
 |---|---|---|
 | C1 | 3.7, 4.1 | The indexed text is the source text. An analyzer only adds the title and the headings, so line numbers and passages stay exact. |
 | C2 | 4.1 | SQL is read with an own reader of tokens, not with ScriptDom. With 100,000 levels the ScriptDom parser ended the process with a stack overflow in all 15 shapes that were tried, and its tokenizer did with nested comments. It also knows only T-SQL. |
-| C3 | 3.11 | C# is parsed with Roslyn after a check of its nesting, on a thread with a stack of 64 MiB. Without the check Roslyn ended the process in 10 of 24 shapes. |
+| C3 | 3.11 | C# is parsed with Roslyn after a check of its nesting, on a thread with a stack of 64 MiB. Without the check Roslyn ended the process in 11 of 24 shapes. |
 | C4 | 3.11 | TreeSitter is called directly instead of through the .NET classes of its package, because only the native function can be stopped. A line of 400,000 characters needed more than 4 GB within 3 seconds. |
 | C5 | 3.11 | Code above the size limit is indexed as plain text, like Markdown. Code above another limit is refused, as in decision 8. |

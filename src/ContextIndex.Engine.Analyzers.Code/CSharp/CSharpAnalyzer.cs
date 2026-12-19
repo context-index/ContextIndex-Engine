@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
 using System.Runtime.ExceptionServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -71,6 +72,8 @@ internal sealed class CSharpAnalyzer(CodeAnalyzerOptions options) : CodeAnalyzer
     {
         BaseNamespaceDeclarationSyntax space => $"namespace {space.Name}",
         RecordDeclarationSyntax record => $"record {record.ClassOrStructKeyword.Text} {record.Identifier.Text}{record.TypeParameterList}",
+        // Only an extension block has no name; another type without one is being typed.
+        TypeDeclarationSyntax { Identifier.Text.Length: 0, Keyword.Text: not "extension" } => null,
         TypeDeclarationSyntax type => $"{type.Keyword.Text} {type.Identifier.Text}{type.TypeParameterList}{(type.Identifier.Text.Length == 0 ? Parameters(type.ParameterList) : "")}",
         EnumDeclarationSyntax type => $"enum {type.Identifier.Text}",
         DelegateDeclarationSyntax type => $"delegate {type.Identifier.Text}{type.TypeParameterList}{Parameters(type.ParameterList)}",

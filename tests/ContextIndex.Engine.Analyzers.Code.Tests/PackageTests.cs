@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
 using System.Reflection;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Files;
@@ -28,7 +29,7 @@ public sealed class PackageTests(ITestOutputHelper output)
     public void Only_this_package_brings_the_parsers()
     {
         var closure = PackageClosure.Closure(Package);
-        Assert.Equal(["Microsoft.CodeAnalysis.Common", "Microsoft.CodeAnalysis.CSharp", "TreeSitter.DotNet"], closure.Packages);
+        Assert.Equal(["Microsoft.CodeAnalysis.Analyzers", "Microsoft.CodeAnalysis.Common", "Microsoft.CodeAnalysis.CSharp", "TreeSitter.DotNet"], closure.Packages);
         Assert.Equal(["ContextIndex.Engine", "ContextIndex.Engine.Abstractions"], closure.Projects);
         Assert.Equal(["Microsoft.NETCore.App"], closure.FrameworkReferences);
         Assert.All(PackageClosure.SourceProjects().Where(project => project != Package), project => Assert.DoesNotContain(Package, PackageClosure.Closure(project).Projects));
@@ -56,7 +57,7 @@ public sealed class PackageTests(ITestOutputHelper output)
     {
         var kinds = CodeAnalyzers.Default.SelectMany(analyzer => analyzer.Formats).Select(format => format.Kind).ToArray();
         Assert.Equal(kinds.Distinct(), kinds);
-        Assert.Equal(20, kinds.Length);
+        Assert.Equal(22, kinds.Length);
         Assert.Equal(CodeAnalyzers.Default.Count, CodeAnalyzers.Default.Select(analyzer => analyzer.Id).Distinct().Count());
         Assert.Throws<ArgumentOutOfRangeException>(() => CodeAnalyzers.Create(new CodeAnalyzerOptions { MaxFileBytes = 0 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => CodeAnalyzers.Create(new CodeAnalyzerOptions { MaxFileBytes = long.MaxValue }));
