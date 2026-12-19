@@ -6,3 +6,8 @@
 *.slnx text eol=crlf
 *.sh text eol=lf
 *.yml text eol=lf
+*.md linguist-documentation
+*.mdx linguist-documentation
+docs/** linguist-documentation
+docs-site/** linguist-documentation
+*.md linguist-detectable=false

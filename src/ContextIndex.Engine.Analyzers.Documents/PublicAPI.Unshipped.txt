@@ -1,0 +1,27 @@
+#nullable enable
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.<Clone>$() -> ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions!
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.DocumentAnalyzerOptions() -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.Equals(ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions? other) -> bool
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxArchiveEntries.get -> int
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxArchiveEntries.init -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxCells.get -> int
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxCells.init -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxHtmlBytes.get -> long
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxHtmlBytes.init -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxMarkdownBytes.get -> long
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxMarkdownBytes.init -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxOfficeBytes.get -> long
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxOfficeBytes.init -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxTextCharacters.get -> int
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxTextCharacters.init -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxUnpackedBytes.get -> long
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxUnpackedBytes.init -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzers
+override ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.GetHashCode() -> int
+override ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.ToString() -> string!
+static ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.operator !=(ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions? left, ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions? right) -> bool
+static ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.operator ==(ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions? left, ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions? right) -> bool
+static ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzers.Create(ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions? options = null) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>!
+static ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzers.Default.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>!

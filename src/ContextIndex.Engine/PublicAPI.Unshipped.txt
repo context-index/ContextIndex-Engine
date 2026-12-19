@@ -18,6 +18,7 @@ ContextIndex.Engine.CollectionSpec.Sources.init -> void
 ContextIndex.Engine.CollectionSpec.StoreId.get -> string?
 ContextIndex.Engine.CollectionSpec.StoreId.init -> void
 ContextIndex.Engine.EngineBuilder
+ContextIndex.Engine.EngineBuilder.AddAnalyzers(System.Collections.Generic.IEnumerable<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>! analyzers) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.OpenAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.IndexEngine!>
 ContextIndex.Engine.EngineBuilder.UseEvents(ContextIndex.Engine.Events.IEngineEventSink! events) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseRunJournal(ContextIndex.Engine.Runs.IRunJournal! journal) -> ContextIndex.Engine.EngineBuilder!
@@ -142,10 +143,14 @@ ContextIndex.Engine.Indexing.IndexPipeline.RecoverStaleRunsAsync(System.Threadin
 ContextIndex.Engine.Indexing.IndexPipeline.RunAsync(string! collectionId, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Indexing.CollectionSource!>! sources, ContextIndex.Engine.Indexing.IndexRunOptions? run = null, System.IProgress<ContextIndex.Engine.Indexing.IndexProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Indexing.IndexRunResult!>
 ContextIndex.Engine.Indexing.IndexPipelineOptions
 ContextIndex.Engine.Indexing.IndexPipelineOptions.<Clone>$() -> ContextIndex.Engine.Indexing.IndexPipelineOptions!
+ContextIndex.Engine.Indexing.IndexPipelineOptions.Analyzers.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>!
+ContextIndex.Engine.Indexing.IndexPipelineOptions.Analyzers.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.BatchSize.get -> int
 ContextIndex.Engine.Indexing.IndexPipelineOptions.BatchSize.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.Equals(ContextIndex.Engine.Indexing.IndexPipelineOptions? other) -> bool
 ContextIndex.Engine.Indexing.IndexPipelineOptions.IndexPipelineOptions() -> void
+ContextIndex.Engine.Indexing.IndexPipelineOptions.MaxAnalysisTime.get -> System.TimeSpan
+ContextIndex.Engine.Indexing.IndexPipelineOptions.MaxAnalysisTime.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.MaxBufferedBytes.get -> int
 ContextIndex.Engine.Indexing.IndexPipelineOptions.MaxBufferedBytes.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.Runner.get -> ContextIndex.Engine.Runs.IndexRunnerOptions!
@@ -504,6 +509,8 @@ ContextIndex.Engine.Text.ILineClassifier.Classify(System.ReadOnlySpan<char> star
 ContextIndex.Engine.Text.ILineClassifier.Title.get -> string?
 ContextIndex.Engine.Text.KeywordText
 ContextIndex.Engine.Text.LineBoundary
+ContextIndex.Engine.Text.LineBoundary.Always.get -> bool
+ContextIndex.Engine.Text.LineBoundary.Always.init -> void
 ContextIndex.Engine.Text.LineBoundary.Deconstruct(out bool Starts, out bool Strong, out System.Collections.Generic.IReadOnlyList<string!>? HeadingPath) -> void
 ContextIndex.Engine.Text.LineBoundary.Equals(ContextIndex.Engine.Text.LineBoundary other) -> bool
 ContextIndex.Engine.Text.LineBoundary.HeadingPath.get -> System.Collections.Generic.IReadOnlyList<string!>?
@@ -530,17 +537,6 @@ ContextIndex.Engine.Text.StreamingTextChunker.Read(System.IO.TextReader! reader,
 ContextIndex.Engine.Text.StreamingTextChunker.StreamingTextChunker(ContextIndex.Engine.Text.ILineClassifier! classifier, ContextIndex.Engine.Text.ChunkerOptions? options = null) -> void
 ContextIndex.Engine.Text.TextChunker
 ContextIndex.Engine.Text.TextDecoder
-ContextIndex.Engine.Text.TextHeading
-ContextIndex.Engine.Text.TextHeading.<Clone>$() -> ContextIndex.Engine.Text.TextHeading!
-ContextIndex.Engine.Text.TextHeading.Deconstruct(out int Line, out int Level, out string! Title) -> void
-ContextIndex.Engine.Text.TextHeading.Equals(ContextIndex.Engine.Text.TextHeading? other) -> bool
-ContextIndex.Engine.Text.TextHeading.Level.get -> int
-ContextIndex.Engine.Text.TextHeading.Level.init -> void
-ContextIndex.Engine.Text.TextHeading.Line.get -> int
-ContextIndex.Engine.Text.TextHeading.Line.init -> void
-ContextIndex.Engine.Text.TextHeading.TextHeading(int Line, int Level, string! Title) -> void
-ContextIndex.Engine.Text.TextHeading.Title.get -> string!
-ContextIndex.Engine.Text.TextHeading.Title.init -> void
 ContextIndex.Engine.Vectors.InMemoryVectorIndex
 ContextIndex.Engine.Vectors.InMemoryVectorIndex.Collection.get -> string!
 ContextIndex.Engine.Vectors.InMemoryVectorIndex.Count.get -> int
@@ -693,9 +689,6 @@ override ContextIndex.Engine.Text.DecodedText.Equals(object? obj) -> bool
 override ContextIndex.Engine.Text.DecodedText.GetHashCode() -> int
 override ContextIndex.Engine.Text.DecodedText.ToString() -> string!
 override ContextIndex.Engine.Text.LineBoundary.GetHashCode() -> int
-override ContextIndex.Engine.Text.TextHeading.Equals(object? obj) -> bool
-override ContextIndex.Engine.Text.TextHeading.GetHashCode() -> int
-override ContextIndex.Engine.Text.TextHeading.ToString() -> string!
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.GetHashCode() -> int
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.ToString() -> string!
@@ -802,8 +795,6 @@ static ContextIndex.Engine.Text.TextDecoder.EncodingFromBom(System.ReadOnlySpan<
 static ContextIndex.Engine.Text.TextDecoder.Fallback.get -> System.Text.Encoding!
 static ContextIndex.Engine.Text.TextDecoder.Sniff(System.ReadOnlySpan<byte> head, bool detectGenerated = true) -> ContextIndex.Engine.Text.DecodeOutcome
 static ContextIndex.Engine.Text.TextDecoder.Utf8Strict.get -> System.Text.Encoding!
-static ContextIndex.Engine.Text.TextHeading.operator !=(ContextIndex.Engine.Text.TextHeading? left, ContextIndex.Engine.Text.TextHeading? right) -> bool
-static ContextIndex.Engine.Text.TextHeading.operator ==(ContextIndex.Engine.Text.TextHeading? left, ContextIndex.Engine.Text.TextHeading? right) -> bool
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Default.get -> ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.operator !=(ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? left, ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? right) -> bool
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.operator ==(ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? left, ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? right) -> bool

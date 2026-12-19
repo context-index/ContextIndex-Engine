@@ -31,6 +31,7 @@ public sealed class IndexPipeline
     private readonly EngineStoreOpenResult _opened;
     private readonly IndexPipelineOptions _options;
     private readonly IndexRunner _runner;
+    private readonly AnalyzerSet _analyzers;
 
     /// <param name="store">The open store.</param>
     /// <param name="opened">What <see cref="EngineStoreOpener"/> found when it opened the store.</param>
@@ -45,10 +46,13 @@ public sealed class IndexPipeline
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxBufferedBytes, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MaxBufferedBytes, Array.MaxLength / 2, nameof(options));
         ArgumentNullException.ThrowIfNull(options.WriteLease, nameof(options));
+        ArgumentNullException.ThrowIfNull(options.Analyzers, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.MaxAnalysisTime, TimeSpan.Zero, nameof(options));
         _store = store;
         _opened = opened;
         _options = options;
         _runner = new IndexRunner(journal, options.Runner);
+        _analyzers = new AnalyzerSet(options.Analyzers);
     }
 
     /// <summary>Runs on the thread pool, never on the caller's thread.</summary>
@@ -200,9 +204,9 @@ public sealed class IndexPipeline
         {
             byKey.TryAdd(entry.Key, entry);
         }
-        var fingerprint = TextDocumentReader.FingerprintOf(source.Chunking, source.HasPathKeys, source.SkipsGeneratedFiles);
-        var reader = new TextDocumentReader(
-            connector, source.Chunking, source.HasPathKeys, source.SkipsGeneratedFiles, _options.MaxBufferedBytes, context);
+        var reader = new TextDocumentReader(connector, source, _analyzers, _options, context);
+        // Of all analyzers together: a checkpoint counts only when nothing about the reading changed.
+        var fingerprint = reader.TextFingerprint + "|" + _analyzers.Fingerprint;
 
         var checkpoint = await RunCheckpoint.ReadAsync(_store, source.Id, cancellationToken);
         var hasCheckpoint = checkpoint is not null;
@@ -216,7 +220,7 @@ public sealed class IndexPipeline
             (item, token) => reader.ReadAsync(byKey[item.Key], token),
             new SyncOptions
             {
-                AnalyzerFingerprint = fingerprint,
+                FingerprintOf = key => reader.FingerprintOf(byKey[key]),
                 IgnoreChangeTokens = run.IgnoreChangeTokens,
                 RemoveMissing = scan.IsComplete,
                 BatchSize = _options.BatchSize,

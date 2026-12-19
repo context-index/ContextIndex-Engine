@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
 
+using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Sources;
 
@@ -16,6 +17,17 @@ public sealed record IndexPipelineOptions
     /// once more while it is written.
     /// </summary>
     public int MaxBufferedBytes { get; init; } = 1024 * 1024;
+
+    /// <summary>
+    /// Read the documents of their formats; every other document is read as text. Of several analyzers for one kind the last one counts.
+    /// </summary>
+    public IReadOnlyList<IDocumentAnalyzer> Analyzers { get; init; } = [];
+
+    /// <summary>
+    /// How long an analyzer may work on one document. After it the document is refused (<see cref="EngineMessageCodes.DocumentTimeout"/>),
+    /// as soon as the analyzer notices.
+    /// </summary>
+    public TimeSpan MaxAnalysisTime { get; init; } = TimeSpan.FromMinutes(2);
 
     /// <summary>Keeps a second run away from a collection. Default: inside this process.</summary>
     public IWriteLease WriteLease { get; init; } = InProcessWriteLease.Instance;

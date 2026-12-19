@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
 
 using System.Buffers;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Files;
 using ContextIndex.Engine.Runs;
@@ -12,13 +14,19 @@ using ContextIndex.Engine.Text;
 namespace ContextIndex.Engine.Indexing;
 
 /// <summary>
-/// Reads the documents of one source as text and cuts them into passages. A document up to the buffer size is read once and kept in
+/// Reads the documents of one source and cuts them into passages. The analyzer of its kind turns a document into text; a document without
+/// an analyzer is read as text. A text up to the buffer size is read once and kept in
 /// memory. A larger one is read twice: first for its content hash, then, only when it has to be indexed, while the store writes it.
 /// Both ways give the same passages.
 /// </summary>
 internal sealed class TextDocumentReader(
-    ISourceConnector connector, ChunkerOptions chunking, bool keysArePaths, bool skipGenerated, int bufferBytes, IndexRunContext run)
+    ISourceConnector connector, CollectionSource source, AnalyzerSet analyzers, IndexPipelineOptions options, IndexRunContext run)
 {
+    /// <summary>Only one document above this size is analyzed at a time, over all runs of the process (design 3.11, N4).</summary>
+    private const long LargeDocumentBytes = 16 * 1024 * 1024;
+
+    private static readonly SemaphoreSlim LargeDocument = new(1, 1);
+
     /// <summary>Enough for every check of <see cref="TextDecoder.Sniff"/>.</summary>
     private const int SniffBytes = 1 << 16;
 
@@ -26,20 +34,43 @@ internal sealed class TextDocumentReader(
     private static readonly HashSet<string> BinaryKinds = new(StringComparer.Ordinal)
     {
         DocumentKind.Pdf, DocumentKind.Word, DocumentKind.Presentation, DocumentKind.Spreadsheet,
-        "doc", "docx", "ppt", "pptx", "xls", "xlsx", "image",
+        "doc", "docx", "docm", "ppt", "pptx", "pptm", "xls", "xlsx", "xlsm", "image",
     };
 
+    private readonly ChunkerOptions _chunking = source.Chunking;
+    private readonly bool _keysArePaths = source.HasPathKeys;
+    private readonly bool _skipGenerated = source.SkipsGeneratedFiles;
+    private readonly int _bufferBytes = options.MaxBufferedBytes;
+
     /// <summary>Everything that decides whether and how a text is cut; the number grows when the code changes its output.</summary>
-    public static string FingerprintOf(ChunkerOptions chunking, bool keysArePaths, bool skipGenerated) => FormattableString.Invariant(
-        $"engine-text:1:{chunking.EffectiveTarget}:{chunking.EffectiveMax}:{chunking.LineNumbers}:{chunking.SplitLongLines}:{keysArePaths}:{skipGenerated}");
+    public string TextFingerprint { get; } = FormattableString.Invariant(
+        $"engine-text:1:{source.Chunking.EffectiveTarget}:{source.Chunking.EffectiveMax}:{source.Chunking.LineNumbers}:{source.Chunking.SplitLongLines}:{source.HasPathKeys}:{source.SkipsGeneratedFiles}");
+
+    /// <summary>The fingerprint of one document: a new version of an analyzer only concerns the documents of its kinds.</summary>
+    public string FingerprintOf(SourceEntry entry) => analyzers.Find(KindOf(entry, null)) is { } found
+        ? $"{TextFingerprint}|{found.Analyzer.Id}:{found.Analyzer.Version}"
+        : TextFingerprint;
 
     public async ValueTask<ExtractedDocument> ReadAsync(SourceEntry entry, CancellationToken cancellationToken)
     {
         string? text;
+        AnalyzedDocument? analyzed = null;
         LargeText large = default;
         using (var parse = run.Measure(EngineStage.Parse))
         {
             parse.Count = 1;
+            if (analyzers.Find(KindOf(entry, null)) is { } found)
+            {
+                (analyzed, var refusal) = await AnalyzeAsync(entry, found.Analyzer, found.Format, cancellationToken);
+                if (refusal is not null)
+                {
+                    return Refuse(refusal);
+                }
+            }
+            if (analyzed is not null)
+            {
+                return Chunk(entry, analyzed, parse, cancellationToken);
+            }
             await using var content = await OpenAsync(entry, cancellationToken);
             text = content.Text;
             if (content.Stream is { } stream)
@@ -48,18 +79,18 @@ internal sealed class TextDocumentReader(
                 {
                     return Refuse(EngineMessageCodes.DocumentFormatUnsupported);
                 }
-                var buffer = ArrayPool<byte>.Shared.Rent(bufferBytes + 1);
+                var buffer = ArrayPool<byte>.Shared.Rent(_bufferBytes + 1);
                 try
                 {
-                    var length = await FillAsync(stream, buffer.AsMemory(0, bufferBytes + 1), cancellationToken);
+                    var length = await FillAsync(stream, buffer.AsMemory(0, _bufferBytes + 1), cancellationToken);
                     DecodeOutcome outcome;
-                    if (length <= bufferBytes)
+                    if (length <= _bufferBytes)
                     {
-                        (outcome, text, _) = TextDecoder.Decode(buffer.AsSpan(0, length), skipGenerated);
+                        (outcome, text, _) = TextDecoder.Decode(buffer.AsSpan(0, length), _skipGenerated);
                     }
                     else
                     {
-                        outcome = TextDecoder.Sniff(buffer.AsSpan(0, Math.Min(length, SniffBytes)), skipGenerated);
+                        outcome = TextDecoder.Sniff(buffer.AsSpan(0, Math.Min(length, SniffBytes)), _skipGenerated);
                         large = LargeText.Of(buffer.AsSpan(0, length));
                     }
                     if (outcome != DecodeOutcome.Text)
@@ -76,11 +107,152 @@ internal sealed class TextDocumentReader(
         return text is null ? await ScanAsync(entry, large, cancellationToken) : Chunk(entry, text, cancellationToken);
     }
 
+    /// <summary>
+    /// Lets an analyzer read a document. Nothing comes back when the document is to be read as text: the connector already has the text of
+    /// a binary format, or a text is too large for the analyzer.
+    /// </summary>
+    private async ValueTask<(AnalyzedDocument? Document, string? Refusal)> AnalyzeAsync(
+        SourceEntry entry, IDocumentAnalyzer analyzer, AnalyzerFormat format, CancellationToken cancellationToken)
+    {
+        await using var opened = await OpenAsync(entry, cancellationToken);
+        if (opened.Text is not null && !format.IsText)
+        {
+            return default;
+        }
+        await using var buffered = opened.Stream is { } stream ? await SeekableAsync(stream, format.MaxBytes, cancellationToken) : null;
+        var length = buffered?.Length ?? opened.Text!.Length;
+        if (length > format.MaxBytes)
+        {
+            return format.ReadLargerAsText
+                ? default
+                : throw new SourceReadException(EngineMessage.Create(
+                    EngineMessageCodes.DocumentTooLarge, ("Format", format.Kind), ("LimitBytes", format.MaxBytes)));
+        }
+        if (format.IsText && buffered is not null)
+        {
+            var head = new byte[Math.Min(length, SniffBytes)];
+            var outcome = TextDecoder.Sniff(head.AsSpan(0, await FillAsync(buffered, head, cancellationToken)), _skipGenerated);
+            buffered.Position = 0;
+            if (outcome != DecodeOutcome.Text)
+            {
+                return (null, outcome == DecodeOutcome.Binary ? EngineMessageCodes.DocumentNotText : EngineMessageCodes.DocumentGenerated);
+            }
+        }
+        var isLarge = length > LargeDocumentBytes;
+        if (isLarge)
+        {
+            await LargeDocument.WaitAsync(cancellationToken);
+        }
+        try
+        {
+            using var timeout = new CancellationTokenSource(options.MaxAnalysisTime);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            try
+            {
+                var content = buffered is null ? opened : SourceContent.FromStream(buffered);
+                return (await analyzer.AnalyzeAsync(format.Kind, content, linked.Token), null);
+            }
+            catch (OperationCanceledException exception) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                throw new SourceReadException(
+                    EngineMessage.Create(
+                        EngineMessageCodes.DocumentTimeout, ("Format", format.Kind),
+                        ("LimitSeconds", options.MaxAnalysisTime.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture))),
+                    exception);
+            }
+            catch (Exception exception) when (exception is not EndOfStreamException && IsReadFailure(exception))
+            {
+                throw Unreadable(exception);
+            }
+            catch (Exception exception) when (exception is not SourceReadException && !cancellationToken.IsCancellationRequested)
+            {
+                // Whatever a parser throws, also when the memory ran out, is a property of this document.
+                throw new SourceReadException(EngineMessage.Create(EngineMessageCodes.DocumentDamaged, ("Format", format.Kind)), exception);
+            }
+        }
+        finally
+        {
+            if (isLarge)
+            {
+                LargeDocument.Release();
+            }
+        }
+    }
+
+    /// <summary>The stream itself when it can seek and is not small; otherwise its content in memory, at most one byte more than the limit.</summary>
+    private async ValueTask<Stream> SeekableAsync(Stream stream, long maxBytes, CancellationToken cancellationToken)
+    {
+        if (stream.CanSeek && stream.Length > _bufferBytes)
+        {
+            return stream;
+        }
+        var copy = new MemoryStream();
+        var block = ArrayPool<byte>.Shared.Rent(1 << 16);
+        try
+        {
+            int read;
+            while (copy.Length <= maxBytes && (read = await FillAsync(stream, block, cancellationToken)) > 0)
+            {
+                copy.Write(block, 0, (int)Math.Min(read, maxBytes + 1 - copy.Length));
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(block);
+        }
+        copy.Position = 0;
+        return copy;
+    }
+
+    private ExtractedDocument Chunk(SourceEntry entry, AnalyzedDocument document, StageMeasurement parse, CancellationToken cancellationToken)
+    {
+        parse.Dispose();
+        using var measured = run.Measure(EngineStage.Chunk);
+        var chunker = new StreamingTextChunker(
+            new StructureClassifier(document), _chunking with { LineNumbers = true, SplitLongLines = _chunking.SplitLongLines || !document.HasSourceLines });
+        var pages = document.Pages.OrderBy(page => page.Line).ToArray();
+        var next = 0;
+        var chunks = chunker.Read(new StringReader(document.Text), cancellationToken).Select(chunk =>
+        {
+            while (next < pages.Length && pages[next].Line <= chunk.Lines!.Value.Start)
+            {
+                next++;
+            }
+            return chunk with
+            {
+                Page = next == 0 ? null : pages[next - 1].Number,
+                Lines = document.HasSourceLines && _chunking.LineNumbers ? chunk.Lines : null,
+            };
+        }).ToList();
+        measured.Count = chunks.Count;
+        return new ExtractedDocument(
+            KindOf(entry, null), "", chunks.All(IsBlank) ? [] : [.. Passages(chunks, document.Title, entry)])
+        {
+            ContentHash = document.HasSourceLines ? chunker.ContentHash : HashOf(document),
+            Title = document.Title,
+        };
+    }
+
+    /// <summary>A paragraph that became a heading changes the passages but not the text, so the structure is a part of the content.</summary>
+    private static string HashOf(AnalyzedDocument document)
+    {
+        var content = new StringBuilder(document.Text).Append('\0').Append(document.Title);
+        foreach (var heading in document.Headings)
+        {
+            content.Append(CultureInfo.InvariantCulture, $"\0{heading.Line}:{heading.Level}");
+        }
+        foreach (var page in document.Pages)
+        {
+            content.Append(CultureInfo.InvariantCulture, $"\0page {page.Line}:{page.Number}");
+        }
+        return ContentHash.Compute(content.ToString());
+    }
+
     private ExtractedDocument Chunk(SourceEntry entry, string text, CancellationToken cancellationToken)
     {
         using var measured = run.Measure(EngineStage.Chunk);
         var classifier = ClassifierOf(entry);
-        var chunker = new StreamingTextChunker(classifier, chunking);
+        var chunker = new StreamingTextChunker(classifier, _chunking);
         var chunks = chunker.Read(new StringReader(text), cancellationToken).ToList();
         measured.Count = chunks.Count;
         return new ExtractedDocument(
@@ -101,7 +273,7 @@ internal sealed class TextDocumentReader(
             await using var content = await OpenAsync(entry, cancellationToken);
             using var reader = await ReaderOfAsync(content, text, cancellationToken);
             var classifier = ClassifierOf(entry);
-            var chunker = new StreamingTextChunker(classifier, chunking);
+            var chunker = new StreamingTextChunker(classifier, _chunking);
             var blank = true;
             try
             {
@@ -138,7 +310,7 @@ internal sealed class TextDocumentReader(
     {
         await using var content = await OpenAsync(entry, cancellationToken);
         using var reader = await ReaderOfAsync(content, text, cancellationToken);
-        var chunker = new StreamingTextChunker(ClassifierOf(entry), chunking);
+        var chunker = new StreamingTextChunker(ClassifierOf(entry), _chunking);
         using var chunks = Passages(chunker.Read(reader, cancellationToken), title, entry).GetEnumerator();
         while (MoveNext(chunks))
         {
@@ -151,7 +323,7 @@ internal sealed class TextDocumentReader(
     }
 
     private IEnumerable<DocumentChunk> Passages(IEnumerable<DocumentChunk> chunks, string? title, SourceEntry entry) =>
-        ChunkSearchText.Apply(WithoutFinalBreaks(chunks), title, keysArePaths ? entry.Key : null, overlap: true);
+        ChunkSearchText.Apply(WithoutFinalBreaks(chunks), title, _keysArePaths ? entry.Key : null, overlap: true);
 
     /// <summary>
     /// The chunker returns exact slices, and a store joins the passages of a document with a line break
@@ -247,10 +419,10 @@ internal sealed class TextDocumentReader(
 
     private string KindOf(SourceEntry entry, string? firstLine) => entry.Kind is { } kind && kind != FileKinds.Unknown
         ? kind
-        : keysArePaths ? FileKinds.ForPath(entry.Key, firstLine) : entry.Kind ?? DocumentKind.Text;
+        : _keysArePaths ? FileKinds.ForPath(entry.Key, firstLine) : entry.Kind ?? DocumentKind.Text;
 
     private ILineClassifier ClassifierOf(SourceEntry entry) =>
-        keysArePaths ? LineClassifiers.ForFileName(entry.Key)
+        _keysArePaths ? LineClassifiers.ForFileName(entry.Key)
         : entry.Kind == DocumentKind.Markdown ? LineClassifiers.Markdown()
         : LineClassifiers.PlainText();
 

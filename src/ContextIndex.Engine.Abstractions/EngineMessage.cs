@@ -56,6 +56,10 @@ public static class EngineMessageCodes
     public const string ChunkOrdinalsInvalid = "ChunkOrdinalsInvalid";
     public const string DocumentTooLarge = "DocumentTooLarge";
     public const string DocumentFormatUnsupported = "DocumentFormatUnsupported";
+    public const string DocumentTooComplex = "DocumentTooComplex";
+    public const string DocumentTimeout = "DocumentTimeout";
+    public const string DocumentDamaged = "DocumentDamaged";
+    public const string DocumentEncrypted = "DocumentEncrypted";
     public const string DocumentNotText = "DocumentNotText";
     public const string DocumentGenerated = "DocumentGenerated";
     public const string SourceUnavailable = "SourceUnavailable";
@@ -110,6 +114,10 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChunkOrdinalsInvalid] = "The chunk ordinals of the document must be non-negative and strictly increasing.",
         [EngineMessageCodes.DocumentTooLarge] = "The document is larger than the limit of {LimitBytes} bytes.",
         [EngineMessageCodes.DocumentFormatUnsupported] = "The format of the document has no reader.",
+        [EngineMessageCodes.DocumentTooComplex] = "The content of the document ({Format}) exceeds the limit {Limit} of {Maximum}.",
+        [EngineMessageCodes.DocumentTimeout] = "Reading the document ({Format}) took longer than {LimitSeconds} seconds.",
+        [EngineMessageCodes.DocumentDamaged] = "The document is damaged or is no {Format} document.",
+        [EngineMessageCodes.DocumentEncrypted] = "The document ({Format}) is protected with a password.",
         [EngineMessageCodes.DocumentNotText] = "The document contains binary data instead of text.",
         [EngineMessageCodes.DocumentGenerated] = "The document was written by a generator and is left out.",
         [EngineMessageCodes.SourceUnavailable] = "The source cannot be read at the moment.",

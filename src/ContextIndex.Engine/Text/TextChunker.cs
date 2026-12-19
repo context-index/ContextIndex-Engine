@@ -2,12 +2,6 @@
 
 namespace ContextIndex.Engine.Text;
 
-/// <summary>A heading found by an analyzer.</summary>
-/// <param name="Line">1-based line of the heading.</param>
-/// <param name="Level">1 is the top level.</param>
-/// <param name="Title">Text shown in heading paths, with its numbering if it has one.</param>
-public sealed record TextHeading(int Line, int Level, string Title);
-
 /// <summary>
 /// Chunks a whole text held in memory: by sections when headings are known, otherwise by paragraphs. Finding the headings of a format is
 /// the job of its analyzer. Line breaks in chunks are always <c>\n</c>; all other characters are kept as they are, including Arabic

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
 
 using System.Text;
+using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Files;
 using ContextIndex.Engine.Indexing;
@@ -72,6 +73,29 @@ public sealed class ScriptedConnector : ISourceConnector
         _reads.Add(entry.Key);
         return ValueTask.FromResult(_documents[entry.Key].Open());
     }
+}
+
+/// <summary>An analyzer whose work a test supplies. It records the documents it reads.</summary>
+public sealed class ScriptedAnalyzer(string kind, Func<SourceContent, CancellationToken, AnalyzedDocument> read) : IDocumentAnalyzer
+{
+    public string Id => "scripted-" + kind;
+
+    public string Version { get; set; } = "1";
+
+    public int Reads { get; private set; }
+
+    public AnalyzerFormat Format { get; set; } = new(kind, 1_000_000);
+
+    public IReadOnlyList<AnalyzerFormat> Formats => [Format];
+
+    public ValueTask<AnalyzedDocument> AnalyzeAsync(string kind, SourceContent content, CancellationToken cancellationToken = default)
+    {
+        Reads++;
+        return ValueTask.FromResult(read(content, cancellationToken));
+    }
+
+    /// <summary>The content as UTF-8 text.</summary>
+    public static string TextOf(SourceContent content) => content.Text ?? new StreamReader(content.Stream!).ReadToEnd();
 }
 
 /// <summary>The sync pipeline over a store: run with the SQLite store and with the engine's emulated features.</summary>
@@ -702,6 +726,167 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task An_analyzer_gives_text_headings_and_pages()
+    {
+        var open = await OpenAsync();
+        var analyzed = new AnalyzedDocument("Intro\n\nfirst page\n\nMore\n\nsecond page\nlast line")
+        {
+            Title = "The title",
+            Headings = [new TextHeading(1, 1, "Intro"), new TextHeading(5, 2, "More")],
+            Pages = [new TextPage(5, 7), new TextPage(1, 1)],
+        };
+        var analyzer = new ScriptedAnalyzer("docx", (_, _) => analyzed);
+        var options = new IndexPipelineOptions { Analyzers = [analyzer] };
+        _connector.SetBytes("a.docx", [1, 2, 3], "1");
+        Completed(await Pipeline(open, options).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+        var document = (await open.Store.FindDocumentAsync(CollectionA, SourceA, "a.docx", Ct))!;
+        Assert.Equal(("docx", "The title"), (document.Kind, document.Title));
+        Assert.Equal(analyzed.Text, (await TextOfAsync(open.Store, "a.docx")));
+        // Small as they are, two pages are two passages. The lines of an extracted text mean nothing to a reader.
+        var chunks = await ChunksAsync(open.Store, "a.docx");
+        Assert.Equal([1, 7], chunks.Select(chunk => chunk.Page));
+        Assert.Equal(["Intro", "Intro/More"], chunks.Select(chunk => string.Join('/', chunk.HeadingPath!)));
+        Assert.All(chunks, chunk => Assert.Null(chunk.Lines));
+
+        // The same text with another structure is another content; the same structure is not.
+        _connector.SetBytes("a.docx", [1, 2, 3], "2");
+        Assert.Equal(1, Completed(await Pipeline(open, options).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct)).RevisionsUpdated);
+        analyzed = analyzed with { Headings = [new TextHeading(1, 1, "Intro")] };
+        _connector.SetBytes("a.docx", [1, 2, 3], "3");
+        Assert.Equal(1, Completed(await Pipeline(open, options).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct)).Reindexed);
+        Assert.Equal(["Intro"], (await ChunksAsync(open.Store, "a.docx"))[1].HeadingPath!);
+
+        // Where the lines are those of the source, passages carry them.
+        analyzer.Format = new AnalyzerFormat("docx", 10);
+        analyzed = analyzed with { HasSourceLines = true, Text = "Intro\n\nfirst page\n\nMore\n\nsecond" };
+        _connector.SetBytes("a.docx", [1, 2, 3], "4");
+        Completed(await Pipeline(open, options).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+        Assert.Equal(new LineRange(5, 7), (await ChunksAsync(open.Store, "a.docx"))[1].Lines);
+    }
+
+    [Fact]
+    public async Task A_new_analyzer_or_version_reads_only_the_documents_of_its_kinds_again()
+    {
+        var open = await OpenAsync();
+        _connector.SetBytes("a.html", "<p>page"u8.ToArray(), "1");
+        _connector.SetBytes("b.txt", "text"u8.ToArray(), "1");
+        Completed(await Pipeline(open).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+        _connector.TakeReads();
+        var analyzer = new ScriptedAnalyzer("html", (content, _) => new AnalyzedDocument(ScriptedAnalyzer.TextOf(content)[3..]));
+        var options = new IndexPipelineOptions { Analyzers = [analyzer] };
+        for (var round = 0; round < 2; round++)
+        {
+            Assert.Equal(1, Completed(await Pipeline(open, options).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct)).Reindexed);
+            Assert.Equal(["a.html"], _connector.TakeReads());
+            Assert.Equal("page", await TextOfAsync(open.Store, "a.html"));
+            Assert.Equal(2, Completed(await Pipeline(open, options).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct)).Skipped);
+            analyzer.Version = "2";
+        }
+
+        // Of two analyzers for a kind the last one counts.
+        var other = new ScriptedAnalyzer("html", (_, _) => new AnalyzedDocument("other"));
+        Completed(await Pipeline(open, new IndexPipelineOptions { Analyzers = [analyzer, other] })
+            .RunAsync(CollectionA, [Source(paths: true)], new IndexRunOptions { IgnoreChangeTokens = true }, cancellationToken: Ct));
+        Assert.Equal("other", await TextOfAsync(open.Store, "a.html"));
+    }
+
+    [Fact]
+    public async Task Whatever_an_analyzer_throws_only_its_document_fails_and_keeps_its_indexed_version()
+    {
+        var open = await OpenAsync();
+        Exception? failure = null;
+        var analyzer = new ScriptedAnalyzer("docx", (content, token) =>
+        {
+            var text = ScriptedAnalyzer.TextOf(content);
+            if (text == "wait")
+            {
+                Assert.True(token.WaitHandle.WaitOne(TimeSpan.FromSeconds(30)));
+                token.ThrowIfCancellationRequested();
+            }
+            return failure is null || text == "good" ? new AnalyzedDocument(text) : throw failure;
+        });
+        var options = new IndexPipelineOptions { Analyzers = [analyzer], MaxAnalysisTime = TimeSpan.FromMilliseconds(50) };
+        var pipeline = Pipeline(open, options);
+        _connector.SetBytes("a.docx", "old"u8.ToArray());
+        Completed(await pipeline.RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+        _connector.SetBytes("b.docx", "good"u8.ToArray());
+
+        async Task FailsAsync(string code, string content = "new")
+        {
+            _connector.SetBytes("a.docx", Encoding.UTF8.GetBytes(content));
+            var result = Completed(await pipeline.RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+            Assert.Equal(["a.docx:" + code], Codes(result));
+            Assert.DoesNotContain("{", result.Rejected[0].Reason.EnglishText, StringComparison.Ordinal);
+            Assert.Equal("old", await TextOfAsync(open.Store, "a.docx"));
+            Assert.Equal("good", await TextOfAsync(open.Store, "b.docx"));
+        }
+        failure = new SourceReadException(EngineMessage.Create(EngineMessageCodes.DocumentEncrypted, ("Format", "docx")));
+        await FailsAsync(EngineMessageCodes.DocumentEncrypted);
+        (Exception, string)[] cases =
+        [
+            (new InvalidDataException("secret"), EngineMessageCodes.DocumentDamaged), (new EndOfStreamException(), EngineMessageCodes.DocumentDamaged),
+            (new OutOfMemoryException(), EngineMessageCodes.DocumentDamaged), (new OperationCanceledException(), EngineMessageCodes.DocumentDamaged),
+            (new IOException("the drive is gone"), EngineMessageCodes.SourceDocumentUnreadable),
+        ];
+        foreach (var (exception, code) in cases)
+        {
+            failure = exception;
+            await FailsAsync(code);
+        }
+        failure = null;
+        await FailsAsync(EngineMessageCodes.DocumentTimeout, "wait");
+        analyzer.Format = new AnalyzerFormat("docx", 5);
+        var reads = analyzer.Reads;
+        pipeline = Pipeline(open, options);
+        await FailsAsync(EngineMessageCodes.DocumentTooLarge, "123456");
+        // Only "b.docx" was read.
+        Assert.Equal(reads + 1, analyzer.Reads);
+
+        // A cancelled run is not a failed document.
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        _connector.BeforeRead = _ => cancellation.Cancel();
+        var cancelled = await pipeline.RunAsync(CollectionA, [Source(paths: true)], cancellationToken: cancellation.Token);
+        Assert.Equal(IndexRunState.Cancelled, cancelled.Run.State);
+    }
+
+    [Fact]
+    public async Task Text_formats_are_checked_first_and_large_ones_can_be_read_as_text()
+    {
+        var open = await OpenAsync();
+        var analyzer = new ScriptedAnalyzer("markdown", (content, _) => new AnalyzedDocument("analyzed " + ScriptedAnalyzer.TextOf(content)))
+        {
+            Format = new AnalyzerFormat("markdown", 20) { IsText = true, ReadLargerAsText = true },
+        };
+        var binary = new ScriptedAnalyzer("docx", (_, _) => new AnalyzedDocument("analyzed"));
+        _connector.SetBytes("binary.md", [65, 0, 66]);
+        _connector.SetBytes("large.md", "a text above the limit"u8.ToArray());
+        _connector.SetBytes("small.md", "small"u8.ToArray());
+        _connector.Set("text.md", "from the host");
+        _connector.Set("text.docx", "from the host");
+        var result = Completed(await Pipeline(open, new IndexPipelineOptions { Analyzers = [analyzer, binary] })
+            .RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+        Assert.Equal(["binary.md:DocumentNotText"], Codes(result));
+        Assert.Equal("a text above the limit", await TextOfAsync(open.Store, "large.md"));
+        Assert.Equal("analyzed small", await TextOfAsync(open.Store, "small.md"));
+        Assert.Equal("analyzed from the host", await TextOfAsync(open.Store, "text.md"));
+        // The host has read the document already.
+        Assert.Equal("from the host", await TextOfAsync(open.Store, "text.docx"));
+    }
+
+    [Fact]
+    public async Task Analyzed_documents_are_measured()
+    {
+        var open = await OpenAsync();
+        _connector.SetBytes("a.docx", [1]);
+        var analyzer = new ScriptedAnalyzer("docx", (_, _) => new AnalyzedDocument("one"));
+        var result = await Pipeline(open, new IndexPipelineOptions { Analyzers = [analyzer] })
+            .RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct);
+        Completed(result);
+        (EngineStage, long)[] expected = [(EngineStage.Parse, 1), (EngineStage.Chunk, 1), (EngineStage.Write, 1)];
+        Assert.Equal(expected, result.Run.Stages.Select(stage => (stage.Stage, stage.Count)));
     }
 
     [Fact]

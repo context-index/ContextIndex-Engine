@@ -55,6 +55,9 @@ public sealed record SyncOptions
     /// </summary>
     public IndexRunContext? Run { get; init; }
 
+    /// <summary>The fingerprint of one document, when the documents have different analyzers; null: <see cref="AnalyzerFingerprint"/>.</summary>
+    internal Func<string, string>? FingerprintOf { get; init; }
+
     /// <summary>Stored documents to keep although the source does not offer them.</summary>
     internal IEnumerable<string> KeepKeys { get; init; } = [];
 
@@ -228,14 +231,15 @@ public static class SourceSynchronizer
                 return;
             }
             stored.TryGetValue(item.Key, out var state);
+            var fingerprint = options.FingerprintOf?.Invoke(item.Key) ?? options.AnalyzerFingerprint;
             if (DocumentChangeDetector.CanSkipWithoutReading(
-                    state, item.ChangeToken, options.AnalyzerFingerprint, options.IgnoreChangeTokens))
+                    state, item.ChangeToken, fingerprint, options.IgnoreChangeTokens))
             {
                 skipped++;
                 Keep(item.Key);
                 return;
             }
-            if (WasCommittedBefore(item, state, options))
+            if (WasCommittedBefore(item, state, fingerprint, options))
             {
                 skipped++;
                 resumed++;
@@ -254,7 +258,7 @@ public static class SourceSynchronizer
                     return;
                 }
                 var contentHash = document.ContentHash ?? ContentHash.Compute(document.Text);
-                switch (DocumentChangeDetector.DecideAfterExtraction(state, item.ChangeToken, contentHash, options.AnalyzerFingerprint))
+                switch (DocumentChangeDetector.DecideAfterExtraction(state, item.ChangeToken, contentHash, fingerprint))
                 {
                     case ContentDecision.Unchanged:
                         unchanged++;
@@ -275,7 +279,7 @@ public static class SourceSynchronizer
                     ChangeToken = item.ChangeToken,
                     Title = document.Title,
                     Language = document.Language,
-                    AnalyzerFingerprint = options.AnalyzerFingerprint,
+                    AnalyzerFingerprint = fingerprint,
                     Attributes = document.Attributes,
                     Chunks = document.Chunks,
                 };
@@ -341,10 +345,10 @@ public static class SourceSynchronizer
     /// True when an interrupted run already committed the document (<see cref="SyncOptions.ResumeAfterKey"/>). A change token that moved
     /// since then still makes it read.
     /// </summary>
-    private static bool WasCommittedBefore(SourceItem item, DocumentState? state, SyncOptions options) =>
+    private static bool WasCommittedBefore(SourceItem item, DocumentState? state, string? fingerprint, SyncOptions options) =>
         options.ResumeAfterKey is { } resumeAfter
         && state is not null
         && string.CompareOrdinal(item.Key, resumeAfter) <= 0
         && (item.ChangeToken is null || string.Equals(item.ChangeToken, state.ChangeToken, StringComparison.Ordinal))
-        && string.Equals(state.AnalyzerFingerprint, options.AnalyzerFingerprint, StringComparison.Ordinal);
+        && string.Equals(state.AnalyzerFingerprint, fingerprint, StringComparison.Ordinal);
 }
