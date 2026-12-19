@@ -25,8 +25,8 @@ public sealed class ToolTests
     [Fact]
     public async Task An_approved_call_runs_and_its_result_reaches_the_model_filtered_and_recorded()
     {
-        var tool = FakeTool.Returns("password=1234 sunny");
-        var host = new FakeHost { Filter = result => result.Replace("1234", "***", StringComparison.Ordinal) };
+        var tool = FakeTool.Returns("password=hunter2 sunny");
+        var host = new FakeHost { Filter = result => result.Replace("hunter2", "***", StringComparison.Ordinal) };
         var model = new ScriptedChatModel(_ => [new ChatModelText("Let me look."), Call("lookup", Paris, "x")], _ => [new ChatModelText("Sunny [D1].")]);
         var request = new ChatTurnRequest("Weather?");
         var events = await new ChatOrchestrator(model, host.WithTool(tool)).AnswerAsync(request, Ct).ReadAsync();
@@ -40,7 +40,7 @@ public sealed class ToolTests
         Assert.Equal(answer.Text, string.Concat(events.OfType<ChatTextDelta>().Select(delta => delta.Text)));
         Assert.Equal("password=*** sunny", Assert.Single(answer.CitedToolResults).Text);
         var second = model.Requests[1];
-        Assert.DoesNotContain("1234", second.AllText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", second.AllText(), StringComparison.Ordinal);
         Assert.Equal((ChatRole.Assistant, ChatRole.Tool), (second.Messages[^2].Role, second.Messages[^1].Role));
         Assert.Equal("call-1", Assert.Single(second.Messages[^2].ToolCalls).Id);
         Assert.Equal("call-1", second.Messages[^1].ToolCallId);
