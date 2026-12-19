@@ -133,7 +133,8 @@ public sealed class HostileCodeTests
         {
             await ReadsAsync("csharp", Nest(start, open, middle, close, end, depth));
         }
-        Assert.True(await ReadsAsync("csharp", Nest(start, open, middle, close, end, 100)));
+        // Some shapes open three brackets or strings at a time.
+        Assert.True(await ReadsAsync("csharp", Nest(start, open, middle, close, end, 50)));
     }
 
     [Theory]

@@ -23,8 +23,9 @@ await using var engine = await EngineBuilder.Create()
 Files with syntax errors are read as far as possible. A file above `MaxFileBytes` (2 MiB) is indexed as plain text. A file nested so deeply
 that a parser could end the process is reported and left out.
 
-**Size.** The package brings Roslyn and the native files of TreeSitter, about 69 MB for each platform. Many of these files belong to
-languages that are not used here; an application may leave them out when it is published.
+**Size.** The package brings Roslyn (10 MB, and 7 MB of translated messages) and the native files of TreeSitter (63 to 71 MB for each
+platform). Only 14 to 16 MB of the native files belong to languages that are used here; an application may leave out the others when it is
+published.
 
 ## Status and licence
 

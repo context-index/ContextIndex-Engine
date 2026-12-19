@@ -165,8 +165,8 @@ process. Every C# file is therefore checked before it is parsed, on a thread wit
 that is harmless. The other readers do not work recursively.
 
 **Native files.** TreeSitter.DotNet has them for Windows, Linux and macOS on x64 and ARM64. `CodeAnalyzers.Create` leaves out a language
-whose native file is missing; its files are then read as plain text. They take about 69 MB per platform, most of it for languages that are
-not used here.
+whose native file is missing; its files are then read as plain text. They take 63 to 71 MB per platform, of which 14 to 16 MB belong to
+languages that are used here. Roslyn adds 10 MB, and 7 MB of translated messages unless the app sets `SatelliteResourceLanguages`.
 
 ## Requirements of library hosts
 
