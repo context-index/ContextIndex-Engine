@@ -1,0 +1,85 @@
+// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using ContextIndex.Engine.Storage;
+
+namespace ContextIndex.Engine.Events;
+
+/// <summary>
+/// The version of everything that shapes stored content (chunker, embedding text, keyword text, extraction, store schema; design
+/// 4.3). It is versioned apart from the packages; a change means old indexes are rebuilt, never migrated.
+/// </summary>
+public static class EngineFormat
+{
+    public const string Current = "contextindex-engine-format-1";
+}
+
+/// <summary>How <see cref="EngineStoreOpener"/> opens a store.</summary>
+public sealed record EngineStoreOpenOptions
+{
+    public StoreOpenMode Mode { get; init; } = StoreOpenMode.ReadWrite;
+
+    public StoreUpgradePolicy Policy { get; init; } = StoreUpgradePolicy.AllowUpgrades;
+
+    /// <summary>The format the engine writes; a store with another stored format needs a rebuild.</summary>
+    public string EngineFormat { get; init; } = global::ContextIndex.Engine.Events.EngineFormat.Current;
+}
+
+/// <summary>What opening a store found. <see cref="RebuildRequired"/> is true when the store's content needs a rebuild.</summary>
+public sealed record EngineStoreOpenResult(StoreInfo Info, bool RebuildRequired);
+
+/// <summary>
+/// Opens a store the way the engine does (design 3.3): a reset schema raises <see cref="IndexReset"/>; a stored format different
+/// from the engine's raises <see cref="RebuildRequired"/> and changes nothing; a store without a format (new or just reset) gets the
+/// engine's format when it is writable.
+/// </summary>
+public static class EngineStoreOpener
+{
+    public static async ValueTask<EngineStoreOpenResult> OpenAsync(
+        IndexStoreBase store,
+        EngineStoreOpenOptions? options = null,
+        IEngineEventSink? events = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        options ??= new EngineStoreOpenOptions();
+        ArgumentException.ThrowIfNullOrEmpty(options.EngineFormat, nameof(options));
+        var info = await store.OpenAsync(options.Mode, options.Policy, cancellationToken);
+        if (info.WasReset)
+        {
+            events?.Publish(new IndexReset(info.SchemaVersion));
+        }
+        var stored = info.FormatFingerprint;
+        if (stored is null && options.Mode == StoreOpenMode.ReadWrite)
+        {
+            await store.SetFormatFingerprintAsync(options.EngineFormat, cancellationToken);
+            return new EngineStoreOpenResult(info with { FormatFingerprint = options.EngineFormat }, RebuildRequired: false);
+        }
+        if (string.Equals(stored, options.EngineFormat, StringComparison.Ordinal))
+        {
+            return new EngineStoreOpenResult(info, RebuildRequired: false);
+        }
+        events?.Publish(new RebuildRequired(options.EngineFormat, HasStoredFormat: stored is not null));
+        return new EngineStoreOpenResult(info, RebuildRequired: true);
+    }
+}
+
+/// <summary>Publishes <see cref="StoreFeatureUnavailable"/> once per store, sink and feature.</summary>
+internal static class StoreFeatureNotices
+{
+    private static readonly ConditionalWeakTable<IndexStoreBase, ConcurrentDictionary<(IEngineEventSink Sink, StoreFeature Feature), byte>> Reported = [];
+
+    public static void ReportOnce(IndexStoreBase store, StoreFeature feature, IEngineEventSink? sink)
+    {
+        if (sink is null)
+        {
+            return;
+        }
+        var reported = Reported.GetValue(store, static _ => new());
+        if (reported.TryAdd((sink, feature), 0))
+        {
+            sink.Publish(new StoreFeatureUnavailable(feature, store.Capabilities.Get(feature)));
+        }
+    }
+}

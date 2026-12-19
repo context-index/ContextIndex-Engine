@@ -26,12 +26,31 @@ public abstract class IndexStoreBase : IAsyncDisposable
     public const int MaxListLimit = 10_000;
     public const int MaxSearchLimit = 1_000;
 
+    /// <summary>
+    /// Above this number of keys the emulated sweep keeps its key sets in temporary files instead of memory (design 3.3).
+    /// </summary>
+    public const int SweepSpillThreshold = 100_000;
+
     private const int StatisticsPageSize = 1_000;
     private const int VectorPageSize = 1_000;
 
     private int _openMode = -1;
     private int _disposed;
     private long _emulatedRunCounter;
+    private int _sweepSpillThreshold = SweepSpillThreshold;
+
+    /// <summary>
+    /// Number of keys above which the emulated sweep spills to temporary files. Default <see cref="SweepSpillThreshold"/>; a store
+    /// may lower it to bound memory further.
+    /// </summary>
+    protected int EmulatedSweepSpillThreshold
+    {
+        get => _sweepSpillThreshold;
+        init => _sweepSpillThreshold = value >= 1 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+    }
+
+    /// <summary>Folder of the emulated sweep's temporary files; null means the system's temporary folder.</summary>
+    protected string? EmulatedSweepSpillDirectory { get; init; }
 
     /// <summary>What the store does natively, emulated, as a no-op or not at all. Never throws.</summary>
     public virtual StoreCapabilities Capabilities => StoreCapabilities.Defaults;
@@ -330,6 +349,24 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return ReadVectorsCoreAsync(collectionId, model, afterChunkId, limit, cancellationToken);
     }
 
+    /// <summary>
+    /// The vectors of <paramref name="chunkIds"/> for a model that exist in the collection, in the order of
+    /// <paramref name="chunkIds"/> (the in-memory ranker re-ranks its candidates with them, design 3.4).
+    /// </summary>
+    public ValueTask<IReadOnlyList<StoredVector>> GetVectorsAsync(
+        string collectionId, string model, IReadOnlyList<long> chunkIds, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentException.ThrowIfNullOrEmpty(model);
+        ArgumentNullException.ThrowIfNull(chunkIds);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(chunkIds.Count, MaxListLimit, nameof(chunkIds));
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.VectorRead);
+        return chunkIds.Count == 0
+            ? ValueTask.FromResult<IReadOnlyList<StoredVector>>([])
+            : GetVectorsCoreAsync(collectionId, model, chunkIds, cancellationToken);
+    }
+
     /// <summary>All vectors of a model as one stream (bulk load for the in-memory ranker).</summary>
     public IAsyncEnumerable<StoredVector> LoadVectorsAsync(
         string collectionId, string model, CancellationToken cancellationToken = default)
@@ -547,72 +584,74 @@ public abstract class IndexStoreBase : IAsyncDisposable
     // ================================================================ tier 1: required (abstract)
 
     /// <summary>Opens or creates the storage. Must not fail because of a capability.</summary>
-    protected abstract ValueTask<StoreInfo> OpenCoreAsync(
+    protected internal abstract ValueTask<StoreInfo> OpenCoreAsync(
         StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<string?> GetFormatFingerprintCoreAsync(CancellationToken cancellationToken);
+    protected internal abstract ValueTask<string?> GetFormatFingerprintCoreAsync(CancellationToken cancellationToken);
 
-    protected abstract ValueTask SetFormatFingerprintCoreAsync(string fingerprint, CancellationToken cancellationToken);
+    protected internal abstract ValueTask SetFormatFingerprintCoreAsync(string fingerprint, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken);
+    protected internal abstract ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken);
 
-    protected abstract ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken);
+    protected internal abstract ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<IReadOnlyList<DocumentState>> GetDocumentStatesCoreAsync(
+    protected internal abstract ValueTask<IReadOnlyList<DocumentState>> GetDocumentStatesCoreAsync(
         string collectionId, Guid sourceId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Writes validated documents. Each document is atomic (all chunks or nothing). A document whose content hash and analyzer
+    /// Writes validated documents. Each document is atomic (all chunks or nothing). New chunks get positive ids greater than every
+    /// chunk id the store has handed out before; ids are never reused, also after deletions (the in-memory ranker refreshes
+    /// incrementally by reading the vectors after its highest loaded id). A document whose content hash and analyzer
     /// fingerprint equal the stored ones keeps its chunks and vectors (only its other fields change). Otherwise its chunks are
     /// replaced and its old vectors removed.
     /// </summary>
-    protected abstract ValueTask UpsertDocumentsCoreAsync(IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken);
+    protected internal abstract ValueTask UpsertDocumentsCoreAsync(IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<int> UpdateRevisionsCoreAsync(
+    protected internal abstract ValueTask<int> UpdateRevisionsCoreAsync(
         string collectionId, IReadOnlyList<RevisionUpdate> updates, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<IReadOnlyList<StoredDocument>> GetDocumentsCoreAsync(
+    protected internal abstract ValueTask<IReadOnlyList<StoredDocument>> GetDocumentsCoreAsync(
         IReadOnlyList<long> documentIds, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<StoredDocument?> FindDocumentCoreAsync(
+    protected internal abstract ValueTask<StoredDocument?> FindDocumentCoreAsync(
         string collectionId, Guid sourceId, string key, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<DocumentPage> ListDocumentsCoreAsync(DocumentListQuery query, CancellationToken cancellationToken);
+    protected internal abstract ValueTask<DocumentPage> ListDocumentsCoreAsync(DocumentListQuery query, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<IReadOnlyList<StoredChunk>> GetChunksCoreAsync(
+    protected internal abstract ValueTask<IReadOnlyList<StoredChunk>> GetChunksCoreAsync(
         IReadOnlyList<long> chunkIds, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<IReadOnlyList<StoredChunk>> GetDocumentChunkPageCoreAsync(
+    protected internal abstract ValueTask<IReadOnlyList<StoredChunk>> GetDocumentChunkPageCoreAsync(
         long documentId, int fromOrdinal, int count, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<IReadOnlyList<DocumentSection>> GetSectionsCoreAsync(long documentId, CancellationToken cancellationToken);
+    protected internal abstract ValueTask<IReadOnlyList<DocumentSection>> GetSectionsCoreAsync(long documentId, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<string?> GetDocumentContentCoreAsync(long documentId, CancellationToken cancellationToken);
+    protected internal abstract ValueTask<string?> GetDocumentContentCoreAsync(long documentId, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(KeywordQuery query, CancellationToken cancellationToken);
+    protected internal abstract ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(KeywordQuery query, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<PendingChunkPage> GetPendingEmbeddingsPageCoreAsync(
+    protected internal abstract ValueTask<PendingChunkPage> GetPendingEmbeddingsPageCoreAsync(
         string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken);
 
-    protected abstract ValueTask StoreEmbeddingsCoreAsync(
+    protected internal abstract ValueTask StoreEmbeddingsCoreAsync(
         string collectionId, string model, IReadOnlyList<ChunkEmbedding> embeddings, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<VectorPage> ReadVectorsCoreAsync(
+    protected internal abstract ValueTask<VectorPage> ReadVectorsCoreAsync(
         string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken);
 
     /// <summary>Deletes documents by key in one transaction (the store batches internally).</summary>
-    protected abstract ValueTask<int> DeleteDocumentsCoreAsync(
+    protected internal abstract ValueTask<int> DeleteDocumentsCoreAsync(
         string collectionId, Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken);
 
-    protected abstract ValueTask<int> DeleteSourceCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken);
+    protected internal abstract ValueTask<int> DeleteSourceCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken);
 
-    protected abstract ValueTask DeleteCollectionCoreAsync(string collectionId, CancellationToken cancellationToken);
+    protected internal abstract ValueTask DeleteCollectionCoreAsync(string collectionId, CancellationToken cancellationToken);
 
     // ================================================================ tier 2: optional (virtual, engine-shipped defaults)
 
     /// <summary>Default (Emulated): collects the chunks, then one <see cref="UpsertDocumentsCoreAsync"/>. Memory is not bounded.</summary>
     [StoreFeatureMember(StoreFeature.StreamedWrite)]
-    protected virtual async ValueTask<UpsertResult> UpsertStreamedDocumentCoreAsync(
+    protected internal virtual async ValueTask<UpsertResult> UpsertStreamedDocumentCoreAsync(
         IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken)
     {
         var collected = new List<DocumentChunk>();
@@ -633,7 +672,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     /// <summary>Default (Emulated): pages through <see cref="ReadVectorsCoreAsync"/>.</summary>
     [StoreFeatureMember(StoreFeature.BulkVectorLoad)]
-    protected virtual async IAsyncEnumerable<StoredVector> LoadVectorsCoreAsync(
+    protected internal virtual async IAsyncEnumerable<StoredVector> LoadVectorsCoreAsync(
         string collectionId, string model, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         long? cursor = null;
@@ -649,25 +688,48 @@ public abstract class IndexStoreBase : IAsyncDisposable
         while (cursor is not null);
     }
 
+    /// <summary>
+    /// Default (Emulated): one <see cref="ReadVectorsCoreAsync"/> call per chunk id (the first vector after <c>id - 1</c>).
+    /// </summary>
+    [StoreFeatureMember(StoreFeature.VectorRead)]
+    protected internal virtual async ValueTask<IReadOnlyList<StoredVector>> GetVectorsCoreAsync(
+        string collectionId, string model, IReadOnlyList<long> chunkIds, CancellationToken cancellationToken)
+    {
+        var vectors = new List<StoredVector>(chunkIds.Count);
+        foreach (var chunkId in chunkIds)
+        {
+            if (chunkId <= 0)
+            {
+                continue;
+            }
+            var page = await ReadVectorsCoreAsync(collectionId, model, chunkId - 1, 1, cancellationToken);
+            if (page.Items.Count > 0 && page.Items[0].ChunkId == chunkId)
+            {
+                vectors.Add(page.Items[0]);
+            }
+        }
+        return vectors;
+    }
+
     /// <summary>Default (NotSupported): the engine ranks vectors in memory.</summary>
     [StoreFeatureMember(StoreFeature.VectorSearch)]
-    protected virtual ValueTask<IReadOnlyList<VectorHit>> SearchVectorsCoreAsync(
+    protected internal virtual ValueTask<IReadOnlyList<VectorHit>> SearchVectorsCoreAsync(
         VectorQuery query, CancellationToken cancellationToken) =>
         throw new StoreFeatureNotSupportedException(StoreFeature.VectorSearch);
 
     /// <summary>Default (NoOp): nothing to maintain.</summary>
     [StoreFeatureMember(StoreFeature.VectorIndexMaintenance)]
-    protected virtual ValueTask MaintainVectorIndexCoreAsync(string collectionId, string model, CancellationToken cancellationToken) =>
+    protected internal virtual ValueTask MaintainVectorIndexCoreAsync(string collectionId, string model, CancellationToken cancellationToken) =>
         ValueTask.CompletedTask;
 
     /// <summary>Default (NoOp): vectors of inactive models are kept.</summary>
     [StoreFeatureMember(StoreFeature.PruneEmbeddings)]
-    protected virtual ValueTask<long> PruneEmbeddingsCoreAsync(
+    protected internal virtual ValueTask<long> PruneEmbeddingsCoreAsync(
         IReadOnlyCollection<string> activeModels, CancellationToken cancellationToken) => ValueTask.FromResult(0L);
 
     /// <summary>Default (NotSupported): vectors are per chunk.</summary>
     [StoreFeatureMember(StoreFeature.Deduplication)]
-    protected virtual ValueTask<long> ReuseEmbeddingsCoreAsync(string collectionId, string model, CancellationToken cancellationToken) =>
+    protected internal virtual ValueTask<long> ReuseEmbeddingsCoreAsync(string collectionId, string model, CancellationToken cancellationToken) =>
         throw new StoreFeatureNotSupportedException(StoreFeature.Deduplication);
 
     /// <summary>
@@ -675,7 +737,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// committed write. A store that declares Generation Native raises its own counter inside its write transactions.
     /// </summary>
     [StoreFeatureMember(StoreFeature.Generation)]
-    protected virtual async ValueTask<long> GetGenerationCoreAsync(string collectionId, CancellationToken cancellationToken)
+    protected internal virtual async ValueTask<long> GetGenerationCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
         var value = await GetMetaCoreAsync(GenerationMetaKeyPrefix + collectionId, cancellationToken);
         return value is null ? 0 : long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture);
@@ -684,49 +746,78 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// <summary>
     /// Default (Emulated): takes the keys of <see cref="GetDocumentStatesCoreAsync"/> as the unseen set. Documents written after
     /// <c>BeginRun</c> are not in the set and survive. Not atomic with the last write: a crash leaves old documents for the next run.
+    /// Above <see cref="EmulatedSweepSpillThreshold"/> keys the unseen and seen sets live in temporary files (deleted when the run
+    /// ends or is abandoned), so memory stays bounded during a long run.
     /// </summary>
     [StoreFeatureMember(StoreFeature.Sweep)]
-    protected virtual async ValueTask<SweepRun> BeginRunCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken)
+    protected internal virtual async ValueTask<SweepRun> BeginRunCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken)
     {
         var states = await GetDocumentStatesCoreAsync(collectionId, sourceId, cancellationToken);
-        var unseen = new HashSet<string>(states.Count, StringComparer.Ordinal);
-        foreach (var state in states)
+        EmulatedSweep sweep;
+        if (states.Count > _sweepSpillThreshold)
         {
-            unseen.Add(state.Key);
+            var keys = new string[states.Count];
+            for (var i = 0; i < keys.Length; i++)
+            {
+                keys[i] = states[i].Key;
+            }
+            sweep = new EmulatedSweep(this, SpilledKeySet.Create(keys, _sweepSpillThreshold, SpillDirectory()));
         }
-        return new SweepRun(collectionId, sourceId, Interlocked.Increment(ref _emulatedRunCounter), new EmulatedSweep(this, unseen));
+        else
+        {
+            var unseen = new HashSet<string>(states.Count, StringComparer.Ordinal);
+            foreach (var state in states)
+            {
+                unseen.Add(state.Key);
+            }
+            sweep = new EmulatedSweep(this, unseen);
+        }
+        return new SweepRun(collectionId, sourceId, Interlocked.Increment(ref _emulatedRunCounter), sweep);
     }
 
     [StoreFeatureMember(StoreFeature.Sweep)]
-    protected virtual ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
+    protected internal virtual ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {
         var sweep = EmulatedSweep.Of(this, run);
         lock (sweep.Gate)
         {
-            foreach (var key in keys)
+            if (sweep.Spilled is { } spilled)
             {
-                sweep.Unseen.Remove(key);
+                spilled.MarkSeen(keys);
+            }
+            else
+            {
+                foreach (var key in keys)
+                {
+                    sweep.Unseen?.Remove(key);
+                }
             }
         }
         return ValueTask.CompletedTask;
     }
 
     [StoreFeatureMember(StoreFeature.Sweep)]
-    protected virtual async ValueTask<int> RemoveUnseenCoreAsync(SweepRun run, CancellationToken cancellationToken)
+    protected internal virtual async ValueTask<int> RemoveUnseenCoreAsync(SweepRun run, CancellationToken cancellationToken)
     {
         var sweep = EmulatedSweep.Of(this, run);
-        string[] unseen;
+        IReadOnlyCollection<string> unseen;
         lock (sweep.Gate)
         {
-            unseen = [.. sweep.Unseen];
-            sweep.Unseen.Clear();
+            unseen = sweep.TakeUnseen();
         }
-        return unseen.Length == 0 ? 0 : await DeleteDocumentsCoreAsync(run.CollectionId, run.SourceId, unseen, cancellationToken);
+        try
+        {
+            return unseen.Count == 0 ? 0 : await DeleteDocumentsCoreAsync(run.CollectionId, run.SourceId, unseen, cancellationToken);
+        }
+        finally
+        {
+            (unseen as IDisposable)?.Dispose();
+        }
     }
 
     /// <summary>Default (Emulated): counts by paging through the document list; vector count and sizes unknown.</summary>
     [StoreFeatureMember(StoreFeature.Statistics)]
-    protected virtual async ValueTask<StoreStatistics> GetStatisticsCoreAsync(string collectionId, CancellationToken cancellationToken)
+    protected internal virtual async ValueTask<StoreStatistics> GetStatisticsCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
         long documents = 0, chunks = 0;
         long? cursor = null;
@@ -747,7 +838,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     /// <summary>Default (Emulated): generation check; a multi-call read is repeated when the generation moved.</summary>
     [StoreFeatureMember(StoreFeature.ReadSnapshot)]
-    protected virtual async ValueTask<ReadSnapshot> BeginReadSnapshotCoreAsync(string collectionId, CancellationToken cancellationToken)
+    protected internal virtual async ValueTask<ReadSnapshot> BeginReadSnapshotCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
         EnsureCallable(StoreFeature.Generation);
         var generation = await GetGenerationCoreAsync(collectionId, cancellationToken);
@@ -756,26 +847,26 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     /// <summary>Default (NotSupported).</summary>
     [StoreFeatureMember(StoreFeature.Transfer)]
-    protected virtual ValueTask ExportCoreAsync(string collectionId, IStoreExportWriter writer, CancellationToken cancellationToken) =>
+    protected internal virtual ValueTask ExportCoreAsync(string collectionId, IStoreExportWriter writer, CancellationToken cancellationToken) =>
         throw new StoreFeatureNotSupportedException(StoreFeature.Transfer);
 
     /// <summary>Default (NotSupported). Implementations validate every document with <see cref="ValidateDocument"/>.</summary>
     [StoreFeatureMember(StoreFeature.Transfer)]
-    protected virtual ValueTask<ImportResult> ImportCoreAsync(IStoreImportReader reader, CancellationToken cancellationToken) =>
+    protected internal virtual ValueTask<ImportResult> ImportCoreAsync(IStoreImportReader reader, CancellationToken cancellationToken) =>
         throw new StoreFeatureNotSupportedException(StoreFeature.Transfer);
 
     /// <summary>Default (NotSupported).</summary>
     [StoreFeatureMember(StoreFeature.Graph)]
-    protected virtual ValueTask ReplaceGraphCoreAsync(string collectionId, GraphData graph, CancellationToken cancellationToken) =>
+    protected internal virtual ValueTask ReplaceGraphCoreAsync(string collectionId, GraphData graph, CancellationToken cancellationToken) =>
         throw new StoreFeatureNotSupportedException(StoreFeature.Graph);
 
     /// <summary>Default (NotSupported).</summary>
     [StoreFeatureMember(StoreFeature.Graph)]
-    protected virtual ValueTask<GraphData> GetGraphCoreAsync(string collectionId, CancellationToken cancellationToken) =>
+    protected internal virtual ValueTask<GraphData> GetGraphCoreAsync(string collectionId, CancellationToken cancellationToken) =>
         throw new StoreFeatureNotSupportedException(StoreFeature.Graph);
 
     /// <summary>Releases the store's resources. Default: nothing to release.</summary>
-    protected virtual ValueTask DisposeCoreAsync() => ValueTask.CompletedTask;
+    protected internal virtual ValueTask DisposeCoreAsync() => ValueTask.CompletedTask;
 
     // ================================================================ helpers for stores
 
@@ -905,17 +996,57 @@ public abstract class IndexStoreBase : IAsyncDisposable
         }
     }
 
-    private sealed class EmulatedSweep(IndexStoreBase owner, HashSet<string> unseen)
+    private string SpillDirectory()
     {
+        // Only a folder the store's code chose (never input data); confined to an existing absolute folder.
+        var directory = Path.GetFullPath(EmulatedSweepSpillDirectory ?? Path.GetTempPath());
+        return Directory.Exists(directory)
+            ? directory
+            : throw new DirectoryNotFoundException("The folder for the sweep's temporary files does not exist.");
+    }
+
+    /// <summary>The state of one emulated sweep run: the unseen keys in memory, or spilled to temporary files.</summary>
+    private sealed class EmulatedSweep
+    {
+        public EmulatedSweep(IndexStoreBase owner, HashSet<string> unseen)
+        {
+            Owner = owner;
+            Unseen = unseen;
+        }
+
+        public EmulatedSweep(IndexStoreBase owner, SpilledKeySet spilled)
+        {
+            Owner = owner;
+            Spilled = spilled;
+        }
+
         public Lock Gate { get; } = new();
 
-        public HashSet<string> Unseen { get; } = unseen;
+        public HashSet<string>? Unseen { get; private set; }
+
+        public SpilledKeySet? Spilled { get; private set; }
+
+        private IndexStoreBase Owner { get; }
 
         public static EmulatedSweep Of(IndexStoreBase store, SweepRun run) =>
             run.StoreState is EmulatedSweep sweep && ReferenceEquals(sweep.Owner, store)
                 ? sweep
                 : throw new ArgumentException("The sweep run was not started by this store.", nameof(run));
 
-        private IndexStoreBase Owner { get; } = owner;
+        /// <summary>The keys never marked seen; the run is finished afterwards (a second call returns none). Caller holds the gate.</summary>
+        public IReadOnlyCollection<string> TakeUnseen()
+        {
+            if (Spilled is { } spilled)
+            {
+                Spilled = null;
+                using (spilled)
+                {
+                    return spilled.TakeUnseen();
+                }
+            }
+            string[] unseen = Unseen is null ? [] : [.. Unseen];
+            Unseen = null;
+            return unseen;
+        }
     }
 }

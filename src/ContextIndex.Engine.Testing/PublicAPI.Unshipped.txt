@@ -1,0 +1,167 @@
+#nullable enable
+const ContextIndex.Engine.Testing.StoreTestBase<TFactory>.CollectionA = "collection-a" -> string!
+const ContextIndex.Engine.Testing.StoreTestBase<TFactory>.CollectionB = "collection-b" -> string!
+const ContextIndex.Engine.Testing.StoreTestBase<TFactory>.Model = "test-model" -> string!
+ContextIndex.Engine.Testing.CallCountingIndexStore
+ContextIndex.Engine.Testing.CallCountingIndexStore.CallCountingIndexStore(ContextIndex.Engine.Storage.IndexStoreBase! inner, bool leaveInnerOpen = false) -> void
+ContextIndex.Engine.Testing.CallCountingIndexStore.CallsOf(string! memberName) -> int
+ContextIndex.Engine.Testing.InMemoryIndexStore
+ContextIndex.Engine.Testing.InMemoryIndexStore.InMemoryIndexStore() -> void
+ContextIndex.Engine.Testing.InMemoryIndexStore.InMemoryIndexStore(ContextIndex.Engine.Testing.InMemoryStorage! storage) -> void
+ContextIndex.Engine.Testing.InMemoryIndexStore.Storage.get -> ContextIndex.Engine.Testing.InMemoryStorage!
+ContextIndex.Engine.Testing.InMemoryStorage
+ContextIndex.Engine.Testing.InMemoryStorage.HasSchema.get -> bool
+ContextIndex.Engine.Testing.InMemoryStorage.InMemoryStorage() -> void
+ContextIndex.Engine.Testing.InMemoryStoreFactory
+ContextIndex.Engine.Testing.InMemoryStoreFactory.Create(string! storage) -> ContextIndex.Engine.Storage.IndexStoreBase!
+ContextIndex.Engine.Testing.InMemoryStoreFactory.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Testing.InMemoryStoreFactory.InMemoryStoreFactory() -> void
+ContextIndex.Engine.Testing.IStoreFactory
+ContextIndex.Engine.Testing.IStoreFactory.Create(string! storage) -> ContextIndex.Engine.Storage.IndexStoreBase!
+ContextIndex.Engine.Testing.KeyVectors
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Bulk_load_equals_the_paged_read() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Capabilities_are_consistent_with_the_overridden_members() -> void
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Deduplication_reuses_vectors_of_identical_text() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Export_then_import_round_trips_documents_chunks_and_vectors() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Generation_rises_on_every_committed_write_and_not_on_reads() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Graph_round_trips_and_is_replaced_as_a_whole() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_streamed_write_keeps_memory_bounded() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_vector_search_equals_exact_search_within_epsilon() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.NotSupported_members_throw_only_the_feature_exception_and_the_core_still_works() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.OptionalStoreContractTests() -> void
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Prune_removes_vectors_of_inactive_models_or_changes_nothing_when_NoOp() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Read_snapshot_reports_a_moved_generation() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Statistics_count_documents_and_chunks() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Streamed_write_round_trips_and_rejects_bad_ordinals() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Sweep_removes_unseen_documents_and_keeps_documents_written_during_the_run() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_index_maintenance_succeeds_and_changes_no_result() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_read_by_chunk_id_equals_the_paged_read() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_search_sees_new_vectors_after_writes() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RecordingEventSink
+ContextIndex.Engine.Testing.RecordingEventSink.Events.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Events.EngineEvent!>!
+ContextIndex.Engine.Testing.RecordingEventSink.OfType<T>() -> System.Collections.Generic.IReadOnlyList<T!>!
+ContextIndex.Engine.Testing.RecordingEventSink.Publish(ContextIndex.Engine.Events.EngineEvent! engineEvent) -> void
+ContextIndex.Engine.Testing.RecordingEventSink.RecordingEventSink() -> void
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.A_document_becomes_visible_with_all_its_chunks_or_not_at_all() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Batch_delete_of_100000_keys_runs_in_one_call() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Cancelled_calls_change_nothing() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Changed_content_replaces_chunks_and_drops_their_vectors() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Changed_token_with_equal_content_updates_only_the_token() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Chunk_ids_increase_and_are_never_reused_after_deletes_or_rewrites() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Chunk_pages_are_ordered_by_ordinal() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Collections_and_sources_are_isolated() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Concurrent_readers_see_consistent_results() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Construction_and_open_succeed_whatever_the_capabilities() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Current_storage_opens_with_NoUpgrades_and_keeps_its_content() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Delete_source_removes_only_that_source() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Documents_without_lines_headings_pages_or_paths_work() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Document_lists_page_without_gaps_and_filter_by_source_kind_and_language() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Duplicate_keys_in_one_write_are_rejected() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Embeddings_for_chunks_of_another_collection_are_ignored() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Equal_change_token_skips_extraction() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.FakeConnector
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.FakeConnector.Extractions.get -> int
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.FakeConnector.FakeConnector() -> void
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.FakeConnector.SyncAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.Indexing.SyncOptions? options = null) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Indexing.SyncResult!>
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Format_fingerprint_round_trips_and_is_reported_at_open() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Fresh_storage_opened_with_NoUpgrades_fails_and_creates_nothing() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Get_documents_and_chunks_keep_the_requested_order_and_skip_missing_ids() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Host_kinds_round_trip_through_store_filter_list_and_search() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Ignore_change_tokens_forces_extraction_and_analyzer_change_forces_reindex() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Invalid_chunk_ordinals_reject_the_document() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Invalid_keys_are_rejected_with_a_reason_and_nothing_is_written(string! name) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Invalid_kinds_and_change_tokens_are_rejected() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Keys_that_differ_only_in_case_normalisation_or_spaces_stay_distinct() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Keyword_search_finds_arabic_through_normalised_search_text() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Keyword_search_uses_terms_filters_and_orders_ties_deterministically() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Members_fail_before_open() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Meta_values_round_trip_and_null_removes() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Missing_documents_are_removed_by_the_synchroniser() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Nothing_of_a_deleted_collection_remains() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Null_token_falls_back_to_the_content_hash() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Pending_and_vector_pages_have_no_gaps_or_duplicates() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Read_only_stores_reject_every_write_and_still_read() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.RequiredStoreContractTests() -> void
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Text_and_fields_round_trip_byte_exact() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.The_engine_vector_path_ranks_in_memory_for_any_store() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Update_revisions_changes_only_the_token() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Upsert_with_identical_content_is_idempotent_and_keeps_chunks_and_vectors() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Valid_keys_are_stored_found_and_deleted_unchanged(string! name) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.StoreCapabilityChecks
+ContextIndex.Engine.Testing.StoreTestBase<TFactory>
+ContextIndex.Engine.Testing.StoreTestBase<TFactory>.CreateStore(string! storage = "main") -> ContextIndex.Engine.Storage.IndexStoreBase!
+ContextIndex.Engine.Testing.StoreTestBase<TFactory>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Testing.StoreTestBase<TFactory>.Factory.get -> TFactory
+ContextIndex.Engine.Testing.StoreTestBase<TFactory>.OpenStoreAsync(string! storage = "main", ContextIndex.Engine.Storage.StoreOpenMode mode = ContextIndex.Engine.Storage.StoreOpenMode.ReadWrite) -> System.Threading.Tasks.Task<ContextIndex.Engine.Storage.IndexStoreBase!>!
+ContextIndex.Engine.Testing.StoreTestBase<TFactory>.StoreTestBase() -> void
+ContextIndex.Engine.Testing.StreamedWriteMeasurement
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.<Clone>$() -> ContextIndex.Engine.Testing.StreamedWriteMeasurement!
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.Deconstruct(out long StreamedBytes, out long MaxRetainedGrowthBytes, out int EarlyChunksStillAlive, out int EarlyChunksTracked, out ContextIndex.Engine.UpsertResult! Result) -> void
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.EarlyChunksStillAlive.get -> int
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.EarlyChunksStillAlive.init -> void
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.EarlyChunksTracked.get -> int
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.EarlyChunksTracked.init -> void
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.Equals(ContextIndex.Engine.Testing.StreamedWriteMeasurement? other) -> bool
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.IsBounded(double maxGrowthFraction = 0.5) -> bool
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.MaxRetainedGrowthBytes.get -> long
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.MaxRetainedGrowthBytes.init -> void
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.Result.get -> ContextIndex.Engine.UpsertResult!
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.Result.init -> void
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.StreamedBytes.get -> long
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.StreamedBytes.init -> void
+ContextIndex.Engine.Testing.StreamedWriteMeasurement.StreamedWriteMeasurement(long StreamedBytes, long MaxRetainedGrowthBytes, int EarlyChunksStillAlive, int EarlyChunksTracked, ContextIndex.Engine.UpsertResult! Result) -> void
+ContextIndex.Engine.Testing.StreamedWriteProbe
+override ContextIndex.Engine.Testing.InMemoryIndexStore.DeleteCollectionCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+override ContextIndex.Engine.Testing.InMemoryIndexStore.DeleteDocumentsCoreAsync(string! collectionId, System.Guid sourceId, System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.DeleteSourceCoreAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.FindDocumentCoreAsync(string! collectionId, System.Guid sourceId, string! key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.StoredDocument?>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.GetChunksCoreAsync(System.Collections.Generic.IReadOnlyList<long>! chunkIds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredChunk!>!>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.GetDocumentChunkPageCoreAsync(long documentId, int fromOrdinal, int count, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredChunk!>!>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.GetDocumentContentCoreAsync(long documentId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.GetDocumentsCoreAsync(System.Collections.Generic.IReadOnlyList<long>! documentIds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredDocument!>!>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.GetDocumentStatesCoreAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentState!>!>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.GetFormatFingerprintCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.GetMetaCoreAsync(string! key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.GetPendingEmbeddingsPageCoreAsync(string! collectionId, string! model, long? afterChunkId, int limit, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.PendingChunkPage!>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.GetSectionsCoreAsync(long documentId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentSection!>!>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.KeywordSearchCoreAsync(ContextIndex.Engine.KeywordQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.KeywordHit!>!>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.ListDocumentsCoreAsync(ContextIndex.Engine.DocumentListQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.DocumentPage!>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.OpenCoreAsync(ContextIndex.Engine.Storage.StoreOpenMode mode, ContextIndex.Engine.Storage.StoreUpgradePolicy policy, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.StoreInfo!>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.ReadVectorsCoreAsync(string! collectionId, string! model, long? afterChunkId, int limit, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.VectorPage!>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.SetFormatFingerprintCoreAsync(string! fingerprint, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+override ContextIndex.Engine.Testing.InMemoryIndexStore.SetMetaCoreAsync(string! key, string? value, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+override ContextIndex.Engine.Testing.InMemoryIndexStore.StoreEmbeddingsCoreAsync(string! collectionId, string! model, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.ChunkEmbedding!>! embeddings, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+override ContextIndex.Engine.Testing.InMemoryIndexStore.UpdateRevisionsCoreAsync(string! collectionId, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.RevisionUpdate!>! updates, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.UpsertDocumentsCoreAsync(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.IndexDocument!>! documents, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+override ContextIndex.Engine.Testing.StreamedWriteMeasurement.Equals(object? obj) -> bool
+override ContextIndex.Engine.Testing.StreamedWriteMeasurement.GetHashCode() -> int
+override ContextIndex.Engine.Testing.StreamedWriteMeasurement.ToString() -> string!
+static ContextIndex.Engine.Testing.KeyVectors.InvalidNames.get -> Xunit.TheoryData<string!>!
+static ContextIndex.Engine.Testing.KeyVectors.ValidNames.get -> Xunit.TheoryData<string!>!
+static ContextIndex.Engine.Testing.StoreCapabilityChecks.FeatureMembers() -> System.Collections.Generic.IReadOnlyList<(System.Reflection.MethodInfo! Method, ContextIndex.Engine.Storage.StoreFeature Feature)>!
+static ContextIndex.Engine.Testing.StoreCapabilityChecks.FindInconsistencies(ContextIndex.Engine.Storage.IndexStoreBase! store) -> System.Collections.Generic.IReadOnlyList<string!>!
+static ContextIndex.Engine.Testing.StoreCapabilityChecks.FindInconsistencies(System.Type! storeType, ContextIndex.Engine.Storage.StoreCapabilities! capabilities) -> System.Collections.Generic.IReadOnlyList<string!>!
+static ContextIndex.Engine.Testing.StoreCapabilityChecks.IsOverriddenBy(System.Reflection.MethodInfo! baseMethod, System.Type! storeType) -> bool
+static ContextIndex.Engine.Testing.StoreCapabilityChecks.MissingOverrides(System.Type! storeType) -> System.Collections.Generic.IReadOnlyList<string!>!
+static ContextIndex.Engine.Testing.StoreCapabilityChecks.VirtualMembers() -> System.Collections.Generic.IReadOnlyList<System.Reflection.MethodInfo!>!
+static ContextIndex.Engine.Testing.StoreTestBase<TFactory>.AsyncChunks(params string![]! texts) -> System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.DocumentChunk!>!
+static ContextIndex.Engine.Testing.StoreTestBase<TFactory>.ChunksOfAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, long documentId) -> System.Threading.Tasks.Task<System.Collections.Generic.List<ContextIndex.Engine.StoredChunk!>!>!
+static ContextIndex.Engine.Testing.StoreTestBase<TFactory>.Ct.get -> System.Threading.CancellationToken
+static ContextIndex.Engine.Testing.StoreTestBase<TFactory>.Doc(string! key) -> ContextIndex.Engine.IndexDocument!
+static ContextIndex.Engine.Testing.StoreTestBase<TFactory>.Doc(string! key, string! text) -> ContextIndex.Engine.IndexDocument!
+static ContextIndex.Engine.Testing.StoreTestBase<TFactory>.Doc(string! key, string![]! chunkTexts, string! collectionId = "collection-a", System.Guid? sourceId = null, string! kind = "text", string? token = null, string? language = null, string? fingerprint = "analyzer-1") -> ContextIndex.Engine.IndexDocument!
+static ContextIndex.Engine.Testing.StoreTestBase<TFactory>.EmbedAllAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, string! collectionId = "collection-a", int dimensions = 8) -> System.Threading.Tasks.Task!
+static ContextIndex.Engine.Testing.StoreTestBase<TFactory>.ListAllAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.DocumentListQuery! query) -> System.Threading.Tasks.Task<System.Collections.Generic.List<ContextIndex.Engine.StoredDocument!>!>!
+static ContextIndex.Engine.Testing.StoreTestBase<TFactory>.Vector(int seed, int dimensions = 8) -> float[]!
+static ContextIndex.Engine.Testing.StoreTestBase<TFactory>.VectorSearchAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, float[]! vector, ContextIndex.Engine.SearchFilter! filter) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.VectorHit!>!>!
+static ContextIndex.Engine.Testing.StoreTestBase<TFactory>.WriteAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, params ContextIndex.Engine.IndexDocument![]! documents) -> System.Threading.Tasks.Task<ContextIndex.Engine.UpsertResult!>!
+static ContextIndex.Engine.Testing.StreamedWriteMeasurement.operator !=(ContextIndex.Engine.Testing.StreamedWriteMeasurement? left, ContextIndex.Engine.Testing.StreamedWriteMeasurement? right) -> bool
+static ContextIndex.Engine.Testing.StreamedWriteMeasurement.operator ==(ContextIndex.Engine.Testing.StreamedWriteMeasurement? left, ContextIndex.Engine.Testing.StreamedWriteMeasurement? right) -> bool
+static ContextIndex.Engine.Testing.StreamedWriteProbe.MeasureAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.IndexDocument! document, int chunkCount, int chunkLength, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<ContextIndex.Engine.Testing.StreamedWriteMeasurement!>!
+static readonly ContextIndex.Engine.Testing.KeyVectors.DistinctGroups -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string!>!>!
+static readonly ContextIndex.Engine.Testing.KeyVectors.Invalid -> System.Collections.Generic.IReadOnlyDictionary<string!, (string! Key, string! Code)>!
+static readonly ContextIndex.Engine.Testing.KeyVectors.Valid -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+static readonly ContextIndex.Engine.Testing.StoreTestBase<TFactory>.SourceA -> System.Guid
+static readonly ContextIndex.Engine.Testing.StoreTestBase<TFactory>.SourceB -> System.Guid

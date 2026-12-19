@@ -18,7 +18,7 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
     public void Capabilities_are_consistent_with_the_overridden_members()
     {
         var store = CreateStore();
-        Assert.Empty(StoreCapabilityChecks.FindInconsistencies(store.GetType(), store.Capabilities));
+        Assert.Empty(StoreCapabilityChecks.FindInconsistencies(store));
     }
 
     [Fact]
@@ -48,6 +48,7 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
             [StoreFeature.ReadSnapshot] = async () => await store.BeginReadSnapshotAsync(CollectionA, Ct),
             [StoreFeature.Transfer] = async () => await store.ExportAsync(CollectionA, new ListExportWriter(), Ct),
             [StoreFeature.Graph] = async () => await store.GetGraphAsync(CollectionA, Ct),
+            [StoreFeature.VectorRead] = async () => await store.GetVectorsAsync(CollectionA, Model, [1], Ct),
         };
         Assert.Equal(Enum.GetValues<StoreFeature>().Length, calls.Count);
         foreach (var (feature, call) in calls.Where(c => store.Capabilities.Get(c.Key) == CapabilityLevel.NotSupported))
@@ -80,6 +81,54 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
 
         var withChunks = await store.UpsertStreamedDocumentAsync(Doc("header with chunks"), AsyncChunks("x"), Ct);
         Assert.Equal(EngineMessageCodes.DocumentInvalid, Assert.Single(withChunks.Rejected).Reason.Code);
+    }
+
+    [Fact]
+    public async Task Native_streamed_write_keeps_memory_bounded()
+    {
+        var store = await OpenStoreAsync();
+        if (store.Capabilities.StreamedWrite != CapabilityLevel.Native)
+        {
+            return;
+        }
+        // About 96 MB of chunk text (UTF-16) arrives as a stream; a bounded write holds none of the early chunks at its end and
+        // its live heap grows by less than half of the stream.
+        var measurement = await StreamedWriteProbe.MeasureAsync(
+            store, Doc("large streamed") with { Chunks = [] }, chunkCount: 12_000, chunkLength: 4_000, Ct);
+        Assert.Equal(1, measurement.Result.Written);
+        Assert.True(measurement.IsBounded(), measurement.ToString());
+        var stored = (await store.FindDocumentAsync(CollectionA, SourceA, "large streamed", Ct))!;
+        Assert.Equal(12_000, stored.ChunkCount);
+    }
+
+    [Fact]
+    public async Task Vector_read_by_chunk_id_equals_the_paged_read()
+    {
+        var store = await OpenStoreAsync();
+        if (!store.Capabilities.IsCallable(StoreFeature.VectorRead))
+        {
+            return;
+        }
+        await WriteAsync(store, Doc("a", ["one", "two", "three"]), Doc("b", ["four"], kind: "row-sample", language: "ar"));
+        await WriteAsync(store, Doc("other", ["x"], collectionId: CollectionB));
+        await EmbedAllAsync(store);
+        await EmbedAllAsync(store, CollectionB);
+        var paged = (await store.ReadVectorsAsync(CollectionA, Model, null, 100, Ct)).Items;
+        var otherCollection = (await store.ReadVectorsAsync(CollectionB, Model, null, 100, Ct)).Items.Single().ChunkId;
+        long[] requested = [paged[3].ChunkId, 999_999, paged[0].ChunkId, otherCollection, paged[2].ChunkId];
+        var read = await store.GetVectorsAsync(CollectionA, Model, requested, Ct);
+        Assert.Equal([paged[3].ChunkId, paged[0].ChunkId, paged[2].ChunkId], read.Select(v => v.ChunkId));
+        foreach (var vector in read)
+        {
+            var expected = paged.Single(p => p.ChunkId == vector.ChunkId);
+            Assert.Equal(expected.DocumentId, vector.DocumentId);
+            Assert.Equal(expected.SourceId, vector.SourceId);
+            Assert.Equal(expected.Kind, vector.Kind);
+            Assert.Equal(expected.Language, vector.Language);
+            Assert.Equal(expected.Vector.ToArray(), vector.Vector.ToArray());
+        }
+        Assert.Empty(await store.GetVectorsAsync(CollectionA, "another-model", [paged[0].ChunkId], Ct));
+        Assert.Empty(await store.GetVectorsAsync(CollectionA, Model, [], Ct));
     }
 
     [Fact]

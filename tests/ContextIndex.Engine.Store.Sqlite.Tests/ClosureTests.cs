@@ -1,23 +1,32 @@
 // Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
 
+using System.Globalization;
 using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>
-/// Closure and size test skeleton (design 4.4, E4): the SQLite store's package closure may not contain Npgsql, Pgvector, ASP.NET Core
-/// or any other banned package. Phase 1 extends it to the Study app's whole package set (win-x64) and adds the size baseline.
+/// Closure and size of the SQLite store (design 4.4, E4): its closure through project references and restored packages may not
+/// contain Npgsql, Pgvector, ASP.NET Core or any other banned package, and the size of a win-x64 deployment of it is measured (no
+/// limit yet: the baseline is recorded first, design 4.4).
 /// </summary>
 public sealed class ClosureTests
 {
+    private const string Store = "ContextIndex.Engine.Store.Sqlite";
+
     [Fact]
-    public void The_sqlite_store_closure_has_no_banned_package_or_framework_reference() =>
-        Assert.Empty(PackageClosure.FindBanned("ContextIndex.Engine.Store.Sqlite"));
+    public void The_sqlite_store_closure_has_no_banned_package_or_framework_reference()
+    {
+        var closure = PackageClosure.Closure(Store);
+        Assert.Empty(PackageClosure.FindBanned(closure));
+        Assert.Equal(["ContextIndex.Engine", "ContextIndex.Engine.Abstractions"], closure.Projects);
+        Assert.Equal(["Microsoft.NETCore.App"], closure.FrameworkReferences);
+    }
 
     [Fact]
     public void The_sqlite_store_depends_only_on_sqlite_and_dapper_packages()
     {
-        var (packages, frameworkReferences) = PackageClosure.Read("ContextIndex.Engine.Store.Sqlite");
+        var (packages, frameworkReferences) = PackageClosure.Read(Store);
         Assert.Contains("Microsoft.Data.Sqlite", packages, StringComparer.OrdinalIgnoreCase);
         Assert.Contains("Dapper", packages, StringComparer.OrdinalIgnoreCase);
         Assert.All(packages, package => Assert.True(
@@ -30,8 +39,17 @@ public sealed class ClosureTests
         Assert.DoesNotContain("Microsoft.AspNetCore.App", frameworkReferences, StringComparer.OrdinalIgnoreCase);
     }
 
-    [Fact(Skip = "Phase 1: publish the Study app package set self-contained for win-x64 and store the size baseline (design 4.4).")]
-    public void The_engine_share_of_the_installer_stays_within_10_percent_of_the_baseline()
+    [Fact]
+    public void The_win_x64_deployment_size_of_the_sqlite_store_closure_is_measured()
     {
+        var size = PackageClosure.MeasureDeployment(Store, "win-x64");
+        Assert.True(size.EngineAssemblies > 0);
+        Assert.True(size.PackageAssemblies > 0);
+        Assert.Contains("e_sqlite3.dll", size.NativeFiles, StringComparer.OrdinalIgnoreCase);
+        var line = string.Create(CultureInfo.InvariantCulture,
+            $"{Store} win-x64: engine assemblies {size.EngineAssemblies} B, package assemblies {size.PackageAssemblies} B, " +
+            $"native assets {size.NativeAssets} B, total {size.Total} B");
+        TestContext.Current.TestOutputHelper?.WriteLine(line);
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "closure-size.txt"), line + Environment.NewLine);
     }
 }

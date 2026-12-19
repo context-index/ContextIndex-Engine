@@ -34,7 +34,7 @@ internal static class SqliteSchema
             UNIQUE(collection_id, source_id, doc_key));
         CREATE INDEX documents_collection_kind ON documents(collection_id, kind);
         CREATE TABLE chunks(
-            id INTEGER PRIMARY KEY,
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
             document_id INTEGER NOT NULL,
             ordinal INTEGER NOT NULL,
             text TEXT NOT NULL,

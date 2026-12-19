@@ -1,0 +1,15 @@
+<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Measurements of the in-memory vector path (design 3.4). Not a test and not a package: run it in Release on the machine whose
+       numbers you want (dotnet run -c Release -project benchmarks/ContextIndex.Engine.Benchmarks [-large]). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>ContextIndex.Engine.Benchmarks</RootNamespace>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
+  </ItemGroup>
+</Project>

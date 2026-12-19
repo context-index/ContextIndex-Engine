@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
 
+using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Indexing;
@@ -31,6 +32,11 @@ public sealed record SyncOptions
 
     /// <summary>Documents per store write.</summary>
     public int BatchSize { get; init; } = 64;
+
+    /// <summary>
+    /// Receives <see cref="StoreFeatureUnavailable"/> once per store when missing documents cannot be removed (sweep declared NoOp).
+    /// </summary>
+    public IEngineEventSink? Events { get; init; }
 }
 
 /// <summary>What a synchronisation did. <see cref="Extracted"/> counts calls of the extractor.</summary>
@@ -75,6 +81,10 @@ public static class SourceSynchronizer
 
         var sweepLevel = store.Capabilities.Sweep;
         var useSweep = options.RemoveMissing && sweepLevel is CapabilityLevel.Native or CapabilityLevel.Emulated;
+        if (options.RemoveMissing && sweepLevel == CapabilityLevel.NoOp)
+        {
+            StoreFeatureNotices.ReportOnce(store, StoreFeature.Sweep, options.Events);
+        }
         var run = useSweep ? await store.BeginRunAsync(collectionId, sourceId, cancellationToken) : null;
 
         var seen = new HashSet<string>(StringComparer.Ordinal);

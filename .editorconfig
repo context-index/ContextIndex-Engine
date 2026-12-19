@@ -35,3 +35,8 @@ dotnet_naming_style.underscore_camel.required_prefix = _
 # Library code: ConfigureAwait is not required (no synchronization context assumptions are made by hosts' UI threads; the engine never
 # runs on a UI thread, design 2.2).
 dotnet_diagnostic.CA2007.severity = none
+# Public API tracking (design 4.3): every package declares its public surface in PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt.
+dotnet_diagnostic.RS0016.severity = error
+dotnet_diagnostic.RS0017.severity = error
+dotnet_diagnostic.RS0036.severity = error
+dotnet_diagnostic.RS0037.severity = error

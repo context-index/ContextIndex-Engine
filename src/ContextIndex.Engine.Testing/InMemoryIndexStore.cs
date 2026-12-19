@@ -21,12 +21,24 @@ public sealed class InMemoryStorage
     internal string? FormatFingerprint;
     internal long NextDocumentId = 1;
     internal long NextChunkId = 1;
+
+    /// <summary>True once a store opened this storage in a mode that may create the schema.</summary>
+    public bool HasSchema
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return SchemaCreated;
+            }
+        }
+    }
 }
 
 /// <summary>
 /// A store that implements only the required (abstract) members of <see cref="IndexStoreBase"/>: every optional feature runs on the
-/// engine-shipped default (Emulated, NoOp or NotSupported). It checks that the defaults work and is the test double of the engine
-/// tests (later: package <c>ContextIndex.Engine.Testing</c>).
+/// engine-shipped default (Emulated, NoOp or NotSupported). It checks that the defaults work and is the test double of engine and
+/// host tests.
 /// </summary>
 public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
 {

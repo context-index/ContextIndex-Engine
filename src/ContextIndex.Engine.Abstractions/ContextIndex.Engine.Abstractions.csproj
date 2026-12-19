@@ -6,7 +6,4 @@
     <TargetFrameworks>$(EngineAbstractionsTargetFrameworks)</TargetFrameworks>
     <RootNamespace>ContextIndex.Engine</RootNamespace>
   </PropertyGroup>
-  <ItemGroup>
-    <InternalsVisibleTo Include="ContextIndex.Engine.Tests" />
-  </ItemGroup>
 </Project>

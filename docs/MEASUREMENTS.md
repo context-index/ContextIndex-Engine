@@ -1,0 +1,43 @@
+<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+# Measurements
+
+Numbers in this file were measured on one machine and describe only that machine. They are not limits, guarantees or
+recommendations; design 3.4 asks for the same measurements on a low-end reference laptop and on the CI build machine before a
+threshold is documented.
+
+## In-memory vector path (`InMemoryVectorIndex`, design 3.4)
+
+How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- --large`. The vectors come from a
+synthetic store that generates them from the chunk id, so the store holds nothing and the "first search" time includes generating
+the float32 vectors (a real store reads them instead). Index memory is computed from the index's arrays (int8 data, scales, ids,
+filter fields). Latency: 200 random queries, 10 hits each, after the load; "with re-rank" re-scores the best 40 candidates with
+float32 vectors (default options), "int8 only" turns re-ranking off. 1 000 000 chunks were measured at 384 dimensions only.
+
+Machine (2026-12-18): AMD Ryzen AI 9 HX 370 (24 logical CPUs), 32 GB RAM, Windows 11 (10.0.26300), .NET 11.0.0, x64, Release
+build, other work running on the machine at the same time.
+
+| Chunks | Dimensions | First search incl. load (ms) | Index memory (MB) | p50 / p95 with re-rank (ms) | p50 / p95 int8 only (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 10,000 | 384 | 166 | 4.2 | 0.98 / 1.20 | 0.59 / 0.60 |
+| 10,000 | 768 | 280 | 7.8 | 0.54 / 0.58 | 0.33 / 0.34 |
+| 10,000 | 1024 | 141 | 10.3 | 0.70 / 0.75 | 0.43 / 0.45 |
+| 100,000 | 384 | 576 | 41.6 | 1.85 / 1.94 | 1.71 / 1.77 |
+| 100,000 | 768 | 1055 | 78.2 | 3.58 / 3.76 | 3.34 / 3.45 |
+| 100,000 | 1024 | 1374 | 102.6 | 4.62 / 4.80 | 4.34 / 4.45 |
+| 1,000,000 | 384 | 5796 | 415.8 | 17.27 / 18.17 | 17.05 / 17.33 |
+
+The first row also pays the JIT compilation of the search path. Index memory follows the arithmetic of design 3.4 (about one
+byte per dimension per chunk plus a fixed part per vector).
+
+## Deployment size of the SQLite store closure (design 4.4)
+
+How measured: `ClosureTests.The_win_x64_deployment_size_of_the_sqlite_store_closure_is_measured` sums the engine assemblies of the
+closure of `ContextIndex.Engine.Store.Sqlite` (Store.Sqlite, Engine, Abstractions as built for the tests), the runtime assemblies
+of its restored packages and their native assets for `win-x64` (from the NuGet packages folder). No limit is enforced yet: this is
+the first recorded number. The Study app's whole package set (design 4.4) can be measured the same way once its packages exist.
+
+| Date | Build | Engine assemblies (B) | Package assemblies (B) | Native assets (B) | Total (B) |
+|---|---|---:|---:|---:|---:|
+| 2026-12-18 | Release | 381,952 | 528,696 | 1,972,224 | 2,882,872 |
+
+Native assets: `e_sqlite3.dll` (win-x64) from the `SQLite` package that `Microsoft.Data.Sqlite` 11.0.1 pulls in.
