@@ -6,6 +6,32 @@ const ContextIndex.Engine.Files.ScanPolicy.DefaultMaxFileSizeBytes = 268435456 -
 const ContextIndex.Engine.Text.ChunkerOptions.DefaultMaxCharacters = 2400 -> int
 const ContextIndex.Engine.Text.ChunkerOptions.DefaultTargetCharacters = 1200 -> int
 const ContextIndex.Engine.Text.ChunkerOptions.MinTargetCharacters = 200 -> int
+ContextIndex.Engine.CollectionSpec
+ContextIndex.Engine.CollectionSpec.<Clone>$() -> ContextIndex.Engine.CollectionSpec!
+ContextIndex.Engine.CollectionSpec.CollectionSpec(string! Id, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Indexing.CollectionSource!>! Sources) -> void
+ContextIndex.Engine.CollectionSpec.Deconstruct(out string! Id, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Indexing.CollectionSource!>! Sources) -> void
+ContextIndex.Engine.CollectionSpec.Equals(ContextIndex.Engine.CollectionSpec? other) -> bool
+ContextIndex.Engine.CollectionSpec.Id.get -> string!
+ContextIndex.Engine.CollectionSpec.Id.init -> void
+ContextIndex.Engine.CollectionSpec.Sources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Indexing.CollectionSource!>!
+ContextIndex.Engine.CollectionSpec.Sources.init -> void
+ContextIndex.Engine.CollectionSpec.StoreId.get -> string?
+ContextIndex.Engine.CollectionSpec.StoreId.init -> void
+ContextIndex.Engine.EngineBuilder
+ContextIndex.Engine.EngineBuilder.OpenAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.IndexEngine!>
+ContextIndex.Engine.EngineBuilder.UseEvents(ContextIndex.Engine.Events.IEngineEventSink! events) -> ContextIndex.Engine.EngineBuilder!
+ContextIndex.Engine.EngineBuilder.UseRunJournal(ContextIndex.Engine.Runs.IRunJournal! journal) -> ContextIndex.Engine.EngineBuilder!
+ContextIndex.Engine.EngineBuilder.UseStore(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.Storage.StoreOpenMode mode = ContextIndex.Engine.Storage.StoreOpenMode.ReadWrite) -> ContextIndex.Engine.EngineBuilder!
+ContextIndex.Engine.EngineBuilder.UseStores(ContextIndex.Engine.Stores.StoreSet! stores) -> ContextIndex.Engine.EngineBuilder!
+ContextIndex.Engine.EngineBuilder.UseWriteLease(ContextIndex.Engine.Runs.IWriteLease! lease) -> ContextIndex.Engine.EngineBuilder!
+ContextIndex.Engine.EngineOptions
+ContextIndex.Engine.EngineOptions.<Clone>$() -> ContextIndex.Engine.EngineOptions!
+ContextIndex.Engine.EngineOptions.EngineOptions() -> void
+ContextIndex.Engine.EngineOptions.Equals(ContextIndex.Engine.EngineOptions? other) -> bool
+ContextIndex.Engine.EngineOptions.Indexing.get -> ContextIndex.Engine.Indexing.IndexPipelineOptions!
+ContextIndex.Engine.EngineOptions.Indexing.init -> void
+ContextIndex.Engine.EngineOptions.Search.get -> ContextIndex.Engine.Searching.HybridSearchOptions!
+ContextIndex.Engine.EngineOptions.Search.init -> void
 ContextIndex.Engine.Events.EngineFormat
 ContextIndex.Engine.Events.EngineStoreOpener
 ContextIndex.Engine.Events.EngineStoreOpenOptions
@@ -66,6 +92,16 @@ ContextIndex.Engine.Files.ScanPolicy.SymbolicLinks.get -> ContextIndex.Engine.Fi
 ContextIndex.Engine.Files.ScanPolicy.SymbolicLinks.init -> void
 ContextIndex.Engine.Files.ScanPolicy.WellKnownFiles.get -> bool
 ContextIndex.Engine.Files.ScanPolicy.WellKnownFiles.init -> void
+ContextIndex.Engine.IndexEngine
+ContextIndex.Engine.IndexEngine.Collections.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.CollectionSpec!>!
+ContextIndex.Engine.IndexEngine.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.IndexEngine.RebuildRequired.get -> bool
+ContextIndex.Engine.IndexEngine.SearchAsync(ContextIndex.Engine.SearchQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.SearchResult!>
+ContextIndex.Engine.IndexEngine.SearchStoresAsync(ContextIndex.Engine.SearchQuery! query, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Stores.StoreTarget!>? targets = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Stores.StoreSetSearchResult!>
+ContextIndex.Engine.IndexEngine.SetCollection(ContextIndex.Engine.CollectionSpec! collection) -> void
+ContextIndex.Engine.IndexEngine.Store.get -> ContextIndex.Engine.Storage.IndexStoreBase?
+ContextIndex.Engine.IndexEngine.Stores.get -> ContextIndex.Engine.Stores.StoreSet?
+ContextIndex.Engine.IndexEngine.SyncAsync(string! collectionId, string? storeId = null, ContextIndex.Engine.Indexing.IndexRunOptions? run = null, System.IProgress<ContextIndex.Engine.Indexing.IndexProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Indexing.IndexRunResult!>
 ContextIndex.Engine.Indexing.CollectionSource
 ContextIndex.Engine.Indexing.CollectionSource.Chunking.get -> ContextIndex.Engine.Text.ChunkerOptions!
 ContextIndex.Engine.Indexing.CollectionSource.Chunking.init -> void
@@ -529,6 +565,12 @@ ContextIndex.Engine.Vectors.VectorMemoryBudget.LoadedBytes.get -> long
 ContextIndex.Engine.Vectors.VectorMemoryBudget.MaxBytes.get -> long
 ContextIndex.Engine.Vectors.VectorMemoryBudget.UnloadAll() -> int
 ContextIndex.Engine.Vectors.VectorMemoryBudget.VectorMemoryBudget(long maxBytes) -> void
+override ContextIndex.Engine.CollectionSpec.Equals(object? obj) -> bool
+override ContextIndex.Engine.CollectionSpec.GetHashCode() -> int
+override ContextIndex.Engine.CollectionSpec.ToString() -> string!
+override ContextIndex.Engine.EngineOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.EngineOptions.GetHashCode() -> int
+override ContextIndex.Engine.EngineOptions.ToString() -> string!
 override ContextIndex.Engine.Events.EngineStoreOpenOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.EngineStoreOpenOptions.GetHashCode() -> int
 override ContextIndex.Engine.Events.EngineStoreOpenOptions.ToString() -> string!
@@ -627,6 +669,11 @@ override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.GetHashCode() ->
 override ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.ToString() -> string!
 override sealed ContextIndex.Engine.Files.FileSource.Equals(ContextIndex.Engine.Indexing.CollectionSource? other) -> bool
 override sealed ContextIndex.Engine.Indexing.ConnectorSource.Equals(ContextIndex.Engine.Indexing.CollectionSource? other) -> bool
+static ContextIndex.Engine.CollectionSpec.operator !=(ContextIndex.Engine.CollectionSpec? left, ContextIndex.Engine.CollectionSpec? right) -> bool
+static ContextIndex.Engine.CollectionSpec.operator ==(ContextIndex.Engine.CollectionSpec? left, ContextIndex.Engine.CollectionSpec? right) -> bool
+static ContextIndex.Engine.EngineBuilder.Create(ContextIndex.Engine.EngineOptions? options = null) -> ContextIndex.Engine.EngineBuilder!
+static ContextIndex.Engine.EngineOptions.operator !=(ContextIndex.Engine.EngineOptions? left, ContextIndex.Engine.EngineOptions? right) -> bool
+static ContextIndex.Engine.EngineOptions.operator ==(ContextIndex.Engine.EngineOptions? left, ContextIndex.Engine.EngineOptions? right) -> bool
 static ContextIndex.Engine.Events.EngineStoreOpener.OpenAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.Events.EngineStoreOpenOptions? options = null, ContextIndex.Engine.Events.IEngineEventSink? events = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Events.EngineStoreOpenResult!>
 static ContextIndex.Engine.Events.EngineStoreOpenOptions.operator !=(ContextIndex.Engine.Events.EngineStoreOpenOptions? left, ContextIndex.Engine.Events.EngineStoreOpenOptions? right) -> bool
 static ContextIndex.Engine.Events.EngineStoreOpenOptions.operator ==(ContextIndex.Engine.Events.EngineStoreOpenOptions? left, ContextIndex.Engine.Events.EngineStoreOpenOptions? right) -> bool
