@@ -1,1 +1,249 @@
 #nullable enable
+const ContextIndex.Engine.WebSearch.WebSearchQuery.MaxTextLength = 400 -> int
+ContextIndex.Engine.WebSearch.InternalWebTarget
+ContextIndex.Engine.WebSearch.InternalWebTarget.<Clone>$() -> ContextIndex.Engine.WebSearch.InternalWebTarget!
+ContextIndex.Engine.WebSearch.InternalWebTarget.Deconstruct(out string! Host, out int Port) -> void
+ContextIndex.Engine.WebSearch.InternalWebTarget.Equals(ContextIndex.Engine.WebSearch.InternalWebTarget? other) -> bool
+ContextIndex.Engine.WebSearch.InternalWebTarget.Host.get -> string!
+ContextIndex.Engine.WebSearch.InternalWebTarget.Host.init -> void
+ContextIndex.Engine.WebSearch.InternalWebTarget.InternalWebTarget(string! Host, int Port) -> void
+ContextIndex.Engine.WebSearch.InternalWebTarget.Port.get -> int
+ContextIndex.Engine.WebSearch.InternalWebTarget.Port.init -> void
+ContextIndex.Engine.WebSearch.IWebHostResolver
+ContextIndex.Engine.WebSearch.IWebHostResolver.ResolveAsync(string! host, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Net.IPAddress!>!>
+ContextIndex.Engine.WebSearch.IWebPageFetcher
+ContextIndex.Engine.WebSearch.IWebPageFetcher.FetchAsync(System.Uri! url, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.WebSearch.WebPage!>
+ContextIndex.Engine.WebSearch.IWebSearchProvider
+ContextIndex.Engine.WebSearch.IWebSearchProvider.SearchAsync(ContextIndex.Engine.WebSearch.WebSearchQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.WebSearch.WebSearchHit!>!>
+ContextIndex.Engine.WebSearch.SafeSearch
+ContextIndex.Engine.WebSearch.SafeSearch.Moderate = 1 -> ContextIndex.Engine.WebSearch.SafeSearch
+ContextIndex.Engine.WebSearch.SafeSearch.Off = 0 -> ContextIndex.Engine.WebSearch.SafeSearch
+ContextIndex.Engine.WebSearch.SafeSearch.Strict = 2 -> ContextIndex.Engine.WebSearch.SafeSearch
+ContextIndex.Engine.WebSearch.SearxngOptions
+ContextIndex.Engine.WebSearch.SearxngOptions.<Clone>$() -> ContextIndex.Engine.WebSearch.SearxngOptions!
+ContextIndex.Engine.WebSearch.SearxngOptions.AllowHttp.get -> bool
+ContextIndex.Engine.WebSearch.SearxngOptions.AllowHttp.init -> void
+ContextIndex.Engine.WebSearch.SearxngOptions.BaseUrl.get -> System.Uri!
+ContextIndex.Engine.WebSearch.SearxngOptions.BaseUrl.init -> void
+ContextIndex.Engine.WebSearch.SearxngOptions.Deconstruct(out System.Uri! BaseUrl, out string! UserAgent) -> void
+ContextIndex.Engine.WebSearch.SearxngOptions.Equals(ContextIndex.Engine.WebSearch.SearxngOptions? other) -> bool
+ContextIndex.Engine.WebSearch.SearxngOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.WebSearch.SearxngOptions.Events.init -> void
+ContextIndex.Engine.WebSearch.SearxngOptions.MaxBytes.get -> int
+ContextIndex.Engine.WebSearch.SearxngOptions.MaxBytes.init -> void
+ContextIndex.Engine.WebSearch.SearxngOptions.MinInterval.get -> System.TimeSpan
+ContextIndex.Engine.WebSearch.SearxngOptions.MinInterval.init -> void
+ContextIndex.Engine.WebSearch.SearxngOptions.Resolver.get -> ContextIndex.Engine.WebSearch.IWebHostResolver?
+ContextIndex.Engine.WebSearch.SearxngOptions.Resolver.init -> void
+ContextIndex.Engine.WebSearch.SearxngOptions.SearxngOptions(System.Uri! BaseUrl, string! UserAgent) -> void
+ContextIndex.Engine.WebSearch.SearxngOptions.Timeout.get -> System.TimeSpan
+ContextIndex.Engine.WebSearch.SearxngOptions.Timeout.init -> void
+ContextIndex.Engine.WebSearch.SearxngOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.WebSearch.SearxngOptions.TimeProvider.init -> void
+ContextIndex.Engine.WebSearch.SearxngOptions.UserAgent.get -> string!
+ContextIndex.Engine.WebSearch.SearxngOptions.UserAgent.init -> void
+ContextIndex.Engine.WebSearch.SearxngSearchProvider
+ContextIndex.Engine.WebSearch.SearxngSearchProvider.Dispose() -> void
+ContextIndex.Engine.WebSearch.SearxngSearchProvider.SearchAsync(ContextIndex.Engine.WebSearch.WebSearchQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.WebSearch.WebSearchHit!>!>
+ContextIndex.Engine.WebSearch.SearxngSearchProvider.SearxngSearchProvider(ContextIndex.Engine.WebSearch.SearxngOptions! options) -> void
+ContextIndex.Engine.WebSearch.WebOperation
+ContextIndex.Engine.WebSearch.WebOperation.FetchPage = 1 -> ContextIndex.Engine.WebSearch.WebOperation
+ContextIndex.Engine.WebSearch.WebOperation.Search = 0 -> ContextIndex.Engine.WebSearch.WebOperation
+ContextIndex.Engine.WebSearch.WebOperationMeasured
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Bytes.get -> long
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Bytes.init -> void
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Deconstruct(out ContextIndex.Engine.WebSearch.WebOperation Operation, out ContextIndex.Engine.WebSearch.WebOperationOutcome Outcome) -> void
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Duration.get -> System.TimeSpan
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Duration.init -> void
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Equals(ContextIndex.Engine.WebSearch.WebOperationMeasured? other) -> bool
+ContextIndex.Engine.WebSearch.WebOperationMeasured.ErrorCode.get -> string?
+ContextIndex.Engine.WebSearch.WebOperationMeasured.ErrorCode.init -> void
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Operation.get -> ContextIndex.Engine.WebSearch.WebOperation
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Operation.init -> void
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Outcome.get -> ContextIndex.Engine.WebSearch.WebOperationOutcome
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Outcome.init -> void
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Redirects.get -> int
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Redirects.init -> void
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Waiting.get -> System.TimeSpan
+ContextIndex.Engine.WebSearch.WebOperationMeasured.Waiting.init -> void
+ContextIndex.Engine.WebSearch.WebOperationMeasured.WebOperationMeasured(ContextIndex.Engine.WebSearch.WebOperation Operation, ContextIndex.Engine.WebSearch.WebOperationOutcome Outcome) -> void
+ContextIndex.Engine.WebSearch.WebOperationOutcome
+ContextIndex.Engine.WebSearch.WebOperationOutcome.Cancelled = 1 -> ContextIndex.Engine.WebSearch.WebOperationOutcome
+ContextIndex.Engine.WebSearch.WebOperationOutcome.Completed = 0 -> ContextIndex.Engine.WebSearch.WebOperationOutcome
+ContextIndex.Engine.WebSearch.WebOperationOutcome.Failed = 2 -> ContextIndex.Engine.WebSearch.WebOperationOutcome
+ContextIndex.Engine.WebSearch.WebPage
+ContextIndex.Engine.WebSearch.WebPage.<Clone>$() -> ContextIndex.Engine.WebSearch.WebPage!
+ContextIndex.Engine.WebSearch.WebPage.ContentType.get -> string!
+ContextIndex.Engine.WebSearch.WebPage.ContentType.init -> void
+ContextIndex.Engine.WebSearch.WebPage.Deconstruct(out System.Uri! Url, out ContextIndex.Engine.UntrustedText Text) -> void
+ContextIndex.Engine.WebSearch.WebPage.Equals(ContextIndex.Engine.WebSearch.WebPage? other) -> bool
+ContextIndex.Engine.WebSearch.WebPage.IsTruncated.get -> bool
+ContextIndex.Engine.WebSearch.WebPage.IsTruncated.init -> void
+ContextIndex.Engine.WebSearch.WebPage.Text.get -> ContextIndex.Engine.UntrustedText
+ContextIndex.Engine.WebSearch.WebPage.Text.init -> void
+ContextIndex.Engine.WebSearch.WebPage.Title.get -> ContextIndex.Engine.UntrustedText?
+ContextIndex.Engine.WebSearch.WebPage.Title.init -> void
+ContextIndex.Engine.WebSearch.WebPage.Url.get -> System.Uri!
+ContextIndex.Engine.WebSearch.WebPage.Url.init -> void
+ContextIndex.Engine.WebSearch.WebPage.WebPage(System.Uri! Url, ContextIndex.Engine.UntrustedText Text) -> void
+ContextIndex.Engine.WebSearch.WebPageFetcher
+ContextIndex.Engine.WebSearch.WebPageFetcher.Dispose() -> void
+ContextIndex.Engine.WebSearch.WebPageFetcher.FetchAsync(System.Uri! url, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.WebSearch.WebPage!>
+ContextIndex.Engine.WebSearch.WebPageFetcher.WebPageFetcher(ContextIndex.Engine.WebSearch.WebPageFetcherOptions! options) -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.<Clone>$() -> ContextIndex.Engine.WebSearch.WebPageFetcherOptions!
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.AllowHttp.get -> bool
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.AllowHttp.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.ContentTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.ContentTypes.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.Deconstruct(out string! UserAgent) -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.Equals(ContextIndex.Engine.WebSearch.WebPageFetcherOptions? other) -> bool
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.Events.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.InternalTargets.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.WebSearch.InternalWebTarget!>!
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.InternalTargets.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.MaxBytes.get -> int
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.MaxBytes.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.MaxRedirects.get -> int
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.MaxRedirects.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.MaxTextLength.get -> int
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.MaxTextLength.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.MinHostInterval.get -> System.TimeSpan
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.MinHostInterval.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.Resolver.get -> ContextIndex.Engine.WebSearch.IWebHostResolver?
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.Resolver.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.Timeout.get -> System.TimeSpan
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.Timeout.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.TimeProvider.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.UserAgent.get -> string!
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.UserAgent.init -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.WebPageFetcherOptions(string! UserAgent) -> void
+ContextIndex.Engine.WebSearch.WebSearchException
+ContextIndex.Engine.WebSearch.WebSearchException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.WebSearch.WebSearchException.ErrorCode.get -> string!
+ContextIndex.Engine.WebSearch.WebSearchException.WebSearchException(ContextIndex.Engine.EngineMessage! message, System.Exception? innerException = null) -> void
+ContextIndex.Engine.WebSearch.WebSearchHit
+ContextIndex.Engine.WebSearch.WebSearchHit.<Clone>$() -> ContextIndex.Engine.WebSearch.WebSearchHit!
+ContextIndex.Engine.WebSearch.WebSearchHit.Deconstruct(out System.Uri! Url) -> void
+ContextIndex.Engine.WebSearch.WebSearchHit.Equals(ContextIndex.Engine.WebSearch.WebSearchHit? other) -> bool
+ContextIndex.Engine.WebSearch.WebSearchHit.Snippet.get -> ContextIndex.Engine.UntrustedText?
+ContextIndex.Engine.WebSearch.WebSearchHit.Snippet.init -> void
+ContextIndex.Engine.WebSearch.WebSearchHit.Title.get -> ContextIndex.Engine.UntrustedText?
+ContextIndex.Engine.WebSearch.WebSearchHit.Title.init -> void
+ContextIndex.Engine.WebSearch.WebSearchHit.Url.get -> System.Uri!
+ContextIndex.Engine.WebSearch.WebSearchHit.Url.init -> void
+ContextIndex.Engine.WebSearch.WebSearchHit.WebSearchHit(System.Uri! Url) -> void
+ContextIndex.Engine.WebSearch.WebSearchQuery
+ContextIndex.Engine.WebSearch.WebSearchQuery.<Clone>$() -> ContextIndex.Engine.WebSearch.WebSearchQuery!
+ContextIndex.Engine.WebSearch.WebSearchQuery.Deconstruct(out string! Text) -> void
+ContextIndex.Engine.WebSearch.WebSearchQuery.Equals(ContextIndex.Engine.WebSearch.WebSearchQuery? other) -> bool
+ContextIndex.Engine.WebSearch.WebSearchQuery.Language.get -> string?
+ContextIndex.Engine.WebSearch.WebSearchQuery.Language.init -> void
+ContextIndex.Engine.WebSearch.WebSearchQuery.MaxResults.get -> int
+ContextIndex.Engine.WebSearch.WebSearchQuery.MaxResults.init -> void
+ContextIndex.Engine.WebSearch.WebSearchQuery.SafeSearch.get -> ContextIndex.Engine.WebSearch.SafeSearch
+ContextIndex.Engine.WebSearch.WebSearchQuery.SafeSearch.init -> void
+ContextIndex.Engine.WebSearch.WebSearchQuery.Text.get -> string!
+ContextIndex.Engine.WebSearch.WebSearchQuery.Text.init -> void
+ContextIndex.Engine.WebSearch.WebSearchQuery.WebSearchQuery(string! Text) -> void
+ContextIndex.Engine.WebSearch.WebSearchResult
+ContextIndex.Engine.WebSearch.WebSearchResult.<Clone>$() -> ContextIndex.Engine.WebSearch.WebSearchResult!
+ContextIndex.Engine.WebSearch.WebSearchResult.Deconstruct(out string! Query, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.WebSearch.WebSource!>! Sources) -> void
+ContextIndex.Engine.WebSearch.WebSearchResult.Equals(ContextIndex.Engine.WebSearch.WebSearchResult? other) -> bool
+ContextIndex.Engine.WebSearch.WebSearchResult.Query.get -> string!
+ContextIndex.Engine.WebSearch.WebSearchResult.Query.init -> void
+ContextIndex.Engine.WebSearch.WebSearchResult.Sources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.WebSearch.WebSource!>!
+ContextIndex.Engine.WebSearch.WebSearchResult.Sources.init -> void
+ContextIndex.Engine.WebSearch.WebSearchResult.ToUntrustedText() -> ContextIndex.Engine.UntrustedText
+ContextIndex.Engine.WebSearch.WebSearchResult.WebSearchResult(string! Query, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.WebSearch.WebSource!>! Sources) -> void
+ContextIndex.Engine.WebSearch.WebSearchService
+ContextIndex.Engine.WebSearch.WebSearchService.SearchAsync(string! question, string? language = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.WebSearch.WebSearchResult!>
+ContextIndex.Engine.WebSearch.WebSearchService.WebSearchService(ContextIndex.Engine.WebSearch.IWebSearchProvider! provider, ContextIndex.Engine.WebSearch.IWebPageFetcher! fetcher, ContextIndex.Engine.WebSearch.WebSearchServiceOptions? options = null) -> void
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.<Clone>$() -> ContextIndex.Engine.WebSearch.WebSearchServiceOptions!
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.Equals(ContextIndex.Engine.WebSearch.WebSearchServiceOptions? other) -> bool
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.MaxPages.get -> int
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.MaxPages.init -> void
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.MaxResults.get -> int
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.MaxResults.init -> void
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.MaxTextLength.get -> int
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.MaxTextLength.init -> void
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.QueryFilter.get -> System.Func<string!, string!>?
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.QueryFilter.init -> void
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.SafeSearch.get -> ContextIndex.Engine.WebSearch.SafeSearch
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.SafeSearch.init -> void
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.TimeProvider.init -> void
+ContextIndex.Engine.WebSearch.WebSearchServiceOptions.WebSearchServiceOptions() -> void
+ContextIndex.Engine.WebSearch.WebSource
+ContextIndex.Engine.WebSearch.WebSource.<Clone>$() -> ContextIndex.Engine.WebSearch.WebSource!
+ContextIndex.Engine.WebSearch.WebSource.Deconstruct(out System.Uri! Url, out ContextIndex.Engine.UntrustedText Text) -> void
+ContextIndex.Engine.WebSearch.WebSource.Equals(ContextIndex.Engine.WebSearch.WebSource? other) -> bool
+ContextIndex.Engine.WebSearch.WebSource.IsPageText.get -> bool
+ContextIndex.Engine.WebSearch.WebSource.IsPageText.init -> void
+ContextIndex.Engine.WebSearch.WebSource.IsTruncated.get -> bool
+ContextIndex.Engine.WebSearch.WebSource.IsTruncated.init -> void
+ContextIndex.Engine.WebSearch.WebSource.PageError.get -> ContextIndex.Engine.EngineMessage?
+ContextIndex.Engine.WebSearch.WebSource.PageError.init -> void
+ContextIndex.Engine.WebSearch.WebSource.RetrievedAt.get -> System.DateTimeOffset
+ContextIndex.Engine.WebSearch.WebSource.RetrievedAt.init -> void
+ContextIndex.Engine.WebSearch.WebSource.Text.get -> ContextIndex.Engine.UntrustedText
+ContextIndex.Engine.WebSearch.WebSource.Text.init -> void
+ContextIndex.Engine.WebSearch.WebSource.Title.get -> ContextIndex.Engine.UntrustedText?
+ContextIndex.Engine.WebSearch.WebSource.Title.init -> void
+ContextIndex.Engine.WebSearch.WebSource.Url.get -> System.Uri!
+ContextIndex.Engine.WebSearch.WebSource.Url.init -> void
+ContextIndex.Engine.WebSearch.WebSource.WebSource(System.Uri! Url, ContextIndex.Engine.UntrustedText Text) -> void
+override ContextIndex.Engine.WebSearch.InternalWebTarget.Equals(object? obj) -> bool
+override ContextIndex.Engine.WebSearch.InternalWebTarget.GetHashCode() -> int
+override ContextIndex.Engine.WebSearch.InternalWebTarget.ToString() -> string!
+override ContextIndex.Engine.WebSearch.SearxngOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.WebSearch.SearxngOptions.GetHashCode() -> int
+override ContextIndex.Engine.WebSearch.SearxngOptions.ToString() -> string!
+override ContextIndex.Engine.WebSearch.WebOperationMeasured.<Clone>$() -> ContextIndex.Engine.WebSearch.WebOperationMeasured!
+override ContextIndex.Engine.WebSearch.WebOperationMeasured.Equals(object? obj) -> bool
+override ContextIndex.Engine.WebSearch.WebOperationMeasured.GetHashCode() -> int
+override ContextIndex.Engine.WebSearch.WebOperationMeasured.ToString() -> string!
+override ContextIndex.Engine.WebSearch.WebPage.Equals(object? obj) -> bool
+override ContextIndex.Engine.WebSearch.WebPage.GetHashCode() -> int
+override ContextIndex.Engine.WebSearch.WebPage.ToString() -> string!
+override ContextIndex.Engine.WebSearch.WebPageFetcherOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.WebSearch.WebPageFetcherOptions.GetHashCode() -> int
+override ContextIndex.Engine.WebSearch.WebPageFetcherOptions.ToString() -> string!
+override ContextIndex.Engine.WebSearch.WebSearchHit.Equals(object? obj) -> bool
+override ContextIndex.Engine.WebSearch.WebSearchHit.GetHashCode() -> int
+override ContextIndex.Engine.WebSearch.WebSearchHit.ToString() -> string!
+override ContextIndex.Engine.WebSearch.WebSearchQuery.Equals(object? obj) -> bool
+override ContextIndex.Engine.WebSearch.WebSearchQuery.GetHashCode() -> int
+override ContextIndex.Engine.WebSearch.WebSearchQuery.ToString() -> string!
+override ContextIndex.Engine.WebSearch.WebSearchResult.Equals(object? obj) -> bool
+override ContextIndex.Engine.WebSearch.WebSearchResult.GetHashCode() -> int
+override ContextIndex.Engine.WebSearch.WebSearchResult.ToString() -> string!
+override ContextIndex.Engine.WebSearch.WebSearchServiceOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.WebSearch.WebSearchServiceOptions.GetHashCode() -> int
+override ContextIndex.Engine.WebSearch.WebSearchServiceOptions.ToString() -> string!
+override ContextIndex.Engine.WebSearch.WebSource.Equals(object? obj) -> bool
+override ContextIndex.Engine.WebSearch.WebSource.GetHashCode() -> int
+override ContextIndex.Engine.WebSearch.WebSource.ToString() -> string!
+override sealed ContextIndex.Engine.WebSearch.WebOperationMeasured.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+static ContextIndex.Engine.WebSearch.InternalWebTarget.operator !=(ContextIndex.Engine.WebSearch.InternalWebTarget? left, ContextIndex.Engine.WebSearch.InternalWebTarget? right) -> bool
+static ContextIndex.Engine.WebSearch.InternalWebTarget.operator ==(ContextIndex.Engine.WebSearch.InternalWebTarget? left, ContextIndex.Engine.WebSearch.InternalWebTarget? right) -> bool
+static ContextIndex.Engine.WebSearch.SearxngOptions.operator !=(ContextIndex.Engine.WebSearch.SearxngOptions? left, ContextIndex.Engine.WebSearch.SearxngOptions? right) -> bool
+static ContextIndex.Engine.WebSearch.SearxngOptions.operator ==(ContextIndex.Engine.WebSearch.SearxngOptions? left, ContextIndex.Engine.WebSearch.SearxngOptions? right) -> bool
+static ContextIndex.Engine.WebSearch.WebOperationMeasured.operator !=(ContextIndex.Engine.WebSearch.WebOperationMeasured? left, ContextIndex.Engine.WebSearch.WebOperationMeasured? right) -> bool
+static ContextIndex.Engine.WebSearch.WebOperationMeasured.operator ==(ContextIndex.Engine.WebSearch.WebOperationMeasured? left, ContextIndex.Engine.WebSearch.WebOperationMeasured? right) -> bool
+static ContextIndex.Engine.WebSearch.WebPage.operator !=(ContextIndex.Engine.WebSearch.WebPage? left, ContextIndex.Engine.WebSearch.WebPage? right) -> bool
+static ContextIndex.Engine.WebSearch.WebPage.operator ==(ContextIndex.Engine.WebSearch.WebPage? left, ContextIndex.Engine.WebSearch.WebPage? right) -> bool
+static ContextIndex.Engine.WebSearch.WebPageFetcherOptions.operator !=(ContextIndex.Engine.WebSearch.WebPageFetcherOptions? left, ContextIndex.Engine.WebSearch.WebPageFetcherOptions? right) -> bool
+static ContextIndex.Engine.WebSearch.WebPageFetcherOptions.operator ==(ContextIndex.Engine.WebSearch.WebPageFetcherOptions? left, ContextIndex.Engine.WebSearch.WebPageFetcherOptions? right) -> bool
+static ContextIndex.Engine.WebSearch.WebSearchHit.operator !=(ContextIndex.Engine.WebSearch.WebSearchHit? left, ContextIndex.Engine.WebSearch.WebSearchHit? right) -> bool
+static ContextIndex.Engine.WebSearch.WebSearchHit.operator ==(ContextIndex.Engine.WebSearch.WebSearchHit? left, ContextIndex.Engine.WebSearch.WebSearchHit? right) -> bool
+static ContextIndex.Engine.WebSearch.WebSearchQuery.operator !=(ContextIndex.Engine.WebSearch.WebSearchQuery? left, ContextIndex.Engine.WebSearch.WebSearchQuery? right) -> bool
+static ContextIndex.Engine.WebSearch.WebSearchQuery.operator ==(ContextIndex.Engine.WebSearch.WebSearchQuery? left, ContextIndex.Engine.WebSearch.WebSearchQuery? right) -> bool
+static ContextIndex.Engine.WebSearch.WebSearchResult.operator !=(ContextIndex.Engine.WebSearch.WebSearchResult? left, ContextIndex.Engine.WebSearch.WebSearchResult? right) -> bool
+static ContextIndex.Engine.WebSearch.WebSearchResult.operator ==(ContextIndex.Engine.WebSearch.WebSearchResult? left, ContextIndex.Engine.WebSearch.WebSearchResult? right) -> bool
+static ContextIndex.Engine.WebSearch.WebSearchServiceOptions.operator !=(ContextIndex.Engine.WebSearch.WebSearchServiceOptions? left, ContextIndex.Engine.WebSearch.WebSearchServiceOptions? right) -> bool
+static ContextIndex.Engine.WebSearch.WebSearchServiceOptions.operator ==(ContextIndex.Engine.WebSearch.WebSearchServiceOptions? left, ContextIndex.Engine.WebSearch.WebSearchServiceOptions? right) -> bool
+static ContextIndex.Engine.WebSearch.WebSource.operator !=(ContextIndex.Engine.WebSearch.WebSource? left, ContextIndex.Engine.WebSearch.WebSource? right) -> bool
+static ContextIndex.Engine.WebSearch.WebSource.operator ==(ContextIndex.Engine.WebSearch.WebSource? left, ContextIndex.Engine.WebSearch.WebSource? right) -> bool

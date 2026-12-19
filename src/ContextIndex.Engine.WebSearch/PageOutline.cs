@@ -406,6 +406,6 @@ internal sealed class PageOutline
 
     private readonly record struct Element(string Name, Place Place, int Container);
 
-    /// <param name="OwnCharacters">The text outside links.</param>
+    /// <summary>A block of text; the own characters are those outside links.</summary>
     private sealed record Block(string Text, int OwnCharacters, int Container, Place Place, bool IsItem, bool IsHeading);
 }
