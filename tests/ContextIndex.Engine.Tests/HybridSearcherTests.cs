@@ -43,8 +43,8 @@ public sealed class RankFusionTests
     public void Scores_add_up_over_all_rankings_and_ties_are_ordered_by_document_then_chunk()
     {
         var fused = RankFusion.Fuse(
-            [Keyword(9, 3), Keyword(5, 1)],
-            [[Semantic(7, 2), Semantic(5, 1)], [Semantic(4, 2)]]);
+            [(0, [Keyword(9, 3), Keyword(5, 1)])],
+            [[(0, Semantic(7, 2)), (0, Semantic(5, 1))], [(0, Semantic(4, 2))]]);
         Assert.Equal([5L, 4L, 7L, 9L], fused.Select(hit => hit.ChunkId));
         Assert.Equal(2.0 / 62, fused[0].Score, 15);
         Assert.All(fused[1..], hit => Assert.Equal(1.0 / 61, hit.Score, 15));

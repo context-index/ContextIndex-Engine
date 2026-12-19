@@ -330,7 +330,13 @@ public sealed class SqliteEditionTests : IAsyncDisposable
         {
             var mode = directory.UnixFileMode;
             directory.UnixFileMode = UnixFileMode.UserRead | UnixFileMode.UserExecute;
-            return new Undo(() => File.SetUnixFileMode(folder, mode));
+            return new Undo(() =>
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(folder, mode);
+                }
+            });
         }
         var rule = new FileSystemAccessRule(
             WindowsIdentity.GetCurrent().User!, FileSystemRights.CreateFiles | FileSystemRights.CreateDirectories, AccessControlType.Deny);
