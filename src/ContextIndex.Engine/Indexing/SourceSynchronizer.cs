@@ -306,7 +306,11 @@ public static class SourceSynchronizer
             catch (SourceReadException exception)
             {
                 Reject(item.Key, exception.EngineMessage);
-                Keep(item.Key);
+                // Someone has just restricted the document: its text leaves the index too. Any other failure says nothing about the text.
+                if (exception.EngineMessage.Code != EngineMessageCodes.DocumentEncrypted)
+                {
+                    Keep(item.Key);
+                }
             }
         }
 

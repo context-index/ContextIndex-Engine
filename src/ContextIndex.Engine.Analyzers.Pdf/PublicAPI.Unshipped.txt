@@ -1,0 +1,44 @@
+#nullable enable
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.<Clone>$() -> ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions!
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.Equals(ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions? other) -> bool
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.Helper.get -> ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand?
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.Helper.init -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxHelpers.get -> int
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxHelpers.init -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxMemoryBytes.get -> long
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxMemoryBytes.init -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxPages.get -> int
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxPages.init -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxPdfBytes.get -> long
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxPdfBytes.init -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxReadTime.get -> System.TimeSpan
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxReadTime.init -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxTextCharacters.get -> int
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxTextCharacters.init -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.PdfAnalyzerOptions() -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzers
+ContextIndex.Engine.Analyzers.Pdf.PdfHelper
+ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand
+ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.<Clone>$() -> ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand!
+ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.Arguments.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.Arguments.init -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.Deconstruct(out string! FileName, out System.Collections.Generic.IReadOnlyList<string!>! Arguments) -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.Equals(ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand? other) -> bool
+ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.FileName.get -> string!
+ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.FileName.init -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.PdfHelperCommand(string! FileName, System.Collections.Generic.IReadOnlyList<string!>! Arguments) -> void
+const ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MinMemoryBytes = 268435456 -> long
+override ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.GetHashCode() -> int
+override ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.ToString() -> string!
+override ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.Equals(object? obj) -> bool
+override ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.GetHashCode() -> int
+override ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.ToString() -> string!
+static ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.operator !=(ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions? left, ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions? right) -> bool
+static ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.operator ==(ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions? left, ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions? right) -> bool
+static ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzers.Create(ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions? options = null) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>!
+static ContextIndex.Engine.Analyzers.Pdf.PdfHelper.RunIfRequested(string![]! args) -> bool
+static ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.ThisApplication.get -> ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand!
+static ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.operator !=(ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand? left, ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand? right) -> bool
+static ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand.operator ==(ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand? left, ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand? right) -> bool

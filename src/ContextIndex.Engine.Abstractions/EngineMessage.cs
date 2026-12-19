@@ -81,6 +81,10 @@ public static class EngineMessageCodes
     public const string DocumentDamaged = "DocumentDamaged";
     /// <summary>The document is protected by a password.</summary>
     public const string DocumentEncrypted = "DocumentEncrypted";
+    /// <summary>The process that reads the document ended unexpectedly: the document is damaged or hostile.</summary>
+    public const string DocumentReaderCrashed = "DocumentReaderCrashed";
+    /// <summary>The process that reads documents of this format could not be started. The document itself may be fine.</summary>
+    public const string DocumentReaderUnavailable = "DocumentReaderUnavailable";
     /// <summary>The document contains binary data instead of text.</summary>
     public const string DocumentNotText = "DocumentNotText";
     /// <summary>The document was written by a generator and is left out.</summary>
@@ -176,6 +180,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.DocumentTimeout] = "Reading the document ({Format}) took longer than {LimitSeconds} seconds.",
         [EngineMessageCodes.DocumentDamaged] = "The document is damaged or is no {Format} document.",
         [EngineMessageCodes.DocumentEncrypted] = "The document ({Format}) is protected with a password.",
+        [EngineMessageCodes.DocumentReaderCrashed] = "The process that read the document ({Format}) ended unexpectedly.",
+        [EngineMessageCodes.DocumentReaderUnavailable] = "The process that reads documents ({Format}) could not be started.",
         [EngineMessageCodes.DocumentNotText] = "The document contains binary data instead of text.",
         [EngineMessageCodes.DocumentGenerated] = "The document was written by a generator and is left out.",
         [EngineMessageCodes.SourceUnavailable] = "The source cannot be read at the moment.",

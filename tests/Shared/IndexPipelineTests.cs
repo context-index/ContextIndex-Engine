@@ -826,8 +826,6 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
             Assert.Equal("old", await TextOfAsync(open.Store, "a.docx"));
             Assert.Equal("good", await TextOfAsync(open.Store, "b.docx"));
         }
-        failure = new SourceReadException(EngineMessage.Create(EngineMessageCodes.DocumentEncrypted, ("Format", "docx")));
-        await FailsAsync(EngineMessageCodes.DocumentEncrypted);
         (Exception, string)[] cases =
         [
             (new InvalidDataException("secret"), EngineMessageCodes.DocumentDamaged), (new EndOfStreamException(), EngineMessageCodes.DocumentDamaged),
@@ -853,6 +851,32 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
         _connector.BeforeRead = _ => cancellation.Cancel();
         var cancelled = await pipeline.RunAsync(CollectionA, [Source(paths: true)], cancellationToken: cancellation.Token);
         Assert.Equal(IndexRunState.Cancelled, cancelled.Run.State);
+    }
+
+    [Fact]
+    public async Task A_document_that_gets_a_password_loses_its_indexed_text()
+    {
+        var open = await OpenAsync();
+        var analyzer = new ScriptedAnalyzer("docx", (content, _) => ScriptedAnalyzer.TextOf(content) is var text && text != "locked"
+            ? new AnalyzedDocument(text)
+            : throw new SourceReadException(EngineMessage.Create(EngineMessageCodes.DocumentEncrypted, ("Format", "docx"))));
+        var pipeline = Pipeline(open, new IndexPipelineOptions { Analyzers = [analyzer] });
+        _connector.SetBytes("a.docx", "old"u8.ToArray(), "1");
+        _connector.SetBytes("b.docx", "good"u8.ToArray(), "1");
+        Completed(await pipeline.RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+
+        _connector.SetBytes("a.docx", "locked"u8.ToArray(), "2");
+        var result = Completed(await pipeline.RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+        Assert.Equal(["a.docx:" + EngineMessageCodes.DocumentEncrypted], Codes(result));
+        Assert.DoesNotContain("{", result.Rejected[0].Reason.EnglishText, StringComparison.Ordinal);
+        Assert.Equal(1, result.Removed);
+        Assert.Null(await TextOfAsync(open.Store, "a.docx"));
+        Assert.Equal("good", await TextOfAsync(open.Store, "b.docx"));
+
+        // Without the password it is indexed again.
+        _connector.SetBytes("a.docx", "new"u8.ToArray(), "3");
+        Completed(await pipeline.RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+        Assert.Equal("new", await TextOfAsync(open.Store, "a.docx"));
     }
 
     [Fact]

@@ -13,7 +13,8 @@ namespace ContextIndex.Engine.Analyzers.Documents;
 
 /// <summary>
 /// Word files: paragraphs, text boxes and tables (one line per row) in document order. Headings are the paragraphs with a heading style,
-/// in every language of Word, or an outline level. Deleted text, comments, notes, headers and footers are left out.
+/// in every language of Word, or an outline level. A footnote follows the paragraph or table that refers to it. Deleted text, comments,
+/// endnotes, headers and footers are left out.
 /// </summary>
 internal sealed class WordAnalyzer(DocumentAnalyzerOptions options) : IDocumentAnalyzer
 {
@@ -21,7 +22,7 @@ internal sealed class WordAnalyzer(DocumentAnalyzerOptions options) : IDocumentA
 
     public string Id => "word";
 
-    public string Version => "1";
+    public string Version => "2";
 
     public IReadOnlyList<AnalyzerFormat> Formats { get; } =
         [new("docx", options.MaxOfficeBytes), new("docm", options.MaxOfficeBytes), new(DocumentKind.Word, options.MaxOfficeBytes)];
@@ -29,14 +30,38 @@ internal sealed class WordAnalyzer(DocumentAnalyzerOptions options) : IDocumentA
     public ValueTask<AnalyzedDocument> AnalyzeAsync(string kind, SourceContent content, CancellationToken cancellationToken = default)
     {
         using var package = OfficePackage.Open(kind, content, options, cancellationToken);
-        var styles = package.Relationships(package.MainPart).Values.FirstOrDefault(r => r.Type == "styles")?.Target;
-        var body = new Body(new StructuredTextBuilder(kind, options.MaxTextCharacters), HeadingStyles(package, styles));
+        var parts = package.Relationships(package.MainPart).Values;
+        var body = new Body(
+            new StructuredTextBuilder(kind, options.MaxTextCharacters),
+            HeadingStyles(package, parts.FirstOrDefault(r => r.Type == "styles")?.Target),
+            Footnotes(package, parts.FirstOrDefault(r => r.Type == "footnotes")?.Target, kind));
         using var reader = package.Part(package.MainPart);
         if (reader is null || !body.Read(reader))
         {
             throw Refusals.Damaged(kind);
         }
         return ValueTask.FromResult(body.Text.Build(package.Title()));
+    }
+
+    /// <summary>The text of the footnotes by id, all together not longer than a document.</summary>
+    private Dictionary<string, string> Footnotes(OfficePackage package, string? part, string kind)
+    {
+        var notes = new Dictionary<string, string>(StringComparer.Ordinal);
+        using var reader = part is null ? null : package.Part(part);
+        long characters = 0;
+        while (reader is not null && reader.Read())
+        {
+            // Those with another type are the lines Word draws above the notes.
+            if (reader is { IsStart: true, IsEmpty: false, Name: "footnote" } && reader.Attribute("type") is null or "normal"
+                && reader.Attribute("id") is { } id)
+            {
+                var note = new Body(new StructuredTextBuilder(kind, options.MaxTextCharacters), [], []);
+                note.Read(reader, "footnote");
+                notes[id] = note.Text.Build(null).Text;
+                note.Text.ThrowIfTooLong(characters += notes[id].Length);
+            }
+        }
+        return notes;
     }
 
     /// <summary>The heading level of the paragraph styles. Word keeps the names "heading 1" and "Title" in every language.</summary>
@@ -111,8 +136,12 @@ internal sealed class WordAnalyzer(DocumentAnalyzerOptions options) : IDocumentA
         public int? Outline { get; set; }
     }
 
-    private sealed class Body(StructuredTextBuilder text, Dictionary<string, int> headingStyles)
+    /// <param name="text">Receives the text.</param>
+    /// <param name="headingStyles">The heading level of the paragraph styles.</param>
+    /// <param name="footnotes">The footnotes by id. Each one is used once.</param>
+    private sealed class Body(StructuredTextBuilder text, Dictionary<string, int> headingStyles, Dictionary<string, string> footnotes)
     {
+        private readonly List<string> _footnotes = [];
         private readonly Stack<Paragraph> _paragraphs = new();
         private readonly StringBuilder _cell = new();
         private readonly StringBuilder _row = new();
@@ -123,8 +152,8 @@ internal sealed class WordAnalyzer(DocumentAnalyzerOptions options) : IDocumentA
 
         public StructuredTextBuilder Text => text;
 
-        /// <summary>False when the part is no Word document.</summary>
-        public bool Read(PartReader reader)
+        /// <summary>Reads to the end of the part, or of the element <paramref name="until"/>. False when the part is no Word document.</summary>
+        public bool Read(PartReader reader, string? until = null)
         {
             var isDocument = false;
             var inText = false;
@@ -164,6 +193,10 @@ internal sealed class WordAnalyzer(DocumentAnalyzerOptions options) : IDocumentA
                 }
                 if (reader.IsEnd)
                 {
+                    if (reader.Name == until)
+                    {
+                        break;
+                    }
                     inText = inText && reader.Name != "t";
                     End(reader.Name);
                 }
@@ -192,6 +225,9 @@ internal sealed class WordAnalyzer(DocumentAnalyzerOptions options) : IDocumentA
                 case "outlineLvl" when _paragraphs.TryPeek(out var paragraph):
                     paragraph.HasOutline = true;
                     paragraph.Outline = LevelOfOutline(reader.Attribute("val"));
+                    break;
+                case "footnoteReference" when reader.Attribute("id") is { } id && footnotes.Remove(id, out var note):
+                    _footnotes.Add(note);
                     break;
                 case "tbl":
                     // The text of a table inside a cell belongs to the cell.
@@ -234,6 +270,7 @@ internal sealed class WordAnalyzer(DocumentAnalyzerOptions options) : IDocumentA
                     break;
                 case "tbl" when _tables > 0:
                     _tables--;
+                    AddFootnotes();
                     break;
             }
         }
@@ -258,6 +295,18 @@ internal sealed class WordAnalyzer(DocumentAnalyzerOptions options) : IDocumentA
             {
                 text.Paragraph(value);
             }
+            AddFootnotes();
+        }
+
+        /// <summary>The notes of the paragraph or table that has just ended.</summary>
+        private void AddFootnotes()
+        {
+            if (_tables > 0)
+            {
+                return;
+            }
+            _footnotes.ForEach(text.Paragraph);
+            _footnotes.Clear();
         }
     }
 }

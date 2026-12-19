@@ -87,7 +87,8 @@ internal sealed class StructuredTextBuilder(string kind, int maxCharacters)
         }
     }
 
-    private void ThrowIfTooLong(long characters)
+    /// <summary>Refuses the document when it has more text than the limit.</summary>
+    public void ThrowIfTooLong(long characters)
     {
         if (characters > maxCharacters)
         {

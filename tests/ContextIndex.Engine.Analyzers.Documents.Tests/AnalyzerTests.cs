@@ -74,6 +74,36 @@ public sealed class AnalyzerTests
     }
 
     [Fact]
+    public async Task Word_footnotes_follow_the_paragraph_or_table_that_refers_to_them()
+    {
+        static string Reference(string id) => $"<w:r><w:footnoteReference w:id=\"{id}\"/></w:r>";
+        static string Note(string id, string paragraphs, string type = "") => $"<w:footnote w:id=\"{id}\"{type}>{paragraphs}</w:footnote>";
+        var file = OfficeFile.Word(
+                $"<w:p><w:r><w:t>First</w:t></w:r>{Reference("2")}<w:r><w:t> sentence.</w:t></w:r>{Reference("3")}</w:p>"
+                + $"<w:tbl><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r>{Reference("4")}</w:p></w:tc><w:tc>{OfficeFile.Paragraph("next")}</w:tc></w:tr></w:tbl>"
+                + $"<w:p><w:r><w:t>Again</w:t></w:r>{Reference("2")}{Reference("99")}{Reference("0")}</w:p>")
+            .Relationships(
+                "word/_rels/document.xml.rels", ("r1", "styles", "styles.xml"), ("r2", "footnotes", "footnotes.xml"), ("r3", "comments", "comments.xml"))
+            .Part("word/comments.xml", $"<w:comments xmlns:w=\"w\"><w:comment w:id=\"2\">{OfficeFile.Paragraph("internal")}</w:comment></w:comments>")
+            .Part("word/footnotes.xml", "<w:footnotes xmlns:w=\"w\">"
+                + Note("0", OfficeFile.Paragraph("line"), " w:type=\"separator\"")
+                + Note("2", "<w:p><w:r><w:footnoteRef/></w:r><w:r><w:t> كتاب</w:t></w:r><w:del><w:r><w:t>deleted</w:t></w:r></w:del></w:p>" + OfficeFile.Paragraph("page 7"))
+                + Note("3", OfficeFile.Paragraph("Third"))
+                + Note("4", OfficeFile.Paragraph("of the cell"))
+                + Note("5", OfficeFile.Paragraph("nobody refers to it"))
+                + "</w:footnotes>");
+        var document = await AnalyzeAsync("docx", file.ToBytes());
+        Assert.Equal("First sentence.\n\n كتاب\n\npage 7\n\nThird\n\ncell | next\n\nof the cell\n\nAgain", document.Text);
+
+        // Together they may not be longer than a document either.
+        var notes = string.Concat(Enumerable.Range(0, 5).Select(i => Note($"{i}", OfficeFile.Paragraph(new string('x', 300)))));
+        file.Part("word/footnotes.xml", $"<w:footnotes xmlns:w=\"w\">{notes}</w:footnotes>");
+        var refusal = await Assert.ThrowsAsync<SourceReadException>(
+            () => AnalyzeAsync("docx", file.ToBytes(), new DocumentAnalyzerOptions { MaxTextCharacters = 1000 }));
+        Assert.Equal(EngineMessageCodes.DocumentTooComplex, refusal.ErrorCode());
+    }
+
+    [Fact]
     public async Task Slides_are_pages_with_title_text_tables_and_notes()
     {
         const string Table = "<p:graphicFrame><a:tbl><a:tr><a:tc><a:txBody><a:p><a:r><a:t>x</a:t></a:r></a:p></a:txBody></a:tc>"

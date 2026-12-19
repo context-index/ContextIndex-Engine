@@ -16,6 +16,7 @@ First preview.
 - `ContextIndex.Engine`: `EngineBuilder` and `IndexEngine`, source synchronisation, text decoding and chunking, file-system connector,
   in-memory vector ranking, hybrid search, search over several stores, journaled runs that can be resumed.
 - `ContextIndex.Engine.Analyzers.Documents`: analyzers for Word, PowerPoint, Excel, HTML and Markdown.
+- `ContextIndex.Engine.Analyzers.Pdf`: PDF analyzer that reads every file in a helper process with limits.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
 - Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
 - `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes.

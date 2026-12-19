@@ -26,5 +26,11 @@ revision includes them.
 | 8 | 3.11 | A document above a limit is refused with the name of the limit. It is never indexed in part, because a search would silently miss the rest. |
 | 9 | 3.7 | The fingerprint is kept per document and contains the analyzer of its kind. A new analyzer version reads only the documents of its kinds again. |
 | 10 | 3.7 | The content hash of an analyzed document covers its text and, unless its lines are those of the source, its title, headings and pages. A paragraph that becomes a heading is a change. |
-| 11 | 3.7 | When an analyzer refuses a document or fails, its older indexed version stays and the next run tries it again. |
-| 12 | 3.11, 5.4 | PDF has no analyzer yet. PdfPig 0.1.16, the managed library ContextIndex uses, ends the process with a stack overflow on deeply nested page trees and form objects, and cannot be cancelled inside a page. It needs a process of its own or a reader with limits (section 9, question 5). |
+| 11 | 3.7 | When an analyzer refuses a document or fails, its older indexed version stays and the next run tries it again. Exception: decision 13. |
+| 12 | 3.11, 5.4 | (Replaced by decision 16.) PDF has no analyzer yet. PdfPig 0.1.16, the managed library ContextIndex uses, ends the process with a stack overflow on deeply nested page trees and form objects, and cannot be cancelled inside a page. It needs a process of its own or a reader with limits (section 9, question 5). |
+| 13 | 3.11 | When a document gets a password, its indexed text is removed: someone has just restricted it. |
+| 14 | 3.7 | The footnotes of a Word file are indexed, each after the paragraph or table that refers to it. Comments are not, because they are often internal. |
+| 15 | 3.7 | RTF stays out until an application needs it. |
+| 16 | 3.7, 3.11, section 9 question 5 | PDF is a package of its own and is read by PdfPig in a helper process, one process per document. Memory, time, pages and output are limited from outside; a crash refuses only its document. |
+| 17 | 4.1 | The helper is the assembly of the package itself, started with the .NET host of the app. The package ships no executable, no native file and no copy of PdfPig. Self-contained and single-file apps start themselves as the helper. |
+| 18 | 3.7 | The code that puts right-to-left text of a PDF page into reading order comes from ContextIndex (`PROVENANCE.md`). |

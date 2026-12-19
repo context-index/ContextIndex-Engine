@@ -16,6 +16,8 @@
     <PackageVersion Include="Dapper" Version="2.1.100" />
     <!-- ContextIndex.Engine.Analyzers.Documents -->
     <PackageVersion Include="AngleSharp" Version="1.11.1" />
+    <!-- ContextIndex.Engine.Analyzers.Pdf -->
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
     <!-- ContextIndex.Engine.Testing: the xunit.v3 library packages only (no runner) -->
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.assert" Version="4.0.4" />
