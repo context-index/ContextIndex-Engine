@@ -18,13 +18,14 @@ published yet.
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states), `HuggingFaceClient` (file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource`, JSON stores for speeds and hardware | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
+| `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore` | none |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
 closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Analyzers.Documents.Tests` and
 `tests/ContextIndex.Engine.Analyzers.Pdf.Tests` (formats, damaged and hostile files), `tests/ContextIndex.Engine.Models.Tests` (installer and
-downloads, with a fake server) and `tests/ContextIndex.Engine.Embeddings.Onnx.Tests` (inference with a tiny generated model). The first two
-run the contract suites of
+downloads, with a fake server), `tests/ContextIndex.Engine.Embeddings.Onnx.Tests` (inference with a tiny generated model) and
+`tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model). The first two run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
@@ -39,7 +40,6 @@ the native files it brings to an application with platform, checksum, origin and
 | `ContextIndex.Engine.Models` (rest) | model runtime core: devices, placement, residency; chat models |
 | `ContextIndex.Engine.Store.PostgreSql` | PostgreSQL store with native vector search |
 | `ContextIndex.Engine.Scheduling` | work queue, lanes, watcher, interval scheduler (proposes work; the host consents) |
-| `ContextIndex.Engine.Chat` | chat orchestration with host-approved tools |
 | `ContextIndex.Engine.Chat.LlamaCpp` | llama.cpp backend (the host adds the native backends) |
 | `ContextIndex.Engine.WebSearch` | web search provider and page fetcher |
 | `ContextIndex.Engine.Hosting` | dependency-injection registration and hosted-service adapters |
@@ -243,6 +243,48 @@ and time limits, belongs to the host.
 **Catalog.** `ModelCatalog.BuiltIn` has the embedding models of ContextIndex. Vector size, pooling and prefixes are
 not part of it: `OnnxEmbeddingModels` of the embeddings package has them.
 
+## Chat
+
+`ChatOrchestrator.AnswerAsync(ChatTurnRequest)` runs one turn while the host reads its events: `ChatSourcesFound`, then `ChatTextDelta` and
+`ChatToolCallFinished`, at the end `ChatTurnCompleted` with the whole `ChatAnswer`.
+
+**Model.** The host implements `IChatModel`: context size, token count, streamed generation. The implementation applies the chat template and
+turns the model's own tool-call format into `ChatModelToolCall`.
+
+**Citations.** Passages get the ids `P1`, `P2`, ..., tool results `D1`, `D2`, ... (both prefixes can be changed). A `ChatSource` carries the
+`Citation` with its `PassageRef`, the store id, and the document and chunk id. `ChatAnswer.Citations` lists what the answer cites;
+`UnknownCitations` lists ids the model invented. The engine checks that a cited source exists, not that it supports the statement.
+
+**Token budget.** The context window minus `MaxOutputTokens` is the room for the prompt.
+
+| Part | When the room is short |
+|---|---|
+| Rules, question, tool definitions | always complete; otherwise the turn fails with `ChatPromptTooLong` |
+| Passages | in the order of the search; one that does not fit is left out (`OmittedSources`) |
+| Earlier turns | the newest are kept, the oldest go first (`OmittedTurns`). `HistoryShare` (30 %) is theirs; room the passages leave is added |
+| Tool results | cut to `MaxToolResultTokens`; earlier turns make room for them. A call whose result cannot fit does not run |
+
+**Tool calls.** One call goes through these steps; whatever fails, the model gets a short note instead of a result.
+
+1. The tool must be registered and the arguments must match its JSON schema. A schema with a keyword the engine cannot check is refused when
+   the tool is added.
+2. `IToolApproval` decides about every call, also about tools that only read. It may change the arguments, which are checked again. A
+   refusal, an exception, a null answer or a timeout (`ApprovalTimeout`) means that the tool does not run.
+3. The tool runs, then `IToolResultFilter` masks the result.
+4. `IToolAudit` records the call, also a refused one. When recording a call that ran fails, its result is dropped.
+
+**Untrusted text.** Passages and tool results stand in elements whose end is random for every prompt. Chat-template tokens, imitated
+delimiters and invisible characters in them lose their effect, as in earlier turns and in the question. The rules tell the model to
+treat the elements as data. None of this guarantees that a model ignores an instruction in a document: the approval is the protection, and
+`ToolCallProposal.AfterUntrustedText` tells the host when the model had read foreign text. The engine does not look for secrets in passages;
+a host that needs it wraps `IChatRetriever`.
+
+**Ending.** A cancelled turn throws `OperationCanceledException` and passes on nothing more. Only finished turns are stored in the conversation.
+Errors of the search and the model arrive as `ChatFailureException` with `ChatRetrievalFailed` or `ChatModelFailed`.
+
+**Not included:** a model runtime, the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
+can set `ReplyLanguage`).
+
 ## Requirements of library hosts
 
 - **Error codes.** Every exception type of the engine implements `IEngineMessageException`; `ErrorCode` is one of the constants in
@@ -256,6 +298,8 @@ not part of it: `OnnxEmbeddingModels` of the embeddings package has them.
 - **Timing events.** `StageMeasured` reports searches (`EngineStage.Search`) and writes (`EngineStage.Write`): one event per search, also
   over several stores, and one per index run when `SyncOptions.Run` is set. `IndexPipeline` also reports `Parse` (opening, reading, decoding and analyzing) and `Chunk`. Of a
   streamed document, the first reading counts as `Chunk` and the second as `Write`. `CollectionEmbedder` reports `Embed`, once per run.
+- **Chat timing.** `ChatTurnMeasured` (package Chat) reports every turn once, also a cancelled or failed one: time to the first token, prompt
+  processing, generation, search, approval and tools, and tokens per second. It contains no text.
 - **Several stores.** `StoreSet` (`ContextIndex.Engine.Stores`) opens registered stores on demand, keeps a limited number open, closes idle
   ones, shares one memory limit for loaded vectors and answers one `SearchQuery` over all of them. A store that fails is listed in
   `StoreSetSearchResult.Failures`; the others still answer. Vector hits are merged by score, keyword hits by rank (scores of different

@@ -22,6 +22,7 @@ separate package `ContextIndex.Engine.Models` does, when your application starts
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
 | `ContextIndex.Engine.Embeddings.Onnx` | search by meaning with a local model |
+| `ContextIndex.Engine.Chat` | answers with citations from your own chat model, tools with approval |
 | `ContextIndex.Engine.Abstractions` | writing a store, a connector or a host port |
 | `ContextIndex.Engine.Models` | downloading and installing model files |
 | `ContextIndex.Engine.Testing` | testing your own store against the contract |
@@ -75,6 +76,7 @@ foreach (var hit in result.Hits)
 | PDF | text with pages, with the package `ContextIndex.Engine.Analyzers.Pdf`; scans without a text layer have no text |
 | Keyword search | works without any model |
 | Search by meaning | with `ContextIndex.Engine.Embeddings.Onnx` and a model folder you provide, or with your own `IEmbeddingProvider` |
+| Chat over the index | you supply the model (`IChatModel`). No model runtime package yet |
 | Several stores searched together, read-only editions, resumable runs | available |
 
 ## Platforms

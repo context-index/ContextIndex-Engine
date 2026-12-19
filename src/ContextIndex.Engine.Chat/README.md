@@ -1,0 +1,59 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+# ContextIndex.Engine.Chat
+
+Chat over an index of [ContextIndex.Engine](https://github.com/context-index/ContextIndex-Engine): it searches the passages for a question,
+builds a prompt that fits the model, streams the answer and says which passages the answer cites. The model can ask for tools of your
+application; a tool runs only after your application approved the call.
+
+The package contains no model and no model runtime. You connect one by implementing `IChatModel`.
+
+```csharp
+using ContextIndex.Engine;
+using ContextIndex.Engine.Chat;
+
+// engine: an open IndexEngine; model: your IChatModel.
+var chat = new ChatOrchestrator(model, new ChatOptions
+{
+    Retriever = new EngineChatRetriever(engine),
+    Conversations = new InMemoryConversationStore(),
+});
+
+var request = new ChatTurnRequest("How high is the tower?")
+{
+    ConversationId = "my-conversation",
+    Search = new ChatSearchScope(["notes"]),
+};
+await foreach (var item in chat.AnswerAsync(request, cancellationToken))
+{
+    switch (item)
+    {
+        case ChatTextDelta delta:
+            Console.Write(delta.Text);
+            break;
+        case ChatTurnCompleted completed:
+            foreach (var source in completed.Answer.Citations)
+            {
+                Console.WriteLine($"\n[{source.Id}] {source.Citation.Location}");
+            }
+            break;
+    }
+}
+```
+
+## Tools
+
+Implement `IChatTool`, add it to a `ChatToolRegistry` and implement `IToolApproval`. Without an approval port the orchestrator refuses to
+start. A refusal, an exception and a timeout all mean that the tool does not run.
+
+Passages and tool results are marked as untrusted data for the model. That makes it harder for a text in a document to give the model orders,
+but no prompt can rule it out. The approval is the protection: show the user the tool and its arguments, and be careful when
+`ToolCallProposal.AfterUntrustedText` is set.
+
+## Status and licence
+
+Preview: the API still changes. Source-available under the
+[ContextIndex Engine Source Available License 1.0](https://github.com/context-index/ContextIndex-Engine/blob/main/LICENSE.md): use inside any application is allowed, offering the engine itself as a
+competing library or service is not. Source, issues and documentation: [github.com/context-index/ContextIndex-Engine](https://github.com/context-index/ContextIndex-Engine).

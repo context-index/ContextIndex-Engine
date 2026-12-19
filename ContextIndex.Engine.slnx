@@ -10,6 +10,7 @@
     <Project Path="src/ContextIndex.Engine.Analyzers.Pdf/ContextIndex.Engine.Analyzers.Pdf.csproj" />
     <Project Path="src/ContextIndex.Engine.Models/ContextIndex.Engine.Models.csproj" />
     <Project Path="src/ContextIndex.Engine.Embeddings.Onnx/ContextIndex.Engine.Embeddings.Onnx.csproj" />
+    <Project Path="src/ContextIndex.Engine.Chat/ContextIndex.Engine.Chat.csproj" />
     <Project Path="src/ContextIndex.Engine.Store.Sqlite/ContextIndex.Engine.Store.Sqlite.csproj" />
     <Project Path="src/ContextIndex.Engine.Testing/ContextIndex.Engine.Testing.csproj" />
   </Folder>
@@ -22,6 +23,7 @@
     <Project Path="tests/ContextIndex.Engine.Analyzers.Pdf.Tests/ContextIndex.Engine.Analyzers.Pdf.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Models.Tests/ContextIndex.Engine.Models.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Embeddings.Onnx.Tests/ContextIndex.Engine.Embeddings.Onnx.Tests.csproj" />
+    <Project Path="tests/ContextIndex.Engine.Chat.Tests/ContextIndex.Engine.Chat.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Store.Sqlite.Tests/ContextIndex.Engine.Store.Sqlite.Tests.csproj" />
   </Folder>
 </Solution>
