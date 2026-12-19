@@ -9,6 +9,7 @@ obj/
 artifacts/
 TestResults/
 *.binlog
+__pycache__/
 
 # IDE and user files
 .vs/
