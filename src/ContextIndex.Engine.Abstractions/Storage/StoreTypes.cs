@@ -22,9 +22,9 @@ public enum StoreUpgradePolicy
 }
 
 /// <summary>
-/// What the store reported when it opened. <see cref="WasReset"/> is true when the store discarded its content (outdated schema);
-/// the engine then raises <c>IndexReset</c>. A <see cref="FormatFingerprint"/> different from the engine's format raises
-/// <c>RebuildRequired</c>.
+/// What the store reported when it opened. <see cref="WasReset"/> is true when this open discarded the content (outdated schema);
+/// the engine then raises <c>IndexReset</c>. When several stores open an outdated index at the same time, only one resets it.
+/// A <see cref="FormatFingerprint"/> different from the engine's format raises <c>RebuildRequired</c>.
 /// </summary>
 public sealed record StoreInfo(string? FormatFingerprint, int SchemaVersion, bool WasReset);
 

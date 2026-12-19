@@ -79,6 +79,80 @@ public sealed class SqliteIndexStoreTests : IAsyncDisposable
         Assert.Equal(1, await CountDocumentsAsync(path));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_reset_by_another_store_during_the_open_is_not_repeated(bool outdated)
+    {
+        var path = outdated ? await CreateOutdatedAsync("raced") : _factory.PathOf("raced-new");
+        await using var first = new SqliteIndexStore(path);
+        StoreInfo? firstInfo = null;
+        await using var second = new SqliteIndexStore(path)
+        {
+            // The second store has read the old version; the first one now opens completely and writes.
+            BeforeSchemaReset = async () =>
+            {
+                firstInfo = await first.OpenAsync(cancellationToken: Ct);
+                await first.SetFormatFingerprintAsync("format", Ct);
+                await first.UpsertDocumentsAsync([Document("first")], Ct);
+            },
+        };
+        var secondInfo = await second.OpenAsync(cancellationToken: Ct);
+
+        Assert.Equal(outdated, firstInfo!.WasReset);
+        Assert.False(secondInfo.WasReset);
+        Assert.Equal("format", secondInfo.FormatFingerprint);
+        Assert.NotNull(await second.FindDocumentAsync("c", Source, "first", Ct));
+        Assert.Null(await second.FindDocumentAsync("c", Source, "doc", Ct));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Stores_opening_the_same_file_together_reset_it_once(bool outdated)
+    {
+        var path = outdated ? await CreateOutdatedAsync("together") : _factory.PathOf("together-new");
+        // Every store has read the old version before any of them resets.
+        var waiting = 0;
+        var allRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        const int count = 4;
+        var opens = Enumerable.Range(0, count).Select(i => Task.Run(async () =>
+        {
+            await using var store = new SqliteIndexStore(path)
+            {
+                BeforeSchemaReset = () =>
+                {
+                    if (Interlocked.Increment(ref waiting) == count)
+                    {
+                        allRead.SetResult();
+                    }
+                    return allRead.Task.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+                },
+            };
+            var info = await store.OpenAsync(cancellationToken: Ct);
+            await store.UpsertDocumentsAsync([Document($"store {i}")], Ct);
+            return info.WasReset;
+        }, Ct)).ToArray();
+        var resets = await Task.WhenAll(opens);
+
+        Assert.Equal(outdated ? 1 : 0, resets.Count(wasReset => wasReset));
+        Assert.Equal(count, await CountDocumentsAsync(path));
+    }
+
+    [Fact]
+    public async Task A_newer_schema_written_during_the_open_is_kept()
+    {
+        var path = await CreateOutdatedAsync("raced-newer");
+        await using var store = new SqliteIndexStore(path)
+        {
+            BeforeSchemaReset = () => WriteUserVersionAsync(path, SqliteIndexStore.SchemaVersion + 1),
+        };
+        var error = await Assert.ThrowsAsync<StoreUnavailableException>(async () => await store.OpenAsync(cancellationToken: Ct));
+        Assert.Equal(EngineMessageCodes.StoreSchemaNewer, error.EngineMessage.Code);
+        Assert.Equal(SqliteIndexStore.SchemaVersion + 1, await GetUserVersionAsync(path));
+        Assert.Equal(1, await CountDocumentsAsync(path));
+    }
+
     [Fact]
     public async Task Read_only_and_NoUpgrades_never_create_a_file()
     {
@@ -162,6 +236,13 @@ public sealed class SqliteIndexStoreTests : IAsyncDisposable
         return path;
     }
 
+    private async Task<string> CreateOutdatedAsync(string name)
+    {
+        var path = await CreateWithDocumentAsync(name);
+        await WriteUserVersionAsync(path, SqliteIndexStore.SchemaVersion - 1);
+        return path;
+    }
+
     private static async Task EmbedAsync(IndexStoreBase store, float[] vector)
     {
         var pending = (await store.GetPendingEmbeddingsPageAsync("c", "m", null, 100, Ct)).Items;
@@ -171,12 +252,16 @@ public sealed class SqliteIndexStoreTests : IAsyncDisposable
     private static async Task SetUserVersionAsync(string path, int version)
     {
         SqliteConnection.ClearAllPools();
-        await using var connection = new SqliteConnection($"Data Source={path}");
+        await WriteUserVersionAsync(path, version);
+    }
+
+    private static async Task WriteUserVersionAsync(string path, int version)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
         await connection.OpenAsync(Ct);
         await using var command = connection.CreateCommand();
         command.CommandText = $"PRAGMA user_version = {version};";
         await command.ExecuteNonQueryAsync(Ct);
-        SqliteConnection.ClearPool(connection);
     }
 
     private static async Task<long> GetUserVersionAsync(string path) => await ScalarAsync(path, "PRAGMA user_version;");

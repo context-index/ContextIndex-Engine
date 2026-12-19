@@ -89,12 +89,20 @@ internal static class SqliteSchema
     /// Drops every table of an older schema and creates the current one. Two counters continue, because vector indexes of other
     /// open stores and processes still compare with them: generations rise by one, so none returns to a value from before the
     /// reset, and chunk ids are not reused, so an incremental refresh cannot keep an old vector under a new chunk's id.
+    /// The version is read under the write lock. Nothing is dropped when it is already current or newer: another store reset the
+    /// file first and may have written to it. Returns the version that was found (0: no schema yet).
     /// </summary>
-    public static async Task ResetAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    public static async Task<long> ResetIfOlderAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
         // journal_mode cannot change inside a transaction: set it first.
         await connection.ExecuteAsync(new CommandDefinition("PRAGMA journal_mode = WAL;", cancellationToken: cancellationToken));
-        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        // BEGIN IMMEDIATE: takes the write lock before the version is read.
+        await using var transaction = connection.BeginTransaction(deferred: false);
+        var found = await connection.ExecuteScalarAsync<long>("PRAGMA user_version;", transaction: transaction);
+        if (found >= SqliteIndexStore.SchemaVersion)
+        {
+            return found;
+        }
         IEnumerable<(string Collection, long Generation)> generations = await TableExistsAsync(connection, transaction, "generations")
             ? await connection.QueryAsync<(string, long)>(
                 "SELECT collection_id, generation FROM generations;", transaction: transaction)
@@ -122,6 +130,7 @@ internal static class SqliteSchema
             new { name = InstanceProperty, value = Guid.NewGuid().ToString("N") }, transaction);
         await connection.ExecuteAsync($"PRAGMA user_version = {SqliteIndexStore.SchemaVersion};", transaction: transaction);
         await transaction.CommitAsync(cancellationToken);
+        return found;
     }
 
     private static async Task<bool> TableExistsAsync(SqliteConnection connection, SqliteTransaction transaction, string table) =>

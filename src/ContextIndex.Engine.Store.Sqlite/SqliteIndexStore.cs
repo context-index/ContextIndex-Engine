@@ -51,6 +51,9 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     public override StoreCapabilities Capabilities => StoreCapabilities.AllNative;
 
+    /// <summary>For tests: runs after an open found an old or missing schema and before it takes the write lock for the reset.</summary>
+    internal Func<Task>? BeforeSchemaReset { get; init; }
+
     // ---------------------------------------------------------------- lifecycle
 
     protected override async ValueTask<StoreInfo> OpenCoreAsync(
@@ -77,11 +80,6 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
         await using var connection = await OpenConnectionAsync(cancellationToken);
         var version = await connection.ExecuteScalarAsync<long>("PRAGMA user_version;");
-        var wasReset = false;
-        if (version > SchemaVersion)
-        {
-            throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaNewer));
-        }
         if (version < SchemaVersion)
         {
             if (policy == StoreUpgradePolicy.NoUpgrades)
@@ -89,9 +87,18 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
                 throw new StoreUnavailableException(new EngineMessage(
                     version == 0 ? EngineMessageCodes.StoreSchemaMissing : EngineMessageCodes.StoreSchemaOutdated));
             }
-            wasReset = version != 0;
-            await SqliteSchema.ResetAsync(connection, cancellationToken);
+            if (BeforeSchemaReset is not null)
+            {
+                await BeforeSchemaReset();
+            }
+            // Another store may have reset the file since the read above: the version found under the write lock decides.
+            version = await SqliteSchema.ResetIfOlderAsync(connection, cancellationToken);
         }
+        if (version > SchemaVersion)
+        {
+            throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaNewer));
+        }
+        var wasReset = version != 0 && version < SchemaVersion;
         return new StoreInfo(await ReadFingerprintAsync(connection, cancellationToken), SchemaVersion, wasReset);
     }
 
