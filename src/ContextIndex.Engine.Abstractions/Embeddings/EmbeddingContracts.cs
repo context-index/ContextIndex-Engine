@@ -1,0 +1,173 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Globalization;
+
+namespace ContextIndex.Engine.Embeddings;
+
+/// <summary>What a text is embedded for. Many models expect another prefix for each.</summary>
+public enum EmbeddingPurpose
+{
+    /// <summary>A search query.</summary>
+    Query,
+
+    /// <summary>A passage of the index.</summary>
+    Passage,
+}
+
+/// <summary>How the token states of a model become one vector.</summary>
+public enum EmbeddingPooling
+{
+    /// <summary>The average of all token states.</summary>
+    Mean,
+
+    /// <summary>The state of the first token.</summary>
+    Cls,
+
+    /// <summary>The state of the last token.</summary>
+    LastToken,
+
+    /// <summary>The model returns the finished vector itself.</summary>
+    Model,
+}
+
+/// <summary>What happens to a pooled vector.</summary>
+public enum EmbeddingNormalization
+{
+    /// <summary>The vector is kept as it is.</summary>
+    None,
+
+    /// <summary>The vector is scaled to length 1.</summary>
+    L2,
+}
+
+/// <summary>
+/// The identity of the vectors of a model. Only vectors with the same <see cref="Id"/> may be compared; the store keeps passage vectors
+/// under it, so vectors of different spaces never meet in one ranking.
+/// </summary>
+public sealed record VectorSpace
+{
+    /// <summary>Creates the identity. Names must not be empty or contain <c>|</c> or control characters.</summary>
+    /// <param name="modelId">The model.</param>
+    /// <param name="revision">The exact version of the model files.</param>
+    /// <param name="dimensions">The length of the vectors.</param>
+    /// <param name="pooling">How token states become a vector.</param>
+    /// <param name="normalization">What happens to the pooled vector.</param>
+    /// <param name="inputFormat">What else changes the vector of a text, for example the passage prefix and the token limit.</param>
+    public VectorSpace(
+        string modelId, string revision, int dimensions, EmbeddingPooling pooling, EmbeddingNormalization normalization, string inputFormat = "default")
+    {
+        ModelId = Name(modelId, nameof(modelId));
+        Revision = Name(revision, nameof(revision));
+        InputFormat = Name(inputFormat, nameof(inputFormat));
+        ArgumentOutOfRangeException.ThrowIfLessThan(dimensions, 1);
+        Dimensions = dimensions;
+        Pooling = pooling;
+        Normalization = normalization;
+        Id = string.Create(CultureInfo.InvariantCulture,
+            $"{ModelId}|{Revision}|{dimensions}|{pooling}|{normalization}|{InputFormat}");
+    }
+
+    /// <summary>The model.</summary>
+    public string ModelId { get; }
+
+    /// <summary>The exact version of the model files.</summary>
+    public string Revision { get; }
+
+    /// <summary>The length of the vectors.</summary>
+    public int Dimensions { get; }
+
+    /// <summary>How token states become a vector.</summary>
+    public EmbeddingPooling Pooling { get; }
+
+    /// <summary>What happens to the pooled vector.</summary>
+    public EmbeddingNormalization Normalization { get; }
+
+    /// <summary>What else changes the vector of a text.</summary>
+    public string InputFormat { get; }
+
+    /// <summary>The stable text form. It is the model name of the store's vector members and of <see cref="VectorQuery"/>.</summary>
+    public string Id { get; }
+
+    /// <summary>The text form.</summary>
+    public override string ToString() => Id;
+
+    private static string Name(string value, string parameter)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, parameter);
+        return value.Contains('|') || value.Any(char.IsControl)
+            ? throw new ArgumentException("The name contains '|' or a control character.", parameter)
+            : value;
+    }
+}
+
+/// <summary>The vector of one text, or why it has none.</summary>
+public sealed record EmbeddingResult
+{
+    private EmbeddingResult()
+    {
+    }
+
+    /// <summary>The vector; empty when <see cref="Error"/> is set.</summary>
+    public ReadOnlyMemory<float> Vector { get; private init; }
+
+    /// <summary>The tokens the model read, with its special tokens; 0 when unknown.</summary>
+    public int Tokens { get; private init; }
+
+    /// <summary>Why the text has no vector, or null. It never contains the text.</summary>
+    public EngineMessage? Error { get; private init; }
+
+    /// <summary>A computed vector.</summary>
+    public static EmbeddingResult Success(ReadOnlyMemory<float> vector, int tokens = 0) =>
+        vector.IsEmpty ? throw new ArgumentException("The vector is empty.", nameof(vector)) : new() { Vector = vector, Tokens = tokens };
+
+    /// <summary>A text that could not be embedded.</summary>
+    public static EmbeddingResult Failure(EngineMessage error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return new() { Error = error };
+    }
+}
+
+/// <summary>Computes vectors with one model. Implementations are safe to call from several threads.</summary>
+public interface IEmbeddingProvider
+{
+    /// <summary>The space of all vectors this provider returns. It never changes.</summary>
+    VectorSpace Space { get; }
+
+    /// <summary>Longer texts are cut to this many tokens.</summary>
+    int MaxInputTokens { get; }
+
+    /// <summary>How many passages one call should have to use the hardware well.</summary>
+    int PreferredBatchSize { get; }
+
+    /// <summary>
+    /// Embeds texts; the results have the order of <paramref name="inputs"/>. A text that fails gets an
+    /// <see cref="EmbeddingResult.Error"/> and does not affect the others. Throws <see cref="EmbeddingException"/> when the model cannot be
+    /// used at all.
+    /// </summary>
+    ValueTask<IReadOnlyList<EmbeddingResult>> EmbedAsync(
+        IReadOnlyList<string> inputs, EmbeddingPurpose purpose, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Host port that says where the files of an installed model are. The embedding packages do not install or download models.
+/// </summary>
+public interface IEmbeddingModelSource
+{
+    /// <summary>The folder with the verified files of the model, or null when it is not installed.</summary>
+    ValueTask<string?> FindModelFolderAsync(string modelId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>An embedding model cannot be used, or an index has vectors of another model.</summary>
+public sealed class EmbeddingException(EngineMessage message, Exception? innerException = null)
+    : Exception(message.EnglishText, innerException), IEngineMessageException
+{
+    /// <summary>The message with its stable code.</summary>
+    public EngineMessage EngineMessage { get; } = message;
+
+    /// <inheritdoc/>
+    public string ErrorCode => EngineMessage.Code;
+}

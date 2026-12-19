@@ -17,12 +17,14 @@ published yet.
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states), `HuggingFaceClient` (file lists and downloads) | none |
+| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource`, JSON stores for speeds and hardware | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
 closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Analyzers.Documents.Tests` and
 `tests/ContextIndex.Engine.Analyzers.Pdf.Tests` (formats, damaged and hostile files), `tests/ContextIndex.Engine.Models.Tests` (installer and
-downloads, with a fake server). The first two run the contract suites of
+downloads, with a fake server) and `tests/ContextIndex.Engine.Embeddings.Onnx.Tests` (inference with a tiny generated model). The first two
+run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
@@ -35,7 +37,6 @@ the native files it brings to an application with platform, checksum, origin and
 |---|---|
 | `ContextIndex.Engine.Analyzers.Code` | code analyzers |
 | `ContextIndex.Engine.Models` (rest) | model runtime core: devices, placement, residency; chat models |
-| `ContextIndex.Engine.Embeddings.Onnx` | ONNX embeddings (managed ONNX Runtime only; the host picks the native package) |
 | `ContextIndex.Engine.Store.PostgreSql` | PostgreSQL store with native vector search |
 | `ContextIndex.Engine.Scheduling` | work queue, lanes, watcher, interval scheduler (proposes work; the host consents) |
 | `ContextIndex.Engine.Chat` | chat orchestration with host-approved tools |
@@ -97,7 +98,34 @@ all sources of its collection. For a run over a part of them, set `IndexRunOptio
 **Several processes.** The default write lease works inside one process. When several processes open the same index, the host sets
 `IndexPipelineOptions.WriteLease`.
 
-**Not part of the run:** embeddings. New passages are pending in the store (`GetPendingEmbeddingsPageAsync`).
+**Not part of the run:** embeddings. New passages are pending in the store (`GetPendingEmbeddingsPageAsync`); `CollectionEmbedder`
+gives them vectors.
+
+## Search by meaning
+
+`ContextIndex.Engine.Embeddings.Onnx` computes vectors on the machine of the user. Its parts fit together through small contracts in
+`Abstractions` (`ContextIndex.Engine.Embeddings`), so another provider can take its place.
+
+| Part | Job |
+|---|---|
+| `IEmbeddingProvider` | turns texts into vectors; a text that fails gets an error, the others their vectors |
+| `VectorSpace` | the identity of the vectors: model, revision, length, pooling, normalisation, passage prefix and token limit. Its `Id` is the model name in the store |
+| `IEmbeddingModelSource` | says in which folder the files of a model are; `FolderModelSource` expects `<root>/<model id>/` |
+| `CollectionEmbedder` (in `Engine`) | gives the pending passages of a collection their vectors, page by page; failed passages stay pending |
+| `VectorSpaceGuard` (in `Engine`) | records the space of a collection in the store. Another model fails with `VectorSpaceMismatch` until the host sets `AllowSpaceChange`; a search with another model gets a warning |
+| `ISpeedSampleStore`, `IHardwareProfileStore` | measured speeds and the devices that were found; `JsonSpeedSampleStore` and `JsonHardwareProfileStore` keep them in files |
+
+**Devices.** The processor is the default. `ExecutionProviders.DirectMl()` and `Cuda()` need the matching native package from the host; a
+host can add others with `IExecutionProviderModule`. With `DeviceUse.First` the first device that works is used. With `All`, every device
+works that returns the same vectors as the first one (cosine 0.999 over five short texts). `OnnxEmbeddingProvider.Devices` says what
+became of each. Vectors already in the store are not compared with those of the current device.
+
+**Memory.** The model is loaded by the first call and unloaded after `UnloadAfter` (10 minutes) without use. `MemoryBudgetBytes` limits the
+working memory of the inferences that run at the same time. It works with an estimate, not with measured memory, and does not include the
+weights of the model.
+
+**Native library.** The package depends on `Microsoft.ML.OnnxRuntime.Managed` only, version 1.24.4 or newer. The host adds the native
+package of the same version.
 
 ## Document analyzers
 
@@ -212,8 +240,8 @@ and time limits, belongs to the host.
 **Events.** Each installation publishes one `ModelInstallFinished` (outcome, duration, bytes, error code). Progress goes to the
 `IProgress` of the call.
 
-**Catalog.** `ModelCatalog.BuiltIn` has the embedding models of ContextIndex. Vector size, pooling and prefixes are not part of it yet; they
-come with the embeddings package.
+**Catalog.** `ModelCatalog.BuiltIn` has the embedding models of ContextIndex. Vector size, pooling and prefixes are
+not part of it: `OnnxEmbeddingModels` of the embeddings package has them.
 
 ## Requirements of library hosts
 
@@ -227,7 +255,7 @@ come with the embeddings package.
   An index opened read-only that has no id yet reports none.
 - **Timing events.** `StageMeasured` reports searches (`EngineStage.Search`) and writes (`EngineStage.Write`): one event per search, also
   over several stores, and one per index run when `SyncOptions.Run` is set. `IndexPipeline` also reports `Parse` (opening, reading, decoding and analyzing) and `Chunk`. Of a
-  streamed document, the first reading counts as `Chunk` and the second as `Write`.
+  streamed document, the first reading counts as `Chunk` and the second as `Write`. `CollectionEmbedder` reports `Embed`, once per run.
 - **Several stores.** `StoreSet` (`ContextIndex.Engine.Stores`) opens registered stores on demand, keeps a limited number open, closes idle
   ones, shares one memory limit for loaded vectors and answers one `SearchQuery` over all of them. A store that fails is listed in
   `StoreSetSearchResult.Failures`; the others still answer. Vector hits are merged by score, keyword hits by rank (scores of different

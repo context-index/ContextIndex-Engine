@@ -18,11 +18,14 @@ copyleft.
 | SQLite (native library `e_sqlite3`) | 3.53.4 | Public domain ([statement](https://sqlite.org/copyright.html)) | none (SQLite authors); packaging by SourceGear, LLC | Store.Sqlite |
 | AngleSharp | 1.11.1 | MIT | 2013-2026 AngleSharp | Analyzers.Documents |
 | PdfPig (seven assemblies `UglyToad.PdfPig.*`) | 0.1.16 | Apache-2.0 | UglyToad | Analyzers.Pdf |
+| Microsoft.ML.OnnxRuntime.Managed | 1.24.4 | MIT | Microsoft Corporation | Embeddings.Onnx |
+| System.Numerics.Tensors | 9.0.0 | MIT | .NET Foundation and Contributors | Embeddings.Onnx |
 | xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |
 | Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Testing |
 
 `ContextIndex.Engine`, `ContextIndex.Engine.Abstractions` and `ContextIndex.Engine.Models` have no third-party dependency. The models that
-`ContextIndex.Engine.Models` downloads are in no package; each has its own licence, which the catalog names.
+`ContextIndex.Engine.Models` downloads are in no package; each has its own licence, which the catalog names. The native ONNX Runtime is not a
+dependency: the application adds it, with its own third-party notices.
 
 ## Build and test only
 
@@ -32,6 +35,7 @@ Not part of any package and not needed by applications.
 |---|---|
 | Microsoft.CodeAnalysis.PublicApiAnalyzers | MIT |
 | Microsoft.NET.Test.Sdk | MIT |
+| Microsoft.ML.OnnxRuntime | MIT |
 | xunit.v3, xunit.runner.visualstudio | Apache-2.0 |
 
 Licence texts: [MIT](https://licenses.nuget.org/MIT), [Apache-2.0](https://licenses.nuget.org/Apache-2.0).

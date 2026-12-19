@@ -1,0 +1,100 @@
+#nullable enable
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse.All = 1 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse.First = 0 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
+ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders
+ContextIndex.Engine.Embeddings.Onnx.FolderModelSource
+ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.FindModelFolderAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.FolderModelSource(string! root) -> void
+ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule
+ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.Configure(Microsoft.ML.OnnxRuntime.SessionOptions! options) -> void
+ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.DeviceId.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.UsesBatches.get -> bool
+ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore
+ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore.JsonHardwareProfileStore(string! path) -> void
+ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.HardwareProfile!>!>
+ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore.SaveAsync(ContextIndex.Engine.Embeddings.HardwareProfile! profile, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Embeddings.Onnx.JsonSpeedSampleStore
+ContextIndex.Engine.Embeddings.Onnx.JsonSpeedSampleStore.JsonSpeedSampleStore(string! path, System.TimeProvider? timeProvider = null) -> void
+ContextIndex.Engine.Embeddings.Onnx.JsonSpeedSampleStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.SpeedMeasurement!>!>
+ContextIndex.Engine.Embeddings.Onnx.JsonSpeedSampleStore.RecordAsync(ContextIndex.Engine.Embeddings.SpeedSample! sample, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.CutDimensions.get -> int?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.CutDimensions.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Equals(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Id.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Id.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.MaxInputTokens.get -> int
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.MaxInputTokens.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ModelDimensions.get -> int
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ModelDimensions.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ModelFile.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ModelFile.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Normalization.get -> ContextIndex.Engine.Embeddings.EmbeddingNormalization
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Normalization.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.OnnxEmbeddingModel() -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.PassagePrefix.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.PassagePrefix.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Pooling.get -> ContextIndex.Engine.Embeddings.EmbeddingPooling
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Pooling.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.QueryPrefix.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.QueryPrefix.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Revision.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Revision.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ShorterDimensions.get -> System.Collections.Generic.IReadOnlyList<int>!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ShorterDimensions.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Space.get -> ContextIndex.Engine.Embeddings.VectorSpace!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.TokenizerFile.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.TokenizerFile.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModels
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.BatchesPerDevice.get -> int
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.BatchesPerDevice.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceUse.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceUse.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!>!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Devices.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Equals(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.HardwareProfiles.get -> ContextIndex.Engine.Embeddings.IHardwareProfileStore?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.HardwareProfiles.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxBatchTokens.get -> int
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxBatchTokens.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MemoryBudgetBytes.get -> long
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MemoryBudgetBytes.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.OnnxEmbeddingOptions() -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Parallelism.get -> int
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Parallelism.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.SpeedSamples.get -> ContextIndex.Engine.Embeddings.ISpeedSampleStore?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.SpeedSamples.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.TimeProvider.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.UnloadAfter.get -> System.TimeSpan?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.UnloadAfter.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus!>!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.EmbedAsync(System.Collections.Generic.IReadOnlyList<string!>! inputs, ContextIndex.Engine.Embeddings.EmbeddingPurpose purpose, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingResult!>!>
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.IsLoaded.get -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.LoadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.MaxInputTokens.get -> int
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.OnnxEmbeddingProvider(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel! model, ContextIndex.Engine.Embeddings.IEmbeddingModelSource! source, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? options = null) -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.PreferredBatchSize.get -> int
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Space.get -> ContextIndex.Engine.Embeddings.VectorSpace!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Unload() -> bool
+override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ToString() -> string!
+override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.ToString() -> string!
+static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cpu.get -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
+static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cuda(int deviceIndex = 0) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
+static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMl(int deviceIndex = 0) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
+static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.operator !=(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.operator ==(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModels.All.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel!>!
+static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModels.Find(string! id) -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel?
+static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.operator !=(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.operator ==(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? right) -> bool

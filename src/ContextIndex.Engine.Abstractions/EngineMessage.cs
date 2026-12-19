@@ -183,6 +183,18 @@ public static class EngineMessageCodes
     public const string ModelDiskFull = "ModelDiskFull";
     /// <summary>The models folder cannot be read or written, or a model in it is in use.</summary>
     public const string ModelFolderAccessFailed = "ModelFolderAccessFailed";
+    /// <summary>The embedding model is not installed.</summary>
+    public const string EmbeddingModelMissing = "EmbeddingModelMissing";
+    /// <summary>The files of the embedding model cannot be used.</summary>
+    public const string EmbeddingModelInvalid = "EmbeddingModelInvalid";
+    /// <summary>The native inference runtime is missing or does not fit; the application has to ship it.</summary>
+    public const string EmbeddingRuntimeMissing = "EmbeddingRuntimeMissing";
+    /// <summary>No chosen device can run the embedding model.</summary>
+    public const string EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable";
+    /// <summary>The embedding model could not process a text.</summary>
+    public const string EmbeddingTextFailed = "EmbeddingTextFailed";
+    /// <summary>The collection has vectors of another embedding model.</summary>
+    public const string VectorSpaceMismatch = "VectorSpaceMismatch";
 }
 
 internal static class EngineMessageTexts
@@ -255,6 +267,12 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ModelDownloadHostRefused] = "The download led to the host {Host}, which is not allowed.",
         [EngineMessageCodes.ModelDiskFull] = "The disk has not enough space for the model; {RequiredBytes} bytes are needed.",
         [EngineMessageCodes.ModelFolderAccessFailed] = "The models folder cannot be read or written, or a model in it is in use.",
+        [EngineMessageCodes.EmbeddingModelMissing] = "The embedding model is not installed.",
+        [EngineMessageCodes.EmbeddingModelInvalid] = "The files of the embedding model cannot be used ({Reason}).",
+        [EngineMessageCodes.EmbeddingRuntimeMissing] = "The native inference runtime is missing or does not fit; the application has to ship it.",
+        [EngineMessageCodes.EmbeddingDeviceUnavailable] = "No chosen device can run the embedding model ({Error}).",
+        [EngineMessageCodes.EmbeddingTextFailed] = "The embedding model could not process a text ({Error}).",
+        [EngineMessageCodes.VectorSpaceMismatch] = "The collection has vectors of another embedding model ({Stored} instead of {Requested}).",
     };
 
     public static string Format(EngineMessage message)

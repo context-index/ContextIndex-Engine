@@ -18,6 +18,8 @@
     <PackageVersion Include="AngleSharp" Version="1.11.1" />
     <!-- ContextIndex.Engine.Analyzers.Pdf -->
     <PackageVersion Include="PdfPig" Version="0.1.16" />
+    <!-- ContextIndex.Engine.Embeddings.Onnx: the lowest version that works, so that hosts with the DirectML package 1.24.4 can keep it -->
+    <PackageVersion Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.24.4" />
     <!-- ContextIndex.Engine.Testing: the xunit.v3 library packages only (no runner) -->
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.assert" Version="4.0.4" />
@@ -25,5 +27,7 @@
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <!-- The native runtime, as a host adds it -->
+    <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
   </ItemGroup>
 </Project>

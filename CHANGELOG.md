@@ -20,4 +20,6 @@ First preview.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
 - Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.
+- `ContextIndex.Engine.Embeddings.Onnx`: local embeddings with ONNX Runtime. `CollectionEmbedder` gives indexed passages their vectors, and
+  `VectorSpaceGuard` keeps the vectors of different models apart.
 - `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes.
