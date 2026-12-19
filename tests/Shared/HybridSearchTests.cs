@@ -280,15 +280,15 @@ public abstract class HybridSearchTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
-    public async Task Query_terms_can_be_normalised_like_the_indexed_text()
+    public async Task Query_terms_are_normalised_like_the_indexed_text()
     {
         var store = await OpenStoreAsync();
         await WriteAsync(store, Doc("book", "x") with { Chunks = [new DocumentChunk(0, "كَتَبَ الولد", "كتب الولد")] });
         var query = new SearchQuery("كَتَبَ؟", [CollectionA], SearchMode.Keyword);
-        using var plain = Searcher(store);
-        Assert.Empty((await plain.SearchAsync(query, Ct)).Hits);
-        using var normalising = Searcher(store, new HybridSearchOptions { KeywordTerms = static _ => ["كتب"] });
-        Assert.Equal((string[])["book"], Keys(await normalising.SearchAsync(query, Ct)));
+        using var searcher = Searcher(store);
+        Assert.Equal((string[])["book"], Keys(await searcher.SearchAsync(query, Ct)));
+        using var own = Searcher(store, new HybridSearchOptions { KeywordTerms = static _ => ["كَتَبَ"] });
+        Assert.Empty((await own.SearchAsync(query, Ct)).Hits);
     }
 
     [Fact]

@@ -2,6 +2,7 @@
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Storage;
+using ContextIndex.Engine.Text;
 using ContextIndex.Engine.Vectors;
 
 namespace ContextIndex.Engine.Searching;
@@ -17,9 +18,10 @@ public sealed record HybridSearchOptions
 
     /// <summary>
     /// Turns the query into keyword terms. It must normalise words like the indexed <see cref="DocumentChunk.SearchText"/>. The default
-    /// only splits the text into words.
+    /// removes Arabic marks (<see cref="KeywordText"/>) and splits the text into words.
     /// </summary>
-    public Func<string, IReadOnlyList<string>> KeywordTerms { get; init; } = QueryTerms.Split;
+    public Func<string, IReadOnlyList<string>> KeywordTerms { get; init; } =
+        static text => QueryTerms.Split(KeywordText.Normalize(text));
 
     /// <summary>Options of the in-memory vector indexes (stores without native vector search).</summary>
     public InMemoryVectorIndexOptions VectorIndex { get; init; } = InMemoryVectorIndexOptions.Default;
