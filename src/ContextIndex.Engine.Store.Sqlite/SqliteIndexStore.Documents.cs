@@ -22,7 +22,8 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<IReadOnlyList<DocumentState>> GetDocumentStatesCoreAsync(
         string collectionId, Guid sourceId, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection,
             "SELECT source_id, doc_key, change_token, content_hash, analyzer_fingerprint FROM documents " +
             "WHERE collection_id = @c AND source_id = @s ORDER BY id;");
@@ -128,7 +129,8 @@ public sealed partial class SqliteIndexStore
         {
             return [];
         }
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection,
             $"SELECT {DocumentColumns} FROM documents d WHERE d.id IN (SELECT value FROM json_each(@ids));");
         command.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(documentIds, Json));
@@ -145,7 +147,8 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<StoredDocument?> FindDocumentCoreAsync(
         string collectionId, Guid sourceId, string key, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection,
             $"SELECT {DocumentColumns} FROM documents d WHERE d.collection_id = @c AND d.source_id = @s AND d.doc_key = @k;");
         command.Parameters.AddWithValue("@c", collectionId);
@@ -158,7 +161,8 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<DocumentPage> ListDocumentsCoreAsync(
         DocumentListQuery query, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection, string.Empty);
         var sql = new StringBuilder($"SELECT {DocumentColumns} FROM documents d WHERE d.collection_id = @c AND d.id > @after");
         command.Parameters.AddWithValue("@c", query.CollectionId);
@@ -202,7 +206,8 @@ public sealed partial class SqliteIndexStore
         {
             return [];
         }
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection,
             $"SELECT {ChunkColumns} FROM chunks c WHERE c.id IN (SELECT value FROM json_each(@ids));");
         command.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(chunkIds, Json));
@@ -219,7 +224,8 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<IReadOnlyList<StoredChunk>> GetDocumentChunkPageCoreAsync(
         long documentId, int fromOrdinal, int count, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection,
             $"SELECT {ChunkColumns} FROM chunks c WHERE c.document_id = @d AND c.ordinal >= @from ORDER BY c.ordinal LIMIT @n;");
         command.Parameters.AddWithValue("@d", documentId);
@@ -237,7 +243,8 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<IReadOnlyList<DocumentSection>> GetSectionsCoreAsync(
         long documentId, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection,
             "SELECT ordinal, heading_path FROM chunks WHERE document_id = @d AND heading_path IS NOT NULL ORDER BY ordinal;");
         command.Parameters.AddWithValue("@d", documentId);
@@ -257,7 +264,8 @@ public sealed partial class SqliteIndexStore
 
     protected override async ValueTask<string?> GetDocumentContentCoreAsync(long documentId, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         var exists = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
             "SELECT COUNT(*) FROM documents WHERE id = @documentId;", new { documentId }, cancellationToken: cancellationToken));
         if (exists == 0)
@@ -280,7 +288,8 @@ public sealed partial class SqliteIndexStore
         {
             return [];
         }
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         await using var command = Command(connection, string.Empty);
         command.Parameters.AddWithValue("@q", match);
         command.Parameters.AddWithValue("@n", query.Limit);

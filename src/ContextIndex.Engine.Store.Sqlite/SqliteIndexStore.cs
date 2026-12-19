@@ -56,6 +56,10 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
     protected override async ValueTask<StoreInfo> OpenCoreAsync(
         StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken)
     {
+        if (_held is not null)
+        {
+            return await OpenSnapshotReaderAsync(cancellationToken);
+        }
         var exists = File.Exists(_path);
         if (!exists && (mode == StoreOpenMode.ReadOnly || policy == StoreUpgradePolicy.NoUpgrades))
         {
@@ -88,18 +92,20 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             wasReset = version != 0;
             await SqliteSchema.ResetAsync(connection, cancellationToken);
         }
-        var fingerprint = await connection.ExecuteScalarAsync<string?>(
-            "SELECT value FROM store_props WHERE name = @name;", new { name = FormatFingerprintProperty });
-        return new StoreInfo(fingerprint, SchemaVersion, wasReset);
+        return new StoreInfo(await ReadFingerprintAsync(connection, cancellationToken), SchemaVersion, wasReset);
     }
 
     protected override async ValueTask<string?> GetFormatFingerprintCoreAsync(CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
-        return await connection.ExecuteScalarAsync<string?>(
-            new CommandDefinition("SELECT value FROM store_props WHERE name = @name;", new { name = FormatFingerprintProperty },
-                cancellationToken: cancellationToken));
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
+        return await ReadFingerprintAsync(connection, cancellationToken);
     }
+
+    private static Task<string?> ReadFingerprintAsync(SqliteConnection connection, CancellationToken cancellationToken) =>
+        connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT value FROM store_props WHERE name = @name;", new { name = FormatFingerprintProperty },
+            cancellationToken: cancellationToken));
 
     protected override async ValueTask SetFormatFingerprintCoreAsync(string fingerprint, CancellationToken cancellationToken)
     {
@@ -109,8 +115,16 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             new { name = FormatFingerprintProperty, value = fingerprint }, cancellationToken: cancellationToken));
     }
 
-    protected override ValueTask DisposeCoreAsync()
+    protected override async ValueTask DisposeCoreAsync()
     {
+        foreach (var reader in _snapshotReaders.Keys)
+        {
+            await reader.DisposeAsync();
+        }
+        if (_held is not null)
+        {
+            await _held.DisposeAsync();
+        }
         foreach (var index in _vectorIndexes.Values)
         {
             index.Dispose();
@@ -121,14 +135,14 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             using var connection = new SqliteConnection(_connectionString);
             SqliteConnection.ClearPool(connection);
         }
-        return ValueTask.CompletedTask;
     }
 
     // ---------------------------------------------------------------- meta
 
     protected override async ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var connection = lease.Connection;
         return await connection.ExecuteScalarAsync<string?>(
             new CommandDefinition("SELECT value FROM meta WHERE key = @key;", new { key }, cancellationToken: cancellationToken));
     }
@@ -144,8 +158,20 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     // ---------------------------------------------------------------- helpers
 
+    /// <summary>
+    /// The connection of one read: a pooled one, or the held one of a read snapshot. Never hold a lease while calling the caller's
+    /// code or another read member: the held connection serves one read at a time.
+    /// </summary>
+    private async ValueTask<ReadLease> OpenReadAsync(CancellationToken cancellationToken) => _held is null
+        ? new ReadLease(await OpenConnectionAsync(cancellationToken), null)
+        : new ReadLease(await _held.AcquireAsync(cancellationToken), _held);
+
     private async ValueTask<SqliteConnection> OpenConnectionAsync(CancellationToken cancellationToken)
     {
+        if (_held is not null)
+        {
+            throw new StoreReadOnlyException();
+        }
         var connection = new SqliteConnection(_connectionString);
         try
         {
@@ -239,6 +265,23 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             "DELETE FROM documents WHERE id IN (SELECT id FROM temp.doomed);", transaction: transaction);
         await connection.ExecuteAsync("DROP TABLE temp.doomed;", transaction: transaction);
         return deleted;
+    }
+
+    private readonly struct ReadLease(SqliteConnection connection, HeldReadTransaction? held) : IAsyncDisposable
+    {
+        public SqliteConnection Connection => connection;
+
+        public bool IsHeld => held is not null;
+
+        public ValueTask DisposeAsync()
+        {
+            if (held is null)
+            {
+                return connection.DisposeAsync();
+            }
+            held.Release();
+            return ValueTask.CompletedTask;
+        }
     }
 
     private void DropVectorIndexes(string collectionId)

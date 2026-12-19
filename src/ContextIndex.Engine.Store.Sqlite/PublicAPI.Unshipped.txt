@@ -7,3 +7,19 @@ ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.TrimVectorIndexes(ContextIndex
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.VectorIndexOptions.get -> ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.VectorIndexOptions.init -> void
 override ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.Capabilities.get -> ContextIndex.Engine.Storage.StoreCapabilities!
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.ReadSnapshotOptions.get -> ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions!
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.ReadSnapshotOptions.init -> void
+ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions
+ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.<Clone>$() -> ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions!
+ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.Equals(ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions? other) -> bool
+ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.IdleTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.IdleTimeout.init -> void
+ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.SqliteReadSnapshotOptions() -> void
+ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.TimeProvider.init -> void
+override ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.GetHashCode() -> int
+override ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.ToString() -> string!
+static ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.Default.get -> ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions!
+static ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.operator !=(ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions? left, ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions.operator ==(ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions? left, ContextIndex.Engine.Store.Sqlite.SqliteReadSnapshotOptions? right) -> bool

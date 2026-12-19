@@ -8,6 +8,12 @@ namespace ContextIndex.Engine.Store.Sqlite;
 /// <summary>The schema of <see cref="SqliteIndexStore"/>. Indexes are rebuilt, never migrated: an older schema is dropped and recreated.</summary>
 internal static class SqliteSchema
 {
+    /// <summary>
+    /// Property with a random id written whenever the schema is created: it tells the content before a reset from the content after
+    /// it. Files created before the property existed have none until their next reset, which is just as distinct.
+    /// </summary>
+    public const string InstanceProperty = "instance_id";
+
     private const string Create = """
         CREATE TABLE store_props(name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
@@ -90,6 +96,9 @@ internal static class SqliteSchema
             await connection.ExecuteAsync($"DROP TABLE IF EXISTS {table};", transaction: transaction);
         }
         await connection.ExecuteAsync(Create, transaction: transaction);
+        await connection.ExecuteAsync(
+            "INSERT INTO store_props(name, value) VALUES(@name, @value);",
+            new { name = InstanceProperty, value = Guid.NewGuid().ToString("N") }, transaction);
         await connection.ExecuteAsync($"PRAGMA user_version = {SqliteIndexStore.SchemaVersion};", transaction: transaction);
         await transaction.CommitAsync(cancellationToken);
     }
