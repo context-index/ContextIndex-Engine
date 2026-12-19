@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Events;
@@ -24,7 +27,7 @@ public sealed record EngineOptions
 }
 
 /// <summary>
-/// Composes an <see cref="IndexEngine"/> (design 3.1): one store (<see cref="UseStore"/>) or several (<see cref="UseStores"/>), and the
+/// Composes an <see cref="IndexEngine"/>: one store (<see cref="UseStore"/>) or several (<see cref="UseStores"/>), and the
 /// host's ports. A builder opens one engine.
 /// </summary>
 public sealed class EngineBuilder
@@ -41,6 +44,7 @@ public sealed class EngineBuilder
 
     private EngineBuilder(EngineOptions options) => _options = options;
 
+    /// <summary>Starts the composition of an engine.</summary>
     public static EngineBuilder Create(EngineOptions? options = null) => new(options ?? new EngineOptions());
 
     /// <summary>The store of the index, not yet open. The engine opens it and disposes it.</summary>

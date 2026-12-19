@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Searching;
@@ -43,7 +46,7 @@ public sealed class SqliteEngineExceptionTests : EngineExceptionTests
     protected override System.Reflection.Assembly[] Assemblies => [typeof(IndexStoreBase).Assembly, typeof(SqliteIndexStore).Assembly];
 }
 
-/// <summary>The public store id and the error codes of the SQLite store (design 3.11, N6 and N7).</summary>
+/// <summary>The public store id and the error codes of the SQLite store.</summary>
 public sealed class SqliteRequirementTests : IAsyncDisposable
 {
     private readonly SqliteStoreFactory _factory = new();

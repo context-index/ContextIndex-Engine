@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine;
 using ContextIndex.Engine.Storage;
@@ -8,7 +11,7 @@ using Xunit;
 namespace ContextIndex.Engine.Testing;
 
 /// <summary>
-/// OPTIONAL store contract tests (design 3.3, 6), per feature: Native or Emulated → the feature works; NoOp → the call succeeds and
+/// OPTIONAL store contract tests, per feature: Native or Emulated → the feature works; NoOp → the call succeeds and
 /// changes nothing; NotSupported → the member throws only <see cref="StoreFeatureNotSupportedException"/> and indexing, search and
 /// deletion still work. Plus the capability consistency check.
 /// </summary>

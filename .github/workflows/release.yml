@@ -1,0 +1,80 @@
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+# Release (docs/RELEASING.md): a version tag on main builds, tests, packs and checks the packages. They are published to nuget.org only
+# from the public repository, with the repository variable NUGET_PUBLISH_ENABLED set to "true", after approval in the environment
+# "nuget.org". Trusted Publishing (GitHub OIDC): no API key is stored.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  pack:
+    name: build, test and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: The tag is the version and its commit is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=$(dotnet msbuild src/ContextIndex.Engine/ContextIndex.Engine.csproj -getProperty:PackageVersion)
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::The tag does not match the version $version in Directory.Build.props."
+            exit 1
+          fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The tagged commit is not on main."; exit 1; }
+      - run: dotnet build ContextIndex.Engine.slnx -c Release -m:2
+      - run: dotnet test --solution ContextIndex.Engine.slnx -c Release --no-build
+      - run: dotnet pack ContextIndex.Engine.slnx -c Release --no-build -o artifacts/packages
+      - run: python3 scripts/check-packages.py artifacts/packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/packages/
+          if-no-files-found: error
+
+  publish:
+    name: publish to nuget.org
+    needs: pack
+    if: vars.NUGET_PUBLISH_ENABLED == 'true' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: nuget.org
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      - id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push the packages (the symbol packages go with them)
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate

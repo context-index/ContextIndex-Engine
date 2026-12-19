@@ -1,22 +1,39 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Events;
 
-/// <summary>A measured stage of engine work (design 3.11, N5).</summary>
+/// <summary>A measured stage of engine work.</summary>
 public enum EngineStage
 {
+    /// <summary>Opening, reading and decoding documents.</summary>
     Parse,
+
+    /// <summary>Cutting documents into passages.</summary>
     Chunk,
+
+    /// <summary>Computing vectors.</summary>
     Embed,
+
+    /// <summary>Writing to the store.</summary>
     Write,
+
+    /// <summary>Answering a search.</summary>
     Search,
 }
 
 /// <summary>What <see cref="StageMeasured.Count"/> counts.</summary>
 public enum MeasuredUnit
 {
+    /// <summary>Documents were counted.</summary>
     Documents,
+
+    /// <summary>Passages were counted.</summary>
     Chunks,
+
+    /// <summary>Search results were counted.</summary>
     Results,
 }
 

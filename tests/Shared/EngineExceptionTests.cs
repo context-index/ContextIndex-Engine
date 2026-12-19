@@ -1,11 +1,14 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Reflection;
 using System.Text.RegularExpressions;
 
 namespace ContextIndex.Engine.Testing;
 
-/// <summary>Every exception type of the engine carries a stable error code (design 3.11, N6).</summary>
+/// <summary>Every exception type of the engine carries a stable error code.</summary>
 public abstract partial class EngineExceptionTests
 {
     /// <summary>The exceptions wrong use of the API throws; they have no code.</summary>

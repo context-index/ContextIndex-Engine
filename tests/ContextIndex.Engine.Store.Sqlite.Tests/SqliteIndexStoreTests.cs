@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
@@ -7,7 +10,7 @@ using Microsoft.Data.Sqlite;
 
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
-/// <summary>Reference-store completeness (design 3.3, 6) and the SQLite-specific open rules.</summary>
+/// <summary>Reference-store completeness and the SQLite-specific open rules.</summary>
 public sealed class SqliteIndexStoreTests : IAsyncDisposable
 {
     private static readonly Guid Source = Guid.Parse("c5a0f7a2-1d3b-4f0e-8b6c-2e9d4a7b1c01");

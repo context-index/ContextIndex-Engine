@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Buffers.Binary;
 using System.Text;
@@ -8,7 +11,7 @@ using ContextIndex.Engine.Sources;
 namespace ContextIndex.Engine.Analyzers.Documents.Tests;
 
 /// <summary>
-/// Damaged and hostile files (design 3.11, N4): every one ends in an error of its own document, soon and without much memory. A stack
+/// Damaged and hostile files: every one ends in an error of its own document, soon and without much memory. A stack
 /// overflow would end the test process.
 /// </summary>
 public sealed class HostileDocumentTests

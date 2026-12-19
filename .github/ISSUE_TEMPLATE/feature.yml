@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+name: Request a feature
+description: Suggest an improvement to ContextIndex Engine.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: "Issues are public. Remove credentials and private project data. For vulnerabilities, follow the [security policy](https://github.com/context-index/ContextIndex-Engine/security/policy)."
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and where the current behavior falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: Proposed change
+      description: Describe the behavior that would help and any workaround you use today.
+    validations:
+      required: true

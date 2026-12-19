@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Text;
 
@@ -28,7 +31,7 @@ public enum LinkMode
 }
 
 /// <summary>
-/// Which files a <see cref="FileSource"/> lists (design 3.7). Start from <see cref="Code"/> or <see cref="Documents"/> and change it with
+/// Which files a <see cref="FileSource"/> lists. Start from <see cref="Code"/> or <see cref="Documents"/> and change it with
 /// <c>with</c>. Files that typically hold secrets (<c>.env</c>, private keys, credential files) and the folder <c>.git</c> are never listed.
 /// </summary>
 public sealed record ScanPolicy
@@ -107,8 +110,10 @@ public sealed record ScanPolicy
     /// </summary>
     public bool SkipGeneratedFiles { get; init; } = true;
 
+    /// <summary>What to do with files whose content is only in the cloud.</summary>
     public CloudPlaceholderMode CloudPlaceholders { get; init; } = CloudPlaceholderMode.Index;
 
+    /// <summary>What to do with symbolic links.</summary>
     public LinkMode SymbolicLinks { get; init; } = LinkMode.Skip;
 
     /// <summary>Windows junctions and mounted folders.</summary>

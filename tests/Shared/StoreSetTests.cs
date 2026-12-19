@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Searching;
@@ -8,7 +11,7 @@ using ContextIndex.Engine.Vectors;
 
 namespace ContextIndex.Engine.Testing;
 
-/// <summary>Search over several stores (design 3.11, N1), on stores with native and with in-memory vector search.</summary>
+/// <summary>Search over several stores, on stores with native and with in-memory vector search.</summary>
 public abstract class StoreSetTests<TFactory> : StoreTestBase<TFactory>
     where TFactory : IStoreFactory, new()
 {

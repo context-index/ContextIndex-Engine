@@ -1,16 +1,20 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine;
 
 /// <summary>
-/// An exception the engine throws on purpose; every exception type of the engine implements it (design 3.11, N6). It carries an
+/// An exception the engine throws on purpose; every exception type of the engine implements it. It carries an
 /// <see cref="Engine.EngineMessage"/> for the host. Wrong use of the API (a null argument, a store opened twice) throws the plain .NET
 /// exceptions.
 /// </summary>
 public interface IEngineMessageException
 {
+    /// <summary>The message with its stable code.</summary>
     EngineMessage EngineMessage { get; }
 
     /// <summary>
@@ -24,6 +28,7 @@ public interface IEngineMessageException
 public sealed class EngineValidationException(EngineMessage message)
     : ArgumentException(message.EnglishText), IEngineMessageException
 {
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage { get; } = message;
 
     /// <inheritdoc/>
@@ -36,6 +41,7 @@ public sealed class StoreReadOnlyException()
 {
     private static readonly EngineMessage Text = new(EngineMessageCodes.StoreReadOnly);
 
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage => Text;
 
     /// <inheritdoc/>
@@ -48,6 +54,7 @@ public sealed class StoreNotOpenException()
 {
     private static readonly EngineMessage Text = new(EngineMessageCodes.StoreNotOpen);
 
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage => Text;
 
     /// <inheritdoc/>
@@ -61,8 +68,10 @@ public sealed class StoreNotOpenException()
 public sealed class StoreFeatureNotSupportedException(StoreFeature feature)
     : NotSupportedException(CreateMessage(feature).EnglishText), IEngineMessageException
 {
+    /// <summary>The feature that is not supported.</summary>
     public StoreFeature Feature { get; } = feature;
 
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage { get; } = CreateMessage(feature);
 
     /// <inheritdoc/>
@@ -80,6 +89,7 @@ public sealed class StoreFeatureNotSupportedException(StoreFeature feature)
 public sealed class StoreUnavailableException(EngineMessage message)
     : InvalidOperationException(message.EnglishText), IEngineMessageException
 {
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage { get; } = message;
 
     /// <inheritdoc/>
@@ -93,6 +103,7 @@ public sealed class StoreUnavailableException(EngineMessage message)
 public sealed class StoreFailureException(EngineMessage message, Exception? innerException = null)
     : Exception(message.EnglishText, innerException), IEngineMessageException
 {
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage { get; } = message;
 
     /// <inheritdoc/>

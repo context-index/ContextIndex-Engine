@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Buffers;
 using System.Globalization;
@@ -22,7 +25,7 @@ namespace ContextIndex.Engine.Indexing;
 internal sealed class TextDocumentReader(
     ISourceConnector connector, CollectionSource source, AnalyzerSet analyzers, IndexPipelineOptions options, IndexRunContext run)
 {
-    /// <summary>Only one document above this size is analyzed at a time, over all runs of the process (design 3.11, N4).</summary>
+    /// <summary>Only one document above this size is analyzed at a time, over all runs of the process.</summary>
     private const long LargeDocumentBytes = 16 * 1024 * 1024;
 
     private static readonly SemaphoreSlim LargeDocument = new(1, 1);
@@ -30,7 +33,7 @@ internal sealed class TextDocumentReader(
     /// <summary>Enough for every check of <see cref="TextDecoder.Sniff"/>.</summary>
     private const int SniffBytes = 1 << 16;
 
-    /// <summary>Formats whose bytes are no text. Their analyzers come with their own packages (design 5.4, phase 3).</summary>
+    /// <summary>Formats whose bytes are no text. Their analyzers come with their own packages.</summary>
     private static readonly HashSet<string> BinaryKinds = new(StringComparer.Ordinal)
     {
         DocumentKind.Pdf, DocumentKind.Word, DocumentKind.Presentation, DocumentKind.Spreadsheet,
@@ -51,6 +54,7 @@ internal sealed class TextDocumentReader(
         ? $"{TextFingerprint}|{found.Analyzer.Id}:{found.Analyzer.Version}"
         : TextFingerprint;
 
+    /// <summary>Reads a document and cuts it into passages.</summary>
     public async ValueTask<ExtractedDocument> ReadAsync(SourceEntry entry, CancellationToken cancellationToken)
     {
         string? text;

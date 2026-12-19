@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
 using ContextIndex.Engine.Testing;
@@ -6,9 +9,9 @@ using ContextIndex.Engine.Testing;
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>
-/// Closure and size of the SQLite store (design 4.4, E4): its closure through project references and restored packages may not
+/// Closure and size of the SQLite store: its closure through project references and restored packages may not
 /// contain Npgsql, Pgvector, ASP.NET Core or any other banned package, and the size of a win-x64 deployment of it is measured (no
-/// limit yet: the baseline is recorded first, design 4.4).
+/// limit yet: the baseline is recorded first).
 /// </summary>
 public sealed class ClosureTests
 {

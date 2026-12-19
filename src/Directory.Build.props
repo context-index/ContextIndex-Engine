@@ -1,12 +1,46 @@
-<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
-  <!-- Public API tracking for every package (design 4.3): PublicAPI.Shipped.txt (released API) and PublicAPI.Unshipped.txt (API
+  <!-- Public API tracking for every package: PublicAPI.Shipped.txt (released API) and PublicAPI.Unshipped.txt (API
        added since the last release) next to each project. An undeclared public symbol (RS0016), a declared symbol that no longer
        exists (RS0017) and nullability mismatches (RS0036, RS0037) fail the build (.editorconfig makes them errors). -->
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="PublicAPI.Shipped.txt" />
     <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+
+  <!-- NuGet package data shared by every package; each project adds its Description. The licence has no SPDX list entry, so the packages
+       carry the licence file itself. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Authors>Husam Ebish</Authors>
+    <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>contextindex-icon-128.png</PackageIcon>
+    <PackageTags>contextindex;search;full-text-search;vector-search;hybrid-search;indexing;embeddings;rag;sqlite</PackageTags>
+    <PackageProjectUrl>https://github.com/context-index/ContextIndex-Engine</PackageProjectUrl>
+    <PackageReleaseNotes>https://github.com/context-index/ContextIndex-Engine/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <RepositoryUrl>https://github.com/context-index/ContextIndex-Engine</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Debugging into the packages: Source Link (part of the .NET SDK) and symbol packages. -->
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <DebugType>portable</DebugType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- Compares the target frameworks of a package with each other. After the first release set PackageValidationBaselineVersion
+         to it, so that a breaking change fails the pack. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="$(MSBuildThisFileDirectory)../LICENSE.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../docs/brand/contextindex-icon-128.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 </Project>

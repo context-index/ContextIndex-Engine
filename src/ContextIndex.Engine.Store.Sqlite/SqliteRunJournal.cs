@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
 using System.Text.Json;
@@ -51,6 +54,7 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
     private readonly SemaphoreSlim _createGate = new(1, 1);
     private volatile bool _created;
 
+    /// <summary>Creates a journal in a database file; the file is created when it is first needed.</summary>
     public SqliteRunJournal(string databasePath)
     {
         ArgumentException.ThrowIfNullOrEmpty(databasePath);
@@ -58,8 +62,10 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = true, DefaultTimeout = 5 }.ToString();
     }
 
+    /// <summary>Path of the database file.</summary>
     public string DatabasePath { get; }
 
+    /// <inheritdoc/>
     public async ValueTask StartAsync(IndexRun run, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -80,6 +86,7 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask<bool> FinishAsync(IndexRun run, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -104,6 +111,7 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         });
     }
 
+    /// <inheritdoc/>
     public async ValueTask<IndexRun?> GetAsync(Guid runId, CancellationToken cancellationToken = default)
     {
         return await TranslateAsync(async () =>
@@ -115,6 +123,7 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         });
     }
 
+    /// <inheritdoc/>
     public async ValueTask<IReadOnlyList<IndexRun>> ListAsync(RunListQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);

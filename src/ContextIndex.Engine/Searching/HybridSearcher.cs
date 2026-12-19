@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Storage;
@@ -32,6 +35,7 @@ public sealed record HybridSearchOptions
     /// <summary>Receives one <see cref="StageMeasured"/> per answered search.</summary>
     public IEngineEventSink? Events { get; init; }
 
+    /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 }
 
@@ -58,6 +62,7 @@ public sealed class HybridSearcher : IDisposable
     private readonly Dictionary<(string Collection, string Model), InMemoryVectorIndex> _indexes = [];
     private bool _disposed;
 
+    /// <summary>Creates a searcher over an open store. The store is not disposed with it.</summary>
     public HybridSearcher(IndexStoreBase store, HybridSearchOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -65,6 +70,7 @@ public sealed class HybridSearcher : IDisposable
         _options = options ?? new HybridSearchOptions();
     }
 
+    /// <summary>Answers a query. A failing semantic search becomes a warning of the result; the keyword hits are still returned.</summary>
     public async ValueTask<SearchResult> SearchAsync(SearchQuery query, CancellationToken cancellationToken = default)
     {
         Validate(query);
@@ -114,6 +120,7 @@ public sealed class HybridSearcher : IDisposable
         return await semanticTask with { Keyword = await keywordTask };
     }
 
+    /// <summary>Releases the in-memory vector indexes.</summary>
     public void Dispose()
     {
         lock (_gate)

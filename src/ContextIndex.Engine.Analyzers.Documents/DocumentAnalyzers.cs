@@ -1,11 +1,14 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Analysis;
 
 namespace ContextIndex.Engine.Analyzers.Documents;
 
 /// <summary>
-/// Limits of the document analyzers (design 3.11, N4). A document above a limit is refused and reported, never indexed in part. Together
+/// Limits of the document analyzers. A document above a limit is refused and reported, never indexed in part. Together
 /// they bound the memory one document needs, whatever it contains.
 /// </summary>
 public sealed record DocumentAnalyzerOptions
@@ -38,6 +41,7 @@ public static class DocumentAnalyzers
     /// <summary>All analyzers with the default limits.</summary>
     public static IReadOnlyList<IDocumentAnalyzer> Default { get; } = Create();
 
+    /// <summary>The analyzers with the given limits.</summary>
     /// <param name="options">Null: the defaults.</param>
     public static IReadOnlyList<IDocumentAnalyzer> Create(DocumentAnalyzerOptions? options = null)
     {

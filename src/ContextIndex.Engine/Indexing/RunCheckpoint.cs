@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Text.Json;
 using ContextIndex.Engine.Storage;
@@ -6,7 +9,7 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Indexing;
 
 /// <summary>
-/// Where an interrupted run of a source stopped (design 3.2), kept in the store's meta under <c>engine.run.&lt;source&gt;.checkpoint</c>.
+/// Where an interrupted run of a source stopped, kept in the store's meta under <c>engine.run.&lt;source&gt;.checkpoint</c>.
 /// It counts only for a run that would do the same work: same collection, same chunking, same kind of run.
 /// </summary>
 internal sealed record RunCheckpoint(string CollectionId, string Fingerprint, bool IgnoreChangeTokens, string Key)

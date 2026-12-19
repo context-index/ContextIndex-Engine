@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Sources;
@@ -18,6 +21,7 @@ public sealed record FileSource : CollectionSource
     /// <summary>The full path of the folder. It may lie anywhere and need not exist when the source is created (removable drives).</summary>
     public string RootPath { get; }
 
+    /// <summary>Which files are listed and how links and cloud files are treated.</summary>
     public ScanPolicy Policy { get; }
 
     internal override bool HasPathKeys => true;
@@ -26,6 +30,10 @@ public sealed record FileSource : CollectionSource
 
     internal override ISourceConnector CreateConnector() => new FileSystemConnector(this);
 
+    /// <summary>
+    /// Creates a source for a folder. <paramref name="rootPath"/> must be a full path; <paramref name="id"/> is chosen by the host and
+    /// kept by it.
+    /// </summary>
     public static FileSource Create(Guid id, string rootPath, ScanPolicy policy)
     {
         ArgumentException.ThrowIfNullOrEmpty(rootPath);

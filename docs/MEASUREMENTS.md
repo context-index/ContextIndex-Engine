@@ -1,11 +1,13 @@
-<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Measurements
 
 Numbers in this file were measured on one machine and describe only that machine. They are not limits, guarantees or
-recommendations; design 3.4 asks for the same measurements on a low-end reference laptop and on the CI build machine before a
-threshold is documented.
+recommendations. The same measurements on a low-end laptop and on a build machine are needed before a threshold is documented.
 
-## In-memory vector path (`InMemoryVectorIndex`, design 3.4)
+## In-memory vector path (`InMemoryVectorIndex`)
 
 How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- --large`. The vectors come from a
 synthetic store that generates them from the chunk id, so the store holds nothing and the "first search" time includes generating
@@ -26,15 +28,15 @@ build, other work running on the machine at the same time.
 | 100,000 | 1024 | 1374 | 102.6 | 4.62 / 4.80 | 4.34 / 4.45 |
 | 1,000,000 | 384 | 5796 | 415.8 | 17.27 / 18.17 | 17.05 / 17.33 |
 
-The first row also pays the JIT compilation of the search path. Index memory follows the arithmetic of design 3.4 (about one
-byte per dimension per chunk plus a fixed part per vector).
+The first row also pays the JIT compilation of the search path. Index memory follows from the layout: about one
+byte per dimension per chunk plus a fixed part per vector.
 
-## Deployment size of the SQLite store closure (design 4.4)
+## Deployment size of the SQLite store closure
 
 How measured: `ClosureTests.The_win_x64_deployment_size_of_the_sqlite_store_closure_is_measured` sums the engine assemblies of the
 closure of `ContextIndex.Engine.Store.Sqlite` (Store.Sqlite, Engine, Abstractions as built for the tests), the runtime assemblies
 of its restored packages and their native assets for `win-x64` (from the NuGet packages folder). No limit is enforced yet: this is
-the first recorded number. The Study app's whole package set (design 4.4) can be measured the same way once its packages exist.
+the first recorded number. A larger package set can be measured the same way once its packages exist.
 
 | Date | Build | Engine assemblies (B) | Package assemblies (B) | Native assets (B) | Total (B) |
 |---|---|---:|---:|---:|---:|

@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Collections.Concurrent;
 
@@ -16,6 +19,7 @@ public sealed class InProcessWriteLease : IWriteLease
     /// <summary>The one instance, so that every pipeline of the process sees the same leases.</summary>
     public static InProcessWriteLease Instance { get; } = new();
 
+    /// <inheritdoc/>
     public ValueTask<WriteLeaseResult> TryAcquireAsync(
         string storeId, string collectionId, CancellationToken cancellationToken = default)
     {
@@ -45,5 +49,6 @@ public sealed class InProcessWriteLease : IWriteLease
 internal sealed class WriteLeaseBusyException(EngineMessage message)
     : InvalidOperationException(message.EnglishText), IEngineMessageException
 {
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage { get; } = message;
 }

@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -6,7 +9,7 @@ using System.Runtime.CompilerServices;
 namespace ContextIndex.Engine.Storage;
 
 /// <summary>
-/// The one store contract of the engine (design 3.3, decision 7). Public members are non-virtual entry points: they validate input
+/// The one store contract of the engine. Public members are non-virtual entry points: they validate input
 /// (key, kind and change-token rules, read-only mode, cancellation), keep the generation counter and then call protected
 /// <c>…Core</c> members. Three tiers:
 /// <list type="number">
@@ -26,11 +29,13 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// <summary>Meta key of the emulated <see cref="StoreInfo.InstanceId"/>.</summary>
     public const string InstanceIdMetaKey = "engine.instance_id";
 
+    /// <summary>Largest limit of a list or page request.</summary>
     public const int MaxListLimit = 10_000;
+    /// <summary>Largest limit of a search.</summary>
     public const int MaxSearchLimit = 1_000;
 
     /// <summary>
-    /// Above this number of keys the emulated sweep keeps its key sets in temporary files instead of memory (design 3.3).
+    /// Above this number of keys the emulated sweep keeps its key sets in temporary files instead of memory.
     /// </summary>
     public const int SweepSpillThreshold = 100_000;
 
@@ -58,6 +63,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// <summary>What the store does natively, emulated, as a no-op or not at all. Never throws.</summary>
     public virtual StoreCapabilities Capabilities => StoreCapabilities.Defaults;
 
+    /// <summary>Whether the store is open.</summary>
     public bool IsOpen => Volatile.Read(ref _openMode) >= 0;
 
     /// <summary>The mode the store was opened with, or null before <see cref="OpenAsync"/>.</summary>
@@ -87,12 +93,14 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return info;
     }
 
+    /// <summary>The engine format the content was built with, or null when none is stored.</summary>
     public ValueTask<string?> GetFormatFingerprintAsync(CancellationToken cancellationToken = default)
     {
         EnsureOpen(cancellationToken);
         return Guard(() => GetFormatFingerprintCoreAsync(cancellationToken));
     }
 
+    /// <summary>Stores the engine format of the content.</summary>
     public ValueTask SetFormatFingerprintAsync(string fingerprint, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(fingerprint);
@@ -112,6 +120,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return Guard(() => RenewInstanceIdCoreAsync(cancellationToken));
     }
 
+    /// <summary>Closes the store. Calling it again does nothing.</summary>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -124,7 +133,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     // ---------------------------------------------------------------- meta
 
-    /// <summary>Reads a free-form meta value (design 3.2, Q2), or null.</summary>
+    /// <summary>Reads a free-form meta value, or null.</summary>
     public ValueTask<string?> GetMetaAsync(string key, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(key);
@@ -234,6 +243,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     // ---------------------------------------------------------------- read
 
+    /// <summary>The document with this id, or null.</summary>
     public async ValueTask<StoredDocument?> GetDocumentAsync(long documentId, CancellationToken cancellationToken = default)
     {
         EnsureOpen(cancellationToken);
@@ -250,6 +260,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return Guard(() => GetDocumentsCoreAsync(documentIds, cancellationToken));
     }
 
+    /// <summary>The document with this key, or null.</summary>
     public ValueTask<StoredDocument?> FindDocumentAsync(
         string collectionId, Guid sourceId, string key, CancellationToken cancellationToken = default)
     {
@@ -259,6 +270,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return Guard(() => FindDocumentCoreAsync(collectionId, sourceId, key, cancellationToken));
     }
 
+    /// <summary>A page of the documents of a collection.</summary>
     public ValueTask<DocumentPage> ListDocumentsAsync(DocumentListQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -308,6 +320,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     // ---------------------------------------------------------------- keyword search
 
+    /// <summary>Searches passages by keyword; best hits first.</summary>
     public ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchAsync(KeywordQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -334,6 +347,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return Guard(() => GetPendingEmbeddingsPageCoreAsync(collectionId, model, afterChunkId, limit, cancellationToken));
     }
 
+    /// <summary>Stores the vectors of passages for <paramref name="model"/>.</summary>
     public async ValueTask StoreEmbeddingsAsync(
         string collectionId, string model, IReadOnlyList<ChunkEmbedding> embeddings, CancellationToken cancellationToken = default)
     {
@@ -370,7 +384,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     /// <summary>
     /// The vectors of <paramref name="chunkIds"/> for a model that exist in the collection, in the order of
-    /// <paramref name="chunkIds"/> (the in-memory ranker re-ranks its candidates with them, design 3.4).
+    /// <paramref name="chunkIds"/> (the in-memory ranker re-ranks its candidates with them).
     /// </summary>
     public ValueTask<IReadOnlyList<StoredVector>> GetVectorsAsync(
         string collectionId, string model, IReadOnlyList<long> chunkIds, CancellationToken cancellationToken = default)
@@ -397,7 +411,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return GuardStream(LoadVectorsCoreAsync(collectionId, model, cancellationToken), cancellationToken);
     }
 
-    /// <summary>Native vector search. NotSupported by default: the engine then ranks in memory (design 3.4).</summary>
+    /// <summary>Native vector search. NotSupported by default: the engine then ranks in memory.</summary>
     public ValueTask<IReadOnlyList<VectorHit>> SearchVectorsAsync(VectorQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -414,6 +428,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return Guard(() => SearchVectorsCoreAsync(query, cancellationToken));
     }
 
+    /// <summary>Lets the store build or optimise its vector index after a larger write.</summary>
     public ValueTask MaintainVectorIndexAsync(string collectionId, string model, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
@@ -433,7 +448,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     }
 
     /// <summary>
-    /// Deduplication (Q6): gives pending chunks of a collection the vector of another chunk with the same text hash and model, so
+    /// Deduplication: gives pending chunks of a collection the vector of another chunk with the same text hash and model, so
     /// they need no embedding run. Returns the number of chunks that received a vector.
     /// </summary>
     public async ValueTask<long> ReuseEmbeddingsAsync(string collectionId, string model, CancellationToken cancellationToken = default)
@@ -453,7 +468,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     // ---------------------------------------------------------------- generation
 
     /// <summary>
-    /// A counter raised on every committed write or delete of the collection (Q7). It never returns to an earlier value, also when
+    /// A counter raised on every committed write or delete of the collection. It never returns to an earlier value, also when
     /// the store discards its content (schema reset): loaded vector indexes compare only this number. Chunk ids continue over a
     /// reset as well.
     /// </summary>
@@ -487,6 +502,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return deleted;
     }
 
+    /// <summary>Deletes every document of a source. Returns the number deleted.</summary>
     public async ValueTask<int> DeleteSourceAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
@@ -516,6 +532,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return Guard(() => BeginRunCoreAsync(collectionId, sourceId, cancellationToken));
     }
 
+    /// <summary>Marks documents of a sweep as still existing.</summary>
     public ValueTask MarkSeenAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -545,6 +562,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     // ---------------------------------------------------------------- statistics, snapshot
 
+    /// <summary>Counts and size of a collection.</summary>
     public ValueTask<StoreStatistics> GetStatisticsAsync(string collectionId, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
@@ -578,6 +596,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return Guard(() => ExportCoreAsync(collectionId, writer, cancellationToken));
     }
 
+    /// <summary>Writes the documents of an export in the neutral transfer format.</summary>
     public async ValueTask<ImportResult> ImportAsync(IStoreImportReader reader, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -601,6 +620,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         await AdvanceGenerationAsync([collectionId]);
     }
 
+    /// <summary>The graph of a collection; empty when the store keeps none.</summary>
     public ValueTask<GraphData> GetGraphAsync(string collectionId, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
@@ -615,14 +635,19 @@ public abstract class IndexStoreBase : IAsyncDisposable
     protected internal abstract ValueTask<StoreInfo> OpenCoreAsync(
         StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="GetFormatFingerprintAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<string?> GetFormatFingerprintCoreAsync(CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="SetFormatFingerprintAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask SetFormatFingerprintCoreAsync(string fingerprint, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="GetMetaAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="SetMetaAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="GetDocumentStatesAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<IReadOnlyList<DocumentState>> GetDocumentStatesCoreAsync(
         string collectionId, Guid sourceId, CancellationToken cancellationToken);
 
@@ -635,35 +660,47 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// </summary>
     protected internal abstract ValueTask UpsertDocumentsCoreAsync(IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="UpdateRevisionsAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<int> UpdateRevisionsCoreAsync(
         string collectionId, IReadOnlyList<RevisionUpdate> updates, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="GetDocumentsAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<IReadOnlyList<StoredDocument>> GetDocumentsCoreAsync(
         IReadOnlyList<long> documentIds, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="FindDocumentAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<StoredDocument?> FindDocumentCoreAsync(
         string collectionId, Guid sourceId, string key, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="ListDocumentsAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<DocumentPage> ListDocumentsCoreAsync(DocumentListQuery query, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="GetChunksAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<IReadOnlyList<StoredChunk>> GetChunksCoreAsync(
         IReadOnlyList<long> chunkIds, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="GetDocumentChunkPageAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<IReadOnlyList<StoredChunk>> GetDocumentChunkPageCoreAsync(
         long documentId, int fromOrdinal, int count, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="GetSectionsAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<IReadOnlyList<DocumentSection>> GetSectionsCoreAsync(long documentId, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="GetDocumentContentAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<string?> GetDocumentContentCoreAsync(long documentId, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="KeywordSearchAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(KeywordQuery query, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="GetPendingEmbeddingsPageAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<PendingChunkPage> GetPendingEmbeddingsPageCoreAsync(
         string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="StoreEmbeddingsAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask StoreEmbeddingsCoreAsync(
         string collectionId, string model, IReadOnlyList<ChunkEmbedding> embeddings, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="ReadVectorsAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<VectorPage> ReadVectorsCoreAsync(
         string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken);
 
@@ -671,8 +708,10 @@ public abstract class IndexStoreBase : IAsyncDisposable
     protected internal abstract ValueTask<int> DeleteDocumentsCoreAsync(
         string collectionId, Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="DeleteSourceAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<int> DeleteSourceCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken);
 
+    /// <summary>Implements <see cref="DeleteCollectionAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask DeleteCollectionCoreAsync(string collectionId, CancellationToken cancellationToken);
 
     // ================================================================ tier 2: optional (virtual, engine-shipped defaults)
@@ -803,6 +842,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return new SweepRun(collectionId, sourceId, Interlocked.Increment(ref _emulatedRunCounter), sweep);
     }
 
+    /// <summary>Implements <see cref="MarkSeenAsync"/>; the arguments are already validated.</summary>
     [StoreFeatureMember(StoreFeature.Sweep)]
     protected internal virtual ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {
@@ -824,6 +864,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>Implements <see cref="RemoveUnseenAsync"/>; the arguments are already validated.</summary>
     [StoreFeatureMember(StoreFeature.Sweep)]
     protected internal virtual async ValueTask<int> RemoveUnseenCoreAsync(SweepRun run, CancellationToken cancellationToken)
     {
@@ -922,7 +963,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// <summary>A new random <see cref="StoreInfo.InstanceId"/>: 32 lower-case hexadecimal digits.</summary>
     protected internal static string NewInstanceId() => Guid.NewGuid().ToString("N");
 
-    /// <summary>Validates a document against the rules of design 3.2; returns null when valid.</summary>
+    /// <summary>Validates a document against the document rules; returns null when valid.</summary>
     protected internal static EngineMessage? ValidateDocument(IndexDocument document, bool requireNoChunks)
     {
         ArgumentNullException.ThrowIfNull(document);

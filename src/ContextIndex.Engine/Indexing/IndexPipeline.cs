@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -11,7 +14,7 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Indexing;
 
 /// <summary>
-/// Brings a collection up to date with its sources in one run (design 3.2, 3.8): lists each source, skips unchanged documents, cuts the
+/// Brings a collection up to date with its sources in one run: lists each source, skips unchanged documents, cuts the
 /// others into passages, writes them and removes what is gone.
 /// <list type="bullet">
 /// <item>The run is in the journal and always ends Completed, Failed or Cancelled; it never throws what its work throws.</item>

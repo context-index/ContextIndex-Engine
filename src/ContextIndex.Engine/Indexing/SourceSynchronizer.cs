@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Runs;
@@ -13,10 +16,13 @@ public sealed record SourceItem(string Key, string? ChangeToken);
 /// <summary>The extracted form of a source item: the full text (hashed for <see cref="IndexDocument.ContentHash"/>) and its chunks.</summary>
 public sealed record ExtractedDocument(string Kind, string Text, IReadOnlyList<DocumentChunk> Chunks)
 {
+    /// <summary>Title to show, or null.</summary>
     public string? Title { get; init; }
 
+    /// <summary>Language of the document, or null when unknown.</summary>
     public string? Language { get; init; }
 
+    /// <summary>Values to store with the document.</summary>
     public IReadOnlyDictionary<string, string>? Attributes { get; init; }
 
     /// <summary><see cref="Engine.ContentHash"/> of the text when <see cref="Text"/> does not hold it; null: it is computed.</summary>
@@ -97,6 +103,7 @@ public static class SourceSynchronizer
     /// <summary>A batch is written when its passages reach this size, so that its memory does not depend on the batch size.</summary>
     private const long MaxBatchCharacters = 4_000_000;
 
+    /// <summary>Brings the documents of one source in the store up to date.</summary>
     public static async ValueTask<SyncResult> SyncAsync(
         IndexStoreBase store,
         string collectionId,

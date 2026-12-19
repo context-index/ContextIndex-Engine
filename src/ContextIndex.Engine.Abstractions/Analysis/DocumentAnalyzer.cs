@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Sources;
 using ContextIndex.Engine.Text;
@@ -6,7 +9,7 @@ using ContextIndex.Engine.Text;
 namespace ContextIndex.Engine.Analysis;
 
 /// <summary>
-/// Turns documents of some formats into text with structure (design 3.7). The engine cuts the text into passages. One instance reads
+/// Turns documents of some formats into text with structure. The engine cuts the text into passages. One instance reads
 /// many documents, also at the same time.
 /// <para>An analyzer never lets a document harm the process: it keeps limits for everything a document can make large and works without
 /// recursion over the document's nesting. It throws <see cref="SourceReadException"/> with the reason when it refuses a document; every
@@ -48,6 +51,7 @@ public sealed record AnalyzerFormat(string Kind, long MaxBytes)
 /// <summary>The text of a document and its structure. Lines end with <c>\n</c>; line numbers start at 1.</summary>
 public sealed record AnalyzedDocument(string Text)
 {
+    /// <summary>The title of the document, shown with its passages.</summary>
     public string? Title { get; init; }
 
     /// <summary>The headings, in any order.</summary>

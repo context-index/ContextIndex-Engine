@@ -1,4 +1,7 @@
-# Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 * text=auto
 *.cs text eol=crlf
 *.csproj text eol=crlf
@@ -6,6 +9,15 @@
 *.slnx text eol=crlf
 *.sh text eol=lf
 *.yml text eol=lf
+*.py text eol=lf
+*.png binary
+scripts/git-hooks/* text eol=lf
+LICENSE.md text eol=lf
+LICENSES/** text eol=lf
+# The acceptance sentence of the contributor agreement names the SHA-256 of this file with LF line endings.
+CONTRIBUTOR_ASSIGNMENT.md text eol=lf
+
+# GitHub language statistics: documentation never counts as code.
 *.md linguist-documentation
 *.mdx linguist-documentation
 docs/** linguist-documentation

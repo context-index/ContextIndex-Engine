@@ -1,9 +1,12 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Vectors;
 
 /// <summary>
-/// One memory limit for many <see cref="InMemoryVectorIndex"/>es (design 3.11, N1): pass it as
+/// One memory limit for many <see cref="InMemoryVectorIndex"/>es: pass it as
 /// <see cref="InMemoryVectorIndexOptions.Budget"/>. When the loaded indexes exceed <see cref="MaxBytes"/>, the least recently searched
 /// ones unload; they load again at their next search. An index that is larger than the whole budget is not kept: every search loads
 /// it. The budget counts what stays loaded (<see cref="InMemoryVectorIndex.LoadedBytes"/>, an approximation), not what running
@@ -16,12 +19,14 @@ public sealed class VectorMemoryBudget
     private long _loadedBytes;
     private long _clock;
 
+    /// <summary>Creates a limit of <paramref name="maxBytes"/> bytes.</summary>
     public VectorMemoryBudget(long maxBytes)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxBytes, 1);
         MaxBytes = maxBytes;
     }
 
+    /// <summary>The limit in bytes.</summary>
     public long MaxBytes { get; }
 
     /// <summary>The bytes of all loaded indexes; never above <see cref="MaxBytes"/>.</summary>

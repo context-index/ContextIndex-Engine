@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -11,7 +14,7 @@ using Microsoft.Data.Sqlite;
 
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
-/// <summary>Sealed read-only editions (design 3.11, N2): from a file and from a stream.</summary>
+/// <summary>Sealed read-only editions: from a file and from a stream.</summary>
 public sealed class SqliteEditionTests : IAsyncDisposable
 {
     private static readonly Guid Source = Guid.Parse("5b0c8f0e-77a1-4d52-9d3e-1c0a9b8f7e01");

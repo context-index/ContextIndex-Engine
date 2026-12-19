@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Runs;
@@ -13,7 +16,7 @@ public interface IRunJournalFactory : IAsyncDisposable
 }
 
 /// <summary>
-/// The run-journal contract (design 3.8, E7): the rules of <see cref="IRunJournal"/>, and runs that are cancelled, throw or lose their
+/// The run-journal contract: the rules of <see cref="IRunJournal"/>, and runs that are cancelled, throw or lose their
 /// process at every stage never stay <see cref="IndexRunState.Running"/>.
 /// </summary>
 public abstract class RunJournalContractTests<TFactory> : IAsyncDisposable

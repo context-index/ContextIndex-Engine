@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Text.Json;
 using ContextIndex.Engine.Text;
@@ -6,7 +9,7 @@ using ContextIndex.Engine.Text;
 namespace ContextIndex.Engine.Tests.Text;
 
 /// <summary>
-/// The default chunking equals the one of ContextIndex (design 6): <c>chunking-golden.json</c> holds texts in several scripts and formats
+/// The default chunking equals the one of ContextIndex: <c>chunking-golden.json</c> holds texts in several scripts and formats
 /// and the chunks ContextIndex made of them. A changed result needs a new <see cref="Events.EngineFormat"/>.
 /// </summary>
 public sealed class ChunkingGoldenTests

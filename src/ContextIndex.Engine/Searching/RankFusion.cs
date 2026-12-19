@@ -1,10 +1,14 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Searching;
 
 /// <summary>Reciprocal rank fusion: a passage scores 1 / (60 + rank) in every ranking that contains it, ranks from 1.</summary>
 internal static class RankFusion
 {
+    /// <summary>The constant of reciprocal rank fusion.</summary>
     public const int K = 60;
 
     /// <summary>

@@ -1,24 +1,32 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine;
 
-/// <summary>Which documents a search may return. Kinds are compared ordinal (open strings, design 3.2).</summary>
+/// <summary>Which documents a search may return. Kinds are compared ordinal (open strings).</summary>
 public sealed record SearchFilter(IReadOnlyList<string> CollectionIds)
 {
+    /// <summary>Only these sources; null: every source.</summary>
     public IReadOnlyList<Guid>? SourceIds { get; init; }
 
+    /// <summary>Only these document kinds; null: every kind.</summary>
     public IReadOnlyList<string>? Kinds { get; init; }
 
+    /// <summary>Only these languages; null: every language.</summary>
     public IReadOnlyList<string>? Languages { get; init; }
 }
 
 /// <summary>
-/// A keyword query (design 3.3, Q5). The engine passes both the original text and the normalised terms; a store may use either.
+/// A keyword query. The engine passes both the original text and the normalised terms; a store may use either.
 /// </summary>
 public sealed record KeywordQuery(string OriginalText, IReadOnlyList<string> Terms, SearchFilter Filter)
 {
+    /// <summary>Language of the query text, or null when unknown.</summary>
     public string? Language { get; init; }
 
+    /// <summary>Largest number of hits to return.</summary>
     public int Limit { get; init; } = 20;
 }
 

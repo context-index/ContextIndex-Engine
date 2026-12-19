@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
 
@@ -18,6 +21,7 @@ public sealed class IndexRunContext
         _time = time;
     }
 
+    /// <summary>Id of the run in the journal.</summary>
     public Guid RunId { get; }
 
     /// <summary>The counts so far; they are recorded also when the run fails or is cancelled.</summary>
@@ -81,6 +85,7 @@ public sealed class StageMeasurement : IDisposable
     /// <summary>What this piece processed: documents for Parse and Write, chunks for Chunk and Embed.</summary>
     public long Count { get; set; }
 
+    /// <summary>Ends the measurement and adds it to the run.</summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)

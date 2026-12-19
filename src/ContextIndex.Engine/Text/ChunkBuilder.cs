@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Text;
 
@@ -18,6 +21,7 @@ public sealed record ChunkSegment(
 /// </summary>
 public static class ChunkBuilder
 {
+    /// <summary>Cuts a text into passages at the given sections.</summary>
     public static IReadOnlyList<DocumentChunk> Build(
         IReadOnlyList<string> lines, IReadOnlyList<ChunkSegment> segments, ChunkerOptions? options = null)
     {

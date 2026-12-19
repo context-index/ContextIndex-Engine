@@ -1,9 +1,12 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Storage;
 
 /// <summary>
-/// Base class of store decorators (logging, metrics, caching; design 3.3). Every <c>…Core</c> member and
+/// Base class of store decorators (logging, metrics, caching). Every <c>…Core</c> member and
 /// <see cref="Capabilities"/> forward to <see cref="Inner"/>; a decorator overrides the members it wants to observe and calls
 /// <c>base</c>. A reflection test fails if a member of <see cref="IndexStoreBase"/> is not forwarded.
 /// <para>
@@ -18,6 +21,10 @@ public abstract class DelegatingIndexStore : IndexStoreBase
 {
     private readonly bool _leaveInnerOpen;
 
+    /// <summary>
+    /// Decorates <paramref name="inner"/>, which must not be open yet; it is disposed with the decorator unless <paramref
+    /// name="leaveInnerOpen"/> is true.
+    /// </summary>
     protected DelegatingIndexStore(IndexStoreBase inner, bool leaveInnerOpen = false)
     {
         ArgumentNullException.ThrowIfNull(inner);
@@ -42,131 +49,166 @@ public abstract class DelegatingIndexStore : IndexStoreBase
         }
     }
 
+    /// <inheritdoc/>
     public override StoreCapabilities Capabilities => Inner.Capabilities;
 
     // ---------------------------------------------------------------- required
 
+    /// <inheritdoc/>
     protected internal override ValueTask<StoreInfo> OpenCoreAsync(
         StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken) =>
         Inner.OpenAsync(mode, policy, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<string?> GetFormatFingerprintCoreAsync(CancellationToken cancellationToken) =>
         Inner.GetFormatFingerprintCoreAsync(cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask SetFormatFingerprintCoreAsync(string fingerprint, CancellationToken cancellationToken) =>
         Inner.SetFormatFingerprintCoreAsync(fingerprint, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken) =>
         Inner.GetMetaCoreAsync(key, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken) =>
         Inner.SetMetaCoreAsync(key, value, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<IReadOnlyList<DocumentState>> GetDocumentStatesCoreAsync(
         string collectionId, Guid sourceId, CancellationToken cancellationToken) =>
         Inner.GetDocumentStatesCoreAsync(collectionId, sourceId, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask UpsertDocumentsCoreAsync(
         IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken) =>
         Inner.UpsertDocumentsCoreAsync(documents, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<int> UpdateRevisionsCoreAsync(
         string collectionId, IReadOnlyList<RevisionUpdate> updates, CancellationToken cancellationToken) =>
         Inner.UpdateRevisionsCoreAsync(collectionId, updates, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<IReadOnlyList<StoredDocument>> GetDocumentsCoreAsync(
         IReadOnlyList<long> documentIds, CancellationToken cancellationToken) =>
         Inner.GetDocumentsCoreAsync(documentIds, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<StoredDocument?> FindDocumentCoreAsync(
         string collectionId, Guid sourceId, string key, CancellationToken cancellationToken) =>
         Inner.FindDocumentCoreAsync(collectionId, sourceId, key, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<DocumentPage> ListDocumentsCoreAsync(
         DocumentListQuery query, CancellationToken cancellationToken) =>
         Inner.ListDocumentsCoreAsync(query, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<IReadOnlyList<StoredChunk>> GetChunksCoreAsync(
         IReadOnlyList<long> chunkIds, CancellationToken cancellationToken) =>
         Inner.GetChunksCoreAsync(chunkIds, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<IReadOnlyList<StoredChunk>> GetDocumentChunkPageCoreAsync(
         long documentId, int fromOrdinal, int count, CancellationToken cancellationToken) =>
         Inner.GetDocumentChunkPageCoreAsync(documentId, fromOrdinal, count, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<IReadOnlyList<DocumentSection>> GetSectionsCoreAsync(
         long documentId, CancellationToken cancellationToken) =>
         Inner.GetSectionsCoreAsync(documentId, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<string?> GetDocumentContentCoreAsync(long documentId, CancellationToken cancellationToken) =>
         Inner.GetDocumentContentCoreAsync(documentId, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(
         KeywordQuery query, CancellationToken cancellationToken) =>
         Inner.KeywordSearchCoreAsync(query, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<PendingChunkPage> GetPendingEmbeddingsPageCoreAsync(
         string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken) =>
         Inner.GetPendingEmbeddingsPageCoreAsync(collectionId, model, afterChunkId, limit, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask StoreEmbeddingsCoreAsync(
         string collectionId, string model, IReadOnlyList<ChunkEmbedding> embeddings, CancellationToken cancellationToken) =>
         Inner.StoreEmbeddingsCoreAsync(collectionId, model, embeddings, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<VectorPage> ReadVectorsCoreAsync(
         string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken) =>
         Inner.ReadVectorsCoreAsync(collectionId, model, afterChunkId, limit, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<int> DeleteDocumentsCoreAsync(
         string collectionId, Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken) =>
         Inner.DeleteDocumentsCoreAsync(collectionId, sourceId, keys, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<int> DeleteSourceCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken) =>
         Inner.DeleteSourceCoreAsync(collectionId, sourceId, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask DeleteCollectionCoreAsync(string collectionId, CancellationToken cancellationToken) =>
         Inner.DeleteCollectionCoreAsync(collectionId, cancellationToken);
 
     // ---------------------------------------------------------------- optional
 
+    /// <inheritdoc/>
     protected internal override ValueTask<UpsertResult> UpsertStreamedDocumentCoreAsync(
         IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken) =>
         Inner.UpsertStreamedDocumentCoreAsync(document, chunks, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<IReadOnlyList<StoredVector>> GetVectorsCoreAsync(
         string collectionId, string model, IReadOnlyList<long> chunkIds, CancellationToken cancellationToken) =>
         Inner.GetVectorsCoreAsync(collectionId, model, chunkIds, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override IAsyncEnumerable<StoredVector> LoadVectorsCoreAsync(
         string collectionId, string model, CancellationToken cancellationToken) =>
         Inner.LoadVectorsCoreAsync(collectionId, model, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<IReadOnlyList<VectorHit>> SearchVectorsCoreAsync(
         VectorQuery query, CancellationToken cancellationToken) =>
         Inner.SearchVectorsCoreAsync(query, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask MaintainVectorIndexCoreAsync(string collectionId, string model, CancellationToken cancellationToken) =>
         Inner.MaintainVectorIndexCoreAsync(collectionId, model, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<long> PruneEmbeddingsCoreAsync(
         IReadOnlyCollection<string> activeModels, CancellationToken cancellationToken) =>
         Inner.PruneEmbeddingsCoreAsync(activeModels, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<long> ReuseEmbeddingsCoreAsync(string collectionId, string model, CancellationToken cancellationToken) =>
         Inner.ReuseEmbeddingsCoreAsync(collectionId, model, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<long> GetGenerationCoreAsync(string collectionId, CancellationToken cancellationToken) =>
         Inner.GetGenerationCoreAsync(collectionId, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<SweepRun> BeginRunCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken) =>
         Inner.BeginRunCoreAsync(collectionId, sourceId, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken) =>
         Inner.MarkSeenCoreAsync(run, keys, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<int> RemoveUnseenCoreAsync(SweepRun run, CancellationToken cancellationToken) =>
         Inner.RemoveUnseenCoreAsync(run, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<StoreStatistics> GetStatisticsCoreAsync(string collectionId, CancellationToken cancellationToken) =>
         Inner.GetStatisticsCoreAsync(collectionId, cancellationToken);
 
@@ -181,22 +223,29 @@ public abstract class DelegatingIndexStore : IndexStoreBase
         return ReferenceEquals(snapshot.Reader, Inner) ? snapshot.WithReader(this) : snapshot;
     }
 
+    /// <inheritdoc/>
     protected internal override ValueTask ExportCoreAsync(string collectionId, IStoreExportWriter writer, CancellationToken cancellationToken) =>
         Inner.ExportCoreAsync(collectionId, writer, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<ImportResult> ImportCoreAsync(IStoreImportReader reader, CancellationToken cancellationToken) =>
         Inner.ImportCoreAsync(reader, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask ReplaceGraphCoreAsync(string collectionId, GraphData graph, CancellationToken cancellationToken) =>
         Inner.ReplaceGraphCoreAsync(collectionId, graph, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<GraphData> GetGraphCoreAsync(string collectionId, CancellationToken cancellationToken) =>
         Inner.GetGraphCoreAsync(collectionId, cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override ValueTask<string> RenewInstanceIdCoreAsync(CancellationToken cancellationToken) =>
         Inner.RenewInstanceIdCoreAsync(cancellationToken);
 
+    /// <inheritdoc/>
     protected internal override Exception? TranslateFailure(Exception exception) => Inner.TranslateFailure(exception);
 
+    /// <inheritdoc/>
     protected internal override ValueTask DisposeCoreAsync() => _leaveInnerOpen ? ValueTask.CompletedTask : Inner.DisposeAsync();
 }

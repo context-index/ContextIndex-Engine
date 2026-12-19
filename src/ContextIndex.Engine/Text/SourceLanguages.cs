@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Text;
 
@@ -17,6 +20,7 @@ internal sealed record SourceLanguage(string Id, LanguageGroup Group, string[] E
 /// <summary>Detection of languages by file name, extension and shebang line.</summary>
 internal static class SourceLanguages
 {
+    /// <summary>Every known language.</summary>
     public static IReadOnlyList<SourceLanguage> All { get; } =
     [
         new("csharp", LanguageGroup.Dedicated, [".cs"], [], []),

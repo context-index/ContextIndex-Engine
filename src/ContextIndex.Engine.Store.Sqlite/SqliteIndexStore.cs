@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -11,7 +14,7 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite;
 
 /// <summary>
-/// The reference index store (design 3.3): one SQLite file, every member of <see cref="IndexStoreBase"/> implemented and every
+/// The reference index store: one SQLite file, every member of <see cref="IndexStoreBase"/> implemented and every
 /// feature <see cref="CapabilityLevel.Native"/>. Keys are stored as TEXT with the BINARY collation (ordinal, never normalised).
 /// Writes run in IMMEDIATE transactions that also raise the collection's generation counter. Old schemas are reset, never migrated.
 /// Construction never touches the file; <see cref="IndexStoreBase.OpenAsync"/> opens or creates it.
@@ -32,6 +35,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
     private readonly ConcurrentDictionary<(string Collection, string Model), InMemoryVectorIndex> _vectorIndexes = new();
     private string _connectionString = string.Empty;
 
+    /// <summary>Creates a store for a database file. The file is opened or created by <see cref="IndexStoreBase.OpenAsync"/>.</summary>
     public SqliteIndexStore(string databasePath)
     {
         ArgumentException.ThrowIfNullOrEmpty(databasePath);
@@ -45,11 +49,12 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
     public InMemoryVectorIndexOptions VectorIndexOptions { get; init; } = InMemoryVectorIndexOptions.Default;
 
     /// <summary>
-    /// Releases the memory of the in-memory vector indexes for <paramref name="reason"/> (idle or memory pressure, design 3.4);
+    /// Releases the memory of the in-memory vector indexes for <paramref name="reason"/> (idle or memory pressure);
     /// the next vector search loads again. Returns the number of indexes that unloaded.
     /// </summary>
     public int TrimVectorIndexes(VectorIndexTrimReason reason) => _vectorIndexes.Values.Count(index => index.Trim(reason));
 
+    /// <inheritdoc/>
     public override StoreCapabilities Capabilities => StoreCapabilities.AllNative;
 
     /// <summary>For tests: runs after an open found an old or missing schema and before it takes the write lock for the reset.</summary>
@@ -57,6 +62,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     // ---------------------------------------------------------------- lifecycle
 
+    /// <inheritdoc/>
     protected override async ValueTask<StoreInfo> OpenCoreAsync(
         StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken)
     {
@@ -129,6 +135,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         return id;
     }
 
+    /// <inheritdoc/>
     protected override Exception? TranslateFailure(Exception exception) => SqliteFailures.Translate(exception);
 
     private static Task<string?> ReadInstanceIdAsync(SqliteConnection connection, CancellationToken cancellationToken) =>
@@ -136,6 +143,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             "SELECT value FROM store_props WHERE name = @name;", new { name = SqliteSchema.InstanceProperty },
             cancellationToken: cancellationToken));
 
+    /// <inheritdoc/>
     protected override async ValueTask<string?> GetFormatFingerprintCoreAsync(CancellationToken cancellationToken)
     {
         await using var lease = await OpenReadAsync(cancellationToken);
@@ -148,6 +156,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             "SELECT value FROM store_props WHERE name = @name;", new { name = FormatFingerprintProperty },
             cancellationToken: cancellationToken));
 
+    /// <inheritdoc/>
     protected override async ValueTask SetFormatFingerprintCoreAsync(string fingerprint, CancellationToken cancellationToken)
     {
         await using var connection = await OpenConnectionAsync(cancellationToken);
@@ -156,6 +165,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             new { name = FormatFingerprintProperty, value = fingerprint }, cancellationToken: cancellationToken));
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask DisposeCoreAsync()
     {
         foreach (var reader in _snapshotReaders.Keys)
@@ -181,6 +191,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     // ---------------------------------------------------------------- meta
 
+    /// <inheritdoc/>
     protected override async ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken)
     {
         await using var lease = await OpenReadAsync(cancellationToken);
@@ -189,6 +200,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             new CommandDefinition("SELECT value FROM meta WHERE key = @key;", new { key }, cancellationToken: cancellationToken));
     }
 
+    /// <inheritdoc/>
     protected override async ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken)
     {
         await using var connection = await OpenConnectionAsync(cancellationToken);

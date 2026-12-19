@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Text;
 
@@ -7,7 +10,10 @@ namespace ContextIndex.Engine.Text;
 /// <summary>What the bytes of a file are.</summary>
 public enum DecodeOutcome
 {
+    /// <summary>The content is text.</summary>
     Text,
+
+    /// <summary>The content is not text.</summary>
     Binary,
 
     /// <summary>Text written by a generator, recognised by a marker near its beginning.</summary>

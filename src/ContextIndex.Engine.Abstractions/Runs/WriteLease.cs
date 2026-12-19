@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Storage;
@@ -6,7 +9,7 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Runs;
 
 /// <summary>
-/// Host port that keeps two index runs from writing to one collection at the same time (design 3.10). The engine's default works inside
+/// Host port that keeps two index runs from writing to one collection at the same time. The engine's default works inside
 /// one process; a host whose index is opened by several processes supplies its own, for example a file lock.
 /// </summary>
 public interface IWriteLease
@@ -33,11 +36,13 @@ public sealed class WriteLeaseResult
     /// <summary>Who holds the lease, as the host wants it shown (<see cref="IndexingElsewhere.Holder"/>), or null.</summary>
     public string? Holder { get; }
 
+    /// <summary>The lease was granted.</summary>
     public static WriteLeaseResult Acquired(IAsyncDisposable lease)
     {
         ArgumentNullException.ThrowIfNull(lease);
         return new WriteLeaseResult(lease, null);
     }
 
+    /// <summary>Somebody else holds the lease.</summary>
     public static WriteLeaseResult Busy(string? holder = null) => new(null, holder);
 }

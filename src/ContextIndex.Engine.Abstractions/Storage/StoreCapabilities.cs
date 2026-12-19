@@ -1,8 +1,11 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Storage;
 
-/// <summary>How a store provides an optional feature (design 3.3).</summary>
+/// <summary>How a store provides an optional feature.</summary>
 public enum CapabilityLevel
 {
     /// <summary>The feature is not available: its members throw <see cref="StoreFeatureNotSupportedException"/>.</summary>
@@ -21,17 +24,40 @@ public enum CapabilityLevel
 /// <summary>The optional features of <see cref="IndexStoreBase"/>.</summary>
 public enum StoreFeature
 {
+    /// <summary>Writing a document whose passages are produced while it is written.</summary>
     StreamedWrite,
+
+    /// <summary>Loading all vectors of a model quickly.</summary>
     BulkVectorLoad,
+
+    /// <summary>Ranking vectors inside the store.</summary>
     VectorSearch,
+
+    /// <summary>Building or optimising a native vector index.</summary>
     VectorIndexMaintenance,
+
+    /// <summary>Removing vectors of models that are no longer used.</summary>
     PruneEmbeddings,
+
+    /// <summary>Copying the vector of a passage with the same text.</summary>
     Deduplication,
+
+    /// <summary>The counter that tells whether a collection changed.</summary>
     Generation,
+
+    /// <summary>Removing documents that are gone from a source.</summary>
     Sweep,
+
+    /// <summary>Counts and size of a collection.</summary>
     Statistics,
+
+    /// <summary>Several reads of one state of the store.</summary>
     ReadSnapshot,
+
+    /// <summary>Export and import in the neutral transfer format.</summary>
     Transfer,
+
+    /// <summary>The graph of a collection.</summary>
     Graph,
 
     /// <summary>Reading the float32 vectors of given chunk ids (the in-memory ranker re-ranks its best candidates with them).</summary>
@@ -69,29 +95,40 @@ public sealed record StoreCapabilities
         InstanceId = CapabilityLevel.Native,
     };
 
+    /// <summary>Writing a document whose chunks are produced while it is written (<see cref="StoreFeature.StreamedWrite"/>).</summary>
     public CapabilityLevel StreamedWrite { get; init; } = CapabilityLevel.Emulated;
 
+    /// <summary>Loading all vectors of a model quickly.</summary>
     public CapabilityLevel BulkVectorLoad { get; init; } = CapabilityLevel.Emulated;
 
-    /// <summary>NotSupported by default: the engine ranks vectors in memory (design 3.4).</summary>
+    /// <summary>NotSupported by default: the engine ranks vectors in memory.</summary>
     public CapabilityLevel VectorSearch { get; init; } = CapabilityLevel.NotSupported;
 
+    /// <summary>Building or optimising a native vector index.</summary>
     public CapabilityLevel VectorIndexMaintenance { get; init; } = CapabilityLevel.NoOp;
 
+    /// <summary>Removing vectors of models that are no longer used.</summary>
     public CapabilityLevel PruneEmbeddings { get; init; } = CapabilityLevel.NoOp;
 
+    /// <summary>Copying the vector of a passage with the same text.</summary>
     public CapabilityLevel Deduplication { get; init; } = CapabilityLevel.NotSupported;
 
+    /// <summary>The counter that tells whether a collection changed.</summary>
     public CapabilityLevel Generation { get; init; } = CapabilityLevel.Emulated;
 
+    /// <summary>Removing documents that are gone from a source.</summary>
     public CapabilityLevel Sweep { get; init; } = CapabilityLevel.Emulated;
 
+    /// <summary>Counts and size of a collection.</summary>
     public CapabilityLevel Statistics { get; init; } = CapabilityLevel.Emulated;
 
+    /// <summary>Several reads of one state of the store.</summary>
     public CapabilityLevel ReadSnapshot { get; init; } = CapabilityLevel.Emulated;
 
+    /// <summary>Export and import in the neutral transfer format.</summary>
     public CapabilityLevel Transfer { get; init; } = CapabilityLevel.NotSupported;
 
+    /// <summary>The graph of a collection.</summary>
     public CapabilityLevel Graph { get; init; } = CapabilityLevel.NotSupported;
 
     /// <summary>Emulated by default: one paged read per chunk id.</summary>
@@ -100,6 +137,7 @@ public sealed record StoreCapabilities
     /// <summary>Emulated by default: a value in meta.</summary>
     public CapabilityLevel InstanceId { get; init; } = CapabilityLevel.Emulated;
 
+    /// <summary>The level of a feature.</summary>
     public CapabilityLevel Get(StoreFeature feature) => feature switch
     {
         StoreFeature.StreamedWrite => StreamedWrite,
@@ -131,5 +169,6 @@ public sealed record StoreCapabilities
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
 public sealed class StoreFeatureMemberAttribute(StoreFeature feature) : Attribute
 {
+    /// <summary>The feature the member belongs to.</summary>
     public StoreFeature Feature { get; } = feature;
 }

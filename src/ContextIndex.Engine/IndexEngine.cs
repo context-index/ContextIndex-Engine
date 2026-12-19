@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Indexing;
@@ -9,7 +12,7 @@ using ContextIndex.Engine.Stores;
 
 namespace ContextIndex.Engine;
 
-/// <summary>A collection and where its documents come from (design 3.1).</summary>
+/// <summary>A collection and where its documents come from.</summary>
 /// <param name="Id">The collection id (<see cref="CollectionId"/>).</param>
 /// <param name="Sources">Its sources, each with its own id. Folders must not overlap.</param>
 public sealed record CollectionSpec(string Id, IReadOnlyList<CollectionSource> Sources)
@@ -148,6 +151,7 @@ public sealed class IndexEngine : IAsyncDisposable
         return WorkAsync(token => stores.SearchAsync(query, targets, token), cancellationToken);
     }
 
+    /// <summary>Cancels running work, waits for it and closes the stores.</summary>
     public async ValueTask DisposeAsync()
     {
         lock (_gate)

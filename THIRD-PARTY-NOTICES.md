@@ -1,0 +1,35 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+# Third-party notices
+
+The engine packages contain no third-party files. They depend on the packages below, which NuGet restores separately under their own
+licences. An application that ships them must keep their notices. All licences below allow use in closed and paid applications; none is
+copyleft.
+
+## Dependencies of the packages
+
+| Package | Version | Licence | Copyright | Brought in by |
+|---|---|---|---|---|
+| Microsoft.Data.Sqlite, Microsoft.Data.Sqlite.Core | 11.0.1 | MIT | Microsoft Corporation | Store.Sqlite |
+| Dapper | 2.1.100 | Apache-2.0 | 2019 Stack Exchange, Inc. | Store.Sqlite |
+| SQLitePCLRaw.bundle_e_sqlite3, SQLitePCLRaw.config.e_sqlite3, SQLitePCLRaw.core, SQLitePCLRaw.provider.e_sqlite3 | 3.0.5 | Apache-2.0 | 2014-2026 SourceGear, LLC | Store.Sqlite |
+| SQLite (native library `e_sqlite3`) | 3.53.4 | Public domain ([statement](https://sqlite.org/copyright.html)) | none (SQLite authors); packaging by SourceGear, LLC | Store.Sqlite |
+| AngleSharp | 1.11.1 | MIT | 2013-2026 AngleSharp | Analyzers.Documents |
+| xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |
+| Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Testing |
+
+`ContextIndex.Engine` and `ContextIndex.Engine.Abstractions` have no third-party dependency.
+
+## Build and test only
+
+Not part of any package and not needed by applications.
+
+| Package | Licence |
+|---|---|
+| Microsoft.CodeAnalysis.PublicApiAnalyzers | MIT |
+| Microsoft.NET.Test.Sdk | MIT |
+| xunit.v3, xunit.runner.visualstudio | Apache-2.0 |
+
+Licence texts: [MIT](https://licenses.nuget.org/MIT), [Apache-2.0](https://licenses.nuget.org/Apache-2.0).

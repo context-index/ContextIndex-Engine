@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Searching;
@@ -8,7 +11,7 @@ using ContextIndex.Engine.Vectors;
 namespace ContextIndex.Engine.Stores;
 
 /// <summary>
-/// Many stores behind one search (design 3.11, N1), for example one store per subject.
+/// Many stores behind one search, for example one store per subject.
 /// <list type="bullet">
 /// <item>A store opens when it is first needed and closes after an idle time, or when another one needs its place. A store with a
 /// <see cref="StoreLease"/>, a running search or a snapshot of <see cref="BeginReadSnapshotAsync"/> is never closed.</item>
@@ -33,6 +36,7 @@ public sealed partial class StoreSet : IAsyncDisposable
     private long _useClock;
     private bool _disposed;
 
+    /// <summary>Creates an empty set.</summary>
     public StoreSet(StoreSetOptions? options = null)
     {
         options ??= new StoreSetOptions();

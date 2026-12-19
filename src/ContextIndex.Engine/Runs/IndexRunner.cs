@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Collections.Concurrent;
 using ContextIndex.Engine.Events;
@@ -11,6 +14,7 @@ public sealed record IndexRunnerOptions
     /// <summary>Receives one <see cref="StageMeasured"/> per measured stage when a run ends.</summary>
     public IEngineEventSink? Events { get; init; }
 
+    /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
     /// <summary>How long each of the two attempts to write the end of a run may take.</summary>
@@ -30,7 +34,7 @@ public sealed record IndexRunnerOptions
 public sealed record IndexRunOutcome(IndexRun Run, Exception? Exception, Exception? JournalException);
 
 /// <summary>
-/// Runs index work and records it in the journal (design 3.8, E7). Every run ends <see cref="IndexRunState.Completed"/>,
+/// Runs index work and records it in the journal. Every run ends <see cref="IndexRunState.Completed"/>,
 /// <see cref="IndexRunState.Failed"/> or <see cref="IndexRunState.Cancelled"/>, whatever the work throws; the end is written without the
 /// caller's cancellation token and tried twice.
 /// </summary>
@@ -42,6 +46,7 @@ public sealed class IndexRunner
     private readonly IRunJournal _journal;
     private readonly IndexRunnerOptions _options;
 
+    /// <summary>Creates a runner that records its runs in <paramref name="journal"/>.</summary>
     public IndexRunner(IRunJournal journal, IndexRunnerOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(journal);

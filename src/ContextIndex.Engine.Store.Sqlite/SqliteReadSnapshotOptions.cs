@@ -1,10 +1,14 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Store.Sqlite;
 
 /// <summary>Options of the read transactions behind <see cref="SqliteIndexStore"/>'s read snapshots.</summary>
 public sealed record SqliteReadSnapshotOptions
 {
+    /// <summary>The default options.</summary>
     public static SqliteReadSnapshotOptions Default { get; } = new();
 
     /// <summary>
@@ -19,5 +23,6 @@ public sealed record SqliteReadSnapshotOptions
             : throw new ArgumentOutOfRangeException(nameof(value));
     } = TimeSpan.FromMinutes(1);
 
+    /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 }

@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Runtime.CompilerServices;
 using ContextIndex.Engine.Storage;
@@ -7,7 +10,7 @@ using ContextIndex.Engine.Testing;
 namespace ContextIndex.Engine.Tests;
 
 /// <summary>
-/// Memory of the emulated defaults (design 3.3, 6): the sweep spills its key sets to temporary files above the threshold, and the
+/// Memory of the emulated defaults: the sweep spills its key sets to temporary files above the threshold, and the
 /// streamed-write probe tells a bounded write from one that collects the stream.
 /// </summary>
 public sealed class EmulatedDefaultsMemoryTests : IDisposable

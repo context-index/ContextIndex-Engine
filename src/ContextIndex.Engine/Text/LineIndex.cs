@@ -1,4 +1,7 @@
-// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Text;
 
@@ -7,6 +10,7 @@ public sealed class LineIndex
 {
     private readonly int[] _lineStarts;
 
+    /// <summary>Finds the line starts of a text.</summary>
     public LineIndex(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -22,8 +26,10 @@ public sealed class LineIndex
         Length = text.Length;
     }
 
+    /// <summary>Length of the text in characters.</summary>
     public int Length { get; }
 
+    /// <summary>Number of lines.</summary>
     public int LineCount => _lineStarts.Length;
 
     /// <summary>1-based line number of a 0-based character offset.</summary>
