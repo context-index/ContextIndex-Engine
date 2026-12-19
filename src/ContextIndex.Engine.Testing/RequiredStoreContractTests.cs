@@ -674,6 +674,25 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
     // ---------------------------------------------------------------- vectors
 
     [Fact]
+    public async Task Pending_chunks_carry_the_title_and_the_headings()
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store,
+            Doc("ar") with
+            {
+                Title = "دليل الشحن",
+                Chunks = [new DocumentChunk(0, "بعد تأكيد الدفع") { HeadingPath = ["الطلبات", "مواعيد التسليم"] }],
+            },
+            Doc("de") with { Title = "Versandhandbuch", Chunks = [new DocumentChunk(0, "nach der Zahlung") { HeadingPath = ["Größen & Maße"] }] },
+            Doc("plain"));
+        var pending = (await store.GetPendingEmbeddingsPageAsync(CollectionA, Model, null, 10, Ct)).Items;
+        Assert.Equal(["دليل الشحن", "Versandhandbuch", null], pending.Select(chunk => chunk.Title));
+        Assert.Equal(["الطلبات", "مواعيد التسليم"], pending[0].HeadingPath!);
+        Assert.Equal(["Größen & Maße"], pending[1].HeadingPath!);
+        Assert.Null(pending[2].HeadingPath);
+    }
+
+    [Fact]
     public async Task Pending_and_vector_pages_have_no_gaps_or_duplicates()
     {
         var store = await OpenStoreAsync();

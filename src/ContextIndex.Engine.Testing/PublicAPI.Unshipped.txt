@@ -1,10 +1,23 @@
 #nullable enable
-const ContextIndex.Engine.Testing.StoreTestBase<TFactory>.CollectionA = "collection-a" -> string!
-const ContextIndex.Engine.Testing.StoreTestBase<TFactory>.CollectionB = "collection-b" -> string!
-const ContextIndex.Engine.Testing.StoreTestBase<TFactory>.Model = "test-model" -> string!
 ContextIndex.Engine.Testing.CallCountingIndexStore
 ContextIndex.Engine.Testing.CallCountingIndexStore.CallCountingIndexStore(ContextIndex.Engine.Storage.IndexStoreBase! inner, bool leaveInnerOpen = false) -> void
 ContextIndex.Engine.Testing.CallCountingIndexStore.CallsOf(string! memberName) -> int
+ContextIndex.Engine.Testing.FaultyRunJournal
+ContextIndex.Engine.Testing.FaultyRunJournal.BeforeFinish.get -> System.Func<int, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+ContextIndex.Engine.Testing.FaultyRunJournal.BeforeFinish.init -> void
+ContextIndex.Engine.Testing.FaultyRunJournal.BeforeStart.get -> System.Func<int, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+ContextIndex.Engine.Testing.FaultyRunJournal.BeforeStart.init -> void
+ContextIndex.Engine.Testing.FaultyRunJournal.FaultyRunJournal(ContextIndex.Engine.Runs.IRunJournal! inner) -> void
+ContextIndex.Engine.Testing.FaultyRunJournal.FinishAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Testing.FaultyRunJournal.Finishes.get -> int
+ContextIndex.Engine.Testing.FaultyRunJournal.GetAsync(System.Guid runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.IndexRun?>
+ContextIndex.Engine.Testing.FaultyRunJournal.ListAsync(ContextIndex.Engine.Runs.RunListQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Runs.IndexRun!>!>
+ContextIndex.Engine.Testing.FaultyRunJournal.StartAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Testing.IRunJournalFactory
+ContextIndex.Engine.Testing.IRunJournalFactory.Create(string! storage) -> ContextIndex.Engine.Runs.IRunJournal!
+ContextIndex.Engine.Testing.IStoreFactory
+ContextIndex.Engine.Testing.IStoreFactory.Create(string! storage) -> ContextIndex.Engine.Storage.IndexStoreBase!
+ContextIndex.Engine.Testing.IStoreFactory.MarkSchemaOutdatedAsync(string! storage, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.Testing.InMemoryIndexStore
 ContextIndex.Engine.Testing.InMemoryIndexStore.InMemoryIndexStore() -> void
 ContextIndex.Engine.Testing.InMemoryIndexStore.InMemoryIndexStore(ContextIndex.Engine.Testing.InMemoryStorage! storage) -> void
@@ -12,32 +25,41 @@ ContextIndex.Engine.Testing.InMemoryIndexStore.Storage.get -> ContextIndex.Engin
 ContextIndex.Engine.Testing.InMemoryStorage
 ContextIndex.Engine.Testing.InMemoryStorage.HasSchema.get -> bool
 ContextIndex.Engine.Testing.InMemoryStorage.InMemoryStorage() -> void
+ContextIndex.Engine.Testing.InMemoryStorage.MarkSchemaOutdated() -> void
 ContextIndex.Engine.Testing.InMemoryStoreFactory
 ContextIndex.Engine.Testing.InMemoryStoreFactory.Create(string! storage) -> ContextIndex.Engine.Storage.IndexStoreBase!
 ContextIndex.Engine.Testing.InMemoryStoreFactory.DisposeAsync() -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Testing.InMemoryStoreFactory.InMemoryStoreFactory() -> void
-ContextIndex.Engine.Testing.IStoreFactory
-ContextIndex.Engine.Testing.IStoreFactory.Create(string! storage) -> ContextIndex.Engine.Storage.IndexStoreBase!
+ContextIndex.Engine.Testing.InMemoryStoreFactory.MarkSchemaOutdatedAsync(string! storage, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.Testing.KeyVectors
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Bulk_load_equals_the_paged_read() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Capabilities_are_consistent_with_the_overridden_members() -> void
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Deduplication_needs_the_same_title_and_headings() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Deduplication_reuses_vectors_of_identical_text() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Emulated_read_snapshot_reads_from_the_store_itself() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Export_then_import_round_trips_documents_chunks_and_vectors() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Generation_rises_on_every_committed_write_and_not_on_reads() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Graph_round_trips_and_is_replaced_as_a_whole() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_ends_when_disposed() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_hides_later_writes_from_every_read_member() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_reader_rejects_writes() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_reader_serves_concurrent_and_nested_reads() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_stays_consistent_under_a_steady_writer() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_streamed_write_keeps_memory_bounded() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_vector_search_equals_exact_search_within_epsilon() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.NotSupported_members_throw_only_the_feature_exception_and_the_core_still_works() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.OptionalStoreContractTests() -> void
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Prune_removes_vectors_of_inactive_models_or_changes_nothing_when_NoOp() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Read_snapshot_older_than_a_schema_reset_is_never_current_again() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Read_snapshot_reports_a_moved_generation() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Statistics_count_documents_and_chunks() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Streamed_write_round_trips_and_rejects_bad_ordinals() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Sweep_removes_unseen_documents_and_keeps_documents_written_during_the_run() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_index_maintenance_succeeds_and_changes_no_result() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.The_store_id_survives_reopening_and_changes_only_by_renewal_or_reset() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_index_loaded_before_a_schema_reset_keeps_no_old_vector() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_index_loaded_before_a_schema_reset_reloads_after_the_same_number_of_writes() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_index_maintenance_succeeds_and_changes_no_result() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_read_by_chunk_id_equals_the_paged_read() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_search_sees_new_vectors_after_writes() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RecordingEventSink
@@ -58,8 +80,8 @@ ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Concurrent_read
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Construction_and_open_succeed_whatever_the_capabilities() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Current_storage_opens_with_NoUpgrades_and_keeps_its_content() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Delete_source_removes_only_that_source() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Documents_without_lines_headings_pages_or_paths_work() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Document_lists_page_without_gaps_and_filter_by_source_kind_and_language() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Documents_without_lines_headings_pages_or_paths_work() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Duplicate_keys_in_one_write_are_rejected() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Embeddings_for_chunks_of_another_collection_are_ignored() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Equal_change_token_skips_extraction() -> System.Threading.Tasks.Task!
@@ -84,6 +106,7 @@ ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Missing_documen
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Nothing_of_a_deleted_collection_remains() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Null_token_falls_back_to_the_content_hash() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Pending_and_vector_pages_have_no_gaps_or_duplicates() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Pending_chunks_carry_the_title_and_the_headings() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Read_only_stores_reject_every_write_and_still_read() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.RequiredStoreContractTests() -> void
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Text_and_fields_round_trip_byte_exact() -> System.Threading.Tasks.Task!
@@ -91,6 +114,24 @@ ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.The_engine_vect
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Update_revisions_changes_only_the_token() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Upsert_with_identical_content_is_idempotent_and_keeps_chunks_and_vectors() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Valid_keys_are_stored_found_and_deleted_unchanged(string! name) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_cancelled_at_any_stage_is_cancelled(ContextIndex.Engine.Events.EngineStage? stage) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_cancelled_while_its_start_is_written_is_cancelled() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_round_trips_from_start_to_end_also_in_a_later_journal() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_starts_once_and_only_in_state_running() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_that_finishes_its_work_is_completed() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_that_throws_at_any_stage_is_failed(ContextIndex.Engine.Events.EngineStage? stage) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_whose_end_was_never_written_is_interrupted_by_the_recovery() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_whose_start_cannot_be_written_does_not_work_and_is_failed() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Only_one_of_many_concurrent_ends_is_recorded() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.RunJournalContractTests() -> void
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Runs_are_listed_newest_first_with_filters_and_a_deterministic_order() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Runs_of_a_killed_process_are_interrupted_and_others_stay() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_end_is_written_again_when_the_first_write_fails_also_after_cancellation(bool cancel) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_end_of_an_unknown_run_is_added() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_first_terminal_state_wins(ContextIndex.Engine.Runs.IndexRunState first) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_recovery_leaves_a_working_run_of_this_process_alone() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.StoreCapabilityChecks
 ContextIndex.Engine.Testing.StoreTestBase<TFactory>
 ContextIndex.Engine.Testing.StoreTestBase<TFactory>.CreateStore(string! storage = "main") -> ContextIndex.Engine.Storage.IndexStoreBase!
@@ -115,6 +156,9 @@ ContextIndex.Engine.Testing.StreamedWriteMeasurement.StreamedBytes.get -> long
 ContextIndex.Engine.Testing.StreamedWriteMeasurement.StreamedBytes.init -> void
 ContextIndex.Engine.Testing.StreamedWriteMeasurement.StreamedWriteMeasurement(long StreamedBytes, long MaxRetainedGrowthBytes, int EarlyChunksStillAlive, int EarlyChunksTracked, ContextIndex.Engine.UpsertResult! Result) -> void
 ContextIndex.Engine.Testing.StreamedWriteProbe
+const ContextIndex.Engine.Testing.StoreTestBase<TFactory>.CollectionA = "collection-a" -> string!
+const ContextIndex.Engine.Testing.StoreTestBase<TFactory>.CollectionB = "collection-b" -> string!
+const ContextIndex.Engine.Testing.StoreTestBase<TFactory>.Model = "test-model" -> string!
 override ContextIndex.Engine.Testing.InMemoryIndexStore.DeleteCollectionCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 override ContextIndex.Engine.Testing.InMemoryIndexStore.DeleteDocumentsCoreAsync(string! collectionId, System.Guid sourceId, System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 override ContextIndex.Engine.Testing.InMemoryIndexStore.DeleteSourceCoreAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
@@ -122,8 +166,8 @@ override ContextIndex.Engine.Testing.InMemoryIndexStore.FindDocumentCoreAsync(st
 override ContextIndex.Engine.Testing.InMemoryIndexStore.GetChunksCoreAsync(System.Collections.Generic.IReadOnlyList<long>! chunkIds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredChunk!>!>
 override ContextIndex.Engine.Testing.InMemoryIndexStore.GetDocumentChunkPageCoreAsync(long documentId, int fromOrdinal, int count, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredChunk!>!>
 override ContextIndex.Engine.Testing.InMemoryIndexStore.GetDocumentContentCoreAsync(long documentId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
-override ContextIndex.Engine.Testing.InMemoryIndexStore.GetDocumentsCoreAsync(System.Collections.Generic.IReadOnlyList<long>! documentIds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredDocument!>!>
 override ContextIndex.Engine.Testing.InMemoryIndexStore.GetDocumentStatesCoreAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentState!>!>
+override ContextIndex.Engine.Testing.InMemoryIndexStore.GetDocumentsCoreAsync(System.Collections.Generic.IReadOnlyList<long>! documentIds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredDocument!>!>
 override ContextIndex.Engine.Testing.InMemoryIndexStore.GetFormatFingerprintCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 override ContextIndex.Engine.Testing.InMemoryIndexStore.GetMetaCoreAsync(string! key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 override ContextIndex.Engine.Testing.InMemoryIndexStore.GetPendingEmbeddingsPageCoreAsync(string! collectionId, string! model, long? afterChunkId, int limit, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.PendingChunkPage!>
@@ -142,6 +186,7 @@ override ContextIndex.Engine.Testing.StreamedWriteMeasurement.GetHashCode() -> i
 override ContextIndex.Engine.Testing.StreamedWriteMeasurement.ToString() -> string!
 static ContextIndex.Engine.Testing.KeyVectors.InvalidNames.get -> Xunit.TheoryData<string!>!
 static ContextIndex.Engine.Testing.KeyVectors.ValidNames.get -> Xunit.TheoryData<string!>!
+static ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Stages() -> Xunit.TheoryData<ContextIndex.Engine.Events.EngineStage?>!
 static ContextIndex.Engine.Testing.StoreCapabilityChecks.FeatureMembers() -> System.Collections.Generic.IReadOnlyList<(System.Reflection.MethodInfo! Method, ContextIndex.Engine.Storage.StoreFeature Feature)>!
 static ContextIndex.Engine.Testing.StoreCapabilityChecks.FindInconsistencies(ContextIndex.Engine.Storage.IndexStoreBase! store) -> System.Collections.Generic.IReadOnlyList<string!>!
 static ContextIndex.Engine.Testing.StoreCapabilityChecks.FindInconsistencies(System.Type! storeType, ContextIndex.Engine.Storage.StoreCapabilities! capabilities) -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -167,46 +212,3 @@ static readonly ContextIndex.Engine.Testing.KeyVectors.Invalid -> System.Collect
 static readonly ContextIndex.Engine.Testing.KeyVectors.Valid -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 static readonly ContextIndex.Engine.Testing.StoreTestBase<TFactory>.SourceA -> System.Guid
 static readonly ContextIndex.Engine.Testing.StoreTestBase<TFactory>.SourceB -> System.Guid
-ContextIndex.Engine.Testing.IStoreFactory.MarkSchemaOutdatedAsync(string! storage, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
-ContextIndex.Engine.Testing.InMemoryStorage.MarkSchemaOutdated() -> void
-ContextIndex.Engine.Testing.InMemoryStoreFactory.MarkSchemaOutdatedAsync(string! storage, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
-ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Emulated_read_snapshot_reads_from_the_store_itself() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_hides_later_writes_from_every_read_member() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_stays_consistent_under_a_steady_writer() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_reader_serves_concurrent_and_nested_reads() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_reader_rejects_writes() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Native_read_snapshot_ends_when_disposed() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Read_snapshot_older_than_a_schema_reset_is_never_current_again() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.FaultyRunJournal
-ContextIndex.Engine.Testing.FaultyRunJournal.FaultyRunJournal(ContextIndex.Engine.Runs.IRunJournal! inner) -> void
-ContextIndex.Engine.Testing.FaultyRunJournal.BeforeStart.get -> System.Func<int, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
-ContextIndex.Engine.Testing.FaultyRunJournal.BeforeStart.init -> void
-ContextIndex.Engine.Testing.FaultyRunJournal.BeforeFinish.get -> System.Func<int, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
-ContextIndex.Engine.Testing.FaultyRunJournal.BeforeFinish.init -> void
-ContextIndex.Engine.Testing.FaultyRunJournal.Finishes.get -> int
-ContextIndex.Engine.Testing.FaultyRunJournal.StartAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-ContextIndex.Engine.Testing.FaultyRunJournal.FinishAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-ContextIndex.Engine.Testing.FaultyRunJournal.GetAsync(System.Guid runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.IndexRun?>
-ContextIndex.Engine.Testing.FaultyRunJournal.ListAsync(ContextIndex.Engine.Runs.RunListQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Runs.IndexRun!>!>
-ContextIndex.Engine.Testing.IRunJournalFactory
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Only_one_of_many_concurrent_ends_is_recorded() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_end_of_an_unknown_run_is_added() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.IRunJournalFactory.Create(string! storage) -> ContextIndex.Engine.Runs.IRunJournal!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Runs_are_listed_newest_first_with_filters_and_a_deterministic_order() -> System.Threading.Tasks.Task!
-static ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Stages() -> Xunit.TheoryData<ContextIndex.Engine.Events.EngineStage?>!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_that_finishes_its_work_is_completed() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_cancelled_at_any_stage_is_cancelled(ContextIndex.Engine.Events.EngineStage? stage) -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_that_throws_at_any_stage_is_failed(ContextIndex.Engine.Events.EngineStage? stage) -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.RunJournalContractTests() -> void
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_whose_start_cannot_be_written_does_not_work_and_is_failed() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_cancelled_while_its_start_is_written_is_cancelled() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_end_is_written_again_when_the_first_write_fails_also_after_cancellation(bool cancel) -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_whose_end_was_never_written_is_interrupted_by_the_recovery() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Runs_of_a_killed_process_are_interrupted_and_others_stay() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_recovery_leaves_a_working_run_of_this_process_alone() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.DisposeAsync() -> System.Threading.Tasks.ValueTask
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_round_trips_from_start_to_end_also_in_a_later_journal() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_starts_once_and_only_in_state_running() -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_first_terminal_state_wins(ContextIndex.Engine.Runs.IndexRunState first) -> System.Threading.Tasks.Task!
-ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.The_store_id_survives_reopening_and_changes_only_by_renewal_or_reset() -> System.Threading.Tasks.Task!

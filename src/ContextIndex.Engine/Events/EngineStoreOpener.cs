@@ -10,8 +10,9 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Events;
 
 /// <summary>
-/// The version of everything that shapes stored content (chunker, embedding text, keyword text, extraction, store schema).
-/// It is versioned apart from the packages; a change means old indexes are rebuilt, never migrated.
+/// The version of everything that shapes stored content (chunker, keyword text, extraction, store schema).
+/// It is versioned apart from the packages; a change means old indexes are rebuilt, never migrated. The embedded text has its own version
+/// (<see cref="Embeddings.EmbeddingText.Format"/>): a change of it needs new vectors, not a rebuild.
 /// </summary>
 public static class EngineFormat
 {

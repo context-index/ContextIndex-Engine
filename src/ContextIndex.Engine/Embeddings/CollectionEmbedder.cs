@@ -45,7 +45,7 @@ public sealed record CollectionEmbeddingResult
 }
 
 /// <summary>
-/// Gives the passages of a collection that have no vector yet one. Vectors are stored page by page, so a cancelled run keeps what it
+/// Gives the passages of a collection that have no vector yet one, computed from <see cref="EmbeddingText"/>. Vectors are stored page by page, so a cancelled run keeps what it
 /// finished and the next one continues.
 /// </summary>
 public sealed class CollectionEmbedder
@@ -61,6 +61,10 @@ public sealed class CollectionEmbedder
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(provider);
+        if (provider.Space.TextFormat != EmbeddingText.Format)
+        {
+            throw new ArgumentException("The vector space of the provider is for another format of the embedded text.", nameof(provider));
+        }
         _store = store;
         _provider = provider;
         _options = options ?? new CollectionEmbedderOptions();
@@ -106,7 +110,10 @@ public sealed class CollectionEmbedder
                 IReadOnlyList<EmbeddingResult> vectors;
                 try
                 {
-                    vectors = await _provider.EmbedAsync([.. page.Items.Select(item => item.Text)], EmbeddingPurpose.Passage, cancellationToken);
+                    vectors = await _provider.EmbedAsync(
+                        [.. page.Items.Select(item => EmbeddingText.Compose(item.Title, item.HeadingPath, item.Text))],
+                        EmbeddingPurpose.Passage,
+                        cancellationToken);
                 }
                 finally
                 {

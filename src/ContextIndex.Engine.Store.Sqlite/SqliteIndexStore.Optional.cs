@@ -5,6 +5,7 @@
 
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Vectors;
 using Dapper;
@@ -29,7 +30,7 @@ public sealed partial class SqliteIndexStore
         await using var lease = await OpenReadAsync(cancellationToken);
         var connection = lease.Connection;
         await using var command = Command(connection,
-            "SELECT c.id, c.document_id, c.text, c.search_text, c.text_hash FROM chunks c JOIN documents d ON d.id = c.document_id " +
+            "SELECT c.id, c.document_id, c.text, c.search_text, c.text_hash, d.title, c.heading_path FROM chunks c JOIN documents d ON d.id = c.document_id " +
             "WHERE d.collection_id = @c AND c.id > @after " +
             "AND NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.chunk_id = c.id AND e.model = @m) ORDER BY c.id LIMIT @n;");
         command.Parameters.AddWithValue("@c", collectionId);
@@ -42,7 +43,11 @@ public sealed partial class SqliteIndexStore
         {
             items.Add(new PendingChunk(
                 reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
-                reader.GetString(4)));
+                reader.GetString(4))
+            {
+                Title = reader.IsDBNull(5) ? null : reader.GetString(5),
+                HeadingPath = reader.IsDBNull(6) ? null : JsonSerializer.Deserialize<string[]>(reader.GetString(6), Json),
+            });
         }
         if (items.Count > limit)
         {
@@ -232,8 +237,8 @@ public sealed partial class SqliteIndexStore
     }
 
     /// <summary>
-    /// Native deduplication: a pending chunk gets a copy of the vector of any chunk with the same text hash and model, so it needs no
-    /// embedding run. (Vectors are copied per chunk, not shared by reference.)
+    /// Native deduplication: a pending chunk gets a copy of the vector of any chunk with the same model, text hash, heading path and
+    /// document title, so it needs no embedding run. (Vectors are copied per chunk, not shared by reference.)
     /// </summary>
     protected override async ValueTask<long> ReuseEmbeddingsCoreAsync(string collectionId, string model, CancellationToken cancellationToken)
     {
@@ -246,7 +251,8 @@ public sealed partial class SqliteIndexStore
                 "SELECT c.id, @m, e.dimensions, e.vector FROM chunks c JOIN documents d ON d.id = c.document_id " +
                 "JOIN embeddings e ON e.model = @m AND e.chunk_id = (" +
                 "  SELECT c2.id FROM chunks c2 JOIN embeddings e2 ON e2.chunk_id = c2.id AND e2.model = @m " +
-                "  WHERE c2.text_hash = c.text_hash LIMIT 1) " +
+                "  JOIN documents d2 ON d2.id = c2.document_id " +
+                "  WHERE c2.text_hash = c.text_hash AND c2.heading_path IS c.heading_path AND d2.title IS d.title LIMIT 1) " +
                 "WHERE d.collection_id = @c AND NOT EXISTS (SELECT 1 FROM embeddings x WHERE x.chunk_id = c.id AND x.model = @m);",
                 new { c = collectionId, m = model }, transaction);
             if (reused > 0)

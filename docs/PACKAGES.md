@@ -94,8 +94,9 @@ gives them vectors.
 | Part | Job |
 |---|---|
 | `IEmbeddingProvider` | turns texts into vectors; a text that fails gets an error, the others their vectors |
-| `VectorSpace` | the identity of the vectors: model, revision, length, pooling, normalisation, passage prefix and token limit. Its `Id` is the model name in the store |
-| `IEmbeddingModelSource` | says in which folder the files of a model are; `FolderModelSource` expects `<root>/<model id>/` |
+| `VectorSpace` | the identity of the vectors: model, revision, length, pooling, normalisation, passage prefix, token limit and format of the embedded text. Its `Id` is the model name in the store |
+| `EmbeddingText` | the text embedded for a passage: title, headings and passage, at most 4,000 characters. `EmbeddingText.Format` is its version |
+| `IEmbeddingModelSource` | says in which folder the files of a model are; `FolderModelSource` expects `<root>/<model id>/`. `ContextIndex.Engine.Models` implements it for installed models |
 | `CollectionEmbedder` (in `Engine`) | gives the pending passages of a collection their vectors, page by page; failed passages stay pending |
 | `VectorSpaceGuard` (in `Engine`) | records the space of a collection in the store. Another model fails with `VectorSpaceMismatch` until the host sets `AllowSpaceChange`; a search with another model gets a warning |
 | `ISpeedSampleStore`, `IHardwareProfileStore` | measured speeds and the devices that were found; `JsonSpeedSampleStore` and `JsonHardwareProfileStore` keep them in files |

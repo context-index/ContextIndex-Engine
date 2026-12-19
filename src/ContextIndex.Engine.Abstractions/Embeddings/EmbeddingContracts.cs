@@ -56,18 +56,26 @@ public sealed record VectorSpace
     /// <param name="pooling">How token states become a vector.</param>
     /// <param name="normalization">What happens to the pooled vector.</param>
     /// <param name="inputFormat">What else changes the vector of a text, for example the passage prefix and the token limit.</param>
+    /// <param name="textFormat">The version of the composed passage text; null: <see cref="EmbeddingText.Format"/>.</param>
     public VectorSpace(
-        string modelId, string revision, int dimensions, EmbeddingPooling pooling, EmbeddingNormalization normalization, string inputFormat = "default")
+        string modelId,
+        string revision,
+        int dimensions,
+        EmbeddingPooling pooling,
+        EmbeddingNormalization normalization,
+        string inputFormat = "default",
+        string? textFormat = null)
     {
         ModelId = Name(modelId, nameof(modelId));
         Revision = Name(revision, nameof(revision));
         InputFormat = Name(inputFormat, nameof(inputFormat));
+        TextFormat = Name(textFormat ?? EmbeddingText.Format, nameof(textFormat));
         ArgumentOutOfRangeException.ThrowIfLessThan(dimensions, 1);
         Dimensions = dimensions;
         Pooling = pooling;
         Normalization = normalization;
         Id = string.Create(CultureInfo.InvariantCulture,
-            $"{ModelId}|{Revision}|{dimensions}|{pooling}|{normalization}|{InputFormat}");
+            $"{ModelId}|{Revision}|{dimensions}|{pooling}|{normalization}|{InputFormat}|{TextFormat}");
     }
 
     /// <summary>The model.</summary>
@@ -87,6 +95,9 @@ public sealed record VectorSpace
 
     /// <summary>What else changes the vector of a text.</summary>
     public string InputFormat { get; }
+
+    /// <summary>The version of the text that is embedded for a passage (<see cref="EmbeddingText"/>).</summary>
+    public string TextFormat { get; }
 
     /// <summary>The stable text form. It is the model name of the store's vector members and of <see cref="VectorQuery"/>.</summary>
     public string Id { get; }
@@ -154,6 +165,11 @@ public interface IEmbeddingProvider
 
 /// <summary>
 /// Host port that says where the files of an installed model are. The embedding packages do not install or download models.
+/// <para>
+/// The contract belongs to the embedding packages; <c>ContextIndex.Engine.Models</c> implements it for the models it has installed and
+/// verified. That package knows files and licences only. How a model is used (vector length, pooling, prefixes) stays with the embedding
+/// provider. A host with its own model folders implements the interface itself.
+/// </para>
 /// </summary>
 public interface IEmbeddingModelSource
 {
