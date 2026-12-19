@@ -260,3 +260,154 @@ static ContextIndex.Engine.Searching.QueryEmbedder.operator ==(ContextIndex.Engi
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Default.get -> ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.operator !=(ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? left, ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? right) -> bool
 static ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.operator ==(ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? left, ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions? right) -> bool
+ContextIndex.Engine.Indexing.SyncOptions.Run.get -> ContextIndex.Engine.Runs.IndexRunContext?
+ContextIndex.Engine.Indexing.SyncOptions.Run.init -> void
+ContextIndex.Engine.Stores.StoreLease
+ContextIndex.Engine.Stores.StoreLease.Dispose() -> void
+ContextIndex.Engine.Stores.StoreLease.Opened.get -> ContextIndex.Engine.Events.EngineStoreOpenResult!
+ContextIndex.Engine.Stores.StoreLease.Store.get -> ContextIndex.Engine.Storage.IndexStoreBase!
+ContextIndex.Engine.Stores.StoreLease.StoreId.get -> string!
+ContextIndex.Engine.Stores.StoreRegistration
+ContextIndex.Engine.Stores.StoreRegistration.<Clone>$() -> ContextIndex.Engine.Stores.StoreRegistration!
+ContextIndex.Engine.Stores.StoreRegistration.Create.get -> System.Func<ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!, ContextIndex.Engine.Storage.IndexStoreBase!>!
+ContextIndex.Engine.Stores.StoreRegistration.Create.init -> void
+ContextIndex.Engine.Stores.StoreRegistration.Deconstruct(out string! StoreId, out System.Func<ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!, ContextIndex.Engine.Storage.IndexStoreBase!>! Create) -> void
+ContextIndex.Engine.Stores.StoreRegistration.Equals(ContextIndex.Engine.Stores.StoreRegistration? other) -> bool
+ContextIndex.Engine.Stores.StoreRegistration.Mode.get -> ContextIndex.Engine.Storage.StoreOpenMode
+ContextIndex.Engine.Stores.StoreRegistration.Mode.init -> void
+ContextIndex.Engine.Stores.StoreRegistration.Policy.get -> ContextIndex.Engine.Storage.StoreUpgradePolicy
+ContextIndex.Engine.Stores.StoreRegistration.Policy.init -> void
+ContextIndex.Engine.Stores.StoreRegistration.StoreId.get -> string!
+ContextIndex.Engine.Stores.StoreRegistration.StoreId.init -> void
+ContextIndex.Engine.Stores.StoreRegistration.StoreRegistration(string! StoreId, System.Func<ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!, ContextIndex.Engine.Storage.IndexStoreBase!>! Create) -> void
+ContextIndex.Engine.Stores.StoreSearchFailure
+ContextIndex.Engine.Stores.StoreSearchFailure.<Clone>$() -> ContextIndex.Engine.Stores.StoreSearchFailure!
+ContextIndex.Engine.Stores.StoreSearchFailure.Deconstruct(out string! StoreId, out ContextIndex.Engine.EngineMessage! Reason) -> void
+ContextIndex.Engine.Stores.StoreSearchFailure.Equals(ContextIndex.Engine.Stores.StoreSearchFailure? other) -> bool
+ContextIndex.Engine.Stores.StoreSearchFailure.Reason.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.Stores.StoreSearchFailure.Reason.init -> void
+ContextIndex.Engine.Stores.StoreSearchFailure.StoreId.get -> string!
+ContextIndex.Engine.Stores.StoreSearchFailure.StoreId.init -> void
+ContextIndex.Engine.Stores.StoreSearchFailure.StoreSearchFailure(string! StoreId, ContextIndex.Engine.EngineMessage! Reason) -> void
+ContextIndex.Engine.Stores.StoreSet
+ContextIndex.Engine.Stores.StoreSet.BeginReadSnapshotAsync(string! storeId, string! collectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.ReadSnapshot!>
+ContextIndex.Engine.Stores.StoreSet.CloseAsync(string! storeId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Stores.StoreSet.CloseIdleAsync() -> System.Threading.Tasks.ValueTask<int>
+ContextIndex.Engine.Stores.StoreSet.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Stores.StoreSet.OpenAsync(string! storeId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Stores.StoreLease!>
+ContextIndex.Engine.Stores.StoreSet.Register(ContextIndex.Engine.Stores.StoreRegistration! registration) -> void
+ContextIndex.Engine.Stores.StoreSet.SearchAsync(ContextIndex.Engine.SearchQuery! query, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Stores.StoreTarget!>? targets = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Stores.StoreSetSearchResult!>
+ContextIndex.Engine.Stores.StoreSet.StoreSet(ContextIndex.Engine.Stores.StoreSetOptions? options = null) -> void
+ContextIndex.Engine.Stores.StoreSet.Stores.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Stores.StoreSetEntry!>!
+ContextIndex.Engine.Stores.StoreSet.UnregisterAsync(string! storeId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Stores.StoreSet.VectorMemory.get -> ContextIndex.Engine.Vectors.VectorMemoryBudget!
+ContextIndex.Engine.Stores.StoreSetEntry
+ContextIndex.Engine.Stores.StoreSetEntry.<Clone>$() -> ContextIndex.Engine.Stores.StoreSetEntry!
+ContextIndex.Engine.Stores.StoreSetEntry.Deconstruct(out string! StoreId, out bool IsOpen, out string? InstanceId, out bool RebuildRequired) -> void
+ContextIndex.Engine.Stores.StoreSetEntry.Equals(ContextIndex.Engine.Stores.StoreSetEntry? other) -> bool
+ContextIndex.Engine.Stores.StoreSetEntry.InstanceId.get -> string?
+ContextIndex.Engine.Stores.StoreSetEntry.InstanceId.init -> void
+ContextIndex.Engine.Stores.StoreSetEntry.IsOpen.get -> bool
+ContextIndex.Engine.Stores.StoreSetEntry.IsOpen.init -> void
+ContextIndex.Engine.Stores.StoreSetEntry.RebuildRequired.get -> bool
+ContextIndex.Engine.Stores.StoreSetEntry.RebuildRequired.init -> void
+ContextIndex.Engine.Stores.StoreSetEntry.StoreId.get -> string!
+ContextIndex.Engine.Stores.StoreSetEntry.StoreId.init -> void
+ContextIndex.Engine.Stores.StoreSetEntry.StoreSetEntry(string! StoreId, bool IsOpen, string? InstanceId, bool RebuildRequired) -> void
+ContextIndex.Engine.Stores.StoreSetHit
+ContextIndex.Engine.Stores.StoreSetHit.<Clone>$() -> ContextIndex.Engine.Stores.StoreSetHit!
+ContextIndex.Engine.Stores.StoreSetHit.Deconstruct(out string! StoreId, out ContextIndex.Engine.SearchHit! Hit) -> void
+ContextIndex.Engine.Stores.StoreSetHit.Equals(ContextIndex.Engine.Stores.StoreSetHit? other) -> bool
+ContextIndex.Engine.Stores.StoreSetHit.Hit.get -> ContextIndex.Engine.SearchHit!
+ContextIndex.Engine.Stores.StoreSetHit.Hit.init -> void
+ContextIndex.Engine.Stores.StoreSetHit.StoreId.get -> string!
+ContextIndex.Engine.Stores.StoreSetHit.StoreId.init -> void
+ContextIndex.Engine.Stores.StoreSetHit.StoreSetHit(string! StoreId, ContextIndex.Engine.SearchHit! Hit) -> void
+ContextIndex.Engine.Stores.StoreSetOptions
+ContextIndex.Engine.Stores.StoreSetOptions.<Clone>$() -> ContextIndex.Engine.Stores.StoreSetOptions!
+ContextIndex.Engine.Stores.StoreSetOptions.EmbedderFor.get -> System.Func<string!, string!, ContextIndex.Engine.Searching.QueryEmbedder?>!
+ContextIndex.Engine.Stores.StoreSetOptions.EmbedderFor.init -> void
+ContextIndex.Engine.Stores.StoreSetOptions.Equals(ContextIndex.Engine.Stores.StoreSetOptions? other) -> bool
+ContextIndex.Engine.Stores.StoreSetOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Stores.StoreSetOptions.Events.init -> void
+ContextIndex.Engine.Stores.StoreSetOptions.IdleTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Stores.StoreSetOptions.IdleTimeout.init -> void
+ContextIndex.Engine.Stores.StoreSetOptions.KeywordTerms.get -> System.Func<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+ContextIndex.Engine.Stores.StoreSetOptions.KeywordTerms.init -> void
+ContextIndex.Engine.Stores.StoreSetOptions.MaxOpenStores.get -> int
+ContextIndex.Engine.Stores.StoreSetOptions.MaxOpenStores.init -> void
+ContextIndex.Engine.Stores.StoreSetOptions.MaxVectorBytes.get -> long
+ContextIndex.Engine.Stores.StoreSetOptions.MaxVectorBytes.init -> void
+ContextIndex.Engine.Stores.StoreSetOptions.OpenWaitTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Stores.StoreSetOptions.OpenWaitTimeout.init -> void
+ContextIndex.Engine.Stores.StoreSetOptions.StoreSetOptions() -> void
+ContextIndex.Engine.Stores.StoreSetOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Stores.StoreSetOptions.TimeProvider.init -> void
+ContextIndex.Engine.Stores.StoreSetOptions.VectorIndex.get -> ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!
+ContextIndex.Engine.Stores.StoreSetOptions.VectorIndex.init -> void
+ContextIndex.Engine.Stores.StoreSetSearchResult
+ContextIndex.Engine.Stores.StoreSetSearchResult.<Clone>$() -> ContextIndex.Engine.Stores.StoreSetSearchResult!
+ContextIndex.Engine.Stores.StoreSetSearchResult.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Stores.StoreSetHit!>! Hits, out ContextIndex.Engine.SearchMode ModeUsed) -> void
+ContextIndex.Engine.Stores.StoreSetSearchResult.Equals(ContextIndex.Engine.Stores.StoreSetSearchResult? other) -> bool
+ContextIndex.Engine.Stores.StoreSetSearchResult.Failures.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Stores.StoreSearchFailure!>!
+ContextIndex.Engine.Stores.StoreSetSearchResult.Failures.init -> void
+ContextIndex.Engine.Stores.StoreSetSearchResult.HasMore.get -> bool
+ContextIndex.Engine.Stores.StoreSetSearchResult.HasMore.init -> void
+ContextIndex.Engine.Stores.StoreSetSearchResult.Hits.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Stores.StoreSetHit!>!
+ContextIndex.Engine.Stores.StoreSetSearchResult.Hits.init -> void
+ContextIndex.Engine.Stores.StoreSetSearchResult.ModeUsed.get -> ContextIndex.Engine.SearchMode
+ContextIndex.Engine.Stores.StoreSetSearchResult.ModeUsed.init -> void
+ContextIndex.Engine.Stores.StoreSetSearchResult.StoreSetSearchResult(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Stores.StoreSetHit!>! Hits, ContextIndex.Engine.SearchMode ModeUsed) -> void
+ContextIndex.Engine.Stores.StoreSetSearchResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>!
+ContextIndex.Engine.Stores.StoreSetSearchResult.Warnings.init -> void
+ContextIndex.Engine.Stores.StoreTarget
+ContextIndex.Engine.Stores.StoreTarget.<Clone>$() -> ContextIndex.Engine.Stores.StoreTarget!
+ContextIndex.Engine.Stores.StoreTarget.CollectionIds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Stores.StoreTarget.CollectionIds.init -> void
+ContextIndex.Engine.Stores.StoreTarget.Deconstruct(out string! StoreId) -> void
+ContextIndex.Engine.Stores.StoreTarget.Equals(ContextIndex.Engine.Stores.StoreTarget? other) -> bool
+ContextIndex.Engine.Stores.StoreTarget.StoreId.get -> string!
+ContextIndex.Engine.Stores.StoreTarget.StoreId.init -> void
+ContextIndex.Engine.Stores.StoreTarget.StoreTarget(string! StoreId) -> void
+ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Budget.get -> ContextIndex.Engine.Vectors.VectorMemoryBudget?
+ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions.Budget.init -> void
+ContextIndex.Engine.Vectors.VectorMemoryBudget
+ContextIndex.Engine.Vectors.VectorMemoryBudget.LoadedBytes.get -> long
+ContextIndex.Engine.Vectors.VectorMemoryBudget.MaxBytes.get -> long
+ContextIndex.Engine.Vectors.VectorMemoryBudget.UnloadAll() -> int
+ContextIndex.Engine.Vectors.VectorMemoryBudget.VectorMemoryBudget(long maxBytes) -> void
+override ContextIndex.Engine.Stores.StoreRegistration.Equals(object? obj) -> bool
+override ContextIndex.Engine.Stores.StoreRegistration.GetHashCode() -> int
+override ContextIndex.Engine.Stores.StoreRegistration.ToString() -> string!
+override ContextIndex.Engine.Stores.StoreSearchFailure.Equals(object? obj) -> bool
+override ContextIndex.Engine.Stores.StoreSearchFailure.GetHashCode() -> int
+override ContextIndex.Engine.Stores.StoreSearchFailure.ToString() -> string!
+override ContextIndex.Engine.Stores.StoreSetEntry.Equals(object? obj) -> bool
+override ContextIndex.Engine.Stores.StoreSetEntry.GetHashCode() -> int
+override ContextIndex.Engine.Stores.StoreSetEntry.ToString() -> string!
+override ContextIndex.Engine.Stores.StoreSetHit.Equals(object? obj) -> bool
+override ContextIndex.Engine.Stores.StoreSetHit.GetHashCode() -> int
+override ContextIndex.Engine.Stores.StoreSetHit.ToString() -> string!
+override ContextIndex.Engine.Stores.StoreSetOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Stores.StoreSetOptions.GetHashCode() -> int
+override ContextIndex.Engine.Stores.StoreSetOptions.ToString() -> string!
+override ContextIndex.Engine.Stores.StoreSetSearchResult.Equals(object? obj) -> bool
+override ContextIndex.Engine.Stores.StoreSetSearchResult.GetHashCode() -> int
+override ContextIndex.Engine.Stores.StoreSetSearchResult.ToString() -> string!
+override ContextIndex.Engine.Stores.StoreTarget.Equals(object? obj) -> bool
+override ContextIndex.Engine.Stores.StoreTarget.GetHashCode() -> int
+override ContextIndex.Engine.Stores.StoreTarget.ToString() -> string!
+static ContextIndex.Engine.Stores.StoreRegistration.operator !=(ContextIndex.Engine.Stores.StoreRegistration? left, ContextIndex.Engine.Stores.StoreRegistration? right) -> bool
+static ContextIndex.Engine.Stores.StoreRegistration.operator ==(ContextIndex.Engine.Stores.StoreRegistration? left, ContextIndex.Engine.Stores.StoreRegistration? right) -> bool
+static ContextIndex.Engine.Stores.StoreSearchFailure.operator !=(ContextIndex.Engine.Stores.StoreSearchFailure? left, ContextIndex.Engine.Stores.StoreSearchFailure? right) -> bool
+static ContextIndex.Engine.Stores.StoreSearchFailure.operator ==(ContextIndex.Engine.Stores.StoreSearchFailure? left, ContextIndex.Engine.Stores.StoreSearchFailure? right) -> bool
+static ContextIndex.Engine.Stores.StoreSetEntry.operator !=(ContextIndex.Engine.Stores.StoreSetEntry? left, ContextIndex.Engine.Stores.StoreSetEntry? right) -> bool
+static ContextIndex.Engine.Stores.StoreSetEntry.operator ==(ContextIndex.Engine.Stores.StoreSetEntry? left, ContextIndex.Engine.Stores.StoreSetEntry? right) -> bool
+static ContextIndex.Engine.Stores.StoreSetHit.operator !=(ContextIndex.Engine.Stores.StoreSetHit? left, ContextIndex.Engine.Stores.StoreSetHit? right) -> bool
+static ContextIndex.Engine.Stores.StoreSetHit.operator ==(ContextIndex.Engine.Stores.StoreSetHit? left, ContextIndex.Engine.Stores.StoreSetHit? right) -> bool
+static ContextIndex.Engine.Stores.StoreSetOptions.operator !=(ContextIndex.Engine.Stores.StoreSetOptions? left, ContextIndex.Engine.Stores.StoreSetOptions? right) -> bool
+static ContextIndex.Engine.Stores.StoreSetOptions.operator ==(ContextIndex.Engine.Stores.StoreSetOptions? left, ContextIndex.Engine.Stores.StoreSetOptions? right) -> bool
+static ContextIndex.Engine.Stores.StoreSetSearchResult.operator !=(ContextIndex.Engine.Stores.StoreSetSearchResult? left, ContextIndex.Engine.Stores.StoreSetSearchResult? right) -> bool
+static ContextIndex.Engine.Stores.StoreSetSearchResult.operator ==(ContextIndex.Engine.Stores.StoreSetSearchResult? left, ContextIndex.Engine.Stores.StoreSetSearchResult? right) -> bool
+static ContextIndex.Engine.Stores.StoreTarget.operator !=(ContextIndex.Engine.Stores.StoreTarget? left, ContextIndex.Engine.Stores.StoreTarget? right) -> bool
+static ContextIndex.Engine.Stores.StoreTarget.operator ==(ContextIndex.Engine.Stores.StoreTarget? left, ContextIndex.Engine.Stores.StoreTarget? right) -> bool

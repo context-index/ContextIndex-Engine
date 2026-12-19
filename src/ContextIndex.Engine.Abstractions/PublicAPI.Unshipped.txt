@@ -1174,3 +1174,48 @@ virtual ContextIndex.Engine.Storage.IndexStoreBase.SearchVectorsCoreAsync(Contex
 virtual ContextIndex.Engine.Storage.IndexStoreBase.UpsertStreamedDocumentCoreAsync(ContextIndex.Engine.IndexDocument! document, System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.DocumentChunk!>! chunks, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.UpsertResult!>
 ~override ContextIndex.Engine.LineRange.Equals(object obj) -> bool
 ~override ContextIndex.Engine.LineRange.ToString() -> string
+ContextIndex.Engine.EngineValidationException.ErrorCode.get -> string!
+ContextIndex.Engine.Events.IndexReset.InstanceId.get -> string?
+ContextIndex.Engine.Events.IndexReset.InstanceId.init -> void
+ContextIndex.Engine.Events.IndexReset.PreviousInstanceId.get -> string?
+ContextIndex.Engine.Events.IndexReset.PreviousInstanceId.init -> void
+ContextIndex.Engine.Events.RebuildRequired.InstanceId.get -> string?
+ContextIndex.Engine.Events.RebuildRequired.InstanceId.init -> void
+ContextIndex.Engine.IEngineMessageException.ErrorCode.get -> string!
+ContextIndex.Engine.Storage.IndexStoreBase.RenewInstanceIdAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+ContextIndex.Engine.Storage.StoreCapabilities.InstanceId.get -> ContextIndex.Engine.Storage.CapabilityLevel
+ContextIndex.Engine.Storage.StoreCapabilities.InstanceId.init -> void
+ContextIndex.Engine.Storage.StoreFeature.InstanceId = 13 -> ContextIndex.Engine.Storage.StoreFeature
+ContextIndex.Engine.Storage.StoreInfo.InstanceId.get -> string?
+ContextIndex.Engine.Storage.StoreInfo.InstanceId.init -> void
+ContextIndex.Engine.Storage.StoreInfo.IsSealed.get -> bool
+ContextIndex.Engine.Storage.StoreInfo.IsSealed.init -> void
+ContextIndex.Engine.Storage.StoreInfo.PreviousInstanceId.get -> string?
+ContextIndex.Engine.Storage.StoreInfo.PreviousInstanceId.init -> void
+ContextIndex.Engine.StoreFailureException
+ContextIndex.Engine.StoreFailureException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.StoreFailureException.ErrorCode.get -> string!
+ContextIndex.Engine.StoreFailureException.StoreFailureException(ContextIndex.Engine.EngineMessage! message, System.Exception? innerException = null) -> void
+ContextIndex.Engine.StoreFeatureNotSupportedException.ErrorCode.get -> string!
+ContextIndex.Engine.StoreNotOpenException.ErrorCode.get -> string!
+ContextIndex.Engine.StoreReadOnlyException.ErrorCode.get -> string!
+ContextIndex.Engine.StoreUnavailableException.ErrorCode.get -> string!
+const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EditionTooLarge = "EditionTooLarge" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreAccessFailed = "StoreAccessFailed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreBusy = "StoreBusy" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreDamaged = "StoreDamaged" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreFailed = "StoreFailed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreFull = "StoreFull" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreIdInUse = "StoreIdInUse" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreNotRegistered = "StoreNotRegistered" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreNotSealed = "StoreNotSealed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreSealed = "StoreSealed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreSetBusy = "StoreSetBusy" -> string!
+const ContextIndex.Engine.EngineMessageCodes.TemporaryFolderMissing = "TemporaryFolderMissing" -> string!
+const ContextIndex.Engine.Storage.IndexStoreBase.InstanceIdMetaKey = "engine.instance_id" -> string!
+override ContextIndex.Engine.Storage.DelegatingIndexStore.RenewInstanceIdCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.TranslateFailure(System.Exception! exception) -> System.Exception?
+static ContextIndex.Engine.Storage.IndexStoreBase.NewInstanceId() -> string!
+virtual ContextIndex.Engine.Storage.IndexStoreBase.RenewInstanceIdCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.TranslateFailure(System.Exception! exception) -> System.Exception?

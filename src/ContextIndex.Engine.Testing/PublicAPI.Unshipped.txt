@@ -209,3 +209,4 @@ ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.DisposeAsync() -> 
 ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_round_trips_from_start_to_end_also_in_a_later_journal() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_starts_once_and_only_in_state_running() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.The_first_terminal_state_wins(ContextIndex.Engine.Runs.IndexRunState first) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.The_store_id_survives_reopening_and_changes_only_by_renewal_or_reset() -> System.Threading.Tasks.Task!
