@@ -272,8 +272,8 @@ public sealed class ToolTests
     [InlineData("""{"type":"array","items":{"type":"number"},"minItems":1,"maxItems":2}""", "[]", false)]
     public async Task Schema_keywords_are_checked(string schema, string value, bool valid)
     {
-        var tool = new FakeTool("lookup", (_, _) => ValueTask.FromResult("x"), $$"""{"type":"object","properties":{"v":{{schema}}}}""");
-        await new ChatOrchestrator(CallsThenSays($$"""{"v":{{value}}}"""), new FakeHost().WithTool(tool)).AskAsync(new ChatTurnRequest("q"));
+        var tool = new FakeTool("lookup", (_, _) => ValueTask.FromResult("x"), "{\"type\":\"object\",\"properties\":{\"v\":" + schema + "}}");
+        await new ChatOrchestrator(CallsThenSays("{\"v\":" + value + "}"), new FakeHost().WithTool(tool)).AskAsync(new ChatTurnRequest("q"));
         Assert.Equal(valid ? 1 : 0, tool.Runs.Count);
     }
 }
