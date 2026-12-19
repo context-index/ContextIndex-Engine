@@ -32,3 +32,24 @@ closure) and `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store). Both
 | `ContextIndex.Engine.Chat.LlamaCpp` | llama.cpp backend (the host adds the native backends) |
 | `ContextIndex.Engine.WebSearch` | web search provider and page fetcher |
 | `ContextIndex.Engine.Hosting` | dependency-injection registration and hosted-service adapters |
+
+## Requirements of library hosts
+
+- **Error codes.** Every exception type of the engine implements `IEngineMessageException`; `ErrorCode` is one of the constants in
+  `EngineMessageCodes`. Codes are stable: an existing code is never renamed or reused. Wrong use of the API throws the plain .NET
+  exceptions (`ArgumentException`, `InvalidOperationException`, `ObjectDisposedException`), which have no code. Store failures arrive
+  as `StoreFailureException` with the original exception as `InnerException`; its message never contains a path.
+- **Public store id.** `StoreInfo.InstanceId` is 32 random lower-case hexadecimal digits, stored in the index itself. It is derived from
+  no path, name or secret, so it may be shown and logged. It survives reopening, moving and renaming, and changes when the index is
+  reset (`IndexReset` reports the old and the new id). A copied file has the same id until the copy calls `RenewInstanceIdAsync`.
+  An index opened read-only that has no id yet reports none.
+- **Timing events.** `StageMeasured` reports searches (`EngineStage.Search`) and writes (`EngineStage.Write`): one event per search, also
+  over several stores, and one per index run when `SyncOptions.Run` is set.
+- **Several stores.** `StoreSet` (`ContextIndex.Engine.Stores`) opens registered stores on demand, keeps a limited number open, closes idle
+  ones, shares one memory limit for loaded vectors and answers one `SearchQuery` over all of them. A store that fails is listed in
+  `StoreSetSearchResult.Failures`; the others still answer. Vector hits are merged by score, keyword hits by rank (scores of different
+  indexes are not comparable). Call `UnregisterAsync` before renaming or deleting the folder of a store.
+- **Sealed editions.** `SqliteIndexStore.SealAsync` writes a compact read-only copy of an index to one new file. It opens from a file, also
+  in a folder without write access, or from a stream (read into memory, at most `MaxEditionStreamBytes`). Every write fails with
+  `StoreReadOnly`, opening it for writing with `StoreSealed`, and an edition of another schema version with `StoreSchemaOutdated`.
+  The seal protects against accidental changes; it is not a signature and does not prove who made the file.
