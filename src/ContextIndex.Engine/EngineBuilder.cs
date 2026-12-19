@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Runs;
@@ -38,6 +39,7 @@ public sealed class EngineBuilder
     private IRunJournal _journal = new InMemoryRunJournal();
     private IWriteLease? _writeLease;
     private IEngineEventSink? _events;
+    private readonly List<IDocumentAnalyzer> _analyzers = [];
     private bool _used;
 
     private EngineBuilder(EngineOptions options) => _options = options;
@@ -67,6 +69,17 @@ public sealed class EngineBuilder
     {
         ArgumentNullException.ThrowIfNull(journal);
         _journal = journal;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds analyzers to <see cref="IndexPipelineOptions.Analyzers"/>, for example <c>DocumentAnalyzers.Default</c> of the package
+    /// <c>ContextIndex.Engine.Analyzers.Documents</c>. An analyzer added later replaces an earlier one for the kinds both read.
+    /// </summary>
+    public EngineBuilder AddAnalyzers(IEnumerable<IDocumentAnalyzer> analyzers)
+    {
+        ArgumentNullException.ThrowIfNull(analyzers);
+        _analyzers.AddRange(analyzers);
         return this;
     }
 
@@ -104,6 +117,7 @@ public sealed class EngineBuilder
         {
             Indexing = _options.Indexing with
             {
+                Analyzers = [.. _options.Indexing.Analyzers, .. _analyzers],
                 WriteLease = _writeLease ?? _options.Indexing.WriteLease,
                 Runner = _options.Indexing.Runner with { Events = _events ?? _options.Indexing.Runner.Events },
             },

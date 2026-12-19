@@ -11,13 +11,15 @@ published yet.
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`) | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`) | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
+| `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
-closure) and `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store). Both run the contract suites of
+closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store) and `tests/ContextIndex.Engine.Analyzers.Documents.Tests`
+(formats, damaged and hostile files). The first two run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
@@ -25,7 +27,6 @@ closure) and `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store). Both
 
 | Package | Content |
 |---|---|
-| `ContextIndex.Engine.Analyzers.Documents` | Markdown, text, HTML, PDF (Arabic glyph extraction), Word, PowerPoint, Excel |
 | `ContextIndex.Engine.Analyzers.Code` | code analyzers |
 | `ContextIndex.Engine.Models` | model runtime core, catalogs, installer, downloads |
 | `ContextIndex.Engine.Embeddings.Onnx` | ONNX embeddings (managed ONNX Runtime only; the host picks the native package) |
@@ -60,7 +61,7 @@ The engine does not store the collections; the host sets them after every start.
 1. **List.** The connector lists its documents. When a part cannot be listed, the report has `IsComplete = false` and nothing is removed.
 2. **Skip.** A document with the stored change token is not opened. Without a token, or in a repair run (`IgnoreChangeTokens`), it is read
    and compared by content hash; equal content keeps its passages and vectors.
-3. **Read and cut.** Bytes are decoded (byte order mark, UTF-8, else Windows-1252) and cut at headings, paragraphs, declarations or keys. A
+3. **Read and cut.** The analyzer of its kind turns a document into text with headings and pages (see below). Without one, bytes are decoded (byte order mark, UTF-8, else Windows-1252) and cut at headings, paragraphs, declarations or keys. A
    document above `MaxBufferedBytes` (1 MiB) is streamed: read once for its hash and once while the store writes it. Both ways give the same
    passages.
 4. **Write.** Documents are committed in batches. Then the documents that are gone are removed.
@@ -68,9 +69,13 @@ The engine does not store the collections; the host sets them after every start.
 | Case | Result |
 |---|---|
 | A document cannot be read, or changes while it is read | reported in `Rejected`; its indexed version stays |
-| Binary, generated, or a format without a reader (PDF, Office, images) | reported in `Rejected`; an older indexed text is removed |
+| Binary, or a format without a reader (images; Office and PDF without an analyzer) | reported in `Rejected`; an older indexed text is removed |
+| A file with the mark of a generator, when `ScanPolicy.SkipGeneratedFiles` is on (default; off in `ScanPolicy.Documents`) | reported in `Rejected`; an older indexed text is removed |
+| An analyzer refuses a document or fails: too large, too complex, over the time limit, damaged, or protected by a password | reported in `Rejected`; its indexed version stays, and the next run tries it again |
 | Larger than the limit of the source, or only in the cloud | reported in `Skipped`; its indexed version stays |
-| The connector or the store fails | the run ends `Failed` with the error code; committed documents stay |
+| A source fails as a whole | reported in `FailedSources`; the other sources are processed, then the run ends `Failed` with the first error |
+| The store fails | the run ends `Failed` with the error code at once; committed documents stay |
+| A source is no longer listed | its documents are removed and reported in `RemovedSources`, unless `KeepUnlistedSources` is set |
 | Cancelled | the run ends `Cancelled`; committed documents stay, nothing is removed |
 | Another run writes to the collection | the run ends `Cancelled` with `IndexingElsewhere`, also as an event |
 | The store is read-only or has another engine format | the run ends `Failed` with `StoreReadOnly` or `StoreRebuildRequired` |
@@ -79,10 +84,50 @@ The engine does not store the collections; the host sets them after every start.
 meta keeps the last committed key (`engine.run.<source>.checkpoint`) until a run finishes. A resumed run does not read the documents
 before it again (`SyncResult.Resumed`), so a change made to one of them after the interruption is found by the run after it.
 
+**Sources of a collection.** The store's meta keeps the ids of the sources that were synchronised (`engine.collection.<id>.sources`). A run gets
+all sources of its collection. For a run over a part of them, set `IndexRunOptions.KeepUnlistedSources`.
+
 **Several processes.** The default write lease works inside one process. When several processes open the same index, the host sets
 `IndexPipelineOptions.WriteLease`.
 
 **Not part of the run:** embeddings. New passages are pending in the store (`GetPendingEmbeddingsPageAsync`).
+
+## Document analyzers
+
+```csharp
+EngineBuilder.Create().UseStore(store).AddAnalyzers(DocumentAnalyzers.Default)
+```
+
+An `IDocumentAnalyzer` turns the documents of its formats into text with headings and pages; the engine cuts that text into passages. A
+passage never crosses a page. When two analyzers read the same kind, the one added last is used, so a host can replace one. Id and version
+of the analyzer are part of the fingerprint of its documents: a new version reads only these again.
+
+| Format | Text | Structure |
+|---|---|---|
+| Word (`docx`, `docm`) | paragraphs, tables (a line per row), text boxes; inserted text, but not deleted text. Not read: headers, footers, footnotes, comments | headings from styles and outline levels |
+| PowerPoint (`pptx`, `pptm`) | text, tables, speaker notes | a slide is a page, its title a heading |
+| Excel (`xlsx`, `xlsm`) | a line per row with the values of its cells; of a formula, the last result. Numbers and dates as they are stored | a sheet is a section |
+| HTML | visible text; scripts and styles are left out, nothing is loaded | `h1` to `h6` |
+| Markdown | the source text, with its line numbers | headings |
+
+Plain text, source code and configuration files need no analyzer. PDF, RTF and the old Office formats (`doc`, `ppt`, `xls`) have none yet.
+
+**Limits** (`DocumentAnalyzerOptions`). A document above a limit is refused, never indexed in part.
+
+| Option | Default | Code |
+|---|---|---|
+| `MaxOfficeBytes` | 256 MiB | `DocumentTooLarge` |
+| `MaxHtmlBytes` | 32 MiB | `DocumentTooLarge` |
+| `MaxMarkdownBytes` | 8 MiB | none: a larger file is streamed as text |
+| `MaxTextCharacters` | 8 million | `DocumentTooComplex` |
+| `MaxUnpackedBytes` (parts of an Office file that are read) | 512 MiB | `DocumentTooComplex` |
+| `MaxArchiveEntries` | 20 000 | `DocumentTooComplex` |
+| `MaxCells` | 2 million | `DocumentTooComplex` |
+| `IndexPipelineOptions.MaxAnalysisTime` | 2 minutes | `DocumentTimeout` |
+
+Office files are read as a stream of XML without DTDs; HTML as a stream of tokens. No tree is built, so deep nesting costs no stack. Of the
+documents above 16 MiB, one is analyzed at a time in the process. The analyzers run in the host's process: the time limit ends an analyzer
+that checks its cancellation token, as those of this package do, but cannot stop foreign code that does not.
 
 ## Requirements of library hosts
 
@@ -95,7 +140,7 @@ before it again (`SyncResult.Resumed`), so a change made to one of them after th
   reset (`IndexReset` reports the old and the new id). A copied file has the same id until the copy calls `RenewInstanceIdAsync`.
   An index opened read-only that has no id yet reports none.
 - **Timing events.** `StageMeasured` reports searches (`EngineStage.Search`) and writes (`EngineStage.Write`): one event per search, also
-  over several stores, and one per index run when `SyncOptions.Run` is set. `IndexPipeline` also reports `Parse` (opening, reading and decoding) and `Chunk`. Of a
+  over several stores, and one per index run when `SyncOptions.Run` is set. `IndexPipeline` also reports `Parse` (opening, reading, decoding and analyzing) and `Chunk`. Of a
   streamed document, the first reading counts as `Chunk` and the second as `Write`.
 - **Several stores.** `StoreSet` (`ContextIndex.Engine.Stores`) opens registered stores on demand, keeps a limited number open, closes idle
   ones, shares one memory limit for loaded vectors and answers one `SearchQuery` over all of them. A store that fails is listed in

@@ -40,10 +40,14 @@ const ContextIndex.Engine.EngineMessageCodes.ChangeTokenInvalid = "ChangeTokenIn
 const ContextIndex.Engine.EngineMessageCodes.ChangeTokenTooLong = "ChangeTokenTooLong" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChunkOrdinalsInvalid = "ChunkOrdinalsInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.CollectionIdInvalid = "CollectionIdInvalid" -> string!
+const ContextIndex.Engine.EngineMessageCodes.DocumentDamaged = "DocumentDamaged" -> string!
+const ContextIndex.Engine.EngineMessageCodes.DocumentEncrypted = "DocumentEncrypted" -> string!
 const ContextIndex.Engine.EngineMessageCodes.DocumentFormatUnsupported = "DocumentFormatUnsupported" -> string!
 const ContextIndex.Engine.EngineMessageCodes.DocumentGenerated = "DocumentGenerated" -> string!
 const ContextIndex.Engine.EngineMessageCodes.DocumentInvalid = "DocumentInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.DocumentNotText = "DocumentNotText" -> string!
+const ContextIndex.Engine.EngineMessageCodes.DocumentTimeout = "DocumentTimeout" -> string!
+const ContextIndex.Engine.EngineMessageCodes.DocumentTooComplex = "DocumentTooComplex" -> string!
 const ContextIndex.Engine.EngineMessageCodes.DocumentTooLarge = "DocumentTooLarge" -> string!
 const ContextIndex.Engine.EngineMessageCodes.DuplicateKeyInBatch = "DuplicateKeyInBatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> string!
@@ -92,6 +96,39 @@ const ContextIndex.Engine.Storage.IndexStoreBase.InstanceIdMetaKey = "engine.ins
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxListLimit = 10000 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxSearchLimit = 1000 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.SweepSpillThreshold = 100000 -> int
+ContextIndex.Engine.Analysis.AnalyzedDocument
+ContextIndex.Engine.Analysis.AnalyzedDocument.<Clone>$() -> ContextIndex.Engine.Analysis.AnalyzedDocument!
+ContextIndex.Engine.Analysis.AnalyzedDocument.AnalyzedDocument(string! Text) -> void
+ContextIndex.Engine.Analysis.AnalyzedDocument.Deconstruct(out string! Text) -> void
+ContextIndex.Engine.Analysis.AnalyzedDocument.Equals(ContextIndex.Engine.Analysis.AnalyzedDocument? other) -> bool
+ContextIndex.Engine.Analysis.AnalyzedDocument.HasSourceLines.get -> bool
+ContextIndex.Engine.Analysis.AnalyzedDocument.HasSourceLines.init -> void
+ContextIndex.Engine.Analysis.AnalyzedDocument.Headings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Text.TextHeading!>!
+ContextIndex.Engine.Analysis.AnalyzedDocument.Headings.init -> void
+ContextIndex.Engine.Analysis.AnalyzedDocument.Pages.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Text.TextPage!>!
+ContextIndex.Engine.Analysis.AnalyzedDocument.Pages.init -> void
+ContextIndex.Engine.Analysis.AnalyzedDocument.Text.get -> string!
+ContextIndex.Engine.Analysis.AnalyzedDocument.Text.init -> void
+ContextIndex.Engine.Analysis.AnalyzedDocument.Title.get -> string?
+ContextIndex.Engine.Analysis.AnalyzedDocument.Title.init -> void
+ContextIndex.Engine.Analysis.AnalyzerFormat
+ContextIndex.Engine.Analysis.AnalyzerFormat.<Clone>$() -> ContextIndex.Engine.Analysis.AnalyzerFormat!
+ContextIndex.Engine.Analysis.AnalyzerFormat.AnalyzerFormat(string! Kind, long MaxBytes) -> void
+ContextIndex.Engine.Analysis.AnalyzerFormat.Deconstruct(out string! Kind, out long MaxBytes) -> void
+ContextIndex.Engine.Analysis.AnalyzerFormat.Equals(ContextIndex.Engine.Analysis.AnalyzerFormat? other) -> bool
+ContextIndex.Engine.Analysis.AnalyzerFormat.IsText.get -> bool
+ContextIndex.Engine.Analysis.AnalyzerFormat.IsText.init -> void
+ContextIndex.Engine.Analysis.AnalyzerFormat.Kind.get -> string!
+ContextIndex.Engine.Analysis.AnalyzerFormat.Kind.init -> void
+ContextIndex.Engine.Analysis.AnalyzerFormat.MaxBytes.get -> long
+ContextIndex.Engine.Analysis.AnalyzerFormat.MaxBytes.init -> void
+ContextIndex.Engine.Analysis.AnalyzerFormat.ReadLargerAsText.get -> bool
+ContextIndex.Engine.Analysis.AnalyzerFormat.ReadLargerAsText.init -> void
+ContextIndex.Engine.Analysis.IDocumentAnalyzer
+ContextIndex.Engine.Analysis.IDocumentAnalyzer.AnalyzeAsync(string! kind, ContextIndex.Engine.Sources.SourceContent! content, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Analysis.AnalyzedDocument!>
+ContextIndex.Engine.Analysis.IDocumentAnalyzer.Formats.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.AnalyzerFormat!>!
+ContextIndex.Engine.Analysis.IDocumentAnalyzer.Id.get -> string!
+ContextIndex.Engine.Analysis.IDocumentAnalyzer.Version.get -> string!
 ContextIndex.Engine.ChangeToken
 ContextIndex.Engine.ChunkEmbedding
 ContextIndex.Engine.ChunkEmbedding.<Clone>$() -> ContextIndex.Engine.ChunkEmbedding!
@@ -947,6 +984,26 @@ ContextIndex.Engine.StoreUnavailableException
 ContextIndex.Engine.StoreUnavailableException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
 ContextIndex.Engine.StoreUnavailableException.ErrorCode.get -> string!
 ContextIndex.Engine.StoreUnavailableException.StoreUnavailableException(ContextIndex.Engine.EngineMessage! message) -> void
+ContextIndex.Engine.Text.TextHeading
+ContextIndex.Engine.Text.TextHeading.<Clone>$() -> ContextIndex.Engine.Text.TextHeading!
+ContextIndex.Engine.Text.TextHeading.Deconstruct(out int Line, out int Level, out string! Title) -> void
+ContextIndex.Engine.Text.TextHeading.Equals(ContextIndex.Engine.Text.TextHeading? other) -> bool
+ContextIndex.Engine.Text.TextHeading.Level.get -> int
+ContextIndex.Engine.Text.TextHeading.Level.init -> void
+ContextIndex.Engine.Text.TextHeading.Line.get -> int
+ContextIndex.Engine.Text.TextHeading.Line.init -> void
+ContextIndex.Engine.Text.TextHeading.TextHeading(int Line, int Level, string! Title) -> void
+ContextIndex.Engine.Text.TextHeading.Title.get -> string!
+ContextIndex.Engine.Text.TextHeading.Title.init -> void
+ContextIndex.Engine.Text.TextPage
+ContextIndex.Engine.Text.TextPage.<Clone>$() -> ContextIndex.Engine.Text.TextPage!
+ContextIndex.Engine.Text.TextPage.Deconstruct(out int Line, out int Number) -> void
+ContextIndex.Engine.Text.TextPage.Equals(ContextIndex.Engine.Text.TextPage? other) -> bool
+ContextIndex.Engine.Text.TextPage.Line.get -> int
+ContextIndex.Engine.Text.TextPage.Line.init -> void
+ContextIndex.Engine.Text.TextPage.Number.get -> int
+ContextIndex.Engine.Text.TextPage.Number.init -> void
+ContextIndex.Engine.Text.TextPage.TextPage(int Line, int Number) -> void
 ContextIndex.Engine.UpsertResult
 ContextIndex.Engine.UpsertResult.<Clone>$() -> ContextIndex.Engine.UpsertResult!
 ContextIndex.Engine.UpsertResult.Deconstruct(out int Written, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentRejection!>! Rejected) -> void
@@ -993,6 +1050,12 @@ ContextIndex.Engine.VectorQuery.Model.init -> void
 ContextIndex.Engine.VectorQuery.Vector.get -> System.ReadOnlyMemory<float>
 ContextIndex.Engine.VectorQuery.Vector.init -> void
 ContextIndex.Engine.VectorQuery.VectorQuery(string! Model, System.ReadOnlyMemory<float> Vector, int Limit, ContextIndex.Engine.SearchFilter! Filter) -> void
+override ContextIndex.Engine.Analysis.AnalyzedDocument.Equals(object? obj) -> bool
+override ContextIndex.Engine.Analysis.AnalyzedDocument.GetHashCode() -> int
+override ContextIndex.Engine.Analysis.AnalyzedDocument.ToString() -> string!
+override ContextIndex.Engine.Analysis.AnalyzerFormat.Equals(object? obj) -> bool
+override ContextIndex.Engine.Analysis.AnalyzerFormat.GetHashCode() -> int
+override ContextIndex.Engine.Analysis.AnalyzerFormat.ToString() -> string!
 override ContextIndex.Engine.ChunkEmbedding.Equals(object? obj) -> bool
 override ContextIndex.Engine.ChunkEmbedding.GetHashCode() -> int
 override ContextIndex.Engine.ChunkEmbedding.ToString() -> string!
@@ -1180,6 +1243,12 @@ override ContextIndex.Engine.StoredDocument.ToString() -> string!
 override ContextIndex.Engine.StoredVector.Equals(object? obj) -> bool
 override ContextIndex.Engine.StoredVector.GetHashCode() -> int
 override ContextIndex.Engine.StoredVector.ToString() -> string!
+override ContextIndex.Engine.Text.TextHeading.Equals(object? obj) -> bool
+override ContextIndex.Engine.Text.TextHeading.GetHashCode() -> int
+override ContextIndex.Engine.Text.TextHeading.ToString() -> string!
+override ContextIndex.Engine.Text.TextPage.Equals(object? obj) -> bool
+override ContextIndex.Engine.Text.TextPage.GetHashCode() -> int
+override ContextIndex.Engine.Text.TextPage.ToString() -> string!
 override ContextIndex.Engine.UpsertResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.UpsertResult.GetHashCode() -> int
 override ContextIndex.Engine.UpsertResult.ToString() -> string!
@@ -1197,6 +1266,10 @@ override sealed ContextIndex.Engine.Events.IndexReset.Equals(ContextIndex.Engine
 override sealed ContextIndex.Engine.Events.RebuildRequired.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.StageMeasured.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.StoreFeatureUnavailable.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+static ContextIndex.Engine.Analysis.AnalyzedDocument.operator !=(ContextIndex.Engine.Analysis.AnalyzedDocument? left, ContextIndex.Engine.Analysis.AnalyzedDocument? right) -> bool
+static ContextIndex.Engine.Analysis.AnalyzedDocument.operator ==(ContextIndex.Engine.Analysis.AnalyzedDocument? left, ContextIndex.Engine.Analysis.AnalyzedDocument? right) -> bool
+static ContextIndex.Engine.Analysis.AnalyzerFormat.operator !=(ContextIndex.Engine.Analysis.AnalyzerFormat? left, ContextIndex.Engine.Analysis.AnalyzerFormat? right) -> bool
+static ContextIndex.Engine.Analysis.AnalyzerFormat.operator ==(ContextIndex.Engine.Analysis.AnalyzerFormat? left, ContextIndex.Engine.Analysis.AnalyzerFormat? right) -> bool
 static ContextIndex.Engine.ChangeToken.Validate(string? token) -> ContextIndex.Engine.EngineMessage?
 static ContextIndex.Engine.ChunkEmbedding.operator !=(ContextIndex.Engine.ChunkEmbedding? left, ContextIndex.Engine.ChunkEmbedding? right) -> bool
 static ContextIndex.Engine.ChunkEmbedding.operator ==(ContextIndex.Engine.ChunkEmbedding? left, ContextIndex.Engine.ChunkEmbedding? right) -> bool
@@ -1311,6 +1384,10 @@ static ContextIndex.Engine.StoredDocument.operator !=(ContextIndex.Engine.Stored
 static ContextIndex.Engine.StoredDocument.operator ==(ContextIndex.Engine.StoredDocument? left, ContextIndex.Engine.StoredDocument? right) -> bool
 static ContextIndex.Engine.StoredVector.operator !=(ContextIndex.Engine.StoredVector? left, ContextIndex.Engine.StoredVector? right) -> bool
 static ContextIndex.Engine.StoredVector.operator ==(ContextIndex.Engine.StoredVector? left, ContextIndex.Engine.StoredVector? right) -> bool
+static ContextIndex.Engine.Text.TextHeading.operator !=(ContextIndex.Engine.Text.TextHeading? left, ContextIndex.Engine.Text.TextHeading? right) -> bool
+static ContextIndex.Engine.Text.TextHeading.operator ==(ContextIndex.Engine.Text.TextHeading? left, ContextIndex.Engine.Text.TextHeading? right) -> bool
+static ContextIndex.Engine.Text.TextPage.operator !=(ContextIndex.Engine.Text.TextPage? left, ContextIndex.Engine.Text.TextPage? right) -> bool
+static ContextIndex.Engine.Text.TextPage.operator ==(ContextIndex.Engine.Text.TextPage? left, ContextIndex.Engine.Text.TextPage? right) -> bool
 static ContextIndex.Engine.UpsertResult.operator !=(ContextIndex.Engine.UpsertResult? left, ContextIndex.Engine.UpsertResult? right) -> bool
 static ContextIndex.Engine.UpsertResult.operator ==(ContextIndex.Engine.UpsertResult? left, ContextIndex.Engine.UpsertResult? right) -> bool
 static ContextIndex.Engine.VectorHit.operator !=(ContextIndex.Engine.VectorHit? left, ContextIndex.Engine.VectorHit? right) -> bool

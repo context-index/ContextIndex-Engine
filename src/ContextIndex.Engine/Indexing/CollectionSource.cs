@@ -25,6 +25,9 @@ public abstract record CollectionSource
     /// <summary>Whether the keys are '/'-separated paths: their words are searchable and the name tells the text format.</summary>
     internal abstract bool HasPathKeys { get; }
 
+    /// <summary>Whether documents with a generator's marker are left out. A connector chooses its documents itself.</summary>
+    internal virtual bool SkipsGeneratedFiles => false;
+
     internal abstract ISourceConnector CreateConnector();
 }
 
