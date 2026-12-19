@@ -36,6 +36,9 @@ public sealed record InMemoryVectorIndexOptions
     /// chunk id (no re-rank) or the generation counter (the index then cannot see the store's changes until it is unloaded).
     /// </summary>
     public IEngineEventSink? Events { get; init; }
+
+    /// <summary>A memory limit shared with other indexes; null: no limit.</summary>
+    public VectorMemoryBudget? Budget { get; init; }
 }
 
 /// <summary>Why vector indexes are asked to release memory.</summary>
@@ -77,6 +80,7 @@ public sealed class InMemoryVectorIndex : IDisposable
     private long _lastUsedUtcTicks;
     private int _fullLoads;
     private int _incrementalRefreshes;
+    private volatile bool _disposed;
 
     public InMemoryVectorIndex(IndexStoreBase store, string collectionId, string model, InMemoryVectorIndexOptions? options = null)
     {
@@ -134,6 +138,7 @@ public sealed class InMemoryVectorIndex : IDisposable
             throw new ArgumentException("The query vector is empty.", nameof(query));
         }
         Touch();
+        _options.Budget?.Touch(this);
         var predicate = CreatePredicate(filter);
         var rerank = _options.RerankFactor > 0 && _store.Capabilities.IsCallable(StoreFeature.VectorRead);
         if (_options.RerankFactor > 0 && !rerank)
@@ -178,7 +183,7 @@ public sealed class InMemoryVectorIndex : IDisposable
     }
 
     /// <summary>Drops the loaded vectors; the next search loads again.</summary>
-    public void Unload() => Volatile.Write(ref _snapshot, null);
+    public void Unload() => Publish(null);
 
     /// <summary>Drops the loaded vectors when no search ran for <see cref="InMemoryVectorIndexOptions.IdleTimeout"/>.</summary>
     public bool UnloadIfIdle()
@@ -208,7 +213,28 @@ public sealed class InMemoryVectorIndex : IDisposable
         return loaded;
     }
 
-    public void Dispose() => _loadGate.Dispose();
+    public void Dispose()
+    {
+        _disposed = true;
+        _loadGate.Dispose();
+        Unload();
+    }
+
+    /// <summary>Called by the budget, which holds its lock and does the counting.</summary>
+    internal void Drop() => Volatile.Write(ref _snapshot, null);
+
+    private void Publish(Snapshot? next)
+    {
+        if (_options.Budget is { } budget)
+        {
+            // A load that ends after Dispose must not stay in the budget.
+            budget.Update(this, _disposed ? 0 : next?.ApproximateBytes ?? 0, () => Volatile.Write(ref _snapshot, _disposed ? null : next));
+        }
+        else
+        {
+            Volatile.Write(ref _snapshot, next);
+        }
+    }
 
     private void Touch() => Volatile.Write(ref _lastUsedUtcTicks, _options.TimeProvider.GetUtcNow().UtcTicks);
 
@@ -242,7 +268,7 @@ public sealed class InMemoryVectorIndex : IDisposable
                 next = await LoadAsync(generation ?? 0, cancellationToken);
                 Interlocked.Increment(ref _fullLoads);
             }
-            Volatile.Write(ref _snapshot, next);
+            Publish(next);
             return next;
         }
         finally

@@ -8,51 +8,61 @@ internal static class RankFusion
     public const int K = 60;
 
     /// <summary>
-    /// Fuses the rankings, best first. Equal scores are ordered by document id, then chunk id, so the same index and query always give
+    /// Fuses the rankings, best first: one keyword ranking per store (ranks start again in every store) and one vector ranking per
+    /// model over all stores. Equal scores are ordered by store, document id and chunk id, so the same indexes and query always give
     /// the same order.
     /// </summary>
-    public static List<FusedHit> Fuse(IReadOnlyList<KeywordHit> keyword, IReadOnlyList<IReadOnlyList<VectorHit>> vectorRankings)
+    public static List<FusedHit> Fuse(
+        IEnumerable<(int Store, IReadOnlyList<KeywordHit> Hits)> keywordRankings,
+        IEnumerable<IReadOnlyList<(int Store, VectorHit Hit)>> vectorRankings)
     {
-        var fused = new Dictionary<long, FusedHit>();
+        var fused = new Dictionary<(int Store, long ChunkId), FusedHit>();
 
-        FusedHit Add(long chunkId, long documentId, int index)
+        FusedHit Add(int store, long chunkId, long documentId, int index)
         {
-            if (!fused.TryGetValue(chunkId, out var hit))
+            if (!fused.TryGetValue((store, chunkId), out var hit))
             {
-                fused[chunkId] = hit = new FusedHit(chunkId, documentId);
+                fused[(store, chunkId)] = hit = new FusedHit(store, chunkId, documentId);
             }
             hit.Score += 1.0 / (K + index + 1);
             return hit;
         }
 
-        for (var i = 0; i < keyword.Count; i++)
+        foreach (var (store, keyword) in keywordRankings)
         {
-            Add(keyword[i].ChunkId, keyword[i].DocumentId, i).KeywordScore = keyword[i].Score;
+            for (var i = 0; i < keyword.Count; i++)
+            {
+                Add(store, keyword[i].ChunkId, keyword[i].DocumentId, i).KeywordScore = keyword[i].Score;
+            }
         }
         foreach (var ranking in vectorRankings)
         {
             for (var i = 0; i < ranking.Count; i++)
             {
-                Add(ranking[i].ChunkId, ranking[i].DocumentId, i).VectorScore = ranking[i].Score;
+                var (store, hit) = ranking[i];
+                Add(store, hit.ChunkId, hit.DocumentId, i).VectorScore = hit.Score;
             }
         }
-        return [.. fused.Values.OrderByDescending(hit => hit.Score).ThenBy(hit => hit.DocumentId).ThenBy(hit => hit.ChunkId)];
+        return
+        [
+            .. fused.Values.OrderByDescending(hit => hit.Score).ThenBy(hit => hit.Store).ThenBy(hit => hit.DocumentId).ThenBy(hit => hit.ChunkId),
+        ];
     }
 
     /// <summary>Keeps the best passage of every document, in the given order, and counts the others.</summary>
     public static List<FusedHit> GroupByDocument(List<FusedHit> ordered)
     {
-        var best = new Dictionary<long, FusedHit>();
+        var best = new Dictionary<(int Store, long DocumentId), FusedHit>();
         var grouped = new List<FusedHit>();
         foreach (var hit in ordered)
         {
-            if (best.TryGetValue(hit.DocumentId, out var kept))
+            if (best.TryGetValue((hit.Store, hit.DocumentId), out var kept))
             {
                 kept.OtherMatches++;
             }
             else
             {
-                best[hit.DocumentId] = hit;
+                best[(hit.Store, hit.DocumentId)] = hit;
                 grouped.Add(hit);
             }
         }
@@ -60,8 +70,11 @@ internal static class RankFusion
     }
 }
 
-internal sealed class FusedHit(long chunkId, long documentId)
+internal sealed class FusedHit(int store, long chunkId, long documentId)
 {
+    /// <summary>The position of the hit's store among the searched stores; 0 in a search over one store.</summary>
+    public int Store { get; } = store;
+
     public long ChunkId { get; } = chunkId;
 
     public long DocumentId { get; } = documentId;

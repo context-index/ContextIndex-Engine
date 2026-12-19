@@ -68,26 +68,10 @@ public sealed class HybridSearcher : IDisposable
         Validate(query);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
         var started = _options.TimeProvider.GetTimestamp();
-        var filter = new SearchFilter([.. query.CollectionIds.Distinct(StringComparer.Ordinal)])
-        {
-            SourceIds = query.SourceIds,
-            Kinds = query.Kinds,
-            Languages = query.Languages,
-        };
-        var candidates = Math.Min(MaxCandidates, (query.Offset + query.Limit) * 4 + 20);
+        var filter = FilterOf(query, query.CollectionIds);
+        var (keyword, vectors, warnings) = await RankAsync(query, filter, CandidatesOf(query), _options.EmbedderFor, cancellationToken);
 
-        // Each search starts on its own thread-pool task: stores and local models may work synchronously.
-        var keywordTask = query.Mode == SearchMode.Semantic
-            ? Task.FromResult<IReadOnlyList<KeywordHit>>([])
-            : Task.Run(() => KeywordSearchAsync(query, filter, candidates, cancellationToken), cancellationToken);
-        var semanticTask = query.Mode == SearchMode.Keyword
-            ? Task.FromResult(SemanticRankings.None)
-            : Task.Run(() => SemanticSearchAsync(query.Text, filter, candidates, cancellationToken), cancellationToken);
-        await Task.WhenAll(keywordTask, semanticTask);
-        var keyword = await keywordTask;
-        var semantic = await semanticTask;
-
-        var ranked = RankFusion.Fuse(keyword, semantic.Rankings);
+        var ranked = RankFusion.Fuse([(0, keyword)], vectors.Select(ranking => (IReadOnlyList<(int, VectorHit)>)[.. ranking.Hits.Select(hit => (0, hit))]));
         if (query.GroupByDocument)
         {
             ranked = RankFusion.GroupByDocument(ranked);
@@ -95,12 +79,37 @@ public sealed class HybridSearcher : IDisposable
         var (hits, next) = await ReadPageAsync(ranked, filter, query.Offset, query.Limit, cancellationToken);
         _options.Events?.Publish(new StageMeasured(
             EngineStage.Search, _options.TimeProvider.GetElapsedTime(started), hits.Count, MeasuredUnit.Results));
-        return new SearchResult(
-            hits, query.Mode == SearchMode.Hybrid && semantic.Rankings.Count == 0 ? SearchMode.Keyword : query.Mode)
+        return new SearchResult(hits, query.Mode == SearchMode.Hybrid && vectors.Count == 0 ? SearchMode.Keyword : query.Mode)
         {
             HasMore = next < ranked.Count,
-            Warnings = semantic.Warnings,
+            Warnings = warnings,
         };
+    }
+
+    internal static SearchFilter FilterOf(SearchQuery query, IReadOnlyList<string> collectionIds) =>
+        new([.. collectionIds.Distinct(StringComparer.Ordinal)])
+        {
+            SourceIds = query.SourceIds,
+            Kinds = query.Kinds,
+            Languages = query.Languages,
+        };
+
+    /// <summary>How many candidates each ranking contributes to a page.</summary>
+    internal static int CandidatesOf(SearchQuery query) => Math.Min(MaxCandidates, (query.Offset + query.Limit) * 4 + 20);
+
+    /// <summary>The rankings of this store before they are fused. The query is valid.</summary>
+    internal async ValueTask<StoreRankings> RankAsync(
+        SearchQuery query, SearchFilter filter, int candidates, Func<string, QueryEmbedder?> embedderFor, CancellationToken cancellationToken)
+    {
+        // Each search starts on its own thread-pool task: stores and local models may work synchronously.
+        var keywordTask = query.Mode == SearchMode.Semantic
+            ? Task.FromResult<IReadOnlyList<KeywordHit>>([])
+            : Task.Run(() => KeywordSearchAsync(query, filter, candidates, cancellationToken), cancellationToken);
+        var semanticTask = query.Mode == SearchMode.Keyword
+            ? Task.FromResult(StoreRankings.None)
+            : Task.Run(() => SemanticSearchAsync(query.Text, filter, candidates, embedderFor, cancellationToken), cancellationToken);
+        await Task.WhenAll(keywordTask, semanticTask);
+        return await semanticTask with { Keyword = await keywordTask };
     }
 
     public void Dispose()
@@ -118,7 +127,7 @@ public sealed class HybridSearcher : IDisposable
         }
     }
 
-    private static void Validate(SearchQuery query)
+    internal static void Validate(SearchQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentException.ThrowIfNullOrWhiteSpace(query.Text, nameof(query));
@@ -154,8 +163,8 @@ public sealed class HybridSearcher : IDisposable
             new KeywordQuery(query.Text, _options.KeywordTerms(query.Text), filter) { Language = query.TextLanguage, Limit = limit },
             cancellationToken);
 
-    private async Task<SemanticRankings> SemanticSearchAsync(
-        string text, SearchFilter filter, int limit, CancellationToken cancellationToken)
+    private async Task<StoreRankings> SemanticSearchAsync(
+        string text, SearchFilter filter, int limit, Func<string, QueryEmbedder?> embedderFor, CancellationToken cancellationToken)
     {
         var warnings = new List<EngineMessage>();
         // Ordered by model: the order of the rankings never depends on the order of the collections.
@@ -163,7 +172,7 @@ public sealed class HybridSearcher : IDisposable
         var withoutModel = 0;
         foreach (var collectionId in filter.CollectionIds)
         {
-            if (_options.EmbedderFor(collectionId) is not { } embedder)
+            if (embedderFor(collectionId) is not { } embedder)
             {
                 withoutModel++;
                 continue;
@@ -179,23 +188,23 @@ public sealed class HybridSearcher : IDisposable
             warnings.Add(EngineMessage.Create(EngineMessageCodes.SemanticSearchUnavailable, ("Count", withoutModel)));
         }
 
-        var rankings = new List<IReadOnlyList<VectorHit>>();
+        var rankings = new List<(string Model, IReadOnlyList<VectorHit> Hits)>();
         foreach (var (model, (embedder, collections)) in models)
         {
             try
             {
                 var vector = await embedder.EmbedAsync(text, cancellationToken);
-                rankings.Add(await RankVectorsAsync(
-                    new VectorQuery(model, vector, limit, filter with { CollectionIds = collections }), cancellationToken));
+                rankings.Add((model, await RankVectorsAsync(
+                    new VectorQuery(model, vector, limit, filter with { CollectionIds = collections }), cancellationToken)));
             }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested && exception is not IEngineMessageException)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested && exception is StoreFailureException or not IEngineMessageException)
             {
                 // The exception text may contain a path or the query: only its type is reported.
                 warnings.Add(EngineMessage.Create(
-                    EngineMessageCodes.SemanticSearchFailed, ("Model", model), ("Error", exception.GetType().Name)));
+                    EngineMessageCodes.SemanticSearchFailed, ("Model", model), ("Error", (exception as StoreFailureException)?.ErrorCode ?? exception.GetType().Name)));
             }
         }
-        return new SemanticRankings(rankings, warnings);
+        return new StoreRankings([], rankings, warnings);
     }
 
     private async ValueTask<IReadOnlyList<VectorHit>> RankVectorsAsync(VectorQuery query, CancellationToken cancellationToken)
@@ -239,22 +248,31 @@ public sealed class HybridSearcher : IDisposable
         {
             var batch = ranked.GetRange(next, Math.Min(limit - hits.Count, ranked.Count - next));
             next += batch.Count;
-            var chunks = (await _store.GetChunksAsync([.. batch.Select(hit => hit.ChunkId)], cancellationToken))
-                .ToDictionary(chunk => chunk.Id);
-            var documents = (await _store.GetDocumentsAsync([.. batch.Select(hit => hit.DocumentId).Distinct()], cancellationToken))
-                .ToDictionary(document => document.Id);
-            foreach (var hit in batch)
-            {
-                if (chunks.TryGetValue(hit.ChunkId, out var chunk)
-                    && documents.TryGetValue(hit.DocumentId, out var document)
-                    && chunk.DocumentId == document.Id
-                    && Passes(document, filter))
-                {
-                    hits.Add(CreateHit(hit, chunk, document, ranked[0].Score));
-                }
-            }
+            hits.AddRange((await ReadHitsAsync(batch, filter, ranked[0].Score, cancellationToken)).Select(read => read.Passage));
         }
         return (hits, next);
+    }
+
+    /// <summary>Reads the passages of <paramref name="batch"/>, in its order, without those that are gone or no longer pass the filter.</summary>
+    internal async ValueTask<List<(FusedHit Hit, SearchHit Passage)>> ReadHitsAsync(
+        List<FusedHit> batch, SearchFilter filter, double bestScore, CancellationToken cancellationToken)
+    {
+        var chunks = (await _store.GetChunksAsync([.. batch.Select(hit => hit.ChunkId)], cancellationToken))
+            .ToDictionary(chunk => chunk.Id);
+        var documents = (await _store.GetDocumentsAsync([.. batch.Select(hit => hit.DocumentId).Distinct()], cancellationToken))
+            .ToDictionary(document => document.Id);
+        var passages = new List<(FusedHit, SearchHit)>(batch.Count);
+        foreach (var hit in batch)
+        {
+            if (chunks.TryGetValue(hit.ChunkId, out var chunk)
+                && documents.TryGetValue(hit.DocumentId, out var document)
+                && chunk.DocumentId == document.Id
+                && Passes(document, filter))
+            {
+                passages.Add((hit, CreateHit(hit, chunk, document, bestScore)));
+            }
+        }
+        return passages;
     }
 
     /// <summary>Checked again on the document read last: nothing outside the filter is returned, whatever the store found.</summary>
@@ -291,9 +309,13 @@ public sealed class HybridSearcher : IDisposable
             OtherMatchesInDocument = hit.OtherMatches,
         };
     }
+}
 
-    private sealed record SemanticRankings(IReadOnlyList<IReadOnlyList<VectorHit>> Rankings, IReadOnlyList<EngineMessage> Warnings)
-    {
-        public static readonly SemanticRankings None = new([], []);
-    }
+/// <summary>What one store found: its keyword ranking and one vector ranking per embedding model.</summary>
+internal sealed record StoreRankings(
+    IReadOnlyList<KeywordHit> Keyword,
+    IReadOnlyList<(string Model, IReadOnlyList<VectorHit> Hits)> Vectors,
+    IReadOnlyList<EngineMessage> Warnings)
+{
+    public static readonly StoreRankings None = new([], [], []);
 }
