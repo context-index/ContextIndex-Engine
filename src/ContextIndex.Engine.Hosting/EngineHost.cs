@@ -205,7 +205,7 @@ public sealed class EngineHost
             {
                 return;
             }
-            closed = _closed ??= Task.Run(() => CloseEngineAsync(engine), CancellationToken.None);
+            closed = _closed ??= Task.Run(() => CloseEngineAsync(engine, _runs), CancellationToken.None);
         }
         if (!await WaitAsync(closed, cancellationToken).ConfigureAwait(false))
         {
@@ -244,7 +244,7 @@ public sealed class EngineHost
         }
     }
 
-    private async Task CloseEngineAsync(IndexEngine engine)
+    private async Task CloseEngineAsync(IndexEngine engine, Task runs)
     {
         try
         {
@@ -254,6 +254,8 @@ public sealed class EngineHost
         {
             _logger?.LogError(exception, "The engine was not closed cleanly ({ErrorCode}).", CodeOf(exception));
         }
+        // A run can outlive the engine, for example in an executor of the host.
+        await runs.ConfigureAwait(false);
         lock (_gate)
         {
             if (_state == EngineHostState.Stopping)
