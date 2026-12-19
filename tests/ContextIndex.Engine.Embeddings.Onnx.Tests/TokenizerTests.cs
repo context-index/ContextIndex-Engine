@@ -178,6 +178,7 @@ public sealed class TokenizerTests : IDisposable
 
     /// <summary>Real tokenizers against ids of the reference, when the files are given.</summary>
     [Theory]
+    [InlineData("multilingual-e5-small")]
     [InlineData("embeddinggemma-300m")]
     [InlineData("qwen3-embedding-0.6b")]
     [InlineData("snowflake-arctic-embed-l-v2.0")]
@@ -187,12 +188,15 @@ public sealed class TokenizerTests : IDisposable
         var golden = Environment.GetEnvironmentVariable("CONTEXTINDEX_TEST_TOKENIZER_IDS");
         Assert.SkipWhen(models is null || golden is null,
             "Set CONTEXTINDEX_TEST_MODELS_ROOT (model folders) and CONTEXTINDEX_TEST_TOKENIZER_IDS (ids of the reference, as in ContextIndex).");
-        var tokenizer = EmbeddingTokenizer.Load(Path.Combine(models, model, "tokenizer.json"));
+        var file = Path.Combine(models, model, "tokenizer.json");
+        var ids = Path.Combine(golden, model + ".json");
+        Assert.SkipUnless(File.Exists(file) && File.Exists(ids), $"{file} or {ids} is missing.");
+        var tokenizer = EmbeddingTokenizer.Load(file);
         var cases = JsonSerializer.Deserialize<List<GoldenCase>>(
-            File.ReadAllText(Path.Combine(golden, model + ".json")), JsonSerializerOptions.Web)!;
+            File.ReadAllText(ids), JsonSerializerOptions.Web)!;
         Assert.NotEmpty(cases);
-        Assert.All(cases, item => Assert.Equal(item.Ids, tokenizer.Encode(item.Text, item.MaxTokens)));
+        Assert.All(cases, item => Assert.Equal(item.Ids, tokenizer.Encode(item.Text, item.MaxTokens ?? 512)));
     }
 
-    private sealed record GoldenCase(string Text, int MaxTokens, int[] Ids);
+    private sealed record GoldenCase(string Text, int? MaxTokens, int[] Ids);
 }
