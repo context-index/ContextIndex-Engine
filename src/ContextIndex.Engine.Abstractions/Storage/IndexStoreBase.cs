@@ -433,7 +433,11 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     // ---------------------------------------------------------------- generation
 
-    /// <summary>A counter raised on every committed write or delete of the collection (Q7).</summary>
+    /// <summary>
+    /// A counter raised on every committed write or delete of the collection (Q7). It never returns to an earlier value, also when
+    /// the store discards its content (schema reset): loaded vector indexes compare only this number. Chunk ids continue over a
+    /// reset as well.
+    /// </summary>
     public ValueTask<long> GetGenerationAsync(string collectionId, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);

@@ -36,6 +36,8 @@ ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Statistics_coun
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Streamed_write_round_trips_and_rejects_bad_ordinals() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Sweep_removes_unseen_documents_and_keeps_documents_written_during_the_run() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_index_maintenance_succeeds_and_changes_no_result() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_index_loaded_before_a_schema_reset_keeps_no_old_vector() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_index_loaded_before_a_schema_reset_reloads_after_the_same_number_of_writes() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_read_by_chunk_id_equals_the_paged_read() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Vector_search_sees_new_vectors_after_writes() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RecordingEventSink
