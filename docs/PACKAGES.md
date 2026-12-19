@@ -71,7 +71,8 @@ The engine does not store the collections; the host sets them after every start.
 | A document cannot be read, or changes while it is read | reported in `Rejected`; its indexed version stays |
 | Binary, or a format without a reader (images; Office and PDF without an analyzer) | reported in `Rejected`; an older indexed text is removed |
 | A file with the mark of a generator, when `ScanPolicy.SkipGeneratedFiles` is on (default; off in `ScanPolicy.Documents`) | reported in `Rejected`; an older indexed text is removed |
-| An analyzer refuses a document or fails: too large, too complex, over the time limit, damaged, or protected by a password | reported in `Rejected`; its indexed version stays, and the next run tries it again |
+| An analyzer refuses a document or fails: too large, too complex, over the time limit, or damaged | reported in `Rejected`; its indexed version stays, and the next run tries it again |
+| A document is protected by a password | reported in `Rejected`; an older indexed text is removed |
 | Larger than the limit of the source, or only in the cloud | reported in `Skipped`; its indexed version stays |
 | A source fails as a whole | reported in `FailedSources`; the other sources are processed, then the run ends `Failed` with the first error |
 | The store fails | the run ends `Failed` with the error code at once; committed documents stay |
@@ -104,7 +105,7 @@ of the analyzer are part of the fingerprint of its documents: a new version read
 
 | Format | Text | Structure |
 |---|---|---|
-| Word (`docx`, `docm`) | paragraphs, tables (a line per row), text boxes; inserted text, but not deleted text. Not read: headers, footers, footnotes, comments | headings from styles and outline levels |
+| Word (`docx`, `docm`) | paragraphs, tables (a line per row), text boxes; inserted text, but not deleted text; a footnote after the paragraph or table that refers to it. Not read: headers, footers, endnotes, comments | headings from styles and outline levels |
 | PowerPoint (`pptx`, `pptm`) | text, tables, speaker notes | a slide is a page, its title a heading |
 | Excel (`xlsx`, `xlsm`) | a line per row with the values of its cells; of a formula, the last result. Numbers and dates as they are stored | a sheet is a section |
 | HTML | visible text; scripts and styles are left out, nothing is loaded | `h1` to `h6` |
