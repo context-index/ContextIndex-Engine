@@ -16,4 +16,6 @@ First preview.
 - `ContextIndex.Engine`: `EngineBuilder` and `IndexEngine`, source synchronisation, text decoding and chunking, file-system connector,
   in-memory vector ranking, hybrid search, search over several stores, journaled runs that can be resumed.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
+- `ContextIndex.Engine.Chat`: answers over the index with citations, prompts within a token budget, streaming, conversations, tools that run
+  only after the host approved the call, one measurement per turn. The model comes from the host (`IChatModel`).
 - `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes.

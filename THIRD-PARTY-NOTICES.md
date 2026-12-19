@@ -19,7 +19,7 @@ copyleft.
 | xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |
 | Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Testing |
 
-`ContextIndex.Engine` and `ContextIndex.Engine.Abstractions` have no third-party dependency.
+`ContextIndex.Engine`, `ContextIndex.Engine.Abstractions` and `ContextIndex.Engine.Chat` have no third-party dependency.
 
 ## Build and test only
 

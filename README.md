@@ -20,6 +20,7 @@ The engine has no UI, no server and no accounts, and it makes no network calls. 
 |---|---|
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
+| `ContextIndex.Engine.Chat` | answers with citations from your own chat model, tools with approval |
 | `ContextIndex.Engine.Abstractions` | writing a store, a connector or a host port |
 | `ContextIndex.Engine.Testing` | testing your own store against the contract |
 
@@ -71,6 +72,7 @@ foreach (var hit in result.Hits)
 | PDF, Word, PowerPoint, Excel | not yet: reported as rejected, not indexed |
 | Keyword search | works without any model |
 | Search by meaning | you supply the embeddings: `HybridSearchOptions.EmbedderFor` for queries and vectors for the stored passages. No embedding package yet |
+| Chat over the index | you supply the model (`IChatModel`). No model runtime package yet |
 | Several stores searched together, read-only editions, resumable runs | available |
 
 ## Platforms
