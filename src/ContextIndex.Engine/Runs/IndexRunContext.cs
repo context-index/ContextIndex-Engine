@@ -85,6 +85,7 @@ public sealed class StageMeasurement : IDisposable
     /// <summary>What this piece processed: documents for Parse and Write, chunks for Chunk and Embed.</summary>
     public long Count { get; set; }
 
+    /// <summary>Ends the measurement and adds it to the run.</summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
