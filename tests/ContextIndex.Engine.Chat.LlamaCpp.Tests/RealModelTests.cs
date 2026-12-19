@@ -1,0 +1,127 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Diagnostics;
+
+namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
+
+/// <summary>
+/// The real runtime on the processor. The tests with a model need a small GGUF chat model, named by <c>CONTEXTINDEX_ENGINE_TEST_GGUF</c>;
+/// without it they are skipped.
+/// </summary>
+public sealed class RealModelTests
+{
+    private static readonly ChatModelRequest Capital = new(
+        [new ChatMessage(ChatRole.System, "Answer with one word."), new ChatMessage(ChatRole.User, "What is the capital of France?")])
+    {
+        MaxOutputTokens = 32,
+        Temperature = 0,
+    };
+
+    private static LlamaCppModelOptions Options
+    {
+        get
+        {
+            var path = Environment.GetEnvironmentVariable("CONTEXTINDEX_ENGINE_TEST_GGUF");
+            Assert.SkipWhen(string.IsNullOrEmpty(path), "CONTEXTINDEX_ENGINE_TEST_GGUF names no model.");
+            return new LlamaCppModelOptions(path!);
+        }
+    }
+
+    [Fact]
+    public async Task A_model_answers_and_its_tokens_are_counted_exactly()
+    {
+        await using var model = await LlamaCppChatModel.OpenAsync(Options, Model.Ct);
+        var (text, usage) = await model.AskAsync(Capital);
+        Assert.Contains("Paris", text, StringComparison.OrdinalIgnoreCase);
+        Assert.True(model.Status.IsLoaded);
+        var estimate = Capital.Messages.Sum(message => model.CountTokens(message.Content) + model.Info.MessageOverheadTokens);
+        Assert.InRange(usage!.PromptTokens, 1, estimate);
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"'{text}', {usage}, estimate {estimate}, {model.Info}, loaded in {model.Status.LoadTime.TotalMilliseconds:0} ms");
+
+        Assert.True(await model.UnloadAsync());
+        Assert.Equal(text, (await model.AskAsync(Capital)).Text);
+    }
+
+    [Fact]
+    public async Task A_stop_sequence_ends_a_real_answer()
+    {
+        var request = new ChatModelRequest([new ChatMessage(ChatRole.User, "Count from 1 to 20, separated by commas.")]) { Temperature = 0, MaxOutputTokens = 100 };
+        await using var model = await LlamaCppChatModel.OpenAsync(Options with { StopSequences = ["7"] }, Model.Ct);
+        var (text, _) = await model.AskAsync(request);
+        Assert.Contains("6", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("7", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Cancelling_interrupts_the_reading_of_a_long_prompt()
+    {
+        await using var model = await LlamaCppChatModel.OpenAsync(Options with { ContextTokens = 8192 }, Model.Ct);
+        await model.AskAsync(Capital);
+        var request = new ChatModelRequest([new ChatMessage(ChatRole.User, string.Concat(Enumerable.Repeat("The quick brown fox jumps. ", 1000)))]);
+        using var cancellation = new CancellationTokenSource();
+        var answer = model.AskAsync(request, cancellation.Token);
+        await Task.Delay(300, Model.Ct);
+        Assert.False(answer.IsCompleted);
+        var watch = Stopwatch.StartNew();
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => answer);
+        TestContext.Current.TestOutputHelper?.WriteLine($"ended {watch.ElapsedMilliseconds} ms after the cancellation");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+        Assert.Contains("Paris", (await model.AskAsync(Capital)).Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_context_that_does_not_fit_into_memory_is_reported()
+    {
+        // Linux may promise memory it does not have.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses the memory at once.");
+        var options = Options;
+        await Task.Run(() =>
+        {
+            using var weights = new LlamaSharpBackend().LoadWeights(options, Model.Ct);
+            var failure = Assert.Throws<ChatFailureException>(() => weights.Start("Hello", new GenerationSettings(2_000_000_000, 2, 0)));
+            Assert.Equal(EngineMessageCodes.ChatModelOutOfMemory, failure.ErrorCode);
+            using var generation = weights.Start("Hello", new GenerationSettings(64, 2, 0));
+            Assert.NotNull(generation.Next(Model.Ct));
+        });
+    }
+
+    [Fact]
+    public async Task A_model_in_a_folder_with_an_arabic_name_is_opened()
+    {
+        var options = Options;
+        var folder = Directory.CreateTempSubdirectory("نماذج-");
+        try
+        {
+            var copy = Path.Combine(folder.FullName, "نموذج.gguf");
+            File.Copy(options.ModelPath, copy);
+            await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(copy), Model.Ct);
+            Assert.Contains("Paris", (await model.AskAsync(Capital)).Text, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_file_that_is_no_model_is_reported()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, "not a model", Model.Ct);
+            var failure = await Assert.ThrowsAsync<ChatFailureException>(() => LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(path), Model.Ct));
+            Assert.Equal(EngineMessageCodes.ChatModelLoadFailed, failure.ErrorCode);
+            Assert.DoesNotContain(Path.GetFileName(path), failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+}

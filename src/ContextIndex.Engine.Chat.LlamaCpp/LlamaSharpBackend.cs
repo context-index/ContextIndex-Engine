@@ -1,0 +1,211 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using LLama;
+using LLama.Common;
+using LLama.Exceptions;
+using LLama.Extensions;
+using LLama.Native;
+using LLama.Sampling;
+
+namespace ContextIndex.Engine.Chat.LlamaCpp;
+
+/// <summary>The real native runtime.</summary>
+internal sealed class LlamaSharpBackend : ILlamaBackend
+{
+    /// <summary>The prompt is read in parts of this size.</summary>
+    private const int BatchTokens = 512;
+
+    public ILlamaVocabulary OpenVocabulary(LlamaCppModelOptions options) =>
+        new Vocabulary(Load(options, vocabularyOnly: true, CancellationToken.None));
+
+    public ILlamaWeights LoadWeights(LlamaCppModelOptions options, CancellationToken cancellationToken) =>
+        new Weights(Load(options, vocabularyOnly: false, cancellationToken), options.GpuLayers > 0 && NativeApi.llama_supports_gpu_offload());
+
+    private static SafeLlamaModelHandle Load(LlamaCppModelOptions options, bool vocabularyOnly, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(options.ModelPath))
+        {
+            throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelNotFound));
+        }
+        LlamaNative.EnsureLoaded(options.GpuLayers > 0, options.ConfigureNativeLibrary);
+        var parameters = new ModelParams(options.ModelPath)
+        {
+            VocabOnly = vocabularyOnly,
+            GpuLayerCount = vocabularyOnly ? 0 : options.GpuLayers,
+            // Without it llama.cpp shares the layers out to every graphics processor, also to a slow integrated one.
+            SplitMode = GPUSplitMode.None,
+            MainGpu = options.GpuIndex,
+        };
+        return LlamaNative.Run(
+            () =>
+            {
+                using var pin = parameters.ToLlamaModelParams(out var native);
+                // Asked between two tensors; false ends the load.
+                LlamaProgressCallback progress = (_, _) => !cancellationToken.IsCancellationRequested;
+                native.progress_callback = progress;
+                var model = SafeLlamaModelHandle.LoadFromFile(options.ModelPath, native);
+                GC.KeepAlive(progress);
+                return model;
+            },
+            EngineMessageCodes.ChatModelLoadFailed,
+            cancellationToken);
+    }
+
+    private sealed class Vocabulary(SafeLlamaModelHandle model) : ILlamaVocabulary
+    {
+        public int TrainedContextTokens { get; } = ReadTrainedContext(model);
+
+        public int Count(string text, bool wholePrompt) =>
+            LlamaNative.Run(() => model.Tokenize(text, wholePrompt, special: true, Encoding.UTF8).Length, EngineMessageCodes.ChatModelFailed);
+
+        public string Render(IReadOnlyList<TemplateMessage> messages) => LlamaNative.Run(
+            () =>
+            {
+                var template = new LLamaTemplate(model) { AddAssistant = true };
+                foreach (var message in messages)
+                {
+                    template.Add(message.Role, message.Content);
+                }
+                return Encoding.UTF8.GetString(template.Apply());
+            },
+            EngineMessageCodes.ChatTemplateUnsupported);
+
+        public void Dispose() => model.Dispose();
+
+        private static int ReadTrainedContext(SafeLlamaModelHandle model)
+        {
+            // The handle itself does not know it as long as only the vocabulary is loaded.
+            string? Read(string key) => model.MetadataValueByKey(key) is { } value ? Encoding.UTF8.GetString(value.Span) : null;
+            return Read("general.architecture") is { } architecture
+                && int.TryParse(Read(architecture + ".context_length"), NumberStyles.None, CultureInfo.InvariantCulture, out var tokens) ? tokens : 0;
+        }
+    }
+
+    private sealed class Weights(SafeLlamaModelHandle model, bool usesGpu) : ILlamaWeights
+    {
+        public bool UsesGpu => usesGpu;
+
+        public ILlamaGeneration Start(string prompt, GenerationSettings settings) => new Generation(model, usesGpu, prompt, settings);
+
+        public void Dispose() => model.Dispose();
+    }
+
+    private sealed class Generation : ILlamaGeneration
+    {
+        private readonly SafeLlamaModelHandle _model;
+        private readonly SafeLLamaContextHandle _context;
+        private readonly AbortCallback _abort;
+        private readonly ISamplingPipeline _sampler;
+        private readonly StreamingTokenDecoder _decoder;
+        private readonly LLamaBatch _batch = new();
+        private readonly LLamaToken[] _prompt;
+        private CancellationToken _running;
+        private int _position;
+        private LLamaToken? _last;
+
+        public Generation(SafeLlamaModelHandle model, bool usesGpu, string prompt, GenerationSettings settings)
+        {
+            _model = model;
+            _prompt = LlamaNative.Run(() => model.Tokenize(prompt, addBos: true, special: true, Encoding.UTF8), EngineMessageCodes.ChatModelFailed);
+            _abort = _ => _running.IsCancellationRequested ? (byte)1 : (byte)0;
+            _context = LlamaNative.Run(() => CreateContext(model, usesGpu, settings, _abort), EngineMessageCodes.ChatModelFailed);
+            _decoder = new StreamingTokenDecoder(Encoding.UTF8, model);
+            _sampler = settings.Temperature <= 0
+                ? new GreedySamplingPipeline()
+                : new DefaultSamplingPipeline { Temperature = (float)settings.Temperature, Seed = (uint)Random.Shared.NextInt64(uint.MaxValue) };
+        }
+
+        /// <summary>llama.cpp asks it during a computation; not 0 ends the computation.</summary>
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate byte AbortCallback(IntPtr data);
+
+        public string? Next(CancellationToken cancellationToken)
+        {
+            _running = cancellationToken;
+            return LlamaNative.Run(
+                () =>
+                {
+                    if (_last is { } last)
+                    {
+                        Decode([last]);
+                    }
+                    else
+                    {
+                        foreach (var part in _prompt.Chunk(BatchTokens))
+                        {
+                            Decode(part);
+                        }
+                    }
+                    var token = _sampler.Sample(_context, _batch.TokenCount - 1);
+                    if (token.IsEndOfGeneration(_model))
+                    {
+                        return null;
+                    }
+                    _last = token;
+                    _decoder.Add(token);
+                    return _decoder.Read();
+                },
+                EngineMessageCodes.ChatModelFailed,
+                cancellationToken);
+        }
+
+        public void Dispose()
+        {
+            _sampler.Dispose();
+            _context.Dispose();
+            GC.KeepAlive(_abort);
+        }
+
+        private static SafeLLamaContextHandle CreateContext(SafeLlamaModelHandle model, bool usesGpu, GenerationSettings settings, AbortCallback abort)
+        {
+            var parameters = new ModelParams(string.Empty)
+            {
+                ContextSize = (uint)settings.ContextTokens,
+                BatchSize = BatchTokens,
+                UBatchSize = BatchTokens,
+                Threads = settings.Threads,
+                BatchThreads = settings.Threads,
+                NoKqvOffload = !usesGpu,
+                OpOffload = usesGpu,
+            };
+            parameters.ToLlamaContextParams(out var native);
+            native.abort_callback = Marshal.GetFunctionPointerForDelegate(abort);
+            var context = SafeLLamaContextHandle.Create(model, native);
+            if (context.IsInvalid)
+            {
+                // LLamaSharp does not notice the failure, and an invalid handle never gives back its reference to the model.
+                model.DangerousRelease();
+                throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
+            }
+            return context;
+        }
+
+        private void Decode(ReadOnlySpan<LLamaToken> tokens)
+        {
+            _running.ThrowIfCancellationRequested();
+            _batch.Clear();
+            for (var index = 0; index < tokens.Length; index++)
+            {
+                _batch.Add(tokens[index], _position++, LLamaSeqId.Zero, logits: index == tokens.Length - 1);
+            }
+            var result = _context.Decode(_batch);
+            _running.ThrowIfCancellationRequested();
+            if (result != DecodeResult.Ok)
+            {
+                Fail(result);
+            }
+        }
+
+        private static void Fail(DecodeResult result)
+        {
+            var error = new LLamaDecodeError(result);
+            throw new ChatFailureException(LlamaNative.Describe(error, allocationFailed: false, EngineMessageCodes.ChatModelFailed), error);
+        }
+    }
+}

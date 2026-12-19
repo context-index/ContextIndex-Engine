@@ -1,0 +1,21 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Local GGUF models through llama.cpp. Managed only: the application adds the native backend package it wants. -->
+  <PropertyGroup>
+    <Description>Local GGUF chat models for ContextIndex Engine through llama.cpp (LLamaSharp). Contains no native library: your application adds the LLamaSharp backend package for its platform.</Description>
+    <RootNamespace>ContextIndex.Engine.Chat.LlamaCpp</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="LLamaSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine.Chat\ContextIndex.Engine.Chat.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ContextIndex.Engine.Chat.LlamaCpp.Tests" />
+  </ItemGroup>
+</Project>
