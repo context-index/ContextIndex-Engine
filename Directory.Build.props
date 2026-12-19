@@ -4,7 +4,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project>
   <PropertyGroup>
-    <!-- Target framework of every package; only ContextIndex.Engine.Abstractions also targets net10.0 (design 4.3). -->
+    <!-- Target framework of every package; only ContextIndex.Engine.Abstractions also targets net10.0. -->
     <TargetFramework>net11.0</TargetFramework>
     <EngineAbstractionsTargetFrameworks>net10.0;net11.0</EngineAbstractionsTargetFrameworks>
     <LangVersion>latest</LangVersion>
@@ -18,10 +18,10 @@
     <Copyright>Copyright (c) 2026 Husam Ebish</Copyright>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <!-- One version for all packages (lockstep, design 4.3); 0.x previews until all consumers run on the engine. -->
+    <!-- One version for all packages (lockstep); 0.x previews until all consumers run on the engine. -->
     <VersionPrefix>0.0.1</VersionPrefix>
     <VersionSuffix>dev</VersionSuffix>
-    <!-- Packages are not published before the repository is public (design 5.1). -->
+    <!-- Packages are not published before the repository is public. -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 </Project>

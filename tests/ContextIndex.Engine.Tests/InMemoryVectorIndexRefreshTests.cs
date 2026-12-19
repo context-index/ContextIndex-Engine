@@ -10,7 +10,7 @@ using ContextIndex.Engine.Vectors;
 namespace ContextIndex.Engine.Tests;
 
 /// <summary>
-/// <see cref="InMemoryVectorIndex"/> beyond ranking (design 3.4): float32 re-rank, incremental refresh, the rules that force a full
+/// <see cref="InMemoryVectorIndex"/> beyond ranking: float32 re-rank, incremental refresh, the rules that force a full
 /// reload, and unloading after an idle time or under memory pressure.
 /// </summary>
 public sealed class InMemoryVectorIndexRefreshTests

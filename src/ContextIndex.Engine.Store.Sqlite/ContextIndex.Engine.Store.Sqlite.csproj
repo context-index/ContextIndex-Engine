@@ -3,7 +3,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Complete reference store (design 3.3): every optional member native. Dependencies: Engine.Abstractions, Engine (in-memory
+  <!-- Complete reference store: every optional member native. Dependencies: Engine.Abstractions, Engine (in-memory
        ranker), Microsoft.Data.Sqlite (with the SQLitePCLRaw bundle) and Dapper only; the closure test bans Npgsql, Pgvector and
        ASP.NET Core. -->
   <PropertyGroup>

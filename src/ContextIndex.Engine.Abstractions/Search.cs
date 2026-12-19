@@ -5,7 +5,7 @@
 
 namespace ContextIndex.Engine;
 
-/// <summary>Which documents a search may return. Kinds are compared ordinal (open strings, design 3.2).</summary>
+/// <summary>Which documents a search may return. Kinds are compared ordinal (open strings).</summary>
 public sealed record SearchFilter(IReadOnlyList<string> CollectionIds)
 {
     public IReadOnlyList<Guid>? SourceIds { get; init; }
@@ -16,7 +16,7 @@ public sealed record SearchFilter(IReadOnlyList<string> CollectionIds)
 }
 
 /// <summary>
-/// A keyword query (design 3.3, Q5). The engine passes both the original text and the normalised terms; a store may use either.
+/// A keyword query. The engine passes both the original text and the normalised terms; a store may use either.
 /// </summary>
 public sealed record KeywordQuery(string OriginalText, IReadOnlyList<string> Terms, SearchFilter Filter)
 {

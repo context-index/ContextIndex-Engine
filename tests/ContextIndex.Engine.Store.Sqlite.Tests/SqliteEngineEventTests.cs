@@ -10,7 +10,7 @@ using Microsoft.Data.Sqlite;
 
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
-/// <summary>The SQLite store's open results become engine events (design 3.3): WasReset → IndexReset, another format → RebuildRequired.</summary>
+/// <summary>The SQLite store's open results become engine events: WasReset → IndexReset, another format → RebuildRequired.</summary>
 public sealed class SqliteEngineEventTests : IAsyncDisposable
 {
     private static readonly Guid Source = Guid.Parse("a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c01");

@@ -26,7 +26,7 @@ public sealed record StreamedWriteMeasurement(
 }
 
 /// <summary>
-/// Measures whether a store's streamed write keeps memory bounded (design 6, OPTIONAL "streamed upsert with bounded memory"). The
+/// Measures whether a store's streamed write keeps memory bounded (OPTIONAL "streamed upsert with bounded memory"). The
 /// stream produces large chunks lazily; while it runs the probe samples the live managed heap after full collections, and it keeps
 /// weak references to chunks of the first half. A write that collects the chunks before storing them (the emulated default) keeps
 /// them all reachable and its heap grows with the stream; a bounded write drops every chunk once it is written.

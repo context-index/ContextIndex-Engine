@@ -4,7 +4,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Read snapshots bound to a held read transaction
 
-Status: implemented (option A). Design 3.3 lists "read snapshot via a read transaction" for the SQLite reference store.
+Status: implemented (option A).
 
 ## The contract
 

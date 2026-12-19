@@ -6,7 +6,7 @@
 namespace ContextIndex.Engine.Sources;
 
 /// <summary>
-/// Lists and reads the documents of one source (design 3.2, 3.7): files, database objects, books. A connector is strictly read-only and
+/// Lists and reads the documents of one source: files, database objects, books. A connector is strictly read-only and
 /// needs no path, line or file hash; the file scanner is one connector among others. One instance serves one source.
 /// </summary>
 public interface ISourceConnector

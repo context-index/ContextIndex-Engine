@@ -10,7 +10,7 @@ using ContextIndex.Engine.Text;
 namespace ContextIndex.Engine.Indexing;
 
 /// <summary>
-/// A source of a collection (design 3.1): a folder (<see cref="FileSource"/>) or any connector (<see cref="ConnectorSource"/>).
+/// A source of a collection: a folder (<see cref="FileSource"/>) or any connector (<see cref="ConnectorSource"/>).
 /// </summary>
 public abstract record CollectionSource
 {

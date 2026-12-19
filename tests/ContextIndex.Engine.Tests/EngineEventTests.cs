@@ -11,7 +11,7 @@ using ContextIndex.Engine.Vectors;
 
 namespace ContextIndex.Engine.Tests;
 
-/// <summary>RebuildRequired, IndexReset and StoreFeatureUnavailable are raised where design 3.3 says.</summary>
+/// <summary>RebuildRequired, IndexReset and StoreFeatureUnavailable are raised when they should be.</summary>
 public sealed class EngineEventTests
 {
     private static readonly Guid Source = Guid.Parse("7e1c4a2b-5d3f-4b6a-9c8e-0f1a2b3c4d01");

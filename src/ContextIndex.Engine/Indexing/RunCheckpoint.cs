@@ -9,7 +9,7 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Indexing;
 
 /// <summary>
-/// Where an interrupted run of a source stopped (design 3.2), kept in the store's meta under <c>engine.run.&lt;source&gt;.checkpoint</c>.
+/// Where an interrupted run of a source stopped, kept in the store's meta under <c>engine.run.&lt;source&gt;.checkpoint</c>.
 /// It counts only for a run that would do the same work: same collection, same chunking, same kind of run.
 /// </summary>
 internal sealed record RunCheckpoint(string CollectionId, string Fingerprint, bool IgnoreChangeTokens, string Key)

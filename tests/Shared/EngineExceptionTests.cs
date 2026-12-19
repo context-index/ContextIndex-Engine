@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 
 namespace ContextIndex.Engine.Testing;
 
-/// <summary>Every exception type of the engine carries a stable error code (design 3.11, N6).</summary>
+/// <summary>Every exception type of the engine carries a stable error code.</summary>
 public abstract partial class EngineExceptionTests
 {
     /// <summary>The exceptions wrong use of the API throws; they have no code.</summary>

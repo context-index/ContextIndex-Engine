@@ -19,7 +19,7 @@ public enum ContentDecision
 }
 
 /// <summary>
-/// The skip rules of design 3.2. Per document:
+/// The skip rules for unchanged documents. Per document:
 /// <list type="number">
 /// <item>change token present and equal to the stored token, same analyzer fingerprint: skip without reading or extracting;</item>
 /// <item>otherwise read and extract, compute the content hash; equal to the stored hash (same analyzer): update only the token;</item>

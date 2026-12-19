@@ -9,7 +9,7 @@ using ContextIndex.Engine.Text;
 
 namespace ContextIndex.Engine.Tests.Text;
 
-/// <summary>Chunking of texts held in memory: sizes, lines, headings, scripts, documents without lines, determinism (design 3.7).</summary>
+/// <summary>Chunking of texts held in memory: sizes, lines, headings, scripts, documents without lines, determinism.</summary>
 public sealed class ChunkingTests
 {
     private const string ArabicSentence = "كَتَبَ الطَّالِبُ الدَّرْسَ في الكتاب (الفصل 3) ثمّ قرأ Chapter 7. ";

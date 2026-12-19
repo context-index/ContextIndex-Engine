@@ -11,7 +11,7 @@ using ContextIndex.Engine.Vectors;
 
 namespace ContextIndex.Engine.Testing;
 
-/// <summary>Search over several stores (design 3.11, N1), on stores with native and with in-memory vector search.</summary>
+/// <summary>Search over several stores, on stores with native and with in-memory vector search.</summary>
 public abstract class StoreSetTests<TFactory> : StoreTestBase<TFactory>
     where TFactory : IStoreFactory, new()
 {

@@ -18,4 +18,4 @@ Code written new in this repository (not copied) is not listed here.
 | File selection | `src/ContextIndex.Engine/Files/ScanPolicy.cs`, `IgnoreMatcher.cs`, `SensitiveFiles.cs`, `FileKinds.cs` | `07c5a1165` | `src/ContextIndex.Modules.Indexing/FileSelection/FileFilter.cs`, `src/ContextIndex.Core/Text/IgnoreMatcher.cs`, `src/ContextIndex.Core/ClientAgents/`, `src/ContextIndex.Core/Indexing/AttachmentFormats.cs` | see the commit trailer | adapted to policy objects |
 | Real paths of opened files | `src/ContextIndex.Engine/Files/RealPath.cs` | `07c5a1165` | `src/ContextIndex.Modules.Projects/OpenedFiles.cs`, `WindowsPaths.cs`, `MacPaths.cs` | see the commit trailer | adapted |
 
-Everything else in the repository is new code written from the design.
+Everything else in the repository is new code written for the engine.

@@ -25,7 +25,7 @@ internal sealed class TextDocumentReader(
     /// <summary>Enough for every check of <see cref="TextDecoder.Sniff"/>.</summary>
     private const int SniffBytes = 1 << 16;
 
-    /// <summary>Formats whose bytes are no text. Their analyzers come with their own packages (design 5.4, phase 3).</summary>
+    /// <summary>Formats whose bytes are no text. Their analyzers come with their own packages.</summary>
     private static readonly HashSet<string> BinaryKinds = new(StringComparer.Ordinal)
     {
         DocumentKind.Pdf, DocumentKind.Word, DocumentKind.Presentation, DocumentKind.Spreadsheet,

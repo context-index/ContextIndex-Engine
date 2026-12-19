@@ -6,7 +6,7 @@
 namespace ContextIndex.Engine;
 
 /// <summary>
-/// A document as the engine writes it to a store (design 3.2). Nothing here requires a path, a line, a file hash or a file system:
+/// A document as the engine writes it to a store. Nothing here requires a path, a line, a file hash or a file system:
 /// files, database objects and books fit the same model. The identity is (<see cref="CollectionId"/>, <see cref="SourceId"/>,
 /// <see cref="Key"/>).
 /// </summary>
@@ -75,7 +75,7 @@ public sealed record DocumentChunk
 /// <summary>An inclusive, 1-based line range.</summary>
 public readonly record struct LineRange(int Start, int End);
 
-/// <summary>What a store knows about a document's revision (design 3.2): used to skip unchanged documents.</summary>
+/// <summary>What a store knows about a document's revision: used to skip unchanged documents.</summary>
 public sealed record DocumentState(
     Guid SourceId,
     string Key,

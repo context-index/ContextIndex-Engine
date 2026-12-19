@@ -9,7 +9,7 @@ using System.Runtime.CompilerServices;
 namespace ContextIndex.Engine.Storage;
 
 /// <summary>
-/// The one store contract of the engine (design 3.3, decision 7). Public members are non-virtual entry points: they validate input
+/// The one store contract of the engine. Public members are non-virtual entry points: they validate input
 /// (key, kind and change-token rules, read-only mode, cancellation), keep the generation counter and then call protected
 /// <c>…Core</c> members. Three tiers:
 /// <list type="number">
@@ -33,7 +33,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     public const int MaxSearchLimit = 1_000;
 
     /// <summary>
-    /// Above this number of keys the emulated sweep keeps its key sets in temporary files instead of memory (design 3.3).
+    /// Above this number of keys the emulated sweep keeps its key sets in temporary files instead of memory.
     /// </summary>
     public const int SweepSpillThreshold = 100_000;
 
@@ -127,7 +127,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     // ---------------------------------------------------------------- meta
 
-    /// <summary>Reads a free-form meta value (design 3.2, Q2), or null.</summary>
+    /// <summary>Reads a free-form meta value, or null.</summary>
     public ValueTask<string?> GetMetaAsync(string key, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(key);
@@ -373,7 +373,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     /// <summary>
     /// The vectors of <paramref name="chunkIds"/> for a model that exist in the collection, in the order of
-    /// <paramref name="chunkIds"/> (the in-memory ranker re-ranks its candidates with them, design 3.4).
+    /// <paramref name="chunkIds"/> (the in-memory ranker re-ranks its candidates with them).
     /// </summary>
     public ValueTask<IReadOnlyList<StoredVector>> GetVectorsAsync(
         string collectionId, string model, IReadOnlyList<long> chunkIds, CancellationToken cancellationToken = default)
@@ -400,7 +400,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return GuardStream(LoadVectorsCoreAsync(collectionId, model, cancellationToken), cancellationToken);
     }
 
-    /// <summary>Native vector search. NotSupported by default: the engine then ranks in memory (design 3.4).</summary>
+    /// <summary>Native vector search. NotSupported by default: the engine then ranks in memory.</summary>
     public ValueTask<IReadOnlyList<VectorHit>> SearchVectorsAsync(VectorQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -436,7 +436,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     }
 
     /// <summary>
-    /// Deduplication (Q6): gives pending chunks of a collection the vector of another chunk with the same text hash and model, so
+    /// Deduplication: gives pending chunks of a collection the vector of another chunk with the same text hash and model, so
     /// they need no embedding run. Returns the number of chunks that received a vector.
     /// </summary>
     public async ValueTask<long> ReuseEmbeddingsAsync(string collectionId, string model, CancellationToken cancellationToken = default)
@@ -456,7 +456,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     // ---------------------------------------------------------------- generation
 
     /// <summary>
-    /// A counter raised on every committed write or delete of the collection (Q7). It never returns to an earlier value, also when
+    /// A counter raised on every committed write or delete of the collection. It never returns to an earlier value, also when
     /// the store discards its content (schema reset): loaded vector indexes compare only this number. Chunk ids continue over a
     /// reset as well.
     /// </summary>
@@ -925,7 +925,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// <summary>A new random <see cref="StoreInfo.InstanceId"/>: 32 lower-case hexadecimal digits.</summary>
     protected internal static string NewInstanceId() => Guid.NewGuid().ToString("N");
 
-    /// <summary>Validates a document against the rules of design 3.2; returns null when valid.</summary>
+    /// <summary>Validates a document against the document rules; returns null when valid.</summary>
     protected internal static EngineMessage? ValidateDocument(IndexDocument document, bool requireNoChunks)
     {
         ArgumentNullException.ThrowIfNull(document);

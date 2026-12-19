@@ -10,7 +10,7 @@ using ContextIndex.Engine.Testing;
 namespace ContextIndex.Engine.Tests;
 
 /// <summary>
-/// Memory of the emulated defaults (design 3.3, 6): the sweep spills its key sets to temporary files above the threshold, and the
+/// Memory of the emulated defaults: the sweep spills its key sets to temporary files above the threshold, and the
 /// streamed-write probe tells a bounded write from one that collects the stream.
 /// </summary>
 public sealed class EmulatedDefaultsMemoryTests : IDisposable

@@ -11,7 +11,7 @@ using ContextIndex.Engine.Vectors;
 namespace ContextIndex.Engine.Stores;
 
 /// <summary>
-/// Many stores behind one search (design 3.11, N1), for example one store per subject.
+/// Many stores behind one search, for example one store per subject.
 /// <list type="bullet">
 /// <item>A store opens when it is first needed and closes after an idle time, or when another one needs its place. A store with a
 /// <see cref="StoreLease"/>, a running search or a snapshot of <see cref="BeginReadSnapshotAsync"/> is never closed.</item>

@@ -33,7 +33,7 @@ public sealed record EngineStoreOpenOptions
 public sealed record EngineStoreOpenResult(StoreInfo Info, bool RebuildRequired);
 
 /// <summary>
-/// Opens a store the way the engine does (design 3.3): a reset schema raises <see cref="IndexReset"/>; a stored format different
+/// Opens a store the way the engine does: a reset schema raises <see cref="IndexReset"/>; a stored format different
 /// from the engine's raises <see cref="RebuildRequired"/> and changes nothing; a store without a format (new or just reset) gets the
 /// engine's format when it is writable.
 /// </summary>

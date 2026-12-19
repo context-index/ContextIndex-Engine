@@ -7,7 +7,7 @@ using ContextIndex.Engine.Events;
 
 namespace ContextIndex.Engine.Runs;
 
-/// <summary>State of an index run (design 3.8, E7). Every state except <see cref="Running"/> is terminal and never changes again.</summary>
+/// <summary>State of an index run. Every state except <see cref="Running"/> is terminal and never changes again.</summary>
 public enum IndexRunState
 {
     Running,
@@ -86,7 +86,7 @@ public sealed record RunListQuery
 }
 
 /// <summary>
-/// Host port that keeps the index runs (design 3.8). Implementations are safe for concurrent use, also by several processes when the
+/// Host port that keeps the index runs. Implementations are safe for concurrent use, also by several processes when the
 /// storage is shared, and pass the run-journal contract tests of the Testing package.
 /// </summary>
 public interface IRunJournal

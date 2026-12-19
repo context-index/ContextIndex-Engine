@@ -6,7 +6,7 @@
 namespace ContextIndex.Engine;
 
 /// <summary>
-/// Rules of document keys (design 3.2). A key is an opaque string, unique per source, compared ordinal and case-sensitive and never
+/// Rules of document keys. A key is an opaque string, unique per source, compared ordinal and case-sensitive and never
 /// normalised: no trimming, no Unicode normalisation, no case folding. Length 1 to <see cref="MaxLength"/> UTF-16 code units. Every
 /// character is allowed (control characters, bidi marks, Arabic, CJK, emoji, leading and trailing spaces) except U+0000 and unpaired
 /// surrogates, which are rejected with <see cref="EngineMessageCodes.KeyInvalid"/>. An invalid key is never truncated or altered.
@@ -46,7 +46,7 @@ public static class DocumentKey
 }
 
 /// <summary>
-/// Rules of document kinds (design 3.2): an open string end to end, 1 to <see cref="MaxLength"/> UTF-16 code units, compared ordinal.
+/// Rules of document kinds: an open string end to end, 1 to <see cref="MaxLength"/> UTF-16 code units, compared ordinal.
 /// The engine's own kinds are constants here; hosts add their own (for example <c>table</c>, <c>row-sample</c>, <c>view</c>).
 /// </summary>
 public static class DocumentKind
@@ -78,7 +78,7 @@ public static class DocumentKind
 }
 
 /// <summary>
-/// Rules of change tokens (design 3.2): an opaque string from the connector (file time and size, a database modify date, a book
+/// Rules of change tokens: an opaque string from the connector (file time and size, a database modify date, a book
 /// revision), up to <see cref="MaxLength"/> UTF-16 code units, or null when the connector has none.
 /// </summary>
 public static class ChangeToken

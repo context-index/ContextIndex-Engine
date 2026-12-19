@@ -14,7 +14,7 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite;
 
 /// <summary>
-/// The reference index store (design 3.3): one SQLite file, every member of <see cref="IndexStoreBase"/> implemented and every
+/// The reference index store: one SQLite file, every member of <see cref="IndexStoreBase"/> implemented and every
 /// feature <see cref="CapabilityLevel.Native"/>. Keys are stored as TEXT with the BINARY collation (ordinal, never normalised).
 /// Writes run in IMMEDIATE transactions that also raise the collection's generation counter. Old schemas are reset, never migrated.
 /// Construction never touches the file; <see cref="IndexStoreBase.OpenAsync"/> opens or creates it.
@@ -48,7 +48,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
     public InMemoryVectorIndexOptions VectorIndexOptions { get; init; } = InMemoryVectorIndexOptions.Default;
 
     /// <summary>
-    /// Releases the memory of the in-memory vector indexes for <paramref name="reason"/> (idle or memory pressure, design 3.4);
+    /// Releases the memory of the in-memory vector indexes for <paramref name="reason"/> (idle or memory pressure);
     /// the next vector search loads again. Returns the number of indexes that unloaded.
     /// </summary>
     public int TrimVectorIndexes(VectorIndexTrimReason reason) => _vectorIndexes.Values.Count(index => index.Trim(reason));

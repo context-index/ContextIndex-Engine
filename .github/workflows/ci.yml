@@ -2,7 +2,7 @@
 # Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 # SPDX-FileCopyrightText: 2026 Husam Ebish
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
-# Engine CI (design 4.4, 5.1): build and test, secret scan, private-name scan and header check on every push and pull request.
+# Engine CI: build and test, secret scan, private-name scan and header check on every push and pull request.
 name: engine-ci
 
 on:

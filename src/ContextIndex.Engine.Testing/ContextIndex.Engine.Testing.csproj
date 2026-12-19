@@ -3,7 +3,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Test support for stores and hosts (design 4.1, 6): the REQUIRED and OPTIONAL store contract tests as abstract xunit.v3
+  <!-- Test support for stores and hosts: the REQUIRED and OPTIONAL store contract tests as abstract xunit.v3
        classes with a store factory, the in-memory store that runs every optional feature on the engine defaults, the capability
        checks and fakes. Only the xunit.v3 library packages (no runner, no test-platform choice): the consuming test project picks
        its runner. -->

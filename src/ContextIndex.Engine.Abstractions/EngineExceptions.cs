@@ -8,7 +8,7 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine;
 
 /// <summary>
-/// An exception the engine throws on purpose; every exception type of the engine implements it (design 3.11, N6). It carries an
+/// An exception the engine throws on purpose; every exception type of the engine implements it. It carries an
 /// <see cref="Engine.EngineMessage"/> for the host. Wrong use of the API (a null argument, a store opened twice) throws the plain .NET
 /// exceptions.
 /// </summary>

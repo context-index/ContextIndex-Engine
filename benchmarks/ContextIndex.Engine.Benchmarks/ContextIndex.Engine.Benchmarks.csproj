@@ -3,7 +3,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Measurements of the in-memory vector path (design 3.4). Not a test and not a package: run it in Release on the machine whose
+  <!-- Measurements of the in-memory vector path. Not a test and not a package: run it in Release on the machine whose
        numbers you want (dotnet run -c Release -project benchmarks/ContextIndex.Engine.Benchmarks [-large]). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

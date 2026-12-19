@@ -18,7 +18,7 @@ public enum SearchMode
     Semantic,
 }
 
-/// <summary>A search over one or more collections of a store (design 3.1).</summary>
+/// <summary>A search over one or more collections of a store.</summary>
 public sealed record SearchQuery(string Text, IReadOnlyList<string> CollectionIds, SearchMode Mode = SearchMode.Hybrid)
 {
     /// <summary>The longest query text, in UTF-16 code units.</summary>
@@ -48,7 +48,7 @@ public sealed record SearchQuery(string Text, IReadOnlyList<string> CollectionId
 }
 
 /// <summary>
-/// The only reference to a passage a host may store (design 3.5): store-internal chunk and document ids change on every rebuild.
+/// The only reference to a passage a host may store: store-internal chunk and document ids change on every rebuild.
 /// </summary>
 public sealed record PassageRef(string CollectionId, Guid SourceId, string DocumentKey, int Ordinal, string TextHash);
 

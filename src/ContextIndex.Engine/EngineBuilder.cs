@@ -26,7 +26,7 @@ public sealed record EngineOptions
 }
 
 /// <summary>
-/// Composes an <see cref="IndexEngine"/> (design 3.1): one store (<see cref="UseStore"/>) or several (<see cref="UseStores"/>), and the
+/// Composes an <see cref="IndexEngine"/>: one store (<see cref="UseStore"/>) or several (<see cref="UseStores"/>), and the
 /// host's ports. A builder opens one engine.
 /// </summary>
 public sealed class EngineBuilder

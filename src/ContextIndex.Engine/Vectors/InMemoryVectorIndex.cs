@@ -16,7 +16,7 @@ public sealed record InMemoryVectorIndexOptions
     public static InMemoryVectorIndexOptions Default { get; } = new();
 
     /// <summary>
-    /// Candidates re-ranked with float32 vectors per requested hit (design 3.4). The int8 ranking picks
+    /// Candidates re-ranked with float32 vectors per requested hit. The int8 ranking picks
     /// <c>max(limit × RerankFactor, MinRerankCandidates)</c> candidates; 0 turns re-ranking off.
     /// </summary>
     public int RerankFactor { get; init; } = 4;
@@ -55,7 +55,7 @@ public enum VectorIndexTrimReason
 }
 
 /// <summary>
-/// The engine's default vector search (design 3.4, decision 8): ranks the vectors of one collection and one model in memory.
+/// The engine's default vector search: ranks the vectors of one collection and one model in memory.
 /// <list type="bullet">
 /// <item>Vectors are loaded lazily on the first search (<see cref="IndexStoreBase.LoadVectorsAsync"/>, or paged reads), normalised
 /// and kept as int8 with one scale per vector; a search scores every allowed vector with SIMD int8 dot products.</item>
@@ -671,7 +671,7 @@ public sealed class InMemoryVectorIndex : IDisposable
 }
 
 /// <summary>
-/// Releases the memory of registered <see cref="InMemoryVectorIndex"/>es (design 3.4): on every tick of its timer it unloads idle
+/// Releases the memory of registered <see cref="InMemoryVectorIndex"/>es: on every tick of its timer it unloads idle
 /// indexes, and every index when the process is under memory pressure (the GC's memory load reached its high-load threshold, or the
 /// host's own signal). Hosts may also call <see cref="Trim"/> from their own memory notifications.
 /// </summary>

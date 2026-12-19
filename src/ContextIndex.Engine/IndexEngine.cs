@@ -12,7 +12,7 @@ using ContextIndex.Engine.Stores;
 
 namespace ContextIndex.Engine;
 
-/// <summary>A collection and where its documents come from (design 3.1).</summary>
+/// <summary>A collection and where its documents come from.</summary>
 /// <param name="Id">The collection id (<see cref="CollectionId"/>).</param>
 /// <param name="Sources">Its sources, each with its own id. Folders must not overlap.</param>
 public sealed record CollectionSpec(string Id, IReadOnlyList<CollectionSource> Sources)

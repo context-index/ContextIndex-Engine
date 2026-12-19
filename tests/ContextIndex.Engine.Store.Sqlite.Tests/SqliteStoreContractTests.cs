@@ -54,7 +54,7 @@ public sealed class SqliteStoreRequiredContractTests : RequiredStoreContractTest
 
 public sealed class SqliteStoreOptionalContractTests : OptionalStoreContractTests<SqliteStoreFactory>;
 
-/// <summary>Creates <see cref="CallCountingIndexStore"/> decorators over SQLite stores (design 3.3: decorators keep the contract).</summary>
+/// <summary>Creates <see cref="CallCountingIndexStore"/> decorators over SQLite stores (decorators keep the contract).</summary>
 public sealed class DecoratedSqliteStoreFactory : IStoreFactory
 {
     private readonly SqliteStoreFactory _inner = new();

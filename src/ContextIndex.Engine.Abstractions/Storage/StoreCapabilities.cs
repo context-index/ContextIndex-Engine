@@ -5,7 +5,7 @@
 
 namespace ContextIndex.Engine.Storage;
 
-/// <summary>How a store provides an optional feature (design 3.3).</summary>
+/// <summary>How a store provides an optional feature.</summary>
 public enum CapabilityLevel
 {
     /// <summary>The feature is not available: its members throw <see cref="StoreFeatureNotSupportedException"/>.</summary>
@@ -76,7 +76,7 @@ public sealed record StoreCapabilities
 
     public CapabilityLevel BulkVectorLoad { get; init; } = CapabilityLevel.Emulated;
 
-    /// <summary>NotSupported by default: the engine ranks vectors in memory (design 3.4).</summary>
+    /// <summary>NotSupported by default: the engine ranks vectors in memory.</summary>
     public CapabilityLevel VectorSearch { get; init; } = CapabilityLevel.NotSupported;
 
     public CapabilityLevel VectorIndexMaintenance { get; init; } = CapabilityLevel.NoOp;

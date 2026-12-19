@@ -12,7 +12,7 @@ using Xunit;
 namespace ContextIndex.Engine.Testing;
 
 /// <summary>
-/// REQUIRED store contract tests (design 3.3, 6): every store must pass them, whatever its capabilities. A store's test project
+/// REQUIRED store contract tests: every store must pass them, whatever its capabilities. A store's test project
 /// derives one class from this with its factory.
 /// </summary>
 public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFactory>

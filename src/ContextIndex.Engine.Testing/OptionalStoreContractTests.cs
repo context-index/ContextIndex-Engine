@@ -11,7 +11,7 @@ using Xunit;
 namespace ContextIndex.Engine.Testing;
 
 /// <summary>
-/// OPTIONAL store contract tests (design 3.3, 6), per feature: Native or Emulated → the feature works; NoOp → the call succeeds and
+/// OPTIONAL store contract tests, per feature: Native or Emulated → the feature works; NoOp → the call succeeds and
 /// changes nothing; NotSupported → the member throws only <see cref="StoreFeatureNotSupportedException"/> and indexing, search and
 /// deletion still work. Plus the capability consistency check.
 /// </summary>

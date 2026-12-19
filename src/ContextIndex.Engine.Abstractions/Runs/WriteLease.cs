@@ -9,7 +9,7 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Runs;
 
 /// <summary>
-/// Host port that keeps two index runs from writing to one collection at the same time (design 3.10). The engine's default works inside
+/// Host port that keeps two index runs from writing to one collection at the same time. The engine's default works inside
 /// one process; a host whose index is opened by several processes supplies its own, for example a file lock.
 /// </summary>
 public interface IWriteLease

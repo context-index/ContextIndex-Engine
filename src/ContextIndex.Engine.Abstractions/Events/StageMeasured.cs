@@ -5,7 +5,7 @@
 
 namespace ContextIndex.Engine.Events;
 
-/// <summary>A measured stage of engine work (design 3.11, N5).</summary>
+/// <summary>A measured stage of engine work.</summary>
 public enum EngineStage
 {
     Parse,

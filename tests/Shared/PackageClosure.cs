@@ -12,14 +12,14 @@ namespace ContextIndex.Engine.Testing;
 public sealed record PackageClosureResult(
     IReadOnlyList<string> Packages, IReadOnlyList<string> FrameworkReferences, IReadOnlyList<string> Projects);
 
-/// <summary>What deploying a package closure for one runtime adds, in bytes (design 4.4: the engine's share of an installer).</summary>
+/// <summary>What deploying a package closure for one runtime adds, in bytes (the engine's share of an installer).</summary>
 public sealed record DeploymentSize(long EngineAssemblies, long PackageAssemblies, long NativeAssets, IReadOnlyList<string> NativeFiles)
 {
     public long Total => EngineAssemblies + PackageAssemblies + NativeAssets;
 }
 
 /// <summary>
-/// Reads the restored closure of the engine's packages for the closure and size tests (design 4.4). A package's closure is the
+/// Reads the restored closure of the engine's packages for the closure and size tests. A package's closure is the
 /// packages its restore resolved (all target frameworks, without build-only references such as the public API analyzer), plus the
 /// framework references of the package itself, of every engine project it references (followed through their own restore
 /// results) and of every package in it. Project and package names are checked against fixed patterns and the repository's own

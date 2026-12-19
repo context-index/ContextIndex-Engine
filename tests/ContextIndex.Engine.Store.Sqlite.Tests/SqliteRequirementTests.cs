@@ -46,7 +46,7 @@ public sealed class SqliteEngineExceptionTests : EngineExceptionTests
     protected override System.Reflection.Assembly[] Assemblies => [typeof(IndexStoreBase).Assembly, typeof(SqliteIndexStore).Assembly];
 }
 
-/// <summary>The public store id and the error codes of the SQLite store (design 3.11, N6 and N7).</summary>
+/// <summary>The public store id and the error codes of the SQLite store.</summary>
 public sealed class SqliteRequirementTests : IAsyncDisposable
 {
     private readonly SqliteStoreFactory _factory = new();

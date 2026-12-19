@@ -9,7 +9,7 @@ using Xunit;
 namespace ContextIndex.Engine.Testing;
 
 /// <summary>
-/// Data-driven key vectors of the contract tests (design 3.2, 6). Theories take the vector's name: some keys contain characters
+/// Data-driven key vectors of the contract tests. Theories take the vector's name: some keys contain characters
 /// that cannot travel through test-case serialisation (unpaired surrogates).
 /// </summary>
 public static class KeyVectors

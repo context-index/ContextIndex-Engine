@@ -33,7 +33,7 @@ public sealed record IndexRunnerOptions
 public sealed record IndexRunOutcome(IndexRun Run, Exception? Exception, Exception? JournalException);
 
 /// <summary>
-/// Runs index work and records it in the journal (design 3.8, E7). Every run ends <see cref="IndexRunState.Completed"/>,
+/// Runs index work and records it in the journal. Every run ends <see cref="IndexRunState.Completed"/>,
 /// <see cref="IndexRunState.Failed"/> or <see cref="IndexRunState.Cancelled"/>, whatever the work throws; the end is written without the
 /// caller's cancellation token and tried twice.
 /// </summary>

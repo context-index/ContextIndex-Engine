@@ -8,7 +8,7 @@ using Microsoft.Data.Sqlite;
 
 namespace ContextIndex.Engine.Store.Sqlite;
 
-/// <summary>Sealed read-only editions (design 3.11, N2).</summary>
+/// <summary>Sealed read-only editions.</summary>
 public sealed partial class SqliteIndexStore
 {
     /// <summary>Default of <see cref="MaxEditionStreamBytes"/>: 256 MiB.</summary>

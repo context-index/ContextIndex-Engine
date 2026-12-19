@@ -8,7 +8,7 @@ using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Testing;
 
-/// <summary>Reflection checks of design 3.3: capability consistency and reference-store completeness.</summary>
+/// <summary>Reflection checks: capability consistency and reference-store completeness.</summary>
 public static class StoreCapabilityChecks
 {
     private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;

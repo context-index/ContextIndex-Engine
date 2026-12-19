@@ -16,7 +16,7 @@ public interface IRunJournalFactory : IAsyncDisposable
 }
 
 /// <summary>
-/// The run-journal contract (design 3.8, E7): the rules of <see cref="IRunJournal"/>, and runs that are cancelled, throw or lose their
+/// The run-journal contract: the rules of <see cref="IRunJournal"/>, and runs that are cancelled, throw or lose their
 /// process at every stage never stay <see cref="IndexRunState.Running"/>.
 /// </summary>
 public abstract class RunJournalContractTests<TFactory> : IAsyncDisposable

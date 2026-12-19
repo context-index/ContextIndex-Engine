@@ -10,7 +10,7 @@ using Microsoft.Data.Sqlite;
 
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
-/// <summary>Reference-store completeness (design 3.3, 6) and the SQLite-specific open rules.</summary>
+/// <summary>Reference-store completeness and the SQLite-specific open rules.</summary>
 public sealed class SqliteIndexStoreTests : IAsyncDisposable
 {
     private static readonly Guid Source = Guid.Parse("c5a0f7a2-1d3b-4f0e-8b6c-2e9d4a7b1c01");

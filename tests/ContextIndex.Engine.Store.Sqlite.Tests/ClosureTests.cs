@@ -9,9 +9,9 @@ using ContextIndex.Engine.Testing;
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>
-/// Closure and size of the SQLite store (design 4.4, E4): its closure through project references and restored packages may not
+/// Closure and size of the SQLite store: its closure through project references and restored packages may not
 /// contain Npgsql, Pgvector, ASP.NET Core or any other banned package, and the size of a win-x64 deployment of it is measured (no
-/// limit yet: the baseline is recorded first, design 4.4).
+/// limit yet: the baseline is recorded first).
 /// </summary>
 public sealed class ClosureTests
 {

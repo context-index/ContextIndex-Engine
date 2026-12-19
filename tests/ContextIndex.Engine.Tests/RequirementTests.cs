@@ -20,7 +20,7 @@ public sealed class CoreEngineExceptionTests : EngineExceptionTests
     protected override Assembly[] Assemblies => [typeof(IndexStoreBase).Assembly, typeof(EngineStoreOpener).Assembly];
 }
 
-/// <summary>Timing of store writes (design 3.11, N5).</summary>
+/// <summary>Timing of store writes.</summary>
 public sealed class WriteMeasurementTests
 {
     private static readonly Guid Source = Guid.Parse("2f1b6c1e-9a35-4b0e-8f4f-6d1c2b3a4e01");
@@ -65,7 +65,7 @@ public sealed class WriteMeasurementTests
     }
 }
 
-/// <summary>The shared memory limit of vector indexes (design 3.11, N1).</summary>
+/// <summary>The shared memory limit of vector indexes.</summary>
 public sealed class VectorMemoryBudgetTests
 {
     private static readonly Guid Source = Guid.Parse("2f1b6c1e-9a35-4b0e-8f4f-6d1c2b3a4e02");

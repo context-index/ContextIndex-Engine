@@ -8,7 +8,7 @@ using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Tests;
 
-/// <summary><see cref="DelegatingIndexStore"/>: forwards every member, applies the entry-point rules once (design 3.3).</summary>
+/// <summary><see cref="DelegatingIndexStore"/>: forwards every member, applies the entry-point rules once.</summary>
 public sealed class DelegatingIndexStoreTests
 {
     private static readonly Guid Source = Guid.Parse("6c2b8f0e-1d3a-4f5b-8e7c-9a0b1c2d3e01");

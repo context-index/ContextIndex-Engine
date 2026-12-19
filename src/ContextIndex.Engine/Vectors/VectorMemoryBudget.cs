@@ -6,7 +6,7 @@
 namespace ContextIndex.Engine.Vectors;
 
 /// <summary>
-/// One memory limit for many <see cref="InMemoryVectorIndex"/>es (design 3.11, N1): pass it as
+/// One memory limit for many <see cref="InMemoryVectorIndex"/>es: pass it as
 /// <see cref="InMemoryVectorIndexOptions.Budget"/>. When the loaded indexes exceed <see cref="MaxBytes"/>, the least recently searched
 /// ones unload; they load again at their next search. An index that is larger than the whole budget is not kept: every search loads
 /// it. The budget counts what stays loaded (<see cref="InMemoryVectorIndex.LoadedBytes"/>, an approximation), not what running

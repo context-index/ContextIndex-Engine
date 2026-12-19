@@ -5,7 +5,7 @@
 
 namespace ContextIndex.Engine.Storage;
 
-/// <summary>How a store is opened (design 3.3, Q10).</summary>
+/// <summary>How a store is opened.</summary>
 public enum StoreOpenMode
 {
     ReadWrite,
@@ -32,7 +32,7 @@ public enum StoreUpgradePolicy
 public sealed record StoreInfo(string? FormatFingerprint, int SchemaVersion, bool WasReset)
 {
     /// <summary>
-    /// The public store id (design 3.11, N7): 32 random hexadecimal digits, made when the store was created and kept inside it. It is
+    /// The public store id: 32 random hexadecimal digits, made when the store was created and kept inside it. It is
     /// not derived from a path, a name or a secret, so hosts may show and log it. It stays the same when the file is renamed or moved
     /// and in every copy of the file (see <see cref="IndexStoreBase.RenewInstanceIdAsync"/>). It changes when an engine upgrade resets
     /// the schema: <see cref="PreviousInstanceId"/> then has the old id. Null when a store opened read-only has none yet.
@@ -47,7 +47,7 @@ public sealed record StoreInfo(string? FormatFingerprint, int SchemaVersion, boo
 }
 
 /// <summary>
-/// One sweep run over a source (design 3.3, Q2): keys marked seen survive, <c>RemoveUnseenAsync</c> deletes the rest.
+/// One sweep run over a source: keys marked seen survive, <c>RemoveUnseenAsync</c> deletes the rest.
 /// <see cref="StoreState"/> belongs to the store that created the run.
 /// </summary>
 public sealed class SweepRun
@@ -73,7 +73,7 @@ public sealed class SweepRun
 public sealed record StoreStatistics(long Documents, long Chunks, long? Vectors, long? SizeBytes);
 
 /// <summary>
-/// A read snapshot (design 3.3): several reads of one state of the store. Read through <see cref="Reader"/>.
+/// A read snapshot: several reads of one state of the store. Read through <see cref="Reader"/>.
 /// <list type="bullet">
 /// <item>Feature <see cref="StoreFeature.ReadSnapshot"/> Native: the snapshot holds a read transaction. Every read through
 /// <see cref="Reader"/> sees the state of the moment the snapshot began, whatever is written meanwhile; no retry is needed.

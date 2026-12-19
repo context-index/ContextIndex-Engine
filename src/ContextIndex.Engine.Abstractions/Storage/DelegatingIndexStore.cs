@@ -6,7 +6,7 @@
 namespace ContextIndex.Engine.Storage;
 
 /// <summary>
-/// Base class of store decorators (logging, metrics, caching; design 3.3). Every <c>…Core</c> member and
+/// Base class of store decorators (logging, metrics, caching). Every <c>…Core</c> member and
 /// <see cref="Capabilities"/> forward to <see cref="Inner"/>; a decorator overrides the members it wants to observe and calls
 /// <c>base</c>. A reflection test fails if a member of <see cref="IndexStoreBase"/> is not forwarded.
 /// <para>

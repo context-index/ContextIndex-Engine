@@ -12,7 +12,7 @@ using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
 using ContextIndex.Engine.Vectors;
 
-// Measures the in-memory vector path (design 3.4): load time, index memory (from its array sizes), and p50/p95 query latency with and without float32 re-rank.
+// Measures the in-memory vector path: load time, index memory (from its array sizes), and p50/p95 query latency with and without float32 re-rank.
 // The vectors come from a synthetic store that generates them from the chunk id, so the store itself holds nothing; the numbers
 // cover only the engine's index. They describe the machine they ran on and are not limits or promises. The first search of the
 // first row also pays the JIT compilation of the search path.

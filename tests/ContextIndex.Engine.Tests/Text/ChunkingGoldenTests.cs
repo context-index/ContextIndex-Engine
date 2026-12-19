@@ -9,7 +9,7 @@ using ContextIndex.Engine.Text;
 namespace ContextIndex.Engine.Tests.Text;
 
 /// <summary>
-/// The default chunking equals the one of ContextIndex (design 6): <c>chunking-golden.json</c> holds texts in several scripts and formats
+/// The default chunking equals the one of ContextIndex: <c>chunking-golden.json</c> holds texts in several scripts and formats
 /// and the chunks ContextIndex made of them. A changed result needs a new <see cref="Events.EngineFormat"/>.
 /// </summary>
 public sealed class ChunkingGoldenTests

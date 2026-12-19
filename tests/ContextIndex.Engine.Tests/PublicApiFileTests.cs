@@ -7,7 +7,7 @@ using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Tests;
 
-/// <summary>Every package tracks its public API (design 4.3): both PublicAPI files exist and the analyzer is wired for all of src.</summary>
+/// <summary>Every package tracks its public API: both PublicAPI files exist and the analyzer is wired for all of src.</summary>
 public sealed class PublicApiFileTests
 {
     public static TheoryData<string> Projects() => [.. ProjectNames()];

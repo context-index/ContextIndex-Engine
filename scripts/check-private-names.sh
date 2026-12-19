@@ -4,7 +4,7 @@
 # SPDX-FileCopyrightText: 2026 Husam Ebish
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 #
-# Private-name scan (design 5.1): fails when a name from the private word list appears in a tracked file, in any commit of the
+# Private-name scan: fails when a name from the private word list appears in a tracked file, in any commit of the
 # history (content, message, author) or in a branch or tag name. The list is NEVER committed: it is read from the environment
 # variable ENGINE_PRIVATE_NAMES (one name per line; commas also separate), matched case-insensitively as fixed strings.
 # The output never prints a matched name, only where it was found, so that CI logs stay clean once the repository is public.

@@ -14,7 +14,7 @@ using ContextIndex.Engine.Text;
 
 namespace ContextIndex.Engine.Tests.Files;
 
-/// <summary>The file connector and its <see cref="ScanPolicy"/>: selection, links, cloud files, reading, change tokens (design 3.7, 6).</summary>
+/// <summary>The file connector and its <see cref="ScanPolicy"/>: selection, links, cloud files, reading, change tokens.</summary>
 public sealed class FileSystemConnectorTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "engine-files-" + Guid.NewGuid().ToString("N")[..8]);
@@ -440,7 +440,7 @@ public sealed class FileSystemConnectorTests : IDisposable
     public void The_shebang_tells_the_kind_of_a_script(string firstLine, string kind) =>
         Assert.Equal(kind, FileKinds.ForPath("scripts/run", firstLine));
 
-    /// <summary>Three sources in one collection, one far from the others; unchanged files are never opened (design 3.2, 6).</summary>
+    /// <summary>Three sources in one collection, one far from the others; unchanged files are never opened.</summary>
     [Fact]
     public async Task Scanned_files_are_indexed_searched_skipped_when_unchanged_and_kept_when_a_source_is_missing()
     {

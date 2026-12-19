@@ -9,7 +9,7 @@ using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Tests;
 
-/// <summary>Capability consistency checker, store-contract shape and package closure of the core packages (design 3.3, 4.4).</summary>
+/// <summary>Capability consistency checker, store-contract shape and package closure of the core packages.</summary>
 public sealed class ArchitectureTests
 {
     [Fact]

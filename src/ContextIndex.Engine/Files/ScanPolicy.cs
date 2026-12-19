@@ -31,7 +31,7 @@ public enum LinkMode
 }
 
 /// <summary>
-/// Which files a <see cref="FileSource"/> lists (design 3.7). Start from <see cref="Code"/> or <see cref="Documents"/> and change it with
+/// Which files a <see cref="FileSource"/> lists. Start from <see cref="Code"/> or <see cref="Documents"/> and change it with
 /// <c>with</c>. Files that typically hold secrets (<c>.env</c>, private keys, credential files) and the folder <c>.git</c> are never listed.
 /// </summary>
 public sealed record ScanPolicy

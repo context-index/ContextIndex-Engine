@@ -3,7 +3,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Contracts: document model, store contract (IndexStoreBase), capabilities, messages. No third-party dependency (design 4.1). -->
+  <!-- Contracts: document model, store contract (IndexStoreBase), capabilities, messages. No third-party dependency. -->
   <PropertyGroup>
     <TargetFramework></TargetFramework>
     <TargetFrameworks>$(EngineAbstractionsTargetFrameworks)</TargetFrameworks>
