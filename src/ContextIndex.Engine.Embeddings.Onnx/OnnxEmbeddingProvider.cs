@@ -1,0 +1,636 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.X86;
+using System.Text.Json;
+using ContextIndex.Engine.Embeddings.Onnx.Tokenizers;
+using Microsoft.ML.OnnxRuntime;
+
+namespace ContextIndex.Engine.Embeddings.Onnx;
+
+/// <summary>Which of the chosen devices work.</summary>
+public enum EmbeddingDeviceUse
+{
+    /// <summary>The first device that can run the model; the others are its fallbacks.</summary>
+    First,
+
+    /// <summary>All devices that can run the model and return the same vectors as the first of them, at the same time.</summary>
+    All,
+}
+
+/// <summary>Options of an <see cref="OnnxEmbeddingProvider"/>.</summary>
+public sealed record OnnxEmbeddingOptions
+{
+    /// <summary>The devices in order of preference. Default: the processor.</summary>
+    public IReadOnlyList<IExecutionProviderModule> Devices { get; init; } = [ExecutionProviders.Cpu];
+
+    /// <summary>Which of the devices work.</summary>
+    public EmbeddingDeviceUse DeviceUse { get; init; } = EmbeddingDeviceUse.First;
+
+    /// <summary>
+    /// Inferences at the same time on a device without batches (the processor), each on one thread. Default: half of the logical
+    /// processors, at most 16.
+    /// </summary>
+    public int Parallelism { get; init; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 16);
+
+    /// <summary>Inferences at the same time on a device with batches.</summary>
+    public int BatchesPerDevice { get; init; } = 1;
+
+    /// <summary>The most padded tokens in one batch.</summary>
+    public int MaxBatchTokens { get; init; } = 8_192;
+
+    /// <summary>
+    /// Working memory of all inferences at one time, in bytes, by estimate; the weights of the model come on top. A text that needs more
+    /// by itself still runs, but alone.
+    /// </summary>
+    public long MemoryBudgetBytes { get; init; } = 1L << 30;
+
+    /// <summary>The model leaves the memory when it was not used for this long; the next call loads it again. Null: it stays.</summary>
+    public TimeSpan? UnloadAfter { get; init; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>Receives the speed of every call with at least 8 passages. A failing store never fails a call.</summary>
+    public ISpeedSampleStore? SpeedSamples { get; init; }
+
+    /// <summary>Receives what was found at every load of the model. A failing store never fails a call.</summary>
+    public IHardwareProfileStore? HardwareProfiles { get; init; }
+
+    /// <summary>The clock; replaced in tests.</summary>
+    public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
+    /// <summary>Opens the model on a device; replaced in tests.</summary>
+    internal Func<IExecutionProviderModule, string, InferenceSession> OpenSession { get; init; } = OnnxEmbeddingProvider.OpenSession;
+}
+
+/// <summary>
+/// Embeddings computed on this machine with ONNX Runtime. It makes no network call.
+/// <list type="bullet">
+/// <item>The model is loaded by the first call (or <see cref="LoadAsync"/>) and leaves the memory when it is idle.</item>
+/// <item>The processor gets one text per inference: the vector of a text never depends on the other texts of the call. Devices with
+/// batches are checked for that when they are loaded; one that fails the check gets single texts too.</item>
+/// <item>When a batch fails, its texts are tried one by one, so only the text that causes the failure gets an error.</item>
+/// </list>
+/// </summary>
+public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
+{
+    private const double MinDeviceCosine = 0.999;
+    private const double MinBatchCosine = 0.99999;
+    private const int LengthStep = 16;
+    private const int MinSampledTexts = 8;
+    private const int MaxCharactersPerToken = 256;
+
+    private static readonly string[] ProbeTexts =
+    [
+        "x",
+        "How is an order placed?",
+        "Bestellungen werden erst nach der Zahlungsbestätigung versendet; die Rückgabefrist beträgt dreißig Tage.",
+        "تُشحن الطلبات بعد تأكيد الدفع.",
+        "SELECT o.id, o.total FROM orders o JOIN customers c ON c.id = o.customer_id WHERE c.country = 'CH' ORDER BY o.total DESC;",
+    ];
+
+    private readonly OnnxEmbeddingModel _model;
+    private readonly IEmbeddingModelSource _source;
+    private readonly OnnxEmbeddingOptions _options;
+    private readonly SemaphoreSlim _loading = new(1, 1);
+    private readonly Lock _gate = new();
+    private readonly ITimer? _idleTimer;
+    private LoadedModel? _loaded;
+    private IReadOnlyList<EmbeddingDeviceStatus> _devices = [];
+    private long _lastUsed;
+    private bool _disposed;
+
+    /// <summary>Creates a provider. Nothing is loaded yet.</summary>
+    public OnnxEmbeddingProvider(OnnxEmbeddingModel model, IEmbeddingModelSource source, OnnxEmbeddingOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(source);
+        model.Validate();
+        _model = model;
+        _source = source;
+        _options = options ?? new OnnxEmbeddingOptions();
+        ArgumentOutOfRangeException.ThrowIfLessThan(_options.Parallelism, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(_options.BatchesPerDevice, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(_options.MaxBatchTokens, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(_options.MemoryBudgetBytes, 1, nameof(options));
+        if (_options.Devices.Count == 0)
+        {
+            throw new ArgumentException("At least one device is needed.", nameof(options));
+        }
+        Space = model.Space;
+        Memory = new MemoryGate(_options.MemoryBudgetBytes);
+        if (_options.UnloadAfter is { } idle)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(idle, TimeSpan.Zero, nameof(options));
+            _idleTimer = _options.TimeProvider.CreateTimer(_ => UnloadIdle(idle), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    /// <inheritdoc/>
+    public VectorSpace Space { get; }
+
+    /// <inheritdoc/>
+    public int MaxInputTokens => _model.MaxInputTokens;
+
+    /// <inheritdoc/>
+    public int PreferredBatchSize => Math.Clamp(_options.Parallelism * 16, 16, 256);
+
+    /// <summary>The model is in memory.</summary>
+    public bool IsLoaded
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _loaded is not null;
+            }
+        }
+    }
+
+    /// <summary>What became of the devices at the last load; empty before it.</summary>
+    public IReadOnlyList<EmbeddingDeviceStatus> Devices => Volatile.Read(ref _devices);
+
+    internal MemoryGate Memory { get; }
+
+    /// <summary>Loads the model now, for example before the first search.</summary>
+    public async Task LoadAsync(CancellationToken cancellationToken = default) => Release(await AcquireAsync(cancellationToken));
+
+    /// <summary>
+    /// Removes the model from the memory; the next call loads it again. A model in use leaves when its last call ends. Returns false when
+    /// nothing was loaded.
+    /// </summary>
+    public bool Unload()
+    {
+        lock (_gate)
+        {
+            return Detach();
+        }
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<IReadOnlyList<EmbeddingResult>> EmbedAsync(
+        IReadOnlyList<string> inputs, EmbeddingPurpose purpose, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        if (inputs.Any(input => input is null))
+        {
+            throw new ArgumentException("A text is null.", nameof(inputs));
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (inputs.Count == 0)
+        {
+            return [];
+        }
+        var loaded = await AcquireAsync(cancellationToken);
+        try
+        {
+            var started = _options.TimeProvider.GetTimestamp();
+            var results = await Task.Run(() => EmbedAllAsync(loaded, inputs, purpose, cancellationToken), cancellationToken);
+            if (purpose == EmbeddingPurpose.Passage)
+            {
+                await RecordSpeedAsync(loaded, results, _options.TimeProvider.GetElapsedTime(started));
+            }
+            return results;
+        }
+        finally
+        {
+            Release(loaded);
+        }
+    }
+
+    /// <summary>Unloads the model. Calls that are still running finish.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            Detach();
+        }
+        if (_idleTimer is not null)
+        {
+            await _idleTimer.DisposeAsync();
+        }
+    }
+
+    internal static InferenceSession OpenSession(IExecutionProviderModule module, string modelPath)
+    {
+        OnnxTelemetry.DisableEvents();
+        for (var level = GraphOptimizationLevel.ORT_ENABLE_ALL; ; level = GraphOptimizationLevel.ORT_ENABLE_BASIC)
+        {
+            // One thread per inference: several texts at the same time are faster than several threads for one text.
+            using var options = new SessionOptions
+            {
+                GraphOptimizationLevel = level,
+                ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
+                IntraOpNumThreads = 1,
+                InterOpNumThreads = 1,
+            };
+            module.Configure(options);
+            try
+            {
+                return new InferenceSession(modelPath, options);
+            }
+            catch (OnnxRuntimeException) when (level == GraphOptimizationLevel.ORT_ENABLE_ALL)
+            {
+                // Some exports fail only in the later optimisations: try again without them.
+            }
+        }
+    }
+
+    private async ValueTask<LoadedModel> AcquireAsync(CancellationToken cancellationToken)
+    {
+        if (TryUse() is { } ready)
+        {
+            return ready;
+        }
+        await _loading.WaitAsync(cancellationToken);
+        try
+        {
+            if (TryUse() is { } loadedMeanwhile)
+            {
+                return loadedMeanwhile;
+            }
+            var loaded = await Task.Run(() => LoadModelAsync(cancellationToken), cancellationToken);
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    loaded.Dispose();
+                    throw new ObjectDisposedException(nameof(OnnxEmbeddingProvider));
+                }
+                loaded.Users = 1;
+                return _loaded = loaded;
+            }
+        }
+        finally
+        {
+            _loading.Release();
+        }
+    }
+
+    private LoadedModel? TryUse()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_loaded is not null)
+            {
+                _loaded.Users++;
+            }
+            return _loaded;
+        }
+    }
+
+    private void Release(LoadedModel loaded)
+    {
+        lock (_gate)
+        {
+            _lastUsed = _options.TimeProvider.GetTimestamp();
+            if (--loaded.Users > 0)
+            {
+                return;
+            }
+            if (loaded.Retired)
+            {
+                loaded.Dispose();
+            }
+            else if (_options.UnloadAfter is { } idle)
+            {
+                _idleTimer!.Change(idle, Timeout.InfiniteTimeSpan);
+            }
+        }
+    }
+
+    private void UnloadIdle(TimeSpan idle)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _loaded is not { Users: 0 })
+            {
+                return;
+            }
+            var remaining = idle - _options.TimeProvider.GetElapsedTime(_lastUsed);
+            if (remaining <= TimeSpan.Zero)
+            {
+                Detach();
+            }
+            else
+            {
+                _idleTimer!.Change(remaining, Timeout.InfiniteTimeSpan);
+            }
+        }
+    }
+
+    /// <summary>Call under the lock.</summary>
+    private bool Detach()
+    {
+        if (_loaded is not { } loaded)
+        {
+            return false;
+        }
+        _loaded = null;
+        loaded.Retired = true;
+        if (loaded.Users == 0)
+        {
+            loaded.Dispose();
+        }
+        return true;
+    }
+
+    private async Task<LoadedModel> LoadModelAsync(CancellationToken cancellationToken)
+    {
+        var folder = await _source.FindModelFolderAsync(_model.Id, cancellationToken)
+            ?? throw new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingModelMissing));
+        var modelPath = Path.Combine(folder, _model.ModelFile);
+        var tokenizerPath = Path.Combine(folder, _model.TokenizerFile);
+        if (!File.Exists(modelPath) || !File.Exists(tokenizerPath))
+        {
+            throw new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingModelMissing));
+        }
+        var (tokenizer, probes) = LoadTokenizer(tokenizerPath);
+
+        var devices = new List<PooledDevice>();
+        var statuses = new List<EmbeddingDeviceStatus>();
+        float[]?[]? reference = null;
+        Exception? failure = null;
+        try
+        {
+            foreach (var module in _options.Devices)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                InferenceSession? opened = null;
+                try
+                {
+                    opened = _options.OpenSession(module, modelPath);
+                    var session = new ModelSession(opened, _model, tokenizer.PadId);
+                    float[]?[] vectors = [.. probes.Select(probe => session.Run([probe], probe.Length, cancellationToken)[0])];
+                    var cosine = reference is null ? (double?)null : MinCosine(reference, vectors);
+                    if (cosine < MinDeviceCosine)
+                    {
+                        opened.Dispose();
+                        statuses.Add(new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Inconsistent) { MinCosine = cosine });
+                        continue;
+                    }
+                    var independent = !module.UsesBatches
+                        || MinCosine(vectors, session.Run(probes, Padded(probes.Max(probe => probe.Length)), cancellationToken)) >= MinBatchCosine;
+                    reference ??= vectors;
+                    devices.Add(new PooledDevice(
+                        module, session, module.UsesBatches ? _options.BatchesPerDevice : _options.Parallelism, module.UsesBatches && independent));
+                    statuses.Add(new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Active) { MinCosine = cosine, BatchIndependent = independent });
+                }
+                catch (Exception exception)
+                {
+                    opened?.Dispose();
+                    if (exception is OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    failure ??= exception;
+                    statuses.Add(new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Failed) { Error = exception.GetType().Name });
+                    continue;
+                }
+                if (_options.DeviceUse == EmbeddingDeviceUse.First)
+                {
+                    break;
+                }
+            }
+            Volatile.Write(ref _devices, statuses.AsReadOnly());
+            await SaveProfileAsync(statuses);
+            return devices.Count > 0 ? new LoadedModel(tokenizer, devices) : throw Unusable(failure!);
+        }
+        catch
+        {
+            foreach (var device in devices)
+            {
+                device.Session.Dispose();
+            }
+            throw;
+        }
+    }
+
+    private (IEmbeddingTokenizer Tokenizer, int[][] Probes) LoadTokenizer(string path)
+    {
+        try
+        {
+            var tokenizer = EmbeddingTokenizer.Load(path);
+            return (tokenizer, [.. ProbeTexts.Select(text => tokenizer.Encode(text, _model.MaxInputTokens))]);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or JsonException or KeyNotFoundException or InvalidOperationException
+            or FormatException or ArgumentException or IndexOutOfRangeException or IOException or UnauthorizedAccessException)
+        {
+            throw new EmbeddingException(
+                EngineMessage.Create(EngineMessageCodes.EmbeddingModelInvalid, ("Reason", "tokenizer")), exception);
+        }
+    }
+
+    /// <summary>Why no device works, from the first failure (that of the preferred device).</summary>
+    private static EmbeddingException Unusable(Exception failure) => failure switch
+    {
+        DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or TypeInitializationException =>
+            new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingRuntimeMissing), failure),
+        InvalidDataException => new EmbeddingException(
+            EngineMessage.Create(EngineMessageCodes.EmbeddingModelInvalid, ("Reason", "model")), failure),
+        _ => new EmbeddingException(
+            EngineMessage.Create(EngineMessageCodes.EmbeddingDeviceUnavailable, ("Error", failure.GetType().Name)), failure),
+    };
+
+    /// <summary>The smallest similarity. Texts without a vector on both sides are equal; on one side only, they are not.</summary>
+    private static double MinCosine(float[]?[] a, float[]?[] b) => a.Zip(b, (x, y) => (x, y) switch
+    {
+        (null, null) => 1,
+        (null, _) or (_, null) => 0,
+        _ => PoolingMath.Cosine(x, y),
+    }).Min();
+
+    private async Task<IReadOnlyList<EmbeddingResult>> EmbedAllAsync(
+        LoadedModel loaded, IReadOnlyList<string> inputs, EmbeddingPurpose purpose, CancellationToken cancellationToken)
+    {
+        var results = new EmbeddingResult[inputs.Count];
+        var encoded = new int[]?[inputs.Count];
+        var prefix = purpose == EmbeddingPurpose.Query ? _model.QueryPrefix : _model.PassagePrefix;
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = _options.Parallelism, CancellationToken = cancellationToken };
+        Parallel.For(0, inputs.Count, parallel, i =>
+        {
+            try
+            {
+                encoded[i] = loaded.Tokenizer.Encode(prefix + Cut(inputs[i]), _model.MaxInputTokens);
+            }
+            catch (Exception exception) when (exception is InvalidDataException or ArgumentException)
+            {
+                // Not valid Unicode, or a character the model has no token for.
+                results[i] = Failed(exception);
+            }
+        });
+
+        // Longest first: batches get texts of similar length, and no long text is left for the end.
+        var work = new WorkList(
+            [.. Enumerable.Range(0, inputs.Count).Where(i => encoded[i] is not null).OrderByDescending(i => encoded[i]!.Length)]);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        await Task.WhenAll(Enumerable.Range(0, Math.Min(loaded.Slots, work.Count))
+            .Select(_ => Task.Run(() => WorkAsync(loaded, work, encoded, results, stop), CancellationToken.None)));
+        return results;
+    }
+
+    private async Task WorkAsync(LoadedModel loaded, WorkList work, int[]?[] encoded, EmbeddingResult[] results, CancellationTokenSource stop)
+    {
+        try
+        {
+            while (work.HasMore)
+            {
+                var device = await loaded.RentAsync(stop.Token);
+                try
+                {
+                    var texts = work.Take(next => CountFor(device, next, encoded));
+                    if (texts.Length > 0)
+                    {
+                        await RunAsync(device, texts, encoded, results, stop.Token);
+                    }
+                }
+                finally
+                {
+                    loaded.Return(device);
+                }
+            }
+        }
+        catch
+        {
+            await stop.CancelAsync();
+            throw;
+        }
+    }
+
+    /// <summary>How many of the next texts (longest first) go into one inference.</summary>
+    private int CountFor(PooledDevice device, ReadOnlySpan<int> next, int[]?[] encoded)
+    {
+        if (!device.PadsBatches)
+        {
+            return 1;
+        }
+        var length = Padded(encoded[next[0]]!.Length);
+        var byTokens = _options.MaxBatchTokens / length;
+        var byMemory = Memory.Budget / MemoryGate.Estimate(1, length, _model.ModelDimensions);
+        return (int)Math.Clamp(Math.Min(byTokens, byMemory), 1, next.Length);
+    }
+
+    private async Task RunAsync(
+        PooledDevice device, int[] texts, int[]?[] encoded, EmbeddingResult[] results, CancellationToken cancellationToken)
+    {
+        int[][] ids = [.. texts.Select(text => encoded[text]!)];
+        var length = ids.Length == 1 ? ids[0].Length : Padded(ids[0].Length);
+        float[]?[]? vectors = null;
+        Exception? failure = null;
+        using (await Memory.EnterAsync(MemoryGate.Estimate(ids.Length, length, _model.ModelDimensions), cancellationToken))
+        {
+            try
+            {
+                vectors = device.Session.Run(ids, length, cancellationToken);
+            }
+            catch (Exception exception) when (exception is OnnxRuntimeException or InvalidDataException)
+            {
+                failure = exception;
+            }
+        }
+        if (failure is not null && texts.Length > 1)
+        {
+            foreach (var text in texts)
+            {
+                await RunAsync(device, [text], encoded, results, cancellationToken);
+            }
+            return;
+        }
+        for (var i = 0; i < texts.Length; i++)
+        {
+            results[texts[i]] = failure is not null ? Failed(failure)
+                : vectors![i] is { } vector ? EmbeddingResult.Success(vector, ids[i].Length)
+                : EmbeddingResult.Failure(EngineMessage.Create(EngineMessageCodes.EmbeddingTextFailed, ("Error", "VectorNotUsable")));
+        }
+    }
+
+    private static EmbeddingResult Failed(Exception exception) =>
+        EmbeddingResult.Failure(EngineMessage.Create(EngineMessageCodes.EmbeddingTextFailed, ("Error", exception.GetType().Name)));
+
+    /// <summary>The part of a text that can matter: a very long text is not normalised as a whole only to be cut afterwards.</summary>
+    private string Cut(string text)
+    {
+        var limit = (int)Math.Min(int.MaxValue, (long)_model.MaxInputTokens * MaxCharactersPerToken);
+        return text.Length <= limit ? text : text[..(char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit)];
+    }
+
+    /// <summary>Few different lengths, so that devices that compile a graph per shape do it rarely.</summary>
+    private static int Padded(int length) => (length + LengthStep - 1) / LengthStep * LengthStep;
+
+    private async ValueTask RecordSpeedAsync(LoadedModel loaded, IReadOnlyList<EmbeddingResult> results, TimeSpan duration)
+    {
+        var embedded = results.Count(result => result.Error is null);
+        if (_options.SpeedSamples is not { } store || embedded < MinSampledTexts)
+        {
+            return;
+        }
+        var sample = new SpeedSample(
+            _model.Id, string.Join('+', loaded.Devices.Select(device => device.Module.DeviceId)), loaded.Slots, embedded,
+            results.Sum(result => (long)result.Tokens), duration);
+        await IgnoreStoreFailureAsync(() => store.RecordAsync(sample));
+    }
+
+    private ValueTask SaveProfileAsync(List<EmbeddingDeviceStatus> devices) => _options.HardwareProfiles is not { } store
+        ? ValueTask.CompletedTask
+        : IgnoreStoreFailureAsync(() => store.SaveAsync(new HardwareProfile(_model.Id)
+        {
+            Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
+            InstructionSet = InstructionSet(),
+            LogicalProcessors = Environment.ProcessorCount,
+            OperatingSystem = RuntimeInformation.OSDescription.Trim(),
+            RuntimeVersion = typeof(InferenceSession).Assembly.GetName().Version?.ToString() ?? "",
+            Devices = [.. devices],
+            MeasuredAt = _options.TimeProvider.GetUtcNow(),
+        }));
+
+    /// <summary>Measurements are an extra: a full disk or a broken store of the host must not cost the vectors.</summary>
+    private static async ValueTask IgnoreStoreFailureAsync(Func<ValueTask> write)
+    {
+        try
+        {
+            await write();
+        }
+        catch (Exception)
+        {
+            // See above.
+        }
+    }
+
+    private static string InstructionSet() =>
+        RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64"
+        : Avx512F.IsSupported ? "avx512"
+        : AvxVnni.IsSupported ? "avx2-vnni"
+        : Avx2.IsSupported ? "avx2"
+        : "baseline";
+
+    private delegate int BatchSize(ReadOnlySpan<int> next);
+
+    /// <summary>The texts that still have to run, shared by the workers of one call.</summary>
+    private sealed class WorkList(int[] order)
+    {
+        private readonly Lock _workGate = new();
+        private int _next;
+
+        public int Count => order.Length;
+
+        public bool HasMore => Volatile.Read(ref _next) < order.Length;
+
+        public int[] Take(BatchSize size)
+        {
+            lock (_workGate)
+            {
+                if (_next >= order.Length)
+                {
+                    return [];
+                }
+                var next = order.AsSpan(_next);
+                var taken = next[..size(next)].ToArray();
+                _next += taken.Length;
+                return taken;
+            }
+        }
+    }
+}

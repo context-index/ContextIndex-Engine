@@ -1,0 +1,105 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+namespace ContextIndex.Engine.Embeddings;
+
+/// <summary>One measured call that embedded passages.</summary>
+/// <param name="ModelId">The model.</param>
+/// <param name="DeviceId">The device or devices that computed it.</param>
+/// <param name="Threads">Inferences that could run at the same time.</param>
+/// <param name="Chunks">Passages embedded.</param>
+/// <param name="Tokens">Tokens read.</param>
+/// <param name="Duration">Wall time of the call.</param>
+public sealed record SpeedSample(string ModelId, string DeviceId, int Threads, int Chunks, long Tokens, TimeSpan Duration);
+
+/// <summary>The measured speed of one model on one device with one thread count. Recent samples count more.</summary>
+public sealed record SpeedMeasurement(string ModelId, string DeviceId, int Threads)
+{
+    /// <summary>Passages of the samples, weighted.</summary>
+    public double Chunks { get; init; }
+
+    /// <summary>Tokens of the samples, weighted.</summary>
+    public double Tokens { get; init; }
+
+    /// <summary>Wall time of the samples in seconds, weighted.</summary>
+    public double Seconds { get; init; }
+
+    /// <summary>When the last sample was recorded.</summary>
+    public DateTimeOffset UpdatedAt { get; init; }
+
+    /// <summary>Passages per second; 0 without a measured time.</summary>
+    public double ChunksPerSecond => Seconds > 0 ? Chunks / Seconds : 0;
+}
+
+/// <summary>Host port that keeps measured embedding speeds, for example to estimate how long an index run takes.</summary>
+public interface ISpeedSampleStore
+{
+    /// <summary>Adds a sample.</summary>
+    ValueTask RecordAsync(SpeedSample sample, CancellationToken cancellationToken = default);
+
+    /// <summary>The speeds measured so far.</summary>
+    ValueTask<IReadOnlyList<SpeedMeasurement>> ReadAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>What became of a device when a model was loaded.</summary>
+public enum EmbeddingDeviceState
+{
+    /// <summary>The device computes vectors.</summary>
+    Active,
+
+    /// <summary>The device or its native library is not available, or it cannot run the model.</summary>
+    Failed,
+
+    /// <summary>The vectors of the device differ from those of the first active device, so it is not used.</summary>
+    Inconsistent,
+}
+
+/// <summary>A device that was tried when a model was loaded.</summary>
+public sealed record EmbeddingDeviceStatus(string DeviceId, EmbeddingDeviceState State)
+{
+    /// <summary>The type of the error for <see cref="EmbeddingDeviceState.Failed"/>. Never a message: it could contain a path.</summary>
+    public string? Error { get; init; }
+
+    /// <summary>The smallest cosine similarity with the first active device over the test texts; null for that device itself.</summary>
+    public double? MinCosine { get; init; }
+
+    /// <summary>The device computes the same vector for a text alone and in a batch. Otherwise it gets one text at a time.</summary>
+    public bool BatchIndependent { get; init; } = true;
+}
+
+/// <summary>What was found when a model was loaded on this machine. It contains no machine or user name.</summary>
+public sealed record HardwareProfile(string ModelId)
+{
+    /// <summary>The processor architecture, for example <c>X64</c>.</summary>
+    public string Architecture { get; init; } = "";
+
+    /// <summary>The instruction set that matters for inference, for example <c>avx2</c>.</summary>
+    public string InstructionSet { get; init; } = "";
+
+    /// <summary>Logical processors.</summary>
+    public int LogicalProcessors { get; init; }
+
+    /// <summary>The operating system and its version.</summary>
+    public string OperatingSystem { get; init; } = "";
+
+    /// <summary>The version of the inference runtime.</summary>
+    public string RuntimeVersion { get; init; } = "";
+
+    /// <summary>The devices that were tried, in order.</summary>
+    public IReadOnlyList<EmbeddingDeviceStatus> Devices { get; init; } = [];
+
+    /// <summary>When the model was loaded.</summary>
+    public DateTimeOffset MeasuredAt { get; init; }
+}
+
+/// <summary>Host port that keeps the last <see cref="HardwareProfile"/> of every model, for example to show it in settings.</summary>
+public interface IHardwareProfileStore
+{
+    /// <summary>Replaces the profile of the model.</summary>
+    ValueTask SaveAsync(HardwareProfile profile, CancellationToken cancellationToken = default);
+
+    /// <summary>The stored profiles.</summary>
+    ValueTask<IReadOnlyList<HardwareProfile>> ReadAsync(CancellationToken cancellationToken = default);
+}

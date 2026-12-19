@@ -20,6 +20,7 @@ The engine has no UI, no server and no accounts, and it makes no network calls. 
 |---|---|
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
+| `ContextIndex.Engine.Embeddings.Onnx` | search by meaning with a local model |
 | `ContextIndex.Engine.Abstractions` | writing a store, a connector or a host port |
 | `ContextIndex.Engine.Testing` | testing your own store against the contract |
 
@@ -70,7 +71,7 @@ foreach (var hit in result.Hits)
 | Text, Markdown, source code and other text files | indexed |
 | PDF, Word, PowerPoint, Excel | not yet: reported as rejected, not indexed |
 | Keyword search | works without any model |
-| Search by meaning | you supply the embeddings: `HybridSearchOptions.EmbedderFor` for queries and vectors for the stored passages. No embedding package yet |
+| Search by meaning | with `ContextIndex.Engine.Embeddings.Onnx` and a model folder you provide, or with your own `IEmbeddingProvider` |
 | Several stores searched together, read-only editions, resumable runs | available |
 
 ## Platforms

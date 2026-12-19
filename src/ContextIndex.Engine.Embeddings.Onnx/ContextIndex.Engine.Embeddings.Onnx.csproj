@@ -1,0 +1,21 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The managed part of ONNX Runtime only: the host adds the native package (Microsoft.ML.OnnxRuntime, .DirectML, .Gpu.Linux). The
+       version is the lowest supported one, so that hosts with the older DirectML package can keep it; the native package raises it. -->
+  <PropertyGroup>
+    <Description>Local embeddings for ContextIndex Engine with ONNX Runtime: tokenizers, pooling, batching within a memory budget and device selection. The application adds the native ONNX Runtime package.</Description>
+    <RootNamespace>ContextIndex.Engine.Embeddings.Onnx</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ContextIndex.Engine.Embeddings.Onnx.Tests" />
+  </ItemGroup>
+</Project>

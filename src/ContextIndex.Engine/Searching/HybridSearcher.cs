@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Text;
@@ -186,6 +187,13 @@ public sealed class HybridSearcher : IDisposable
                 withoutModel++;
                 continue;
             }
+            // Vectors of another model would just not be found: say so instead of answering with nothing.
+            if (await VectorSpaceGuard.ReadAsync(_store, collectionId, cancellationToken) is { } stored && stored != embedder.Model)
+            {
+                warnings.Add(EngineMessage.Create(
+                    EngineMessageCodes.SemanticSearchFailed, ("Model", embedder.Model), ("Error", EngineMessageCodes.VectorSpaceMismatch)));
+                continue;
+            }
             if (!models.TryGetValue(embedder.Model, out var group))
             {
                 models[embedder.Model] = group = (embedder, []);
@@ -206,11 +214,11 @@ public sealed class HybridSearcher : IDisposable
                 rankings.Add((model, await RankVectorsAsync(
                     new VectorQuery(model, vector, limit, filter with { CollectionIds = collections }), cancellationToken)));
             }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested && exception is StoreFailureException or not IEngineMessageException)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested && exception is StoreFailureException or EmbeddingException or not IEngineMessageException)
             {
                 // The exception text may contain a path or the query: only its type is reported.
                 warnings.Add(EngineMessage.Create(
-                    EngineMessageCodes.SemanticSearchFailed, ("Model", model), ("Error", (exception as StoreFailureException)?.ErrorCode ?? exception.GetType().Name)));
+                    EngineMessageCodes.SemanticSearchFailed, ("Model", model), ("Error", (exception as IEngineMessageException)?.ErrorCode ?? exception.GetType().Name)));
             }
         }
         return new StoreRankings([], rankings, warnings);

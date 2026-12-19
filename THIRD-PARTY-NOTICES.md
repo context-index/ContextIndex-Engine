@@ -16,10 +16,13 @@ copyleft.
 | Dapper | 2.1.100 | Apache-2.0 | 2019 Stack Exchange, Inc. | Store.Sqlite |
 | SQLitePCLRaw.bundle_e_sqlite3, SQLitePCLRaw.config.e_sqlite3, SQLitePCLRaw.core, SQLitePCLRaw.provider.e_sqlite3 | 3.0.5 | Apache-2.0 | 2014-2026 SourceGear, LLC | Store.Sqlite |
 | SQLite (native library `e_sqlite3`) | 3.53.4 | Public domain ([statement](https://sqlite.org/copyright.html)) | none (SQLite authors); packaging by SourceGear, LLC | Store.Sqlite |
+| Microsoft.ML.OnnxRuntime.Managed | 1.24.4 | MIT | Microsoft Corporation | Embeddings.Onnx |
+| System.Numerics.Tensors | 9.0.0 | MIT | .NET Foundation and Contributors | Embeddings.Onnx |
 | xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |
 | Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Testing |
 
-`ContextIndex.Engine` and `ContextIndex.Engine.Abstractions` have no third-party dependency.
+`ContextIndex.Engine` and `ContextIndex.Engine.Abstractions` have no third-party dependency. The native ONNX Runtime is not a dependency: the
+application adds it, with its own third-party notices.
 
 ## Build and test only
 
@@ -29,6 +32,7 @@ Not part of any package and not needed by applications.
 |---|---|
 | Microsoft.CodeAnalysis.PublicApiAnalyzers | MIT |
 | Microsoft.NET.Test.Sdk | MIT |
+| Microsoft.ML.OnnxRuntime | MIT |
 | xunit.v3, xunit.runner.visualstudio | Apache-2.0 |
 
 Licence texts: [MIT](https://licenses.nuget.org/MIT), [Apache-2.0](https://licenses.nuget.org/Apache-2.0).
