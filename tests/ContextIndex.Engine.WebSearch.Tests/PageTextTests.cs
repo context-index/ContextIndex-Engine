@@ -138,7 +138,7 @@ public sealed class PageTextTests
         Extract(html);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         TestContext.Current.TestOutputHelper?.WriteLine($"{name}: {watch.Elapsed.TotalSeconds:0.00} s, {allocated / 1024 / 1024} MiB allocated");
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"{name} took {watch.Elapsed}.");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{name} took {watch.Elapsed}.");
         Assert.True(allocated < 1024L * 1024 * 1024, $"{name} allocated {allocated} bytes.");
     }
 

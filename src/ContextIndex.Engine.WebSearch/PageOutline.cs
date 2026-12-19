@@ -42,6 +42,10 @@ internal sealed class PageOutline
     private static readonly HashSet<string> Barriers = [.. Blocks, .. TableParts, .. Invisible, "title"];
 
     private readonly List<Element> _open = [];
+
+    /// <summary>How many elements of a name are open, so that most searches in <see cref="_open"/> are not needed.</summary>
+    private readonly Dictionary<string, int> _openNames = new(StringComparer.Ordinal);
+
     private readonly List<Block> _blocks = [];
     private readonly List<int> _containerParents = [0];
     private readonly StringBuilder _current = new();
@@ -96,7 +100,7 @@ internal sealed class PageOutline
         {
             Append(" | ");
         }
-        if (Void.Contains(name) || (tag.IsSelfClosing && (name == "svg" || _open.Exists(element => element.Name == "svg"))))
+        if (Void.Contains(name) || (tag.IsSelfClosing && (name == "svg" || IsOpen("svg"))))
         {
             return;
         }
@@ -119,6 +123,7 @@ internal sealed class PageOutline
             container = _containerParents.Count - 1;
         }
         _open.Add(new Element(name, place, container));
+        _openNames[name] = _openNames.GetValueOrDefault(name) + 1;
         if (place.HasFlag(Place.Hidden))
         {
             return;
@@ -143,6 +148,10 @@ internal sealed class PageOutline
         if (_untracked > 0)
         {
             _untracked--;
+            return;
+        }
+        if (!IsOpen(name))
+        {
             return;
         }
         // An inline element does not close the block around it, and only a part of a table closes the cell around it.
@@ -244,32 +253,38 @@ internal sealed class PageOutline
         switch (name)
         {
             case "li":
-                CloseNearest(open => open is "li", until => until is "ul" or "ol" or "menu" or "table");
+                CloseNearest("li", until => until is "ul" or "ol" or "menu" or "table");
                 break;
             case "dt" or "dd":
-                CloseNearest(open => open is "dt" or "dd", until => until is "dl" or "table");
+                CloseNearest("dt", until => until is "dd" or "dl" or "table");
+                CloseNearest("dd", until => until is "dl" or "table");
                 break;
             case "td" or "th":
-                CloseNearest(open => open is "td" or "th", until => until is "tr" or "table");
+                CloseNearest("td", until => until is "th" or "tr" or "table");
+                CloseNearest("th", until => until is "tr" or "table");
                 break;
             case "tr":
-                CloseNearest(open => open is "tr", until => until is "table");
+                CloseNearest("tr", until => until is "table");
                 break;
             case "a":
-                CloseNearest(open => open is "a", TableParts.Contains);
+                CloseNearest("a", TableParts.Contains);
                 break;
         }
         if (Blocks.Contains(name))
         {
-            CloseNearest(open => open is "p", TableParts.Contains);
+            CloseNearest("p", TableParts.Contains);
         }
     }
 
-    private void CloseNearest(Predicate<string> closes, Predicate<string> until)
+    private void CloseNearest(string name, Predicate<string> until)
     {
+        if (!IsOpen(name))
+        {
+            return;
+        }
         for (var i = _open.Count - 1; i >= 0; i--)
         {
-            if (closes(_open[i].Name))
+            if (_open[i].Name == name)
             {
                 CloseFrom(i);
                 return;
@@ -280,6 +295,8 @@ internal sealed class PageOutline
             }
         }
     }
+
+    private bool IsOpen(string name) => _openNames.GetValueOrDefault(name) > 0;
 
     private void CloseFrom(int index)
     {
@@ -299,6 +316,10 @@ internal sealed class PageOutline
         else if (name is ['h', >= '1' and <= '6'])
         {
             _heading = 0;
+        }
+        for (var i = index; i < _open.Count; i++)
+        {
+            _openNames[_open[i].Name]--;
         }
         _open.RemoveRange(index, _open.Count - index);
     }
