@@ -45,7 +45,8 @@ only when a decorator needs it.
   schema version together with the generation. Files without the property keep working (no schema version change).
 - A reset also carries two counters over: each collection's generation (raised by one) and the last chunk id. `InMemoryVectorIndex`
   compares only the generation and refreshes by chunk id, so an index loaded before a reset by another process notices the reset and
-  keeps no old vector. Deleting the file itself starts both counters again; close every store on it first.
+  keeps no old vector. When several processes open an outdated or new file at the same time, only the first one resets it: the
+  version is read again under the write lock. Deleting the file itself starts both counters again; close every store on it first.
 
 ## Other stores
 

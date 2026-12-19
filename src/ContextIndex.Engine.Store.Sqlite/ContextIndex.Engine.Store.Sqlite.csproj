@@ -14,4 +14,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="Dapper" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ContextIndex.Engine.Store.Sqlite.Tests" />
+  </ItemGroup>
 </Project>
