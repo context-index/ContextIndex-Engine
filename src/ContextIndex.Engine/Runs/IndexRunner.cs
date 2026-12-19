@@ -90,6 +90,11 @@ public sealed class IndexRunner
             state = IndexRunState.Cancelled;
             failure = exception;
         }
+        catch (WriteLeaseBusyException exception)
+        {
+            state = IndexRunState.Cancelled;
+            failure = exception;
+        }
         catch (Exception exception)
         {
             failure = exception;
@@ -101,7 +106,7 @@ public sealed class IndexRunner
                 State = state,
                 FinishedAt = time.GetUtcNow(),
                 Duration = time.GetElapsedTime(started),
-                ReasonCode = state == IndexRunState.Failed ? ReasonOf(failure) : null,
+                ReasonCode = state == IndexRunState.Failed || failure is WriteLeaseBusyException ? ReasonOf(failure) : null,
                 Counts = context.Counts,
                 Stages = context.Summarize(),
             };

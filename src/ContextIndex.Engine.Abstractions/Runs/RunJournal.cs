@@ -60,7 +60,8 @@ public sealed record IndexRun
     public TimeSpan? Duration { get; init; }
 
     /// <summary>
-    /// Why the run failed: the <see cref="EngineMessage.Code"/> of the exception, or its type name. Null for the other states.
+    /// Why the run failed: the <see cref="EngineMessage.Code"/> of the exception, or its type name. A run that was cancelled because
+    /// another one writes to the collection has <see cref="EngineMessageCodes.IndexingElsewhere"/>. Null otherwise.
     /// </summary>
     public string? ReasonCode { get; init; }
 

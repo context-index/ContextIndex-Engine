@@ -1,23 +1,28 @@
 // Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
 
+using ContextIndex.Engine.Indexing;
+using ContextIndex.Engine.Sources;
+
 namespace ContextIndex.Engine.Files;
 
 /// <summary>A folder as a source of documents. Several sources with different policies may feed one collection, but must not overlap.</summary>
-public sealed record FileSource
+public sealed record FileSource : CollectionSource
 {
     private FileSource(Guid id, string rootPath, ScanPolicy policy)
+        : base(id)
     {
-        Id = id;
         RootPath = rootPath;
         Policy = policy;
     }
-
-    public Guid Id { get; }
 
     /// <summary>The full path of the folder. It may lie anywhere and need not exist when the source is created (removable drives).</summary>
     public string RootPath { get; }
 
     public ScanPolicy Policy { get; }
+
+    internal override bool HasPathKeys => true;
+
+    internal override ISourceConnector CreateConnector() => new FileSystemConnector(this);
 
     public static FileSource Create(Guid id, string rootPath, ScanPolicy policy)
     {

@@ -45,3 +45,15 @@ public sealed record IndexReset(int SchemaVersion) : EngineEvent
 /// <see cref="IndexStoreBase.Capabilities"/> to tell the user what is unavailable.
 /// </summary>
 public sealed record StoreFeatureUnavailable(StoreFeature Feature, CapabilityLevel Level) : EngineEvent;
+
+/// <summary>
+/// An index run did not start because another one writes to the collection (design 3.10). The run ended
+/// <see cref="Runs.IndexRunState.Cancelled"/>.
+/// </summary>
+/// <param name="CollectionId">The collection.</param>
+/// <param name="Holder">Who writes to it (<see cref="Runs.WriteLeaseResult.Holder"/>), or null when unknown.</param>
+public sealed record IndexingElsewhere(string CollectionId, string? Holder) : EngineEvent
+{
+    /// <summary>The store (<see cref="StoreInfo.InstanceId"/>).</summary>
+    public string? InstanceId { get; init; }
+}

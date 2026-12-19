@@ -55,10 +55,14 @@ public static class EngineMessageCodes
     public const string DocumentInvalid = "DocumentInvalid";
     public const string ChunkOrdinalsInvalid = "ChunkOrdinalsInvalid";
     public const string DocumentTooLarge = "DocumentTooLarge";
+    public const string DocumentFormatUnsupported = "DocumentFormatUnsupported";
+    public const string DocumentNotText = "DocumentNotText";
+    public const string DocumentGenerated = "DocumentGenerated";
     public const string SourceUnavailable = "SourceUnavailable";
     public const string SourceFolderUnreadable = "SourceFolderUnreadable";
     public const string SourceDocumentUnreadable = "SourceDocumentUnreadable";
     public const string SourceDocumentMoved = "SourceDocumentMoved";
+    public const string SourceDocumentChanged = "SourceDocumentChanged";
     public const string SourceDocumentNotDownloaded = "SourceDocumentNotDownloaded";
     public const string SourceKeyInvalid = "SourceKeyInvalid";
     public const string SourcesOverlap = "SourcesOverlap";
@@ -79,6 +83,7 @@ public static class EngineMessageCodes
     public const string StoreFull = "StoreFull";
     public const string StoreAccessFailed = "StoreAccessFailed";
     public const string StoreFailed = "StoreFailed";
+    public const string StoreRebuildRequired = "StoreRebuildRequired";
     public const string StoreSealed = "StoreSealed";
     public const string StoreNotSealed = "StoreNotSealed";
     public const string EditionExists = "EditionExists";
@@ -87,6 +92,7 @@ public static class EngineMessageCodes
     public const string StoreNotRegistered = "StoreNotRegistered";
     public const string StoreSetBusy = "StoreSetBusy";
     public const string TemporaryFolderMissing = "TemporaryFolderMissing";
+    public const string IndexingElsewhere = "IndexingElsewhere";
 }
 
 internal static class EngineMessageTexts
@@ -103,10 +109,14 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.DocumentInvalid] = "The document is invalid: {Reason}.",
         [EngineMessageCodes.ChunkOrdinalsInvalid] = "The chunk ordinals of the document must be non-negative and strictly increasing.",
         [EngineMessageCodes.DocumentTooLarge] = "The document is larger than the limit of {LimitBytes} bytes.",
+        [EngineMessageCodes.DocumentFormatUnsupported] = "The format of the document has no reader.",
+        [EngineMessageCodes.DocumentNotText] = "The document contains binary data instead of text.",
+        [EngineMessageCodes.DocumentGenerated] = "The document was written by a generator and is left out.",
         [EngineMessageCodes.SourceUnavailable] = "The source cannot be read at the moment.",
         [EngineMessageCodes.SourceFolderUnreadable] = "A folder of the source cannot be read.",
         [EngineMessageCodes.SourceDocumentUnreadable] = "A document of the source cannot be read.",
         [EngineMessageCodes.SourceDocumentMoved] = "The document is not at its place in the source, or a link that is not followed leads to it.",
+        [EngineMessageCodes.SourceDocumentChanged] = "The document changed while it was read.",
         [EngineMessageCodes.SourceDocumentNotDownloaded] = "The content of the document is only in the cloud and the source does not download it.",
         [EngineMessageCodes.SourceKeyInvalid] = "The key does not name a document of this source.",
         [EngineMessageCodes.SourcesOverlap] = "Two sources overlap: one folder is the other one or lies inside it.",
@@ -127,6 +137,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreFull] = "The disk of the index store is full.",
         [EngineMessageCodes.StoreAccessFailed] = "The index store file cannot be read or written.",
         [EngineMessageCodes.StoreFailed] = "The index store failed ({Error}).",
+        [EngineMessageCodes.StoreRebuildRequired] = "The index store was built by another engine format and must be rebuilt first.",
         [EngineMessageCodes.StoreSealed] = "The index store is a sealed edition and opens only read-only.",
         [EngineMessageCodes.StoreNotSealed] = "The data is not a sealed edition of an index store.",
         [EngineMessageCodes.EditionExists] = "A file with the name of the new edition already exists.",
@@ -135,6 +146,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreNotRegistered] = "The store is not registered in the store set.",
         [EngineMessageCodes.StoreSetBusy] = "Too many stores are open and in use.",
         [EngineMessageCodes.TemporaryFolderMissing] = "The folder for the temporary files does not exist.",
+        [EngineMessageCodes.IndexingElsewhere] = "Another index run writes to the collection.",
     };
 
     public static string Format(EngineMessage message)

@@ -108,7 +108,7 @@ public static class TextDecoder
         return null;
     }
 
-    private static Encoding Lenient(Encoding strict)
+    internal static Encoding Lenient(Encoding strict)
     {
         var lenient = (Encoding)strict.Clone();
         // DecoderFallback.ReplacementFallback would write question marks.
