@@ -159,6 +159,30 @@ public static class EngineMessageCodes
     public const string TemporaryFolderMissing = "TemporaryFolderMissing";
     /// <summary>Another index run writes to the collection.</summary>
     public const string IndexingElsewhere = "IndexingElsewhere";
+    /// <summary>The model manifest is invalid, or it contradicts the catalog.</summary>
+    public const string ModelManifestInvalid = "ModelManifestInvalid";
+    /// <summary>The model is not in the catalog.</summary>
+    public const string ModelUnknown = "ModelUnknown";
+    /// <summary>The licence of the model was not accepted.</summary>
+    public const string ModelLicenceNotAccepted = "ModelLicenceNotAccepted";
+    /// <summary>This version of the engine cannot use the model.</summary>
+    public const string ModelFormatUnsupported = "ModelFormatUnsupported";
+    /// <summary>The source does not have a file of the model.</summary>
+    public const string ModelFileMissing = "ModelFileMissing";
+    /// <summary>A file of the model has another size or checksum than the manifest says.</summary>
+    public const string ModelFileCorrupt = "ModelFileCorrupt";
+    /// <summary>The transfer of a model file ended early; installing again continues it.</summary>
+    public const string ModelTransferInterrupted = "ModelTransferInterrupted";
+    /// <summary>The download server did not deliver.</summary>
+    public const string ModelDownloadFailed = "ModelDownloadFailed";
+    /// <summary>The download server refused access: the model needs an account, or it does not exist.</summary>
+    public const string ModelDownloadDenied = "ModelDownloadDenied";
+    /// <summary>The download led to a host that is not allowed.</summary>
+    public const string ModelDownloadHostRefused = "ModelDownloadHostRefused";
+    /// <summary>The disk has not enough space for the model.</summary>
+    public const string ModelDiskFull = "ModelDiskFull";
+    /// <summary>The models folder cannot be read or written, or a model in it is in use.</summary>
+    public const string ModelFolderAccessFailed = "ModelFolderAccessFailed";
 }
 
 internal static class EngineMessageTexts
@@ -219,6 +243,18 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreSetBusy] = "Too many stores are open and in use.",
         [EngineMessageCodes.TemporaryFolderMissing] = "The folder for the temporary files does not exist.",
         [EngineMessageCodes.IndexingElsewhere] = "Another index run writes to the collection.",
+        [EngineMessageCodes.ModelManifestInvalid] = "The model manifest is invalid: {Reason}.",
+        [EngineMessageCodes.ModelUnknown] = "The model is not in the catalog.",
+        [EngineMessageCodes.ModelLicenceNotAccepted] = "The licence of the model was not accepted.",
+        [EngineMessageCodes.ModelFormatUnsupported] = "The model needs the engine format {EngineFormat}, which this version does not have.",
+        [EngineMessageCodes.ModelFileMissing] = "The source does not have the model file {File}.",
+        [EngineMessageCodes.ModelFileCorrupt] = "The model file {File} has another size or checksum than expected.",
+        [EngineMessageCodes.ModelTransferInterrupted] = "The transfer of the model file {File} ended early. Installing again continues it.",
+        [EngineMessageCodes.ModelDownloadFailed] = "The download server did not deliver ({Reason}).",
+        [EngineMessageCodes.ModelDownloadDenied] = "The download server refused access: the model needs an account, or it does not exist.",
+        [EngineMessageCodes.ModelDownloadHostRefused] = "The download led to the host {Host}, which is not allowed.",
+        [EngineMessageCodes.ModelDiskFull] = "The disk has not enough space for the model; {RequiredBytes} bytes are needed.",
+        [EngineMessageCodes.ModelFolderAccessFailed] = "The models folder cannot be read or written, or a model in it is in use.",
     };
 
     public static string Format(EngineMessage message)

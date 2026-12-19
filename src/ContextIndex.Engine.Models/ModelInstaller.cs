@@ -1,0 +1,670 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace ContextIndex.Engine.Models;
+
+/// <summary>
+/// Installs models into one folder and reports their state. Downloads and local folders take the same path: the files are collected in
+/// <c>.staging/&lt;id&gt;</c>, every checksum is verified, <c>model.json</c> is written, and one rename makes the model visible as
+/// <c>&lt;id&gt;</c>. What a process that dies in between leaves behind is removed by <see cref="OpenAsync(ModelInstallerOptions, CancellationToken)"/>.
+/// Nothing is transferred unless the host calls an install method. Thread-safe; several processes can share the folder.
+/// </summary>
+public sealed class ModelInstaller
+{
+    private const int BufferSize = 128 * 1024;
+    private static readonly TimeSpan LockRetry = TimeSpan.FromMilliseconds(100);
+
+    private readonly ModelInstallerOptions _options;
+    private readonly ModelDisk _disk;
+    private readonly string _root;
+
+    private ModelInstaller(ModelInstallerOptions options, ModelDisk disk)
+    {
+        _options = options;
+        _disk = disk;
+        _root = Path.GetFullPath(options.ModelsFolder);
+    }
+
+    private string Staging => Path.Combine(_root, ".staging");
+
+    // The previous version of a model while the new one takes its place.
+    private string Replaced => Path.Combine(_root, ".replaced");
+
+    private string Downloads => Path.Combine(_root, ".downloads");
+
+    private string Locks => Path.Combine(_root, ".locks");
+
+    /// <summary>
+    /// Opens the models folder and removes what an interrupted installation left. Partial downloads stay, so that they can be continued
+    /// (<see cref="ModelInstallerOptions.PartialDownloadLifetime"/>). Uses no network.
+    /// </summary>
+    public static ValueTask<ModelInstaller> OpenAsync(ModelInstallerOptions options, CancellationToken cancellationToken = default) =>
+        OpenAsync(options, new ModelDisk(), cancellationToken);
+
+    internal static async ValueTask<ModelInstaller> OpenAsync(ModelInstallerOptions options, ModelDisk disk, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.ModelsFolder, nameof(options));
+        var installer = new ModelInstaller(options, disk);
+        await GuardAsync(
+            async () =>
+            {
+                await installer.CleanUpAsync(cancellationToken);
+                return true;
+            },
+            requiredBytes: 0);
+        return installer;
+    }
+
+    /// <summary>The state of the model for search by meaning (<see cref="ModelInstallerOptions.SearchModelId"/>).</summary>
+    /// <param name="verifyContent">See <see cref="GetStatusAsync"/>.</param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    public ValueTask<ModelStatus> GetSearchModelStatusAsync(bool verifyContent = false, CancellationToken cancellationToken = default) =>
+        GetStatusAsync(_options.SearchModelId, verifyContent, cancellationToken);
+
+    /// <summary>The state of a model.</summary>
+    /// <param name="modelId">The model. An unknown id is <see cref="ModelState.Missing"/>.</param>
+    /// <param name="verifyContent">
+    /// Also computes the checksum of every file, which reads the whole model. Without it, only the names and sizes are compared.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    public ValueTask<ModelStatus> GetStatusAsync(string modelId, bool verifyContent = false, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(modelId);
+        return GuardAsync(() => ReadStatusAsync(modelId, verifyContent, cancellationToken), requiredBytes: 0);
+    }
+
+    /// <summary>
+    /// Installs a model of the catalog, or repairs it: files that are intact are kept, only the others are transferred. A complete model
+    /// is checked and not changed. While another installation of the same model runs, also in another process, this one waits for it.
+    /// </summary>
+    /// <exception cref="ModelException">The installation failed. What was installed before is unchanged.</exception>
+    /// <exception cref="OperationCanceledException">It was cancelled. What was installed before is unchanged.</exception>
+    public ValueTask<ModelInstallResult> InstallAsync(
+        string modelId, IModelSource source, IProgress<ModelInstallProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(modelId);
+        ArgumentNullException.ThrowIfNull(source);
+        var model = _options.Catalog.Find(modelId) ?? throw new ModelException(new EngineMessage(EngineMessageCodes.ModelUnknown));
+        return InstallModelAsync(model, source, progress, cancellationToken);
+    }
+
+    /// <summary>
+    /// Installs or repairs a model from a folder, for example one shipped with the application. Otherwise like
+    /// <see cref="InstallAsync"/>. The manifest need not be in the catalog, but it must not contradict it.
+    /// </summary>
+    /// <exception cref="ModelException">The installation failed. What was installed before is unchanged.</exception>
+    /// <exception cref="OperationCanceledException">It was cancelled. What was installed before is unchanged.</exception>
+    public ValueTask<ModelInstallResult> InstallFromDirectoryAsync(
+        string folder, ModelManifest manifest, IProgress<ModelInstallProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        return InstallModelAsync(manifest, IModelSource.FromDirectory(folder), progress, cancellationToken);
+    }
+
+    private async ValueTask<ModelInstallResult> InstallModelAsync(
+        ModelManifest model, IModelSource source, IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
+    {
+        ManifestRules.Check(model);
+        if (_options.Catalog.Find(model.Id) is { } pinned)
+        {
+            if (!ManifestRules.SameFiles(pinned, model))
+            {
+                throw ModelException.InvalidManifest("the catalog pins other files for this id");
+            }
+            // The catalog decides about the licence and the format too.
+            model = pinned;
+        }
+        if (!IsSupported(model))
+        {
+            throw new ModelException(EngineMessage.Create(EngineMessageCodes.ModelFormatUnsupported, ("EngineFormat", model.EngineFormat)));
+        }
+        var run = new InstallRun(model, source, progress);
+        try
+        {
+            var result = await GuardAsync(() => RunInstallAsync(run, cancellationToken), model.TotalBytes + _options.FreeSpaceReserveBytes);
+            if (!result.AlreadyInstalled)
+            {
+                Publish(run, ModelInstallOutcome.Installed);
+            }
+            return result;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            Publish(run, ModelInstallOutcome.Cancelled);
+            throw;
+        }
+        catch (Exception exception)
+        {
+            Publish(run, ModelInstallOutcome.Failed, (exception as IEngineMessageException)?.ErrorCode);
+            throw;
+        }
+    }
+
+    private async ValueTask<ModelInstallResult> RunInstallAsync(InstallRun run, CancellationToken cancellationToken)
+    {
+        var model = run.Model;
+        var target = FolderOf(model.Id);
+        var staging = Path.Combine(Staging, model.Id);
+        CreateFolder(Locks);
+        using var installing = await LockAsync(model.Id, cancellationToken);
+        await CleanUpAsync(model.Id);
+        if (Directory.Exists(target))
+        {
+            EnsureNoLink(target);
+        }
+
+        var record = await ReadRecordAsync(model.Id, cancellationToken);
+        var intact = await FindIntactFilesAsync(run, target, cancellationToken);
+        var accepted = IsAccepted(model, record);
+        // With a record of other files, the folder is replaced, so that the files of the previous version do not stay.
+        var complete = intact.Count == model.Files.Count && (record is null || ManifestRules.SameFiles(model, record.Model));
+        if (complete && accepted && record is not null)
+        {
+            run.Report(ModelInstallStep.Finished, model.TotalBytes);
+            return new ModelInstallResult(model, target, AlreadyInstalled: true);
+        }
+        if (!accepted && !(_options.AcceptLicenceAsync is { } accept && await accept(model, cancellationToken)))
+        {
+            throw new ModelException(new EngineMessage(EngineMessageCodes.ModelLicenceNotAccepted));
+        }
+
+        run.Started = _options.Time.GetTimestamp();
+        var downloads = run.Source.SupportsResume ? Path.Combine(Downloads, model.Id) : null;
+        try
+        {
+            CreateFolder(Staging);
+            CreateFolder(staging);
+            if (!complete)
+            {
+                EnsureFreeSpace(model, intact, downloads);
+                await CollectFilesAsync(run, intact, target, staging, downloads, cancellationToken);
+            }
+            var recordFile = Path.Combine(staging, ManifestRules.RecordFileName);
+            await WriteRecordAsync(recordFile, new InstalledModel(model, model.Licence.RequiresAcceptance), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (complete)
+            {
+                // Only the record was missing or out of date: replacing it is one step as well.
+                File.Move(recordFile, Path.Combine(target, ManifestRules.RecordFileName), overwrite: true);
+            }
+            else
+            {
+                await ActivateAsync(model.Id, staging, target);
+            }
+        }
+        catch when (downloads is not null)
+        {
+            KeepDownloads(model, intact, staging, downloads);
+            throw;
+        }
+        finally
+        {
+            ModelDisk.TryDeleteFolder(staging);
+        }
+        ModelDisk.TryDeleteFolder(Path.Combine(Downloads, model.Id));
+        run.Report(ModelInstallStep.Finished, model.TotalBytes);
+        return new ModelInstallResult(model, target, AlreadyInstalled: false);
+    }
+
+    private static async ValueTask<HashSet<ModelFile>> FindIntactFilesAsync(InstallRun run, string target, CancellationToken cancellationToken)
+    {
+        var intact = new HashSet<ModelFile>();
+        if (!Directory.Exists(target))
+        {
+            return intact;
+        }
+        long done = 0;
+        foreach (var file in run.Model.Files)
+        {
+            var before = done;
+            if (await IsIntactAsync(
+                target, file, verifyContent: true, cancellationToken, read => run.Report(ModelInstallStep.Checking, before + read)))
+            {
+                intact.Add(file);
+            }
+            done += file.SizeBytes;
+        }
+        return intact;
+    }
+
+    private async ValueTask CollectFilesAsync(
+        InstallRun run, HashSet<ModelFile> intact, string target, string staging, string? downloads, CancellationToken cancellationToken)
+    {
+        if (downloads is not null)
+        {
+            CreateFolder(Downloads);
+            CreateFolder(downloads);
+        }
+        var installed = IModelSource.FromDirectory(target);
+        long done = 0;
+        foreach (var file in run.Model.Files)
+        {
+            var staged = Path.Combine(staging, file.Path);
+            CreateFolder(Path.GetDirectoryName(staged)!);
+            if (intact.Contains(file))
+            {
+                await TransferAsync(run, installed, file, staged, done, cancellationToken);
+            }
+            else
+            {
+                await TransferAsync(run, run.Source, file, downloads is null ? staged : PartialOf(downloads, file), done, cancellationToken);
+            }
+            done += file.SizeBytes;
+        }
+        if (downloads is not null)
+        {
+            // Only now: until every file is complete, the next installation can continue from the downloads.
+            foreach (var file in run.Model.Files.Where(file => !intact.Contains(file)))
+            {
+                File.Move(PartialOf(downloads, file), Path.Combine(staging, file.Path));
+            }
+        }
+    }
+
+    /// <summary>Puts downloaded files back when the model could not be activated, so that they need not be downloaded again.</summary>
+    private static void KeepDownloads(ModelManifest model, HashSet<ModelFile> intact, string staging, string downloads)
+    {
+        foreach (var file in model.Files.Where(file => !intact.Contains(file)))
+        {
+            try
+            {
+                var staged = Path.Combine(staging, file.Path);
+                if (File.Exists(staged))
+                {
+                    File.Move(staged, PartialOf(downloads, file));
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Downloaded again next time.
+            }
+        }
+    }
+
+    /// <summary>Brings a file to <paramref name="path"/>, continuing what is there, and checks its size and checksum.</summary>
+    private async ValueTask TransferAsync(
+        InstallRun run, IModelSource source, ModelFile file, string path, long doneBefore, CancellationToken cancellationToken)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var length = File.Exists(path) ? new FileInfo(path).Length : 0;
+        if (length > file.SizeBytes)
+        {
+            File.Delete(path);
+            length = 0;
+        }
+        if (length > 0)
+        {
+            await HashAsync(path, hash, cancellationToken);
+        }
+        run.Report(ModelInstallStep.Transferring, doneBefore + length);
+        if (length < file.SizeBytes)
+        {
+            using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var offset = length;
+            await using var content = await ReadSourceAsync(
+                file, stall, () => source.OpenAsync(run.Model, file, offset, stall.Token), cancellationToken);
+            if (content.Offset != length)
+            {
+                if (content.Offset != 0)
+                {
+                    throw ModelException.OfFile(EngineMessageCodes.ModelTransferInterrupted, file);
+                }
+                File.Delete(path);
+                hash.GetHashAndReset();
+                length = 0;
+            }
+            var tooLong = false;
+            await using (var output = _disk.Append(path))
+            {
+                var buffer = new byte[BufferSize];
+                int read;
+                while ((read = await ReadSourceAsync(file, stall, () => content.Stream.ReadAsync(buffer, stall.Token), cancellationToken)) > 0)
+                {
+                    tooLong = read > file.SizeBytes - length;
+                    if (tooLong)
+                    {
+                        break;
+                    }
+                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    hash.AppendData(buffer, 0, read);
+                    length += read;
+                    if (source == run.Source)
+                    {
+                        run.TransferredBytes += read;
+                    }
+                    run.Report(ModelInstallStep.Transferring, doneBefore + length);
+                }
+                // On the disk before the rename that makes it visible.
+                (output as FileStream)?.Flush(flushToDisk: true);
+            }
+            if (!tooLong && length < file.SizeBytes)
+            {
+                throw ModelException.OfFile(EngineMessageCodes.ModelTransferInterrupted, file);
+            }
+            if (tooLong)
+            {
+                File.Delete(path);
+                throw ModelException.OfFile(EngineMessageCodes.ModelFileCorrupt, file);
+            }
+        }
+        if (!Matches(hash, file))
+        {
+            // Continuing this file would fail again.
+            File.Delete(path);
+            throw ModelException.OfFile(EngineMessageCodes.ModelFileCorrupt, file);
+        }
+    }
+
+    /// <summary>Runs a step of the source. Its read errors and a stall are an interrupted transfer, not an error of the models folder.</summary>
+    private async ValueTask<T> ReadSourceAsync<T>(
+        ModelFile file, CancellationTokenSource stall, Func<ValueTask<T>> step, CancellationToken cancellationToken)
+    {
+        stall.CancelAfter(_options.StallTimeout);
+        try
+        {
+            return await step();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or HttpRequestException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            throw ModelException.OfFile(EngineMessageCodes.ModelTransferInterrupted, file, exception);
+        }
+        finally
+        {
+            stall.CancelAfter(Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private async ValueTask ActivateAsync(string id, string staging, string target)
+    {
+        var replaced = Path.Combine(Replaced, id);
+        if (Directory.Exists(target))
+        {
+            CreateFolder(Replaced);
+            await _disk.MoveFolderAsync(target, replaced);
+        }
+        try
+        {
+            await _disk.MoveFolderAsync(staging, target);
+        }
+        catch when (Directory.Exists(replaced) && !Path.Exists(target))
+        {
+            await _disk.MoveFolderAsync(replaced, target);
+            throw;
+        }
+        ModelDisk.TryDeleteFolder(replaced);
+    }
+
+    private async ValueTask<ModelStatus> ReadStatusAsync(string modelId, bool verifyContent, CancellationToken cancellationToken)
+    {
+        var known = _options.Catalog.Find(modelId);
+        var status = new ModelStatus(modelId, ModelState.Missing) { EngineFormat = known?.EngineFormat };
+        if (known is not null && !IsSupported(known))
+        {
+            return status with { State = ModelState.Incompatible };
+        }
+        if (!ManifestRules.IsValidId(modelId) || !Directory.Exists(FolderOf(modelId)))
+        {
+            return status;
+        }
+        if (await ReadRecordAsync(modelId, cancellationToken) is not { } record)
+        {
+            return status with { State = ModelState.Corrupt };
+        }
+        var model = known ?? record.Model;
+        status = status with { EngineFormat = model.EngineFormat };
+        if (!IsSupported(model))
+        {
+            return status with { State = ModelState.Incompatible };
+        }
+        if (!ManifestRules.SameFiles(model, record.Model))
+        {
+            return status;
+        }
+        foreach (var file in model.Files)
+        {
+            if (!await IsIntactAsync(FolderOf(modelId), file, verifyContent, cancellationToken))
+            {
+                return status with { State = ModelState.Corrupt };
+            }
+        }
+        return IsAccepted(model, record)
+            ? status with { State = ModelState.Usable, Folder = FolderOf(modelId) }
+            : status with { State = ModelState.NeedsLicenceAcceptance };
+    }
+
+    private bool IsSupported(ModelManifest model) => _options.SupportedEngineFormats.Contains(model.EngineFormat, StringComparer.Ordinal);
+
+    private static bool IsAccepted(ModelManifest model, InstalledModel? record) =>
+        !model.Licence.RequiresAcceptance || (record is { LicenceAccepted: true } && record.Model.Licence == model.Licence);
+
+    private static async ValueTask<bool> IsIntactAsync(
+        string folder, ModelFile file, bool verifyContent, CancellationToken cancellationToken, Action<long>? progress = null)
+    {
+        var info = new FileInfo(Path.Combine(folder, file.Path));
+        if (!info.Exists || info.Length != file.SizeBytes)
+        {
+            return false;
+        }
+        if (!verifyContent)
+        {
+            return true;
+        }
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        await HashAsync(info.FullName, hash, cancellationToken, progress);
+        return Matches(hash, file);
+    }
+
+    private static async ValueTask HashAsync(string path, IncrementalHash hash, CancellationToken cancellationToken, Action<long>? progress = null)
+    {
+        await using var stream = new FileStream(path, ModelDisk.Reading);
+        var buffer = new byte[BufferSize];
+        long done = 0;
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            hash.AppendData(buffer, 0, read);
+            done += read;
+            progress?.Invoke(done);
+        }
+    }
+
+    private static bool Matches(IncrementalHash hash, ModelFile file) =>
+        string.Equals(Convert.ToHexString(hash.GetHashAndReset()), file.Sha256, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The record of an installed model; null when it is missing, unreadable or of another model.</summary>
+    private async ValueTask<InstalledModel?> ReadRecordAsync(string id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var stream = new FileStream(Path.Combine(FolderOf(id), ManifestRules.RecordFileName), ModelDisk.Reading);
+            var record = await JsonSerializer.DeserializeAsync(stream, ModelJson.Default.InstalledModel, cancellationToken);
+            if (record is null || record.Model.Id != id)
+            {
+                return null;
+            }
+            ManifestRules.Check(record.Model);
+            return record;
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException or JsonException or ModelException)
+        {
+            return null;
+        }
+    }
+
+    private static async ValueTask WriteRecordAsync(string path, InstalledModel record, CancellationToken cancellationToken)
+    {
+        await using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        await JsonSerializer.SerializeAsync(stream, record, ModelJson.Default.InstalledModel, cancellationToken);
+        stream.Flush(flushToDisk: true);
+    }
+
+    private void EnsureFreeSpace(ModelManifest model, HashSet<ModelFile> intact, string? downloads)
+    {
+        var needed = model.TotalBytes + _options.FreeSpaceReserveBytes;
+        if (downloads is not null)
+        {
+            needed -= model.Files.Where(file => !intact.Contains(file)).Sum(file =>
+                new FileInfo(PartialOf(downloads, file)) is { Exists: true } partial ? Math.Min(partial.Length, file.SizeBytes) : 0);
+        }
+        if (_disk.GetFreeBytes(_root) is { } free && free < needed)
+        {
+            throw DiskFull(needed);
+        }
+    }
+
+    private static ModelException DiskFull(long requiredBytes, Exception? innerException = null) =>
+        new(EngineMessage.Create(EngineMessageCodes.ModelDiskFull, ("RequiredBytes", requiredBytes)), innerException);
+
+    /// <summary>Waits until no other installation of the model runs. The operating system frees the lock of a process that dies.</summary>
+    private async ValueTask<IDisposable> LockAsync(string id, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (TryLock(id) is { } held)
+            {
+                return held;
+            }
+            await Task.Delay(LockRetry, cancellationToken);
+        }
+    }
+
+    private FileStream? TryLock(string id)
+    {
+        try
+        {
+            // The file stays: deleting it would let two processes hold a lock of the same name on Linux and macOS.
+            return new FileStream(Path.Combine(Locks, id + ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException exception) when (ModelDisk.IsLocked(exception))
+        {
+            return null;
+        }
+    }
+
+    private async ValueTask CleanUpAsync(CancellationToken cancellationToken)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var folder in new[] { Staging, Replaced, Downloads }.Where(Directory.Exists))
+        {
+            EnsureNoLink(folder);
+            ids.UnionWith(Directory.GetDirectories(folder).Select(path => Path.GetFileName(path)).Where(ManifestRules.IsValidId));
+        }
+        if (ids.Count == 0)
+        {
+            return;
+        }
+        CreateFolder(Locks);
+        foreach (var id in ids)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var held = TryLock(id);
+            if (held is null)
+            {
+                // The model is being installed right now, so nothing was left behind.
+                continue;
+            }
+            await CleanUpAsync(id);
+            var downloads = new DirectoryInfo(Path.Combine(Downloads, id));
+            var oldest = (_options.Time.GetUtcNow() - _options.PartialDownloadLifetime).UtcDateTime;
+            if (downloads.Exists && downloads.EnumerateFiles().All(file => file.LastWriteTimeUtc < oldest))
+            {
+                ModelDisk.TryDeleteFolder(downloads.FullName);
+            }
+        }
+    }
+
+    /// <summary>Removes what an interrupted installation of the model left; the caller holds its lock.</summary>
+    private async ValueTask CleanUpAsync(string id)
+    {
+        ModelDisk.TryDeleteFolder(Path.Combine(Staging, id));
+        var replaced = Path.Combine(Replaced, id);
+        if (Directory.Exists(replaced) && !Path.Exists(FolderOf(id)))
+        {
+            // It ended between the two renames: the previous version goes back to its place.
+            await _disk.MoveFolderAsync(replaced, FolderOf(id));
+        }
+        ModelDisk.TryDeleteFolder(replaced);
+    }
+
+    private string FolderOf(string id) => Path.Combine(_root, id);
+
+    private static string PartialOf(string downloads, ModelFile file) =>
+        // Two files of a model can have the same content, so the place is part of the name.
+        Path.Combine(downloads, $"{file.Sha256.ToLowerInvariant()}-{Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(file.Path)))[..16]}.partial");
+
+    private static void CreateFolder(string path)
+    {
+        Directory.CreateDirectory(path);
+        EnsureNoLink(path);
+    }
+
+    /// <summary>A link in place of a folder would lead the installer out of the models folder.</summary>
+    private static void EnsureNoLink(string path)
+    {
+        if (new DirectoryInfo(path).LinkTarget is not null)
+        {
+            throw new ModelException(new EngineMessage(EngineMessageCodes.ModelFolderAccessFailed));
+        }
+    }
+
+    /// <summary>Gives the errors of the models folder a code.</summary>
+    private static async ValueTask<T> GuardAsync<T>(Func<ValueTask<T>> action, long requiredBytes)
+    {
+        try
+        {
+            return await action();
+        }
+        catch (IOException exception) when (ModelDisk.IsDiskFull(exception))
+        {
+            throw DiskFull(requiredBytes, exception);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new ModelException(new EngineMessage(EngineMessageCodes.ModelFolderAccessFailed), exception);
+        }
+    }
+
+    private void Publish(InstallRun run, ModelInstallOutcome outcome, string? errorCode = null) =>
+        _options.Events?.Publish(new ModelInstallFinished(
+            run.Model.Id,
+            outcome,
+            run.Started is { } started ? _options.Time.GetElapsedTime(started) : TimeSpan.Zero,
+            run.TransferredBytes)
+        {
+            ErrorCode = errorCode,
+        });
+
+    private sealed class InstallRun(ModelManifest model, IModelSource source, IProgress<ModelInstallProgress>? progress)
+    {
+        private readonly long _interval = Math.Max(1, model.TotalBytes / 200);
+        private ModelInstallProgress? _last;
+
+        public ModelManifest Model => model;
+
+        public IModelSource Source => source;
+
+        public long? Started { get; set; }
+
+        public long TransferredBytes { get; set; }
+
+        public void Report(ModelInstallStep step, long done)
+        {
+            if (progress is null
+                || (_last is { } last && last.Step == step
+                    && (done == last.DoneBytes || (Math.Abs(done - last.DoneBytes) < _interval && done != model.TotalBytes))))
+            {
+                return;
+            }
+            _last = new ModelInstallProgress(model.Id, step, done, model.TotalBytes);
+            progress.Report(_last);
+        }
+    }
+}

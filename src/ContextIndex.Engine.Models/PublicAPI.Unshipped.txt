@@ -1,0 +1,258 @@
+#nullable enable
+const ContextIndex.Engine.Models.ModelCatalog.DefaultSearchModelId = "multilingual-e5-small" -> string!
+const ContextIndex.Engine.Models.ModelFormats.OnnxEmbedding = "onnx-embedding-1" -> string!
+ContextIndex.Engine.Models.HuggingFaceClient
+ContextIndex.Engine.Models.HuggingFaceClient.HuggingFaceClient(System.Net.Http.HttpClient! http, ContextIndex.Engine.Models.HuggingFaceOptions? options = null) -> void
+ContextIndex.Engine.Models.HuggingFaceClient.ListFilesAsync(string! repository, string! revision = "main", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.HuggingFaceFileList!>
+ContextIndex.Engine.Models.HuggingFaceClient.OpenAsync(ContextIndex.Engine.Models.ModelManifest! model, ContextIndex.Engine.Models.ModelFile! file, long offset, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelContent!>
+ContextIndex.Engine.Models.HuggingFaceClient.SupportsResume.get -> bool
+ContextIndex.Engine.Models.HuggingFaceFile
+ContextIndex.Engine.Models.HuggingFaceFile.<Clone>$() -> ContextIndex.Engine.Models.HuggingFaceFile!
+ContextIndex.Engine.Models.HuggingFaceFile.Deconstruct(out string! Path, out long SizeBytes, out string? Sha256) -> void
+ContextIndex.Engine.Models.HuggingFaceFile.Equals(ContextIndex.Engine.Models.HuggingFaceFile? other) -> bool
+ContextIndex.Engine.Models.HuggingFaceFile.HuggingFaceFile(string! Path, long SizeBytes, string? Sha256) -> void
+ContextIndex.Engine.Models.HuggingFaceFile.Path.get -> string!
+ContextIndex.Engine.Models.HuggingFaceFile.Path.init -> void
+ContextIndex.Engine.Models.HuggingFaceFile.Sha256.get -> string?
+ContextIndex.Engine.Models.HuggingFaceFile.Sha256.init -> void
+ContextIndex.Engine.Models.HuggingFaceFile.SizeBytes.get -> long
+ContextIndex.Engine.Models.HuggingFaceFile.SizeBytes.init -> void
+ContextIndex.Engine.Models.HuggingFaceFileList
+ContextIndex.Engine.Models.HuggingFaceFileList.<Clone>$() -> ContextIndex.Engine.Models.HuggingFaceFileList!
+ContextIndex.Engine.Models.HuggingFaceFileList.Deconstruct(out string! Repository, out string! Revision, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.HuggingFaceFile!>! Files) -> void
+ContextIndex.Engine.Models.HuggingFaceFileList.Equals(ContextIndex.Engine.Models.HuggingFaceFileList? other) -> bool
+ContextIndex.Engine.Models.HuggingFaceFileList.Files.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.HuggingFaceFile!>!
+ContextIndex.Engine.Models.HuggingFaceFileList.Files.init -> void
+ContextIndex.Engine.Models.HuggingFaceFileList.HuggingFaceFileList(string! Repository, string! Revision, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.HuggingFaceFile!>! Files) -> void
+ContextIndex.Engine.Models.HuggingFaceFileList.Repository.get -> string!
+ContextIndex.Engine.Models.HuggingFaceFileList.Repository.init -> void
+ContextIndex.Engine.Models.HuggingFaceFileList.Revision.get -> string!
+ContextIndex.Engine.Models.HuggingFaceFileList.Revision.init -> void
+ContextIndex.Engine.Models.HuggingFaceOptions
+ContextIndex.Engine.Models.HuggingFaceOptions.<Clone>$() -> ContextIndex.Engine.Models.HuggingFaceOptions!
+ContextIndex.Engine.Models.HuggingFaceOptions.AllowedDownloadHosts.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.HuggingFaceOptions.AllowedDownloadHosts.init -> void
+ContextIndex.Engine.Models.HuggingFaceOptions.BaseAddress.get -> System.Uri!
+ContextIndex.Engine.Models.HuggingFaceOptions.BaseAddress.init -> void
+ContextIndex.Engine.Models.HuggingFaceOptions.Equals(ContextIndex.Engine.Models.HuggingFaceOptions? other) -> bool
+ContextIndex.Engine.Models.HuggingFaceOptions.GetAccessTokenAsync.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<string?>>?
+ContextIndex.Engine.Models.HuggingFaceOptions.GetAccessTokenAsync.init -> void
+ContextIndex.Engine.Models.HuggingFaceOptions.HuggingFaceOptions() -> void
+ContextIndex.Engine.Models.IModelCatalog
+ContextIndex.Engine.Models.IModelCatalog.Find(string! id) -> ContextIndex.Engine.Models.ModelManifest?
+ContextIndex.Engine.Models.IModelCatalog.Models.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.ModelManifest!>!
+ContextIndex.Engine.Models.IModelSource
+ContextIndex.Engine.Models.IModelSource.FromDirectory(string! folder) -> ContextIndex.Engine.Models.IModelSource!
+ContextIndex.Engine.Models.IModelSource.OpenAsync(ContextIndex.Engine.Models.ModelManifest! model, ContextIndex.Engine.Models.ModelFile! file, long offset, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelContent!>
+ContextIndex.Engine.Models.IModelSource.SupportsResume.get -> bool
+ContextIndex.Engine.Models.ModelCatalog
+ContextIndex.Engine.Models.ModelCatalog.Find(string! id) -> ContextIndex.Engine.Models.ModelManifest?
+ContextIndex.Engine.Models.ModelCatalog.ModelCatalog(System.Collections.Generic.IEnumerable<ContextIndex.Engine.Models.ModelManifest!>! models) -> void
+ContextIndex.Engine.Models.ModelCatalog.Models.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.ModelManifest!>!
+ContextIndex.Engine.Models.ModelContent
+ContextIndex.Engine.Models.ModelContent.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Models.ModelContent.ModelContent(System.IO.Stream! stream, long offset = 0, System.IDisposable? owner = null) -> void
+ContextIndex.Engine.Models.ModelContent.Offset.get -> long
+ContextIndex.Engine.Models.ModelContent.Stream.get -> System.IO.Stream!
+ContextIndex.Engine.Models.ModelException
+ContextIndex.Engine.Models.ModelException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.Models.ModelException.ErrorCode.get -> string!
+ContextIndex.Engine.Models.ModelException.ModelException(ContextIndex.Engine.EngineMessage! message, System.Exception? innerException = null) -> void
+ContextIndex.Engine.Models.ModelFile
+ContextIndex.Engine.Models.ModelFile.<Clone>$() -> ContextIndex.Engine.Models.ModelFile!
+ContextIndex.Engine.Models.ModelFile.Deconstruct(out string! Path, out string! Sha256, out long SizeBytes) -> void
+ContextIndex.Engine.Models.ModelFile.Equals(ContextIndex.Engine.Models.ModelFile? other) -> bool
+ContextIndex.Engine.Models.ModelFile.ModelFile(string! Path, string! Sha256, long SizeBytes) -> void
+ContextIndex.Engine.Models.ModelFile.Path.get -> string!
+ContextIndex.Engine.Models.ModelFile.Path.init -> void
+ContextIndex.Engine.Models.ModelFile.RemotePath.get -> string?
+ContextIndex.Engine.Models.ModelFile.RemotePath.init -> void
+ContextIndex.Engine.Models.ModelFile.Sha256.get -> string!
+ContextIndex.Engine.Models.ModelFile.Sha256.init -> void
+ContextIndex.Engine.Models.ModelFile.SizeBytes.get -> long
+ContextIndex.Engine.Models.ModelFile.SizeBytes.init -> void
+ContextIndex.Engine.Models.ModelFormats
+ContextIndex.Engine.Models.ModelInstaller
+ContextIndex.Engine.Models.ModelInstaller.GetSearchModelStatusAsync(bool verifyContent = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelStatus!>
+ContextIndex.Engine.Models.ModelInstaller.GetStatusAsync(string! modelId, bool verifyContent = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelStatus!>
+ContextIndex.Engine.Models.ModelInstaller.InstallAsync(string! modelId, ContextIndex.Engine.Models.IModelSource! source, System.IProgress<ContextIndex.Engine.Models.ModelInstallProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult!>
+ContextIndex.Engine.Models.ModelInstaller.InstallFromDirectoryAsync(string! folder, ContextIndex.Engine.Models.ModelManifest! manifest, System.IProgress<ContextIndex.Engine.Models.ModelInstallProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult!>
+ContextIndex.Engine.Models.ModelInstallerOptions
+ContextIndex.Engine.Models.ModelInstallerOptions.<Clone>$() -> ContextIndex.Engine.Models.ModelInstallerOptions!
+ContextIndex.Engine.Models.ModelInstallerOptions.AcceptLicenceAsync.get -> System.Func<ContextIndex.Engine.Models.ModelManifest!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>?
+ContextIndex.Engine.Models.ModelInstallerOptions.AcceptLicenceAsync.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.Catalog.get -> ContextIndex.Engine.Models.IModelCatalog!
+ContextIndex.Engine.Models.ModelInstallerOptions.Catalog.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.Equals(ContextIndex.Engine.Models.ModelInstallerOptions? other) -> bool
+ContextIndex.Engine.Models.ModelInstallerOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Models.ModelInstallerOptions.Events.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.FreeSpaceReserveBytes.get -> long
+ContextIndex.Engine.Models.ModelInstallerOptions.FreeSpaceReserveBytes.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.ModelInstallerOptions() -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.ModelsFolder.get -> string!
+ContextIndex.Engine.Models.ModelInstallerOptions.ModelsFolder.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.PartialDownloadLifetime.get -> System.TimeSpan
+ContextIndex.Engine.Models.ModelInstallerOptions.PartialDownloadLifetime.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.SearchModelId.get -> string!
+ContextIndex.Engine.Models.ModelInstallerOptions.SearchModelId.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.StallTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Models.ModelInstallerOptions.StallTimeout.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.SupportedEngineFormats.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.ModelInstallerOptions.SupportedEngineFormats.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.Time.get -> System.TimeProvider!
+ContextIndex.Engine.Models.ModelInstallerOptions.Time.init -> void
+ContextIndex.Engine.Models.ModelInstallFinished
+ContextIndex.Engine.Models.ModelInstallFinished.Deconstruct(out string! ModelId, out ContextIndex.Engine.Models.ModelInstallOutcome Outcome, out System.TimeSpan Duration, out long TransferredBytes) -> void
+ContextIndex.Engine.Models.ModelInstallFinished.Duration.get -> System.TimeSpan
+ContextIndex.Engine.Models.ModelInstallFinished.Duration.init -> void
+ContextIndex.Engine.Models.ModelInstallFinished.Equals(ContextIndex.Engine.Models.ModelInstallFinished? other) -> bool
+ContextIndex.Engine.Models.ModelInstallFinished.ErrorCode.get -> string?
+ContextIndex.Engine.Models.ModelInstallFinished.ErrorCode.init -> void
+ContextIndex.Engine.Models.ModelInstallFinished.ModelId.get -> string!
+ContextIndex.Engine.Models.ModelInstallFinished.ModelId.init -> void
+ContextIndex.Engine.Models.ModelInstallFinished.ModelInstallFinished(string! ModelId, ContextIndex.Engine.Models.ModelInstallOutcome Outcome, System.TimeSpan Duration, long TransferredBytes) -> void
+ContextIndex.Engine.Models.ModelInstallFinished.Outcome.get -> ContextIndex.Engine.Models.ModelInstallOutcome
+ContextIndex.Engine.Models.ModelInstallFinished.Outcome.init -> void
+ContextIndex.Engine.Models.ModelInstallFinished.TransferredBytes.get -> long
+ContextIndex.Engine.Models.ModelInstallFinished.TransferredBytes.init -> void
+ContextIndex.Engine.Models.ModelInstallOutcome
+ContextIndex.Engine.Models.ModelInstallOutcome.Cancelled = 2 -> ContextIndex.Engine.Models.ModelInstallOutcome
+ContextIndex.Engine.Models.ModelInstallOutcome.Failed = 1 -> ContextIndex.Engine.Models.ModelInstallOutcome
+ContextIndex.Engine.Models.ModelInstallOutcome.Installed = 0 -> ContextIndex.Engine.Models.ModelInstallOutcome
+ContextIndex.Engine.Models.ModelInstallProgress
+ContextIndex.Engine.Models.ModelInstallProgress.<Clone>$() -> ContextIndex.Engine.Models.ModelInstallProgress!
+ContextIndex.Engine.Models.ModelInstallProgress.Deconstruct(out string! ModelId, out ContextIndex.Engine.Models.ModelInstallStep Step, out long DoneBytes, out long TotalBytes) -> void
+ContextIndex.Engine.Models.ModelInstallProgress.DoneBytes.get -> long
+ContextIndex.Engine.Models.ModelInstallProgress.DoneBytes.init -> void
+ContextIndex.Engine.Models.ModelInstallProgress.Equals(ContextIndex.Engine.Models.ModelInstallProgress? other) -> bool
+ContextIndex.Engine.Models.ModelInstallProgress.ModelId.get -> string!
+ContextIndex.Engine.Models.ModelInstallProgress.ModelId.init -> void
+ContextIndex.Engine.Models.ModelInstallProgress.ModelInstallProgress(string! ModelId, ContextIndex.Engine.Models.ModelInstallStep Step, long DoneBytes, long TotalBytes) -> void
+ContextIndex.Engine.Models.ModelInstallProgress.Step.get -> ContextIndex.Engine.Models.ModelInstallStep
+ContextIndex.Engine.Models.ModelInstallProgress.Step.init -> void
+ContextIndex.Engine.Models.ModelInstallProgress.TotalBytes.get -> long
+ContextIndex.Engine.Models.ModelInstallProgress.TotalBytes.init -> void
+ContextIndex.Engine.Models.ModelInstallResult
+ContextIndex.Engine.Models.ModelInstallResult.<Clone>$() -> ContextIndex.Engine.Models.ModelInstallResult!
+ContextIndex.Engine.Models.ModelInstallResult.AlreadyInstalled.get -> bool
+ContextIndex.Engine.Models.ModelInstallResult.AlreadyInstalled.init -> void
+ContextIndex.Engine.Models.ModelInstallResult.Deconstruct(out ContextIndex.Engine.Models.ModelManifest! Model, out string! Folder, out bool AlreadyInstalled) -> void
+ContextIndex.Engine.Models.ModelInstallResult.Equals(ContextIndex.Engine.Models.ModelInstallResult? other) -> bool
+ContextIndex.Engine.Models.ModelInstallResult.Folder.get -> string!
+ContextIndex.Engine.Models.ModelInstallResult.Folder.init -> void
+ContextIndex.Engine.Models.ModelInstallResult.Model.get -> ContextIndex.Engine.Models.ModelManifest!
+ContextIndex.Engine.Models.ModelInstallResult.Model.init -> void
+ContextIndex.Engine.Models.ModelInstallResult.ModelInstallResult(ContextIndex.Engine.Models.ModelManifest! Model, string! Folder, bool AlreadyInstalled) -> void
+ContextIndex.Engine.Models.ModelInstallStep
+ContextIndex.Engine.Models.ModelInstallStep.Checking = 0 -> ContextIndex.Engine.Models.ModelInstallStep
+ContextIndex.Engine.Models.ModelInstallStep.Finished = 2 -> ContextIndex.Engine.Models.ModelInstallStep
+ContextIndex.Engine.Models.ModelInstallStep.Transferring = 1 -> ContextIndex.Engine.Models.ModelInstallStep
+ContextIndex.Engine.Models.ModelLicence
+ContextIndex.Engine.Models.ModelLicence.<Clone>$() -> ContextIndex.Engine.Models.ModelLicence!
+ContextIndex.Engine.Models.ModelLicence.Deconstruct(out string! Name) -> void
+ContextIndex.Engine.Models.ModelLicence.Equals(ContextIndex.Engine.Models.ModelLicence? other) -> bool
+ContextIndex.Engine.Models.ModelLicence.ModelLicence(string! Name) -> void
+ContextIndex.Engine.Models.ModelLicence.Name.get -> string!
+ContextIndex.Engine.Models.ModelLicence.Name.init -> void
+ContextIndex.Engine.Models.ModelLicence.RequiresAcceptance.get -> bool
+ContextIndex.Engine.Models.ModelLicence.RequiresAcceptance.init -> void
+ContextIndex.Engine.Models.ModelLicence.Url.get -> string?
+ContextIndex.Engine.Models.ModelLicence.Url.init -> void
+ContextIndex.Engine.Models.ModelManifest
+ContextIndex.Engine.Models.ModelManifest.<Clone>$() -> ContextIndex.Engine.Models.ModelManifest!
+ContextIndex.Engine.Models.ModelManifest.DisplayName.get -> string?
+ContextIndex.Engine.Models.ModelManifest.DisplayName.init -> void
+ContextIndex.Engine.Models.ModelManifest.EngineFormat.get -> string!
+ContextIndex.Engine.Models.ModelManifest.EngineFormat.init -> void
+ContextIndex.Engine.Models.ModelManifest.Equals(ContextIndex.Engine.Models.ModelManifest? other) -> bool
+ContextIndex.Engine.Models.ModelManifest.Files.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.ModelFile!>!
+ContextIndex.Engine.Models.ModelManifest.Files.init -> void
+ContextIndex.Engine.Models.ModelManifest.Id.get -> string!
+ContextIndex.Engine.Models.ModelManifest.Id.init -> void
+ContextIndex.Engine.Models.ModelManifest.Licence.get -> ContextIndex.Engine.Models.ModelLicence!
+ContextIndex.Engine.Models.ModelManifest.Licence.init -> void
+ContextIndex.Engine.Models.ModelManifest.ModelManifest() -> void
+ContextIndex.Engine.Models.ModelManifest.Repository.get -> string?
+ContextIndex.Engine.Models.ModelManifest.Repository.init -> void
+ContextIndex.Engine.Models.ModelManifest.Revision.get -> string?
+ContextIndex.Engine.Models.ModelManifest.Revision.init -> void
+ContextIndex.Engine.Models.ModelManifest.TotalBytes.get -> long
+ContextIndex.Engine.Models.ModelState
+ContextIndex.Engine.Models.ModelState.Corrupt = 2 -> ContextIndex.Engine.Models.ModelState
+ContextIndex.Engine.Models.ModelState.Incompatible = 3 -> ContextIndex.Engine.Models.ModelState
+ContextIndex.Engine.Models.ModelState.Missing = 1 -> ContextIndex.Engine.Models.ModelState
+ContextIndex.Engine.Models.ModelState.NeedsLicenceAcceptance = 4 -> ContextIndex.Engine.Models.ModelState
+ContextIndex.Engine.Models.ModelState.Usable = 0 -> ContextIndex.Engine.Models.ModelState
+ContextIndex.Engine.Models.ModelStatus
+ContextIndex.Engine.Models.ModelStatus.<Clone>$() -> ContextIndex.Engine.Models.ModelStatus!
+ContextIndex.Engine.Models.ModelStatus.Deconstruct(out string! ModelId, out ContextIndex.Engine.Models.ModelState State) -> void
+ContextIndex.Engine.Models.ModelStatus.EngineFormat.get -> string?
+ContextIndex.Engine.Models.ModelStatus.EngineFormat.init -> void
+ContextIndex.Engine.Models.ModelStatus.Equals(ContextIndex.Engine.Models.ModelStatus? other) -> bool
+ContextIndex.Engine.Models.ModelStatus.Folder.get -> string?
+ContextIndex.Engine.Models.ModelStatus.Folder.init -> void
+ContextIndex.Engine.Models.ModelStatus.ModelId.get -> string!
+ContextIndex.Engine.Models.ModelStatus.ModelId.init -> void
+ContextIndex.Engine.Models.ModelStatus.ModelStatus(string! ModelId, ContextIndex.Engine.Models.ModelState State) -> void
+ContextIndex.Engine.Models.ModelStatus.State.get -> ContextIndex.Engine.Models.ModelState
+ContextIndex.Engine.Models.ModelStatus.State.init -> void
+override ContextIndex.Engine.Models.HuggingFaceFile.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.HuggingFaceFile.GetHashCode() -> int
+override ContextIndex.Engine.Models.HuggingFaceFile.ToString() -> string!
+override ContextIndex.Engine.Models.HuggingFaceFileList.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.HuggingFaceFileList.GetHashCode() -> int
+override ContextIndex.Engine.Models.HuggingFaceFileList.ToString() -> string!
+override ContextIndex.Engine.Models.HuggingFaceOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.HuggingFaceOptions.GetHashCode() -> int
+override ContextIndex.Engine.Models.HuggingFaceOptions.ToString() -> string!
+override ContextIndex.Engine.Models.ModelFile.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelFile.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelFile.ToString() -> string!
+override ContextIndex.Engine.Models.ModelInstallerOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelInstallerOptions.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelInstallerOptions.ToString() -> string!
+override ContextIndex.Engine.Models.ModelInstallFinished.<Clone>$() -> ContextIndex.Engine.Models.ModelInstallFinished!
+override ContextIndex.Engine.Models.ModelInstallFinished.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelInstallFinished.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelInstallFinished.ToString() -> string!
+override ContextIndex.Engine.Models.ModelInstallProgress.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelInstallProgress.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelInstallProgress.ToString() -> string!
+override ContextIndex.Engine.Models.ModelInstallResult.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelInstallResult.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelInstallResult.ToString() -> string!
+override ContextIndex.Engine.Models.ModelLicence.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelLicence.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelLicence.ToString() -> string!
+override ContextIndex.Engine.Models.ModelManifest.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelManifest.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelManifest.ToString() -> string!
+override ContextIndex.Engine.Models.ModelStatus.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelStatus.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelStatus.ToString() -> string!
+override sealed ContextIndex.Engine.Models.ModelInstallFinished.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+static ContextIndex.Engine.Models.HuggingFaceFile.operator !=(ContextIndex.Engine.Models.HuggingFaceFile? left, ContextIndex.Engine.Models.HuggingFaceFile? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceFile.operator ==(ContextIndex.Engine.Models.HuggingFaceFile? left, ContextIndex.Engine.Models.HuggingFaceFile? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceFileList.operator !=(ContextIndex.Engine.Models.HuggingFaceFileList? left, ContextIndex.Engine.Models.HuggingFaceFileList? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceFileList.operator ==(ContextIndex.Engine.Models.HuggingFaceFileList? left, ContextIndex.Engine.Models.HuggingFaceFileList? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceOptions.operator !=(ContextIndex.Engine.Models.HuggingFaceOptions? left, ContextIndex.Engine.Models.HuggingFaceOptions? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceOptions.operator ==(ContextIndex.Engine.Models.HuggingFaceOptions? left, ContextIndex.Engine.Models.HuggingFaceOptions? right) -> bool
+static ContextIndex.Engine.Models.ModelCatalog.BuiltIn.get -> ContextIndex.Engine.Models.ModelCatalog!
+static ContextIndex.Engine.Models.ModelFile.operator !=(ContextIndex.Engine.Models.ModelFile? left, ContextIndex.Engine.Models.ModelFile? right) -> bool
+static ContextIndex.Engine.Models.ModelFile.operator ==(ContextIndex.Engine.Models.ModelFile? left, ContextIndex.Engine.Models.ModelFile? right) -> bool
+static ContextIndex.Engine.Models.ModelInstaller.OpenAsync(ContextIndex.Engine.Models.ModelInstallerOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstaller!>
+static ContextIndex.Engine.Models.ModelInstallerOptions.operator !=(ContextIndex.Engine.Models.ModelInstallerOptions? left, ContextIndex.Engine.Models.ModelInstallerOptions? right) -> bool
+static ContextIndex.Engine.Models.ModelInstallerOptions.operator ==(ContextIndex.Engine.Models.ModelInstallerOptions? left, ContextIndex.Engine.Models.ModelInstallerOptions? right) -> bool
+static ContextIndex.Engine.Models.ModelInstallFinished.operator !=(ContextIndex.Engine.Models.ModelInstallFinished? left, ContextIndex.Engine.Models.ModelInstallFinished? right) -> bool
+static ContextIndex.Engine.Models.ModelInstallFinished.operator ==(ContextIndex.Engine.Models.ModelInstallFinished? left, ContextIndex.Engine.Models.ModelInstallFinished? right) -> bool
+static ContextIndex.Engine.Models.ModelInstallProgress.operator !=(ContextIndex.Engine.Models.ModelInstallProgress? left, ContextIndex.Engine.Models.ModelInstallProgress? right) -> bool
+static ContextIndex.Engine.Models.ModelInstallProgress.operator ==(ContextIndex.Engine.Models.ModelInstallProgress? left, ContextIndex.Engine.Models.ModelInstallProgress? right) -> bool
+static ContextIndex.Engine.Models.ModelInstallResult.operator !=(ContextIndex.Engine.Models.ModelInstallResult? left, ContextIndex.Engine.Models.ModelInstallResult? right) -> bool
+static ContextIndex.Engine.Models.ModelInstallResult.operator ==(ContextIndex.Engine.Models.ModelInstallResult? left, ContextIndex.Engine.Models.ModelInstallResult? right) -> bool
+static ContextIndex.Engine.Models.ModelLicence.operator !=(ContextIndex.Engine.Models.ModelLicence? left, ContextIndex.Engine.Models.ModelLicence? right) -> bool
+static ContextIndex.Engine.Models.ModelLicence.operator ==(ContextIndex.Engine.Models.ModelLicence? left, ContextIndex.Engine.Models.ModelLicence? right) -> bool
+static ContextIndex.Engine.Models.ModelManifest.operator !=(ContextIndex.Engine.Models.ModelManifest? left, ContextIndex.Engine.Models.ModelManifest? right) -> bool
+static ContextIndex.Engine.Models.ModelManifest.operator ==(ContextIndex.Engine.Models.ModelManifest? left, ContextIndex.Engine.Models.ModelManifest? right) -> bool
+static ContextIndex.Engine.Models.ModelManifest.Parse(System.ReadOnlySpan<byte> utf8Json) -> ContextIndex.Engine.Models.ModelManifest!
+static ContextIndex.Engine.Models.ModelStatus.operator !=(ContextIndex.Engine.Models.ModelStatus? left, ContextIndex.Engine.Models.ModelStatus? right) -> bool
+static ContextIndex.Engine.Models.ModelStatus.operator ==(ContextIndex.Engine.Models.ModelStatus? left, ContextIndex.Engine.Models.ModelStatus? right) -> bool

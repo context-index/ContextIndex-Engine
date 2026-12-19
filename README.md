@@ -7,7 +7,8 @@
 An in-process .NET library that indexes documents and searches them by keyword and by meaning. Your application gives it a store (where
 the index lives) and sources (folders or your own connector), then asks it to synchronise and search.
 
-The engine has no UI, no server and no accounts, and it makes no network calls. It comes from
+The engine has no UI, no server and no accounts, and it makes no network calls; only downloading a model with the
+separate package `ContextIndex.Engine.Models` does, when your application starts it. It comes from
 [ContextIndex](https://github.com/context-index/ContextIndex) and is made for other applications.
 
 > [!IMPORTANT]
@@ -21,6 +22,7 @@ The engine has no UI, no server and no accounts, and it makes no network calls. 
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
 | `ContextIndex.Engine.Abstractions` | writing a store, a connector or a host port |
+| `ContextIndex.Engine.Models` | downloading and installing model files |
 | `ContextIndex.Engine.Testing` | testing your own store against the contract |
 
 All packages have the same version. They target .NET 11; `Abstractions` also targets .NET 10. Details: [docs/PACKAGES.md](docs/PACKAGES.md).

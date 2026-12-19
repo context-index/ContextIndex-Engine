@@ -21,7 +21,8 @@ copyleft.
 | xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |
 | Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Testing |
 
-`ContextIndex.Engine` and `ContextIndex.Engine.Abstractions` have no third-party dependency.
+`ContextIndex.Engine`, `ContextIndex.Engine.Abstractions` and `ContextIndex.Engine.Models` have no third-party dependency. The models that
+`ContextIndex.Engine.Models` downloads are in no package; each has its own licence, which the catalog names.
 
 ## Build and test only
 
