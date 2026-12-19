@@ -3,7 +3,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Web search and page text. The engine does not know this package. Of AngleSharp only the HTML tokenizer and the encodings are used. -->
+  <!-- Web search and page text. The engine does not know this package. Of AngleSharp only the HTML tokenizer is used. -->
   <PropertyGroup>
     <Description>Web search for applications built on ContextIndex Engine: a SearXNG provider and a page fetcher that connects only to public addresses, limits size, time and redirects, runs no script and returns the main text of a page marked as untrusted.</Description>
     <RootNamespace>ContextIndex.Engine.WebSearch</RootNamespace>

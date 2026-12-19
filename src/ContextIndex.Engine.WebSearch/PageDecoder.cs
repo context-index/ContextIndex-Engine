@@ -3,9 +3,9 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Buffers;
 using System.Text;
 using System.Text.RegularExpressions;
-using AngleSharp.Text;
 
 namespace ContextIndex.Engine.WebSearch;
 
@@ -17,6 +17,7 @@ internal static partial class PageDecoder
 {
     private const int DeclarationBytes = 4096;
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    private static readonly Encoding Windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
 
     public static string Decode(ReadOnlySpan<byte> bytes, string? headerCharset, bool isHtml)
     {
@@ -51,24 +52,39 @@ internal static partial class PageDecoder
         {
             return StrictUtf8.GetString(bytes);
         }
-        catch (DecoderFallbackException exception) when (exception.Index >= bytes.Length - 3)
+        catch (DecoderFallbackException exception) when (Rune.DecodeFromUtf8(bytes[exception.Index..], out _, out _) == OperationStatus.NeedMoreData)
         {
-            // Only the end is invalid: the page was cut inside a letter.
+            // The page was cut inside its last letter.
             return StrictUtf8.GetString(bytes[..exception.Index]);
         }
         catch (DecoderFallbackException)
         {
-            return TextEncoding.Windows1252.GetString(bytes);
+            return Windows1252.GetString(bytes);
         }
     }
 
+    /// <summary>The encoding of a name, or null. No process-wide encoding provider is registered.</summary>
     private static Encoding? Find(string? name)
     {
-        name = name?.Trim(' ', '"', '\'');
-        return !string.IsNullOrEmpty(name) && TextEncoding.IsSupported(name) && TextEncoding.Resolve(name) is var encoding
-            && encoding.CodePage is not (65000 or 12000 or 12001)
-            ? encoding
-            : null;
+        switch (name?.Trim(' ', '"', '\'').ToLowerInvariant())
+        {
+            case null or "":
+                return null;
+            case "utf-8" or "utf8":
+                return Encoding.UTF8;
+            case "utf-16" or "utf-16le":
+                return Encoding.Unicode;
+            case "utf-16be":
+                return Encoding.BigEndianUnicode;
+            case "iso-8859-1" or "iso8859-1" or "latin1" or "us-ascii" or "ascii":
+                // As browsers do: pages with these names contain the additional characters of Windows-1252.
+                return Windows1252;
+            case var other:
+                // Encodings of mainframes have other bytes for ASCII; no page uses them.
+                return CodePagesEncodingProvider.Instance.GetEncoding(other) is { } encoding && encoding.GetBytes("<a>").AsSpan().SequenceEqual("<a>"u8)
+                    ? encoding
+                    : null;
+        }
     }
 
     [GeneratedRegex("""<meta\s[^>]{0,500}?charset\s{0,9}=\s{0,9}["']?([A-Za-z0-9_:\-]{2,40})""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

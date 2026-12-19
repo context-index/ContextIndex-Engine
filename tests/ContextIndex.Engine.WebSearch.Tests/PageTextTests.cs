@@ -5,7 +5,6 @@
 
 using System.Diagnostics;
 using System.Text;
-using AngleSharp.Text;
 
 namespace ContextIndex.Engine.WebSearch.Tests;
 
@@ -163,7 +162,13 @@ public sealed class PageTextTests
     {
         // The old code pages have no letters for Arabic digits and some marks.
         var text = encoding.StartsWith("utf", StringComparison.Ordinal) ? Arabic : "برج المدينة القديمة";
-        var bytes = TextEncoding.Resolve(encoding).GetBytes($"<html dir=rtl lang=ar><head>{meta}<title>البرج</title></head><body><p>{text}</p></body></html>");
+        var codePage = encoding switch
+        {
+            "utf-8" => Encoding.UTF8,
+            "utf-16" => Encoding.Unicode,
+            _ => CodePagesEncodingProvider.Instance.GetEncoding(encoding)!,
+        };
+        var bytes = codePage.GetBytes($"<html dir=rtl lang=ar><head>{meta}<title>البرج</title></head><body><p>{text}</p></body></html>");
         await using var web = new FakeWeb().Answer("site.test/", bytes, contentType);
         using var fetcher = web.Fetcher();
         var page = await fetcher.FetchAsync(new Uri("http://site.test/"));
@@ -196,6 +201,13 @@ public sealed class PageTextTests
         Assert.Equal("+ADw-script+AD4-", PageDecoder.Decode(bytes, charset, true));
         Assert.Contains("+ADw-", PageDecoder.Decode([.. Encoding.ASCII.GetBytes($"<meta charset={charset}>"), .. bytes], null, true), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("iso-8859-1", "€ä")]
+    [InlineData("Windows-1256", "€ن")]
+    [InlineData("IBM037", "€ä")]
+    public void A_declared_code_page_is_used_unless_it_has_other_ASCII_bytes(string charset, string expected) =>
+        Assert.Equal(expected, PageDecoder.Decode([0x80, 0xE4], charset, false));
 
     [Fact]
     public void Bytes_without_a_declaration_are_utf_8_or_windows_1252()

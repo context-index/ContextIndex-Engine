@@ -378,25 +378,23 @@ internal sealed class PageOutline
             }
         }
 
-        // Without a name the content is the container with the most text outside links. Half of it counts for the container around it, so
-        // that a text in several sections wins as a whole.
-        var score = new long[_containerParents.Count];
+        // Without a name the content is the smallest container with two thirds of the text outside links.
+        var own = new long[_containerParents.Count];
         foreach (var block in candidates)
         {
-            score[block.Container] += 2L * block.OwnCharacters;
-            if (block.Container != 0)
-            {
-                score[_containerParents[block.Container]] += block.OwnCharacters;
-            }
+            own[block.Container] += block.OwnCharacters;
         }
-        var best = Array.IndexOf(score, score.Max());
-        var inside = candidates.FindAll(block => IsInside(block.Container, best));
-        return inside.Sum(block => (long)block.OwnCharacters) * 2 >= candidates.Sum(block => (long)block.OwnCharacters) ? inside : candidates;
+        // A container has a higher number than the one around it. Containers with two thirds each lie inside each other.
+        for (var i = own.Length - 1; i > 0; i--)
+        {
+            own[_containerParents[i]] += own[i];
+        }
+        var best = own[0] == 0 ? 0 : Array.FindLastIndex(own, length => length * 3 >= own[0] * 2);
+        return candidates.FindAll(block => IsInside(block.Container, best));
     }
 
     private bool IsInside(int container, int outer)
     {
-        // A container has a higher number than the one around it.
         while (container > outer)
         {
             container = _containerParents[container];
