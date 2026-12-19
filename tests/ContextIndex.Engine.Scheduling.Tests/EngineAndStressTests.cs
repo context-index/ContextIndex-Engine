@@ -144,9 +144,11 @@ public sealed class EngineAndStressTests
         {
             scheduler.RequestRun(id);
         }
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        limit.CancelAfter(Limit);
         while (scheduler.GetStatus().Collections.Any(status => status.Activity != CollectionActivity.Idle))
         {
-            await Task.Delay(5, Ct).WaitAsync(Limit, Ct);
+            await Task.Delay(5, limit.Token);
         }
         Assert.All(ids, id => Assert.True(executor.Started(id) > before[id]));
         await stop.CancelAsync();
