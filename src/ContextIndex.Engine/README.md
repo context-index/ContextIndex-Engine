@@ -32,8 +32,9 @@ foreach (var hit in result.Hits)
 }
 ```
 
-Keyword search needs no model. For search by meaning you supply the embeddings (`HybridSearchOptions.EmbedderFor`). PDF and Office files
-are not read yet.
+Keyword search needs no model. For search by meaning add `ContextIndex.Engine.Embeddings.Onnx` or your own `IEmbeddingProvider`
+(`HybridSearchOptions.EmbedderFor`). Office files, HTML and PDF need an analyzer package (`ContextIndex.Engine.Analyzers.Documents`,
+`ContextIndex.Engine.Analyzers.Pdf`).
 
 ## Status and licence
 

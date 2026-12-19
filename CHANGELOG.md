@@ -15,5 +15,15 @@ First preview.
   events, stable error codes.
 - `ContextIndex.Engine`: `EngineBuilder` and `IndexEngine`, source synchronisation, text decoding and chunking, file-system connector,
   in-memory vector ranking, hybrid search, search over several stores, journaled runs that can be resumed.
+- `ContextIndex.Engine.Analyzers.Documents`: analyzers for Word, PowerPoint, Excel, HTML and Markdown.
+- `ContextIndex.Engine.Analyzers.Pdf`: PDF analyzer that reads every file in a helper process with limits.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
-- `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes.
+- Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
+- `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.
+- `ContextIndex.Engine.Embeddings.Onnx`: local embeddings with ONNX Runtime. `CollectionEmbedder` gives indexed passages their vectors, and
+  `VectorSpaceGuard` keeps the vectors of different models apart.
+- `ContextIndex.Engine.Chat`: answers over the index with citations, prompts within a token budget, streaming, conversations, tools that run
+  only after the host approved the call, one measurement per turn. The model comes from the host (`IChatModel`).
+- `ContextIndex.Engine.Scheduling`: runs after file changes, periodic rescans, priorities and limits, pausing on conditions of the host, retries,
+  continuing after a crash.
+- `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes, a virtual clock.

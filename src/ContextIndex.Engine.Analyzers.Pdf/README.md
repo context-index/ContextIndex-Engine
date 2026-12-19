@@ -1,0 +1,47 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+# ContextIndex.Engine.Analyzers.Pdf
+
+PDF analyzer for ContextIndex Engine: PDF files become text with page numbers, so that the engine can index them.
+
+```csharp
+await using var engine = await EngineBuilder.Create()
+    .UseStore(new SqliteIndexStore("index.db"))
+    .AddAnalyzers(PdfAnalyzers.Create())
+    .OpenAsync();
+```
+
+## The helper process
+
+A damaged or hostile PDF file can end the process that reads it. Every file is therefore read in its own short-lived helper process with
+limits for memory, time, pages and text (`PdfAnalyzerOptions`). When a file exceeds a limit or crashes the helper, only this file is
+reported; the app and the rest of the run go on.
+
+| App | What to do |
+|---|---|
+| runs on an installed .NET runtime | nothing: the helper is this package's own assembly, started with the same `dotnet` host |
+| self-contained or single file | the app starts itself as the helper, see below |
+
+```csharp
+// The first lines of Main:
+if (PdfHelper.RunIfRequested(args))
+{
+    return;
+}
+// Later:
+PdfAnalyzers.Create(new PdfAnalyzerOptions { Helper = PdfHelperCommand.ThisApplication });
+```
+
+## Limits of the format
+
+Scanned pages without a text layer have no text; text recognition is not included. Headings are not recognised. Arabic, Hebrew and Persian
+text is put into reading order. Some fonts draw the dots of Arabic letters as glyphs of their own (Noto Naskh Arabic and Noto Kufi Arabic in
+PDF files printed by a browser); many words of such files are incomplete. The package is managed code without native files.
+
+## Status and licence
+
+Preview: the API and the index format still change. Source-available under the
+[ContextIndex Engine Source Available License 1.0](https://github.com/context-index/ContextIndex-Engine/blob/main/LICENSE.md): use inside any application is allowed, offering the engine itself as a
+competing library or service is not. Source, issues and documentation: [github.com/context-index/ContextIndex-Engine](https://github.com/context-index/ContextIndex-Engine).

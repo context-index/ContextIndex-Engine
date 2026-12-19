@@ -1,0 +1,20 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Document analyzers: Word, PowerPoint, Excel, HTML and Markdown to text with structure. Office files are
+       read with the XML reader of .NET, not with an object model, so that their size and nesting cannot exhaust the process.
+       AngleSharp: only its tokenizer. No native binaries. -->
+  <PropertyGroup>
+    <Description>Document analyzers of ContextIndex Engine: Word, PowerPoint, Excel, HTML and Markdown files become text with headings and pages. Managed code with limits for damaged and hostile files.</Description>
+    <RootNamespace>ContextIndex.Engine.Analyzers.Documents</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AngleSharp" />
+  </ItemGroup>
+</Project>

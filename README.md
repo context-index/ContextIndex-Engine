@@ -7,7 +7,8 @@
 An in-process .NET library that indexes documents and searches them by keyword and by meaning. Your application gives it a store (where
 the index lives) and sources (folders or your own connector), then asks it to synchronise and search.
 
-The engine has no UI, no server and no accounts, and it makes no network calls. It comes from
+The engine has no UI, no server and no accounts, and it makes no network calls; only downloading a model with the
+separate package `ContextIndex.Engine.Models` does, when your application starts it. It comes from
 [ContextIndex](https://github.com/context-index/ContextIndex) and is made for other applications.
 
 > [!IMPORTANT]
@@ -20,7 +21,11 @@ The engine has no UI, no server and no accounts, and it makes no network calls. 
 |---|---|
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
+| `ContextIndex.Engine.Embeddings.Onnx` | search by meaning with a local model |
+| `ContextIndex.Engine.Chat` | answers with citations from your own chat model, tools with approval |
+| `ContextIndex.Engine.Scheduling` | synchronising by itself: after file changes, periodically, with retries and pauses |
 | `ContextIndex.Engine.Abstractions` | writing a store, a connector or a host port |
+| `ContextIndex.Engine.Models` | downloading and installing model files |
 | `ContextIndex.Engine.Testing` | testing your own store against the contract |
 
 All packages have the same version. They target .NET 11; `Abstractions` also targets .NET 10. Details: [docs/PACKAGES.md](docs/PACKAGES.md).
@@ -68,10 +73,13 @@ foreach (var hit in result.Hits)
 | Area | State |
 |---|---|
 | Text, Markdown, source code and other text files | indexed |
-| PDF, Word, PowerPoint, Excel | not yet: reported as rejected, not indexed |
+| Word, PowerPoint, Excel, HTML | text with headings and pages, with the package `ContextIndex.Engine.Analyzers.Documents` |
+| PDF | text with pages, with the package `ContextIndex.Engine.Analyzers.Pdf`; scans without a text layer have no text |
 | Keyword search | works without any model |
-| Search by meaning | you supply the embeddings: `HybridSearchOptions.EmbedderFor` for queries and vectors for the stored passages. No embedding package yet |
+| Search by meaning | with `ContextIndex.Engine.Embeddings.Onnx` and a model folder you provide, or with your own `IEmbeddingProvider` |
+| Chat over the index | you supply the model (`IChatModel`). No model runtime package yet |
 | Several stores searched together, read-only editions, resumable runs | available |
+| Synchronising after file changes, periodic rescans | available with `ContextIndex.Engine.Scheduling` |
 
 ## Platforms
 

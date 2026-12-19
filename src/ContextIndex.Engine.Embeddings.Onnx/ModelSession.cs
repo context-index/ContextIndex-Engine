@@ -1,0 +1,200 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using ContextIndex.Engine.Embeddings.Onnx.Tokenizers;
+using Microsoft.ML.OnnxRuntime;
+using Microsoft.ML.OnnxRuntime.Tensors;
+
+namespace ContextIndex.Engine.Embeddings.Onnx;
+
+/// <summary>One model on one device: a session with the names of its inputs and outputs. Safe to run from several threads.</summary>
+internal sealed class ModelSession : IDisposable
+{
+    private const string SentenceOutput = "sentence_embedding";
+    private const string PastPrefix = "past_key_values.";
+
+    private readonly InferenceSession _session;
+    private readonly OnnxEmbeddingModel _model;
+    private readonly int _padId;
+    private readonly string[] _inputs;
+    private readonly string _output;
+
+    public ModelSession(InferenceSession session, OnnxEmbeddingModel model, int padId)
+    {
+        _session = session;
+        _model = model;
+        _padId = padId;
+        _inputs = [.. session.InputMetadata.Keys];
+        if (_inputs.Any(name => name is not ("input_ids" or "attention_mask" or "token_type_ids" or "position_ids")
+            && !name.StartsWith(PastPrefix, StringComparison.Ordinal)))
+        {
+            throw new InvalidDataException("The model has an unknown input.");
+        }
+        _output = SelectOutput(model.Pooling, [.. session.OutputMetadata.Keys]);
+    }
+
+    /// <summary>The output that fits the pooling.</summary>
+    internal static string SelectOutput(EmbeddingPooling pooling, IReadOnlyCollection<string> outputs)
+    {
+        string[] wanted = pooling == EmbeddingPooling.Model ? [SentenceOutput] : ["last_hidden_state", "token_embeddings"];
+        return wanted.FirstOrDefault(name => outputs.Contains(name))
+            ?? throw new InvalidDataException("The model has no output that fits the pooling.");
+    }
+
+    /// <summary>
+    /// One inference over texts padded to <paramref name="length"/>. A vector that cannot be used (all zero, not finite) is null.
+    /// Cancelling stops the inference.
+    /// </summary>
+    public float[]?[] Run(IReadOnlyList<int[]> texts, int length, CancellationToken cancellationToken)
+    {
+        var count = texts.Count;
+        var ids = new long[count * length];
+        var mask = new long[count * length];
+        var positions = new long[count * length];
+        for (var text = 0; text < count; text++)
+        {
+            for (var i = 0; i < length; i++)
+            {
+                var index = text * length + i;
+                var real = i < texts[text].Length;
+                positions[index] = i;
+                ids[index] = real ? texts[text][i] : _padId;
+                mask[index] = real ? 1 : 0;
+            }
+        }
+
+        long[] shape = [count, length];
+        var values = new List<OrtValue>(_inputs.Length);
+        try
+        {
+            // Labelled as ordinary CPU memory: some execution providers refuse the label of the shorter overload.
+            using var memory = new OrtMemoryInfo("Cpu", OrtAllocatorType.DeviceAllocator, 0, OrtMemType.Default);
+            foreach (var name in _inputs)
+            {
+                values.Add(name switch
+                {
+                    "input_ids" => OrtValue.CreateTensorValueFromMemory(memory, ids.AsMemory(), shape),
+                    "attention_mask" => OrtValue.CreateTensorValueFromMemory(memory, mask.AsMemory(), shape),
+                    "position_ids" => OrtValue.CreateTensorValueFromMemory(memory, positions.AsMemory(), shape),
+                    "token_type_ids" => OrtValue.CreateTensorValueFromMemory(memory, new long[count * length].AsMemory(), shape),
+                    _ => EmptyPast(_session.InputMetadata[name], count),
+                });
+            }
+            using var options = new RunOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL };
+            using var registration = cancellationToken.Register(static state => ((RunOptions)state!).Terminate = true, options);
+            cancellationToken.ThrowIfCancellationRequested();
+            using var outputs = _session.Run(options, _inputs, values, [_output]);
+            return Read(outputs[0], texts, length);
+        }
+        catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+        finally
+        {
+            foreach (var value in values)
+            {
+                value.Dispose();
+            }
+        }
+    }
+
+    public void Dispose() => _session.Dispose();
+
+    private float[]?[] Read(OrtValue output, IReadOnlyList<int[]> texts, int length)
+    {
+        var info = output.GetTensorTypeAndShape();
+        var dimensions = (int)info.Shape[^1];
+        var states = _model.Pooling == EmbeddingPooling.Model ? 1L : length;
+        if (dimensions != _model.ModelDimensions || info.ElementCount != texts.Count * states * dimensions)
+        {
+            throw new InvalidDataException("The model returned vectors of another length than its definition says.");
+        }
+        ReadOnlySpan<float> data;
+        if (info.ElementDataType == TensorElementType.Float16)
+        {
+            var half = output.GetTensorDataAsSpan<Float16>();
+            var converted = new float[half.Length];
+            for (var i = 0; i < converted.Length; i++)
+            {
+                converted[i] = (float)half[i];
+            }
+            data = converted;
+        }
+        else
+        {
+            data = output.GetTensorDataAsSpan<float>();
+        }
+        var vectors = new float[]?[texts.Count];
+        for (var text = 0; text < vectors.Length; text++)
+        {
+            var pooled = _model.Pooling == EmbeddingPooling.Model
+                ? data.Slice(text * dimensions, dimensions).ToArray()
+                : PoolingMath.Pool(_model.Pooling, data, text, length, texts[text].Length, dimensions);
+            vectors[text] = PoolingMath.Finish(pooled, _model.CutDimensions ?? dimensions, _model.Normalization);
+        }
+        return vectors;
+    }
+
+    /// <summary>A key/value cache of length 0, which exports of text generators expect as an input.</summary>
+    private static OrtValue EmptyPast(NodeMetadata input, int texts) => OrtValue.CreateAllocatedTensorValue(
+        OrtAllocator.DefaultInstance, input.ElementDataType,
+        [.. input.Dimensions.Select((size, axis) => size > 0 ? size : axis == 0 ? texts : 0L)]);
+}
+
+/// <summary>A device that is in use, with the inferences it may run at the same time.</summary>
+internal sealed record PooledDevice(IExecutionProviderModule Module, ModelSession Session, int Slots, bool PadsBatches);
+
+/// <summary>A loaded model: its tokenizer and its devices.</summary>
+internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<PooledDevice> devices) : IDisposable
+{
+    /// <summary>Free inference slots; calls that run at the same time share them.</summary>
+    private readonly Queue<PooledDevice> _free = new(Interleave(devices));
+    private readonly SemaphoreSlim _available = new(devices.Sum(device => device.Slots));
+
+    public IEmbeddingTokenizer Tokenizer => tokenizer;
+
+    public IReadOnlyList<PooledDevice> Devices => devices;
+
+    public int Slots { get; } = devices.Sum(device => device.Slots);
+
+    /// <summary>Calls that use the model; guarded by the provider.</summary>
+    public int Users { get; set; }
+
+    /// <summary>The model is disposed when its last user leaves; guarded by the provider.</summary>
+    public bool Retired { get; set; }
+
+    public async ValueTask<PooledDevice> RentAsync(CancellationToken cancellationToken)
+    {
+        await _available.WaitAsync(cancellationToken);
+        lock (_free)
+        {
+            return _free.Dequeue();
+        }
+    }
+
+    public void Return(PooledDevice device)
+    {
+        lock (_free)
+        {
+            _free.Enqueue(device);
+        }
+        _available.Release();
+    }
+
+    public void Dispose()
+    {
+        foreach (var device in devices)
+        {
+            device.Session.Dispose();
+        }
+        _available.Dispose();
+    }
+
+    private static IEnumerable<PooledDevice> Interleave(IReadOnlyList<PooledDevice> devices) =>
+        devices.SelectMany(device => Enumerable.Range(0, device.Slots).Select(slot => (device, slot)))
+            .OrderBy(entry => entry.slot)
+            .Select(entry => entry.device);
+}

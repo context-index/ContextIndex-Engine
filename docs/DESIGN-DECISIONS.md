@@ -1,0 +1,36 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+# Design decisions after revision 4
+
+The design document of the engine is kept outside this repository. This file records decisions made after its revision 4, until the next
+revision includes them.
+
+## 2026-12-19: sync pipeline and facade
+
+| # | Design section | Decision |
+|---|---|---|
+| 1 | 3.1 | The facade keeps its shape: `EngineBuilder.OpenAsync` instead of `Build`, because opening a store is asynchronous, and methods directly on `IndexEngine` (`SetCollection`, `SyncAsync`, `SearchAsync`) instead of `engine.Collections`, `engine.Indexing` and `engine.Search`. |
+| 2 | 3.2 | `IOrderedSourceConnector` is dropped. Every scan is ordered by key, and resuming depends only on that order. |
+| 3 | 3.2, 3.8 | The store remembers the sources of a collection. The next run removes the documents of a source that is no longer listed. A run over a part of the sources sets `IndexRunOptions.KeepUnlistedSources`. |
+| 4 | 3.7 | Leaving out generated files is a setting, `ScanPolicy.SkipGeneratedFiles`: on by default, off in `ScanPolicy.Documents`. It does not apply to a host's own connector, which chooses its documents itself. |
+| 5 | 3.8 | When one source fails, the other sources are still processed and the run ends `Failed`. A failure of the store ends the run at once. |
+
+## 2026-12-19: document analyzers
+
+| # | Design section | Decision |
+|---|---|---|
+| 6 | 3.7, 3.11 | Office files are read with the streaming XML reader of .NET, not with the Open XML SDK. Memory and stack do not grow with the nesting of a file, every limit is checked while reading, and the package has one dependency less. |
+| 7 | 3.7, 3.11 | Of AngleSharp only the tokenizer is used. Its document tree would cost memory and stack for the nesting of a page. |
+| 8 | 3.11 | A document above a limit is refused with the name of the limit. It is never indexed in part, because a search would silently miss the rest. |
+| 9 | 3.7 | The fingerprint is kept per document and contains the analyzer of its kind. A new analyzer version reads only the documents of its kinds again. |
+| 10 | 3.7 | The content hash of an analyzed document covers its text and, unless its lines are those of the source, its title, headings and pages. A paragraph that becomes a heading is a change. |
+| 11 | 3.7 | When an analyzer refuses a document or fails, its older indexed version stays and the next run tries it again. Exception: decision 13. |
+| 12 | 3.11, 5.4 | (Replaced by decision 16.) PDF has no analyzer yet. PdfPig 0.1.16, the managed library ContextIndex uses, ends the process with a stack overflow on deeply nested page trees and form objects, and cannot be cancelled inside a page. It needs a process of its own or a reader with limits (section 9, question 5). |
+| 13 | 3.11 | When a document gets a password, its indexed text is removed: someone has just restricted it. |
+| 14 | 3.7 | The footnotes of a Word file are indexed, each after the paragraph or table that refers to it. Comments are not, because they are often internal. |
+| 15 | 3.7 | RTF stays out until an application needs it. |
+| 16 | 3.7, 3.11, section 9 question 5 | PDF is a package of its own and is read by PdfPig in a helper process, one process per document. Memory, time, pages and output are limited from outside; a crash refuses only its document. |
+| 17 | 4.1 | The helper is the assembly of the package itself, started with the .NET host of the app. The package ships no executable, no native file and no copy of PdfPig. Self-contained and single-file apps start themselves as the helper. |
+| 18 | 3.7 | The code that puts right-to-left text of a PDF page into reading order comes from ContextIndex (`PROVENANCE.md`). |

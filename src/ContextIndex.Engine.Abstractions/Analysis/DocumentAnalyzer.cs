@@ -1,0 +1,65 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using ContextIndex.Engine.Sources;
+using ContextIndex.Engine.Text;
+
+namespace ContextIndex.Engine.Analysis;
+
+/// <summary>
+/// Turns documents of some formats into text with structure. The engine cuts the text into passages. One instance reads
+/// many documents, also at the same time.
+/// <para>An analyzer never lets a document harm the process: it keeps limits for everything a document can make large and works without
+/// recursion over the document's nesting. It throws <see cref="SourceReadException"/> with the reason when it refuses a document; every
+/// other exception is reported as <see cref="EngineMessageCodes.DocumentDamaged"/>. Either way only this document fails.</para>
+/// </summary>
+public interface IDocumentAnalyzer
+{
+    /// <summary>Stable id, for example <c>docx</c>.</summary>
+    string Id { get; }
+
+    /// <summary>Changes whenever the output for the same document can change; the documents of its formats are then indexed again.</summary>
+    string Version { get; }
+
+    /// <summary>The formats it reads.</summary>
+    IReadOnlyList<AnalyzerFormat> Formats { get; }
+
+    /// <summary>Reads one document.</summary>
+    /// <param name="kind">The kind of the document, one of <see cref="Formats"/>.</param>
+    /// <param name="content">
+    /// A seekable stream at its beginning, not longer than <see cref="AnalyzerFormat.MaxBytes"/>. Text only for a format with
+    /// <see cref="AnalyzerFormat.IsText"/>, when the connector has text. The engine disposes it.
+    /// </param>
+    /// <param name="cancellationToken">Also ends the work when the time limit of a document is over: check it often.</param>
+    ValueTask<AnalyzedDocument> AnalyzeAsync(string kind, SourceContent content, CancellationToken cancellationToken = default);
+}
+
+/// <summary>A document format of an <see cref="IDocumentAnalyzer"/>.</summary>
+/// <param name="Kind">The document kind (<see cref="DocumentKind"/>), for example <c>docx</c>.</param>
+/// <param name="MaxBytes">A larger document is refused with <see cref="EngineMessageCodes.DocumentTooLarge"/> before it is parsed.</param>
+public sealed record AnalyzerFormat(string Kind, long MaxBytes)
+{
+    /// <summary>The format is text with markup: binary content is refused before the analyzer sees it.</summary>
+    public bool IsText { get; init; }
+
+    /// <summary>Index a document above <see cref="MaxBytes"/> as plain text, without the analyzer, instead of refusing it.</summary>
+    public bool ReadLargerAsText { get; init; }
+}
+
+/// <summary>The text of a document and its structure. Lines end with <c>\n</c>; line numbers start at 1.</summary>
+public sealed record AnalyzedDocument(string Text)
+{
+    /// <summary>The title of the document, shown with its passages.</summary>
+    public string? Title { get; init; }
+
+    /// <summary>The headings, in any order.</summary>
+    public IReadOnlyList<TextHeading> Headings { get; init; } = [];
+
+    /// <summary>Where pages or slides start. A passage never crosses such a line and carries its number.</summary>
+    public IReadOnlyList<TextPage> Pages { get; init; } = [];
+
+    /// <summary>The lines of <see cref="Text"/> are the lines of the source: passages carry their line range.</summary>
+    public bool HasSourceLines { get; init; }
+}

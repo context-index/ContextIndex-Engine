@@ -2,7 +2,7 @@
 # Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 # SPDX-FileCopyrightText: 2026 Husam Ebish
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
-# Release (docs/RELEASING.md): a version tag on main builds, tests, packs and checks the packages. They are published to nuget.org only
+# Release (docs/RELEASING.md): a version tag on main builds, tests, packs, adds the SBOMs and checks the packages. They are published to nuget.org only
 # from the public repository, with the repository variable NUGET_PUBLISH_ENABLED set to "true", after approval in the environment
 # "nuget.org". Trusted Publishing (GitHub OIDC): no API key is stored.
 name: release
@@ -49,11 +49,18 @@ jobs:
       - run: dotnet build ContextIndex.Engine.slnx -c Release -m:2
       - run: dotnet test --solution ContextIndex.Engine.slnx -c Release --no-build
       - run: dotnet pack ContextIndex.Engine.slnx -c Release --no-build -o artifacts/packages
+      - name: Put an SPDX SBOM into every package
+        run: python3 scripts/make-sbom.py artifacts/packages artifacts/sbom
       - run: python3 scripts/check-packages.py artifacts/packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
           path: artifacts/packages/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: artifacts/sbom/
           if-no-files-found: error
 
   publish:

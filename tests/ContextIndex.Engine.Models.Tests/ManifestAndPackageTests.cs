@@ -1,0 +1,124 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Reflection;
+using ContextIndex.Engine.Testing;
+
+namespace ContextIndex.Engine.Models.Tests;
+
+public sealed class ManifestTests : ModelFixture
+{
+    public static TheoryData<string> UnsafePaths() =>
+    [
+        "", ".", "..", "../outside", "a/../../outside", "/absolute", "C:/absolute", "C:relative", "\\\\server\\share\\x", "..\\outside", "a//b", "a/",
+        "a/./b", "name.", "name ", "NUL", "nul.onnx", "a/COM1.txt", "stream:hidden", "a\0b", "a\nb", "a*b", "model.json", "MODEL.JSON",
+    ];
+
+    [Theory]
+    [MemberData(nameof(UnsafePaths))]
+    public async Task A_manifest_with_an_unsafe_path_is_refused_before_anything_is_written(string path)
+    {
+        var installer = await OpenAsync(Options() with { Catalog = new ModelCatalog([]) });
+        var manifest = Model with { Files = [FileOf(path, Weights)] };
+        await FailsAsync(EngineMessageCodes.ModelManifestInvalid, () => installer.InstallFromDirectoryAsync(SourceFolder, manifest, cancellationToken: Ct));
+        Assert.False(Directory.Exists(ModelsFolder));
+        Assert.Throws<ModelException>(() => new ModelCatalog([manifest]));
+    }
+
+    [Theory]
+    [InlineData("../outside")]
+    [InlineData("onnx\\..\\x")]
+    public void An_unsafe_remote_path_is_refused(string path) =>
+        Assert.Throws<ModelException>(() => new ModelCatalog([Model with { Files = [FileOf("a", Weights) with { RemotePath = path }] }]));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("..")]
+    [InlineData(".staging")]
+    [InlineData("a/b")]
+    [InlineData("a\\b")]
+    [InlineData("Upper")]
+    [InlineData("con")]
+    [InlineData("nul.x")]
+    [InlineData("end.")]
+    [InlineData("line\n")]
+    public void An_unsafe_id_is_refused(string id) => Assert.Throws<ModelException>(() => new ModelCatalog([Model with { Id = id }]));
+
+    [Fact]
+    public void Contradicting_files_are_refused()
+    {
+        ModelFile File(string path) => FileOf(path, Weights);
+        ModelManifest With(params ModelFile[] files) => Model with { Files = files };
+        ModelManifest[] invalid =
+        [
+            With(), With(File("a"), File("A")), With(File("a"), File("a/b")), With(File("a") with { Sha256 = "12" }), With(File("a") with { SizeBytes = 0 }),
+            With(File("a") with { SizeBytes = long.MaxValue }, File("b")), Model with { Revision = "main" }, Model with { Repository = "../x" },
+            Model with { EngineFormat = " " }, Model with { Licence = new ModelLicence("") },
+        ];
+        Assert.All(invalid, manifest => Assert.Throws<ModelException>(() => new ModelCatalog([manifest])));
+        Assert.Throws<ModelException>(() => new ModelCatalog([Model, Model]));
+    }
+
+    [Fact]
+    public void A_manifest_is_read_from_json()
+    {
+        var manifest = ModelManifest.Parse(System.Text.Encoding.UTF8.GetBytes($$"""
+            {"id":"m","engineFormat":"onnx-embedding-1","licence":{"name":"MIT"},
+             "files":[{"path":"a/b.onnx","sha256":"{{new string('1', 64)}}","sizeBytes":5}]}
+            """));
+        Assert.Equal(("m", 5L, "a/b.onnx"), (manifest.Id, manifest.TotalBytes, manifest.Files[0].Path));
+        foreach (var json in new[] { "", "null", "[]", "{}", """{"id":"m","engineFormat":"x","licence":null,"files":[]}""" })
+        {
+            var exception = Assert.Throws<ModelException>(() => ModelManifest.Parse(System.Text.Encoding.UTF8.GetBytes(json)));
+            Assert.Equal(EngineMessageCodes.ModelManifestInvalid, exception.ErrorCode);
+        }
+    }
+
+    [Fact]
+    public void The_built_in_catalog_is_valid_and_every_model_can_be_downloaded_and_run()
+    {
+        var catalog = ModelCatalog.BuiltIn;
+        Assert.Equal(7, catalog.Models.Count);
+        Assert.NotNull(catalog.Find(ModelCatalog.DefaultSearchModelId));
+        Assert.Null(catalog.Find("other"));
+        Assert.All(catalog.Models, model =>
+        {
+            Assert.NotNull(model.Repository);
+            Assert.NotNull(model.Licence.Url);
+            Assert.Equal(ModelFormats.OnnxEmbedding, model.EngineFormat);
+            Assert.Contains(model.Files, file => file.Path == "model.onnx");
+            Assert.Contains(model.Files, file => file.Path == "tokenizer.json");
+        });
+        Assert.Equal(
+            ["embeddinggemma-300m", "embeddinggemma-300m-fp32"],
+            catalog.Models.Where(model => model.Licence.RequiresAcceptance).Select(model => model.Id));
+    }
+}
+
+public sealed class ModelExceptionTests : EngineExceptionTests
+{
+    protected override Assembly[] Assemblies => [typeof(EngineMessage).Assembly, typeof(ModelInstaller).Assembly];
+}
+
+public sealed class ModelsClosureTests
+{
+    private const string Package = "ContextIndex.Engine.Models";
+
+    [Fact]
+    public void The_package_needs_only_the_base_library_and_the_abstractions()
+    {
+        var closure = PackageClosure.Closure(Package);
+        Assert.Empty(closure.Packages);
+        Assert.Equal(["ContextIndex.Engine.Abstractions"], closure.Projects);
+        Assert.Equal(["Microsoft.NETCore.App"], closure.FrameworkReferences);
+        Assert.Empty(PackageClosure.MeasureDeployment(Package, "win-x64").NativeFiles);
+    }
+
+    [Fact]
+    public void No_other_package_references_it() =>
+        Assert.All(
+            PackageClosure.SourceProjects().Where(project => project != Package),
+            project => Assert.DoesNotContain(Package, PackageClosure.Closure(project).Projects));
+}

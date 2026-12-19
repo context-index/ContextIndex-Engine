@@ -73,6 +73,18 @@ public static class EngineMessageCodes
     public const string DocumentTooLarge = "DocumentTooLarge";
     /// <summary>The format of the document has no reader.</summary>
     public const string DocumentFormatUnsupported = "DocumentFormatUnsupported";
+    /// <summary>The document has more text, parts or nesting than its analyzer reads.</summary>
+    public const string DocumentTooComplex = "DocumentTooComplex";
+    /// <summary>Reading the document took longer than allowed.</summary>
+    public const string DocumentTimeout = "DocumentTimeout";
+    /// <summary>The document is damaged, or it is not a document of its format.</summary>
+    public const string DocumentDamaged = "DocumentDamaged";
+    /// <summary>The document is protected by a password.</summary>
+    public const string DocumentEncrypted = "DocumentEncrypted";
+    /// <summary>The process that reads the document ended unexpectedly: the document is damaged or hostile.</summary>
+    public const string DocumentReaderCrashed = "DocumentReaderCrashed";
+    /// <summary>The process that reads documents of this format could not be started. The document itself may be fine.</summary>
+    public const string DocumentReaderUnavailable = "DocumentReaderUnavailable";
     /// <summary>The document contains binary data instead of text.</summary>
     public const string DocumentNotText = "DocumentNotText";
     /// <summary>The document was written by a generator and is left out.</summary>
@@ -147,6 +159,52 @@ public static class EngineMessageCodes
     public const string TemporaryFolderMissing = "TemporaryFolderMissing";
     /// <summary>Another index run writes to the collection.</summary>
     public const string IndexingElsewhere = "IndexingElsewhere";
+    /// <summary>The model manifest is invalid, or it contradicts the catalog.</summary>
+    public const string ModelManifestInvalid = "ModelManifestInvalid";
+    /// <summary>The model is not in the catalog.</summary>
+    public const string ModelUnknown = "ModelUnknown";
+    /// <summary>The licence of the model was not accepted.</summary>
+    public const string ModelLicenceNotAccepted = "ModelLicenceNotAccepted";
+    /// <summary>This version of the engine cannot use the model.</summary>
+    public const string ModelFormatUnsupported = "ModelFormatUnsupported";
+    /// <summary>The source does not have a file of the model.</summary>
+    public const string ModelFileMissing = "ModelFileMissing";
+    /// <summary>A file of the model has another size or checksum than the manifest says.</summary>
+    public const string ModelFileCorrupt = "ModelFileCorrupt";
+    /// <summary>The transfer of a model file ended early; installing again continues it.</summary>
+    public const string ModelTransferInterrupted = "ModelTransferInterrupted";
+    /// <summary>The download server did not deliver.</summary>
+    public const string ModelDownloadFailed = "ModelDownloadFailed";
+    /// <summary>The download server refused access: the model needs an account, or it does not exist.</summary>
+    public const string ModelDownloadDenied = "ModelDownloadDenied";
+    /// <summary>The download led to a host that is not allowed.</summary>
+    public const string ModelDownloadHostRefused = "ModelDownloadHostRefused";
+    /// <summary>The disk has not enough space for the model.</summary>
+    public const string ModelDiskFull = "ModelDiskFull";
+    /// <summary>The models folder cannot be read or written, or a model in it is in use.</summary>
+    public const string ModelFolderAccessFailed = "ModelFolderAccessFailed";
+    /// <summary>The embedding model is not installed.</summary>
+    public const string EmbeddingModelMissing = "EmbeddingModelMissing";
+    /// <summary>The files of the embedding model cannot be used.</summary>
+    public const string EmbeddingModelInvalid = "EmbeddingModelInvalid";
+    /// <summary>The native inference runtime is missing or does not fit; the application has to ship it.</summary>
+    public const string EmbeddingRuntimeMissing = "EmbeddingRuntimeMissing";
+    /// <summary>No chosen device can run the embedding model.</summary>
+    public const string EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable";
+    /// <summary>The embedding model could not process a text.</summary>
+    public const string EmbeddingTextFailed = "EmbeddingTextFailed";
+    /// <summary>The collection has vectors of another embedding model.</summary>
+    public const string VectorSpaceMismatch = "VectorSpaceMismatch";
+    /// <summary>The question does not fit into the context window of the chat model.</summary>
+    public const string ChatPromptTooLong = "ChatPromptTooLong";
+    /// <summary>The search for a chat question failed.</summary>
+    public const string ChatRetrievalFailed = "ChatRetrievalFailed";
+    /// <summary>The chat model failed.</summary>
+    public const string ChatModelFailed = "ChatModelFailed";
+    /// <summary>The chat model asked for more tool calls than allowed; they did not run.</summary>
+    public const string ChatToolLimitReached = "ChatToolLimitReached";
+    /// <summary>The audit of a tool call failed.</summary>
+    public const string ChatToolAuditFailed = "ChatToolAuditFailed";
 }
 
 internal static class EngineMessageTexts
@@ -164,6 +222,12 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChunkOrdinalsInvalid] = "The chunk ordinals of the document must be non-negative and strictly increasing.",
         [EngineMessageCodes.DocumentTooLarge] = "The document is larger than the limit of {LimitBytes} bytes.",
         [EngineMessageCodes.DocumentFormatUnsupported] = "The format of the document has no reader.",
+        [EngineMessageCodes.DocumentTooComplex] = "The content of the document ({Format}) exceeds the limit {Limit} of {Maximum}.",
+        [EngineMessageCodes.DocumentTimeout] = "Reading the document ({Format}) took longer than {LimitSeconds} seconds.",
+        [EngineMessageCodes.DocumentDamaged] = "The document is damaged or is no {Format} document.",
+        [EngineMessageCodes.DocumentEncrypted] = "The document ({Format}) is protected with a password.",
+        [EngineMessageCodes.DocumentReaderCrashed] = "The process that read the document ({Format}) ended unexpectedly.",
+        [EngineMessageCodes.DocumentReaderUnavailable] = "The process that reads documents ({Format}) could not be started.",
         [EngineMessageCodes.DocumentNotText] = "The document contains binary data instead of text.",
         [EngineMessageCodes.DocumentGenerated] = "The document was written by a generator and is left out.",
         [EngineMessageCodes.SourceUnavailable] = "The source cannot be read at the moment.",
@@ -201,6 +265,29 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreSetBusy] = "Too many stores are open and in use.",
         [EngineMessageCodes.TemporaryFolderMissing] = "The folder for the temporary files does not exist.",
         [EngineMessageCodes.IndexingElsewhere] = "Another index run writes to the collection.",
+        [EngineMessageCodes.ModelManifestInvalid] = "The model manifest is invalid: {Reason}.",
+        [EngineMessageCodes.ModelUnknown] = "The model is not in the catalog.",
+        [EngineMessageCodes.ModelLicenceNotAccepted] = "The licence of the model was not accepted.",
+        [EngineMessageCodes.ModelFormatUnsupported] = "The model needs the engine format {EngineFormat}, which this version does not have.",
+        [EngineMessageCodes.ModelFileMissing] = "The source does not have the model file {File}.",
+        [EngineMessageCodes.ModelFileCorrupt] = "The model file {File} has another size or checksum than expected.",
+        [EngineMessageCodes.ModelTransferInterrupted] = "The transfer of the model file {File} ended early. Installing again continues it.",
+        [EngineMessageCodes.ModelDownloadFailed] = "The download server did not deliver ({Reason}).",
+        [EngineMessageCodes.ModelDownloadDenied] = "The download server refused access: the model needs an account, or it does not exist.",
+        [EngineMessageCodes.ModelDownloadHostRefused] = "The download led to the host {Host}, which is not allowed.",
+        [EngineMessageCodes.ModelDiskFull] = "The disk has not enough space for the model; {RequiredBytes} bytes are needed.",
+        [EngineMessageCodes.ModelFolderAccessFailed] = "The models folder cannot be read or written, or a model in it is in use.",
+        [EngineMessageCodes.EmbeddingModelMissing] = "The embedding model is not installed.",
+        [EngineMessageCodes.EmbeddingModelInvalid] = "The files of the embedding model cannot be used ({Reason}).",
+        [EngineMessageCodes.EmbeddingRuntimeMissing] = "The native inference runtime is missing or does not fit; the application has to ship it.",
+        [EngineMessageCodes.EmbeddingDeviceUnavailable] = "No chosen device can run the embedding model ({Error}).",
+        [EngineMessageCodes.EmbeddingTextFailed] = "The embedding model could not process a text ({Error}).",
+        [EngineMessageCodes.VectorSpaceMismatch] = "The collection has vectors of another embedding model ({Stored} instead of {Requested}).",
+        [EngineMessageCodes.ChatPromptTooLong] = "The question and the rules need {Tokens} tokens; the chat model has room for {MaxTokens}.",
+        [EngineMessageCodes.ChatRetrievalFailed] = "The search for the chat question failed ({Error}).",
+        [EngineMessageCodes.ChatModelFailed] = "The chat model failed ({Error}).",
+        [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",
+        [EngineMessageCodes.ChatToolAuditFailed] = "The audit of a tool call failed ({Error}).",
     };
 
     public static string Format(EngineMessage message)

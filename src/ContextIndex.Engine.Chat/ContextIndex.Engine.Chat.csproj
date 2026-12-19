@@ -1,0 +1,15 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Chat orchestration over the engine's search. Managed only: no model runtime, no native file, no network. -->
+  <PropertyGroup>
+    <Description>Chat over a ContextIndex Engine index: retrieval with citations, prompts within a token budget, streamed answers and tools that run only after the host approved them. Bring your own model through IChatModel.</Description>
+    <RootNamespace>ContextIndex.Engine.Chat</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,19 @@
+{
+  "allowed": ["0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "PostgreSQL", "Zlib", "blessing"],
+  "namesInNotices": {
+    "blessing": "Public domain"
+  },
+  "reviewed": {
+    "Microsoft.ML.OnnxRuntime.Managed": {
+      "licence": "MIT",
+      "licenceFileSha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
+      "reason": "The licence file is the unchanged MIT text with 'Copyright (c) Microsoft Corporation'. The package names no SPDX expression."
+    },
+    "SQLite": {
+      "licence": "blessing",
+      "licenceFileSha256": "99464c3a88df7b708ce59e462cdcb85f72dfc9b1335b4fcc68be56131b634b95",
+      "reason": "The licence file says 'SQLite is Public Domain' and links https://sqlite.org/copyright.html. SPDX lists this dedication as 'blessing'."
+    }
+  },
+  "natives": {}
+}

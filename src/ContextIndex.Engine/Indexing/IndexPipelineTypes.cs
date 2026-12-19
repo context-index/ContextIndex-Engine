@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Sources;
 
@@ -20,6 +21,17 @@ public sealed record IndexPipelineOptions
     /// </summary>
     public int MaxBufferedBytes { get; init; } = 1024 * 1024;
 
+    /// <summary>
+    /// Read the documents of their formats; every other document is read as text. Of several analyzers for one kind the last one counts.
+    /// </summary>
+    public IReadOnlyList<IDocumentAnalyzer> Analyzers { get; init; } = [];
+
+    /// <summary>
+    /// How long an analyzer may work on one document. After it the document is refused (<see cref="EngineMessageCodes.DocumentTimeout"/>),
+    /// as soon as the analyzer notices.
+    /// </summary>
+    public TimeSpan MaxAnalysisTime { get; init; } = TimeSpan.FromMinutes(2);
+
     /// <summary>Keeps a second run away from a collection. Default: inside this process.</summary>
     public IWriteLease WriteLease { get; init; } = InProcessWriteLease.Instance;
 
@@ -32,6 +44,12 @@ public sealed record IndexRunOptions
 {
     /// <summary>Repair run: read and hash every document, also when its change token is unchanged.</summary>
     public bool IgnoreChangeTokens { get; init; }
+
+    /// <summary>
+    /// Keep the documents of sources that earlier runs synchronised and this run does not list: for a run over a part of the sources.
+    /// Default: they are removed.
+    /// </summary>
+    public bool KeepUnlistedSources { get; init; }
 }
 
 /// <summary>How far a run is. Reported after every commit.</summary>
@@ -65,8 +83,24 @@ public sealed record SourceRunReport(Guid SourceId, SyncResult Documents)
 }
 
 /// <summary>
+/// A source that failed as a whole, for example because its connector could not list it. Documents committed before stay. The exception
+/// is for the host's log.
+/// </summary>
+public sealed record SourceFailure(Guid SourceId, Exception Exception);
+
+/// <summary>A source that is no longer part of the collection and whose documents the run removed.</summary>
+public sealed record RemovedSource(Guid SourceId, int Documents);
+
+/// <summary>
 /// How a run ended: <see cref="IndexRun.State"/> is Completed, Failed or Cancelled. <see cref="Sources"/> has a report for every source
 /// that was finished. <see cref="Exception"/> and <see cref="JournalException"/> as in <see cref="IndexRunOutcome"/>.
 /// </summary>
 public sealed record IndexRunResult(
-    IndexRun Run, IReadOnlyList<SourceRunReport> Sources, Exception? Exception, Exception? JournalException);
+    IndexRun Run, IReadOnlyList<SourceRunReport> Sources, Exception? Exception, Exception? JournalException)
+{
+    /// <summary>The sources that failed; <see cref="Exception"/> is then the first failure, unless the run ended for another reason.</summary>
+    public IReadOnlyList<SourceFailure> FailedSources { get; init; } = [];
+
+    /// <summary>The sources taken out of the collection since an earlier run.</summary>
+    public IReadOnlyList<RemovedSource> RemovedSources { get; init; } = [];
+}
