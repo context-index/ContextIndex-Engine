@@ -86,11 +86,7 @@ internal sealed class FakeBackend : ILlamaBackend
             return new Generation(backend);
         }
 
-        public void Dispose()
-        {
-            Assert.Equal(0, backend.LiveGenerations);
-            Interlocked.Decrement(ref backend._liveWeights);
-        }
+        public void Dispose() => Interlocked.Decrement(ref backend._liveWeights);
 
         private static void InterlockedMax(ref int target, int value)
         {

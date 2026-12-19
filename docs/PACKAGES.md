@@ -170,6 +170,7 @@ graphics processor, later ones get none from Vulkan or CUDA either.
 - A reasoning block is left out of the answer when it is written as `<think>...</think>` at the beginning. Other formats appear as text.
 - Only chat templates llama.cpp recognises work; it does not run the template program of a model.
 - The prompt is read anew for every answer.
+- Cancelling interrupts the processor at once. A graphics processor first finishes the part of the prompt it works on (up to 512 tokens).
 - `MaxParallelGenerations` lets answers take turns token by token: LLamaSharp computes one step at a time in the whole process.
 - A lack of graphics memory during a generation can end the process inside the driver or llama.cpp; no library can turn that into an error.
 - The native log is not shown. An application that wants it, or its own folder for the native files, configures `NativeLibraryConfig` of LLamaSharp
