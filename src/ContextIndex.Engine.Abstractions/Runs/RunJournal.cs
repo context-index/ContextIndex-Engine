@@ -10,9 +10,16 @@ namespace ContextIndex.Engine.Runs;
 /// <summary>State of an index run. Every state except <see cref="Running"/> is terminal and never changes again.</summary>
 public enum IndexRunState
 {
+    /// <summary>The run is working.</summary>
     Running,
+
+    /// <summary>The run finished; single documents may have been rejected.</summary>
     Completed,
+
+    /// <summary>The run ended with an error.</summary>
     Failed,
+
+    /// <summary>The run was cancelled, or another run was writing to the collection.</summary>
     Cancelled,
 
     /// <summary>The process ended while the run was working; set by the recovery of a later process.</summary>
@@ -22,14 +29,19 @@ public enum IndexRunState
 /// <summary>What a run did with the documents of its source.</summary>
 public sealed record RunCounts
 {
+    /// <summary>All counts zero.</summary>
     public static RunCounts Empty { get; } = new();
 
+    /// <summary>Documents left out on purpose, for example because of the size limit.</summary>
     public long Skipped { get; init; }
 
+    /// <summary>Documents that had not changed.</summary>
     public long Unchanged { get; init; }
 
+    /// <summary>Documents that were written to the index.</summary>
     public long Reindexed { get; init; }
 
+    /// <summary>Documents removed because they are gone from the source.</summary>
     public long Removed { get; init; }
 
     /// <summary>Documents that could not be indexed; a run with rejected documents still completes.</summary>
@@ -42,18 +54,22 @@ public sealed record RunStage(EngineStage Stage, TimeSpan Duration, long Count, 
 /// <summary>One index run as the journal keeps it. Contains no document key, path, text or exception message.</summary>
 public sealed record IndexRun
 {
+    /// <summary>Id of the run.</summary>
     public required Guid Id { get; init; }
 
+    /// <summary>The collection the run indexes.</summary>
     public required string CollectionId { get; init; }
 
     /// <summary>The source the run indexes; null: every source of the collection.</summary>
     public Guid? SourceId { get; init; }
 
+    /// <summary>State of the run.</summary>
     public IndexRunState State { get; init; } = IndexRunState.Running;
 
     /// <summary>Opaque id of the process that runs it; recovery uses it to tell a dead process from a working one.</summary>
     public string? Owner { get; init; }
 
+    /// <summary>When the run started.</summary>
     public required DateTimeOffset StartedAt { get; init; }
 
     /// <summary>When the run ended; for <see cref="IndexRunState.Interrupted"/> when that was noticed.</summary>
@@ -68,20 +84,26 @@ public sealed record IndexRun
     /// </summary>
     public string? ReasonCode { get; init; }
 
+    /// <summary>What the run did with the documents.</summary>
     public RunCounts Counts { get; init; } = RunCounts.Empty;
 
+    /// <summary>Time and count of each measured stage.</summary>
     public IReadOnlyList<RunStage> Stages { get; init; } = [];
 }
 
 /// <summary>Filter of <see cref="IRunJournal.ListAsync"/>.</summary>
 public sealed record RunListQuery
 {
+    /// <summary>Largest allowed <see cref="Limit"/>.</summary>
     public const int MaxLimit = 10_000;
 
+    /// <summary>Only runs of this collection; null: every collection.</summary>
     public string? CollectionId { get; init; }
 
+    /// <summary>Only runs in this state; null: every state.</summary>
     public IndexRunState? State { get; init; }
 
+    /// <summary>Largest number of runs to return.</summary>
     public int Limit { get; init; } = 100;
 }
 
@@ -104,6 +126,7 @@ public interface IRunJournal
     /// </summary>
     ValueTask<bool> FinishAsync(IndexRun run, CancellationToken cancellationToken = default);
 
+    /// <summary>The run with this id, or null.</summary>
     ValueTask<IndexRun?> GetAsync(Guid runId, CancellationToken cancellationToken = default);
 
     /// <summary>The newest runs first (by start time, then by the id's text).</summary>

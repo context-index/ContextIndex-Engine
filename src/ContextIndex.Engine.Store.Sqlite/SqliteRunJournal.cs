@@ -54,6 +54,7 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
     private readonly SemaphoreSlim _createGate = new(1, 1);
     private volatile bool _created;
 
+    /// <summary>Creates a journal in a database file; the file is created when it is first needed.</summary>
     public SqliteRunJournal(string databasePath)
     {
         ArgumentException.ThrowIfNullOrEmpty(databasePath);
@@ -61,8 +62,10 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = true, DefaultTimeout = 5 }.ToString();
     }
 
+    /// <summary>Path of the database file.</summary>
     public string DatabasePath { get; }
 
+    /// <inheritdoc/>
     public async ValueTask StartAsync(IndexRun run, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -83,6 +86,7 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask<bool> FinishAsync(IndexRun run, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -107,6 +111,7 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         });
     }
 
+    /// <inheritdoc/>
     public async ValueTask<IndexRun?> GetAsync(Guid runId, CancellationToken cancellationToken = default)
     {
         return await TranslateAsync(async () =>
@@ -118,6 +123,7 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         });
     }
 
+    /// <inheritdoc/>
     public async ValueTask<IReadOnlyList<IndexRun>> ListAsync(RunListQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);

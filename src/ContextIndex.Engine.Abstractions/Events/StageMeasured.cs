@@ -8,18 +8,32 @@ namespace ContextIndex.Engine.Events;
 /// <summary>A measured stage of engine work.</summary>
 public enum EngineStage
 {
+    /// <summary>Opening, reading and decoding documents.</summary>
     Parse,
+
+    /// <summary>Cutting documents into passages.</summary>
     Chunk,
+
+    /// <summary>Computing vectors.</summary>
     Embed,
+
+    /// <summary>Writing to the store.</summary>
     Write,
+
+    /// <summary>Answering a search.</summary>
     Search,
 }
 
 /// <summary>What <see cref="StageMeasured.Count"/> counts.</summary>
 public enum MeasuredUnit
 {
+    /// <summary>Documents were counted.</summary>
     Documents,
+
+    /// <summary>Passages were counted.</summary>
     Chunks,
+
+    /// <summary>Search results were counted.</summary>
     Results,
 }
 

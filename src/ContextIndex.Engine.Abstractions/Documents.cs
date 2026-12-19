@@ -12,8 +12,10 @@ namespace ContextIndex.Engine;
 /// </summary>
 public sealed record IndexDocument
 {
+    /// <summary>The collection the document belongs to.</summary>
     public required string CollectionId { get; init; }
 
+    /// <summary>The source the document comes from.</summary>
     public required Guid SourceId { get; init; }
 
     /// <summary>Opaque key, unique per source (<see cref="DocumentKey"/>).</summary>
@@ -28,8 +30,10 @@ public sealed record IndexDocument
     /// <summary>Opaque token from the connector, or null (<see cref="Engine.ChangeToken"/>).</summary>
     public string? ChangeToken { get; init; }
 
+    /// <summary>Title to show, or null.</summary>
     public string? Title { get; init; }
 
+    /// <summary>Language of the document, or null when unknown.</summary>
     public string? Language { get; init; }
 
     /// <summary>Identifies the analyzer (and its version) that produced the chunks; a change forces re-chunking.</summary>
@@ -45,6 +49,7 @@ public sealed record IndexDocument
 /// <summary>A chunk (passage) of a document. <see cref="Lines"/>, <see cref="HeadingPath"/> and <see cref="Page"/> are optional.</summary>
 public sealed record DocumentChunk
 {
+    /// <summary>Creates a passage. Without <paramref name="textHash"/> the hash is computed from the text.</summary>
     public DocumentChunk(int ordinal, string text, string? searchText = null, string? textHash = null)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -54,6 +59,7 @@ public sealed record DocumentChunk
         TextHash = textHash ?? Engine.ContentHash.Compute(text);
     }
 
+    /// <summary>Position in the document; strictly increasing, gaps are allowed.</summary>
     public int Ordinal { get; init; }
 
     /// <summary>The text shown to users; round-trips byte-exact through every store.</summary>
@@ -65,10 +71,13 @@ public sealed record DocumentChunk
     /// <summary>SHA-256 of <see cref="Text"/> (<see cref="Engine.ContentHash"/>).</summary>
     public string TextHash { get; init; }
 
+    /// <summary>Lines of the passage, or null for documents without lines.</summary>
     public LineRange? Lines { get; init; }
 
+    /// <summary>Headings above the passage, outermost first.</summary>
     public IReadOnlyList<string>? HeadingPath { get; init; }
 
+    /// <summary>Page of the passage, or null for documents without pages.</summary>
     public int? Page { get; init; }
 }
 
@@ -89,64 +98,90 @@ public sealed record RevisionUpdate(Guid SourceId, string Key, string? ChangeTok
 /// <summary>A document as a store returns it. <see cref="Id"/> is store-internal and changes on every rebuild.</summary>
 public sealed record StoredDocument
 {
+    /// <summary>Store-internal id; it changes when the index is rebuilt.</summary>
     public required long Id { get; init; }
 
+    /// <summary>The collection the document belongs to.</summary>
     public required string CollectionId { get; init; }
 
+    /// <summary>The source the document comes from.</summary>
     public required Guid SourceId { get; init; }
 
+    /// <summary>Key of the document in its source (<see cref="DocumentKey"/>).</summary>
     public required string Key { get; init; }
 
+    /// <summary>Kind of the document (<see cref="DocumentKind"/>).</summary>
     public required string Kind { get; init; }
 
+    /// <summary>Hash of the extracted text (<see cref="Engine.ContentHash"/>).</summary>
     public required string ContentHash { get; init; }
 
+    /// <summary>Change token of the indexed revision, or null.</summary>
     public string? ChangeToken { get; init; }
 
+    /// <summary>Title to show, or null.</summary>
     public string? Title { get; init; }
 
+    /// <summary>Language of the document, or null when unknown.</summary>
     public string? Language { get; init; }
 
+    /// <summary>Identifies the analyzer that extracted the text, or null.</summary>
     public string? AnalyzerFingerprint { get; init; }
 
+    /// <summary>Values the connector or analyzer attached to the document.</summary>
     public IReadOnlyDictionary<string, string> Attributes { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
+    /// <summary>Number of passages.</summary>
     public required int ChunkCount { get; init; }
 }
 
 /// <summary>A chunk as a store returns it.</summary>
 public sealed record StoredChunk
 {
+    /// <summary>Store-internal id; it changes when the index is rebuilt.</summary>
     public required long Id { get; init; }
 
+    /// <summary>Store-internal id of the document.</summary>
     public required long DocumentId { get; init; }
 
+    /// <summary>Position in the document.</summary>
     public required int Ordinal { get; init; }
 
+    /// <summary>The text of the passage.</summary>
     public required string Text { get; init; }
 
+    /// <summary>Text for the keyword index when it differs from <see cref="Text"/>, or null.</summary>
     public string? SearchText { get; init; }
 
+    /// <summary>Hash of the text.</summary>
     public required string TextHash { get; init; }
 
+    /// <summary>Lines of the passage, or null for documents without lines.</summary>
     public LineRange? Lines { get; init; }
 
+    /// <summary>Headings above the passage, outermost first.</summary>
     public IReadOnlyList<string>? HeadingPath { get; init; }
 
+    /// <summary>Page of the passage, or null for documents without pages.</summary>
     public int? Page { get; init; }
 }
 
 /// <summary>Filter and page of <c>ListDocumentsAsync</c>. <see cref="AfterId"/> is the cursor of the previous page.</summary>
 public sealed record DocumentListQuery(string CollectionId)
 {
+    /// <summary>Only documents of this source; null: every source.</summary>
     public Guid? SourceId { get; init; }
 
+    /// <summary>Only documents of this kind; null: every kind.</summary>
     public string? Kind { get; init; }
 
+    /// <summary>Only documents in this language; null: every language.</summary>
     public string? Language { get; init; }
 
+    /// <summary>Continue after this document id; null: from the start.</summary>
     public long? AfterId { get; init; }
 
+    /// <summary>Largest number of documents to return.</summary>
     public int Limit { get; init; } = 100;
 }
 
@@ -162,5 +197,6 @@ public sealed record DocumentRejection(string? CollectionId, Guid SourceId, stri
 /// <summary>Result of a document write: how many documents were written and which were rejected before the store was called.</summary>
 public sealed record UpsertResult(int Written, IReadOnlyList<DocumentRejection> Rejected)
 {
+    /// <summary>Nothing written, nothing rejected.</summary>
     public static readonly UpsertResult Empty = new(0, []);
 }

@@ -16,6 +16,7 @@ public sealed record EngineMessage
 {
     private static readonly IReadOnlyDictionary<string, string> NoArgs = new Dictionary<string, string>(StringComparer.Ordinal);
 
+    /// <summary>Creates a message from a code and its named values.</summary>
     public EngineMessage(string code, IReadOnlyDictionary<string, string>? args = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(code);
@@ -32,6 +33,7 @@ public sealed record EngineMessage
     /// <summary>The English default text. Hosts show their own translation of <see cref="Code"/> instead.</summary>
     public string EnglishText => EngineMessageTexts.Format(this);
 
+    /// <summary>Creates a message; the values are formatted culture-independently.</summary>
     public static EngineMessage Create(string code, params (string Name, object Value)[] args)
     {
         var dictionary = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -48,53 +50,101 @@ public sealed record EngineMessage
 /// <summary>Codes of the messages the engine itself raises.</summary>
 public static class EngineMessageCodes
 {
+    /// <summary>The document key is empty or contains U+0000 or an unpaired surrogate.</summary>
     public const string KeyInvalid = "KeyInvalid";
+    /// <summary>The document key is longer than allowed.</summary>
     public const string KeyTooLong = "KeyTooLong";
+    /// <summary>The document kind is empty or contains U+0000 or an unpaired surrogate.</summary>
     public const string KindInvalid = "KindInvalid";
+    /// <summary>The document kind is longer than allowed.</summary>
     public const string KindTooLong = "KindTooLong";
+    /// <summary>The change token contains U+0000 or an unpaired surrogate.</summary>
     public const string ChangeTokenInvalid = "ChangeTokenInvalid";
+    /// <summary>The change token is longer than allowed.</summary>
     public const string ChangeTokenTooLong = "ChangeTokenTooLong";
+    /// <summary>The collection id is empty, too long or contains invalid characters.</summary>
     public const string CollectionIdInvalid = "CollectionIdInvalid";
+    /// <summary>The document is invalid.</summary>
     public const string DocumentInvalid = "DocumentInvalid";
+    /// <summary>The chunk ordinals of the document must be non-negative and strictly increasing.</summary>
     public const string ChunkOrdinalsInvalid = "ChunkOrdinalsInvalid";
+    /// <summary>The document is larger than the limit.</summary>
     public const string DocumentTooLarge = "DocumentTooLarge";
+    /// <summary>The format of the document has no reader.</summary>
     public const string DocumentFormatUnsupported = "DocumentFormatUnsupported";
+    /// <summary>The document contains binary data instead of text.</summary>
     public const string DocumentNotText = "DocumentNotText";
+    /// <summary>The document was written by a generator and is left out.</summary>
     public const string DocumentGenerated = "DocumentGenerated";
+    /// <summary>The source cannot be read at the moment.</summary>
     public const string SourceUnavailable = "SourceUnavailable";
+    /// <summary>A folder of the source cannot be read.</summary>
     public const string SourceFolderUnreadable = "SourceFolderUnreadable";
+    /// <summary>A document of the source cannot be read.</summary>
     public const string SourceDocumentUnreadable = "SourceDocumentUnreadable";
+    /// <summary>The document is not at its place in the source, or a link that is not followed leads to it.</summary>
     public const string SourceDocumentMoved = "SourceDocumentMoved";
+    /// <summary>The document changed while it was read.</summary>
     public const string SourceDocumentChanged = "SourceDocumentChanged";
+    /// <summary>The content of the document is only in the cloud and the source does not download it.</summary>
     public const string SourceDocumentNotDownloaded = "SourceDocumentNotDownloaded";
+    /// <summary>The key does not name a document of this source.</summary>
     public const string SourceKeyInvalid = "SourceKeyInvalid";
+    /// <summary>Two sources overlap: one folder is the other one or lies inside it.</summary>
     public const string SourcesOverlap = "SourcesOverlap";
+    /// <summary>An ignore file of the source cannot be read.</summary>
     public const string IgnoreFileUnreadable = "IgnoreFileUnreadable";
+    /// <summary>An ignore pattern is invalid and is not applied.</summary>
     public const string IgnorePatternInvalid = "IgnorePatternInvalid";
+    /// <summary>The same document key appears more than once in one write.</summary>
     public const string DuplicateKeyInBatch = "DuplicateKeyInBatch";
+    /// <summary>The index store is open read-only.</summary>
     public const string StoreReadOnly = "StoreReadOnly";
+    /// <summary>The index store is not open.</summary>
     public const string StoreNotOpen = "StoreNotOpen";
+    /// <summary>The index store does not support the feature.</summary>
     public const string StoreFeatureNotSupported = "StoreFeatureNotSupported";
+    /// <summary>A searched collection has no embedding model.</summary>
     public const string SemanticSearchUnavailable = "SemanticSearchUnavailable";
+    /// <summary>The semantic search failed.</summary>
     public const string SemanticSearchFailed = "SemanticSearchFailed";
+    /// <summary>The index store has no schema and may not create one in this mode.</summary>
     public const string StoreSchemaMissing = "StoreSchemaMissing";
+    /// <summary>The index store schema is older than this engine and may not be changed in this mode.</summary>
     public const string StoreSchemaOutdated = "StoreSchemaOutdated";
+    /// <summary>The index store was written by a newer engine.</summary>
     public const string StoreSchemaNewer = "StoreSchemaNewer";
+    /// <summary>The read snapshot is closed (for example because it was unused for too long).</summary>
     public const string ReadSnapshotExpired = "ReadSnapshotExpired";
+    /// <summary>The index store is locked by another process or a long write.</summary>
     public const string StoreBusy = "StoreBusy";
+    /// <summary>The index store file is damaged or is not an index store.</summary>
     public const string StoreDamaged = "StoreDamaged";
+    /// <summary>The disk of the index store is full.</summary>
     public const string StoreFull = "StoreFull";
+    /// <summary>The index store file cannot be read or written.</summary>
     public const string StoreAccessFailed = "StoreAccessFailed";
+    /// <summary>The index store failed.</summary>
     public const string StoreFailed = "StoreFailed";
+    /// <summary>The index store was built by another engine format and must be rebuilt first.</summary>
     public const string StoreRebuildRequired = "StoreRebuildRequired";
+    /// <summary>The index store is a sealed edition and opens only read-only.</summary>
     public const string StoreSealed = "StoreSealed";
+    /// <summary>The data is not a sealed edition of an index store.</summary>
     public const string StoreNotSealed = "StoreNotSealed";
+    /// <summary>A file with the name of the new edition already exists.</summary>
     public const string EditionExists = "EditionExists";
+    /// <summary>The edition is larger than the limit for reading from a stream.</summary>
     public const string EditionTooLarge = "EditionTooLarge";
+    /// <summary>Another writable store has the same store id; give the copy a new one.</summary>
     public const string StoreIdInUse = "StoreIdInUse";
+    /// <summary>The store is not registered in the store set.</summary>
     public const string StoreNotRegistered = "StoreNotRegistered";
+    /// <summary>Too many stores are open and in use.</summary>
     public const string StoreSetBusy = "StoreSetBusy";
+    /// <summary>The folder for the temporary files does not exist.</summary>
     public const string TemporaryFolderMissing = "TemporaryFolderMissing";
+    /// <summary>Another index run writes to the collection.</summary>
     public const string IndexingElsewhere = "IndexingElsewhere";
 }
 

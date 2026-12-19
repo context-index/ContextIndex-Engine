@@ -19,6 +19,7 @@ public sealed class InProcessWriteLease : IWriteLease
     /// <summary>The one instance, so that every pipeline of the process sees the same leases.</summary>
     public static InProcessWriteLease Instance { get; } = new();
 
+    /// <inheritdoc/>
     public ValueTask<WriteLeaseResult> TryAcquireAsync(
         string storeId, string collectionId, CancellationToken cancellationToken = default)
     {
@@ -48,5 +49,6 @@ public sealed class InProcessWriteLease : IWriteLease
 internal sealed class WriteLeaseBusyException(EngineMessage message)
     : InvalidOperationException(message.EnglishText), IEngineMessageException
 {
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage { get; } = message;
 }

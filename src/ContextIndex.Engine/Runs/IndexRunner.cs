@@ -14,6 +14,7 @@ public sealed record IndexRunnerOptions
     /// <summary>Receives one <see cref="StageMeasured"/> per measured stage when a run ends.</summary>
     public IEngineEventSink? Events { get; init; }
 
+    /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
     /// <summary>How long each of the two attempts to write the end of a run may take.</summary>
@@ -45,6 +46,7 @@ public sealed class IndexRunner
     private readonly IRunJournal _journal;
     private readonly IndexRunnerOptions _options;
 
+    /// <summary>Creates a runner that records its runs in <paramref name="journal"/>.</summary>
     public IndexRunner(IRunJournal journal, IndexRunnerOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(journal);

@@ -14,8 +14,10 @@ namespace ContextIndex.Engine;
 /// </summary>
 public static class ContentHash
 {
+    /// <summary>Length of a hash: SHA-256 as lower-case hexadecimal digits.</summary>
     public const int Length = 64;
 
+    /// <summary>The content hash of a text.</summary>
     public static string Compute(string text)
     {
         ArgumentNullException.ThrowIfNull(text);

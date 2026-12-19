@@ -35,6 +35,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
     private readonly ConcurrentDictionary<(string Collection, string Model), InMemoryVectorIndex> _vectorIndexes = new();
     private string _connectionString = string.Empty;
 
+    /// <summary>Creates a store for a database file. The file is opened or created by <see cref="IndexStoreBase.OpenAsync"/>.</summary>
     public SqliteIndexStore(string databasePath)
     {
         ArgumentException.ThrowIfNullOrEmpty(databasePath);

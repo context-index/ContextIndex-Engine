@@ -21,6 +21,7 @@ public sealed class IndexRunContext
         _time = time;
     }
 
+    /// <summary>Id of the run in the journal.</summary>
     public Guid RunId { get; }
 
     /// <summary>The counts so far; they are recorded also when the run fails or is cancelled.</summary>

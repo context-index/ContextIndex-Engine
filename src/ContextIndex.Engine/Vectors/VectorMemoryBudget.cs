@@ -19,12 +19,14 @@ public sealed class VectorMemoryBudget
     private long _loadedBytes;
     private long _clock;
 
+    /// <summary>Creates a limit of <paramref name="maxBytes"/> bytes.</summary>
     public VectorMemoryBudget(long maxBytes)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxBytes, 1);
         MaxBytes = maxBytes;
     }
 
+    /// <summary>The limit in bytes.</summary>
     public long MaxBytes { get; }
 
     /// <summary>The bytes of all loaded indexes; never above <see cref="MaxBytes"/>.</summary>

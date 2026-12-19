@@ -102,8 +102,10 @@ public sealed record ScanPolicy
     /// <summary>Larger files are not listed but reported as skipped, and refused when they grow after the scan.</summary>
     public long MaxFileSizeBytes { get; init; } = DefaultMaxFileSizeBytes;
 
+    /// <summary>What to do with files whose content is only in the cloud.</summary>
     public CloudPlaceholderMode CloudPlaceholders { get; init; } = CloudPlaceholderMode.Index;
 
+    /// <summary>What to do with symbolic links.</summary>
     public LinkMode SymbolicLinks { get; init; } = LinkMode.Skip;
 
     /// <summary>Windows junctions and mounted folders.</summary>

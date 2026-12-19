@@ -8,6 +8,7 @@ namespace ContextIndex.Engine.Store.Sqlite;
 /// <summary>Options of the read transactions behind <see cref="SqliteIndexStore"/>'s read snapshots.</summary>
 public sealed record SqliteReadSnapshotOptions
 {
+    /// <summary>The default options.</summary>
     public static SqliteReadSnapshotOptions Default { get; } = new();
 
     /// <summary>
@@ -22,5 +23,6 @@ public sealed record SqliteReadSnapshotOptions
             : throw new ArgumentOutOfRangeException(nameof(value));
     } = TimeSpan.FromMinutes(1);
 
+    /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 }

@@ -14,6 +14,7 @@ namespace ContextIndex.Engine.Text;
 /// <param name="HeadingPath">The heading path from this line on (null: unchanged; empty: none).</param>
 public readonly record struct LineBoundary(bool Starts, bool Strong, IReadOnlyList<string>? HeadingPath)
 {
+    /// <summary>The line starts nothing new.</summary>
     public static LineBoundary None => default;
 }
 
@@ -56,6 +57,7 @@ public sealed class StreamingTextChunker
     private bool _started;
     private string? _contentHash;
 
+    /// <summary>Creates a chunker for one document.</summary>
     public StreamingTextChunker(ILineClassifier classifier, ChunkerOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(classifier);

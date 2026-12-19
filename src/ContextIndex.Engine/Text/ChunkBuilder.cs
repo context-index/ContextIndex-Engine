@@ -21,6 +21,7 @@ public sealed record ChunkSegment(
 /// </summary>
 public static class ChunkBuilder
 {
+    /// <summary>Cuts a text into passages at the given sections.</summary>
     public static IReadOnlyList<DocumentChunk> Build(
         IReadOnlyList<string> lines, IReadOnlyList<ChunkSegment> segments, ChunkerOptions? options = null)
     {

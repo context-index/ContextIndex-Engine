@@ -34,6 +34,7 @@ public sealed record ConnectorSource : CollectionSource
     private ConnectorSource(Guid id, ISourceConnector connector)
         : base(id) => Connector = connector;
 
+    /// <summary>The host's connector.</summary>
     public ISourceConnector Connector { get; }
 
     /// <summary>
@@ -44,6 +45,7 @@ public sealed record ConnectorSource : CollectionSource
 
     internal override bool HasPathKeys => KeysArePaths;
 
+    /// <summary>Creates a source from a connector. <paramref name="id"/> is chosen by the host and kept by it.</summary>
     public static ConnectorSource Create(Guid id, ISourceConnector connector)
     {
         ArgumentNullException.ThrowIfNull(connector);

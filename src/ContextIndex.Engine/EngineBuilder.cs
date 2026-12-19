@@ -42,6 +42,7 @@ public sealed class EngineBuilder
 
     private EngineBuilder(EngineOptions options) => _options = options;
 
+    /// <summary>Starts the composition of an engine.</summary>
     public static EngineBuilder Create(EngineOptions? options = null) => new(options ?? new EngineOptions());
 
     /// <summary>The store of the index, not yet open. The engine opens it and disposes it.</summary>

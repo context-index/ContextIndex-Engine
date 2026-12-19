@@ -8,10 +8,13 @@ namespace ContextIndex.Engine;
 /// <summary>Which documents a search may return. Kinds are compared ordinal (open strings).</summary>
 public sealed record SearchFilter(IReadOnlyList<string> CollectionIds)
 {
+    /// <summary>Only these sources; null: every source.</summary>
     public IReadOnlyList<Guid>? SourceIds { get; init; }
 
+    /// <summary>Only these document kinds; null: every kind.</summary>
     public IReadOnlyList<string>? Kinds { get; init; }
 
+    /// <summary>Only these languages; null: every language.</summary>
     public IReadOnlyList<string>? Languages { get; init; }
 }
 
@@ -20,8 +23,10 @@ public sealed record SearchFilter(IReadOnlyList<string> CollectionIds)
 /// </summary>
 public sealed record KeywordQuery(string OriginalText, IReadOnlyList<string> Terms, SearchFilter Filter)
 {
+    /// <summary>Language of the query text, or null when unknown.</summary>
     public string? Language { get; init; }
 
+    /// <summary>Largest number of hits to return.</summary>
     public int Limit { get; init; } = 20;
 }
 

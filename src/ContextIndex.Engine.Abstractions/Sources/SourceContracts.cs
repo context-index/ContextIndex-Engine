@@ -32,8 +32,10 @@ public sealed record SourceEntry(string Key, string? ChangeToken)
     /// <summary>Open document kind (<see cref="DocumentKind"/>) when the connector knows it without reading.</summary>
     public string? Kind { get; init; }
 
+    /// <summary>Size in bytes when the connector knows it.</summary>
     public long? SizeBytes { get; init; }
 
+    /// <summary>Last change when the connector knows it.</summary>
     public DateTimeOffset? ModifiedAt { get; init; }
 }
 
@@ -93,18 +95,21 @@ public sealed class SourceContent : IAsyncDisposable
     /// <summary>The bytes, or null when <see cref="Text"/> is set. Disposed with this object.</summary>
     public Stream? Stream { get; }
 
+    /// <summary>Content the connector already has as text.</summary>
     public static SourceContent FromText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         return new SourceContent(text, null);
     }
 
+    /// <summary>Content as bytes; the stream is disposed with the returned object.</summary>
     public static SourceContent FromStream(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
         return new SourceContent(null, stream);
     }
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync() => Stream?.DisposeAsync() ?? ValueTask.CompletedTask;
 }
 
@@ -112,5 +117,6 @@ public sealed class SourceContent : IAsyncDisposable
 public sealed class SourceReadException(EngineMessage message, Exception? innerException = null)
     : IOException(message.EnglishText, innerException), IEngineMessageException
 {
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage { get; } = message;
 }

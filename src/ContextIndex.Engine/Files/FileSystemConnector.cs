@@ -19,6 +19,7 @@ public sealed class FileSystemConnector : ISourceConnector
     private readonly ScanPolicy _policy;
     private readonly HashSet<string> _extensions;
 
+    /// <summary>Creates a connector for a folder.</summary>
     public FileSystemConnector(FileSource source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -28,8 +29,10 @@ public sealed class FileSystemConnector : ISourceConnector
             _policy.Extensions.Select(e => e.Trim()).Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <inheritdoc/>
     public string Id => "filesystem";
 
+    /// <inheritdoc/>
     public ValueTask<SourceScan> ScanAsync(CancellationToken cancellationToken = default) =>
         new(Task.Run(() => new Scan(this, cancellationToken).Run(), cancellationToken));
 

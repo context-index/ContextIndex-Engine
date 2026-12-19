@@ -33,6 +33,7 @@ public static class DocumentKey
         return TextRules.HasNulOrUnpairedSurrogate(key) ? new EngineMessage(EngineMessageCodes.KeyInvalid) : null;
     }
 
+    /// <summary>Whether the key keeps the rules.</summary>
     public static bool IsValid(string? key) => Validate(key) is null;
 
     /// <summary>Throws <see cref="EngineValidationException"/> when <paramref name="key"/> is invalid.</summary>
@@ -51,18 +52,29 @@ public static class DocumentKey
 /// </summary>
 public static class DocumentKind
 {
+    /// <summary>Longest kind in UTF-16 code units.</summary>
     public const int MaxLength = 64;
 
+    /// <summary>Plain text.</summary>
     public const string Text = "text";
+    /// <summary>Markdown.</summary>
     public const string Markdown = "markdown";
+    /// <summary>HTML.</summary>
     public const string Html = "html";
+    /// <summary>PDF.</summary>
     public const string Pdf = "pdf";
+    /// <summary>A word-processing document.</summary>
     public const string Word = "word";
+    /// <summary>A presentation.</summary>
     public const string Presentation = "presentation";
+    /// <summary>A spreadsheet.</summary>
     public const string Spreadsheet = "spreadsheet";
+    /// <summary>Source code.</summary>
     public const string Code = "code";
+    /// <summary>JSON.</summary>
     public const string Json = "json";
 
+    /// <summary>Why the kind is invalid, or null when it is valid.</summary>
     public static EngineMessage? Validate(string? kind)
     {
         if (string.IsNullOrEmpty(kind))
@@ -83,8 +95,10 @@ public static class DocumentKind
 /// </summary>
 public static class ChangeToken
 {
+    /// <summary>Longest change token in UTF-16 code units.</summary>
     public const int MaxLength = 256;
 
+    /// <summary>Why the token is invalid, or null when it is valid.</summary>
     public static EngineMessage? Validate(string? token)
     {
         if (token is null)
@@ -102,13 +116,16 @@ public static class ChangeToken
 /// <summary>Rules of collection ids (CI project, database index, shelf).</summary>
 public static class CollectionId
 {
+    /// <summary>Longest collection id in UTF-16 code units.</summary>
     public const int MaxLength = 256;
 
+    /// <summary>Why the collection id is invalid, or null when it is valid.</summary>
     public static EngineMessage? Validate(string? collectionId) =>
         string.IsNullOrEmpty(collectionId) || collectionId.Length > MaxLength || TextRules.HasNulOrUnpairedSurrogate(collectionId)
             ? EngineMessage.Create(EngineMessageCodes.CollectionIdInvalid, ("MaxLength", MaxLength))
             : null;
 
+    /// <summary>Throws <see cref="EngineValidationException"/> when the collection id is invalid.</summary>
     public static void ThrowIfInvalid(string? collectionId)
     {
         if (Validate(collectionId) is { } message)

@@ -13,6 +13,7 @@ namespace ContextIndex.Engine.Vectors;
 /// <summary>Options of <see cref="InMemoryVectorIndex"/>.</summary>
 public sealed record InMemoryVectorIndexOptions
 {
+    /// <summary>The default options.</summary>
     public static InMemoryVectorIndexOptions Default { get; } = new();
 
     /// <summary>
@@ -21,11 +22,13 @@ public sealed record InMemoryVectorIndexOptions
     /// </summary>
     public int RerankFactor { get; init; } = 4;
 
+    /// <summary>Smallest number of candidates that are re-ranked.</summary>
     public int MinRerankCandidates { get; init; } = 32;
 
     /// <summary>Time without a search after which <see cref="InMemoryVectorIndex.UnloadIfIdle"/> drops the vectors.</summary>
     public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
     /// <summary>
@@ -85,6 +88,7 @@ public sealed class InMemoryVectorIndex : IDisposable
     private int _incrementalRefreshes;
     private volatile bool _disposed;
 
+    /// <summary>Creates an index for one collection and one embedding model. The vectors are loaded by the first search.</summary>
     public InMemoryVectorIndex(IndexStoreBase store, string collectionId, string model, InMemoryVectorIndexOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -103,8 +107,10 @@ public sealed class InMemoryVectorIndex : IDisposable
         Touch();
     }
 
+    /// <summary>The collection the index covers.</summary>
     public string Collection { get; }
 
+    /// <summary>The embedding model the index covers.</summary>
     public string Model { get; }
 
     /// <summary>Number of vectors in the loaded snapshot (0 when nothing is loaded).</summary>
@@ -216,6 +222,7 @@ public sealed class InMemoryVectorIndex : IDisposable
         return loaded;
     }
 
+    /// <summary>Releases the vectors.</summary>
     public void Dispose()
     {
         _disposed = true;
@@ -686,6 +693,7 @@ public sealed class VectorIndexTrimmer : IDisposable
     public VectorIndexTrimmer(Func<bool>? isUnderMemoryPressure = null) =>
         _isUnderMemoryPressure = isUnderMemoryPressure ?? IsGcMemoryLoadHigh;
 
+    /// <summary>Adds an index to the ones that are unloaded.</summary>
     public void Register(InMemoryVectorIndex index)
     {
         ArgumentNullException.ThrowIfNull(index);
@@ -698,6 +706,7 @@ public sealed class VectorIndexTrimmer : IDisposable
         }
     }
 
+    /// <summary>Removes an index.</summary>
     public void Unregister(InMemoryVectorIndex index)
     {
         lock (_gate)
@@ -731,6 +740,7 @@ public sealed class VectorIndexTrimmer : IDisposable
         }
     }
 
+    /// <summary>Stops the timer. The registered indexes are not disposed.</summary>
     public void Dispose()
     {
         lock (_gate)

@@ -36,6 +36,7 @@ internal sealed class TextDocumentReader(
     public static string FingerprintOf(ChunkerOptions chunking, bool keysArePaths) => FormattableString.Invariant(
         $"engine-text:1:{chunking.EffectiveTarget}:{chunking.EffectiveMax}:{chunking.LineNumbers}:{chunking.SplitLongLines}:{keysArePaths}");
 
+    /// <summary>Reads a document and cuts it into passages.</summary>
     public async ValueTask<ExtractedDocument> ReadAsync(SourceEntry entry, CancellationToken cancellationToken)
     {
         string? text;

@@ -20,6 +20,7 @@ internal sealed record SourceLanguage(string Id, LanguageGroup Group, string[] E
 /// <summary>Detection of languages by file name, extension and shebang line.</summary>
 internal static class SourceLanguages
 {
+    /// <summary>Every known language.</summary>
     public static IReadOnlyList<SourceLanguage> All { get; } =
     [
         new("csharp", LanguageGroup.Dedicated, [".cs"], [], []),

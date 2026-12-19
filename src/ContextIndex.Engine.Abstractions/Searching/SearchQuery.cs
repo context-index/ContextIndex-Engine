@@ -13,8 +13,10 @@ public enum SearchMode
     /// <summary>Keyword and vector search, fused by rank. Falls back to keywords when no embedding model is usable.</summary>
     Hybrid,
 
+    /// <summary>Search by words.</summary>
     Keyword,
 
+    /// <summary>Search by meaning; needs an embedding model.</summary>
     Semantic,
 }
 
@@ -39,8 +41,10 @@ public sealed record SearchQuery(string Text, IReadOnlyList<string> CollectionId
     /// <summary>The language of <see cref="Text"/>, when the host knows it; passed to the store's keyword search.</summary>
     public string? TextLanguage { get; init; }
 
+    /// <summary>Number of hits to skip.</summary>
     public int Offset { get; init; }
 
+    /// <summary>Largest number of hits to return.</summary>
     public int Limit { get; init; } = 20;
 
     /// <summary>Return only the best passage of each document (<see cref="SearchHit.OtherMatchesInDocument"/> counts the others).</summary>
@@ -58,12 +62,16 @@ public sealed record PassageRef(string CollectionId, Guid SourceId, string Docum
 /// </summary>
 public sealed record Citation(PassageRef Passage, string Kind)
 {
+    /// <summary>Title of the document, or null.</summary>
     public string? Title { get; init; }
 
+    /// <summary>Headings above the passage, outermost first.</summary>
     public IReadOnlyList<string>? HeadingPath { get; init; }
 
+    /// <summary>Lines of the passage, or null for documents without lines.</summary>
     public LineRange? Lines { get; init; }
 
+    /// <summary>Page of the passage, or null for documents without pages.</summary>
     public int? Page { get; init; }
 
     /// <summary>

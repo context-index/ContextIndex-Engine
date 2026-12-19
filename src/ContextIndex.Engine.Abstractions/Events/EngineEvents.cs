@@ -13,6 +13,7 @@ namespace ContextIndex.Engine.Events;
 /// </summary>
 public interface IEngineEventSink
 {
+    /// <summary>Receives an event.</summary>
     void Publish(EngineEvent engineEvent);
 }
 

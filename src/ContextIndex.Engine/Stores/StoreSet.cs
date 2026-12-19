@@ -36,6 +36,7 @@ public sealed partial class StoreSet : IAsyncDisposable
     private long _useClock;
     private bool _disposed;
 
+    /// <summary>Creates an empty set.</summary>
     public StoreSet(StoreSetOptions? options = null)
     {
         options ??= new StoreSetOptions();

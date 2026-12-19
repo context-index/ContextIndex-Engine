@@ -8,6 +8,7 @@ namespace ContextIndex.Engine.Storage;
 /// <summary>How a store is opened.</summary>
 public enum StoreOpenMode
 {
+    /// <summary>Reading and writing.</summary>
     ReadWrite,
 
     /// <summary>Never writes; every write entry point throws <see cref="StoreReadOnlyException"/>.</summary>
@@ -52,6 +53,7 @@ public sealed record StoreInfo(string? FormatFingerprint, int SchemaVersion, boo
 /// </summary>
 public sealed class SweepRun
 {
+    /// <summary>Created by the store that starts the sweep.</summary>
     public SweepRun(string collectionId, Guid sourceId, long runId, object? storeState = null)
     {
         CollectionId = collectionId;
@@ -60,12 +62,16 @@ public sealed class SweepRun
         StoreState = storeState;
     }
 
+    /// <summary>The collection that is swept.</summary>
     public string CollectionId { get; }
 
+    /// <summary>The source that is swept.</summary>
     public Guid SourceId { get; }
 
+    /// <summary>Number of the run, given by the store.</summary>
     public long RunId { get; }
 
+    /// <summary>What the store needs to continue the run; only the store reads it.</summary>
     public object? StoreState { get; }
 }
 
@@ -110,8 +116,10 @@ public sealed class ReadSnapshot : IAsyncDisposable
         _release = release;
     }
 
+    /// <summary>The collection the snapshot watches.</summary>
     public string CollectionId { get; }
 
+    /// <summary>Generation of the collection in the snapshot.</summary>
     public long Generation { get; }
 
     /// <summary>
@@ -127,6 +135,7 @@ public sealed class ReadSnapshot : IAsyncDisposable
     public async ValueTask<bool> IsCurrentAsync(CancellationToken cancellationToken = default) =>
         Volatile.Read(ref _disposed) == 0 && await _isCurrent(cancellationToken);
 
+    /// <summary>Ends the snapshot. Calling it again does nothing.</summary>
     public ValueTask DisposeAsync() =>
         Interlocked.Exchange(ref _disposed, 1) == 0 && _release is not null ? _release() : ValueTask.CompletedTask;
 
@@ -143,12 +152,14 @@ public sealed record ExportedDocument(IndexDocument Document, IReadOnlyList<Expo
 /// <summary>Receives the documents of an export.</summary>
 public interface IStoreExportWriter
 {
+    /// <summary>Receives one document.</summary>
     ValueTask WriteAsync(ExportedDocument document, CancellationToken cancellationToken);
 }
 
 /// <summary>Supplies the documents of an import.</summary>
 public interface IStoreImportReader
 {
+    /// <summary>The documents to import.</summary>
     IAsyncEnumerable<ExportedDocument> ReadAsync(CancellationToken cancellationToken);
 }
 
@@ -158,8 +169,10 @@ public sealed record ImportResult(int Documents, int Vectors, IReadOnlyList<stri
 /// <summary>A node of a collection's graph (for example a code symbol), optionally tied to a document key.</summary>
 public sealed record GraphNode(string Id, string Kind, string Label)
 {
+    /// <summary>Source of the document the node belongs to, or null.</summary>
     public Guid? SourceId { get; init; }
 
+    /// <summary>Key of the document the node belongs to, or null.</summary>
     public string? DocumentKey { get; init; }
 }
 
@@ -169,5 +182,6 @@ public sealed record GraphEdge(string FromId, string ToId, string Kind);
 /// <summary>The whole graph of a collection.</summary>
 public sealed record GraphData(IReadOnlyList<GraphNode> Nodes, IReadOnlyList<GraphEdge> Edges)
 {
+    /// <summary>A graph without nodes.</summary>
     public static readonly GraphData Empty = new([], []);
 }

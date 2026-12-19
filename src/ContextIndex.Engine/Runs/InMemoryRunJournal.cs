@@ -11,6 +11,7 @@ public sealed class InMemoryRunJournal : IRunJournal
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, IndexRun> _runs = [];
 
+    /// <inheritdoc/>
     public ValueTask StartAsync(IndexRun run, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -30,6 +31,7 @@ public sealed class InMemoryRunJournal : IRunJournal
         return ValueTask.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public ValueTask<bool> FinishAsync(IndexRun run, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -50,6 +52,7 @@ public sealed class InMemoryRunJournal : IRunJournal
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask<IndexRun?> GetAsync(Guid runId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -59,6 +62,7 @@ public sealed class InMemoryRunJournal : IRunJournal
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask<IReadOnlyList<IndexRun>> ListAsync(RunListQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);

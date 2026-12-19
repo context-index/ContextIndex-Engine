@@ -10,7 +10,10 @@ namespace ContextIndex.Engine.Text;
 /// <summary>What the bytes of a file are.</summary>
 public enum DecodeOutcome
 {
+    /// <summary>The content is text.</summary>
     Text,
+
+    /// <summary>The content is not text.</summary>
     Binary,
 
     /// <summary>Text written by a generator, recognised by a marker near its beginning.</summary>

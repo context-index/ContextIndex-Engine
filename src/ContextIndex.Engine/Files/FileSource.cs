@@ -21,12 +21,17 @@ public sealed record FileSource : CollectionSource
     /// <summary>The full path of the folder. It may lie anywhere and need not exist when the source is created (removable drives).</summary>
     public string RootPath { get; }
 
+    /// <summary>Which files are listed and how links and cloud files are treated.</summary>
     public ScanPolicy Policy { get; }
 
     internal override bool HasPathKeys => true;
 
     internal override ISourceConnector CreateConnector() => new FileSystemConnector(this);
 
+    /// <summary>
+    /// Creates a source for a folder. <paramref name="rootPath"/> must be a full path; <paramref name="id"/> is chosen by the host and
+    /// kept by it.
+    /// </summary>
     public static FileSource Create(Guid id, string rootPath, ScanPolicy policy)
     {
         ArgumentException.ThrowIfNullOrEmpty(rootPath);

@@ -10,6 +10,7 @@ public sealed class LineIndex
 {
     private readonly int[] _lineStarts;
 
+    /// <summary>Finds the line starts of a text.</summary>
     public LineIndex(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -25,8 +26,10 @@ public sealed class LineIndex
         Length = text.Length;
     }
 
+    /// <summary>Length of the text in characters.</summary>
     public int Length { get; }
 
+    /// <summary>Number of lines.</summary>
     public int LineCount => _lineStarts.Length;
 
     /// <summary>1-based line number of a 0-based character offset.</summary>

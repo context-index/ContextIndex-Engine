@@ -21,6 +21,10 @@ public abstract class DelegatingIndexStore : IndexStoreBase
 {
     private readonly bool _leaveInnerOpen;
 
+    /// <summary>
+    /// Decorates <paramref name="inner"/>, which must not be open yet; it is disposed with the decorator unless <paramref
+    /// name="leaveInnerOpen"/> is true.
+    /// </summary>
     protected DelegatingIndexStore(IndexStoreBase inner, bool leaveInnerOpen = false)
     {
         ArgumentNullException.ThrowIfNull(inner);

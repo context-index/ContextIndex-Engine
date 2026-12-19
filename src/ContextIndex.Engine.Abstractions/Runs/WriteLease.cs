@@ -36,11 +36,13 @@ public sealed class WriteLeaseResult
     /// <summary>Who holds the lease, as the host wants it shown (<see cref="IndexingElsewhere.Holder"/>), or null.</summary>
     public string? Holder { get; }
 
+    /// <summary>The lease was granted.</summary>
     public static WriteLeaseResult Acquired(IAsyncDisposable lease)
     {
         ArgumentNullException.ThrowIfNull(lease);
         return new WriteLeaseResult(lease, null);
     }
 
+    /// <summary>Somebody else holds the lease.</summary>
     public static WriteLeaseResult Busy(string? holder = null) => new(null, holder);
 }

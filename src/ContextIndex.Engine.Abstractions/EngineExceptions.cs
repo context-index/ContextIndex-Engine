@@ -14,6 +14,7 @@ namespace ContextIndex.Engine;
 /// </summary>
 public interface IEngineMessageException
 {
+    /// <summary>The message with its stable code.</summary>
     EngineMessage EngineMessage { get; }
 
     /// <summary>
@@ -27,6 +28,7 @@ public interface IEngineMessageException
 public sealed class EngineValidationException(EngineMessage message)
     : ArgumentException(message.EnglishText), IEngineMessageException
 {
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage { get; } = message;
 
     /// <inheritdoc/>
@@ -39,6 +41,7 @@ public sealed class StoreReadOnlyException()
 {
     private static readonly EngineMessage Text = new(EngineMessageCodes.StoreReadOnly);
 
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage => Text;
 
     /// <inheritdoc/>
@@ -51,6 +54,7 @@ public sealed class StoreNotOpenException()
 {
     private static readonly EngineMessage Text = new(EngineMessageCodes.StoreNotOpen);
 
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage => Text;
 
     /// <inheritdoc/>
@@ -64,8 +68,10 @@ public sealed class StoreNotOpenException()
 public sealed class StoreFeatureNotSupportedException(StoreFeature feature)
     : NotSupportedException(CreateMessage(feature).EnglishText), IEngineMessageException
 {
+    /// <summary>The feature that is not supported.</summary>
     public StoreFeature Feature { get; } = feature;
 
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage { get; } = CreateMessage(feature);
 
     /// <inheritdoc/>
@@ -83,6 +89,7 @@ public sealed class StoreFeatureNotSupportedException(StoreFeature feature)
 public sealed class StoreUnavailableException(EngineMessage message)
     : InvalidOperationException(message.EnglishText), IEngineMessageException
 {
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage { get; } = message;
 
     /// <inheritdoc/>
@@ -96,6 +103,7 @@ public sealed class StoreUnavailableException(EngineMessage message)
 public sealed class StoreFailureException(EngineMessage message, Exception? innerException = null)
     : Exception(message.EnglishText, innerException), IEngineMessageException
 {
+    /// <summary>The message with its stable code.</summary>
     public EngineMessage EngineMessage { get; } = message;
 
     /// <inheritdoc/>

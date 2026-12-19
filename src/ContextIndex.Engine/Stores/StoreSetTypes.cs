@@ -22,8 +22,10 @@ namespace ContextIndex.Engine.Stores;
 /// </param>
 public sealed record StoreRegistration(string StoreId, Func<InMemoryVectorIndexOptions, IndexStoreBase> Create)
 {
+    /// <summary>How the store is opened.</summary>
     public StoreOpenMode Mode { get; init; } = StoreOpenMode.ReadWrite;
 
+    /// <summary>Whether the store may create or reset its schema.</summary>
     public StoreUpgradePolicy Policy { get; init; } = StoreUpgradePolicy.AllowUpgrades;
 }
 
@@ -66,6 +68,7 @@ public sealed record StoreSetOptions
     /// </summary>
     public IEngineEventSink? Events { get; init; }
 
+    /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 }
 
@@ -122,6 +125,7 @@ public sealed class StoreLease : IDisposable
         _release = release;
     }
 
+    /// <summary>Id the store is registered with.</summary>
     public string StoreId { get; }
 
     /// <summary>The open store. The set owns it: do not dispose it.</summary>
@@ -132,5 +136,6 @@ public sealed class StoreLease : IDisposable
 
     internal HybridSearcher Searcher { get; }
 
+    /// <summary>Returns the store to the set. Calling it again does nothing.</summary>
     public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
 }

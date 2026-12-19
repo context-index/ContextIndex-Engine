@@ -151,6 +151,7 @@ public sealed class IndexEngine : IAsyncDisposable
         return WorkAsync(token => stores.SearchAsync(query, targets, token), cancellationToken);
     }
 
+    /// <summary>Cancels running work, waits for it and closes the stores.</summary>
     public async ValueTask DisposeAsync()
     {
         lock (_gate)

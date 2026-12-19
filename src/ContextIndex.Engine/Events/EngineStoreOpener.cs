@@ -10,19 +10,22 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Events;
 
 /// <summary>
-/// The version of everything that shapes stored content (chunker, embedding text, keyword text, extraction, store schema; design
-/// 4.3). It is versioned apart from the packages; a change means old indexes are rebuilt, never migrated.
+/// The version of everything that shapes stored content (chunker, embedding text, keyword text, extraction, store schema).
+/// It is versioned apart from the packages; a change means old indexes are rebuilt, never migrated.
 /// </summary>
 public static class EngineFormat
 {
+    /// <summary>The format this version of the engine writes.</summary>
     public const string Current = "contextindex-engine-format-1";
 }
 
 /// <summary>How <see cref="EngineStoreOpener"/> opens a store.</summary>
 public sealed record EngineStoreOpenOptions
 {
+    /// <summary>How the store is opened.</summary>
     public StoreOpenMode Mode { get; init; } = StoreOpenMode.ReadWrite;
 
+    /// <summary>Whether the store may create or reset its schema.</summary>
     public StoreUpgradePolicy Policy { get; init; } = StoreUpgradePolicy.AllowUpgrades;
 
     /// <summary>The format the engine writes; a store with another stored format needs a rebuild.</summary>
@@ -39,6 +42,7 @@ public sealed record EngineStoreOpenResult(StoreInfo Info, bool RebuildRequired)
 /// </summary>
 public static class EngineStoreOpener
 {
+    /// <summary>Opens <paramref name="store"/> and reports what was found.</summary>
     public static async ValueTask<EngineStoreOpenResult> OpenAsync(
         IndexStoreBase store,
         EngineStoreOpenOptions? options = null,

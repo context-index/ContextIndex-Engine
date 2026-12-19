@@ -10,6 +10,7 @@ namespace ContextIndex.Engine.Searching;
 /// <summary>Splits a query into words where the stores' keyword indexes do: runs of letters, numbers and marks.</summary>
 internal static class QueryTerms
 {
+    /// <summary>The words of a text.</summary>
     public static IReadOnlyList<string> Split(string text)
     {
         var terms = new List<string>();

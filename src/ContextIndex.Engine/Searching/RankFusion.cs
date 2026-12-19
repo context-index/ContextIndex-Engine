@@ -8,6 +8,7 @@ namespace ContextIndex.Engine.Searching;
 /// <summary>Reciprocal rank fusion: a passage scores 1 / (60 + rank) in every ranking that contains it, ranks from 1.</summary>
 internal static class RankFusion
 {
+    /// <summary>The constant of reciprocal rank fusion.</summary>
     public const int K = 60;
 
     /// <summary>
