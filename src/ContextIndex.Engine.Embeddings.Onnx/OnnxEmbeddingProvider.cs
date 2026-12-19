@@ -225,6 +225,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
                 IntraOpNumThreads = 1,
                 InterOpNumThreads = 1,
+                // Failures arrive as exceptions; a library does not write to the console of its host.
+                LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL,
             };
             module.Configure(options);
             try

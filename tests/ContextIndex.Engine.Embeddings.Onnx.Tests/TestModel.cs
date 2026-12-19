@@ -14,7 +14,7 @@ public enum TestGraph
     /// <summary>The state of a token is its row in a table: a text has the same vector alone and in a batch.</summary>
     Plain,
 
-    /// <summary>The largest value of the whole batch is added to every state, so a vector depends on the other texts.</summary>
+    /// <summary>The sum of the whole batch is added to every state, so a vector depends on the other texts.</summary>
     BatchDependent,
 
     /// <summary>The model also returns its own pooled vector, <c>sentence_embedding</c>.</summary>
@@ -124,8 +124,8 @@ public sealed class TestModel : IDisposable
         {
             case TestGraph.BatchDependent:
                 nodes.Add(Node("Gather", ["table", "input_ids"], "states"));
-                nodes.Add(Node("ReduceMax", ["states"], "largest"));
-                nodes.Add(Node("Add", ["states", "largest"], "last_hidden_state"));
+                nodes.Add(Node("ReduceSum", ["states"], "sum"));
+                nodes.Add(Node("Add", ["states", "sum"], "last_hidden_state"));
                 break;
             case TestGraph.Pooled:
                 nodes.Add(Node("Gather", ["table", "input_ids"], "last_hidden_state"));

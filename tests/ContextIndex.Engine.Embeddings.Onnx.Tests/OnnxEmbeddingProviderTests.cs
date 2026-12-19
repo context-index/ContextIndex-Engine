@@ -28,7 +28,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
         Assert.Equal(expected.Length, actual.Vector.Length);
         for (var i = 0; i < expected.Length; i++)
         {
-            Assert.Equal(expected[i], actual.Vector.Span[i], 5);
+            Assert.Equal(expected[i], actual.Vector.Span[i], tolerance: 1e-5f);
         }
     }
 

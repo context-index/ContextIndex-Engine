@@ -82,7 +82,7 @@ internal sealed class ModelSession : IDisposable
                     _ => EmptyPast(_session.InputMetadata[name], count),
                 });
             }
-            using var options = new RunOptions();
+            using var options = new RunOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL };
             using var registration = cancellationToken.Register(static state => ((RunOptions)state!).Terminate = true, options);
             cancellationToken.ThrowIfCancellationRequested();
             using var outputs = _session.Run(options, _inputs, values, [_output]);
