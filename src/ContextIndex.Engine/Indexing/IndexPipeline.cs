@@ -61,11 +61,7 @@ public sealed class IndexPipeline
         CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
-        ArgumentNullException.ThrowIfNull(sources);
-        if (sources.Count == 0 || sources.Contains(null!) || sources.DistinctBy(source => source.Id).Count() != sources.Count)
-        {
-            throw new ArgumentException("A run needs at least one source, and every source its own id.", nameof(sources));
-        }
+        Validate(sources);
         run ??= new IndexRunOptions();
         var reports = new List<SourceRunReport>();
         var outcome = await Task.Run(
@@ -76,6 +72,15 @@ public sealed class IndexPipeline
                 cancellationToken),
             CancellationToken.None);
         return new IndexRunResult(outcome.Run, reports, outcome.Exception, outcome.JournalException);
+    }
+
+    internal static void Validate(IReadOnlyList<CollectionSource> sources)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        if (sources.Count == 0 || sources.Contains(null!) || sources.DistinctBy(source => source.Id).Count() != sources.Count)
+        {
+            throw new ArgumentException("A collection needs at least one source, and every source its own id.", nameof(sources));
+        }
     }
 
     /// <summary>See <see cref="IndexRunner.RecoverStaleRunsAsync"/>. Call it once after opening the store.</summary>
