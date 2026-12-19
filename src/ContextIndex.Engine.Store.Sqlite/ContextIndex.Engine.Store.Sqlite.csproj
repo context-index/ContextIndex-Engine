@@ -1,0 +1,17 @@
+<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Complete reference store (design 3.3): every optional member native. Dependencies: Engine.Abstractions, Engine (in-memory
+       ranker), Microsoft.Data.Sqlite (with the SQLitePCLRaw bundle) and Dapper only; the closure test bans Npgsql, Pgvector and
+       ASP.NET Core. -->
+  <PropertyGroup>
+    <RootNamespace>ContextIndex.Engine.Store.Sqlite</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Dapper" />
+  </ItemGroup>
+</Project>

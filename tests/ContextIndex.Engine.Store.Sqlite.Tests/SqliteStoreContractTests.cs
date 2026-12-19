@@ -1,0 +1,41 @@
+// Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+
+using ContextIndex.Engine.Storage;
+using ContextIndex.Engine.Testing;
+using Microsoft.Data.Sqlite;
+
+namespace ContextIndex.Engine.Store.Sqlite.Tests;
+
+/// <summary>Creates <see cref="SqliteIndexStore"/>s in a temporary folder; the same storage name is the same file.</summary>
+public sealed class SqliteStoreFactory : IStoreFactory
+{
+    public SqliteStoreFactory()
+    {
+        Directory = Path.Combine(Path.GetTempPath(), "contextindex-engine-tests", Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(Directory);
+    }
+
+    public string Directory { get; }
+
+    public string PathOf(string storage) => Path.Combine(Directory, storage + ".db");
+
+    public IndexStoreBase Create(string storage) => new SqliteIndexStore(PathOf(storage));
+
+    public ValueTask DisposeAsync()
+    {
+        SqliteConnection.ClearAllPools();
+        try
+        {
+            System.IO.Directory.Delete(Directory, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A file still held by a pooled connection on Windows: the temp folder is cleaned up later.
+        }
+        return ValueTask.CompletedTask;
+    }
+}
+
+public sealed class SqliteStoreRequiredContractTests : RequiredStoreContractTests<SqliteStoreFactory>;
+
+public sealed class SqliteStoreOptionalContractTests : OptionalStoreContractTests<SqliteStoreFactory>;

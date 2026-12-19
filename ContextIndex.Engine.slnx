@@ -1,0 +1,12 @@
+<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ContextIndex.Engine.Abstractions/ContextIndex.Engine.Abstractions.csproj" />
+    <Project Path="src/ContextIndex.Engine/ContextIndex.Engine.csproj" />
+    <Project Path="src/ContextIndex.Engine.Store.Sqlite/ContextIndex.Engine.Store.Sqlite.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ContextIndex.Engine.Tests/ContextIndex.Engine.Tests.csproj" />
+    <Project Path="tests/ContextIndex.Engine.Store.Sqlite.Tests/ContextIndex.Engine.Store.Sqlite.Tests.csproj" />
+  </Folder>
+</Solution>

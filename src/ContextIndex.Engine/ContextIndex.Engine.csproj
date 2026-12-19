@@ -1,0 +1,14 @@
+<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Engine core: change detection, source synchronisation, in-memory vector ranking (later: text, chunking, pipeline, search,
+       facade). No ASP.NET Core, EF Core, Hosting or product reference (design 4.4). -->
+  <PropertyGroup>
+    <RootNamespace>ContextIndex.Engine</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ContextIndex.Engine.Tests" />
+  </ItemGroup>
+</Project>
