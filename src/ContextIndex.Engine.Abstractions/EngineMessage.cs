@@ -157,6 +157,8 @@ public static class EngineMessageCodes
     public const string EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable";
     /// <summary>The embedding model could not process a text.</summary>
     public const string EmbeddingTextFailed = "EmbeddingTextFailed";
+    /// <summary>Passages could not be embedded; they stay pending and the next run tries them again.</summary>
+    public const string EmbeddingIncomplete = "EmbeddingIncomplete";
     /// <summary>The collection has vectors of another embedding model.</summary>
     public const string VectorSpaceMismatch = "VectorSpaceMismatch";
 }
@@ -218,6 +220,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.EmbeddingRuntimeMissing] = "The native inference runtime is missing or does not fit; the application has to ship it.",
         [EngineMessageCodes.EmbeddingDeviceUnavailable] = "No chosen device can run the embedding model ({Error}).",
         [EngineMessageCodes.EmbeddingTextFailed] = "The embedding model could not process a text ({Error}).",
+        [EngineMessageCodes.EmbeddingIncomplete] = "Not all passages could be embedded ({Error}); they stay pending and the next run tries them again.",
         [EngineMessageCodes.VectorSpaceMismatch] = "The collection has vectors of another embedding model ({Stored} instead of {Requested}).",
     };
 

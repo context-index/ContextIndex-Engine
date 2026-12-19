@@ -61,13 +61,18 @@ public sealed class CollectionEmbedder
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(provider);
+        ThrowIfOtherFormat(provider);
+        _store = store;
+        _provider = provider;
+        _options = options ?? new CollectionEmbedderOptions();
+    }
+
+    internal static void ThrowIfOtherFormat(IEmbeddingProvider provider)
+    {
         if (provider.Space.TextFormat != EmbeddingText.Format)
         {
             throw new ArgumentException("The vector space of the provider is for another format of the embedded text.", nameof(provider));
         }
-        _store = store;
-        _provider = provider;
-        _options = options ?? new CollectionEmbedderOptions();
     }
 
     /// <summary>Embeds everything that is pending.</summary>

@@ -1079,6 +1079,7 @@ const ContextIndex.Engine.EngineMessageCodes.DuplicateKeyInBatch = "DuplicateKey
 const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionTooLarge = "EditionTooLarge" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingIncomplete = "EmbeddingIncomplete" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingModelInvalid = "EmbeddingModelInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingModelMissing = "EmbeddingModelMissing" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingRuntimeMissing = "EmbeddingRuntimeMissing" -> string!

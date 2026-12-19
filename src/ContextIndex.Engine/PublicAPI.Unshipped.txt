@@ -41,6 +41,7 @@ ContextIndex.Engine.Embeddings.EmbeddingProviderExtensions
 ContextIndex.Engine.Embeddings.VectorSpaceGuard
 ContextIndex.Engine.EngineBuilder
 ContextIndex.Engine.EngineBuilder.OpenAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.IndexEngine!>
+ContextIndex.Engine.EngineBuilder.UseEmbeddings(ContextIndex.Engine.Embeddings.IEmbeddingProvider! provider, bool allowSpaceChange = false) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseEvents(ContextIndex.Engine.Events.IEngineEventSink! events) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseRunJournal(ContextIndex.Engine.Runs.IRunJournal! journal) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseStore(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.Storage.StoreOpenMode mode = ContextIndex.Engine.Storage.StoreOpenMode.ReadWrite) -> ContextIndex.Engine.EngineBuilder!
@@ -196,6 +197,8 @@ ContextIndex.Engine.Indexing.IndexRunOptions.IndexRunOptions() -> void
 ContextIndex.Engine.Indexing.IndexRunResult
 ContextIndex.Engine.Indexing.IndexRunResult.<Clone>$() -> ContextIndex.Engine.Indexing.IndexRunResult!
 ContextIndex.Engine.Indexing.IndexRunResult.Deconstruct(out ContextIndex.Engine.Runs.IndexRun! Run, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Indexing.SourceRunReport!>! Sources, out System.Exception? Exception, out System.Exception? JournalException) -> void
+ContextIndex.Engine.Indexing.IndexRunResult.Embeddings.get -> ContextIndex.Engine.Embeddings.CollectionEmbeddingResult?
+ContextIndex.Engine.Indexing.IndexRunResult.Embeddings.init -> void
 ContextIndex.Engine.Indexing.IndexRunResult.Equals(ContextIndex.Engine.Indexing.IndexRunResult? other) -> bool
 ContextIndex.Engine.Indexing.IndexRunResult.Exception.get -> System.Exception?
 ContextIndex.Engine.Indexing.IndexRunResult.Exception.init -> void
@@ -206,6 +209,8 @@ ContextIndex.Engine.Indexing.IndexRunResult.Run.get -> ContextIndex.Engine.Runs.
 ContextIndex.Engine.Indexing.IndexRunResult.Run.init -> void
 ContextIndex.Engine.Indexing.IndexRunResult.Sources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Indexing.SourceRunReport!>!
 ContextIndex.Engine.Indexing.IndexRunResult.Sources.init -> void
+ContextIndex.Engine.Indexing.IndexRunResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>!
+ContextIndex.Engine.Indexing.IndexRunResult.Warnings.init -> void
 ContextIndex.Engine.Indexing.SourceItem
 ContextIndex.Engine.Indexing.SourceItem.<Clone>$() -> ContextIndex.Engine.Indexing.SourceItem!
 ContextIndex.Engine.Indexing.SourceItem.ChangeToken.get -> string?

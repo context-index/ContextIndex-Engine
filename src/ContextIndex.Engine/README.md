@@ -32,9 +32,8 @@ foreach (var hit in result.Hits)
 }
 ```
 
-Keyword search needs no model. For search by meaning add `ContextIndex.Engine.Embeddings.Onnx` or your own `IEmbeddingProvider`
-(`HybridSearchOptions.EmbedderFor`). PDF and Office files
-are not read yet.
+Keyword search needs no model. For search by meaning add `ContextIndex.Engine.Embeddings.Onnx` or your own `IEmbeddingProvider` and call
+`EngineBuilder.UseEmbeddings(provider)`: new passages are then embedded after every synchronisation. PDF and Office files are not read yet.
 
 ## Status and licence
 

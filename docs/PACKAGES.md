@@ -83,8 +83,10 @@ before it again (`SyncResult.Resumed`), so a change made to one of them after th
 **Several processes.** The default write lease works inside one process. When several processes open the same index, the host sets
 `IndexPipelineOptions.WriteLease`.
 
-**Not part of the run:** embeddings. New passages are pending in the store (`GetPendingEmbeddingsPageAsync`); `CollectionEmbedder`
-gives them vectors.
+**Not part of the run:** embeddings. New passages are pending in the store (`GetPendingEmbeddingsPageAsync`). With
+`EngineBuilder.UseEmbeddings(provider)`, `IndexEngine.SyncAsync` embeds them after a completed run. When that fails, the run stays
+completed: `IndexRunResult.Warnings` has `EmbeddingIncomplete`, and the next call tries again. Without it, the host calls
+`CollectionEmbedder` itself or searches by words only.
 
 ## Search by meaning
 

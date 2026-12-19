@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Runs;
@@ -38,6 +39,8 @@ public sealed class EngineBuilder
     private IRunJournal _journal = new InMemoryRunJournal();
     private IWriteLease? _writeLease;
     private IEngineEventSink? _events;
+    private IEmbeddingProvider? _embeddings;
+    private bool _allowSpaceChange;
     private bool _used;
 
     private EngineBuilder(EngineOptions options) => _options = options;
@@ -90,6 +93,27 @@ public sealed class EngineBuilder
     }
 
     /// <summary>
+    /// Turns on search by meaning; without it the engine searches by words only.
+    /// <list type="bullet">
+    /// <item><see cref="IndexEngine.SyncAsync"/> gives the pending passages their vectors after a completed run. When that fails, the run
+    /// stays completed: the result has the warning <see cref="EngineMessageCodes.EmbeddingIncomplete"/>, the passages stay pending, and the
+    /// next call tries them again.</item>
+    /// <item>The search in the store of <see cref="UseStore"/> embeds queries with the provider (it replaces
+    /// <see cref="HybridSearchOptions.EmbedderFor"/>). A <see cref="StoreSet"/> has its own <see cref="StoreSetOptions.EmbedderFor"/>.</item>
+    /// </list>
+    /// </summary>
+    /// <param name="provider">The model. It stays the caller's: dispose it after the engine.</param>
+    /// <param name="allowSpaceChange">See <see cref="CollectionEmbedderOptions.AllowSpaceChange"/>.</param>
+    public EngineBuilder UseEmbeddings(IEmbeddingProvider provider, bool allowSpaceChange = false)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        CollectionEmbedder.ThrowIfOtherFormat(provider);
+        _embeddings = provider;
+        _allowSpaceChange = allowSpaceChange;
+        return this;
+    }
+
+    /// <summary>
     /// Opens the store and marks the runs a dead process left behind as interrupted. The stores of a set open when they are needed.
     /// When this fails, the store is disposed.
     /// </summary>
@@ -109,6 +133,11 @@ public sealed class EngineBuilder
             },
             Search = _options.Search with { Events = _events ?? _options.Search.Events },
         };
+        if (_embeddings is not null)
+        {
+            var embedder = _embeddings.ToQueryEmbedder();
+            options = options with { Search = options.Search with { EmbedderFor = _ => embedder } };
+        }
         try
         {
             var opened = _store is null
@@ -116,7 +145,7 @@ public sealed class EngineBuilder
                 : await EngineStoreOpener.OpenAsync(
                     _store, new EngineStoreOpenOptions { Mode = _mode }, options.Indexing.Runner.Events, cancellationToken);
             await new IndexRunner(_journal, options.Indexing.Runner).RecoverStaleRunsAsync(cancellationToken);
-            return new IndexEngine(options, _store, opened, _stores, _journal);
+            return new IndexEngine(options, _store, opened, _stores, _journal, _embeddings, _allowSpaceChange);
         }
         catch
         {

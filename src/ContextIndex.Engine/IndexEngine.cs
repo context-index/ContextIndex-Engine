@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Runs;
@@ -31,6 +32,8 @@ public sealed class IndexEngine : IAsyncDisposable
     private readonly IRunJournal _journal;
     private readonly EngineStoreOpenResult? _opened;
     private readonly HybridSearcher? _searcher;
+    private readonly IEmbeddingProvider? _embeddings;
+    private readonly bool _allowSpaceChange;
     private readonly CancellationTokenSource _closing = new();
     private readonly TaskCompletionSource _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -41,8 +44,16 @@ public sealed class IndexEngine : IAsyncDisposable
     private bool _disposed;
 
     internal IndexEngine(
-        EngineOptions options, IndexStoreBase? store, EngineStoreOpenResult? opened, StoreSet? stores, IRunJournal journal)
+        EngineOptions options,
+        IndexStoreBase? store,
+        EngineStoreOpenResult? opened,
+        StoreSet? stores,
+        IRunJournal journal,
+        IEmbeddingProvider? embeddings,
+        bool allowSpaceChange)
     {
+        _embeddings = embeddings;
+        _allowSpaceChange = allowSpaceChange;
         _options = options;
         _opened = opened;
         _journal = journal;
@@ -98,13 +109,14 @@ public sealed class IndexEngine : IAsyncDisposable
 
     /// <summary>
     /// Brings a collection up to date with its sources (<see cref="IndexPipeline"/>). The run always ends Completed, Failed or Cancelled;
-    /// only a store of a set that cannot be opened throws, before the run starts.
+    /// only a store of a set that cannot be opened throws, before the run starts. With <see cref="EngineBuilder.UseEmbeddings"/> the pending
+    /// passages are embedded after a completed run; the result says what came of it and the run stays completed.
     /// </summary>
     /// <param name="collectionId">A collection of <see cref="SetCollection"/>.</param>
     /// <param name="storeId">Its store, with a <see cref="StoreSet"/>.</param>
     /// <param name="run">Null: the defaults.</param>
     /// <param name="progress">Called on a thread-pool thread after every commit.</param>
-    /// <param name="cancellationToken">Cancels the run; committed documents stay.</param>
+    /// <param name="cancellationToken">Cancels the run or the embedding after it; committed documents and stored vectors stay.</param>
     public async ValueTask<IndexRunResult> SyncAsync(
         string collectionId,
         string? storeId = null,
@@ -127,10 +139,42 @@ public sealed class IndexEngine : IAsyncDisposable
             async token =>
             {
                 using var lease = Stores is null ? null : await Stores.OpenAsync(storeId!, token);
-                var pipeline = new IndexPipeline(lease?.Store ?? Store!, lease?.Opened ?? _opened!, _journal, _options.Indexing);
-                return await pipeline.RunAsync(collectionId, collection.Sources, run, progress, token);
+                var store = lease?.Store ?? Store!;
+                var pipeline = new IndexPipeline(store, lease?.Opened ?? _opened!, _journal, _options.Indexing);
+                var result = await pipeline.RunAsync(collectionId, collection.Sources, run, progress, token);
+                return _embeddings is not null && result.Run.State == IndexRunState.Completed
+                    ? await EmbedAsync(_embeddings, store, collectionId, result, token)
+                    : result;
             },
             cancellationToken);
+    }
+
+    /// <summary>The documents are committed already: whatever happens here becomes a warning of the run.</summary>
+    private async ValueTask<IndexRunResult> EmbedAsync(
+        IEmbeddingProvider provider, IndexStoreBase store, string collectionId, IndexRunResult result, CancellationToken cancellationToken)
+    {
+        static EngineMessage Incomplete(string error) => EngineMessage.Create(EngineMessageCodes.EmbeddingIncomplete, ("Error", error));
+        try
+        {
+            var embedder = new CollectionEmbedder(store, provider, new CollectionEmbedderOptions
+            {
+                Events = _options.Indexing.Runner.Events,
+                TimeProvider = _options.Indexing.Runner.TimeProvider,
+                AllowSpaceChange = _allowSpaceChange,
+            });
+            // On the thread pool: a local model may work synchronously.
+            var embedded = await Task.Run(() => embedder.RunAsync(collectionId, result.Run.Id, cancellationToken), cancellationToken);
+            result = result with { Embeddings = embedded };
+            return embedded.FirstError is { } error ? result with { Warnings = [.. result.Warnings, Incomplete(error.Code)] } : result;
+        }
+        catch (Exception exception)
+        {
+            // The exception text may contain a path or a passage: only a code or the type is reported.
+            var error = exception is OperationCanceledException && cancellationToken.IsCancellationRequested
+                ? "Cancelled"
+                : (exception as IEngineMessageException)?.ErrorCode ?? exception.GetType().Name;
+            return result with { Warnings = [.. result.Warnings, Incomplete(error)] };
+        }
     }
 
     /// <summary>Searches the single store (<see cref="HybridSearcher"/>). With a <see cref="StoreSet"/> use <see cref="SearchStoresAsync"/>.</summary>
