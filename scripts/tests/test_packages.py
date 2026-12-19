@@ -1,0 +1,342 @@
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+"""Tests of make-sbom.py, make-natives.py and check-packages.py with small made-up packages.
+Run: python3 -m unittest discover -s scripts/tests"""
+import contextlib
+import hashlib
+import importlib
+import io
+import json
+import pathlib
+import struct
+import sys
+import tempfile
+import unittest
+import zipfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+import engine_packages as engine  # noqa: E402
+
+check_packages = importlib.import_module("check-packages")
+make_natives = importlib.import_module("make-natives")
+make_sbom = importlib.import_module("make-sbom")
+
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+MIT = '<license type="expression">MIT</license>'
+
+
+def elf(machine):
+    return b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HH", 3, machine) + bytes(40)
+
+
+def pe(machine, managed):
+    header = bytearray(64 + 24 + 240)
+    header[0:2] = b"MZ"
+    struct.pack_into("<I", header, 60, 64)
+    header[64:68] = b"PE\0\0"
+    struct.pack_into("<H", header, 68, machine)
+    struct.pack_into("<H", header, 84, 240)
+    struct.pack_into("<H", header, 88, 0x20B)
+    struct.pack_into("<I", header, 88 + 112 + 14 * 8, 0x2000 if managed else 0)
+    return bytes(header)
+
+
+def mach(cpu):
+    return b"\xcf\xfa\xed\xfe" + struct.pack("<I", cpu) + bytes(40)
+
+
+NATIVES = {
+    "runtimes/win-x64/native/demo.dll": pe(0x8664, False),
+    "runtimes/win-arm64/native/demo.dll": pe(0xAA64, False),
+    "runtimes/linux-x64/native/libdemo.so": elf(62),
+    "runtimes/linux-arm64/native/libdemo.so": elf(183),
+    "runtimes/osx-arm64/native/libdemo.dylib": mach(0x0100000C),
+}
+
+
+class Workspace:
+    """A repository with two engine packages: Demo depends on Demo.Core and on the third-party package Native.Lib, which depends on
+    Other.Lib. A build-only package is in the restore result, but not in the package."""
+
+    def __init__(self, root):
+        self.root = root
+        self.packages = root / "packages"
+        self.packages.mkdir()
+        self.cache = root / "cache"
+        (root / "scripts").mkdir()
+        self.policy = {"allowed": ["MIT", "Apache-2.0"], "namesInNotices": {}, "reviewed": {}, "natives": {}}
+        self.notices = ["| Native.Lib | 2.0.0 | MIT | x | Demo |", "| Other.Lib (with a remark) | 3.0.0 | Apache-2.0 | x | Demo |"]
+        self.third_party("Native.Lib", "2.0.0", MIT, NATIVES)
+        self.third_party("Other.Lib", "3.0.0", '<license type="expression">Apache-2.0</license>', {"lib/other.dll": pe(0x14C, True)})
+        self.third_party("Build.Only", "1.0.0", '<license type="expression">GPL-3.0-only</license>', {"tools/tool.so": elf(62)})
+        self.extra = {}
+        self.write()
+        self.pack()
+
+    def third_party(self, package_id, version, licence, files):
+        folder = self.cache / package_id.lower() / version
+        for name, data in files.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(data)
+        (folder / f"{package_id.lower()}.nuspec").write_text(
+            f'<package xmlns="urn:x"><metadata><id>{package_id}</id><version>{version}</version>{licence}<copyright>Them</copyright>'
+            f'<repository type="git" url="https://example.org/{package_id}" commit="{COMMIT}" /></metadata></package>', encoding="utf-8")
+
+    def write(self):
+        (self.root / "scripts" / "third-party-licences.json").write_text(json.dumps(self.policy), encoding="utf-8")
+        (self.root / "THIRD-PARTY-NOTICES.md").write_text(
+            "# Notices\n\n## Dependencies of the packages\n\n| Package | Version | Licence | Copyright | Brought in by |\n|---|---|---|---|---|\n"
+            + "\n".join(self.notices) + "\n\n## Build and test only\n\n| Package | Licence |\n|---|---|\n| Build.Only | GPL |\n", encoding="utf-8")
+
+    def pack(self):
+        """Writes the packages with the natives.json of the repository, as 'dotnet pack' does."""
+        if not (self.root / "natives.json").exists():
+            (self.root / "natives.json").write_text('{"natives": []}', encoding="utf-8")
+        self.project("Demo.Core", {})
+        self.project("Demo", {"Demo.Core": "1.0.0", "Native.Lib": "2.0.0"})
+
+    def project(self, package_id, dependencies):
+        source = self.root / "src" / package_id
+        (source / "obj").mkdir(parents=True, exist_ok=True)
+        (source / f"{package_id}.csproj").write_text("<Project />", encoding="utf-8")
+        libraries = {"Native.Lib/2.0.0": {"dependencies": {"Other.Lib": "3.0.0", "Not.Needed": "1.0.0"}}, "Other.Lib/3.0.0": {}, "Build.Only/1.0.0": {}}
+        target = {key: {"type": "package", **value} for key, value in libraries.items()} if dependencies else {}
+        details = {key: {"sha512": "AAEC", "path": key.lower()} for key in target}
+        if dependencies:
+            target["Demo.Core/1.0.0"] = {"type": "project"}
+            details["Demo.Core/1.0.0"] = {"path": "../Demo.Core/Demo.Core.csproj"}
+        (source / "obj" / "project.assets.json").write_text(json.dumps({
+            "targets": {"net11.0": target, "net11.0/win-x64": {}}, "libraries": details, "packageFolders": {str(self.cache): {}}}), encoding="utf-8")
+        group = "".join(f'<dependency id="{name}" version="{version}" />' for name, version in dependencies.items())
+        nuspec = (
+            f'<package xmlns="urn:x"><metadata><id>{package_id}</id><version>1.0.0</version><authors>Me</authors><description>d</description>'
+            '<tags>t</tags><readme>README.md</readme><icon>i</icon><license type="file">LICENSE.md</license><projectUrl>u</projectUrl>'
+            f'<releaseNotes>r</releaseNotes><copyright>c</copyright><repository type="git" commit="{COMMIT}" />'
+            f'<dependencies><group targetFramework="net11.0">{group}</group></dependencies></metadata></package>')
+        files = {
+            "[Content_Types].xml": '<Types><Default Extension="json" ContentType="application/octet" /></Types>', f"{package_id}.nuspec": nuspec,
+            "README.md": "r", "LICENSE.md": "licence", "THIRD-PARTY-NOTICES.md": "n", "contextindex-icon-128.png": "i",
+            "natives.json": (self.root / "natives.json").read_text(encoding="utf-8"),
+            f"lib/net11.0/{package_id}.dll": pe(0x14C, True), f"lib/net11.0/{package_id}.xml": "<doc />",
+            **(self.extra if package_id == "Demo" else {})}
+        with zipfile.ZipFile(self.packages / f"{package_id}.1.0.0.nupkg", "w") as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        (self.packages / f"{package_id}.1.0.0.snupkg").write_bytes(b"")
+
+    def release(self):
+        """The steps of the release: natives.json, pack, SBOM, check. Returns (errors, notes)."""
+        self.write()
+        self.pack()
+        make_natives.make(self.packages, self.root)
+        self.pack()
+        self.sbom()
+        return self.check()
+
+    def sbom(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            make_sbom.make(self.packages, self.root / "sbom", self.root)
+
+    def check(self):
+        errors, notes, _ = check_packages.check(self.packages, self.root)
+        return errors, notes
+
+
+class PackageTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.work = Workspace(pathlib.Path(folder.name))
+
+    def assertError(self, errors, *parts):
+        self.assertTrue(any(all(part in error for part in parts) for error in errors), f"{parts} not in {errors}")
+
+    def test_a_complete_release_has_no_errors(self):
+        self.assertEqual(([], []), self.work.release())
+
+    # SBOM
+
+    def test_the_sbom_lists_files_and_transitive_dependencies_with_licences(self):
+        self.work.release()
+        sbom = json.loads((self.work.root / "sbom" / "Demo.1.0.0.spdx.json").read_bytes())
+        licences = {entry["name"]: entry["licenseConcluded"] for entry in sbom["packages"]}
+        self.assertEqual({"Demo": engine.ENGINE_LICENCE, "Demo.Core": engine.ENGINE_LICENCE, "Native.Lib": "MIT", "Other.Lib": "Apache-2.0"}, licences)
+        native = next(entry for entry in sbom["packages"] if entry["name"] == "Native.Lib")
+        self.assertEqual("pkg:nuget/Native.Lib@2.0.0", native["externalRefs"][0]["referenceLocator"])
+        self.assertEqual([{"algorithm": "SHA512", "checksumValue": "000102"}], native["checksums"])
+        edges = {(edge["spdxElementId"], edge["relatedSpdxElement"]) for edge in sbom["relationships"] if edge["relationshipType"] == "DEPENDS_ON"}
+        self.assertEqual({
+            ("SPDXRef-Package-Demo-1.0.0", "SPDXRef-Package-Demo.Core-1.0.0"), ("SPDXRef-Package-Demo-1.0.0", "SPDXRef-Package-Native.Lib-2.0.0"),
+            ("SPDXRef-Package-Native.Lib-2.0.0", "SPDXRef-Package-Other.Lib-3.0.0")}, edges)
+        package = engine.read_package(self.work.packages / "Demo.1.0.0.nupkg")
+        hashes = {file["fileName"][2:]: file["checksums"][1]["checksumValue"] for file in sbom["files"]}
+        self.assertEqual({name: hashlib.sha256(data).hexdigest() for name, data in package.files.items() if name != engine.SBOM_PATH}, hashes)
+
+    def test_the_sbom_can_be_written_again(self):
+        self.work.release()
+        self.work.sbom()
+        self.assertEqual([], self.work.check()[0])
+        with zipfile.ZipFile(self.work.packages / "Demo.1.0.0.nupkg") as archive:
+            self.assertEqual(1, archive.namelist().count(engine.SBOM_PATH))
+
+    def test_a_missing_sbom_fails(self):
+        self.work.release()
+        self.work.pack()
+        self.assertError(self.work.check()[0], "Demo.1.0.0.nupkg", "no SBOM")
+
+    def test_a_package_changed_after_its_sbom_fails(self):
+        self.work.release()
+        with zipfile.ZipFile(self.work.packages / "Demo.1.0.0.nupkg", "a") as archive:
+            archive.writestr("_rels/.rels", "new")
+        self.assertError(self.work.check()[0], "Demo.1.0.0.nupkg", "does not describe this package")
+
+    def test_a_signed_package_is_not_changed(self):
+        self.work.extra = {".signature.p7s": "s"}
+        with self.assertRaisesRegex(engine.PackageError, "signed"):
+            self.work.release()
+
+    def test_a_restore_result_of_another_version_fails(self):
+        self.work.release()
+        path = self.work.root / "src" / "Demo" / "obj" / "project.assets.json"
+        path.write_text(path.read_text(encoding="utf-8").replace("Native.Lib/2.0.0", "Native.Lib/2.1.0"), encoding="utf-8")
+        (self.work.cache / "native.lib" / "2.0.0").rename(self.work.cache / "native.lib" / "2.1.0")
+        path.write_text(path.read_text(encoding="utf-8").replace("native.lib/2.0.0", "native.lib/2.1.0"), encoding="utf-8")
+        self.assertError(self.work.check()[0], "asks for Native.Lib 2.0.0", "Native.Lib/2.1.0")
+
+    # natives.json
+
+    def test_natives_json_lists_every_file_with_its_origin(self):
+        self.work.release()
+        entries = json.loads((self.work.root / "natives.json").read_text(encoding="utf-8"))["natives"]
+        self.assertEqual(sorted(NATIVES), [entry["path"] for entry in entries])
+        entry = next(entry for entry in entries if entry["rid"] == "linux-arm64")
+        data = NATIVES[entry["path"]]
+        self.assertEqual({
+            "name": "libdemo.so", "rid": "linux-arm64", "path": "runtimes/linux-arm64/native/libdemo.so", "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(), "package": "Native.Lib", "version": "2.0.0", "source": "https://example.org/Native.Lib",
+            "commit": COMMIT, "licence": "MIT", "broughtInBy": ["Demo"]}, entry)
+
+    def test_an_unlisted_native_file_of_a_dependency_fails(self):
+        self.work.release()
+        (self.work.cache / "native.lib" / "2.0.0" / "runtimes/linux-x64/native/libnew.so").write_bytes(elf(62))
+        self.assertError(self.work.check()[0], "libnew.so", "natives.json does not list")
+
+    def test_an_unlisted_native_file_in_a_package_fails_whatever_its_name_is(self):
+        self.work.extra = {"lib/net11.0/data.bin": elf(62)}
+        self.work.pack()
+        self.assertError(self.work.check()[0], "Demo", "data.bin", "natives.json does not list")
+
+    def test_a_native_file_in_a_package_needs_a_known_origin(self):
+        self.work.extra = {name.replace("demo", "own"): data for name, data in NATIVES.items()}
+        self.assertError(self.work.release()[0], "own.dll", "origin or licence")
+        origin = {"version": "1", "source": "https://example.org/own", "commit": COMMIT, "licence": "MIT"}
+        self.work.policy["natives"] = {name: origin for name in ("own.dll", "libown.so", "libown.dylib")}
+        self.assertEqual([], self.work.release()[0])
+
+    def test_a_changed_and_a_removed_native_file_fail(self):
+        self.work.release()
+        folder = self.work.cache / "native.lib" / "2.0.0" / "runtimes"
+        (folder / "linux-x64/native/libdemo.so").write_bytes(elf(62) + b"x")
+        (folder / "win-arm64/native/demo.dll").unlink()
+        errors = self.work.check()[0]
+        self.assertError(errors, "linux-x64/native/libdemo.so", "differs from natives.json in sha256, size")
+        self.assertError(errors, "win-arm64/native/demo.dll", "which no package brings")
+
+    def test_every_required_platform_is_needed(self):
+        for rid in engine.REQUIRED_RIDS:
+            with self.subTest(rid):
+                file = next((self.work.cache / "native.lib" / "2.0.0" / "runtimes" / rid / "native").iterdir())
+                data = file.read_bytes()
+                file.unlink()
+                self.assertEqual([f"Native.Lib 2.0.0: the native library demo is missing for {rid}"], self.work.release()[0])
+                file.write_bytes(data)
+
+    def test_a_missing_win_arm64_is_only_a_note(self):
+        (self.work.cache / "native.lib" / "2.0.0" / "runtimes/win-arm64/native/demo.dll").unlink()
+        errors, notes = self.work.release()
+        self.assertEqual([], errors)
+        self.assertError(notes, "win-arm64", "optional")
+
+    def test_a_universal_macos_file_covers_arm64(self):
+        runtimes = self.work.cache / "native.lib" / "2.0.0" / "runtimes"
+        (runtimes / "osx-arm64").rename(runtimes / "osx")
+        universal = b"\xca\xfe\xba\xbe" + struct.pack(">I", 2) + b"".join(struct.pack(">5I", cpu, 0, 0, 0, 0) for cpu in (0x01000007, 0x0100000C))
+        (runtimes / "osx/native/libdemo.dylib").write_bytes(universal)
+        self.assertEqual([], self.work.release()[0])
+
+    def test_a_file_for_another_processor_fails(self):
+        (self.work.cache / "native.lib" / "2.0.0" / "runtimes/linux-arm64/native/libdemo.so").write_bytes(elf(62))
+        self.assertError(self.work.release()[0], "linux-arm64/native/libdemo.so", "is built for x64")
+
+    def test_a_package_with_an_old_natives_json_fails(self):
+        self.work.release()
+        (self.work.root / "natives.json").write_text('{"natives": []}', encoding="utf-8")
+        self.assertError(self.work.check()[0], "Demo.1.0.0.nupkg", "pack again")
+
+    def test_native_code_is_recognised_by_its_content(self):
+        for data, expected in (
+                (pe(0x8664, True), None), (pe(0xAA64, False), {"arm64"}), (elf(183), {"arm64"}), (elf(8), set()), (mach(0x01000007), {"x64"}),
+                (b"\xca\xfe\xba\xbe\x00\x00\x00\x3d" + bytes(90), None), (b"!<arch>\nx", set()), (b"\0asm\1\0\0\0", set()), (b"MZ", None),
+                (b"text", None), (b"", None)):
+            with self.subTest(data[:12]):
+                self.assertEqual(expected, engine.native_architectures(data))
+
+    # Licences and notices
+
+    def test_a_dependency_without_notice_fails(self):
+        self.work.notices.pop()
+        self.assertError(self.work.release()[0], "Other.Lib 3.0.0 is missing in THIRD-PARTY-NOTICES.md")
+
+    def test_a_notice_with_another_version_or_licence_or_without_a_dependency_fails(self):
+        self.work.notices = ["| Native.Lib | 1.9.0 | MIT | x | Demo |", "| Other.Lib | 3.0.0 | MIT | x | Demo |", "| Old.Lib | 1 | MIT | x | Demo |"]
+        errors = self.work.release()[0]
+        self.assertError(errors, "Native.Lib 2.0.0", "has version 1.9.0")
+        self.assertError(errors, "Other.Lib 3.0.0", "the licence is Apache-2.0", "says MIT")
+        self.assertError(errors, "lists Old.Lib, which no package depends on")
+
+    def test_an_incompatible_licence_fails(self):
+        self.work.third_party("Other.Lib", "3.0.0", '<license type="expression">GPL-3.0-only</license>', {})
+        self.work.notices[1] = "| Other.Lib | 3.0.0 | GPL-3.0-only | x | Demo |"
+        self.assertEqual(["Other.Lib 3.0.0: the licence GPL-3.0-only is not on the list of compatible licences"], self.work.release()[0])
+
+    def test_an_unknown_licence_is_listed_for_a_person_until_it_is_reviewed(self):
+        self.work.third_party("Other.Lib", "3.0.0", '<license type="file">L.txt</license>', {"L.txt": b"do what you want"})
+        self.assertError(self.work.release()[0], "Other.Lib 3.0.0: unknown licence", "L.txt")
+        digest = hashlib.sha256(b"do what you want").hexdigest()
+        self.work.policy["reviewed"] = {"Other.Lib": {"licence": "Apache-2.0", "licenceFileSha256": digest}}
+        self.assertEqual([], self.work.release()[0])
+        self.work.third_party("Other.Lib", "3.0.0", '<license type="file">L.txt</license>', {"L.txt": b"changed"})
+        self.assertError(self.work.release()[0], "Other.Lib 3.0.0: unknown licence")
+
+    def test_a_licence_address_is_reviewed_for_one_version(self):
+        self.work.third_party("Other.Lib", "3.0.0", "<licenseUrl>https://example.org/licence</licenseUrl>", {})
+        self.work.policy["reviewed"] = {"Other.Lib": {"licence": "Apache-2.0", "version": "2.9.0"}}
+        self.assertError(self.work.release()[0], "Other.Lib 3.0.0: unknown licence", "https://example.org/licence")
+        self.work.policy["reviewed"]["Other.Lib"]["version"] = "3.0.0"
+        self.assertEqual([], self.work.release()[0])
+
+    def test_licence_expressions(self):
+        allowed = {"MIT", "Apache-2.0"}
+        for expression, expected in (
+                ("MIT", True), ("GPL-2.0-only OR MIT", True), ("GPL-2.0-only AND MIT", False), ("(MIT OR X) AND Apache-2.0", True),
+                ("MIT OR X AND X", True), ("Apache-2.0 WITH LLVM-exception", False), ("(MIT", False), ("", False), ("MIT MIT", False)):
+            with self.subTest(expression):
+                self.assertEqual(expected, engine.expression_allowed(expression, allowed))
+
+    # Content
+
+    def test_missing_and_unexpected_files_fail(self):
+        self.work.extra = {"lib/net11.0/Copied.dll": pe(0x14C, True)}
+        errors = self.work.release()[0]
+        self.assertEqual(["Demo.1.0.0.nupkg: unexpected file lib/net11.0/Copied.dll"], errors)
+        (self.work.packages / "Demo.1.0.0.snupkg").unlink()
+        (self.work.packages / "Demo.Core.1.0.0.nupkg").unlink()
+        errors = self.work.check()[0]
+        self.assertError(errors, "no symbol package")
+        self.assertError(errors, "differ from the projects")
+
+
+if __name__ == "__main__":
+    unittest.main()
