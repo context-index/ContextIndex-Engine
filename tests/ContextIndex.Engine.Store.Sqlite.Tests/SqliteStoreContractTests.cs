@@ -21,6 +21,17 @@ public sealed class SqliteStoreFactory : IStoreFactory
 
     public IndexStoreBase Create(string storage) => new SqliteIndexStore(PathOf(storage));
 
+    public async ValueTask<bool> MarkSchemaOutdatedAsync(string storage, CancellationToken cancellationToken)
+    {
+        await using var connection = new SqliteConnection(
+            new SqliteConnectionStringBuilder { DataSource = PathOf(storage), Pooling = false }.ToString());
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA user_version = {SqliteIndexStore.SchemaVersion - 1};";
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        return true;
+    }
+
     public ValueTask DisposeAsync()
     {
         SqliteConnection.ClearAllPools();
@@ -46,6 +57,9 @@ public sealed class DecoratedSqliteStoreFactory : IStoreFactory
     private readonly SqliteStoreFactory _inner = new();
 
     public IndexStoreBase Create(string storage) => new CallCountingIndexStore(_inner.Create(storage));
+
+    public ValueTask<bool> MarkSchemaOutdatedAsync(string storage, CancellationToken cancellationToken) =>
+        _inner.MarkSchemaOutdatedAsync(storage, cancellationToken);
 
     public ValueTask DisposeAsync() => _inner.DisposeAsync();
 }

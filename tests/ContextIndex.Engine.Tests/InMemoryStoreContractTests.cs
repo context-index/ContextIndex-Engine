@@ -18,6 +18,9 @@ public sealed class DecoratedInMemoryStoreFactory : IStoreFactory
 
     public IndexStoreBase Create(string storage) => new CallCountingIndexStore(_inner.Create(storage));
 
+    public ValueTask<bool> MarkSchemaOutdatedAsync(string storage, CancellationToken cancellationToken) =>
+        _inner.MarkSchemaOutdatedAsync(storage, cancellationToken);
+
     public ValueTask DisposeAsync() => _inner.DisposeAsync();
 }
 
