@@ -23,6 +23,51 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
     }
 
     [Fact]
+    public async Task The_store_id_survives_reopening_and_changes_only_by_renewal_or_reset()
+    {
+        string id;
+        await using (var store = CreateStore())
+        {
+            if (!store.Capabilities.IsCallable(StoreFeature.InstanceId))
+            {
+                return;
+            }
+            id = (await store.OpenAsync(cancellationToken: Ct)).InstanceId!;
+            Assert.Matches("^[0-9a-f]{32}$", id);
+            await WriteAsync(store, Doc("a"));
+        }
+        foreach (var mode in new[] { StoreOpenMode.ReadOnly, StoreOpenMode.ReadWrite })
+        {
+            await using var store = CreateStore();
+            var info = await store.OpenAsync(mode, cancellationToken: Ct);
+            Assert.Equal(id, info.InstanceId);
+            Assert.Null(info.PreviousInstanceId);
+            Assert.False(info.IsSealed);
+        }
+        await using (var other = CreateStore("other"))
+        {
+            Assert.NotEqual(id, (await other.OpenAsync(cancellationToken: Ct)).InstanceId);
+        }
+        string renewed;
+        await using (var store = CreateStore())
+        {
+            await store.OpenAsync(cancellationToken: Ct);
+            renewed = await store.RenewInstanceIdAsync(Ct);
+            Assert.NotEqual(id, renewed);
+            Assert.NotNull(await store.FindDocumentAsync(CollectionA, SourceA, "a", Ct));
+        }
+        if (await Factory.MarkSchemaOutdatedAsync("main", Ct))
+        {
+            await using var store = CreateStore();
+            var info = await store.OpenAsync(cancellationToken: Ct);
+            Assert.True(info.WasReset);
+            Assert.Equal(renewed, info.PreviousInstanceId);
+            Assert.NotNull(info.InstanceId);
+            Assert.NotEqual(renewed, info.InstanceId);
+        }
+    }
+
+    [Fact]
     public async Task NotSupported_members_throw_only_the_feature_exception_and_the_core_still_works()
     {
         var store = await OpenStoreAsync();
@@ -50,6 +95,7 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
             [StoreFeature.Transfer] = async () => await store.ExportAsync(CollectionA, new ListExportWriter(), Ct),
             [StoreFeature.Graph] = async () => await store.GetGraphAsync(CollectionA, Ct),
             [StoreFeature.VectorRead] = async () => await store.GetVectorsAsync(CollectionA, Model, [1], Ct),
+            [StoreFeature.InstanceId] = async () => await store.RenewInstanceIdAsync(Ct),
         };
         Assert.Equal(Enum.GetValues<StoreFeature>().Length, calls.Count);
         foreach (var (feature, call) in calls.Where(c => store.Capabilities.Get(c.Key) == CapabilityLevel.NotSupported))

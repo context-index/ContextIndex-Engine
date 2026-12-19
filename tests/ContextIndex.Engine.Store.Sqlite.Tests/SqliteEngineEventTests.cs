@@ -39,7 +39,7 @@ public sealed class SqliteEngineEventTests : IAsyncDisposable
         {
             await EngineStoreOpener.OpenAsync(store, events: events, cancellationToken: Ct);
         }
-        Assert.Equal(new IndexReset(SqliteIndexStore.SchemaVersion), Assert.Single(events.Events));
+        Assert.Equal(SqliteIndexStore.SchemaVersion, Assert.IsType<IndexReset>(Assert.Single(events.Events)).SchemaVersion);
     }
 
     [Fact]
@@ -57,7 +57,9 @@ public sealed class SqliteEngineEventTests : IAsyncDisposable
             await using var store = new SqliteIndexStore(path);
             var result = await EngineStoreOpener.OpenAsync(store, new EngineStoreOpenOptions { Mode = mode }, events, Ct);
             Assert.True(result.RebuildRequired);
-            Assert.Equal(new RebuildRequired(EngineFormat.Current, HasStoredFormat: true), Assert.Single(events.Events));
+            Assert.Equal(
+                new RebuildRequired(EngineFormat.Current, HasStoredFormat: true) { InstanceId = result.Info.InstanceId },
+                Assert.Single(events.Events));
             Assert.Equal("format-0", await store.GetFormatFingerprintAsync(Ct));
             Assert.NotNull(await store.FindDocumentAsync("c", Source, "a", Ct));
         }

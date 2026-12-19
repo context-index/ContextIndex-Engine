@@ -47,7 +47,8 @@ public sealed class EngineEventTests
         await using var store = new InMemoryIndexStore(storage);
         var result = await EngineStoreOpener.OpenAsync(store, events: events, cancellationToken: Ct);
         Assert.True(result.RebuildRequired);
-        Assert.Equal(new RebuildRequired(EngineFormat.Current, HasStoredFormat: true), Assert.Single(events.Events));
+        Assert.Equal(
+            new RebuildRequired(EngineFormat.Current, HasStoredFormat: true) { InstanceId = result.Info.InstanceId }, Assert.Single(events.Events));
         Assert.Equal("older-format", await store.GetFormatFingerprintAsync(Ct));
         Assert.NotNull(await store.FindDocumentAsync("c", Source, "a", Ct));
     }
@@ -65,7 +66,8 @@ public sealed class EngineEventTests
         var result = await EngineStoreOpener.OpenAsync(
             store, new EngineStoreOpenOptions { Mode = StoreOpenMode.ReadOnly }, events, Ct);
         Assert.True(result.RebuildRequired);
-        Assert.Equal(new RebuildRequired(EngineFormat.Current, HasStoredFormat: false), Assert.Single(events.Events));
+        Assert.Equal(
+            new RebuildRequired(EngineFormat.Current, HasStoredFormat: false) { InstanceId = result.Info.InstanceId }, Assert.Single(events.Events));
         Assert.Null(await store.GetFormatFingerprintAsync(Ct));
     }
 
@@ -77,7 +79,10 @@ public sealed class EngineEventTests
         var result = await EngineStoreOpener.OpenAsync(store, events: events, cancellationToken: Ct);
         Assert.True(result.Info.WasReset);
         Assert.False(result.RebuildRequired);
-        Assert.Equal(new IndexReset(7), Assert.Single(events.Events));
+        Assert.Equal(
+            new IndexReset(7) { InstanceId = result.Info.InstanceId, PreviousInstanceId = result.Info.PreviousInstanceId },
+            Assert.Single(events.Events));
+        Assert.NotNull(result.Info.InstanceId);
     }
 
     [Fact]
