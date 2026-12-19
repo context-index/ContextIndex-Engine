@@ -1,0 +1,103 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace ContextIndex.Engine.Models;
+
+/// <summary>The engine formats of models: what the engine must understand to run one.</summary>
+public static class ModelFormats
+{
+    /// <summary>An ONNX embedding model with its <c>tokenizer.json</c>.</summary>
+    public const string OnnxEmbedding = "onnx-embedding-1";
+}
+
+/// <summary>A file of a model, pinned by its checksum.</summary>
+/// <param name="Path">Where the file lies in the folder of the model: relative, with <c>/</c> between the parts.</param>
+/// <param name="Sha256">The SHA-256 of the content, 64 hexadecimal digits.</param>
+/// <param name="SizeBytes">The exact size.</param>
+public sealed record ModelFile(string Path, string Sha256, long SizeBytes)
+{
+    /// <summary>The path in the repository; null when it is the same as <see cref="Path"/>.</summary>
+    public string? RemotePath { get; init; }
+}
+
+/// <summary>The licence of a model.</summary>
+/// <param name="Name">The name, for example <c>Apache-2.0</c>.</param>
+public sealed record ModelLicence(string Name)
+{
+    /// <summary>Where the licence can be read.</summary>
+    public string? Url { get; init; }
+
+    /// <summary>
+    /// The licence has terms beyond a usual permissive licence: the user must accept it before the model is installed
+    /// (<see cref="ModelInstallerOptions.AcceptLicenceAsync"/>).
+    /// </summary>
+    public bool RequiresAcceptance { get; init; }
+}
+
+/// <summary>A model: its files with checksums, its licence and the engine format it needs.</summary>
+public sealed record ModelManifest
+{
+    /// <summary>
+    /// The id, which is also the name of its folder: 1 to 100 lower-case letters, digits, <c>.</c>, <c>_</c> and <c>-</c>, starting with
+    /// a letter or digit.
+    /// </summary>
+    public required string Id { get; init; }
+
+    /// <summary>A name for people.</summary>
+    public string? DisplayName { get; init; }
+
+    /// <summary>The engine format the model needs (<see cref="ModelFormats"/>).</summary>
+    public required string EngineFormat { get; init; }
+
+    /// <summary>The licence.</summary>
+    public required ModelLicence Licence { get; init; }
+
+    /// <summary>The repository for downloads, as <c>owner/name</c>; null when the model is only installed from a folder.</summary>
+    public string? Repository { get; init; }
+
+    /// <summary>The commit of <see cref="Repository"/> the files come from, 40 hexadecimal digits.</summary>
+    public string? Revision { get; init; }
+
+    /// <summary>The files.</summary>
+    public required IReadOnlyList<ModelFile> Files { get; init; }
+
+    /// <summary>The size of all files.</summary>
+    [JsonIgnore]
+    public long TotalBytes => Files.Sum(file => file.SizeBytes);
+
+    /// <summary>Reads a manifest from JSON (camelCase names) and checks it.</summary>
+    /// <exception cref="ModelException">The manifest is invalid (<see cref="EngineMessageCodes.ModelManifestInvalid"/>).</exception>
+    public static ModelManifest Parse(ReadOnlySpan<byte> utf8Json)
+    {
+        try
+        {
+            var manifest = JsonSerializer.Deserialize(utf8Json, ModelJson.Default.ModelManifest)
+                ?? throw ModelException.InvalidManifest("it is empty");
+            ManifestRules.Check(manifest);
+            return manifest;
+        }
+        catch (JsonException exception)
+        {
+            throw ModelException.InvalidManifest("it is not a manifest in JSON", exception);
+        }
+    }
+}
+
+/// <summary>What <c>model.json</c> in the folder of an installed model contains.</summary>
+internal sealed record InstalledModel(ModelManifest Model, bool LicenceAccepted);
+
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    RespectNullableAnnotations = true,
+    RespectRequiredConstructorParameters = true,
+    WriteIndented = true)]
+[JsonSerializable(typeof(ModelManifest))]
+[JsonSerializable(typeof(ModelManifest[]))]
+[JsonSerializable(typeof(InstalledModel))]
+internal sealed partial class ModelJson : JsonSerializerContext;

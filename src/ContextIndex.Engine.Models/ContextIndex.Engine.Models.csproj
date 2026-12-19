@@ -1,0 +1,21 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Model catalog, installer and Hugging Face client. Only the .NET base library and Engine.Abstractions (error codes, events); no
+       native files. ContextIndex.Engine does not reference this package (closure test). -->
+  <PropertyGroup>
+    <Description>Model files for ContextIndex Engine: a catalog with pinned checksums, an installer for downloads and local folders that activates a model in one step, and a small Hugging Face client.</Description>
+    <RootNamespace>ContextIndex.Engine.Models</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="catalog.json" LogicalName="catalog.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ContextIndex.Engine.Models.Tests" />
+  </ItemGroup>
+</Project>

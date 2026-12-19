@@ -14,10 +14,12 @@ published yet.
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`) | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
+| `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states), `HuggingFaceClient` (file lists and downloads) | none |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
-closure) and `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store). Both run the contract suites of
+closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store) and `tests/ContextIndex.Engine.Models.Tests` (installer and
+downloads, with a fake server). The first two run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
@@ -27,7 +29,7 @@ closure) and `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store). Both
 |---|---|
 | `ContextIndex.Engine.Analyzers.Documents` | Markdown, text, HTML, PDF (Arabic glyph extraction), Word, PowerPoint, Excel |
 | `ContextIndex.Engine.Analyzers.Code` | code analyzers |
-| `ContextIndex.Engine.Models` | model runtime core, catalogs, installer, downloads |
+| `ContextIndex.Engine.Models` (rest) | model runtime core: devices, placement, residency; chat models |
 | `ContextIndex.Engine.Embeddings.Onnx` | ONNX embeddings (managed ONNX Runtime only; the host picks the native package) |
 | `ContextIndex.Engine.Store.PostgreSql` | PostgreSQL store with native vector search |
 | `ContextIndex.Engine.Scheduling` | work queue, lanes, watcher, interval scheduler (proposes work; the host consents) |
@@ -83,6 +85,54 @@ before it again (`SyncResult.Resumed`), so a change made to one of them after th
 `IndexPipelineOptions.WriteLease`.
 
 **Not part of the run:** embeddings. New passages are pending in the store (`GetPendingEmbeddingsPageAsync`).
+
+## Installing models
+
+`ContextIndex.Engine.Models` brings model files into one folder and reports whether they can be used. `ContextIndex.Engine` does not
+reference it; the host creates a `ModelInstaller` beside the engine.
+
+```csharp
+var installer = await ModelInstaller.OpenAsync(new ModelInstallerOptions { ModelsFolder = folder, AcceptLicenceAsync = AskUser });
+await installer.InstallAsync("multilingual-e5-small", new HuggingFaceClient(http), progress, ct);      // download
+await installer.InstallFromDirectoryAsync(bundledFolder, manifest, progress, ct);                      // shipped with the application
+ModelStatus status = await installer.GetSearchModelStatusAsync(verifyContent: false, ct);
+```
+
+| State | Meaning | What helps |
+|---|---|---|
+| `Usable` | installed; `Folder` has the files | |
+| `Missing` | not installed, or the catalog now pins other files | install |
+| `Corrupt` | a file or `model.json` is missing or changed | install again: intact files are kept, only the others are transferred |
+| `Incompatible` | the model needs another engine format (`EngineFormat`) | a newer engine |
+| `NeedsLicenceAcceptance` | installed, but the acceptance of its licence is not recorded | install again: asks, and transfers nothing |
+
+A status compares names and sizes. With `verifyContent` it also computes every checksum, which reads the whole model.
+
+**Steps.** Files are collected in `.staging/<id>`, checked against size and SHA-256, and `model.json` is written. Then one rename makes
+the model visible as `<id>`. If a version is already installed, it is moved to `.replaced/<id>` first; when the process dies between these
+two renames, the next start moves it back. `OpenAsync` removes everything else an interrupted installation left.
+
+**Downloads** are kept in `.downloads/<id>` until all files are complete. After a lost connection, a cancellation or a restart, the next
+installation continues them. A partial download that was not continued for 7 days is removed (`PartialDownloadLifetime`).
+
+**Several installations.** A lock file in `.locks` lets one installation per model work, also across processes. The others wait and then
+find the model installed; cancel them to stop waiting.
+
+**Manifests** are checked before anything is written: ids and paths that leave the folder of the model or that a platform does not allow
+are refused, and a manifest cannot replace the files the catalog pins.
+
+**Licence.** For a licence with `RequiresAcceptance`, `AcceptLicenceAsync` is asked before the transfer. Without it, the model is not
+installed. The answer is recorded with the licence, so a changed licence is asked again.
+
+**Network.** Only `HuggingFaceClient` uses it, and only when it is called. It needs HTTPS and follows redirects to
+`AllowedDownloadHosts` only. The access token is sent to the base address only and appears in no message. The `HttpClient`, with its proxy
+and time limits, belongs to the host.
+
+**Events.** Each installation publishes one `ModelInstallFinished` (outcome, duration, bytes, error code). Progress goes to the
+`IProgress` of the call.
+
+**Catalog.** `ModelCatalog.BuiltIn` has the embedding models of ContextIndex. Vector size, pooling and prefixes are not part of it yet; they
+come with the embeddings package.
 
 ## Requirements of library hosts
 
