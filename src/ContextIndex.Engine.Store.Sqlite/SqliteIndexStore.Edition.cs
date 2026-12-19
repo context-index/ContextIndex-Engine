@@ -20,7 +20,7 @@ public sealed partial class SqliteIndexStore
     private bool _sealed;
 
     /// <summary>
-    /// A store over a sealed edition that is not a file, for example one the host decrypts. <see cref="IndexStoreBase.OpenAsync"/>
+    /// A store over a sealed edition that is not a file, for example one the host decrypts. <see cref="Storage.IndexStoreBase.OpenAsync"/>
     /// calls <paramref name="openEdition"/>, reads the stream to its end and disposes it; the whole edition then stays in memory until
     /// the store is disposed. Use it for small editions (<see cref="MaxEditionStreamBytes"/>) and a file for larger ones. It opens only
     /// with <see cref="Storage.StoreOpenMode.ReadOnly"/>.
@@ -47,6 +47,7 @@ public sealed partial class SqliteIndexStore
     /// is left out.
     /// </summary>
     /// <param name="editionPath">The new file; an existing one is never replaced. It appears only when it is complete.</param>
+    /// <param name="cancellationToken">Cancels the copy; no file is left behind.</param>
     public async ValueTask SealAsync(string editionPath, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(editionPath);

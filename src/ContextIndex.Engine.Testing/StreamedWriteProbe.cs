@@ -14,6 +14,7 @@ namespace ContextIndex.Engine.Testing;
 /// <param name="MaxRetainedGrowthBytes">Largest growth of the live managed heap (after a full collection) seen during the stream.</param>
 /// <param name="EarlyChunksStillAlive">Chunks of the first half of the stream still reachable when the stream ended.</param>
 /// <param name="EarlyChunksTracked">Chunks of the first half of the stream that were tracked.</param>
+/// <param name="Result">What the store reported for the write.</param>
 public sealed record StreamedWriteMeasurement(
     long StreamedBytes, long MaxRetainedGrowthBytes, int EarlyChunksStillAlive, int EarlyChunksTracked, UpsertResult Result)
 {

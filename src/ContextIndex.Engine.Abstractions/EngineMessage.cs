@@ -44,6 +44,7 @@ public sealed record EngineMessage
         return new EngineMessage(code, dictionary);
     }
 
+    /// <summary>The code and the English text.</summary>
     public override string ToString() => $"{Code}: {EnglishText}";
 }
 
