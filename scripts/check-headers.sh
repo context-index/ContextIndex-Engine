@@ -1,21 +1,18 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 #
-# Every tracked file starts with the neutral copyright header within its first three lines. JSON files and the PublicAPI files
-# of the public API analyzer (every line is an API entry) cannot carry comments and are exempt. (The licence text, SPDX ids and REUSE tooling are added before the repository becomes public.)
+# Licence header check: every tracked file carries the four-line licence header or is covered by REUSE.toml. With `reuse` installed
+# (pipx install reuse) the REUSE data is checked too. Add missing headers with: python3 tools/release/licence_headers.py
 set -euo pipefail
-header='Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.'
-missing=0
-while IFS= read -r file; do
-  case "$file" in
-    *.json | */PublicAPI.Shipped.txt | */PublicAPI.Unshipped.txt) continue ;;
-  esac
-  if ! head -n 3 "$file" | grep -q -F "$header"; then
-    echo "::error file=$file::missing the copyright header"
-    missing=1
-  fi
-done < <(git ls-files)
-if [ "$missing" -ne 0 ]; then
-  exit 1
-fi
-echo "All files carry the header."
+cd "$(git rev-parse --show-toplevel)"
+python=
+for candidate in python3 python py; do
+  if "$candidate" -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" >/dev/null 2>&1; then python="$candidate"; break; fi
+done
+[ -n "$python" ] || { echo "Python 3.11 or newer is needed for the licence header tool." >&2; exit 1; }
+"$python" tools/release/licence_headers.py --check
+cmp LICENSE.md LICENSES/LicenseRef-ContextIndex-Engine-1.0.md || { echo "LICENSE.md and its copy in LICENSES/ differ." >&2; exit 1; }
+if command -v reuse >/dev/null 2>&1; then reuse lint; else echo "reuse is not installed: REUSE data not checked."; fi

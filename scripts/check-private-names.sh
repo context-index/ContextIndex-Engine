@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public.
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 #
 # Private-name scan (design 5.1): fails when a name from the private word list appears in a tracked file, in any commit of the
 # history (content, message, author) or in a branch or tag name. The list is NEVER committed: it is read from the environment

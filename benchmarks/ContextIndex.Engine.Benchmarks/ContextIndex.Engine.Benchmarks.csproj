@@ -1,4 +1,7 @@
-<!-- Copyright (c) 2026 Husam Ebish. All rights reserved. Licence terms to be added before the repository becomes public. -->
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Measurements of the in-memory vector path (design 3.4). Not a test and not a package: run it in Release on the machine whose
        numbers you want (dotnet run -c Release -project benchmarks/ContextIndex.Engine.Benchmarks [-large]). -->
