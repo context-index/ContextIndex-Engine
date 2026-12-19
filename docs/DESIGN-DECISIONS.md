@@ -13,3 +13,14 @@ revision includes them.
 | 3 | 3.2, 3.8 | The store remembers the sources of a collection. The next run removes the documents of a source that is no longer listed. A run over a part of the sources sets `IndexRunOptions.KeepUnlistedSources`. |
 | 4 | 3.7 | Leaving out generated files is a setting, `ScanPolicy.SkipGeneratedFiles`: on by default, off in `ScanPolicy.Documents`. It does not apply to a host's own connector, which chooses its documents itself. |
 | 5 | 3.8 | When one source fails, the other sources are still processed and the run ends `Failed`. A failure of the store ends the run at once. |
+
+## 2026-12-19: document analyzers
+
+| # | Design section | Decision |
+|---|---|---|
+| 6 | 3.7, 3.11 | Office files are read with the streaming XML reader of .NET, not with the Open XML SDK. Memory and stack do not grow with the nesting of a file, every limit is checked while reading, and the package has one dependency less. |
+| 7 | 3.7, 3.11 | Of AngleSharp only the tokenizer is used. Its document tree would cost memory and stack for the nesting of a page. |
+| 8 | 3.11 | A document above a limit is refused with the name of the limit. It is never indexed in part, because a search would silently miss the rest. |
+| 9 | 3.7 | The fingerprint is kept per document and contains the analyzer of its kind. A new analyzer version reads only the documents of its kinds again. |
+| 10 | 3.7 | The content hash of an analyzed document covers its text and, unless its lines are those of the source, its title, headings and pages. A paragraph that becomes a heading is a change. |
+| 11 | 3.7 | When an analyzer refuses a document or fails, its older indexed version stays and the next run tries it again. |
