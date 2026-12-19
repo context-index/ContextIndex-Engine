@@ -159,7 +159,7 @@ internal sealed class FakeRun(ScheduledRun run, IProgress<IndexProgress> progres
 
     public void SourceUnavailable() => _result.TrySetResult(Make(IndexRunState.Completed) with
     {
-        Sources = [new SourceRunReport(Guid.NewGuid(), new SyncResult())
+        Sources = [new SourceRunReport(Guid.NewGuid(), new SyncResult(0, 0, 0, 0, 0, 0, []))
         {
             Problems = [new SourceProblem(null, new EngineMessage(EngineMessageCodes.SourceUnavailable))],
         }],

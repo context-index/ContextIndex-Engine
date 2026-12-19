@@ -1,1 +1,485 @@
 #nullable enable
+ContextIndex.Engine.Scheduling.CollectionActivity
+ContextIndex.Engine.Scheduling.CollectionActivity.AwaitingConsent = 3 -> ContextIndex.Engine.Scheduling.CollectionActivity
+ContextIndex.Engine.Scheduling.CollectionActivity.Blocked = 7 -> ContextIndex.Engine.Scheduling.CollectionActivity
+ContextIndex.Engine.Scheduling.CollectionActivity.Idle = 0 -> ContextIndex.Engine.Scheduling.CollectionActivity
+ContextIndex.Engine.Scheduling.CollectionActivity.Paused = 6 -> ContextIndex.Engine.Scheduling.CollectionActivity
+ContextIndex.Engine.Scheduling.CollectionActivity.Queued = 1 -> ContextIndex.Engine.Scheduling.CollectionActivity
+ContextIndex.Engine.Scheduling.CollectionActivity.Running = 5 -> ContextIndex.Engine.Scheduling.CollectionActivity
+ContextIndex.Engine.Scheduling.CollectionActivity.WaitingForConditions = 4 -> ContextIndex.Engine.Scheduling.CollectionActivity
+ContextIndex.Engine.Scheduling.CollectionActivity.WaitingForRetry = 2 -> ContextIndex.Engine.Scheduling.CollectionActivity
+ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.CollectionRef.CollectionId.get -> string!
+ContextIndex.Engine.Scheduling.CollectionRef.CollectionId.init -> void
+ContextIndex.Engine.Scheduling.CollectionRef.CollectionRef() -> void
+ContextIndex.Engine.Scheduling.CollectionRef.CollectionRef(string! CollectionId, string? StoreId = null) -> void
+ContextIndex.Engine.Scheduling.CollectionRef.Deconstruct(out string! CollectionId, out string? StoreId) -> void
+ContextIndex.Engine.Scheduling.CollectionRef.Equals(ContextIndex.Engine.Scheduling.CollectionRef other) -> bool
+ContextIndex.Engine.Scheduling.CollectionRef.StoreId.get -> string?
+ContextIndex.Engine.Scheduling.CollectionRef.StoreId.init -> void
+ContextIndex.Engine.Scheduling.CollectionSchedule
+ContextIndex.Engine.Scheduling.CollectionSchedule.<Clone>$() -> ContextIndex.Engine.Scheduling.CollectionSchedule!
+ContextIndex.Engine.Scheduling.CollectionSchedule.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.CollectionSchedule.Collection.init -> void
+ContextIndex.Engine.Scheduling.CollectionSchedule.CollectionSchedule(ContextIndex.Engine.Scheduling.CollectionRef Collection) -> void
+ContextIndex.Engine.Scheduling.CollectionSchedule.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection) -> void
+ContextIndex.Engine.Scheduling.CollectionSchedule.Equals(ContextIndex.Engine.Scheduling.CollectionSchedule? other) -> bool
+ContextIndex.Engine.Scheduling.CollectionSchedule.Lane.get -> string?
+ContextIndex.Engine.Scheduling.CollectionSchedule.Lane.init -> void
+ContextIndex.Engine.Scheduling.CollectionSchedule.Priority.get -> ContextIndex.Engine.Scheduling.RunPriority
+ContextIndex.Engine.Scheduling.CollectionSchedule.Priority.init -> void
+ContextIndex.Engine.Scheduling.CollectionSchedule.RescanInterval.get -> System.TimeSpan?
+ContextIndex.Engine.Scheduling.CollectionSchedule.RescanInterval.init -> void
+ContextIndex.Engine.Scheduling.CollectionSchedule.RunAtStart.get -> bool
+ContextIndex.Engine.Scheduling.CollectionSchedule.RunAtStart.init -> void
+ContextIndex.Engine.Scheduling.CollectionSchedule.WatchedFolders.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Scheduling.Watching.WatchFolder!>!
+ContextIndex.Engine.Scheduling.CollectionSchedule.WatchedFolders.init -> void
+ContextIndex.Engine.Scheduling.CollectionStatus
+ContextIndex.Engine.Scheduling.CollectionStatus.<Clone>$() -> ContextIndex.Engine.Scheduling.CollectionStatus!
+ContextIndex.Engine.Scheduling.CollectionStatus.Activity.get -> ContextIndex.Engine.Scheduling.CollectionActivity
+ContextIndex.Engine.Scheduling.CollectionStatus.Activity.init -> void
+ContextIndex.Engine.Scheduling.CollectionStatus.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.CollectionStatus.Collection.init -> void
+ContextIndex.Engine.Scheduling.CollectionStatus.CollectionStatus(ContextIndex.Engine.Scheduling.CollectionRef Collection, ContextIndex.Engine.Scheduling.CollectionActivity Activity) -> void
+ContextIndex.Engine.Scheduling.CollectionStatus.ConsecutiveFailures.get -> int
+ContextIndex.Engine.Scheduling.CollectionStatus.ConsecutiveFailures.init -> void
+ContextIndex.Engine.Scheduling.CollectionStatus.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection, out ContextIndex.Engine.Scheduling.CollectionActivity Activity) -> void
+ContextIndex.Engine.Scheduling.CollectionStatus.Equals(ContextIndex.Engine.Scheduling.CollectionStatus? other) -> bool
+ContextIndex.Engine.Scheduling.CollectionStatus.LastCompletedAt.get -> System.DateTimeOffset?
+ContextIndex.Engine.Scheduling.CollectionStatus.LastCompletedAt.init -> void
+ContextIndex.Engine.Scheduling.CollectionStatus.LastErrorCode.get -> string?
+ContextIndex.Engine.Scheduling.CollectionStatus.LastErrorCode.init -> void
+ContextIndex.Engine.Scheduling.CollectionStatus.NextRunAt.get -> System.DateTimeOffset?
+ContextIndex.Engine.Scheduling.CollectionStatus.NextRunAt.init -> void
+ContextIndex.Engine.Scheduling.CollectionStatus.Progress.get -> ContextIndex.Engine.Indexing.IndexProgress?
+ContextIndex.Engine.Scheduling.CollectionStatus.Progress.init -> void
+ContextIndex.Engine.Scheduling.CollectionStatus.Ticket.get -> long?
+ContextIndex.Engine.Scheduling.CollectionStatus.Ticket.init -> void
+ContextIndex.Engine.Scheduling.CollectionStatus.Trigger.get -> ContextIndex.Engine.Scheduling.RunTrigger?
+ContextIndex.Engine.Scheduling.CollectionStatus.Trigger.init -> void
+ContextIndex.Engine.Scheduling.CollectionStatus.UnwatchedFolders.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Scheduling.CollectionStatus.UnwatchedFolders.init -> void
+ContextIndex.Engine.Scheduling.ConsentDecision
+ContextIndex.Engine.Scheduling.ConsentDecision.<Clone>$() -> ContextIndex.Engine.Scheduling.ConsentDecision!
+ContextIndex.Engine.Scheduling.ConsentDecision.AskAgainAfter.get -> System.TimeSpan?
+ContextIndex.Engine.Scheduling.ConsentDecision.Equals(ContextIndex.Engine.Scheduling.ConsentDecision? other) -> bool
+ContextIndex.Engine.Scheduling.ConsentDecision.IsApproved.get -> bool
+ContextIndex.Engine.Scheduling.EngineRunExecutor
+ContextIndex.Engine.Scheduling.EngineRunExecutor.EngineRunExecutor(ContextIndex.Engine.IndexEngine! engine) -> void
+ContextIndex.Engine.Scheduling.EngineRunExecutor.RunAsync(ContextIndex.Engine.Scheduling.ScheduledRun! run, System.IProgress<ContextIndex.Engine.Indexing.IndexProgress!>! progress, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Indexing.IndexRunResult!>
+ContextIndex.Engine.Scheduling.IRunCondition
+ContextIndex.Engine.Scheduling.IRunCondition.AllowsRuns.get -> bool
+ContextIndex.Engine.Scheduling.IRunCondition.Changed -> System.EventHandler?
+ContextIndex.Engine.Scheduling.IRunCondition.Name.get -> string!
+ContextIndex.Engine.Scheduling.IRunConsent
+ContextIndex.Engine.Scheduling.IRunConsent.RequestAsync(ContextIndex.Engine.Scheduling.RunProposal! proposal, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Scheduling.ConsentDecision!>
+ContextIndex.Engine.Scheduling.IRunExecutor
+ContextIndex.Engine.Scheduling.IRunExecutor.RunAsync(ContextIndex.Engine.Scheduling.ScheduledRun! run, System.IProgress<ContextIndex.Engine.Indexing.IndexProgress!>! progress, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Indexing.IndexRunResult!>
+ContextIndex.Engine.Scheduling.IScheduleStore
+ContextIndex.Engine.Scheduling.IScheduleStore.LoadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Scheduling.ScheduleState!>!>
+ContextIndex.Engine.Scheduling.IScheduleStore.RemoveAsync(ContextIndex.Engine.Scheduling.CollectionRef collection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Scheduling.IScheduleStore.SaveAsync(ContextIndex.Engine.Scheduling.ScheduleState! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Scheduling.InMemoryScheduleStore
+ContextIndex.Engine.Scheduling.InMemoryScheduleStore.InMemoryScheduleStore() -> void
+ContextIndex.Engine.Scheduling.InMemoryScheduleStore.LoadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Scheduling.ScheduleState!>!>
+ContextIndex.Engine.Scheduling.InMemoryScheduleStore.RemoveAsync(ContextIndex.Engine.Scheduling.CollectionRef collection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Scheduling.InMemoryScheduleStore.SaveAsync(ContextIndex.Engine.Scheduling.ScheduleState! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Scheduling.RetryDelays
+ContextIndex.Engine.Scheduling.RetryDelays.<Clone>$() -> ContextIndex.Engine.Scheduling.RetryDelays!
+ContextIndex.Engine.Scheduling.RetryDelays.After(int attempts) -> System.TimeSpan
+ContextIndex.Engine.Scheduling.RetryDelays.Deconstruct(out System.TimeSpan Initial, out System.TimeSpan Maximum) -> void
+ContextIndex.Engine.Scheduling.RetryDelays.Equals(ContextIndex.Engine.Scheduling.RetryDelays? other) -> bool
+ContextIndex.Engine.Scheduling.RetryDelays.Initial.get -> System.TimeSpan
+ContextIndex.Engine.Scheduling.RetryDelays.Initial.init -> void
+ContextIndex.Engine.Scheduling.RetryDelays.Maximum.get -> System.TimeSpan
+ContextIndex.Engine.Scheduling.RetryDelays.Maximum.init -> void
+ContextIndex.Engine.Scheduling.RetryDelays.RetryDelays(System.TimeSpan Initial, System.TimeSpan Maximum) -> void
+ContextIndex.Engine.Scheduling.RunConditionsChanged
+ContextIndex.Engine.Scheduling.RunConditionsChanged.Blocking.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Scheduling.RunConditionsChanged.Blocking.init -> void
+ContextIndex.Engine.Scheduling.RunConditionsChanged.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Blocking) -> void
+ContextIndex.Engine.Scheduling.RunConditionsChanged.Equals(ContextIndex.Engine.Scheduling.RunConditionsChanged? other) -> bool
+ContextIndex.Engine.Scheduling.RunConditionsChanged.RunConditionsChanged(System.Collections.Generic.IReadOnlyList<string!>! Blocking) -> void
+ContextIndex.Engine.Scheduling.RunConsent
+ContextIndex.Engine.Scheduling.RunEnded
+ContextIndex.Engine.Scheduling.RunEnded.Attempt.get -> int
+ContextIndex.Engine.Scheduling.RunEnded.Attempt.init -> void
+ContextIndex.Engine.Scheduling.RunEnded.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.RunEnded.Collection.init -> void
+ContextIndex.Engine.Scheduling.RunEnded.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection, out long Ticket, out int Attempt, out ContextIndex.Engine.Scheduling.RunOutcome Outcome, out string? ReasonCode) -> void
+ContextIndex.Engine.Scheduling.RunEnded.Equals(ContextIndex.Engine.Scheduling.RunEnded? other) -> bool
+ContextIndex.Engine.Scheduling.RunEnded.NextAttemptAt.get -> System.DateTimeOffset?
+ContextIndex.Engine.Scheduling.RunEnded.NextAttemptAt.init -> void
+ContextIndex.Engine.Scheduling.RunEnded.Outcome.get -> ContextIndex.Engine.Scheduling.RunOutcome
+ContextIndex.Engine.Scheduling.RunEnded.Outcome.init -> void
+ContextIndex.Engine.Scheduling.RunEnded.ReasonCode.get -> string?
+ContextIndex.Engine.Scheduling.RunEnded.ReasonCode.init -> void
+ContextIndex.Engine.Scheduling.RunEnded.RunEnded(ContextIndex.Engine.Scheduling.CollectionRef Collection, long Ticket, int Attempt, ContextIndex.Engine.Scheduling.RunOutcome Outcome, string? ReasonCode) -> void
+ContextIndex.Engine.Scheduling.RunEnded.RunId.get -> System.Guid?
+ContextIndex.Engine.Scheduling.RunEnded.RunId.init -> void
+ContextIndex.Engine.Scheduling.RunEnded.Ticket.get -> long
+ContextIndex.Engine.Scheduling.RunEnded.Ticket.init -> void
+ContextIndex.Engine.Scheduling.RunEstimate
+ContextIndex.Engine.Scheduling.RunEstimate.<Clone>$() -> ContextIndex.Engine.Scheduling.RunEstimate!
+ContextIndex.Engine.Scheduling.RunEstimate.Documents.get -> long?
+ContextIndex.Engine.Scheduling.RunEstimate.Documents.init -> void
+ContextIndex.Engine.Scheduling.RunEstimate.Duration.get -> System.TimeSpan?
+ContextIndex.Engine.Scheduling.RunEstimate.Duration.init -> void
+ContextIndex.Engine.Scheduling.RunEstimate.Equals(ContextIndex.Engine.Scheduling.RunEstimate? other) -> bool
+ContextIndex.Engine.Scheduling.RunEstimate.RunEstimate() -> void
+ContextIndex.Engine.Scheduling.RunOutcome
+ContextIndex.Engine.Scheduling.RunOutcome.Busy = 2 -> ContextIndex.Engine.Scheduling.RunOutcome
+ContextIndex.Engine.Scheduling.RunOutcome.Cancelled = 5 -> ContextIndex.Engine.Scheduling.RunOutcome
+ContextIndex.Engine.Scheduling.RunOutcome.Completed = 0 -> ContextIndex.Engine.Scheduling.RunOutcome
+ContextIndex.Engine.Scheduling.RunOutcome.Declined = 3 -> ContextIndex.Engine.Scheduling.RunOutcome
+ContextIndex.Engine.Scheduling.RunOutcome.Failed = 1 -> ContextIndex.Engine.Scheduling.RunOutcome
+ContextIndex.Engine.Scheduling.RunOutcome.Paused = 4 -> ContextIndex.Engine.Scheduling.RunOutcome
+ContextIndex.Engine.Scheduling.RunOutcome.Stopped = 6 -> ContextIndex.Engine.Scheduling.RunOutcome
+ContextIndex.Engine.Scheduling.RunPriority
+ContextIndex.Engine.Scheduling.RunPriority.High = 2 -> ContextIndex.Engine.Scheduling.RunPriority
+ContextIndex.Engine.Scheduling.RunPriority.Low = 0 -> ContextIndex.Engine.Scheduling.RunPriority
+ContextIndex.Engine.Scheduling.RunPriority.Normal = 1 -> ContextIndex.Engine.Scheduling.RunPriority
+ContextIndex.Engine.Scheduling.RunProgressed
+ContextIndex.Engine.Scheduling.RunProgressed.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.RunProgressed.Collection.init -> void
+ContextIndex.Engine.Scheduling.RunProgressed.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection, out long Ticket, out ContextIndex.Engine.Indexing.IndexProgress! Progress) -> void
+ContextIndex.Engine.Scheduling.RunProgressed.Equals(ContextIndex.Engine.Scheduling.RunProgressed? other) -> bool
+ContextIndex.Engine.Scheduling.RunProgressed.Progress.get -> ContextIndex.Engine.Indexing.IndexProgress!
+ContextIndex.Engine.Scheduling.RunProgressed.Progress.init -> void
+ContextIndex.Engine.Scheduling.RunProgressed.RunProgressed(ContextIndex.Engine.Scheduling.CollectionRef Collection, long Ticket, ContextIndex.Engine.Indexing.IndexProgress! Progress) -> void
+ContextIndex.Engine.Scheduling.RunProgressed.Ticket.get -> long
+ContextIndex.Engine.Scheduling.RunProgressed.Ticket.init -> void
+ContextIndex.Engine.Scheduling.RunProposal
+ContextIndex.Engine.Scheduling.RunProposal.<Clone>$() -> ContextIndex.Engine.Scheduling.RunProposal!
+ContextIndex.Engine.Scheduling.RunProposal.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.RunProposal.Collection.init -> void
+ContextIndex.Engine.Scheduling.RunProposal.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection, out long Ticket, out ContextIndex.Engine.Scheduling.RunTrigger Trigger, out ContextIndex.Engine.Scheduling.RunEstimate! Estimate) -> void
+ContextIndex.Engine.Scheduling.RunProposal.Equals(ContextIndex.Engine.Scheduling.RunProposal? other) -> bool
+ContextIndex.Engine.Scheduling.RunProposal.Estimate.get -> ContextIndex.Engine.Scheduling.RunEstimate!
+ContextIndex.Engine.Scheduling.RunProposal.Estimate.init -> void
+ContextIndex.Engine.Scheduling.RunProposal.RunProposal(ContextIndex.Engine.Scheduling.CollectionRef Collection, long Ticket, ContextIndex.Engine.Scheduling.RunTrigger Trigger, ContextIndex.Engine.Scheduling.RunEstimate! Estimate) -> void
+ContextIndex.Engine.Scheduling.RunProposal.Ticket.get -> long
+ContextIndex.Engine.Scheduling.RunProposal.Ticket.init -> void
+ContextIndex.Engine.Scheduling.RunProposal.Trigger.get -> ContextIndex.Engine.Scheduling.RunTrigger
+ContextIndex.Engine.Scheduling.RunProposal.Trigger.init -> void
+ContextIndex.Engine.Scheduling.RunQueued
+ContextIndex.Engine.Scheduling.RunQueued.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.RunQueued.Collection.init -> void
+ContextIndex.Engine.Scheduling.RunQueued.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection, out long Ticket, out ContextIndex.Engine.Scheduling.RunTrigger Trigger) -> void
+ContextIndex.Engine.Scheduling.RunQueued.Equals(ContextIndex.Engine.Scheduling.RunQueued? other) -> bool
+ContextIndex.Engine.Scheduling.RunQueued.RunQueued(ContextIndex.Engine.Scheduling.CollectionRef Collection, long Ticket, ContextIndex.Engine.Scheduling.RunTrigger Trigger) -> void
+ContextIndex.Engine.Scheduling.RunQueued.Ticket.get -> long
+ContextIndex.Engine.Scheduling.RunQueued.Ticket.init -> void
+ContextIndex.Engine.Scheduling.RunQueued.Trigger.get -> ContextIndex.Engine.Scheduling.RunTrigger
+ContextIndex.Engine.Scheduling.RunQueued.Trigger.init -> void
+ContextIndex.Engine.Scheduling.RunRequestOptions
+ContextIndex.Engine.Scheduling.RunRequestOptions.<Clone>$() -> ContextIndex.Engine.Scheduling.RunRequestOptions!
+ContextIndex.Engine.Scheduling.RunRequestOptions.Equals(ContextIndex.Engine.Scheduling.RunRequestOptions? other) -> bool
+ContextIndex.Engine.Scheduling.RunRequestOptions.IgnoreConditions.get -> bool
+ContextIndex.Engine.Scheduling.RunRequestOptions.IgnoreConditions.init -> void
+ContextIndex.Engine.Scheduling.RunRequestOptions.Priority.get -> ContextIndex.Engine.Scheduling.RunPriority
+ContextIndex.Engine.Scheduling.RunRequestOptions.Priority.init -> void
+ContextIndex.Engine.Scheduling.RunRequestOptions.Repair.get -> bool
+ContextIndex.Engine.Scheduling.RunRequestOptions.Repair.init -> void
+ContextIndex.Engine.Scheduling.RunRequestOptions.RunRequestOptions() -> void
+ContextIndex.Engine.Scheduling.RunScheduler
+ContextIndex.Engine.Scheduling.RunScheduler.Cancel(ContextIndex.Engine.Scheduling.CollectionRef collection) -> bool
+ContextIndex.Engine.Scheduling.RunScheduler.GetStatus() -> ContextIndex.Engine.Scheduling.SchedulerStatus!
+ContextIndex.Engine.Scheduling.RunScheduler.Pause(ContextIndex.Engine.Scheduling.CollectionRef collection) -> void
+ContextIndex.Engine.Scheduling.RunScheduler.RemoveScheduleAsync(ContextIndex.Engine.Scheduling.CollectionRef collection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+ContextIndex.Engine.Scheduling.RunScheduler.RequestRun(ContextIndex.Engine.Scheduling.CollectionRef collection, ContextIndex.Engine.Scheduling.RunRequestOptions? options = null) -> void
+ContextIndex.Engine.Scheduling.RunScheduler.Resume(ContextIndex.Engine.Scheduling.CollectionRef collection) -> void
+ContextIndex.Engine.Scheduling.RunScheduler.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Scheduling.RunScheduler.RunScheduler(ContextIndex.Engine.Scheduling.IRunExecutor! executor, ContextIndex.Engine.Scheduling.SchedulerOptions? options = null) -> void
+ContextIndex.Engine.Scheduling.RunScheduler.SetSchedule(ContextIndex.Engine.Scheduling.CollectionSchedule! schedule) -> void
+ContextIndex.Engine.Scheduling.RunStarted
+ContextIndex.Engine.Scheduling.RunStarted.Attempt.get -> int
+ContextIndex.Engine.Scheduling.RunStarted.Attempt.init -> void
+ContextIndex.Engine.Scheduling.RunStarted.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.RunStarted.Collection.init -> void
+ContextIndex.Engine.Scheduling.RunStarted.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection, out long Ticket, out ContextIndex.Engine.Scheduling.RunTrigger Trigger, out int Attempt) -> void
+ContextIndex.Engine.Scheduling.RunStarted.Equals(ContextIndex.Engine.Scheduling.RunStarted? other) -> bool
+ContextIndex.Engine.Scheduling.RunStarted.RunStarted(ContextIndex.Engine.Scheduling.CollectionRef Collection, long Ticket, ContextIndex.Engine.Scheduling.RunTrigger Trigger, int Attempt) -> void
+ContextIndex.Engine.Scheduling.RunStarted.Ticket.get -> long
+ContextIndex.Engine.Scheduling.RunStarted.Ticket.init -> void
+ContextIndex.Engine.Scheduling.RunStarted.Trigger.get -> ContextIndex.Engine.Scheduling.RunTrigger
+ContextIndex.Engine.Scheduling.RunStarted.Trigger.init -> void
+ContextIndex.Engine.Scheduling.RunSwitch
+ContextIndex.Engine.Scheduling.RunSwitch.AllowsRuns.get -> bool
+ContextIndex.Engine.Scheduling.RunSwitch.Changed -> System.EventHandler?
+ContextIndex.Engine.Scheduling.RunSwitch.Name.get -> string!
+ContextIndex.Engine.Scheduling.RunSwitch.RunSwitch(string! name, bool allowsRuns = true) -> void
+ContextIndex.Engine.Scheduling.RunSwitch.Set(bool allowsRuns) -> void
+ContextIndex.Engine.Scheduling.RunTrigger
+ContextIndex.Engine.Scheduling.RunTrigger.Change = 1 -> ContextIndex.Engine.Scheduling.RunTrigger
+ContextIndex.Engine.Scheduling.RunTrigger.Manual = 0 -> ContextIndex.Engine.Scheduling.RunTrigger
+ContextIndex.Engine.Scheduling.RunTrigger.Rescan = 2 -> ContextIndex.Engine.Scheduling.RunTrigger
+ContextIndex.Engine.Scheduling.RunTrigger.Resume = 4 -> ContextIndex.Engine.Scheduling.RunTrigger
+ContextIndex.Engine.Scheduling.RunTrigger.Startup = 3 -> ContextIndex.Engine.Scheduling.RunTrigger
+ContextIndex.Engine.Scheduling.ScheduleState
+ContextIndex.Engine.Scheduling.ScheduleState.<Clone>$() -> ContextIndex.Engine.Scheduling.ScheduleState!
+ContextIndex.Engine.Scheduling.ScheduleState.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.ScheduleState.Collection.init -> void
+ContextIndex.Engine.Scheduling.ScheduleState.ConsecutiveFailures.get -> int
+ContextIndex.Engine.Scheduling.ScheduleState.ConsecutiveFailures.init -> void
+ContextIndex.Engine.Scheduling.ScheduleState.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection) -> void
+ContextIndex.Engine.Scheduling.ScheduleState.Equals(ContextIndex.Engine.Scheduling.ScheduleState? other) -> bool
+ContextIndex.Engine.Scheduling.ScheduleState.IsPaused.get -> bool
+ContextIndex.Engine.Scheduling.ScheduleState.IsPaused.init -> void
+ContextIndex.Engine.Scheduling.ScheduleState.LastCompletedAt.get -> System.DateTimeOffset?
+ContextIndex.Engine.Scheduling.ScheduleState.LastCompletedAt.init -> void
+ContextIndex.Engine.Scheduling.ScheduleState.PendingRepair.get -> bool
+ContextIndex.Engine.Scheduling.ScheduleState.PendingRepair.init -> void
+ContextIndex.Engine.Scheduling.ScheduleState.PendingTrigger.get -> ContextIndex.Engine.Scheduling.RunTrigger?
+ContextIndex.Engine.Scheduling.ScheduleState.PendingTrigger.init -> void
+ContextIndex.Engine.Scheduling.ScheduleState.RetryAt.get -> System.DateTimeOffset?
+ContextIndex.Engine.Scheduling.ScheduleState.RetryAt.init -> void
+ContextIndex.Engine.Scheduling.ScheduleState.ScheduleState(ContextIndex.Engine.Scheduling.CollectionRef Collection) -> void
+ContextIndex.Engine.Scheduling.ScheduledRun
+ContextIndex.Engine.Scheduling.ScheduledRun.<Clone>$() -> ContextIndex.Engine.Scheduling.ScheduledRun!
+ContextIndex.Engine.Scheduling.ScheduledRun.Attempt.get -> int
+ContextIndex.Engine.Scheduling.ScheduledRun.Attempt.init -> void
+ContextIndex.Engine.Scheduling.ScheduledRun.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.ScheduledRun.Collection.init -> void
+ContextIndex.Engine.Scheduling.ScheduledRun.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection, out ContextIndex.Engine.Scheduling.RunTrigger Trigger, out int Attempt, out ContextIndex.Engine.Indexing.IndexRunOptions! Options) -> void
+ContextIndex.Engine.Scheduling.ScheduledRun.Equals(ContextIndex.Engine.Scheduling.ScheduledRun? other) -> bool
+ContextIndex.Engine.Scheduling.ScheduledRun.Options.get -> ContextIndex.Engine.Indexing.IndexRunOptions!
+ContextIndex.Engine.Scheduling.ScheduledRun.Options.init -> void
+ContextIndex.Engine.Scheduling.ScheduledRun.ScheduledRun(ContextIndex.Engine.Scheduling.CollectionRef Collection, ContextIndex.Engine.Scheduling.RunTrigger Trigger, int Attempt, ContextIndex.Engine.Indexing.IndexRunOptions! Options) -> void
+ContextIndex.Engine.Scheduling.ScheduledRun.Trigger.get -> ContextIndex.Engine.Scheduling.RunTrigger
+ContextIndex.Engine.Scheduling.ScheduledRun.Trigger.init -> void
+ContextIndex.Engine.Scheduling.SchedulerEvent
+ContextIndex.Engine.Scheduling.SchedulerEvent.SchedulerEvent() -> void
+ContextIndex.Engine.Scheduling.SchedulerEvent.SchedulerEvent(ContextIndex.Engine.Scheduling.SchedulerEvent! original) -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions
+ContextIndex.Engine.Scheduling.SchedulerOptions.<Clone>$() -> ContextIndex.Engine.Scheduling.SchedulerOptions!
+ContextIndex.Engine.Scheduling.SchedulerOptions.AgingInterval.get -> System.TimeSpan
+ContextIndex.Engine.Scheduling.SchedulerOptions.AgingInterval.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.BusyRetry.get -> ContextIndex.Engine.Scheduling.RetryDelays!
+ContextIndex.Engine.Scheduling.SchedulerOptions.BusyRetry.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.ChangeMaxDelay.get -> System.TimeSpan
+ContextIndex.Engine.Scheduling.SchedulerOptions.ChangeMaxDelay.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.ChangeQuietPeriod.get -> System.TimeSpan
+ContextIndex.Engine.Scheduling.SchedulerOptions.ChangeQuietPeriod.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.Conditions.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Scheduling.IRunCondition!>!
+ContextIndex.Engine.Scheduling.SchedulerOptions.Conditions.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.Consent.get -> ContextIndex.Engine.Scheduling.IRunConsent!
+ContextIndex.Engine.Scheduling.SchedulerOptions.Consent.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.Equals(ContextIndex.Engine.Scheduling.SchedulerOptions? other) -> bool
+ContextIndex.Engine.Scheduling.SchedulerOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Scheduling.SchedulerOptions.Events.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.FailureRetry.get -> ContextIndex.Engine.Scheduling.RetryDelays!
+ContextIndex.Engine.Scheduling.SchedulerOptions.FailureRetry.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.IsOwnerAlive.get -> System.Func<string!, bool>?
+ContextIndex.Engine.Scheduling.SchedulerOptions.IsOwnerAlive.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.Journal.get -> ContextIndex.Engine.Runs.IRunJournal?
+ContextIndex.Engine.Scheduling.SchedulerOptions.Journal.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.Lanes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, int>!
+ContextIndex.Engine.Scheduling.SchedulerOptions.Lanes.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.MaxConcurrentRuns.get -> int
+ContextIndex.Engine.Scheduling.SchedulerOptions.MaxConcurrentRuns.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.PermanentFailures.get -> System.Collections.Generic.IReadOnlySet<string!>!
+ContextIndex.Engine.Scheduling.SchedulerOptions.PermanentFailures.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.SchedulerOptions() -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.StopRunsOnCondition.get -> bool
+ContextIndex.Engine.Scheduling.SchedulerOptions.StopRunsOnCondition.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.Store.get -> ContextIndex.Engine.Scheduling.IScheduleStore!
+ContextIndex.Engine.Scheduling.SchedulerOptions.Store.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Scheduling.SchedulerOptions.TimeProvider.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.UnwatchedRescanInterval.get -> System.TimeSpan
+ContextIndex.Engine.Scheduling.SchedulerOptions.UnwatchedRescanInterval.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.WatchRetry.get -> ContextIndex.Engine.Scheduling.RetryDelays!
+ContextIndex.Engine.Scheduling.SchedulerOptions.WatchRetry.init -> void
+ContextIndex.Engine.Scheduling.SchedulerOptions.Watcher.get -> ContextIndex.Engine.Scheduling.Watching.IChangeWatcher!
+ContextIndex.Engine.Scheduling.SchedulerOptions.Watcher.init -> void
+ContextIndex.Engine.Scheduling.SchedulerPortFailed
+ContextIndex.Engine.Scheduling.SchedulerPortFailed.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef?
+ContextIndex.Engine.Scheduling.SchedulerPortFailed.Collection.init -> void
+ContextIndex.Engine.Scheduling.SchedulerPortFailed.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef? Collection, out string! Port, out string! ErrorCode) -> void
+ContextIndex.Engine.Scheduling.SchedulerPortFailed.Equals(ContextIndex.Engine.Scheduling.SchedulerPortFailed? other) -> bool
+ContextIndex.Engine.Scheduling.SchedulerPortFailed.ErrorCode.get -> string!
+ContextIndex.Engine.Scheduling.SchedulerPortFailed.ErrorCode.init -> void
+ContextIndex.Engine.Scheduling.SchedulerPortFailed.Port.get -> string!
+ContextIndex.Engine.Scheduling.SchedulerPortFailed.Port.init -> void
+ContextIndex.Engine.Scheduling.SchedulerPortFailed.SchedulerPortFailed(ContextIndex.Engine.Scheduling.CollectionRef? Collection, string! Port, string! ErrorCode) -> void
+ContextIndex.Engine.Scheduling.SchedulerStatus
+ContextIndex.Engine.Scheduling.SchedulerStatus.<Clone>$() -> ContextIndex.Engine.Scheduling.SchedulerStatus!
+ContextIndex.Engine.Scheduling.SchedulerStatus.BlockingConditions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Scheduling.SchedulerStatus.BlockingConditions.init -> void
+ContextIndex.Engine.Scheduling.SchedulerStatus.Collections.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Scheduling.CollectionStatus!>!
+ContextIndex.Engine.Scheduling.SchedulerStatus.Collections.init -> void
+ContextIndex.Engine.Scheduling.SchedulerStatus.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Scheduling.CollectionStatus!>! Collections, out int Running, out System.Collections.Generic.IReadOnlyList<string!>! BlockingConditions) -> void
+ContextIndex.Engine.Scheduling.SchedulerStatus.Equals(ContextIndex.Engine.Scheduling.SchedulerStatus? other) -> bool
+ContextIndex.Engine.Scheduling.SchedulerStatus.Running.get -> int
+ContextIndex.Engine.Scheduling.SchedulerStatus.Running.init -> void
+ContextIndex.Engine.Scheduling.SchedulerStatus.SchedulerStatus(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Scheduling.CollectionStatus!>! Collections, int Running, System.Collections.Generic.IReadOnlyList<string!>! BlockingConditions) -> void
+ContextIndex.Engine.Scheduling.UserActivityCondition
+ContextIndex.Engine.Scheduling.UserActivityCondition.AllowsRuns.get -> bool
+ContextIndex.Engine.Scheduling.UserActivityCondition.Changed -> System.EventHandler?
+ContextIndex.Engine.Scheduling.UserActivityCondition.Dispose() -> void
+ContextIndex.Engine.Scheduling.UserActivityCondition.Name.get -> string!
+ContextIndex.Engine.Scheduling.UserActivityCondition.ReportActivity() -> void
+ContextIndex.Engine.Scheduling.UserActivityCondition.UserActivityCondition(System.TimeSpan idleTime, System.TimeProvider? timeProvider = null) -> void
+ContextIndex.Engine.Scheduling.Watching.ChangeSignal
+ContextIndex.Engine.Scheduling.Watching.ChangeSignal.Changed = 0 -> ContextIndex.Engine.Scheduling.Watching.ChangeSignal
+ContextIndex.Engine.Scheduling.Watching.ChangeSignal.ChangesLost = 1 -> ContextIndex.Engine.Scheduling.Watching.ChangeSignal
+ContextIndex.Engine.Scheduling.Watching.ChangeSignal.Stopped = 2 -> ContextIndex.Engine.Scheduling.Watching.ChangeSignal
+ContextIndex.Engine.Scheduling.Watching.FileSystemChangeWatcher
+ContextIndex.Engine.Scheduling.Watching.FileSystemChangeWatcher.FileSystemChangeWatcher() -> void
+ContextIndex.Engine.Scheduling.Watching.FileSystemChangeWatcher.Watch(ContextIndex.Engine.Scheduling.Watching.WatchFolder! folder, System.Action<ContextIndex.Engine.Scheduling.Watching.ChangeSignal>! onSignal) -> ContextIndex.Engine.Scheduling.Watching.IChangeWatch!
+ContextIndex.Engine.Scheduling.Watching.IChangeWatch
+ContextIndex.Engine.Scheduling.Watching.IChangeWatch.IsReliable.get -> bool
+ContextIndex.Engine.Scheduling.Watching.IChangeWatcher
+ContextIndex.Engine.Scheduling.Watching.IChangeWatcher.Watch(ContextIndex.Engine.Scheduling.Watching.WatchFolder! folder, System.Action<ContextIndex.Engine.Scheduling.Watching.ChangeSignal>! onSignal) -> ContextIndex.Engine.Scheduling.Watching.IChangeWatch!
+ContextIndex.Engine.Scheduling.Watching.WatchFolder
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.<Clone>$() -> ContextIndex.Engine.Scheduling.Watching.WatchFolder!
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.Deconstruct(out string! Path) -> void
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.Equals(ContextIndex.Engine.Scheduling.Watching.WatchFolder? other) -> bool
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.Extensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.Extensions.init -> void
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.IgnoredFolderNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.IgnoredFolderNames.init -> void
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.Path.get -> string!
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.Path.init -> void
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.WatchFolder(string! Path) -> void
+ContextIndex.Engine.Scheduling.WatchingChanged
+ContextIndex.Engine.Scheduling.WatchingChanged.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.WatchingChanged.Collection.init -> void
+ContextIndex.Engine.Scheduling.WatchingChanged.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection, out int UnwatchedFolders) -> void
+ContextIndex.Engine.Scheduling.WatchingChanged.Equals(ContextIndex.Engine.Scheduling.WatchingChanged? other) -> bool
+ContextIndex.Engine.Scheduling.WatchingChanged.UnwatchedFolders.get -> int
+ContextIndex.Engine.Scheduling.WatchingChanged.UnwatchedFolders.init -> void
+ContextIndex.Engine.Scheduling.WatchingChanged.WatchingChanged(ContextIndex.Engine.Scheduling.CollectionRef Collection, int UnwatchedFolders) -> void
+override ContextIndex.Engine.Scheduling.CollectionRef.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.CollectionSchedule.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.CollectionSchedule.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.CollectionSchedule.ToString() -> string!
+override ContextIndex.Engine.Scheduling.CollectionStatus.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.CollectionStatus.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.CollectionStatus.ToString() -> string!
+override ContextIndex.Engine.Scheduling.ConsentDecision.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.ConsentDecision.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.ConsentDecision.ToString() -> string!
+override ContextIndex.Engine.Scheduling.RetryDelays.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.RetryDelays.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.RetryDelays.ToString() -> string!
+override ContextIndex.Engine.Scheduling.RunConditionsChanged.<Clone>$() -> ContextIndex.Engine.Scheduling.RunConditionsChanged!
+override ContextIndex.Engine.Scheduling.RunConditionsChanged.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.RunConditionsChanged.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.RunConditionsChanged.ToString() -> string!
+override ContextIndex.Engine.Scheduling.RunEnded.<Clone>$() -> ContextIndex.Engine.Scheduling.RunEnded!
+override ContextIndex.Engine.Scheduling.RunEnded.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.RunEnded.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.RunEnded.ToString() -> string!
+override ContextIndex.Engine.Scheduling.RunEstimate.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.RunEstimate.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.RunEstimate.ToString() -> string!
+override ContextIndex.Engine.Scheduling.RunProgressed.<Clone>$() -> ContextIndex.Engine.Scheduling.RunProgressed!
+override ContextIndex.Engine.Scheduling.RunProgressed.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.RunProgressed.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.RunProgressed.ToString() -> string!
+override ContextIndex.Engine.Scheduling.RunProposal.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.RunProposal.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.RunProposal.ToString() -> string!
+override ContextIndex.Engine.Scheduling.RunQueued.<Clone>$() -> ContextIndex.Engine.Scheduling.RunQueued!
+override ContextIndex.Engine.Scheduling.RunQueued.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.RunQueued.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.RunQueued.ToString() -> string!
+override ContextIndex.Engine.Scheduling.RunRequestOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.RunRequestOptions.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.RunRequestOptions.ToString() -> string!
+override ContextIndex.Engine.Scheduling.RunStarted.<Clone>$() -> ContextIndex.Engine.Scheduling.RunStarted!
+override ContextIndex.Engine.Scheduling.RunStarted.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.RunStarted.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.RunStarted.ToString() -> string!
+override ContextIndex.Engine.Scheduling.ScheduleState.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.ScheduleState.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.ScheduleState.ToString() -> string!
+override ContextIndex.Engine.Scheduling.ScheduledRun.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.ScheduledRun.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.ScheduledRun.ToString() -> string!
+override ContextIndex.Engine.Scheduling.SchedulerEvent.EqualityContract.get -> System.Type!
+override ContextIndex.Engine.Scheduling.SchedulerEvent.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.SchedulerEvent.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.SchedulerEvent.PrintMembers(System.Text.StringBuilder! builder) -> bool
+override ContextIndex.Engine.Scheduling.SchedulerEvent.ToString() -> string!
+override ContextIndex.Engine.Scheduling.SchedulerOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.SchedulerOptions.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.SchedulerOptions.ToString() -> string!
+override ContextIndex.Engine.Scheduling.SchedulerPortFailed.<Clone>$() -> ContextIndex.Engine.Scheduling.SchedulerPortFailed!
+override ContextIndex.Engine.Scheduling.SchedulerPortFailed.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.SchedulerPortFailed.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.SchedulerPortFailed.ToString() -> string!
+override ContextIndex.Engine.Scheduling.SchedulerStatus.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.SchedulerStatus.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.SchedulerStatus.ToString() -> string!
+override ContextIndex.Engine.Scheduling.Watching.WatchFolder.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.Watching.WatchFolder.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.Watching.WatchFolder.ToString() -> string!
+override ContextIndex.Engine.Scheduling.WatchingChanged.<Clone>$() -> ContextIndex.Engine.Scheduling.WatchingChanged!
+override ContextIndex.Engine.Scheduling.WatchingChanged.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.WatchingChanged.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.WatchingChanged.ToString() -> string!
+override abstract ContextIndex.Engine.Scheduling.SchedulerEvent.<Clone>$() -> ContextIndex.Engine.Scheduling.SchedulerEvent!
+override sealed ContextIndex.Engine.Scheduling.RunConditionsChanged.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
+override sealed ContextIndex.Engine.Scheduling.RunEnded.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
+override sealed ContextIndex.Engine.Scheduling.RunProgressed.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
+override sealed ContextIndex.Engine.Scheduling.RunQueued.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
+override sealed ContextIndex.Engine.Scheduling.RunStarted.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
+override sealed ContextIndex.Engine.Scheduling.SchedulerEvent.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+override sealed ContextIndex.Engine.Scheduling.SchedulerPortFailed.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
+override sealed ContextIndex.Engine.Scheduling.WatchingChanged.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
+static ContextIndex.Engine.Scheduling.CollectionRef.Of(ContextIndex.Engine.CollectionSpec! collection) -> ContextIndex.Engine.Scheduling.CollectionRef
+static ContextIndex.Engine.Scheduling.CollectionRef.operator !=(ContextIndex.Engine.Scheduling.CollectionRef left, ContextIndex.Engine.Scheduling.CollectionRef right) -> bool
+static ContextIndex.Engine.Scheduling.CollectionRef.operator ==(ContextIndex.Engine.Scheduling.CollectionRef left, ContextIndex.Engine.Scheduling.CollectionRef right) -> bool
+static ContextIndex.Engine.Scheduling.CollectionSchedule.Watch(ContextIndex.Engine.CollectionSpec! collection, System.TimeSpan? rescanInterval = null) -> ContextIndex.Engine.Scheduling.CollectionSchedule!
+static ContextIndex.Engine.Scheduling.CollectionSchedule.operator !=(ContextIndex.Engine.Scheduling.CollectionSchedule? left, ContextIndex.Engine.Scheduling.CollectionSchedule? right) -> bool
+static ContextIndex.Engine.Scheduling.CollectionSchedule.operator ==(ContextIndex.Engine.Scheduling.CollectionSchedule? left, ContextIndex.Engine.Scheduling.CollectionSchedule? right) -> bool
+static ContextIndex.Engine.Scheduling.CollectionStatus.operator !=(ContextIndex.Engine.Scheduling.CollectionStatus? left, ContextIndex.Engine.Scheduling.CollectionStatus? right) -> bool
+static ContextIndex.Engine.Scheduling.CollectionStatus.operator ==(ContextIndex.Engine.Scheduling.CollectionStatus? left, ContextIndex.Engine.Scheduling.CollectionStatus? right) -> bool
+static ContextIndex.Engine.Scheduling.ConsentDecision.Approved.get -> ContextIndex.Engine.Scheduling.ConsentDecision!
+static ContextIndex.Engine.Scheduling.ConsentDecision.Declined(System.TimeSpan? askAgainAfter = null) -> ContextIndex.Engine.Scheduling.ConsentDecision!
+static ContextIndex.Engine.Scheduling.ConsentDecision.operator !=(ContextIndex.Engine.Scheduling.ConsentDecision? left, ContextIndex.Engine.Scheduling.ConsentDecision? right) -> bool
+static ContextIndex.Engine.Scheduling.ConsentDecision.operator ==(ContextIndex.Engine.Scheduling.ConsentDecision? left, ContextIndex.Engine.Scheduling.ConsentDecision? right) -> bool
+static ContextIndex.Engine.Scheduling.RetryDelays.operator !=(ContextIndex.Engine.Scheduling.RetryDelays? left, ContextIndex.Engine.Scheduling.RetryDelays? right) -> bool
+static ContextIndex.Engine.Scheduling.RetryDelays.operator ==(ContextIndex.Engine.Scheduling.RetryDelays? left, ContextIndex.Engine.Scheduling.RetryDelays? right) -> bool
+static ContextIndex.Engine.Scheduling.RunConditionsChanged.operator !=(ContextIndex.Engine.Scheduling.RunConditionsChanged? left, ContextIndex.Engine.Scheduling.RunConditionsChanged? right) -> bool
+static ContextIndex.Engine.Scheduling.RunConditionsChanged.operator ==(ContextIndex.Engine.Scheduling.RunConditionsChanged? left, ContextIndex.Engine.Scheduling.RunConditionsChanged? right) -> bool
+static ContextIndex.Engine.Scheduling.RunConsent.Approve.get -> ContextIndex.Engine.Scheduling.IRunConsent!
+static ContextIndex.Engine.Scheduling.RunConsent.Refuse.get -> ContextIndex.Engine.Scheduling.IRunConsent!
+static ContextIndex.Engine.Scheduling.RunEnded.operator !=(ContextIndex.Engine.Scheduling.RunEnded? left, ContextIndex.Engine.Scheduling.RunEnded? right) -> bool
+static ContextIndex.Engine.Scheduling.RunEnded.operator ==(ContextIndex.Engine.Scheduling.RunEnded? left, ContextIndex.Engine.Scheduling.RunEnded? right) -> bool
+static ContextIndex.Engine.Scheduling.RunEstimate.operator !=(ContextIndex.Engine.Scheduling.RunEstimate? left, ContextIndex.Engine.Scheduling.RunEstimate? right) -> bool
+static ContextIndex.Engine.Scheduling.RunEstimate.operator ==(ContextIndex.Engine.Scheduling.RunEstimate? left, ContextIndex.Engine.Scheduling.RunEstimate? right) -> bool
+static ContextIndex.Engine.Scheduling.RunProgressed.operator !=(ContextIndex.Engine.Scheduling.RunProgressed? left, ContextIndex.Engine.Scheduling.RunProgressed? right) -> bool
+static ContextIndex.Engine.Scheduling.RunProgressed.operator ==(ContextIndex.Engine.Scheduling.RunProgressed? left, ContextIndex.Engine.Scheduling.RunProgressed? right) -> bool
+static ContextIndex.Engine.Scheduling.RunProposal.operator !=(ContextIndex.Engine.Scheduling.RunProposal? left, ContextIndex.Engine.Scheduling.RunProposal? right) -> bool
+static ContextIndex.Engine.Scheduling.RunProposal.operator ==(ContextIndex.Engine.Scheduling.RunProposal? left, ContextIndex.Engine.Scheduling.RunProposal? right) -> bool
+static ContextIndex.Engine.Scheduling.RunQueued.operator !=(ContextIndex.Engine.Scheduling.RunQueued? left, ContextIndex.Engine.Scheduling.RunQueued? right) -> bool
+static ContextIndex.Engine.Scheduling.RunQueued.operator ==(ContextIndex.Engine.Scheduling.RunQueued? left, ContextIndex.Engine.Scheduling.RunQueued? right) -> bool
+static ContextIndex.Engine.Scheduling.RunRequestOptions.operator !=(ContextIndex.Engine.Scheduling.RunRequestOptions? left, ContextIndex.Engine.Scheduling.RunRequestOptions? right) -> bool
+static ContextIndex.Engine.Scheduling.RunRequestOptions.operator ==(ContextIndex.Engine.Scheduling.RunRequestOptions? left, ContextIndex.Engine.Scheduling.RunRequestOptions? right) -> bool
+static ContextIndex.Engine.Scheduling.RunStarted.operator !=(ContextIndex.Engine.Scheduling.RunStarted? left, ContextIndex.Engine.Scheduling.RunStarted? right) -> bool
+static ContextIndex.Engine.Scheduling.RunStarted.operator ==(ContextIndex.Engine.Scheduling.RunStarted? left, ContextIndex.Engine.Scheduling.RunStarted? right) -> bool
+static ContextIndex.Engine.Scheduling.ScheduleState.operator !=(ContextIndex.Engine.Scheduling.ScheduleState? left, ContextIndex.Engine.Scheduling.ScheduleState? right) -> bool
+static ContextIndex.Engine.Scheduling.ScheduleState.operator ==(ContextIndex.Engine.Scheduling.ScheduleState? left, ContextIndex.Engine.Scheduling.ScheduleState? right) -> bool
+static ContextIndex.Engine.Scheduling.ScheduledRun.operator !=(ContextIndex.Engine.Scheduling.ScheduledRun? left, ContextIndex.Engine.Scheduling.ScheduledRun? right) -> bool
+static ContextIndex.Engine.Scheduling.ScheduledRun.operator ==(ContextIndex.Engine.Scheduling.ScheduledRun? left, ContextIndex.Engine.Scheduling.ScheduledRun? right) -> bool
+static ContextIndex.Engine.Scheduling.SchedulerEvent.operator !=(ContextIndex.Engine.Scheduling.SchedulerEvent? left, ContextIndex.Engine.Scheduling.SchedulerEvent? right) -> bool
+static ContextIndex.Engine.Scheduling.SchedulerEvent.operator ==(ContextIndex.Engine.Scheduling.SchedulerEvent? left, ContextIndex.Engine.Scheduling.SchedulerEvent? right) -> bool
+static ContextIndex.Engine.Scheduling.SchedulerOptions.DefaultPermanentFailures.get -> System.Collections.Generic.IReadOnlySet<string!>!
+static ContextIndex.Engine.Scheduling.SchedulerOptions.operator !=(ContextIndex.Engine.Scheduling.SchedulerOptions? left, ContextIndex.Engine.Scheduling.SchedulerOptions? right) -> bool
+static ContextIndex.Engine.Scheduling.SchedulerOptions.operator ==(ContextIndex.Engine.Scheduling.SchedulerOptions? left, ContextIndex.Engine.Scheduling.SchedulerOptions? right) -> bool
+static ContextIndex.Engine.Scheduling.SchedulerPortFailed.operator !=(ContextIndex.Engine.Scheduling.SchedulerPortFailed? left, ContextIndex.Engine.Scheduling.SchedulerPortFailed? right) -> bool
+static ContextIndex.Engine.Scheduling.SchedulerPortFailed.operator ==(ContextIndex.Engine.Scheduling.SchedulerPortFailed? left, ContextIndex.Engine.Scheduling.SchedulerPortFailed? right) -> bool
+static ContextIndex.Engine.Scheduling.SchedulerStatus.operator !=(ContextIndex.Engine.Scheduling.SchedulerStatus? left, ContextIndex.Engine.Scheduling.SchedulerStatus? right) -> bool
+static ContextIndex.Engine.Scheduling.SchedulerStatus.operator ==(ContextIndex.Engine.Scheduling.SchedulerStatus? left, ContextIndex.Engine.Scheduling.SchedulerStatus? right) -> bool
+static ContextIndex.Engine.Scheduling.Watching.WatchFolder.Of(ContextIndex.Engine.Files.FileSource! source) -> ContextIndex.Engine.Scheduling.Watching.WatchFolder!
+static ContextIndex.Engine.Scheduling.Watching.WatchFolder.operator !=(ContextIndex.Engine.Scheduling.Watching.WatchFolder? left, ContextIndex.Engine.Scheduling.Watching.WatchFolder? right) -> bool
+static ContextIndex.Engine.Scheduling.Watching.WatchFolder.operator ==(ContextIndex.Engine.Scheduling.Watching.WatchFolder? left, ContextIndex.Engine.Scheduling.Watching.WatchFolder? right) -> bool
+static ContextIndex.Engine.Scheduling.WatchingChanged.operator !=(ContextIndex.Engine.Scheduling.WatchingChanged? left, ContextIndex.Engine.Scheduling.WatchingChanged? right) -> bool
+static ContextIndex.Engine.Scheduling.WatchingChanged.operator ==(ContextIndex.Engine.Scheduling.WatchingChanged? left, ContextIndex.Engine.Scheduling.WatchingChanged? right) -> bool
+virtual ContextIndex.Engine.Scheduling.SchedulerEvent.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
+~override ContextIndex.Engine.Scheduling.CollectionRef.Equals(object obj) -> bool
+~override ContextIndex.Engine.Scheduling.CollectionRef.ToString() -> string
