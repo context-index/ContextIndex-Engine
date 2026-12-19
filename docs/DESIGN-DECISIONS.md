@@ -28,3 +28,13 @@ revision includes them.
 | 10 | 3.7 | The content hash of an analyzed document covers its text and, unless its lines are those of the source, its title, headings and pages. A paragraph that becomes a heading is a change. |
 | 11 | 3.7 | When an analyzer refuses a document or fails, its older indexed version stays and the next run tries it again. |
 | 12 | 3.11, 5.4 | PDF has no analyzer yet. PdfPig 0.1.16, the managed library ContextIndex uses, ends the process with a stack overflow on deeply nested page trees and form objects, and cannot be cancelled inside a page. It needs a process of its own or a reader with limits (section 9, question 5). |
+
+## 2026-12-19: code analyzers
+
+| # | Design section | Decision |
+|---|---|---|
+| C1 | 3.7, 4.1 | The indexed text is the source text. An analyzer only adds the title and the headings, so line numbers and passages stay exact. |
+| C2 | 4.1 | SQL is read with an own reader of tokens, not with ScriptDom. With 100,000 levels the ScriptDom parser ended the process with a stack overflow in all 15 shapes that were tried, and its tokenizer did with nested comments. It also knows only T-SQL. |
+| C3 | 3.11 | C# is parsed with Roslyn after a check of its nesting, on a thread with a stack of 64 MiB. Without the check Roslyn ended the process in 10 of 24 shapes. |
+| C4 | 3.11 | TreeSitter is called directly instead of through the .NET classes of its package, because only the native function can be stopped. A line of 400,000 characters needed more than 4 GB within 3 seconds. |
+| C5 | 3.11 | Code above the size limit is indexed as plain text, like Markdown. Code above another limit is refused, as in decision 8. |

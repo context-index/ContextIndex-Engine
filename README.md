@@ -68,6 +68,7 @@ foreach (var hit in result.Hits)
 | Area | State |
 |---|---|
 | Text, Markdown, source code and other text files | indexed |
+| Source code, SQL, project files | text with namespaces, types and members as headings, with the package `ContextIndex.Engine.Analyzers.Code` |
 | Word, PowerPoint, Excel, HTML | text with headings and pages, with the package `ContextIndex.Engine.Analyzers.Documents` |
 | PDF | not yet: reported as rejected, not indexed |
 | Keyword search | works without any model |

@@ -1,0 +1,17 @@
+#nullable enable
+ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions
+ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.<Clone>$() -> ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions!
+ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.CodeAnalyzerOptions() -> void
+ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.Equals(ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions? other) -> bool
+ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.MaxFileBytes.get -> long
+ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.MaxFileBytes.init -> void
+ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.MaxParserMemoryBytes.get -> long
+ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.MaxParserMemoryBytes.init -> void
+ContextIndex.Engine.Analyzers.Code.CodeAnalyzers
+override ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.GetHashCode() -> int
+override ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.ToString() -> string!
+static ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.operator !=(ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions? left, ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions? right) -> bool
+static ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.operator ==(ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions? left, ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions? right) -> bool
+static ContextIndex.Engine.Analyzers.Code.CodeAnalyzers.Create(ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions? options = null) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>!
+static ContextIndex.Engine.Analyzers.Code.CodeAnalyzers.Default.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>!

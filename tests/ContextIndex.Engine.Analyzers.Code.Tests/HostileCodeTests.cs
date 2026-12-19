@@ -1,0 +1,220 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+using System.Diagnostics;
+using ContextIndex.Engine.Sources;
+
+namespace ContextIndex.Engine.Analyzers.Code.Tests;
+
+/// <summary>
+/// Files made to harm the process. Every one is read or refused, soon and without much memory. A stack overflow would end the test process,
+/// so that the whole run fails.
+/// </summary>
+public sealed class HostileCodeTests
+{
+    private const int Deep = 100_000;
+
+    /// <summary>Shapes of nesting: beginning, opening part, middle, closing part, end.</summary>
+    private static readonly Dictionary<string, (string Start, string Open, string Middle, string Close, string End)> CSharp = new(StringComparer.Ordinal)
+    {
+        ["parentheses"] = ("class C{int x=", "(", "1", ")", ";}"),
+        ["open parentheses"] = ("class C{int x=", "(", "", "", ""),
+        ["attribute"] = ("[A(", "(", "1", ")", ")]class C{}"),
+        ["types"] = ("class C{", "A<", "B", ">", " x;}"),
+        ["types in lists"] = ("class C{", "A<B,", "B", ">", " x;}"),
+        ["tuples"] = ("class C{", "(int,", "int", ")", " x;}"),
+        ["arrays"] = ("class C{int", "[]", "", "", " x;}"),
+        ["patterns"] = ("class C{bool x=a is ", "not ", "null", "", ";}"),
+        ["property patterns"] = ("class C{bool x=a is ", "{A:", "null", "}", ";}"),
+        ["strings"] = ("class C{string x=", "$\"{", "1", "}\"", ";}"),
+        ["expressions in a string"] = ("class C{string x=$\"{", "(", "1", ")", "}\";}"),
+        ["directives"] = ("", "#if A\n", "", "#endif\n", ""),
+        ["condition"] = ("#if ", "(", "A", ")", "\n#endif\n"),
+        ["negated condition"] = ("#if ", "!", "A", "", "\n#endif\n"),
+        ["reference in a comment"] = ("/// <see cref=\"", "A{", "B", "}", "\"/>\nclass C{}"),
+        ["comment"] = ("/// ", "<a>", "", "", "\nclass C{}"),
+        ["classes"] = ("", "class C{", "", "}", ""),
+        ["namespaces"] = ("", "namespace N{", "", "}", ""),
+        ["blocks"] = ("class C{void M()", "{", "", "}", "}"),
+        ["conditions"] = ("class C{void M(){", "if(a)", ";", "", "}}"),
+        ["else"] = ("class C{void M(){", "if(a);else ", ";", "", "}}"),
+        ["functions"] = ("class C{object x=", "a=>", "1", "", ";}"),
+        ["conditional"] = ("class C{int x=", "a?b:", "1", "", ";}"),
+        ["casts"] = ("class C{int x=", "(int)", "1", "", ";}"),
+        ["signs"] = ("class C{bool x=", "!", "true", "", ";}"),
+        ["sum"] = ("class C{int x=1", "+1", "", "", ";}"),
+        ["calls"] = ("class C{int x=a", ".b()", "", "", ";}"),
+    };
+
+    private static readonly Dictionary<string, (string Kind, string Start, string Open, string Middle, string Close, string End)> Others = new(StringComparer.Ordinal)
+    {
+        ["sql parentheses"] = ("sql", "SELECT ", "(", "1", ")", ""),
+        ["sql comments"] = ("sql", "", "/*", "", "*/", ""),
+        ["sql open comments"] = ("sql", "", "/*", "", "", ""),
+        ["sql blocks"] = ("sql", "", "BEGIN ", "", "END ", ""),
+        ["sql dollars"] = ("sql", "", "$a", "", "$ ", ""),
+        ["dart parentheses"] = ("dart", "var x = ", "(", "1", ")", ";"),
+        ["dart strings"] = ("dart", "var x = ", "'${", "1", "}'", ";"),
+        ["dart classes"] = ("dart", "", "class C {", "", "}", ""),
+        ["dart comments"] = ("dart", "", "/*", "", "*/", ""),
+        ["dart types"] = ("dart", "", "A<", "B", ">", " f() {}"),
+        ["mermaid subgraphs"] = ("mermaid", "graph TD\n", "subgraph a\n", "", "end\n", ""),
+        ["json"] = ("json", "{\"a\":", "[", "", "]", "}"),
+        ["open json"] = ("json", "", "{\"a\":", "", "", ""),
+        ["xml"] = ("msbuild", "<Project>", "<a>", "", "</a>", "</Project>"),
+        ["xml attributes"] = ("maven", "<project ", "a", "='' ", "", "/>"),
+        ["xml entities"] = ("maven", "<!DOCTYPE p [", "<!ENTITY a \"b\">", "", "", "]><project/>"),
+        ["toml"] = ("toml", "", "[", "a", "]", ""),
+        ["javascript parentheses"] = ("javascript", "x=", "(", "1", ")", ""),
+        ["javascript open lists"] = ("javascript", "x=", "[", "", "", ""),
+        ["javascript classes"] = ("javascript", "", "class A { b = ", "1", "}", ""),
+        ["javascript templates"] = ("javascript", "x=", "`${", "", "}`", ""),
+        ["typescript types"] = ("typescript", "let x:", "A<", "B", ">", ""),
+        ["typescript namespaces"] = ("typescript", "", "namespace a {", "", "}", ""),
+        ["typescript elements"] = ("typescript", "x=", "<a>", "", "", ""),
+        ["python parentheses"] = ("python", "x=", "(", "1", ")", ""),
+        ["python strings"] = ("python", "x=", "f'{", "", "", ""),
+        ["java classes"] = ("java", "", "class C{", "", "}", ""),
+        ["go parentheses"] = ("go", "package a\nvar x=", "(", "1", ")", ""),
+        ["rust modules"] = ("rust", "", "mod a{", "", "}", ""),
+        ["php lists"] = ("php", "<?php $x=", "[", "", "]", ";"),
+        ["ruby strings"] = ("ruby", "x=", "\"#{", "", "", ""),
+        ["c pointers"] = ("c", "int ", "*", "x", "", ";"),
+        ["c functions"] = ("c", "int ", "(", "f", ")", "(void);"),
+        ["c directives"] = ("c", "", "#if A\n", "", "#endif\n", ""),
+        ["cpp namespaces"] = ("cpp", "", "namespace a{", "", "}", ""),
+    };
+
+    public static TheoryData<string> CSharpShapes => [.. CSharp.Keys];
+
+    public static TheoryData<string> OtherShapes => [.. Others.Keys];
+
+    private static string Nest(string start, string open, string middle, string close, string end, int depth) =>
+        start + string.Concat(Enumerable.Repeat(open, depth)) + middle + string.Concat(Enumerable.Repeat(close, depth)) + end;
+
+    /// <summary>True when the file was read, false when it was refused as too complex.</summary>
+    private static async Task<bool> ReadsAsync(string kind, string text, CodeAnalyzerOptions? options = null)
+    {
+        var time = Stopwatch.StartNew();
+        try
+        {
+            await AnalyzerTests.AnalyzeAsync(kind, text, options);
+            return true;
+        }
+        catch (SourceReadException exception)
+        {
+            Assert.Equal(EngineMessageCodes.DocumentTooComplex, ((IEngineMessageException)exception).ErrorCode);
+            Assert.Equal(kind, exception.EngineMessage.Args["Format"]);
+            Assert.DoesNotContain("{", exception.Message, StringComparison.Ordinal);
+            return false;
+        }
+        finally
+        {
+            Assert.InRange(time.Elapsed.TotalSeconds, 0, 60);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CSharpShapes))]
+    public async Task CSharp_of_any_depth_never_ends_the_process(string shape)
+    {
+        var (start, open, middle, close, end) = CSharp[shape];
+        await ReadsAsync("csharp", Nest(start, open, middle, close, end, Deep));
+        // Just below and above the limits, where the parser needs the most stack.
+        foreach (var depth in (int[])[990, 1010, 3_300, 4_990, 9_900, 9_999, 10_010])
+        {
+            await ReadsAsync("csharp", Nest(start, open, middle, close, end, depth));
+        }
+        Assert.True(await ReadsAsync("csharp", Nest(start, open, middle, close, end, 100)));
+    }
+
+    [Theory]
+    [MemberData(nameof(OtherShapes))]
+    public async Task Other_files_of_any_depth_are_read(string shape)
+    {
+        var (kind, start, open, middle, close, end) = Others[shape];
+        Assert.True(await ReadsAsync(kind, Nest(start, open, middle, close, end, Deep)));
+    }
+
+    [Fact]
+    public async Task Brackets_that_do_not_fit_do_not_hide_the_nesting()
+    {
+        Assert.False(await ReadsAsync("csharp", "class C{int x=" + string.Concat(Enumerable.Repeat("(]", 5_000)) + ";}"));
+        Assert.False(await ReadsAsync("csharp", "class C{int x=" + string.Concat(Enumerable.Repeat("[)", 5_000)) + ";}"));
+        await ReadsAsync("csharp", "class C{int x=" + string.Concat(Enumerable.Repeat("({", 50_000)) + string.Concat(Enumerable.Repeat("}", 50_000)));
+    }
+
+    [Fact]
+    public async Task Large_ordinary_code_is_not_refused()
+    {
+        var table = string.Join(",\n", Enumerable.Range(0, 40_000).Select(i => $"new Row({i}, \"a{i}\", a < b)"));
+        Assert.True(await ReadsAsync("csharp", $"class Data {{ static Row[] Rows = {{ {table} }}; }}"));
+        var members = string.Concat(Enumerable.Range(0, 15_000).Select(i => $"/// <summary>A.</summary>\npublic Dictionary<string, List<int>> M{i}(int a) {{ return $\"{{a}}\"; }}\n"));
+        var document = await AnalyzerTests.AnalyzeAsync("csharp", $"class Data {{\n{members}}}");
+        // The limit counts interpolated strings, not only nested ones.
+        Assert.Equal(15_001, document.Headings.Count);
+    }
+
+    [Fact]
+    public async Task The_native_parser_is_stopped_when_it_needs_too_much_memory()
+    {
+        // Every "<" may begin type arguments or compare, and the parser follows both readings.
+        var text = "x=" + string.Concat(Enumerable.Repeat("a<b,", Deep));
+        Assert.False(await ReadsAsync("typescript", text, new CodeAnalyzerOptions { MaxParserMemoryBytes = 128 * 1024 * 1024 }));
+        Assert.True(await ReadsAsync("typescript", "const a = 1;"));
+    }
+
+    [Theory]
+    [InlineData("csharp", "class C { }\n")]
+    [InlineData("sql", "SELECT 1;\n")]
+    [InlineData("dart", "int a = 1;\n")]
+    [InlineData("json", "1\n")]
+    [InlineData("msbuild", "<a/>\n")]
+    [InlineData("toml", "a = 1\n")]
+    [InlineData("mermaid", "graph TD\n")]
+    [InlineData("python", "a = 1\n")]
+    public async Task Every_analyzer_stops_when_it_is_told_to(string kind, string line) =>
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => AnalyzerTests.AnalyzeAsync(kind, line, cancellationToken: new CancellationToken(canceled: true)));
+
+    [Fact]
+    public async Task A_running_native_parse_stops_soon()
+    {
+        using var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        var text = "x=" + string.Concat(Enumerable.Repeat("a<b,", Deep));
+        var time = Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => AnalyzerTests.AnalyzeAsync("typescript", text, new CodeAnalyzerOptions { MaxParserMemoryBytes = 1L << 40 }, source.Token));
+        Assert.InRange(time.Elapsed.TotalSeconds, 0, 10);
+    }
+
+    [Fact]
+    public async Task Random_damage_never_hangs_or_crashes()
+    {
+        (string Kind, string Text)[] files =
+        [
+            ("csharp", "namespace A { class B<T> { int M(int a) => $\"{a}\".Length; #if X\n #endif\n } }"),
+            ("sql", "CREATE TABLE [a] (b int); -- c\nCREATE PROC d AS /* e */ SELECT 'f'\nGO"),
+            ("dart", "class A { int f(a) => '${a}'; B.c() : d = {}; }"),
+            ("mermaid", "---\ntitle: a\n---\nclassDiagram\nclass B {\n}\n"),
+            ("json", "{\"a\":{\"b\":[1,\"\\u0041\"]}}"),
+            ("maven", "<?xml version=\"1.0\"?><p><a>b</a><c d=\"e\"/></p>"),
+            ("toml", "[a]\nb = \"\"\"c\"\"\"\n[[d]]"),
+            .. new[] { "typescript", "python", "java", "go", "rust", "php", "ruby", "cpp" }.Select(kind => (kind, "class A { <b> def f(a): `${c}` } /* d */ <<E \"#{f}\" 'g'")),
+        ];
+        var random = new Random(7);
+        foreach (var (kind, text) in files)
+        {
+            for (var round = 0; round < 200; round++)
+            {
+                var characters = text.ToCharArray();
+                for (var change = 0; change <= round % 4; change++)
+                {
+                    characters[random.Next(characters.Length)] = "{}()[]<>\"'`$#/*\\\n\0\uD800=;a"[random.Next(25)];
+                }
+                Assert.True(await ReadsAsync(kind, new string(characters, 0, random.Next(characters.Length + 1))));
+            }
+        }
+    }
+}

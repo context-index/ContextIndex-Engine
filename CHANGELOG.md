@@ -15,6 +15,7 @@ First preview.
   events, stable error codes.
 - `ContextIndex.Engine`: `EngineBuilder` and `IndexEngine`, source synchronisation, text decoding and chunking, file-system connector,
   in-memory vector ranking, hybrid search, search over several stores, journaled runs that can be resumed.
+- `ContextIndex.Engine.Analyzers.Code`: analyzers for C#, ten languages with TreeSitter, SQL, Dart, Mermaid and project files.
 - `ContextIndex.Engine.Analyzers.Documents`: analyzers for Word, PowerPoint, Excel, HTML and Markdown.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
 - `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes.
