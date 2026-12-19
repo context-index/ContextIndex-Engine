@@ -1,0 +1,32 @@
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+name: Report a bug
+description: Report unexpected behavior in ContextIndex Engine.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "Issues are public. Remove credentials and private project data. For vulnerabilities, follow the [security policy](https://github.com/context-index/ContextIndex-Engine/security/policy)."
+  - type: textarea
+    id: version
+    attributes:
+      label: Version and environment
+      description: Include the packages and their version or the commit, the .NET version, the operating system and the processor architecture.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Use sample data and include the smallest code that shows the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+      description: Describe what you expected and what happened.
+    validations:
+      required: true

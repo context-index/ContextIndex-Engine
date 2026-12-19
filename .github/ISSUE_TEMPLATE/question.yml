@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+name: Ask a question
+description: Get help using or configuring ContextIndex Engine.
+title: "[Question] "
+body:
+  - type: markdown
+    attributes:
+      value: "Issues are public. Remove credentials and private project data. For vulnerabilities, follow the [security policy](https://github.com/context-index/ContextIndex-Engine/security/policy)."
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like to know?
+      description: Describe the task and what you have already tried.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: If relevant, include the packages and their version, the .NET version and the operating system.
+    validations:
+      required: false

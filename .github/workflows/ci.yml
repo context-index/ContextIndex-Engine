@@ -2,7 +2,7 @@
 # Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 # SPDX-FileCopyrightText: 2026 Husam Ebish
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
-# Engine CI: build and test, secret scan, private-name scan and header check on every push and pull request.
+# Engine CI: build, test and pack, secret scan, private-name scan, licence data and workflow policy on every push and pull request.
 name: engine-ci
 
 on:
@@ -29,12 +29,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS joins when the repository is public (private-repository minutes; design 4.4 lists Windows, Linux and macOS).
-        os: [ubuntu-latest, windows-latest]
+        # macOS and ARM64 join when the repository is public: hosted runners are free for public repositories only.
+        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest","ubuntu-24.04-arm","windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
@@ -44,6 +46,11 @@ jobs:
         run: dotnet build ContextIndex.Engine.slnx -c Release --no-restore -m:2
       - name: Test
         run: dotnet test --solution ContextIndex.Engine.slnx -c Release --no-build
+      - name: Pack and check the packages
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          dotnet pack ContextIndex.Engine.slnx -c Release --no-build -o artifacts/packages
+          python3 scripts/check-packages.py artifacts/packages
 
   secret-scan:
     name: secret scan (gitleaks)
@@ -53,6 +60,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install gitleaks 8.30.1 (checksum pinned)
         run: |
           set -euo pipefail
@@ -66,12 +74,15 @@ jobs:
 
   private-name-scan:
     name: private-name scan
+    # Pull requests from forks get no secrets, so the word list is not available there.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Scan files, history and commit messages
         env:
           # The word list is never committed: it comes from the secret ENGINE_PRIVATE_NAMES (one name per line).
@@ -79,10 +90,25 @@ jobs:
           ENGINE_PRIVATE_NAMES_REQUIRED: ${{ vars.ENGINE_PRIVATE_NAMES_REQUIRED }}
         run: bash scripts/check-private-names.sh
 
-  headers:
-    name: file headers
+  licence:
+    name: licence headers and REUSE data
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The header years come from the history.
+          fetch-depth: 0
+          persist-credentials: false
       - run: bash scripts/check-headers.sh
+      - run: pipx run --spec reuse==6.3.0 reuse lint
+
+  workflow-policy:
+    name: workflow policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check-workflows.py

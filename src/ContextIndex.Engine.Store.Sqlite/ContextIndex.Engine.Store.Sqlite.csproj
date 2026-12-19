@@ -7,6 +7,7 @@
        ranker), Microsoft.Data.Sqlite (with the SQLitePCLRaw bundle) and Dapper only; the closure test bans Npgsql, Pgvector and
        ASP.NET Core. -->
   <PropertyGroup>
+    <Description>The complete SQLite index store of ContextIndex Engine: full-text search, vectors, read snapshots, sealed read-only editions and a run journal in one file.</Description>
     <RootNamespace>ContextIndex.Engine.Store.Sqlite</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

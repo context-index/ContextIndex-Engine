@@ -4,40 +4,115 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # ContextIndex Engine
 
-An in-process .NET library for indexing and searching documents: an opaque, connector-neutral document model, one wide index-store
-contract (`IndexStoreBase`) with capability reporting, a complete SQLite reference store and in-memory vector ranking.
+An in-process .NET library that indexes documents and searches them by keyword and by meaning. Your application gives it a store (where
+the index lives) and sources (folders or your own connector), then asks it to synchronise and search.
 
-The engine runs inside the host application's process. It has no UI, no web server, no database server, no accounts and no licence
-checks. Anything the engine must not decide alone goes to the host through a small port with a safe default.
+The engine has no UI, no server and no accounts, and it makes no network calls. It comes from
+[ContextIndex](https://github.com/context-index/ContextIndex) and is made for other applications.
 
-Status: early development. The public API is not stable yet and no packages are published.
+> [!IMPORTANT]
+> **Status: preview.** The packages are not on nuget.org yet. The API and the index format still change between previews; an index of
+> another format is rebuilt, never migrated.
 
-## Layout
+## Packages
 
-| Path | Content |
+| Package | Use it for |
 |---|---|
-| `src/ContextIndex.Engine.Abstractions` | contracts: document model, `IndexStoreBase`, `StoreCapabilities`, source connectors, messages |
-| `src/ContextIndex.Engine` | engine core: skip rules, source synchronisation, in-memory vector index, text chunking, file-system connector |
-| `src/ContextIndex.Engine.Store.Sqlite` | the complete reference store |
-| `tests/` | unit tests, REQUIRED/OPTIONAL store contract tests (`tests/Shared`), closure tests |
-| `docs/` | [packages](docs/PACKAGES.md), [provenance](docs/PROVENANCE.md), [fixes to port](docs/SYNC.md) |
+| `ContextIndex.Engine` | the engine: synchronise sources, search |
+| `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
+| `ContextIndex.Engine.Abstractions` | writing a store, a connector or a host port |
+| `ContextIndex.Engine.Testing` | testing your own store against the contract |
+
+All packages have the same version. They target .NET 11; `Abstractions` also targets .NET 10. Details: [docs/PACKAGES.md](docs/PACKAGES.md).
+
+## Install
+
+After the first preview is published:
+
+```
+dotnet add package ContextIndex.Engine --prerelease
+dotnet add package ContextIndex.Engine.Store.Sqlite --prerelease
+```
+
+Until then, build from source (below).
+
+## Quick start
+
+Index a folder and search it:
+
+```csharp
+using ContextIndex.Engine;
+using ContextIndex.Engine.Files;
+using ContextIndex.Engine.Store.Sqlite;
+
+await using var engine = await EngineBuilder.Create()
+    .UseStore(new SqliteIndexStore("notes.db"))
+    .OpenAsync();
+
+// The source id is yours: keep it, it identifies the folder in the index.
+var sourceId = Guid.Parse("6f0c1f8e-5a53-4a36-9d0e-0d0f7a1f2b11");
+engine.SetCollection(new CollectionSpec("notes",
+    [FileSource.Create(sourceId, Path.GetFullPath("notes"), ScanPolicy.Documents)]));
+
+await engine.SyncAsync("notes");
+
+var result = await engine.SearchAsync(new SearchQuery("quarterly report", ["notes"]));
+foreach (var hit in result.Hits)
+{
+    Console.WriteLine($"{hit.Citation.Passage.DocumentKey} {hit.Citation.Location}: {hit.Text}");
+}
+```
+
+## What works today
+
+| Area | State |
+|---|---|
+| Text, Markdown, source code and other text files | indexed |
+| PDF, Word, PowerPoint, Excel | not yet: reported as rejected, not indexed |
+| Keyword search | works without any model |
+| Search by meaning | you supply the embeddings: `HybridSearchOptions.EmbedderFor` for queries and vectors for the stored passages. No embedding package yet |
+| Several stores searched together, read-only editions, resumable runs | available |
+
+## Platforms
+
+| Platform | State |
+|---|---|
+| Windows x64 | developed and tested here |
+| Linux x64 | expected to work, not tested yet |
+| macOS ARM64, Windows ARM64, Linux ARM64 | expected to work, not tested yet |
 
 ## Build and test
 
-Requires the .NET SDK named in `global.json`. All packages restore from nuget.org only.
+Requires the .NET SDK named in `global.json`. All packages restore from nuget.org.
 
 ```
 dotnet build ContextIndex.Engine.slnx
 dotnet test --solution ContextIndex.Engine.slnx
 ```
 
-## The store contract in short
+## Documentation
 
-- A document is identified by (collection, source, key). Keys are opaque strings of 1 to 1024 UTF-16 code units, compared ordinal
-  and never normalised; only U+0000 and unpaired surrogates are rejected. Kinds are open strings of up to 64 code units.
-- Unchanged documents are skipped by change token first, then by content hash (SHA-256 of the extracted text).
-- `IndexStoreBase` has non-virtual public entry points that validate input, enforce read-only mode and keep the generation counter,
-  and protected `…Core` members in three tiers: required (abstract), optional with an engine-shipped default (virtual), and
-  `Capabilities` (`Native`, `Emulated`, `NoOp`, `NotSupported` per feature). Construction and open never fail because of a
-  capability.
-- Vector search runs in memory by default; a store with native vector search overrides it and declares it.
+- [Packages and how to use them](docs/PACKAGES.md)
+- [Read snapshots](docs/proposals/READ-SNAPSHOT.md)
+- [Measurements](docs/MEASUREMENTS.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
+
+## Writing your own store
+
+`IndexStoreBase` is the one contract. A few members are required; everything else has a default, and the store states in `Capabilities`
+what it does natively, what is emulated and what it does not support. Derive your test classes from the contract tests in
+`ContextIndex.Engine.Testing` to check it.
+
+- A document is identified by collection, source and key. Keys are opaque strings of 1 to 1024 UTF-16 code units, compared ordinal and
+  never normalised; only U+0000 and unpaired surrogates are rejected.
+- Unchanged documents are skipped by change token first, then by content hash.
+- Vector search runs in memory by default. A store with native vector search overrides it and declares it.
+
+## Licence
+
+Source-available under the [ContextIndex Engine Source Available License 1.0](LICENSE.md). You may use the engine inside any
+application, closed or open, free or paid, and ship it in installers. You may not sell the engine itself or offer it as a competing
+library or service. This is not an OSI-approved licence. The licence text decides, not this summary.
+
+Third-party components: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

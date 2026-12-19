@@ -6,6 +6,7 @@
   <!-- Engine core: change detection, source synchronisation, in-memory vector ranking, search, text handling and chunking,
        file-system connector, sync pipeline, facade. No ASP.NET Core, EF Core, Hosting or product reference. -->
   <PropertyGroup>
+    <Description>In-process indexing and hybrid search for .NET applications: source synchronisation, text decoding and chunking, a file-system connector, in-memory vector ranking, keyword and vector search fused by rank, and journaled index runs.</Description>
     <RootNamespace>ContextIndex.Engine</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
