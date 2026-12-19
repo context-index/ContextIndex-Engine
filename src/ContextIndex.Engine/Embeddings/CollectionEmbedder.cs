@@ -45,8 +45,8 @@ public sealed record CollectionEmbeddingResult
 }
 
 /// <summary>
-/// Gives the passages of a collection that have no vector yet one, computed from <see cref="EmbeddingText"/>. Vectors are stored page by page, so a cancelled run keeps what it
-/// finished and the next one continues.
+/// Gives the passages of a collection that have no vector yet one, computed from <see cref="EmbeddingText"/>. Vectors are stored page by
+/// page, so a cancelled run keeps what it finished and the next one continues.
 /// </summary>
 public sealed class CollectionEmbedder
 {
