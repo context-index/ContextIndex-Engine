@@ -318,7 +318,7 @@ inside that.
 | `Completed` | nothing, or the run that was wanted meanwhile |
 | `Failed` | again after 30 s, then twice as long each time, at most 1 h (`FailureRetry`). A change does not shorten the delay |
 | `Failed` with a code of `PermanentFailures` | blocked until the next rescan, a request or a new schedule |
-| `Failed` with `SourceUnavailable` | as `Failed`, and the folders are watched anew. The journal shows this run as completed, because the engine removes nothing when a source is gone |
+| `Failed` with `SourceUnavailable` | as `Failed`, and the folders are watched anew. The journal shows this run as completed, because the engine removes nothing when a source is gone. The folders are also watched anew when another source failed first and the run has its code |
 | `Busy` | another run holds the write lease: again after 15 s, at most 5 min (`BusyRetry`). Not a failure. Each attempt leaves a cancelled run in the journal |
 | `Paused` | continues when the pause or the condition ends |
 | `Declined` | given up, or proposed again when the answer says so |

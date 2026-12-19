@@ -380,6 +380,20 @@ public sealed class RunSchedulerTests
         Assert.Equal(2, harness.Executor.Runs.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_source_that_is_gone_is_watched_again_also_when_another_source_failed_first(bool asFailure)
+    {
+        var harness = new SchedulerHarness().Start(Watched("a"));
+        harness.Executor.Last.FailWithSourceUnavailable(EngineMessageCodes.SourceFolderUnreadable, asFailure);
+        Assert.Equal(EngineMessageCodes.SourceFolderUnreadable, harness.Status("a").LastErrorCode);
+        Assert.Empty(harness.Watcher.Open);
+        harness.Seconds(30);
+        Assert.Single(harness.Watcher.Open);
+        Assert.Equal(2, harness.Executor.Runs.Count);
+    }
+
     // ---- Pause, conditions, cancel, remove ----
 
     [Fact]

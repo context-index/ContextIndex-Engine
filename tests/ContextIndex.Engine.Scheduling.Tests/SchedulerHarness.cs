@@ -171,6 +171,19 @@ internal sealed class FakeRun(ScheduledRun run, IProgress<IndexProgress> progres
         }],
     });
 
+    /// <summary>One source failed as a whole and gave the run its code; the folder of another one is gone.</summary>
+    public void FailWithSourceUnavailable(string code, bool asFailure)
+    {
+        var gone = new EngineMessage(EngineMessageCodes.SourceUnavailable);
+        var result = Make(IndexRunState.Failed, code) with { FailedSources = [new SourceFailure(Guid.NewGuid(), new IOException())] };
+        _result.TrySetResult(asFailure
+            ? result with { FailedSources = [.. result.FailedSources, new SourceFailure(Guid.NewGuid(), new SourceReadException(gone))] }
+            : result with
+            {
+                Sources = [new SourceRunReport(Guid.NewGuid(), new SyncResult(0, 0, 0, 0, 0, 0, [])) { Problems = [new SourceProblem(null, gone)] }],
+            });
+    }
+
     public void End(IndexRunState state, string? code = null) => _result.TrySetResult(Make(state, code));
 
     public void Progress(int processed) =>

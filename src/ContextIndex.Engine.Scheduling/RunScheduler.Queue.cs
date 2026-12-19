@@ -335,7 +335,8 @@ public sealed partial class RunScheduler
                     break;
                 }
                 Delay(item, _options.FailureRetry.After(slot.Failures));
-                if (code == EngineMessageCodes.SourceUnavailable)
+                // Also when another source of the collection failed first and gave the run its code.
+                if (code == EngineMessageCodes.SourceUnavailable || IsSourceGone(result))
                 {
                     // The watch of a folder that went away never reports again, also when the folder comes back.
                     WatchAgainLater(slot, item.Due);
@@ -396,8 +397,7 @@ public sealed partial class RunScheduler
         return result.Run switch
         {
             // The engine completes a run whose source is gone and removes nothing; for the schedule it is not done.
-            { State: IndexRunState.Completed } => result.Sources.Any(source => source.Problems.Any(problem =>
-                problem.Message.Code == EngineMessageCodes.SourceUnavailable))
+            { State: IndexRunState.Completed } => IsSourceGone(result)
                 ? (RunOutcome.Failed, EngineMessageCodes.SourceUnavailable)
                 : (RunOutcome.Completed, null),
             { State: IndexRunState.Cancelled, ReasonCode: EngineMessageCodes.IndexingElsewhere } => (RunOutcome.Busy, null),
@@ -405,6 +405,12 @@ public sealed partial class RunScheduler
             var run => (RunOutcome.Failed, run.ReasonCode ?? run.State.ToString()),
         };
     }
+
+    /// <summary>Whether a source could not be reached: reported as a problem of its scan, or it failed as a whole.</summary>
+    private static bool IsSourceGone(IndexRunResult? result) =>
+        result is not null
+        && (result.Sources.Any(source => source.Problems.Any(problem => problem.Message.Code == EngineMessageCodes.SourceUnavailable))
+            || result.FailedSources.Any(source => CodeOf(source.Exception) == EngineMessageCodes.SourceUnavailable));
 
     private void Delay(WorkItem item, TimeSpan delay)
     {
