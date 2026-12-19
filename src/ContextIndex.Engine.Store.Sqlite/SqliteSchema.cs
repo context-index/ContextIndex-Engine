@@ -85,21 +85,46 @@ internal static class SqliteSchema
         "graph_edges",
     ];
 
-    /// <summary>Drops every table of an older schema and creates the current one.</summary>
+    /// <summary>
+    /// Drops every table of an older schema and creates the current one. Two counters continue, because vector indexes of other
+    /// open stores and processes still compare with them: generations rise by one, so none returns to a value from before the
+    /// reset, and chunk ids are not reused, so an incremental refresh cannot keep an old vector under a new chunk's id.
+    /// </summary>
     public static async Task ResetAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
         // journal_mode cannot change inside a transaction: set it first.
         await connection.ExecuteAsync(new CommandDefinition("PRAGMA journal_mode = WAL;", cancellationToken: cancellationToken));
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        IEnumerable<(string Collection, long Generation)> generations = await TableExistsAsync(connection, transaction, "generations")
+            ? await connection.QueryAsync<(string, long)>(
+                "SELECT collection_id, generation FROM generations;", transaction: transaction)
+            : [];
+        // SQLite creates sqlite_sequence with the first AUTOINCREMENT table and removes a table's row when it is dropped.
+        var lastChunkId = await TableExistsAsync(connection, transaction, "sqlite_sequence")
+            ? await connection.ExecuteScalarAsync<long?>(
+                "SELECT seq FROM sqlite_sequence WHERE name = 'chunks';", transaction: transaction)
+            : null;
         foreach (var table in Tables)
         {
             await connection.ExecuteAsync($"DROP TABLE IF EXISTS {table};", transaction: transaction);
         }
         await connection.ExecuteAsync(Create, transaction: transaction);
         await connection.ExecuteAsync(
+            "INSERT INTO generations(collection_id, generation) VALUES(@Collection, @Generation);",
+            generations.Select(g => new { g.Collection, Generation = g.Generation + 1 }), transaction);
+        if (lastChunkId is not null)
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO sqlite_sequence(name, seq) VALUES('chunks', @lastChunkId);", new { lastChunkId }, transaction);
+        }
+        await connection.ExecuteAsync(
             "INSERT INTO store_props(name, value) VALUES(@name, @value);",
             new { name = InstanceProperty, value = Guid.NewGuid().ToString("N") }, transaction);
         await connection.ExecuteAsync($"PRAGMA user_version = {SqliteIndexStore.SchemaVersion};", transaction: transaction);
         await transaction.CommitAsync(cancellationToken);
     }
+
+    private static async Task<bool> TableExistsAsync(SqliteConnection connection, SqliteTransaction transaction, string table) =>
+        await connection.ExecuteScalarAsync<long>(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @table;", new { table }, transaction) > 0;
 }

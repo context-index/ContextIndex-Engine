@@ -118,6 +118,15 @@ public abstract class StoreTestBase<TFactory> : IAsyncDisposable
         while (cursor is not null);
     }
 
+    /// <summary>Stores one vector per pending chunk, in the order of the chunk ids.</summary>
+    private protected static async Task EmbedInOrderAsync(IndexStoreBase store, params float[][] vectors)
+    {
+        var pending = (await store.GetPendingEmbeddingsPageAsync(CollectionA, Model, null, 100, Ct)).Items;
+        Assert.Equal(vectors.Length, pending.Count);
+        await store.StoreEmbeddingsAsync(
+            CollectionA, Model, [.. pending.Select((p, i) => new ChunkEmbedding(p.ChunkId, vectors[i]))], Ct);
+    }
+
     protected static async Task<IReadOnlyList<VectorHit>> VectorSearchAsync(IndexStoreBase store, float[] vector, SearchFilter filter)
     {
         if (store.Capabilities.IsCallable(StoreFeature.VectorSearch))

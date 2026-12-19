@@ -26,6 +26,8 @@ reset (also when the rebuilt collection's counter reaches the old value again), 
 
 The snapshot owns its reader: callers dispose the snapshot, not the reader. Through a decorator, the reader of an emulated snapshot is
 the decorator; the reader of a native snapshot is the inner store's own, so its reads bypass the decorator.
+This is accepted: a logging or metrics decorator does not see reads made through a native snapshot. A hook to wrap the reader is added
+only when a decorator needs it.
 
 ## SQLite
 
@@ -41,19 +43,22 @@ the decorator; the reader of a native snapshot is the inner store's own, so its 
   reads then throw `StoreUnavailableException` with the code `ReadSnapshotExpired`. Disposing the store closes its snapshots.
 - Schema resets: `store_props` holds a random `instance_id`, written whenever the schema is created. A snapshot compares it and the
   schema version together with the generation. Files without the property keep working (no schema version change).
+- A reset also carries two counters over: each collection's generation (raised by one) and the last chunk id. `InMemoryVectorIndex`
+  compares only the generation and refreshes by chunk id, so an index loaded before a reset by another process notices the reset and
+  keeps no old vector. Deleting the file itself starts both counters again; close every store on it first.
 
 ## Other stores
 
 - A store that can hold a read transaction (for example PostgreSQL with `REPEATABLE READ`) overrides
   `BeginReadSnapshotCoreAsync` and declares the feature Native.
-- A store on the emulated default that discards its content when it opens must keep its generation metas rising, or override the
-  member.
+- A store that discards its content when it opens must keep its generations rising and must not reuse chunk ids, because vector
+  indexes rely on both.
 
 ## Contract tests
 
 `OptionalStoreContractTests` of `ContextIndex.Engine.Testing`: later writes are hidden from every read member, writers are not blocked,
-consistency under a steady writer, concurrent and nested reads, rejected writes, dispose, and schema resets. The reset test needs
-`IStoreFactory.MarkSchemaOutdatedAsync`; a factory that does not implement it skips that part.
+consistency under a steady writer, concurrent and nested reads, rejected writes, dispose, and schema resets (snapshots and loaded
+vector indexes). The reset tests need `IStoreFactory.MarkSchemaOutdatedAsync`; a factory that does not implement it skips that part.
 
 ## Options that were considered
 

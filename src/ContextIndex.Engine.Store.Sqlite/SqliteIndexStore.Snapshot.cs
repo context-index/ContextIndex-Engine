@@ -100,8 +100,8 @@ public sealed partial class SqliteIndexStore
         !_held!.IsClosed && await _live!.ReadStampAsync(collectionId, cancellationToken) == stamp;
 
     /// <summary>
-    /// The identity of a collection's state. The generation alone is not enough: a schema reset starts the counters again, and they
-    /// can reach an old value. Null when the file has another schema version now.
+    /// The identity of a collection's state. The generation keeps rising over a schema reset; the instance id also tells a reset by
+    /// an engine version that started the counters again. Null when the file has another schema version now.
     /// </summary>
     private async ValueTask<Stamp?> ReadStampAsync(string collectionId, CancellationToken cancellationToken)
     {

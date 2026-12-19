@@ -2,6 +2,7 @@
 
 using ContextIndex.Engine;
 using ContextIndex.Engine.Storage;
+using ContextIndex.Engine.Vectors;
 using Xunit;
 
 namespace ContextIndex.Engine.Testing;
@@ -578,6 +579,72 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
             Assert.Equal(snapshot.Generation, await snapshot.Reader.GetGenerationAsync(CollectionA, Ct));
             Assert.NotNull(await snapshot.Reader.FindDocumentAsync(CollectionA, SourceA, "a", Ct));
         }
+    }
+
+    [Fact]
+    public async Task Vector_index_loaded_before_a_schema_reset_reloads_after_the_same_number_of_writes()
+    {
+        var store = await OpenStoreAsync();
+        if (!store.Capabilities.IsCallable(StoreFeature.Generation))
+        {
+            return;
+        }
+        float[] vector = [1, 0];
+        await WriteAsync(store, Doc("a"));
+        await EmbedInOrderAsync(store, vector);
+        var before = await store.GetGenerationAsync(CollectionA, Ct);
+        using var index = new InMemoryVectorIndex(store, CollectionA, Model);
+        Assert.Single(await index.SearchAsync(vector, 10, cancellationToken: Ct));
+        Assert.Single(await VectorSearchAsync(store, vector, new SearchFilter([CollectionA])));
+        if (!await Factory.MarkSchemaOutdatedAsync("main", Ct))
+        {
+            return;
+        }
+
+        // Another store resets the storage and commits as many writes as before: a counter that started again is at the old value.
+        var resetting = CreateStore();
+        Assert.True((await resetting.OpenAsync(cancellationToken: Ct)).WasReset);
+        await WriteAsync(resetting, Doc("a"), Doc("b"));
+        await EmbedInOrderAsync(resetting, vector, vector);
+
+        Assert.Equal(2, (await index.SearchAsync(vector, 10, cancellationToken: Ct)).Count);
+        Assert.Equal(2, (await VectorSearchAsync(store, vector, new SearchFilter([CollectionA]))).Count);
+        Assert.True(await store.GetGenerationAsync(CollectionA, Ct) > before, "the generation did not keep rising over the reset");
+    }
+
+    [Fact]
+    public async Task Vector_index_loaded_before_a_schema_reset_keeps_no_old_vector()
+    {
+        var store = await OpenStoreAsync();
+        if (!store.Capabilities.IsCallable(StoreFeature.Generation))
+        {
+            return;
+        }
+        float[] right = [1, 0];
+        float[] up = [0, 1];
+        await WriteAsync(store, Doc("a"), Doc("b"));
+        await EmbedInOrderAsync(store, right, up);
+        // One candidate only: an old vector that stayed in the index decides the result.
+        using var index = new InMemoryVectorIndex(
+            store, CollectionA, Model, new InMemoryVectorIndexOptions { RerankFactor = 1, MinRerankCandidates = 0 });
+        Assert.Single(await index.SearchAsync(right, 1, cancellationToken: Ct));
+        if (!await Factory.MarkSchemaOutdatedAsync("main", Ct))
+        {
+            return;
+        }
+
+        // The rebuild swaps the vectors and commits one write more, so the counter differs from the old value in any case. Chunk ids
+        // that started again would let an incremental refresh keep the old vectors under the new ids.
+        var resetting = CreateStore();
+        Assert.True((await resetting.OpenAsync(cancellationToken: Ct)).WasReset);
+        await WriteAsync(resetting, Doc("a"), Doc("b"));
+        await EmbedInOrderAsync(resetting, up, right);
+        await resetting.UpdateRevisionsAsync(CollectionA, [new RevisionUpdate(SourceA, "a", "t")], Ct);
+
+        var hit = Assert.Single(await index.SearchAsync(right, 1, cancellationToken: Ct));
+        var expected = (await resetting.FindDocumentAsync(CollectionA, SourceA, "b", Ct))!;
+        Assert.Equal(expected.Id, hit.DocumentId);
+        Assert.Equal(2, index.Count);
     }
 
     [Fact]
