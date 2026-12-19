@@ -85,7 +85,7 @@ internal sealed class TextDocumentReader(
         measured.Count = chunks.Count;
         return new ExtractedDocument(
             KindOf(entry, FirstLineOf(text)), "",
-            chunks.All(IsBlank) ? [] : [.. ChunkSearchText.Apply(chunks, classifier.Title, PathOf(entry), overlap: true)])
+            chunks.All(IsBlank) ? [] : [.. Passages(chunks, classifier.Title, entry)])
         {
             ContentHash = chunker.ContentHash,
             Title = classifier.Title,
@@ -139,7 +139,7 @@ internal sealed class TextDocumentReader(
         await using var content = await OpenAsync(entry, cancellationToken);
         using var reader = await ReaderOfAsync(content, text, cancellationToken);
         var chunker = new StreamingTextChunker(ClassifierOf(entry), chunking);
-        using var chunks = ChunkSearchText.Apply(chunker.Read(reader, cancellationToken), title, PathOf(entry), overlap: true).GetEnumerator();
+        using var chunks = Passages(chunker.Read(reader, cancellationToken), title, entry).GetEnumerator();
         while (MoveNext(chunks))
         {
             yield return chunks.Current;
@@ -147,6 +147,33 @@ internal sealed class TextDocumentReader(
         if (chunker.ContentHash != hash)
         {
             throw Changed();
+        }
+    }
+
+    private IEnumerable<DocumentChunk> Passages(IEnumerable<DocumentChunk> chunks, string? title, SourceEntry entry) =>
+        ChunkSearchText.Apply(WithoutFinalBreaks(chunks), title, keysArePaths ? entry.Key : null, overlap: true);
+
+    /// <summary>
+    /// The chunker returns exact slices, and a store joins the passages of a document with a line break
+    /// (<see cref="Storage.IndexStoreBase.GetDocumentContentAsync"/>): every passage but the last one gives up its final one. Only a line
+    /// longer than a passage gets a break where it was cut.
+    /// </summary>
+    private static IEnumerable<DocumentChunk> WithoutFinalBreaks(IEnumerable<DocumentChunk> chunks)
+    {
+        DocumentChunk? previous = null;
+        foreach (var chunk in chunks)
+        {
+            if (previous is not null)
+            {
+                yield return previous.Text.EndsWith('\n')
+                    ? previous with { Text = previous.Text[..^1], TextHash = ContentHash.Compute(previous.Text[..^1]) }
+                    : previous;
+            }
+            previous = chunk;
+        }
+        if (previous is not null)
+        {
+            yield return previous;
         }
     }
 
@@ -217,8 +244,6 @@ internal sealed class TextDocumentReader(
         var end = text.IndexOf('\n');
         return end < 0 ? text : text[..end];
     }
-
-    private string? PathOf(SourceEntry entry) => keysArePaths ? entry.Key : null;
 
     private string KindOf(SourceEntry entry, string? firstLine) => entry.Kind is { } kind && kind != FileKinds.Unknown
         ? kind

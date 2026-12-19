@@ -305,8 +305,10 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
     [MemberData(nameof(Encodings))]
     public async Task A_streamed_document_gives_the_passages_of_a_buffered_one(string encodingName, string key, bool bom)
     {
+        // One of the cases has Windows line breaks.
+        var lineBreak = encodingName == "windows-1252" ? "\r\n" : "\n";
         var encoding = CodePagesEncodingProvider.Instance.GetEncoding(encodingName) ?? Encoding.GetEncoding(encodingName);
-        var text = string.Concat(Enumerable.Range(1, 400).Select(i => $"# Part {i}\n\nCafé number {i} and CustomerId{i}Value.\n\nkey{i}: value\n"));
+        var text = string.Concat(Enumerable.Range(1, 400).Select(i => $"# Part {i}\n\nCafé number {i} and CustomerId{i}Value.\n\nkey{i}: value{lineBreak}"));
         byte[] bytes = [.. bom ? encoding.GetPreamble() : [], .. encoding.GetBytes(text)];
         _connector.SetBytes(key, bytes);
         var buffered = await OpenAsync();
@@ -316,6 +318,7 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
         var document = (await buffered.Store.FindDocumentAsync(CollectionA, SourceA, key, Ct))!;
         Assert.True(expected.Count > 10);
         Assert.Equal(text, await TextOfAsync(buffered.Store, key));
+        Assert.All(expected, chunk => Assert.Equal(ContentHash.Compute(chunk.Text), chunk.TextHash));
         Assert.Equal(ContentHash.Compute(text), document.ContentHash);
 
         // The streamed run recognises the content in the first store and writes the same passages into an empty one.
