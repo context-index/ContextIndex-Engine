@@ -38,6 +38,7 @@ public sealed class IndexPipeline
     private readonly IndexRunner _runner;
     private readonly AnalyzerSet _analyzers;
 
+    /// <summary>Creates a pipeline over an open store.</summary>
     /// <param name="store">The open store.</param>
     /// <param name="opened">What <see cref="EngineStoreOpener"/> found when it opened the store.</param>
     /// <param name="journal">Records the runs.</param>

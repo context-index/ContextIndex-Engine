@@ -34,6 +34,8 @@ public sealed record EngineStoreOpenOptions
 }
 
 /// <summary>What opening a store found. <see cref="RebuildRequired"/> is true when the store's content needs a rebuild.</summary>
+/// <param name="Info">What the store reported when it opened.</param>
+/// <param name="RebuildRequired">True when the content is of another engine format and has to be rebuilt.</param>
 public sealed record EngineStoreOpenResult(StoreInfo Info, bool RebuildRequired);
 
 /// <summary>

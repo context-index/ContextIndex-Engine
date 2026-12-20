@@ -80,6 +80,7 @@ public sealed record StoreSetOptions
 public sealed record StoreSetEntry(string StoreId, bool IsOpen, string? InstanceId, bool RebuildRequired);
 
 /// <summary>Where a <see cref="StoreSet"/> searches.</summary>
+/// <param name="StoreId">The id the store was registered with.</param>
 public sealed record StoreTarget(string StoreId)
 {
     /// <summary>The collections of this store; null: <see cref="SearchQuery.CollectionIds"/> of the query.</summary>
@@ -87,12 +88,18 @@ public sealed record StoreTarget(string StoreId)
 }
 
 /// <summary>A found passage and its store. Chunk ids and <see cref="PassageRef"/>s are unique only together with the store id.</summary>
+/// <param name="StoreId">The store the passage was found in.</param>
+/// <param name="Hit">The hit.</param>
 public sealed record StoreSetHit(string StoreId, SearchHit Hit);
 
 /// <summary>A store that could not answer a search. <see cref="Reason"/> contains no path and no exception text.</summary>
+/// <param name="StoreId">The store that did not answer.</param>
+/// <param name="Reason">Why it did not.</param>
 public sealed record StoreSearchFailure(string StoreId, EngineMessage Reason);
 
 /// <summary>The answer of a search over several stores, best hit first.</summary>
+/// <param name="Hits">The hits of all stores, best first.</param>
+/// <param name="ModeUsed">The mode the search ran in.</param>
 public sealed record StoreSetSearchResult(IReadOnlyList<StoreSetHit> Hits, SearchMode ModeUsed)
 {
     /// <summary>More candidates follow after this page.</summary>

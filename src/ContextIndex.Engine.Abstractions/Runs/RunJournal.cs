@@ -49,6 +49,10 @@ public sealed record RunCounts
 }
 
 /// <summary>The busy time and count of one stage of a run (<see cref="StageMeasured"/>).</summary>
+/// <param name="Stage">The stage.</param>
+/// <param name="Duration">The busy time of the stage.</param>
+/// <param name="Count">How many units the stage handled.</param>
+/// <param name="Unit">What <paramref name="Count"/> counts.</param>
 public sealed record RunStage(EngineStage Stage, TimeSpan Duration, long Count, MeasuredUnit Unit);
 
 /// <summary>One index run as the journal keeps it. Contains no document key, path, text or exception message.</summary>

@@ -33,6 +33,9 @@ public enum IndexState
 }
 
 /// <summary>A search over one or more collections of a store.</summary>
+/// <param name="Text">The query text; at most <see cref="SearchQuery.MaxTextLength"/> UTF-16 code units.</param>
+/// <param name="CollectionIds">The collections to search; at least one.</param>
+/// <param name="Mode">The search mode: keyword, semantic or hybrid (the default).</param>
 public sealed record SearchQuery(string Text, IReadOnlyList<string> CollectionIds, SearchMode Mode = SearchMode.Hybrid)
 {
     /// <summary>The longest query text, in UTF-16 code units.</summary>
@@ -66,12 +69,19 @@ public sealed record SearchQuery(string Text, IReadOnlyList<string> CollectionId
 /// <summary>
 /// The only reference to a passage a host may store: store-internal chunk and document ids change on every rebuild.
 /// </summary>
+/// <param name="CollectionId">The collection.</param>
+/// <param name="SourceId">The source of the document.</param>
+/// <param name="DocumentKey">The key of the document within its source.</param>
+/// <param name="Ordinal">The position of the passage in the document.</param>
+/// <param name="TextHash">Hash of the passage text, to tell whether the passage changed.</param>
 public sealed record PassageRef(string CollectionId, Guid SourceId, string DocumentKey, int Ordinal, string TextHash);
 
 /// <summary>
 /// Where a passage comes from. <see cref="Lines"/>, <see cref="Page"/> and <see cref="HeadingPath"/> are set only when the document has
 /// them: the key is opaque and need not be a path.
 /// </summary>
+/// <param name="Passage">The passage.</param>
+/// <param name="Kind">The kind of the document (for example <c>markdown</c> or <c>pdf</c>).</param>
 public sealed record Citation(PassageRef Passage, string Kind)
 {
     /// <summary>Title of the document, or null.</summary>
@@ -99,6 +109,8 @@ public sealed record Citation(PassageRef Passage, string Kind)
 }
 
 /// <summary>A found passage.</summary>
+/// <param name="Citation">Where the passage comes from.</param>
+/// <param name="Text">The text of the passage.</param>
 public sealed record SearchHit(Citation Citation, string Text)
 {
     /// <summary>Store-internal id, valid until the next write of the document; never store it.</summary>
@@ -124,6 +136,8 @@ public sealed record SearchHit(Citation Citation, string Text)
 }
 
 /// <summary>The answer to a <see cref="SearchQuery"/>, best hit first.</summary>
+/// <param name="Hits">The hits, best first.</param>
+/// <param name="ModeUsed">The mode the search ran in; it can differ from the requested one when vectors are not available.</param>
 public sealed record SearchResult(IReadOnlyList<SearchHit> Hits, SearchMode ModeUsed)
 {
     /// <summary>More candidates follow after this page.</summary>

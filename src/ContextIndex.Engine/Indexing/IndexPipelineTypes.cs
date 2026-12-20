@@ -62,6 +62,8 @@ public sealed record IndexRunOptions
 public sealed record IndexProgress(Guid RunId, Guid SourceId, int Processed, int Total, RunCounts Counts);
 
 /// <summary>What a run did with one source. It contains document keys: not for logs that leave the computer.</summary>
+/// <param name="SourceId">The source.</param>
+/// <param name="Documents">What the synchronisation did with its documents.</param>
 public sealed record SourceRunReport(Guid SourceId, SyncResult Documents)
 {
     /// <summary>
@@ -87,15 +89,23 @@ public sealed record SourceRunReport(Guid SourceId, SyncResult Documents)
 /// A source that failed as a whole, for example because its connector could not list it. Documents committed before stay. The exception
 /// is for the host's log.
 /// </summary>
+/// <param name="SourceId">The source that failed.</param>
+/// <param name="Exception">What stopped it; for the host's log only.</param>
 public sealed record SourceFailure(Guid SourceId, Exception Exception);
 
 /// <summary>A source that is no longer part of the collection and whose documents the run removed.</summary>
+/// <param name="SourceId">The source that is no longer part of the collection.</param>
+/// <param name="Documents">How many documents of it were removed.</param>
 public sealed record RemovedSource(Guid SourceId, int Documents);
 
 /// <summary>
 /// How a run ended: <see cref="IndexRun.State"/> is Completed, Failed or Cancelled. <see cref="Sources"/> has a report for every source
 /// that was finished. <see cref="Exception"/> and <see cref="JournalException"/> as in <see cref="IndexRunOutcome"/>.
 /// </summary>
+/// <param name="Run">The run as the journal has it at its end.</param>
+/// <param name="Sources">A report for every source that was finished.</param>
+/// <param name="Exception">What stopped the run, or null.</param>
+/// <param name="JournalException">Set when the end of the run could not be written to the journal; otherwise null.</param>
 public sealed record IndexRunResult(
     IndexRun Run, IReadOnlyList<SourceRunReport> Sources, Exception? Exception, Exception? JournalException)
 {

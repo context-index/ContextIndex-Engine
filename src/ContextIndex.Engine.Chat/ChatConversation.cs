@@ -22,6 +22,8 @@ public sealed record ChatSource(string Id, Citation Citation, string Text)
 }
 
 /// <summary>A finished question and its answer.</summary>
+/// <param name="Question">The question as asked.</param>
+/// <param name="Answer">The answer the model gave; it is output of a model, so a host shows it as untrusted text.</param>
 public sealed record ChatTurn(string Question, string Answer)
 {
     /// <summary>The sources the answer cites.</summary>

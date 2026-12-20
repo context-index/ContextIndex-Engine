@@ -6,6 +6,7 @@
 namespace ContextIndex.Engine;
 
 /// <summary>Which documents a search may return. Kinds are compared ordinal (open strings).</summary>
+/// <param name="CollectionIds">The collections to search; at least one.</param>
 public sealed record SearchFilter(IReadOnlyList<string> CollectionIds)
 {
     /// <summary>Only these sources; null: every source.</summary>
@@ -21,6 +22,9 @@ public sealed record SearchFilter(IReadOnlyList<string> CollectionIds)
 /// <summary>
 /// A keyword query. The engine passes both the original text and the normalised terms; a store may use either.
 /// </summary>
+/// <param name="OriginalText">The query as the user typed it.</param>
+/// <param name="Terms">The normalised terms of the query.</param>
+/// <param name="Filter">Which documents may be returned.</param>
 public sealed record KeywordQuery(string OriginalText, IReadOnlyList<string> Terms, SearchFilter Filter)
 {
     /// <summary>Language of the query text, or null when unknown.</summary>
@@ -31,15 +35,35 @@ public sealed record KeywordQuery(string OriginalText, IReadOnlyList<string> Ter
 }
 
 /// <summary>A keyword hit. Higher <see cref="Score"/> is better; ties are ordered by <see cref="ChunkId"/>.</summary>
+/// <param name="ChunkId">Store-internal id of the passage.</param>
+/// <param name="DocumentId">Store-internal id of its document.</param>
+/// <param name="SourceId">The source of the document.</param>
+/// <param name="DocumentKey">The key of the document within its source.</param>
+/// <param name="Kind">The kind of the document.</param>
+/// <param name="Score">The store's keyword score; higher is better.</param>
 public sealed record KeywordHit(long ChunkId, long DocumentId, Guid SourceId, string DocumentKey, string Kind, double Score);
 
 /// <summary>A vector query against one embedding model.</summary>
+/// <param name="Model">The embedding model the vector comes from; only vectors of this model are compared.</param>
+/// <param name="Vector">The vector of the query.</param>
+/// <param name="Limit">Largest number of hits to return.</param>
+/// <param name="Filter">Which documents may be returned.</param>
 public sealed record VectorQuery(string Model, ReadOnlyMemory<float> Vector, int Limit, SearchFilter Filter);
 
 /// <summary>A vector hit: cosine similarity, higher is better; ties are ordered by <see cref="ChunkId"/>.</summary>
+/// <param name="ChunkId">Store-internal id of the passage.</param>
+/// <param name="DocumentId">Store-internal id of its document.</param>
+/// <param name="SourceId">The source of the document.</param>
+/// <param name="Kind">The kind of the document.</param>
+/// <param name="Score">Cosine similarity with the query; higher is better.</param>
 public sealed record VectorHit(long ChunkId, long DocumentId, Guid SourceId, string Kind, double Score);
 
 /// <summary>A chunk that has no vector for a model yet.</summary>
+/// <param name="ChunkId">Store-internal id of the passage.</param>
+/// <param name="DocumentId">Store-internal id of its document.</param>
+/// <param name="Text">The text of the passage, as shown to users.</param>
+/// <param name="SearchText">The normalised text for keyword search, or null when the store indexes <paramref name="Text"/>.</param>
+/// <param name="TextHash">Hash of the passage text; it ties a vector to the text it was computed from.</param>
 public sealed record PendingChunk(long ChunkId, long DocumentId, string Text, string? SearchText, string TextHash)
 {
     /// <summary>Title of the document, or null. It is embedded with the passage.</summary>
@@ -50,12 +74,22 @@ public sealed record PendingChunk(long ChunkId, long DocumentId, string Text, st
 }
 
 /// <summary>One page of pending chunks, ordered by chunk id.</summary>
+/// <param name="Items">The chunks of this page, ordered by chunk id.</param>
+/// <param name="NextCursor">The cursor of the next page; null on the last page.</param>
 public sealed record PendingChunkPage(IReadOnlyList<PendingChunk> Items, long? NextCursor);
 
 /// <summary>A vector to store for a chunk.</summary>
+/// <param name="ChunkId">Store-internal id of the passage the vector belongs to.</param>
+/// <param name="Vector">The vector.</param>
 public sealed record ChunkEmbedding(long ChunkId, ReadOnlyMemory<float> Vector);
 
 /// <summary>A stored vector with the fields vector search filters on.</summary>
+/// <param name="ChunkId">Store-internal id of the passage.</param>
+/// <param name="DocumentId">Store-internal id of its document.</param>
+/// <param name="SourceId">The source of the document.</param>
+/// <param name="Kind">The kind of the document.</param>
+/// <param name="Language">The language of the document, or null when unknown.</param>
+/// <param name="Vector">The vector.</param>
 public sealed record StoredVector(
     long ChunkId,
     long DocumentId,
@@ -65,4 +99,6 @@ public sealed record StoredVector(
     ReadOnlyMemory<float> Vector);
 
 /// <summary>One page of stored vectors, ordered by chunk id, without gaps or duplicates.</summary>
+/// <param name="Items">The vectors of this page, ordered by chunk id.</param>
+/// <param name="NextCursor">The cursor of the next page; null on the last page.</param>
 public sealed record VectorPage(IReadOnlyList<StoredVector> Items, long? NextCursor);
