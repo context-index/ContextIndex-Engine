@@ -754,6 +754,7 @@ public abstract class RebuildTests<TFactory> : StoreTestBase<TFactory>
         AssertCompleted(await engine.SyncAsync(CollectionA, cancellationToken: Ct));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         var searches = 0;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var searching = Enumerable.Range(0, 3).Select(_ => Task.Run(async () =>
         {
             while (!stop.IsCancellationRequested)
@@ -762,11 +763,16 @@ public abstract class RebuildTests<TFactory> : StoreTestBase<TFactory>
                 Assert.Equal(12, hits.Count);
                 Assert.Single(hits.Select(hit => hit.Text.Split(' ')[1]).Distinct());
                 Interlocked.Increment(ref searches);
+                started.TrySetResult();
             }
         }, Ct)).ToArray();
+        // On a busy computer all rebuilds could end without a search, so there are more of them until one ended. A search that fails ends both
+        // waits.
+        await Task.WhenAny([started.Task, .. searching]);
+        var before = Volatile.Read(ref searches);
         try
         {
-            for (var version = 1; version <= 8; version++)
+            for (var version = 1; version <= 8 || (Volatile.Read(ref searches) == before && !searching.Any(task => task.IsCompleted)); version++)
             {
                 SetDocuments("v" + version, 12);
                 AssertSwapped(await engine.RebuildAsync(CollectionA, cancellationToken: Ct));
@@ -777,7 +783,7 @@ public abstract class RebuildTests<TFactory> : StoreTestBase<TFactory>
             await stop.CancelAsync();
         }
         await Task.WhenAll(searching);
-        Assert.True(searches > 0);
+        Assert.True(searches > before);
     }
 
     [Fact]
