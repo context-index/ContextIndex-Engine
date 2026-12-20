@@ -51,6 +51,9 @@ and changed files are read. The default search is by keywords (and by meaning on
 | `ContextIndex.Engine.Analyzers.Pdf` | PDF files, read in a helper process |
 | `ContextIndex.Engine.Hosting` (with `Scheduling`) | the engine in a .NET generic host, with the scheduler that keeps the index up to date |
 
+`ContextIndex.Engine.Hosting` registers the engine in a generic host (`AddContextIndexEngine`); the host itself comes from
+`Microsoft.Extensions.Hosting`, which your application adds when it wants one (a Worker Service has it already).
+
 The package is a meta-package: it has the same version as the others, and your project gets each package above as a dependency, so you can
 use its types directly. Sizes: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#pack-sizes).
 A self-contained or single-file application starts the PDF helper from itself (`PdfHelper.RunIfRequested(args)` first in `Main`); an

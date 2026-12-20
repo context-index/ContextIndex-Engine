@@ -55,7 +55,8 @@ Settings, the order of starting and stopping, and what happens when a run does n
 
 ## What it needs
 
-- A .NET generic host (`Host.CreateApplicationBuilder`); the Microsoft.Extensions abstractions it uses are part of .NET 11.
+- A .NET generic host. The package uses only the Microsoft.Extensions abstractions that are part of .NET 11 and does not bring `Host` itself: a console
+  application adds it with `dotnet add package Microsoft.Extensions.Hosting` (a Worker Service or ASP.NET Core project has it already).
 - A store registered as a singleton (`IndexStoreBase`), for example `SqliteIndexStore`. No native file, no model, no network access.
 
 ## Related packages

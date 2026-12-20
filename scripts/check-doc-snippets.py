@@ -31,6 +31,8 @@ import shutil
 import subprocess
 import sys
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORK = ROOT / "artifacts" / "doc-snippets"
 MARKER = re.compile(r"^\s*<!--\s*snippet:\s*(.*?)\s*-->\s*$")
@@ -127,6 +129,7 @@ def generate(snippets: list[Snippet]) -> list[Snippet]:
   </PropertyGroup>
   <ItemGroup>
 {references}
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
 </Project>
 """, encoding="utf-8")
@@ -141,7 +144,7 @@ def generate(snippets: list[Snippet]) -> list[Snippet]:
         else:
             parameters = "string[] args, CancellationToken cancellationToken" + (", " + snippet.parameters if snippet.parameters else "")
             # A program that returns an exit code (`return 2;`) becomes Task<int>; one that only stops (`return;`) or never returns, Task.
-            returns_value = any(re.match(r"^\s*return\s+[^;\s]", line) for line in rest)
+            returns_value = any(re.match(r"^return\s+[^;\s]", line) for line in rest)
             result_type = "Task<int>" if returns_value else "Task"
             text = (f"{header}\nnamespace DocSnippets;\ninternal static class Snippet{number}\n{{\n"
                     f"    internal static async {result_type} Run({parameters})\n    {{\n{directive}\n" + "\n".join(rest) + "\n#line default\n    }\n}\n")
