@@ -31,6 +31,13 @@ internal static class GgufHeader
     public static bool Check(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024);
+        return Check(stream);
+    }
+
+    /// <summary>Checks the header that starts at the position of <paramref name="stream"/>, which must be able to seek.</summary>
+    /// <exception cref="ChatFailureException">The content is no GGUF file with a vocabulary that llama.cpp can open.</exception>
+    internal static bool Check(Stream stream)
+    {
         var reader = new Reader(stream);
         if (reader.UInt32() != 0x46554747)
         {
@@ -110,9 +117,14 @@ internal static class GgufHeader
     }
 
     /// <summary>Reads little-endian values and never beyond the end of the file, whatever a length says.</summary>
-    private sealed class Reader(FileStream stream)
+    /// <remarks>
+    /// The length of the file is asked once. A file system answers every call to <see cref="Stream.Length"/>, and a header has one text per
+    /// token (about 150,000 for Qwen): on a network folder that took more than 30 minutes.
+    /// </remarks>
+    private sealed class Reader(Stream stream)
     {
         private readonly byte[] _bytes = new byte[sizeof(ulong)];
+        private readonly long _length = stream.Length;
 
         public uint UInt32() => BinaryPrimitives.ReadUInt32LittleEndian(Bytes(sizeof(uint)));
 
@@ -162,7 +174,7 @@ internal static class GgufHeader
 
         public void Skip(ulong bytes)
         {
-            if (bytes > (ulong)(stream.Length - stream.Position))
+            if (bytes > (ulong)(_length - stream.Position))
             {
                 throw Invalid("the file ends in the header");
             }
