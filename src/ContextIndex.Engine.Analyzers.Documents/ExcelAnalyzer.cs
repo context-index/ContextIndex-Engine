@@ -97,7 +97,8 @@ internal sealed class ExcelAnalyzer(DocumentAnalyzerOptions options) : IDocument
             if (reader is { IsEnd: true, Name: "si" })
             {
                 ThrowIfTooMany(strings.Count + 1, kind);
-                strings.Add(value.ToString());
+                // Here and not at every cell: one long text can be the value of millions of cells.
+                strings.Add(Line(value.ToString()));
                 value.Clear();
             }
         }
@@ -170,16 +171,17 @@ internal sealed class ExcelAnalyzer(DocumentAnalyzerOptions options) : IDocument
 
     private static string ValueOf(string? type, string value, List<string> shared)
     {
-        var text = type switch
+        return type switch
         {
             "s" => int.TryParse(value.AsSpan().Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var index) && index < shared.Count
                 ? shared[index]
                 : "",
             "b" when value.Length > 0 => value.Trim() == "1" ? "TRUE" : "FALSE",
-            _ => value,
+            _ => Line(value),
         };
-        return text.ReplaceLineEndings(" ").Trim();
     }
+
+    private static string Line(string text) => text.ReplaceLineEndings(" ").Trim();
 
     private void ThrowIfTooMany(int cells, string kind)
     {
