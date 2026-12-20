@@ -14,9 +14,6 @@ internal static class Runner
 {
     private const string Header = "case,scale,repetition,metric,value,unit,note";
 
-    private const int RebuildPassages = 100_000;
-    private const int SearchedRebuildPassages = 20_000;
-
     private static readonly int[] FileCounts = [1_000, 10_000, 100_000];
     private static readonly int[] Passages = [10_000, 100_000, 500_000];
 
@@ -37,6 +34,12 @@ internal static class Runner
 
         public int MaxCount { get; init; } = int.MaxValue;
 
+        public double MaxMinutes { get; init; } = 60;
+
+        public bool Resume { get; init; }
+
+        public double StopAfter { get; init; } = double.MaxValue;
+
         public string[]? Only { get; init; }
     }
 
@@ -52,6 +55,7 @@ internal static class Runner
         Directory.CreateDirectory(options.Results);
         Console.WriteLine(Machine.Summary);
         var failures = 0;
+        var total = Stopwatch.StartNew();
         foreach (var (area, steps) in Areas())
         {
             if (options.Only?.Contains(area) == false)
@@ -59,13 +63,32 @@ internal static class Runner
                 continue;
             }
             var file = Path.Combine(options.Results, area + ".csv");
-            await File.WriteAllTextAsync(file, Header + "\n");
-            foreach (var step in steps.Where(step => step.Arguments.All(argument => !int.TryParse(argument, out var count) || count <= options.MaxCount)))
+            var done = options.Resume && File.Exists(file)
+                ? File.ReadLines(file).Skip(1).Select(line => string.Join(',', line.Split(',')[..3])).ToHashSet(StringComparer.Ordinal)
+                : [];
+            var pending =
+                (from step in steps
+                 where step.Arguments.All(argument => !int.TryParse(argument, out var count) || count <= options.MaxCount)
+                 from repetition in Enumerable.Range(1, step.Once ? 1 : options.Repetitions)
+                 where !done.Contains($"{step.Name},{string.Join(' ', step.Arguments)},{Text(repetition)}")
+                 select (Step: step, Repetition: repetition)).ToArray();
+            if (pending.Length == 0)
             {
-                for (var repetition = 1; repetition <= (step.Once ? 1 : options.Repetitions); repetition++)
+                continue;
+            }
+            if (done.Count == 0)
+            {
+                await File.WriteAllTextAsync(file, Header + "\n");
+            }
+            foreach (var (step, repetition) in pending)
+            {
+                if (total.Elapsed.TotalMinutes >= options.StopAfter)
                 {
-                    failures += await RunStepAsync(step, repetition, file, options) ? 0 : 1;
+                    // The work folder stays as it is: the next run needs the prepared indexes.
+                    Console.WriteLine($"Stopped before {step.Name} {string.Join(' ', step.Arguments)}; go on with --resume true.");
+                    return 3;
                 }
+                failures += await RunStepAsync(step, repetition, file, options) ? 0 : 1;
             }
             Clean(options.Work);
         }
@@ -90,10 +113,16 @@ internal static class Runner
         ]);
         yield return ("rebuild",
         [
-            new Step("prepare", ["random", Text(RebuildPassages)], Once: true),
-            new Step("rebuild", [Text(RebuildPassages), "alone"]),
-            new Step("prepare", ["random", Text(SearchedRebuildPassages)], Once: true),
-            new Step("rebuild", [Text(SearchedRebuildPassages), "searching"]),
+            // With vectors the time grows with the square of the passages (docs/PERFORMANCE.md), so 100,000 are measured without them.
+            new Step("prepare", ["random", "5000"], Once: true),
+            new Step("rebuild", ["5000", "alone"]),
+            new Step("prepare", ["random", "10000"], Once: true),
+            new Step("rebuild", ["10000", "alone"]),
+            new Step("rebuild", ["10000", "searching"]),
+            new Step("prepare", ["random", "20000"], Once: true),
+            new Step("rebuild", ["20000", "alone"]),
+            new Step("prepare", [Cases.NoVectors, "100000"], Once: true),
+            new Step("rebuild", ["100000", Cases.NoVectors]),
         ]);
         yield return ("embed", [.. new[] { 10_000, 25_000, 50_000 }.Select(count => new Step("embed", [Text(count)]))]);
         yield return ("sizes", [new Step("sizes", ["100000"])]);
@@ -127,7 +156,7 @@ internal static class Runner
         var busy = await ProcessorLoadAsync();
         var watch = Stopwatch.StartNew();
         Console.WriteLine($"{DateTime.Now:HH:mm:ss} {name}, repetition {repetition}");
-        var (exitCode, output) = await RunChildAsync(["case", step.Name, options.Work, .. step.Arguments]);
+        var (exitCode, output) = await RunChildAsync(["case", step.Name, options.Work, .. step.Arguments], TimeSpan.FromMinutes(options.MaxMinutes));
         var rows = new StringBuilder();
         void Row(string metric, string value, string unit, string note) => rows.Append(CultureInfo.InvariantCulture,
             $"{step.Name},{string.Join(' ', step.Arguments)},{repetition},{metric},{value},{unit},{note.Replace(',', ';')}\n");
@@ -150,8 +179,8 @@ internal static class Runner
         return exitCode == 0;
     }
 
-    /// <summary>Starts this program again and returns its output.</summary>
-    public static async Task<(int ExitCode, string[] Output)> RunChildAsync(string[] arguments)
+    /// <summary>Starts this program again and returns its output. It is stopped when it takes longer than the limit.</summary>
+    public static async Task<(int ExitCode, string[] Output)> RunChildAsync(string[] arguments, TimeSpan? limit = null)
     {
         var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardOutput = true };
         if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
@@ -163,9 +192,19 @@ internal static class Runner
             start.ArgumentList.Add(argument);
         }
         using var process = Process.Start(start)!;
-        var output = await process.StandardOutput.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        return (process.ExitCode, output.Split('\n'));
+        var output = process.StandardOutput.ReadToEndAsync();
+        using var timer = new CancellationTokenSource(limit ?? Timeout.InfiniteTimeSpan);
+        try
+        {
+            await process.WaitForExitAsync(timer.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            Console.Error.WriteLine($"Stopped after {limit?.TotalMinutes:F0} minutes.");
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync();
+        }
+        return (process.ExitCode, (await output).Split('\n'));
     }
 
     /// <summary>The other programs on the computer go first: nothing starts while its memory is nearly used up.</summary>
@@ -209,6 +248,9 @@ internal static class Runner
                 "--repetitions" => options with { Repetitions = int.Parse(value, CultureInfo.InvariantCulture) },
                 "--max-memory-load" => options with { MaxMemoryLoad = double.Parse(value, CultureInfo.InvariantCulture) },
                 "--max-count" => options with { MaxCount = int.Parse(value, CultureInfo.InvariantCulture) },
+                "--resume" => options with { Resume = bool.Parse(value) },
+                "--stop-after" => options with { StopAfter = double.Parse(value, CultureInfo.InvariantCulture) },
+                "--max-minutes" => options with { MaxMinutes = double.Parse(value, CultureInfo.InvariantCulture) },
                 "--only" => options with { Only = value.Split(',') },
                 _ => throw new ArgumentException("Unknown option " + args[i]),
             };

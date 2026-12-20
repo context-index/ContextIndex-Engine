@@ -29,6 +29,9 @@ namespace ContextIndex.Engine.Benchmarks;
 internal static class Cases
 {
     public const string ResultPrefix = "@result\t";
+    /// <summary>The vector set of an index that has no vectors.</summary>
+    public const string NoVectors = "no-vectors";
+
     public const string PostgresVariable = "CONTEXTINDEX_TEST_POSTGRES";
 
     private const string Collection = "benchmark";
@@ -82,7 +85,7 @@ internal static class Cases
                 await SizesAsync(work, Number(args[0]));
                 break;
             case "rebuild":
-                await RebuildAsync(work, Number(args[0]), searches: args[1] == "searching");
+                await RebuildAsync(work, Number(args[0]), searches: args[1] == "searching", vectors: args[1] != NoVectors);
                 break;
             default:
                 throw new ArgumentException("Unknown measurement: " + name, nameof(name));
@@ -209,7 +212,10 @@ internal static class Cases
         await using (var engine = await PassageEngineAsync(new SqliteIndexStore(path), null, passages, new Recorder()))
         {
             await BuildPassagesAsync(engine, passages);
-            await WriteVectorsAsync(engine.Store!, new SyntheticEmbeddings(set));
+            if (set != NoVectors)
+            {
+                await WriteVectorsAsync(engine.Store!, new SyntheticEmbeddings(set));
+            }
         }
         ReportMemory(memory);
         Report("store_size", StoreBytes(path) / Megabyte, "MB");
@@ -585,16 +591,17 @@ internal static class Cases
 
     // ---------------------------------------------------------------- 5. rebuild and swap
 
-    private static async Task RebuildAsync(string work, int passages, bool searches)
+    private static async Task RebuildAsync(string work, int passages, bool searches, bool vectors)
     {
         var path = NewFile(work);
-        File.Copy(Prepared(work, "random", passages), path);
+        File.Copy(Prepared(work, vectors ? "random" : NoVectors, passages), path);
         try
         {
             var before = StoreBytes(path);
             Report("store_before", before / Megabyte, "MB");
             var events = new Recorder();
-            await using (var engine = await PassageEngineAsync(new SqliteIndexStore(path), new SyntheticEmbeddings("random"), passages, events))
+            var provider = vectors ? new SyntheticEmbeddings("random") : null;
+            await using (var engine = await PassageEngineAsync(new SqliteIndexStore(path), provider, passages, events))
             {
                 if (searches)
                 {

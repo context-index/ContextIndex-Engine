@@ -22,6 +22,9 @@ Run it from the repository root. It writes one CSV file per area to `benchmarks/
 | `--results <folder>` | where the CSV files go | `benchmarks/results` |
 | `--repetitions <n>` | runs of every measurement | 3 |
 | `--max-count <n>` | leaves out the larger scales, for a quick look | no limit |
+| `--max-minutes <n>` | a single measurement is stopped after this time and recorded as failed | 60 |
+| `--stop-after <minutes>` | no measurement starts after this time; the work folder is kept (exit code 3) | no limit |
+| `--resume true` | leaves out what is already in the CSV files, to go on after `--stop-after` | `false` |
 | `--max-memory-load <percent>` | no measurement starts while more of the computer's memory is in use | 80 |
 
 PostgreSQL is measured when `CONTEXTINDEX_TEST_POSTGRES` has the connection string of a database with UTF-8 encoding whose user may create
@@ -38,7 +41,7 @@ the extension `vector`. The measurements leave schemas with the prefix `benchmar
 | `hostile` | `hostile <variant>` | 20 normal files and one of 200 MB that is hard to read |
 | `search` | `prepare`, `search <vectors> <passages>` | 200 searches per kind, one at a time, after 20 that are not counted; a slow kind ends after 60 seconds (`..._searches` has the number) |
 | `embed` | `embed <passages>` | the engine gives every passage of an index a vector that costs nearly nothing to compute |
-| `rebuild` | `rebuild <passages> alone\|searching` | rebuild and swap of an index with vectors, without and with searches meanwhile |
+| `rebuild` | `rebuild <passages> alone\|searching\|no-vectors` | rebuild and swap of an index with vectors, without and with searches meanwhile, and of one without vectors |
 | `sizes` | `sizes <passages>` | files of the index and of a sealed edition, without and with vectors |
 | `vector-limits` | `vector-limit <vectors>` | one in-memory vector index of this size over generated vectors |
 | `vector-limits` | `vector-budget <vectors> <MB>` | searches in an index that is larger than its memory budget |

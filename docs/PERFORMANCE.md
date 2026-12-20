@@ -48,6 +48,32 @@ is the engine's own work:
 
 **This is slow, and it gets slower with size:** twice the passages take about four times as long.
 
+## Rebuild and swap
+
+`RebuildAsync` builds a new version of the collection next to the old one, checks it and swaps them. All passages are unchanged, so with
+vectors the new version takes over the stored ones. SQLite store.
+
+| Passages | Vectors | Time (s) | Of it for the vectors (s) | Index before (MB) | Extra disk at the peak (MB) | Index after (MB) |
+|---:|---|---:|---:|---:|---:|---:|
+| 5,000 | yes | 106 (106-109) | 98 (97-99) | 61 | 84 | 122 |
+| 10,000 | yes | 402 (398-404) | 382 (378-383) | 122 | 166 | 242 |
+| 20,000 | yes | 1,569 and 1,601; the third run was stopped after 1,800 | 1,520 and 1,558 | 241 | 335 | 483 |
+| 100,000 | yes | not finished: stopped after about 90 minutes | | 1,204 | | |
+| 100,000 | no | 271 (247-292) | | 751 | 1,028 | 1,502 |
+
+**A rebuild with vectors is far too slow for large indexes.** Twice the passages take about four times as long, and nearly all of the time
+goes into finding the stored vectors again. If it goes on like that, 100,000 passages take about 11 hours (an estimate from 20,000). The
+attempt with 100,000 was made with the same code before the list of cases was shortened, and is not in the CSV file.
+
+**The index file stays twice as large after a rebuild.** The space of the old version is free inside the file, but is not given back.
+
+Searches go on during a rebuild. Hybrid searches, one after the other, 10,000 passages:
+
+| | p50 (ms) | p95 (ms) | p99 (ms) | Slowest (ms) |
+|---|---:|---:|---:|---:|
+| Before the rebuild | 29.7 (28.7-30.6) | 34.0 (33.6-34.0) | 35.4 (34.9-36.3) | |
+| During the rebuild | 35.4 (35.3-36.2) | 39.6 (39.3-40.6) | 43.3 (41.5-44.8) | 2,936 (2,914-3,201) |
+
 ## Memory of the in-memory vector index
 
 One index over generated vectors with 384 dimensions, no store behind it. An index needs 436 bytes per vector. The process needs more: its
