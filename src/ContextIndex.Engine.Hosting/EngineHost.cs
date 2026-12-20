@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Scheduling;
 using ContextIndex.Engine.Storage;
@@ -23,6 +24,7 @@ public sealed class EngineHost
     private readonly IndexStoreBase? _store;
     private readonly StoreSet? _stores;
     private readonly IRunJournal _journal;
+    private readonly IEmbeddingProvider? _embeddings;
     private readonly TimeProvider _time;
     private readonly ILogger? _logger;
     private readonly CancellationTokenSource _stop = new();
@@ -48,6 +50,7 @@ public sealed class EngineHost
         _journal = services.GetRequiredService<IRunJournal>();
         _store = services.GetService<IndexStoreBase>();
         _stores = services.GetService<StoreSet>();
+        _embeddings = services.GetService<IEmbeddingProvider>();
         _time = services.GetService<TimeProvider>() ?? TimeProvider.System;
         _logger = services.GetService<ILoggerFactory>()?.CreateLogger("ContextIndex.Engine.Hosting");
         if (options.UseScheduler)
@@ -218,6 +221,10 @@ public sealed class EngineHost
     private EngineBuilder CreateBuilder()
     {
         var builder = EngineBuilder.Create(_engineOptions).UseRunJournal(_journal);
+        if (_embeddings is not null)
+        {
+            builder.UseEmbeddings(_embeddings);
+        }
         return (_store, _stores) switch
         {
             ({ } store, null) => builder.UseStore(store, _options.StoreMode),

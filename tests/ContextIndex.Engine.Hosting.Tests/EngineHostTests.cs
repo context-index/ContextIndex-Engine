@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Scheduling;
@@ -167,6 +168,45 @@ public sealed class EngineHostTests
         Assert.Equal(EngineHealth.Healthy, fixture.Engine.GetStatus().Health);
         await fixture.StopAsync();
         Assert.Equal(EngineHostState.Stopped, fixture.Engine.GetStatus().State);
+    }
+
+    // ---- Search by meaning ----
+
+    private static async Task<int> PendingAsync(HostFixture fixture) =>
+        (await fixture.Engine.Engine.Store!.GetPendingEmbeddingsPageAsync("notes", "any model", null, 10)).Items.Count;
+
+    [Fact]
+    public async Task With_a_registered_provider_a_scheduled_run_embeds_and_the_search_uses_the_vectors()
+    {
+        await using var fixture = new HostFixture().AddEngine();
+        fixture.Services.AddSingleton<IEmbeddingProvider>(_ => new FakeEmbeddings(fixture.Disposed));
+        await fixture.StartAsync();
+        fixture.Scheduler.RequestRun(HostFixture.NotesRef);
+        Assert.Equal(RunOutcome.Completed, (await fixture.Events.NextAsync()).Outcome);
+        Assert.Equal(1, await fixture.Events.EmbeddedAsync());
+        var provider = (FakeEmbeddings)fixture.Host.Services.GetRequiredService<IEmbeddingProvider>();
+        Assert.Empty((await fixture.Engine.Engine.Store!.GetPendingEmbeddingsPageAsync("notes", provider.Space.Id, null, 10)).Items);
+        var result = await fixture.Engine.Engine.SearchAsync(new SearchQuery("something else", ["notes"], SearchMode.Semantic));
+        Assert.Equal("a.md", Assert.Single(result.Hits).Citation.Passage.DocumentKey);
+        Assert.Equal([EmbeddingPurpose.Passage, EmbeddingPurpose.Query], provider.Calls);
+        await fixture.StopAsync();
+        await fixture.DisposeHostAsync();
+        Assert.Equal(["store", "embeddings"], fixture.Disposed);
+    }
+
+    [Fact]
+    public async Task Without_a_provider_the_passages_stay_pending_and_the_search_is_by_words()
+    {
+        await using var fixture = new HostFixture().AddEngine(options => options.UseScheduler = false);
+        await fixture.StartAsync();
+        var run = await fixture.Engine.Engine.SyncAsync("notes");
+        Assert.Equal(IndexRunState.Completed, run.Run.State);
+        Assert.Null(run.Embeddings);
+        Assert.Empty(run.Warnings);
+        Assert.Equal(1, await PendingAsync(fixture));
+        Assert.Single((await fixture.Engine.Engine.SearchAsync(Alpha)).Hits);
+        Assert.Empty((await fixture.Engine.Engine.SearchAsync(new SearchQuery("something else", ["notes"], SearchMode.Semantic))).Hits);
+        Assert.DoesNotContain(fixture.Events.All, item => item is StageMeasured { Stage: EngineStage.Embed });
     }
 
     // ---- Stopping ----

@@ -23,6 +23,8 @@ public static class EngineServiceCollectionExtensions
     /// <item>Used when they are registered as singletons: <see cref="IRunJournal"/>, <see cref="IWriteLease"/>,
     /// <see cref="IEngineEventSink"/>, <see cref="IRunExecutor"/>, <see cref="IScheduleStore"/>, <see cref="IRunConsent"/>, every
     /// <see cref="IRunCondition"/>, <see cref="IChangeWatcher"/> and <see cref="TimeProvider"/>.</item>
+    /// <item>An <see cref="Embeddings.IEmbeddingProvider"/> registered as a singleton turns on search by meaning
+    /// (<see cref="EngineBuilder.UseEmbeddings"/>). Without one the engine searches by words only.</item>
     /// </list>
     /// The container disposes what it creates: dispose the host, or the provider with <c>await using</c>, because stores close
     /// asynchronously.

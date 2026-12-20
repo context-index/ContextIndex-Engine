@@ -538,6 +538,10 @@ earlier, such as another hosted service, takes `EngineHost` and reads `Engine` i
 **Ports.** These are used when the application registers them as singletons: `IRunJournal`, `IWriteLease`, `IEngineEventSink`, `IRunExecutor`,
 `IScheduleStore`, `IRunConsent`, every `IRunCondition`, `IChangeWatcher`, `TimeProvider`. A `StoreSet` has its own options and gets none of them.
 
+**Search by meaning.** An `IEmbeddingProvider` registered as a singleton is used as with `EngineBuilder.UseEmbeddings`: new passages get
+their vectors after every run, and the search in the registered `IndexStoreBase` embeds the query with it, also when `ConfigureEngine` sets
+`EmbedderFor`. For a `StoreSet` the application sets `StoreSetOptions.EmbedderFor` too. The container disposes the provider after the engine.
+
 **Starting and stopping**
 
 | Step | What happens |

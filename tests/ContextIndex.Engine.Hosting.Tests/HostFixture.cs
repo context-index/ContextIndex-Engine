@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 using System.Collections.Concurrent;
+using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Files;
 using ContextIndex.Engine.Indexing;
@@ -149,6 +150,8 @@ internal sealed class EndedSink : IEngineEventSink
 
     public ConcurrentQueue<EngineEvent> All { get; } = [];
 
+    private readonly TaskCompletionSource<long> _embedded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public void Publish(EngineEvent engineEvent)
     {
         All.Enqueue(engineEvent);
@@ -156,9 +159,41 @@ internal sealed class EndedSink : IEngineEventSink
         {
             _ended.Writer.TryWrite(ended);
         }
+        if (engineEvent is StageMeasured { Stage: EngineStage.Embed } measured)
+        {
+            _embedded.TrySetResult(measured.Count);
+        }
     }
 
+    /// <summary>The number of vectors of the first embedding, which follows the end of a run.</summary>
+    public Task<long> EmbeddedAsync() => _embedded.Task.WaitAsync(HostFixture.Limit);
+
     public async Task<RunEnded> NextAsync() => await _ended.Reader.ReadAsync().AsTask().WaitAsync(HostFixture.Limit);
+}
+
+/// <summary>An embedding model without a file: every text has the same vector.</summary>
+internal sealed class FakeEmbeddings(ConcurrentQueue<string> disposed) : IEmbeddingProvider, IAsyncDisposable
+{
+    public VectorSpace Space { get; } = new("fake", "1", 2, EmbeddingPooling.Mean, EmbeddingNormalization.L2);
+
+    public int MaxInputTokens => 512;
+
+    public int PreferredBatchSize => 8;
+
+    public ConcurrentQueue<EmbeddingPurpose> Calls { get; } = [];
+
+    public ValueTask<IReadOnlyList<EmbeddingResult>> EmbedAsync(
+        IReadOnlyList<string> inputs, EmbeddingPurpose purpose, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue(purpose);
+        return ValueTask.FromResult<IReadOnlyList<EmbeddingResult>>([.. inputs.Select(_ => EmbeddingResult.Success(new float[] { 1, 0 }))]);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        disposed.Enqueue("embeddings");
+        return ValueTask.CompletedTask;
+    }
 }
 
 internal sealed class LogProvider : ILoggerProvider, ILogger

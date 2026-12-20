@@ -37,6 +37,9 @@ builder.Services.AddContextIndexEngine(options =>
 await builder.Build().RunAsync();
 ```
 
+For search by meaning, register an `IEmbeddingProvider` as a singleton too, for example the `OnnxEmbeddingProvider` of
+`ContextIndex.Engine.Embeddings.Onnx`: every run then gives its new passages vectors, and the search uses them.
+
 Inject `IndexEngine` to search and `RunScheduler` to ask for runs. Another hosted service injects `EngineHost` and reads `Engine` in its
 `StartAsync`, because it is created before the engine opens. `EngineHost.GetStatus()` is the source for a health check.
 

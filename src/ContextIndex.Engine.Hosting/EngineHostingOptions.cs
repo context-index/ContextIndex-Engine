@@ -36,7 +36,10 @@ public sealed class EngineHostingOptions
     /// </summary>
     public TimeSpan? StopTimeout { get; set; }
 
-    /// <summary>Changes the engine options, for example to set the embedding models.</summary>
+    /// <summary>
+    /// Changes the engine options. The embedding model is not one of them: register an <see cref="Embeddings.IEmbeddingProvider"/>. It
+    /// replaces <see cref="Searching.HybridSearchOptions.EmbedderFor"/>.
+    /// </summary>
     public Func<IServiceProvider, EngineOptions, EngineOptions>? ConfigureEngine { get; set; }
 
     /// <summary>Changes the scheduler options, for example to set <see cref="SchedulerOptions.Consent"/>.</summary>
