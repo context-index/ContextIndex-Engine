@@ -9,6 +9,8 @@
   pull_request_target while it has exactly one pinned action step and no checkout, run step or reference to the pull request's head;
 - write permissions are limited to the scopes in WRITE_SCOPES; release.yml starts only from tags, and its one write scope is id-token in
   the protected environment nuget.org;
+- no script contains an expression with a value from outside (a branch name or a title could end the command): it goes through 'env';
+- no checkout leaves its token in the repository folder, where every later step and tool could read it;
 - cla.yml names the version and the SHA-256 of CONTRIBUTOR_ASSIGNMENT.md.
 Usage: python3 scripts/check-workflows.py"""
 import hashlib
@@ -20,7 +22,14 @@ repository = pathlib.Path(__file__).resolve().parent.parent
 root = repository / ".github" / "workflows"
 errors = []
 uses = re.compile(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)\s*(#.*)?$")
-any_write = re.compile(r"^\s*([a-z-]+):\s*write\b", re.MULTILINE)
+# The same keys in any notation of YAML: in quotation marks or inside { }.
+any_uses = re.compile(r"""(?<![\w-])["']?uses["']?\s*:(?:\s|$)""")
+any_write = re.compile(r"""(?<![\w-])["']?([a-z-]+)["']?\s*:\s*["']?write\b""")
+script_key = re.compile(r"^(\s*(?:-\s+)?)(?:run|script):(.*)$")
+odd_script_key = re.compile(r"""["'](?:run|script)["']\s*:|[{,]\s*(?:run|script)\s*:\s""")
+expression = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
+# Values that nobody outside the repository chooses.
+SAFE_EXPRESSION = re.compile(r"(?:matrix\.[\w-]+|runner\.[\w-]+|github\.(?:sha|run_id|run_number|workspace|repository))")
 CLA_ACTION = re.compile(r"contributor-assistant/github-action@[0-9a-f]{40}")
 WRITE_SCOPES = {
     "cla.yml": {"actions", "pull-requests", "statuses"},
@@ -36,6 +45,45 @@ def jobs_of(text):
         return {}
     parts = re.split(r"^  ([A-Za-z_][\w-]*):[ \t]*$", section[1], flags=re.MULTILINE)
     return {parts[i]: parts[i + 1] for i in range(1, len(parts) - 1, 2)}
+
+
+def indent_of(line):
+    return len(line) - len(line.lstrip())
+
+
+def block_behind(lines, start, indent):
+    """The lines below lines[start] that are indented deeper than 'indent'."""
+    block = []
+    for line in lines[start + 1:]:
+        if line.strip() and indent_of(line) <= indent:
+            break
+        block.append(line)
+    return block
+
+
+def script_problems(lines):
+    """Expressions are replaced before the shell sees the script, so their text becomes a part of it."""
+    for number, line in enumerate(lines, 1):
+        match = script_key.match(line)
+        if match:
+            script = "\n".join([match.group(2), *block_behind(lines, number - 1, len(match.group(1)))])
+            for found in expression.findall(script):
+                if not SAFE_EXPRESSION.fullmatch(found.strip()):
+                    yield f"{number}: the script contains '{found.strip()}'; pass the value through 'env'"
+        elif odd_script_key.search(line):
+            yield f"{number}: write the script as a plain 'run:' key, so that it can be checked"
+
+
+def checkout_problems(lines):
+    for number, line in enumerate(lines, 1):
+        if not re.search(r"""uses:\s*["']?actions/checkout@""", line):
+            continue
+        first = number - 1
+        while first > 0 and not (lines[first].lstrip().startswith("- ") and (first == number - 1 or indent_of(lines[first]) < indent_of(line))):
+            first -= 1
+        step = [lines[first], *block_behind(lines, first, indent_of(lines[first]))]
+        if not any(re.fullmatch(r"\s*persist-credentials:\s*false\s*(#.*)?", part) for part in step):
+            yield f"{number}: the checkout needs 'persist-credentials: false'"
 
 
 def cla_exception_problems(name, code):
@@ -102,12 +150,16 @@ for workflow in sorted(root.glob("*.y*ml")):
     for number, line in enumerate(text.splitlines(), 1):
         match = uses.match(line)
         if not match:
+            if not line.lstrip().startswith("#") and any_uses.search(line):
+                errors.append(f"{workflow.name}:{number}: write 'uses: owner/action@<commit SHA> # vX.Y.Z' on one line; this is not pinned")
             continue
         target, comment = match.groups()
         if not re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", target):
             errors.append(f"{workflow.name}:{number}: '{target}' is not pinned to a full commit SHA")
         elif not comment or not re.search(r"v\d", comment):
             errors.append(f"{workflow.name}:{number}: pinned action without a '# vX.Y.Z' comment")
+    plain = ["" if line.lstrip().startswith("#") else line for line in text.splitlines()]
+    errors.extend(f"{workflow.name}:{problem}" for problem in [*script_problems(plain), *checkout_problems(plain)])
     if "self-hosted" in code:
         errors.append(f"{workflow.name}: self-hosted runners are not allowed")
     if re.search(r"\bworkflow_run\b", code):
