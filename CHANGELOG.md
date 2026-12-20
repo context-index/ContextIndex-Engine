@@ -22,9 +22,12 @@ First preview.
 - `ContextIndex.Engine.Analyzers.Pdf`: PDF analyzer that reads every file in a helper process with limits. Arabic, Persian and
   Urdu text is checked with a corpus in eight fonts.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
+- Signed editions (`ContextIndex.Engine.Store.Sqlite`): `SqliteIndexStore.SealSignedAsync` signs an edition with a key of the publisher (ECDSA P-256),
+  `EditionVerifier` shows who published it and finds every later change, with a trust list, key rotation and revocation. Unsigned editions work as
+  before. `tools/ContextIndex.Engine.EditionTool` does the same on the command line; it is not packed.
 - `ContextIndex.Engine.Store.PostgreSql`: the index in a PostgreSQL schema with the same contract, keyword search with word stems per language, vector
   search with pgvector, run journal, write lease for several processes.
-- `samples/`: five small console samples (index and search, search by meaning, chat with tool approval, scheduled reindex, documents and
+- `samples/`: six small console samples (index and search, signed edition, search by meaning, chat with tool approval, scheduled reindex, documents and
   code), each with a README and a smoke test. They are not packed.
 - Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
 - `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native

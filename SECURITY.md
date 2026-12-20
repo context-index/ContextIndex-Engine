@@ -21,4 +21,11 @@ The packages are previews. Security fixes are released in the newest version onl
 - The file-system connector only reads. It does not follow links out of a source unless the scan policy allows it.
 - Index files contain the text of the indexed documents and are not encrypted. Protect them like the documents themselves, or use a store
   that encrypts.
-- A sealed edition is protected against accidental changes only. It is not signed: check where an edition comes from before opening it.
+- A sealed edition is protected against accidental changes only. A signed edition shows who published it and every later change, but only
+  when your application calls `EditionVerifier`: opening a file checks nothing. The
+  [documentation](docs/PACKAGES.md#signed-editions) says what a signature proves.
+- Threats a signed edition answers: a changed, shortened or exchanged file, a signature taken from another file, a file signed again by somebody else, a
+  hidden or added passage, code in the database file (views, triggers, computed columns), changes in a journal beside the file.
+- Threats it does not answer: a stolen private key until your trust list revokes it, an attacker who can change your trust list, your application or the file
+  between check and opening, an older edition offered as the newest one, copying and reading.
+- The engine never stores or logs a private key. Report a way to make `EditionVerifier` return `Valid` for a changed file as a vulnerability.
