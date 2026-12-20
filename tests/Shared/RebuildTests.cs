@@ -753,7 +753,7 @@ public abstract class RebuildTests<TFactory> : StoreTestBase<TFactory>
         await using var engine = await OpenAsync(store);
         AssertCompleted(await engine.SyncAsync(CollectionA, cancellationToken: Ct));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var searches = 0;
+        var searched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var searching = Enumerable.Range(0, 3).Select(_ => Task.Run(async () =>
         {
             while (!stop.IsCancellationRequested)
@@ -761,11 +761,13 @@ public abstract class RebuildTests<TFactory> : StoreTestBase<TFactory>
                 var hits = (await engine.SearchAsync(new SearchQuery("common", [CollectionA]), Ct)).Hits;
                 Assert.Equal(12, hits.Count);
                 Assert.Single(hits.Select(hit => hit.Text.Split(' ')[1]).Distinct());
-                Interlocked.Increment(ref searches);
+                searched.TrySetResult();
             }
         }, Ct)).ToArray();
         try
         {
+            // On a busy computer the rebuilds could all be over before the first search starts.
+            await (await Task.WhenAny([searched.Task, .. searching]).WaitAsync(TimeSpan.FromSeconds(30), Ct));
             for (var version = 1; version <= 8; version++)
             {
                 SetDocuments("v" + version, 12);
@@ -777,7 +779,6 @@ public abstract class RebuildTests<TFactory> : StoreTestBase<TFactory>
             await stop.CancelAsync();
         }
         await Task.WhenAll(searching);
-        Assert.True(searches > 0);
     }
 
     [Fact]
