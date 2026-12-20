@@ -17,8 +17,8 @@ Run it from the repository root. It writes one CSV file per area to `benchmarks/
 
 | Option | Meaning | Default |
 |---|---|---|
-| `--only <areas>` | comma-separated: `machine`, `index`, `hostile`, `search`, `rebuild`, `sizes`, `vector-limits`, `postgres` | all |
-| `--work <folder>` | generated files and indexes; about 10 GB are needed. Each area deletes its own | temporary folder |
+| `--only <areas>` | comma-separated: `machine`, `index-text`, `index-csharp`, `index-pdf`, `hostile`, `search`, `embed`, `rebuild`, `sizes`, `vector-limits`, `postgres` | all |
+| `--work <folder>` | generated files and indexes; about 15 GB are needed. Each area deletes its own | temporary folder |
 | `--results <folder>` | where the CSV files go | `benchmarks/results` |
 | `--repetitions <n>` | runs of every measurement | 3 |
 | `--max-count <n>` | leaves out the larger scales, for a quick look | no limit |
@@ -34,9 +34,10 @@ the extension `vector`. The measurements leave schemas with the prefix `benchmar
 | Area | Case | What it does |
 |---|---|---|
 | `machine` | `disk` | speed of the work folder: sequential writing, and a small write that is flushed to the disk |
-| `index` | `index <kind> <files>` | a first run over generated files (new SQLite index, no vectors), then a run with nothing changed |
+| `index-...` | `index <kind> <files>` | a first run over generated files (new SQLite index, no vectors), then a run with nothing changed |
 | `hostile` | `hostile <variant>` | 20 normal files and one of 200 MB that is hard to read |
 | `search` | `prepare`, `search <vectors> <passages>` | 200 searches per kind, one at a time, after 20 that are not counted; a slow kind ends after 60 seconds (`..._searches` has the number) |
+| `embed` | `embed <passages>` | the engine gives every passage of an index a vector that costs nearly nothing to compute |
 | `rebuild` | `rebuild <passages> alone\|searching` | rebuild and swap of an index with vectors, without and with searches meanwhile |
 | `sizes` | `sizes <passages>` | files of the index and of a sealed edition, without and with vectors |
 | `vector-limits` | `vector-limit <vectors>` | one in-memory vector index of this size over generated vectors |
@@ -45,6 +46,9 @@ the extension `vector`. The measurements leave schemas with the prefix `benchmar
 
 Every repetition is a new process, so its peak memory is its own. The columns of the CSV files are `case, scale, repetition, metric, value, unit, note`;
 MB is 1,048,576 bytes. `other_processor_load_before` is how busy the processors were with other programs just before the measurement.
+
+The indexes of `search` and `sizes` get their vectors from the store directly, because the engine's own way is slow on large indexes
+(`embed` and `rebuild` measure it).
 
 All data is generated from fixed seeds. No model is used: vectors are computed from the hash of a passage, so the time of an embedding model
 is in no number. `random` vectors are independent directions, `clustered` ones form 200 groups.

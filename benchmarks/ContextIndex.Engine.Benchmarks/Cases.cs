@@ -8,6 +8,7 @@ using System.Numerics;
 using ContextIndex.Engine.Analyzers.Code;
 using ContextIndex.Engine.Analyzers.Documents;
 using ContextIndex.Engine.Analyzers.Pdf;
+using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Files;
 using ContextIndex.Engine.Indexing;
@@ -61,6 +62,9 @@ internal static class Cases
                 break;
             case "search":
                 await SearchAsync(work, args[0], Number(args[1]));
+                break;
+            case "embed":
+                await EmbedAsync(work, Number(args[0]));
                 break;
             case "postgres-prepare":
                 await PostgresPrepareAsync(args[0], Number(args[1]));
@@ -203,9 +207,10 @@ internal static class Cases
         var path = Prepared(work, set, passages);
         Delete(path);
         using var memory = new MemoryWatch();
-        await using (var engine = await PassageEngineAsync(new SqliteIndexStore(path), new SyntheticEmbeddings(set), passages, new Recorder()))
+        await using (var engine = await PassageEngineAsync(new SqliteIndexStore(path), null, passages, new Recorder()))
         {
             await BuildPassagesAsync(engine, passages);
+            await WriteVectorsAsync(engine.Store!, new SyntheticEmbeddings(set));
         }
         ReportMemory(memory);
         Report("store_size", StoreBytes(path) / Megabyte, "MB");
@@ -220,6 +225,76 @@ internal static class Cases
         if (statistics.Chunks != passages)
         {
             throw new InvalidOperationException($"The index has {statistics.Chunks} passages instead of {passages}.");
+        }
+    }
+
+    /// <summary>
+    /// Writes the vectors with the store alone. The engine's own way (<see cref="EmbedAsync"/>) looks through all passages for every
+    /// page, which takes hours for the large indexes; the index is the same afterwards.
+    /// </summary>
+    private static async Task WriteVectorsAsync(IndexStoreBase store, SyntheticEmbeddings provider)
+    {
+        var watch = Stopwatch.StartNew();
+        await VectorSpaceGuard.RecordAsync(store, Collection, provider.Space);
+        var batch = new List<ChunkEmbedding>();
+        long? cursor = null;
+        do
+        {
+            var page = await store.ListDocumentsAsync(new DocumentListQuery(Collection) { AfterId = cursor, Limit = 100 });
+            foreach (var document in page.Items)
+            {
+                foreach (var chunk in await store.GetDocumentChunkPageAsync(document.Id, 0, PassageConnector.PassagesPerDocument))
+                {
+                    batch.Add(new ChunkEmbedding(chunk.Id, provider.Vector(EmbeddingText.Compose(document.Title, chunk.HeadingPath, chunk.Text))));
+                }
+            }
+            await store.StoreEmbeddingsAsync(Collection, provider.Space.Id, batch);
+            batch.Clear();
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+        Report("vectors_written_by_store", watch.Elapsed.TotalSeconds, "s");
+        if ((await store.GetPendingEmbeddingsPageAsync(Collection, provider.Space.Id, null, 1)).Items.Count > 0)
+        {
+            throw new InvalidOperationException("Passages are left without a vector.");
+        }
+    }
+
+    /// <summary>How long the engine takes to give every passage a vector, apart from the model: the vectors cost nearly nothing here.</summary>
+    private static async Task EmbedAsync(string work, int passages)
+    {
+        var path = NewFile(work);
+        try
+        {
+            await using (var engine = await PassageEngineAsync(new SqliteIndexStore(path), null, passages, new Recorder()))
+            {
+                await BuildPassagesAsync(engine, passages);
+            }
+            var events = new Recorder();
+            await using (var engine = await PassageEngineAsync(new SqliteIndexStore(path), new SyntheticEmbeddings("random"), passages, events))
+            {
+                var watch = Stopwatch.StartNew();
+                var run = await engine.SyncAsync(Collection);
+                var seconds = watch.Elapsed.TotalSeconds;
+                Check(run);
+                if (run.Embeddings?.Embedded != passages)
+                {
+                    throw new InvalidOperationException($"Only {run.Embeddings?.Embedded} of {passages} passages got a vector.");
+                }
+                Report("embed_time", seconds, "s");
+                Report("embed_passages_per_second", passages / seconds, "passages/s");
+                foreach (var (item, _) in events.All)
+                {
+                    if (item is StageMeasured { Stage: EngineStage.Embed } stage)
+                    {
+                        Report("computing_vectors", stage.Duration.TotalSeconds, "s");
+                    }
+                }
+            }
+        }
+        finally
+        {
+            Delete(path);
         }
     }
 
@@ -471,9 +546,10 @@ internal static class Cases
             }
             Report("text", text / Megabyte, "MB", "UTF-8");
             await ReportSizeAsync(path, "without_vectors", work);
-            await using (var engine = await PassageEngineAsync(new SqliteIndexStore(path), new SyntheticEmbeddings("random"), passages, new Recorder()))
+            await using (var store = new SqliteIndexStore(path))
             {
-                Check(await engine.SyncAsync(Collection));
+                await store.OpenAsync();
+                await WriteVectorsAsync(store, new SyntheticEmbeddings("random"));
             }
             await ReportSizeAsync(path, "with_vectors", work);
         }

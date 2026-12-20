@@ -14,9 +14,10 @@ internal static class Runner
 {
     private const string Header = "case,scale,repetition,metric,value,unit,note";
 
-    /// <summary>The rebuild starts from this index of the search measurements.</summary>
     private const int RebuildPassages = 100_000;
+    private const int SearchedRebuildPassages = 20_000;
 
+    private static readonly int[] FileCounts = [1_000, 10_000, 100_000];
     private static readonly int[] Passages = [10_000, 100_000, 500_000];
 
     /// <param name="Name">The measurement in <see cref="Cases"/>.</param>
@@ -75,14 +76,10 @@ internal static class Runner
     private static IEnumerable<(string Area, Step[] Steps)> Areas()
     {
         yield return ("machine", [new Step("disk", [])]);
-        yield return ("index",
-        [
-            .. from count in new[] { 1_000, 10_000, 100_000 }
-               from kind in new[] { "text", "csharp" }
-               select new Step("index", [kind, Text(count)]),
-            new Step("index", ["pdf", "100"]),
-            new Step("index", ["pdf", "300"]),
-        ]);
+        foreach (var (kind, counts) in new[] { ("text", FileCounts), ("csharp", FileCounts), ("pdf", [100, 300]) })
+        {
+            yield return ("index-" + kind, [.. counts.Select(count => new Step("index", [kind, Text(count)]))]);
+        }
         yield return ("hostile", [.. HostileFiles.Variants.Select(variant => new Step("hostile", [variant]))]);
         yield return ("search",
         [
@@ -95,8 +92,10 @@ internal static class Runner
         [
             new Step("prepare", ["random", Text(RebuildPassages)], Once: true),
             new Step("rebuild", [Text(RebuildPassages), "alone"]),
-            new Step("rebuild", [Text(RebuildPassages), "searching"]),
+            new Step("prepare", ["random", Text(SearchedRebuildPassages)], Once: true),
+            new Step("rebuild", [Text(SearchedRebuildPassages), "searching"]),
         ]);
+        yield return ("embed", [.. new[] { 10_000, 25_000, 50_000 }.Select(count => new Step("embed", [Text(count)]))]);
         yield return ("sizes", [new Step("sizes", ["100000"])]);
         yield return ("vector-limits",
         [
