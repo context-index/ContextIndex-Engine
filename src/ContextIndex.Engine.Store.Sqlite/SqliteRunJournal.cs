@@ -117,9 +117,9 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         return await TranslateAsync(async () =>
         {
             await using var connection = await OpenAsync(cancellationToken);
-            var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
-                Select + " WHERE id = @id;", new { id = Text(runId) }, cancellationToken: cancellationToken));
-            return row?.ToRun();
+            var row = await SqliteFailures.StoredAsync(connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
+                Select + " WHERE id = @id;", new { id = Text(runId) }, cancellationToken: cancellationToken)));
+            return row is null ? null : SqliteFailures.Stored(row, static row => row.ToRun());
         });
     }
 
@@ -132,14 +132,14 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
         return await TranslateAsync<IReadOnlyList<IndexRun>>(async () =>
         {
             await using var connection = await OpenAsync(cancellationToken);
-            var rows = await connection.QueryAsync<Row>(new CommandDefinition(
+            var rows = await SqliteFailures.StoredAsync(connection.QueryAsync<Row>(new CommandDefinition(
                 Select + """
                  WHERE (@collectionId IS NULL OR collection_id = @collectionId) AND (@state IS NULL OR state = @state)
                 ORDER BY started_ticks DESC, id LIMIT @limit;
                 """,
                 new { collectionId = query.CollectionId, state = query.State?.ToString(), limit = query.Limit },
-                cancellationToken: cancellationToken));
-            return [.. rows.Select(row => row.ToRun())];
+                cancellationToken: cancellationToken)));
+            return [.. rows.Select(row => SqliteFailures.Stored(row, static row => row.ToRun()))];
         });
     }
 

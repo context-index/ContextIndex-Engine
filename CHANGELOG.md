@@ -33,6 +33,9 @@ First preview.
 - Public API: every package lists its API in `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`; the build fails on any difference,
   `scripts/check-public-api.py` guards the files and the analyzer rules, and package validation compares the next stable release with this
   one. Rules for breaking changes: `docs/API-COMPATIBILITY.md`.
+- `docs/LIMITS.md`: every limit for files, web pages, models and index files from others, with its default. New optional settings:
+  `CodeAnalyzerOptions.MaxParserTime` (30 seconds) and `HuggingFaceOptions.ListTimeout` (1 minute). Damaged documents, index files, model
+  lists, web pages and chat models fail with an engine error code instead of an exception of the library underneath.
 - `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native
   ONNX Runtime.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.

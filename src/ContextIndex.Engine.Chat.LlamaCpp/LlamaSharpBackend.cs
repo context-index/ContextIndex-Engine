@@ -33,6 +33,8 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         {
             throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelNotFound));
         }
+        // Before llama.cpp sees the file: some damage makes it end the process instead of reporting a failure.
+        LlamaNative.Run(() => GgufHeader.Check(options.ModelPath), EngineMessageCodes.ChatModelLoadFailed, cancellationToken);
         LlamaNative.EnsureLoaded(options.GpuLayers > 0, options.ConfigureNativeLibrary);
         var parameters = new ModelParams(options.ModelPath)
         {

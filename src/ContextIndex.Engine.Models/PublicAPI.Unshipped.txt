@@ -38,6 +38,8 @@ ContextIndex.Engine.Models.HuggingFaceOptions.Equals(ContextIndex.Engine.Models.
 ContextIndex.Engine.Models.HuggingFaceOptions.GetAccessTokenAsync.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<string?>>?
 ContextIndex.Engine.Models.HuggingFaceOptions.GetAccessTokenAsync.init -> void
 ContextIndex.Engine.Models.HuggingFaceOptions.HuggingFaceOptions() -> void
+ContextIndex.Engine.Models.HuggingFaceOptions.ListTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Models.HuggingFaceOptions.ListTimeout.init -> void
 ContextIndex.Engine.Models.IModelCatalog
 ContextIndex.Engine.Models.IModelCatalog.Find(string! id) -> ContextIndex.Engine.Models.ModelManifest?
 ContextIndex.Engine.Models.IModelCatalog.Models.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.ModelManifest!>!

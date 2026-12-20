@@ -28,7 +28,7 @@
   <ItemGroup>
     <!-- The closure reader of the repository's own architecture tests (not part of the Testing package). -->
     <Compile Include="..\Shared\PackageClosure.cs" LinkBase="Shared" />
-    <Compile Include="..\Shared\EngineExceptionTests.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\EngineExceptionTests.cs;..\Shared\HostileInput.cs" LinkBase="Shared" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

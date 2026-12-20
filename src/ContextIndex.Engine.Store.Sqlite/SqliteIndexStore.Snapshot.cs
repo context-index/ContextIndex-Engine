@@ -129,11 +129,11 @@ public sealed partial class SqliteIndexStore
         {
             return null;
         }
-        var (instance, generation) = await lease.Connection.QuerySingleAsync<(string? Instance, long Generation)>(
+        var (instance, generation) = await SqliteFailures.StoredAsync(lease.Connection.QuerySingleAsync<(string? Instance, long Generation)>(
             new CommandDefinition(
                 "SELECT (SELECT value FROM store_props WHERE name = @name), " +
                 "IFNULL((SELECT generation FROM generations WHERE collection_id = @collectionId), 0);",
-                new { name = SqliteSchema.InstanceProperty, collectionId }, transaction, cancellationToken: cancellationToken));
+                new { name = SqliteSchema.InstanceProperty, collectionId }, transaction, cancellationToken: cancellationToken)));
         return new Stamp(instance, generation);
     }
 

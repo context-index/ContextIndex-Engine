@@ -107,7 +107,7 @@ public sealed class PostgreSqlRunJournal : IRunJournal
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
-                runs.Add(ReadRun(reader));
+                runs.Add(PostgreSqlFailures.Stored(reader, ReadRun));
             }
             return runs;
         });

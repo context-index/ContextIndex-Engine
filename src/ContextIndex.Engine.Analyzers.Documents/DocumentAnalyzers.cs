@@ -56,6 +56,11 @@ public static class DocumentAnalyzers
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxUnpackedBytes, nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxArchiveEntries, nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxCells, nameof(options));
-        return [new WordAnalyzer(options), new PowerPointAnalyzer(options), new ExcelAnalyzer(options), new HtmlAnalyzer(options), new MarkdownAnalyzer(options)];
+        IDocumentAnalyzer[] analyzers =
+        [
+            new WordAnalyzer(options), new PowerPointAnalyzer(options), new ExcelAnalyzer(options), new HtmlAnalyzer(options),
+            new MarkdownAnalyzer(options),
+        ];
+        return [.. analyzers.Select(analyzer => new DamageReportingAnalyzer(analyzer))];
     }
 }

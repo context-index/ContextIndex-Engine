@@ -41,13 +41,15 @@ public sealed partial class SqliteIndexStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            items.Add(new PendingChunk(
+            items.Add(SqliteFailures.Stored(reader, static reader => new PendingChunk(
                 reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
                 reader.GetString(4))
             {
                 Title = reader.IsDBNull(5) ? null : reader.GetString(5),
-                HeadingPath = reader.IsDBNull(6) ? null : JsonSerializer.Deserialize<string[]>(reader.GetString(6), Json),
-            });
+                HeadingPath = reader.IsDBNull(6)
+                    ? null
+                    : JsonSerializer.Deserialize<string[]>(reader.GetString(6), Json),
+            }));
         }
         if (items.Count > limit)
         {
@@ -271,9 +273,9 @@ public sealed partial class SqliteIndexStore
     {
         await using var lease = await OpenReadAsync(cancellationToken);
         var connection = lease.Connection;
-        return await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
+        return await SqliteFailures.StoredAsync(connection.ExecuteScalarAsync<long?>(new CommandDefinition(
             "SELECT generation FROM generations WHERE collection_id = @collectionId;", new { collectionId },
-            cancellationToken: cancellationToken)) ?? 0;
+            cancellationToken: cancellationToken))) ?? 0;
     }
 
     /// <summary>Native sweep by run number: documents written during the run carry its number in the same transaction.</summary>
@@ -495,16 +497,16 @@ public sealed partial class SqliteIndexStore
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
-                nodes.Add(new GraphNode(reader.GetString(0), reader.GetString(1), reader.GetString(2))
+                nodes.Add(SqliteFailures.Stored(reader, static reader => new GraphNode(reader.GetString(0), reader.GetString(1), reader.GetString(2))
                 {
                     SourceId = reader.IsDBNull(3) ? null : ParseSource(reader.GetString(3)),
                     DocumentKey = reader.IsDBNull(4) ? null : reader.GetString(4),
-                });
+                }));
             }
         }
-        var edges = (await connection.QueryAsync<(string From, string To, string Kind)>(new CommandDefinition(
+        var edges = (await SqliteFailures.StoredAsync(connection.QueryAsync<(string From, string To, string Kind)>(new CommandDefinition(
                 "SELECT from_id, to_id, kind FROM graph_edges WHERE collection_id = @c ORDER BY id;", new { c = collectionId },
-                cancellationToken: cancellationToken)))
+                cancellationToken: cancellationToken))))
             .Select(row => new GraphEdge(row.From, row.To, row.Kind))
             .ToList();
         return new GraphData(nodes, edges);
@@ -524,7 +526,8 @@ public sealed partial class SqliteIndexStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            vectors.Add(new ExportedVector(reader.GetInt32(0), reader.GetString(1), FromBlob((byte[])reader.GetValue(2))));
+            vectors.Add(SqliteFailures.Stored(reader, static reader =>
+                new ExportedVector(reader.GetInt32(0), reader.GetString(1), FromBlob((byte[])reader.GetValue(2)))));
         }
         return vectors;
     }
@@ -537,13 +540,13 @@ public sealed partial class SqliteIndexStore
         }
     }
 
-    private static StoredVector ReadVector(SqliteDataReader reader) => new(
+    private static StoredVector ReadVector(SqliteDataReader reader) => SqliteFailures.Stored(reader, static reader => new StoredVector(
         reader.GetInt64(0),
         reader.GetInt64(1),
         ParseSource(reader.GetString(2)),
         reader.GetString(3),
         reader.IsDBNull(4) ? null : reader.GetString(4),
-        FromBlob((byte[])reader.GetValue(5)));
+        FromBlob((byte[])reader.GetValue(5))));
 
     /// <summary>float32 little-endian, independent of the machine's byte order.</summary>
     private static byte[] ToBlob(ReadOnlySpan<float> vector)

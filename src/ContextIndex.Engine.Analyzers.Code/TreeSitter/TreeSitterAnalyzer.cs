@@ -32,7 +32,7 @@ internal sealed unsafe class TreeSitterAnalyzer(SyntaxRules rules, CodeAnalyzerO
                 continue;
             }
             // JSX is an error for the grammar of TypeScript, and a class in a header for the one of C: then the second one reads the file.
-            if (grammar.Parse(kind, text, Options.MaxParserMemoryBytes, Walk, cancellationToken))
+            if (grammar.Parse(kind, text, Options, Walk, cancellationToken))
             {
                 return;
             }
