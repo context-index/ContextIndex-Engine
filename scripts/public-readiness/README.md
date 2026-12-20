@@ -98,15 +98,15 @@ repo=context-index/ContextIndex-Engine
 ## First preview on nuget.org, only when step 12 is green
 
 14. **by hand** nuget.org: an account with two-factor login and a Trusted Publishing policy for owner `context-index`, repository
-    `ContextIndex-Engine`, workflow `release.yml`, environment `nuget.org`.
-15. **by hand** GitHub: the environment `nuget.org` with the maintainer as required reviewer, for tags `v*` only. **gh** Then:
+    `ContextIndex-Engine`, workflow `publish-nuget.yml`, environment `nuget`.
+15. **by hand** GitHub: the environment `nuget` with the maintainer as required reviewer, for tags `v*` only. **gh** Then, last of all:
 
     ```
     gh variable set NUGET_USER -R $repo --body <profile name on nuget.org>
     gh variable set NUGET_PUBLISH_ENABLED -R $repo --body true
     ```
 
-16. **by hand** The release, as described in [docs/RELEASING.md](../../docs/RELEASING.md).
+16. **by hand** The release, as described in [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 17. **by hand** Ask nuget.org to reserve the prefix `ContextIndex.*`.
 
 ## Findings of the history scan

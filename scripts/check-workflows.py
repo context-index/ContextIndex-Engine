@@ -7,8 +7,9 @@
 - no workflow runs on self-hosted runners: code from pull requests must never reach a machine that keeps state;
 - no workflow uses workflow_run or pull_request_target, with one exception: cla.yml (the contributor agreement check) may use
   pull_request_target while it has exactly one pinned action step and no checkout, run step or reference to the pull request's head;
-- write permissions are limited to the scopes in WRITE_SCOPES; release.yml starts only from tags, and its one write scope is id-token in
-  the protected environment nuget.org;
+- write permissions are limited to the scopes in WRITE_SCOPES; publish-nuget.yml starts only from version tags or by hand, does nothing
+  without the variable NUGET_PUBLISH_ENABLED except a rehearsal by hand, and its one write scope is id-token in the protected environment
+  nuget, in a job that runs only for version tags;
 - no script contains an expression with a value from outside (a branch name or a title could end the command): it goes through 'env';
 - no checkout leaves its token in the repository folder, where every later step and tool could read it;
 - cla.yml names the version and the SHA-256 of CONTRIBUTOR_ASSIGNMENT.md.
@@ -34,7 +35,7 @@ CLA_ACTION = re.compile(r"contributor-assistant/github-action@[0-9a-f]{40}")
 WRITE_SCOPES = {
     "cla.yml": {"actions", "pull-requests", "statuses"},
     "codeql.yml": {"security-events"},
-    "release.yml": {"id-token"},
+    "publish-nuget.yml": {"id-token"},
 }
 
 
@@ -128,15 +129,27 @@ def agreement_problems(code):
     return problems
 
 
-def release_problems(code):
+# The exact conditions of the two jobs: a looser one could publish from a branch or before the owner switched publishing on.
+PACK_CONDITION = "    if: vars.NUGET_PUBLISH_ENABLED == 'true' || github.event_name == 'workflow_dispatch'\n"
+PUBLISH_CONDITION = ("    if: vars.NUGET_PUBLISH_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v') "
+                     "&& !github.event.repository.private\n")
+
+
+def publish_problems(code):
+    """Why publish-nuget.yml could publish something that the owner did not release."""
     problems = []
     trigger = code.split("\npermissions:", 1)[0]
-    if re.search(r"\b(branches|pull_request|schedule|workflow_dispatch)\b", trigger) or "tags:" not in trigger:
-        problems.append("it must start only from tags")
+    events = set(re.findall(r"^  ([A-Za-z_]+):", trigger.split("\non:", 1)[-1], re.MULTILINE))
+    if events != {"push", "workflow_dispatch"} or not re.search(r"^  push:\n    tags: \[\"v\*\"\]\n  workflow_dispatch:\s*\Z", trigger, re.MULTILINE):
+        problems.append("it must start only from version tags (v*) and by hand, without inputs")
     for job, body in jobs_of(code).items():
-        if any_write.search(body) and not (
-                "    environment: nuget.org\n" in body and "vars.NUGET_PUBLISH_ENABLED == 'true'" in body and "actions/checkout" not in body):
-            problems.append(f"job '{job}' has write permissions outside the guarded environment nuget.org")
+        if any_write.search(body):
+            if not ("    environment: nuget\n" in body and PUBLISH_CONDITION in body and "actions/checkout" not in body):
+                problems.append(f"job '{job}' has write permissions without the environment nuget, its exact condition, or with a checkout")
+        elif PACK_CONDITION not in body:
+            problems.append(f"job '{job}' must do nothing for a tag until NUGET_PUBLISH_ENABLED is 'true'")
+        elif "nuget push" in body:
+            problems.append(f"job '{job}' must not push packages")
     if "secrets." in code:
         problems.append("it must not use stored secrets")
     return problems
@@ -172,8 +185,8 @@ for workflow in sorted(root.glob("*.y*ml")):
         errors.append(f"{workflow.name}: write permissions {sorted(extra)} are not allowed (WRITE_SCOPES)")
     if workflow.name == "cla.yml":
         errors.extend(f"cla.yml: {problem}" for problem in agreement_problems(code))
-    if workflow.name == "release.yml":
-        errors.extend(f"release.yml: {problem}" for problem in release_problems(code))
+    if workflow.name == "publish-nuget.yml":
+        errors.extend(f"publish-nuget.yml: {problem}" for problem in publish_problems(code))
 for error in errors:
     print("ERROR:", error)
 if errors:

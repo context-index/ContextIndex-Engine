@@ -4,14 +4,15 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Releasing
 
-Packages are published to nuget.org only by the workflow `release.yml`, started by a version tag that the maintainer pushes.
+Packages are published to nuget.org only by the workflow `publish-nuget.yml`, for a version tag that the maintainer pushes. This page explains
+the release and its checks; [PUBLISHING.md](PUBLISHING.md) is the list of steps in their order.
 
 ## Before the tag
 
 1. `VersionPrefix` and `VersionSuffix` in `Directory.Build.props` are the new version. All packages share it.
 2. `CHANGELOG.md` has the version with its date, and "Index rebuild required" when the index format changed.
 3. Stable versions only: `python3 scripts/check-public-api.py --freeze` moves the entries of `PublicAPI.Unshipped.txt` to `PublicAPI.Shipped.txt`
-   in every package. A preview keeps them unshipped. The release workflow checks this (`check-public-api.py --release`).
+   in every package. A preview keeps them unshipped. The workflow checks this (`check-public-api.py --release`).
 4. From the second stable release on, `PackageValidationBaselineVersion` in `src/Directory.Build.props` is the last released version
    (the workflow checks that too). The rules for breaking changes are in [API-COMPATIBILITY.md](API-COMPATIBILITY.md).
 5. `natives.json` and `THIRD-PARTY-NOTICES.md` match the dependencies (see "When a dependency changed"). CI checks this.
@@ -26,11 +27,12 @@ git push origin v0.1.0-preview.1
 
 The workflow checks that the tag matches the version and that the commit is on `main`, builds, tests, packs, adds an SBOM to every package
 with `scripts/make-sbom.py`, and checks the packages with `scripts/check-packages.py`. The job `publish` then waits for approval in the
-environment `nuget.org`. It uses nuget.org Trusted Publishing: GitHub's identity token is exchanged for a key that is valid for a short
+environment `nuget`. It uses nuget.org Trusted Publishing: GitHub's identity token is exchanged for a key that is valid for a short
 time, so no API key is stored.
 
-It publishes only when the repository is public and the repository variable `NUGET_PUBLISH_ENABLED` is `true`. Otherwise the run ends
-after the checks and keeps the packages and the SBOMs as workflow artifacts.
+It publishes only when the repository is public and the repository variable `NUGET_PUBLISH_ENABLED` is `true`; until then a tag does nothing.
+Started by hand on a branch (`gh workflow run publish-nuget.yml --ref main`) the workflow is a rehearsal: it builds, tests, packs and checks,
+keeps the packages and the SBOMs as workflow artifacts, and never publishes.
 
 A published version cannot be replaced or deleted on nuget.org, only unlisted. Fix a mistake with a new version.
 

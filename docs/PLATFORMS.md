@@ -38,7 +38,7 @@ brings. This page lists them and says what is tested and what is only expected.
 Change a row to "tested in CI" after the first green run of its job. GitHub no longer offers `macos-13`; `macos-15-intel` is the Intel runner.
 
 CI builds and runs all tests in Debug on every platform, and packs once, in Release on `ubuntu-latest`. The Release tests run in
-`release.yml`. Not tested anywhere: musl (Alpine), 32-bit and mobile platforms, although SQLite has files for them, and GPUs.
+`publish-nuget.yml`. Not tested anywhere: musl (Alpine), 32-bit and mobile platforms, although SQLite has files for them, and GPUs.
 
 The tests of right-to-left PDF text draw their own glyphs and need no installed font, so they run on every platform. There is no test yet
 that prints a document with real Arabic fonts.

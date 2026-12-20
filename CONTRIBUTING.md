@@ -59,4 +59,4 @@ A new public type or member needs its line in `PublicAPI.Unshipped.txt` of the p
 adds it). What counts as a breaking change is in [docs/API-COMPATIBILITY.md](docs/API-COMPATIBILITY.md).
 
 Files that cannot carry a comment are listed in `REUSE.toml`. `pipx run reuse lint` checks the licence data. Maintainers: the release
-steps are in [docs/RELEASING.md](docs/RELEASING.md).
+steps are in [docs/PUBLISHING.md](docs/PUBLISHING.md), the checks in [docs/RELEASING.md](docs/RELEASING.md).

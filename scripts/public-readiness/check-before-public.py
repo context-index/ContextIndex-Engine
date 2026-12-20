@@ -33,7 +33,7 @@ REQUIRED_FILES = (
     "SECURITY.md", "CONTRIBUTING.md", "CONTRIBUTOR_ASSIGNMENT.md", "CODE_OF_CONDUCT.md", "AGENTS.md", ".gitattributes", ".github/CODEOWNERS",
     ".github/pull_request_template.md", ".github/dependabot.yml", ".github/ISSUE_TEMPLATE/bug.yml", ".github/ISSUE_TEMPLATE/feature.yml",
     ".github/ISSUE_TEMPLATE/config.yml", ".github/workflows/ci.yml", ".github/workflows/cla.yml", ".github/workflows/codeql.yml",
-    ".github/workflows/release.yml")
+    ".github/workflows/publish-nuget.yml")
 PLACEHOLDER = re.compile(r"\bTODO\b|\bTBD\b|\[INSERT|\bFIXME\b")
 GIT_ATTRIBUTES = ("*.md linguist-documentation", "*.mdx linguist-documentation", "docs/** linguist-documentation",
                   "docs-site/** linguist-documentation", "*.md linguist-detectable=false")
