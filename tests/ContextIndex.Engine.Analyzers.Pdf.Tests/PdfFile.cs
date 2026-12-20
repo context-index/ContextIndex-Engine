@@ -157,7 +157,7 @@ internal static class PdfFile
             .. forms.Length == 0 ? [Ascii("null")] : forms,
         ]);
 
-    private static byte[] Write(string trailer, params byte[][] objects)
+    public static byte[] Write(string trailer, params byte[][] objects)
     {
         var file = new MemoryStream();
         file.Write("%PDF-1.7\n"u8);
@@ -179,10 +179,10 @@ internal static class PdfFile
         return file.ToArray();
     }
 
-    private static byte[] Stream(string dictionary, byte[] data) =>
+    public static byte[] Stream(string dictionary, byte[] data) =>
         [.. Ascii($"<<{dictionary}/Length {data.Length}>>stream\n"), .. data, .. "\nendstream"u8];
 
-    private static byte[] Deflate(Action<Stream> write)
+    public static byte[] Deflate(Action<Stream> write)
     {
         var data = new MemoryStream();
         using (var stream = new ZLibStream(data, CompressionLevel.Fastest, leaveOpen: true))
@@ -192,5 +192,5 @@ internal static class PdfFile
         return data.ToArray();
     }
 
-    private static byte[] Ascii(string text) => Encoding.Latin1.GetBytes(text);
+    public static byte[] Ascii(string text) => Encoding.Latin1.GetBytes(text);
 }

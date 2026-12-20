@@ -22,7 +22,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The closure reader and the error code tests of the repository (not part of the Testing package). -->
-    <Compile Include="..\Shared\PackageClosure.cs;..\Shared\EngineExceptionTests.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\PackageClosure.cs;..\Shared\EngineExceptionTests.cs;..\Shared\HostileInput.cs" LinkBase="Shared" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>
