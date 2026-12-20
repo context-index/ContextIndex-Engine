@@ -563,12 +563,12 @@ public sealed partial class SqliteIndexStore
             {
                 if (await reader.ReadAsync(cancellationToken))
                 {
-                    var (id, hash, fingerprint) = SqliteFailures.Stored(
+                    var (storedId, storedHash, storedFingerprint) = SqliteFailures.Stored(
                         reader, static reader => (reader.GetInt64(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
-                    existingId = id;
+                    existingId = storedId;
                     sameContent = !forceReplace
-                        && string.Equals(hash, document.ContentHash, StringComparison.Ordinal)
-                        && string.Equals(fingerprint, document.AnalyzerFingerprint, StringComparison.Ordinal);
+                        && string.Equals(storedHash, document.ContentHash, StringComparison.Ordinal)
+                        && string.Equals(storedFingerprint, document.AnalyzerFingerprint, StringComparison.Ordinal);
                 }
             }
             var run = await CurrentRunAsync(document.CollectionId, source);
