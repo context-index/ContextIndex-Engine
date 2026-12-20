@@ -35,7 +35,8 @@ First preview.
 - `ContextIndex.Engine.Chat`: answers over the index with citations, prompts within a token budget, streaming, conversations, tools that run
   only after the host approved the call, one measurement per turn. The model comes from the host (`IChatModel`).
 - `ContextIndex.Engine.Chat.LlamaCpp`: local GGUF models through llama.cpp, loaded on demand and unloaded when idle. The application adds the
-  native backend package.
+  native backend package. Models with the `<tool_call>` format (Qwen 2.5, Qwen 3, Granite 4.0) can ask for tools; a grammar keeps their calls to
+  the offered names and argument types.
 - `ContextIndex.Engine.Scheduling`: runs after file changes, periodic rescans, priorities and limits, pausing on conditions of the host, retries,
   continuing after a crash.
 - `ContextIndex.Engine.WebSearch`: web search with a SearXNG instance of the host and a page fetcher that reaches only public addresses, with

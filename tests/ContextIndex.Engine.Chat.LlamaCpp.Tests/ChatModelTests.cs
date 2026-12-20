@@ -142,7 +142,7 @@ public sealed class ChatModelTests
     }
 
     [Fact]
-    public async Task Tools_are_refused()
+    public async Task Tools_are_refused_when_the_model_does_not_support_them()
     {
         await using var model = await new FakeBackend().OpenAsync();
         var tool = new ChatToolDefinition("now", "The time", "{}");
