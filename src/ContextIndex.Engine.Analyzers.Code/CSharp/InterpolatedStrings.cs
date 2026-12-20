@@ -27,9 +27,19 @@ internal static class InterpolatedStrings
     /// <param name="Dollars">The number of braces that begin an expression; 0 for a string without expressions.</param>
     private readonly record struct Frame(Part Part, char Close, int Quotes, int Dollars);
 
-    /// <summary>True when an interpolated string has more than <paramref name="maximum"/> open brackets and strings at one place.</summary>
+    /// <summary>
+    /// How often the text may be read again on average, because a string is also checked by itself inside another one. Code never gets
+    /// near it; without it, strings that are never closed would cost time that grows with the square of the text.
+    /// </summary>
+    private const int MaxRepeats = 32;
+
+    /// <summary>
+    /// True when an interpolated string has more than <paramref name="maximum"/> open brackets and strings at one place, or when finding
+    /// out would take too long.
+    /// </summary>
     public static bool AreDeeperThan(string text, int maximum, CancellationToken cancellationToken)
     {
+        var left = ((long)MaxRepeats * text.Length) + 1_000_000;
         var open = new Stack<Frame>();
         for (var at = text.IndexOf('$'); at >= 0 && at < text.Length; at = text.IndexOf('$', at))
         {
@@ -41,6 +51,7 @@ internal static class InterpolatedStrings
             }
             // The next search begins behind the quotation mark: a string inside this one is checked by itself as well.
             at = position;
+            cancellationToken.ThrowIfCancellationRequested();
             open.Clear();
             open.Push(first);
             for (var count = 1; open.Count > 0 && position < text.Length; count++)
@@ -61,6 +72,11 @@ internal static class InterpolatedStrings
                 {
                     return true;
                 }
+            }
+            left -= position - at;
+            if (left < 0)
+            {
+                return true;
             }
         }
         return false;

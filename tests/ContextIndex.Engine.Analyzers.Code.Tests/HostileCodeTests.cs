@@ -163,6 +163,44 @@ public sealed class HostileCodeTests
         Assert.Equal(15_001, document.Headings.Count);
     }
 
+    /// <summary>Shapes whose time could grow with the square of their length, close to the largest size that is read.</summary>
+    private static string LongFile(string shape)
+    {
+        const int Size = 1_900_000;
+        static string Fill(string start, string part, int size) => start + string.Concat(Enumerable.Repeat(part, (size - start.Length) / part.Length));
+        return shape switch
+        {
+            "strings with an open line comment" => Fill("", "$\"{//", Size),
+            "strings with an open comment" => Fill("", "$\"{/*", Size),
+            "open verbatim strings in raw strings" =>
+                string.Concat(Enumerable.Range(0, 1_300).Select(i => "$" + new string('"', 1_303 - i))) + new string(' ', Size - 849_550),
+            "conditions on one line" => Fill("", "#elif ", Size),
+            "closing braces behind open brackets" => Fill("class C{int x=}" + new string('(', 900), "}", Size),
+            "declarations below a long comment" => Fill("", "//\n", Size / 2) + Fill("", "a;", Size / 2),
+            "annotated members of a deep class" => Fill(string.Concat(Enumerable.Repeat("class C {\n", 12)), "@A x;\n", Size),
+            "classes below a long comment" => Fill("", "//\n", Size / 4) + Fill("", "class A{}", Size / 4),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+        };
+    }
+
+    [Theory]
+    [InlineData("csharp", "strings with an open line comment")]
+    [InlineData("csharp", "strings with an open comment")]
+    [InlineData("csharp", "open verbatim strings in raw strings")]
+    [InlineData("csharp", "conditions on one line")]
+    [InlineData("csharp", "closing braces behind open brackets")]
+    [InlineData("dart", "declarations below a long comment")]
+    [InlineData("dart", "annotated members of a deep class")]
+    [InlineData("javascript", "classes below a long comment")]
+    public async Task A_long_file_costs_no_quadratic_time(string kind, string shape)
+    {
+        var text = LongFile(shape);
+        Assert.InRange(text.Length, 900_000, 2 * 1024 * 1024);
+        var time = Stopwatch.StartNew();
+        await ReadsAsync(kind, text);
+        Assert.InRange(time.Elapsed.TotalSeconds, 0, 15);
+    }
+
     [Fact]
     public async Task The_native_parser_is_stopped_when_it_needs_too_much_memory()
     {
