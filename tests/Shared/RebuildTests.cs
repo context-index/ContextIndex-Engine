@@ -499,7 +499,7 @@ public abstract class RebuildTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
-    public async Task A_search_that_is_loading_vectors_survives_the_swap()
+    public async Task A_semantic_search_survives_a_swap_while_it_reads_the_vectors()
     {
         var provider = new FakeProvider("m");
         await CreateOldIndexAsync(provider: provider);
@@ -508,12 +508,13 @@ public abstract class RebuildTests<TFactory> : StoreTestBase<TFactory>
         await using var engine = await OpenAsync(store, new RebuildOptions { Embeddings = provider }, provider);
         var loading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var proceed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        store.Before = name => name == "Pending" && loading.TrySetResult() ? proceed.Task : Task.CompletedTask;
+        // A store without its own vector search loads the vectors first, which starts with the pending passages.
+        store.Before = name => name is "Pending" or "VectorSearch" && loading.TrySetResult() ? proceed.Task : Task.CompletedTask;
         var early = FindAsync(engine, "x", SearchMode.Semantic);
         await loading.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
         AssertSwapped(await engine.RebuildAsync(CollectionA, cancellationToken: Ct));
-        // This search releases the vectors of the old version while the first one still loads them.
+        // This search releases loaded vectors of the old version while the first one still needs them.
         Assert.Equal(5, (await FindAsync(engine, "x", SearchMode.Semantic)).Length);
         proceed.SetResult();
         Assert.Equal(5, (await early.WaitAsync(TimeSpan.FromSeconds(30), Ct)).Length);

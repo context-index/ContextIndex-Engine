@@ -100,6 +100,10 @@ public sealed class FaultyStore(IndexStoreBase inner) : DelegatingIndexStore(inn
         KeywordQuery query, CancellationToken cancellationToken) =>
         CallAsync("Search", () => base.KeywordSearchCoreAsync(query, cancellationToken));
 
+    protected override ValueTask<IReadOnlyList<VectorHit>> SearchVectorsCoreAsync(
+        VectorQuery query, CancellationToken cancellationToken) =>
+        CallAsync("VectorSearch", () => base.SearchVectorsCoreAsync(query, cancellationToken));
+
     protected override ValueTask<IReadOnlyList<StoredChunk>> GetChunksCoreAsync(
         IReadOnlyList<long> chunkIds, CancellationToken cancellationToken) =>
         CallAsync("Chunks", () => base.GetChunksCoreAsync(chunkIds, cancellationToken));
