@@ -26,7 +26,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Store.Sqlite` ★ | the index in one SQLite file, no server | `Engine` | a file path | 31 (SQLite, every platform) | 189 KiB / 27.91 MiB |
 | `ContextIndex.Engine.Store.PostgreSql` | the index in a schema of a PostgreSQL database; several processes, one write lease | `Abstractions` | a PostgreSQL server with the `vector` extension (pgvector) | none | 170 KiB / 1.07 MiB |
 | `ContextIndex.Engine.Analyzers.Documents` ★ | Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | `Engine` | nothing | none | 94 KiB / 4.26 MiB |
-| `ContextIndex.Engine.Analyzers.Code` ★ | C#, TypeScript, Python, Java, Go, Rust and more, cut at their declarations | `Engine` | nothing | 257 (TreeSitter grammars, every platform; 63 to 71 MB per platform) | 103 KiB / 70.23 MiB |
+| `ContextIndex.Engine.Analyzers.Code` ★ | C#, TypeScript, Python, Java, Go, Rust and more, cut at their declarations | `Engine` | nothing | 257 (TreeSitter grammars, every platform; 63 to 71 MB per platform) | 104 KiB / 70.23 MiB |
 | `ContextIndex.Engine.Analyzers.Pdf` ★ | PDF into text with page numbers, read in a helper process | `Abstractions` | nothing on an installed .NET; a self-contained app calls `PdfHelper.RunIfRequested(args)` | none | 93 KiB / 16.32 MiB |
 | `ContextIndex.Engine.Hosting` ★ | the engine in a .NET generic host: opens and closes with the host, runs the scheduler | `Engine`, `Scheduling` | a host: `Microsoft.Extensions.Hosting` for `Host.CreateApplicationBuilder` (not brought by this package; a Worker Service has it) | none | 83 KiB / 790 KiB |
 | `ContextIndex.Engine.Scheduling` | when collections are synchronised: requests, file changes, rescans, retries, after a crash | `Engine` | a consent port (`RunConsent`); the default refuses every run the scheduler proposes | none | 124 KiB / 707 KiB |
@@ -85,7 +85,7 @@ with every version). "Package" is the compressed `.nupkg` of the engine package 
 |---|---|---|---|---|---|
 | `ContextIndex.Engine` | 284 KiB | none | 0 | 284 KiB | 583 KiB |
 | `ContextIndex.Engine.Abstractions` | 299 KiB | none | 0 | 299 KiB | 299 KiB |
-| `ContextIndex.Engine.Analyzers.Code` | 103 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.23 MiB |
+| `ContextIndex.Engine.Analyzers.Code` | 104 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.23 MiB |
 | `ContextIndex.Engine.Analyzers.Documents` | 94 KiB | 3.60 MiB | 0 | 3.69 MiB | 4.26 MiB |
 | `ContextIndex.Engine.Analyzers.Pdf` | 93 KiB | 15.94 MiB | 0 | 16.03 MiB | 16.32 MiB |
 | `ContextIndex.Engine.Chat` | 133 KiB | none | 0 | 133 KiB | 716 KiB |
