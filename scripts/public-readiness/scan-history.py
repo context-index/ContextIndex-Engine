@@ -67,7 +67,7 @@ PERSONAL_RULES = {
 }
 ATTRIBUTION = re.compile(r"(?im)^(?:co-authored-by:|claude-session:|.*generated with \[?claude).*")
 BOT_MAIL = re.compile(r"(?i)(?:@users\.noreply\.github\.com|^(?:noreply|support)@github\.com|@(?:[\w-]+\.)*example(?:\.(?:com|org|net))?|\.(?:example|test|invalid))$")
-PLACEHOLDER_USERS = {"me", "user", "users", "username", "you", "name", "runner", "public", "default", "someone", "alice", "bob"}
+PLACEHOLDER_USERS = {"me", "user", "users", "username", "you", "name", "runner", "public", "default", "someone", "tester", "alice", "bob"}
 
 
 @dataclasses.dataclass
