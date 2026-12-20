@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Searching;
 using ContextIndex.Engine.Storage;
 
@@ -23,6 +24,12 @@ public sealed record CollectionEmbedderOptions
 
     /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
+    /// <summary>Whether equal passages share their vectors. Off when the stored vectors come from another engine format.</summary>
+    internal bool ReuseStoredVectors { get; init; } = true;
+
+    /// <summary>Called with the totals after every stored page.</summary>
+    internal Action<CollectionEmbeddingResult>? PageStored { get; init; }
 }
 
 /// <summary>What a run of a <see cref="CollectionEmbedder"/> did.</summary>
@@ -74,6 +81,7 @@ public sealed class CollectionEmbedder
         string collectionId, Guid? runId = null, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
+        collectionId = await CollectionVersions.ResolveAsync(_store, collectionId, cancellationToken);
         var space = _provider.Space;
         if (!_options.AllowSpaceChange)
         {
@@ -84,7 +92,7 @@ public sealed class CollectionEmbedder
             await VectorSpaceGuard.RecordAsync(_store, collectionId, space, cancellationToken);
         }
         var result = new CollectionEmbeddingResult();
-        if (_store.Capabilities.IsCallable(StoreFeature.Deduplication))
+        if (_options.ReuseStoredVectors && _store.Capabilities.IsCallable(StoreFeature.Deduplication))
         {
             result = result with { Reused = await _store.ReuseEmbeddingsAsync(collectionId, space.Id, cancellationToken) };
         }
@@ -113,6 +121,7 @@ public sealed class CollectionEmbedder
                     busy += _options.TimeProvider.GetElapsedTime(started);
                 }
                 result = await StoreAsync(collectionId, space, page.Items, vectors, result, cancellationToken);
+                _options.PageStored?.Invoke(result);
             }
             while (cursor is not null);
         }

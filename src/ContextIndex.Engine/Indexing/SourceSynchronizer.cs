@@ -89,6 +89,9 @@ public sealed record SyncResult(
 {
     /// <summary>The part of <see cref="Skipped"/> that was not read again because an interrupted run had committed it.</summary>
     public int Resumed { get; init; }
+
+    /// <summary>Documents that could not be read and whose older version, if there is one, stays.</summary>
+    internal IReadOnlyList<string> Unread { get; init; } = [];
 }
 
 /// <summary>
@@ -141,12 +144,13 @@ public static class SourceSynchronizer
         var documents = new List<IndexDocument>();
         var revisions = new List<RevisionUpdate>();
         var rejected = new List<DocumentRejection>();
+        var unread = new List<string>();
         int skipped = 0, resumed = 0, extracted = 0, unchanged = 0, revisionsUpdated = 0, reindexed = 0, processed = 0, pending = 0;
         long batchCharacters = 0;
         string? lastKey = null;
 
         SyncResult Result(int removed) =>
-            new(skipped, extracted, unchanged, revisionsUpdated, reindexed, removed, rejected) { Resumed = resumed };
+            new(skipped, extracted, unchanged, revisionsUpdated, reindexed, removed, rejected) { Resumed = resumed, Unread = unread };
 
         void Keep(string key)
         {
@@ -310,6 +314,7 @@ public static class SourceSynchronizer
                 if (exception.EngineMessage.Code != EngineMessageCodes.DocumentEncrypted)
                 {
                     Keep(item.Key);
+                    unread.Add(item.Key);
                 }
             }
         }

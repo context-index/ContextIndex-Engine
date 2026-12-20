@@ -97,6 +97,20 @@ public sealed class StoreUnavailableException(EngineMessage message)
 }
 
 /// <summary>
+/// A rebuilt index is not complete and does not replace the old one (<see cref="EngineMessageCodes.RebuildSourceIncomplete"/>,
+/// <see cref="EngineMessageCodes.RebuildIncomplete"/>).
+/// </summary>
+public sealed class RebuildException(EngineMessage message)
+    : InvalidOperationException(message.EnglishText), IEngineMessageException
+{
+    /// <summary>The message with its stable code.</summary>
+    public EngineMessage EngineMessage { get; } = message;
+
+    /// <inheritdoc/>
+    public string ErrorCode => EngineMessage.Code;
+}
+
+/// <summary>
 /// The storage below a store failed: busy, damaged, full, not accessible. <see cref="Exception.InnerException"/> is the original error
 /// for a local log; its text can contain paths.
 /// </summary>

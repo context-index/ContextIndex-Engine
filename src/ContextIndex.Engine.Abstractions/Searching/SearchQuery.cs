@@ -20,6 +20,18 @@ public enum SearchMode
     Semantic,
 }
 
+/// <summary>The state of the collections a search used.</summary>
+public enum IndexState
+{
+    /// <summary>No collection is being rebuilt.</summary>
+    Current,
+
+    /// <summary>
+    /// At least one collection has an unfinished rebuild, running or interrupted. The answer comes from its old, complete version.
+    /// </summary>
+    Rebuilding,
+}
+
 /// <summary>A search over one or more collections of a store.</summary>
 public sealed record SearchQuery(string Text, IReadOnlyList<string> CollectionIds, SearchMode Mode = SearchMode.Hybrid)
 {
@@ -122,4 +134,25 @@ public sealed record SearchResult(IReadOnlyList<SearchHit> Hits, SearchMode Mode
     /// <see cref="EngineMessageCodes.SemanticSearchFailed"/>.
     /// </summary>
     public IReadOnlyList<EngineMessage> Warnings { get; init; } = [];
+
+    /// <summary>Whether a searched collection is being rebuilt.</summary>
+    public IndexState State { get; init; }
 }
+
+/// <summary>Where the passage of a stored <see cref="PassageRef"/> is now.</summary>
+public enum PassageMatch
+{
+    /// <summary>At its old position.</summary>
+    Exact,
+
+    /// <summary>The same text at another position of the same document.</summary>
+    Moved,
+
+    /// <summary>The document is gone or no longer has a passage with this text.</summary>
+    Missing,
+}
+
+/// <summary>The answer to the question where a stored passage is now.</summary>
+/// <param name="Match">What was found.</param>
+/// <param name="Passage">The current reference, to be stored in place of the old one; null when it is missing.</param>
+public sealed record PassageResolution(PassageMatch Match, PassageRef? Passage);

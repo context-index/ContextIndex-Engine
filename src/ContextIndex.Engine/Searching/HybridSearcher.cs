@@ -5,6 +5,7 @@
 
 using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Text;
 using ContextIndex.Engine.Vectors;
@@ -49,6 +50,8 @@ public sealed record HybridSearchOptions
 /// (<see cref="InMemoryVectorIndex"/>).</item>
 /// <item>A missing model or a failing embedder does not fail the search: the result has a warning, and a hybrid search uses
 /// keywords only.</item>
+/// <item>A collection that is being rebuilt is searched in its old version until the new one is complete. A search during which the
+/// version changes runs again, so it never mixes two versions.</item>
 /// <item>A passage that was deleted or no longer passes the filter when its text is read is left out; the next one moves up.</item>
 /// </list>
 /// </summary>
@@ -57,10 +60,16 @@ public sealed class HybridSearcher : IDisposable
     /// <summary>Most candidates each ranking contributes.</summary>
     private const int MaxCandidates = 600;
 
+    /// <summary>How often a search may start because the version of a collection changed meanwhile.</summary>
+    internal const int MaxAttempts = 3;
+
     private readonly IndexStoreBase _store;
     private readonly HybridSearchOptions _options;
     private readonly Lock _gate = new();
     private readonly Dictionary<(string Collection, string Model), InMemoryVectorIndex> _indexes = [];
+
+    /// <summary>The version of every searched collection, as the last search found it.</summary>
+    private readonly Dictionary<string, string> _versions = new(StringComparer.Ordinal);
     private bool _disposed;
 
     /// <summary>Creates a searcher over an open store. The store is not disposed with it.</summary>
@@ -78,21 +87,37 @@ public sealed class HybridSearcher : IDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
         var started = _options.TimeProvider.GetTimestamp();
         var filter = FilterOf(query, query.CollectionIds);
-        var (keyword, vectors, warnings) = await RankAsync(query, filter, CandidatesOf(query), _options.EmbedderFor, cancellationToken);
+        for (var attempt = 1; ; attempt++)
+        {
+            var (result, swapped) = await SearchOnceAsync(query, filter, cancellationToken);
+            if (!swapped || attempt == MaxAttempts)
+            {
+                _options.Events?.Publish(new StageMeasured(
+                    EngineStage.Search, _options.TimeProvider.GetElapsedTime(started), result.Hits.Count, MeasuredUnit.Results));
+                return result;
+            }
+        }
+    }
 
+    /// <summary>Returns also whether passages are missing because another version of a collection came into use.</summary>
+    private async ValueTask<(SearchResult Result, bool Swapped)> SearchOnceAsync(
+        SearchQuery query, SearchFilter filter, CancellationToken cancellationToken)
+    {
+        var rankings = await RankAsync(query, filter, CandidatesOf(query), _options.EmbedderFor, cancellationToken);
+        var (keyword, vectors, warnings) = rankings;
         var ranked = RankFusion.Fuse([(0, keyword)], vectors.Select(ranking => (IReadOnlyList<(int, VectorHit)>)[.. ranking.Hits.Select(hit => (0, hit))]));
         if (query.GroupByDocument)
         {
             ranked = RankFusion.GroupByDocument(ranked);
         }
-        var (hits, next) = await ReadPageAsync(ranked, filter, query.Offset, query.Limit, cancellationToken);
-        _options.Events?.Publish(new StageMeasured(
-            EngineStage.Search, _options.TimeProvider.GetElapsedTime(started), hits.Count, MeasuredUnit.Results));
-        return new SearchResult(hits, query.Mode == SearchMode.Hybrid && vectors.Count == 0 ? SearchMode.Keyword : query.Mode)
+        var (hits, next, missing) = await ReadPageAsync(ranked, filter, rankings.Scope, query.Offset, query.Limit, cancellationToken);
+        var result = new SearchResult(hits, query.Mode == SearchMode.Hybrid && vectors.Count == 0 ? SearchMode.Keyword : query.Mode)
         {
             HasMore = next < ranked.Count,
             Warnings = warnings,
+            State = rankings.Scope.State,
         };
+        return (result, missing && await rankings.Scope.HasMovedAsync(_store, cancellationToken));
     }
 
     internal static SearchFilter FilterOf(SearchQuery query, IReadOnlyList<string> collectionIds) =>
@@ -110,15 +135,36 @@ public sealed class HybridSearcher : IDisposable
     internal async ValueTask<StoreRankings> RankAsync(
         SearchQuery query, SearchFilter filter, int candidates, Func<string, QueryEmbedder?> embedderFor, CancellationToken cancellationToken)
     {
+        for (var attempt = 1; ; attempt++)
+        {
+            var scope = await CollectionScope.ReadAsync(_store, filter.CollectionIds, cancellationToken);
+            ForgetReplacedVersions(scope);
+            var rankings = await RankAsync(query, filter, scope, candidates, embedderFor, cancellationToken);
+            // A version that was replaced meanwhile may have been deleted under the search.
+            if (attempt == MaxAttempts || !await scope.HasMovedAsync(_store, cancellationToken))
+            {
+                return rankings;
+            }
+        }
+    }
+
+    private async ValueTask<StoreRankings> RankAsync(
+        SearchQuery query,
+        SearchFilter filter,
+        CollectionScope scope,
+        int candidates,
+        Func<string, QueryEmbedder?> embedderFor,
+        CancellationToken cancellationToken)
+    {
         // Each search starts on its own thread-pool task: stores and local models may work synchronously.
         var keywordTask = query.Mode == SearchMode.Semantic
             ? Task.FromResult<IReadOnlyList<KeywordHit>>([])
-            : Task.Run(() => KeywordSearchAsync(query, filter, candidates, cancellationToken), cancellationToken);
+            : Task.Run(() => KeywordSearchAsync(query, scope.Apply(filter), candidates, cancellationToken), cancellationToken);
         var semanticTask = query.Mode == SearchMode.Keyword
             ? Task.FromResult(StoreRankings.None)
-            : Task.Run(() => SemanticSearchAsync(query.Text, filter, candidates, embedderFor, cancellationToken), cancellationToken);
+            : Task.Run(() => SemanticSearchAsync(query.Text, filter, scope, candidates, embedderFor, cancellationToken), cancellationToken);
         await Task.WhenAll(keywordTask, semanticTask);
-        return await semanticTask with { Keyword = await keywordTask };
+        return await semanticTask with { Keyword = await keywordTask, Scope = scope };
     }
 
     /// <summary>Releases the in-memory vector indexes.</summary>
@@ -174,7 +220,12 @@ public sealed class HybridSearcher : IDisposable
             cancellationToken);
 
     private async Task<StoreRankings> SemanticSearchAsync(
-        string text, SearchFilter filter, int limit, Func<string, QueryEmbedder?> embedderFor, CancellationToken cancellationToken)
+        string text,
+        SearchFilter filter,
+        CollectionScope scope,
+        int limit,
+        Func<string, QueryEmbedder?> embedderFor,
+        CancellationToken cancellationToken)
     {
         var warnings = new List<EngineMessage>();
         // Ordered by model: the order of the rankings never depends on the order of the collections.
@@ -188,7 +239,7 @@ public sealed class HybridSearcher : IDisposable
                 continue;
             }
             // Vectors of another model would just not be found: say so instead of answering with nothing.
-            if (await VectorSpaceGuard.ReadAsync(_store, collectionId, cancellationToken) is { } stored && stored != embedder.Model)
+            if (await VectorSpaceGuard.ReadStoredAsync(_store, scope.StoredIds[collectionId], cancellationToken) is { } stored && stored != embedder.Model)
             {
                 warnings.Add(EngineMessage.Create(
                     EngineMessageCodes.SemanticSearchFailed, ("Model", embedder.Model), ("Error", EngineMessageCodes.VectorSpaceMismatch)));
@@ -198,7 +249,7 @@ public sealed class HybridSearcher : IDisposable
             {
                 models[embedder.Model] = group = (embedder, []);
             }
-            group.Collections.Add(collectionId);
+            group.Collections.Add(scope.StoredIds[collectionId]);
         }
         if (withoutModel > 0)
         {
@@ -238,6 +289,24 @@ public sealed class HybridSearcher : IDisposable
         return [.. hits.OrderByDescending(hit => hit.Score).ThenBy(hit => hit.ChunkId).Take(query.Limit)];
     }
 
+    /// <summary>Releases the vectors of versions that are no longer in use.</summary>
+    private void ForgetReplacedVersions(CollectionScope scope)
+    {
+        lock (_gate)
+        {
+            foreach (var (collectionId, storedId) in scope.StoredIds)
+            {
+                _versions[collectionId] = storedId;
+            }
+            foreach (var key in _indexes.Keys.Where(key => !_versions.ContainsValue(key.Collection)).ToArray())
+            {
+                _indexes.Remove(key, out var index);
+                _options.Trimmer?.Unregister(index!);
+                index!.Dispose();
+            }
+        }
+    }
+
     private InMemoryVectorIndex IndexOf(string collectionId, string model)
     {
         lock (_gate)
@@ -254,25 +323,28 @@ public sealed class HybridSearcher : IDisposable
 
     /// <summary>
     /// Reads up to <paramref name="limit"/> passages from rank <paramref name="offset"/> on. Returns also the rank after the last one
-    /// used.
+    /// used, and whether a passage was gone.
     /// </summary>
-    private async ValueTask<(List<SearchHit> Hits, int Next)> ReadPageAsync(
-        List<FusedHit> ranked, SearchFilter filter, int offset, int limit, CancellationToken cancellationToken)
+    private async ValueTask<(List<SearchHit> Hits, int Next, bool Missing)> ReadPageAsync(
+        List<FusedHit> ranked, SearchFilter filter, CollectionScope scope, int offset, int limit, CancellationToken cancellationToken)
     {
         var hits = new List<SearchHit>(limit);
         var next = offset;
+        var missing = false;
         while (hits.Count < limit && next < ranked.Count)
         {
             var batch = ranked.GetRange(next, Math.Min(limit - hits.Count, ranked.Count - next));
             next += batch.Count;
-            hits.AddRange((await ReadHitsAsync(batch, filter, ranked[0].Score, cancellationToken)).Select(read => read.Passage));
+            var read = await ReadHitsAsync(batch, filter, scope, ranked[0].Score, cancellationToken);
+            missing |= read.Count < batch.Count;
+            hits.AddRange(read.Select(hit => hit.Passage));
         }
-        return (hits, next);
+        return (hits, next, missing);
     }
 
     /// <summary>Reads the passages of <paramref name="batch"/>, in its order, without those that are gone or no longer pass the filter.</summary>
     internal async ValueTask<List<(FusedHit Hit, SearchHit Passage)>> ReadHitsAsync(
-        List<FusedHit> batch, SearchFilter filter, double bestScore, CancellationToken cancellationToken)
+        List<FusedHit> batch, SearchFilter filter, CollectionScope scope, double bestScore, CancellationToken cancellationToken)
     {
         var chunks = (await _store.GetChunksAsync([.. batch.Select(hit => hit.ChunkId)], cancellationToken))
             .ToDictionary(chunk => chunk.Id);
@@ -284,9 +356,10 @@ public sealed class HybridSearcher : IDisposable
             if (chunks.TryGetValue(hit.ChunkId, out var chunk)
                 && documents.TryGetValue(hit.DocumentId, out var document)
                 && chunk.DocumentId == document.Id
-                && Passes(document, filter))
+                && scope.CollectionOf(document.CollectionId) is { } collectionId
+                && Passes(document with { CollectionId = collectionId }, filter))
             {
-                passages.Add((hit, CreateHit(hit, chunk, document, bestScore)));
+                passages.Add((hit, CreateHit(hit, chunk, document with { CollectionId = collectionId }, bestScore)));
             }
         }
         return passages;
@@ -335,4 +408,7 @@ internal sealed record StoreRankings(
     IReadOnlyList<EngineMessage> Warnings)
 {
     public static readonly StoreRankings None = new([], [], []);
+
+    /// <summary>The versions of the collections that were searched; their passages are read from the same ones.</summary>
+    public CollectionScope Scope { get; init; } = CollectionScope.Empty;
 }

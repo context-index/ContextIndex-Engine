@@ -5,6 +5,7 @@
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Indexing;
+using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Searching;
 using ContextIndex.Engine.Storage;
@@ -39,12 +40,14 @@ public sealed class IndexEngine : IAsyncDisposable
     private readonly Dictionary<(string? StoreId, string CollectionId), CollectionSpec> _collections = [];
     private int _working;
     private bool _disposed;
+    private volatile bool _rebuildRequired;
 
     internal IndexEngine(
         EngineOptions options, IndexStoreBase? store, EngineStoreOpenResult? opened, StoreSet? stores, IRunJournal journal)
     {
         _options = options;
         _opened = opened;
+        _rebuildRequired = opened?.RebuildRequired ?? false;
         _journal = journal;
         Store = store;
         Stores = stores;
@@ -59,9 +62,10 @@ public sealed class IndexEngine : IAsyncDisposable
 
     /// <summary>
     /// True when <see cref="Store"/> has content of another engine format: searches still work, index runs fail with
-    /// <see cref="EngineMessageCodes.StoreRebuildRequired"/>.
+    /// <see cref="EngineMessageCodes.StoreRebuildRequired"/> until <see cref="RebuildAsync"/> has rebuilt their collection
+    /// (<see cref="RebuildPolicy"/>). False again when all <see cref="Collections"/> are rebuilt.
     /// </summary>
-    public bool RebuildRequired => _opened?.RebuildRequired ?? false;
+    public bool RebuildRequired => _rebuildRequired;
 
     /// <summary>The collections set with <see cref="SetCollection"/>, ordered by store id and collection id.</summary>
     public IReadOnlyList<CollectionSpec> Collections
@@ -98,7 +102,8 @@ public sealed class IndexEngine : IAsyncDisposable
 
     /// <summary>
     /// Brings a collection up to date with its sources (<see cref="IndexPipeline"/>). The run always ends Completed, Failed or Cancelled;
-    /// only a store of a set that cannot be opened throws, before the run starts.
+    /// only a store of a set that cannot be opened throws, before the run starts. With <see cref="RebuildPolicy.Automatic"/> a collection
+    /// of another engine format is rebuilt instead; <paramref name="run"/> and <paramref name="progress"/> are then not used.
     /// </summary>
     /// <param name="collectionId">A collection of <see cref="SetCollection"/>.</param>
     /// <param name="storeId">Its store, with a <see cref="StoreSet"/>.</param>
@@ -112,25 +117,95 @@ public sealed class IndexEngine : IAsyncDisposable
         IProgress<IndexProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        CollectionId.ThrowIfInvalid(collectionId);
-        CheckStoreId(storeId);
-        CollectionSpec? collection;
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_collections.TryGetValue((storeId, collectionId), out collection))
+        var collection = Find(collectionId, storeId);
+        return await WithStoreAsync(
+            storeId,
+            async (store, opened, token) =>
             {
-                throw new ArgumentException("The collection is not set.", nameof(collectionId));
-            }
-        }
-        return await WorkAsync(
-            async token =>
-            {
-                using var lease = Stores is null ? null : await Stores.OpenAsync(storeId!, token);
-                var pipeline = new IndexPipeline(lease?.Store ?? Store!, lease?.Opened ?? _opened!, _journal, _options.Indexing);
+                if (_options.Rebuild.Policy == RebuildPolicy.Automatic && store.OpenMode == StoreOpenMode.ReadWrite
+                    && !IndexPipeline.IsCurrent(await CollectionVersions.ReadOrDefaultAsync(store, collectionId, token)))
+                {
+                    return (await RebuildAsync(collection, store, opened, _options.Rebuild, null, token)).Run;
+                }
+                var pipeline = new IndexPipeline(store, opened, _journal, _options.Indexing);
                 return await pipeline.RunAsync(collectionId, collection.Sources, run, progress, token);
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Builds the index of a collection again, next to the one in use, and swaps them when the new one is complete.
+    /// <list type="bullet">
+    /// <item>Searches use the old version until the swap (<see cref="SearchResult.State"/>), and then only the new one. The swap is one
+    /// write in the store.</item>
+    /// <item>It is one run in the journal and has the write lease until its end: other runs of the collection end Cancelled.</item>
+    /// <item>Cancelled, failed or interrupted, it leaves the old version in use, and the next call goes on where it stopped.
+    /// <see cref="RevertRebuildAsync"/> discards it instead.</item>
+    /// </list>
+    /// </summary>
+    /// <param name="collectionId">A collection of <see cref="SetCollection"/>.</param>
+    /// <param name="storeId">Its store, with a <see cref="StoreSet"/>.</param>
+    /// <param name="rebuild">Null: <see cref="EngineOptions.Rebuild"/>.</param>
+    /// <param name="progress">Called on a thread-pool thread; the same steps go to the event sink.</param>
+    /// <param name="cancellationToken">Cancels the rebuild before the swap.</param>
+    public async ValueTask<RebuildResult> RebuildAsync(
+        string collectionId,
+        string? storeId = null,
+        RebuildOptions? rebuild = null,
+        IProgress<RebuildProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var collection = Find(collectionId, storeId);
+        return await WithStoreAsync(
+            storeId,
+            (store, opened, token) => RebuildAsync(collection, store, opened, rebuild ?? _options.Rebuild, progress, token),
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes the old version that <see cref="RebuildOptions.KeepPrevious"/> kept. Returns false when there is none. Fails with
+    /// <see cref="EngineMessageCodes.IndexingElsewhere"/> while a run writes to the collection.
+    /// </summary>
+    public ValueTask<bool> ConfirmRebuildAsync(string collectionId, string? storeId = null, CancellationToken cancellationToken = default)
+    {
+        _ = Find(collectionId, storeId);
+        return WithStoreAsync(storeId, (store, opened, token) => Rebuilder(store, opened).ConfirmAsync(collectionId, token), cancellationToken);
+    }
+
+    /// <summary>
+    /// Takes a rebuild back: discards an unfinished one, otherwise puts the old version that <see cref="RebuildOptions.KeepPrevious"/>
+    /// kept in use again. Returns false when there is neither. Fails with <see cref="EngineMessageCodes.IndexingElsewhere"/> while a run
+    /// writes to the collection.
+    /// </summary>
+    public ValueTask<bool> RevertRebuildAsync(string collectionId, string? storeId = null, CancellationToken cancellationToken = default)
+    {
+        _ = Find(collectionId, storeId);
+        return WithStoreAsync(storeId, (store, opened, token) => Rebuilder(store, opened).RevertAsync(collectionId, token), cancellationToken);
+    }
+
+    /// <summary>
+    /// Where the passage of a stored reference is now. Passages move when a document changes or the collection is rebuilt
+    /// (<see cref="IndexSwapped"/>).
+    /// </summary>
+    public ValueTask<PassageResolution> ResolvePassageAsync(
+        PassageRef passage, string? storeId = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(passage);
+        CollectionId.ThrowIfInvalid(passage.CollectionId);
+        CheckStoreId(storeId);
+        return WithStoreAsync(storeId, (store, _, token) => PassageResolver.ResolveAsync(store, passage, token), cancellationToken);
+    }
+
+    /// <summary>
+    /// The collection id to read a collection's documents with, directly from the store (<see cref="IndexStoreBase.ListDocumentsAsync"/>):
+    /// a rebuilt collection is stored under another id. It is valid until the next rebuild; never store it.
+    /// </summary>
+    public ValueTask<string> GetStoredCollectionIdAsync(
+        string collectionId, string? storeId = null, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        CheckStoreId(storeId);
+        return WithStoreAsync(storeId, (store, _, token) => CollectionVersions.ResolveAsync(store, collectionId, token), cancellationToken);
     }
 
     /// <summary>Searches the single store (<see cref="HybridSearcher"/>). With a <see cref="StoreSet"/> use <see cref="SearchStoresAsync"/>.</summary>
@@ -179,6 +254,52 @@ public sealed class IndexEngine : IAsyncDisposable
             await Stores.DisposeAsync();
         }
     }
+
+    private CollectionSpec Find(string collectionId, string? storeId)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        CheckStoreId(storeId);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _collections.GetValueOrDefault((storeId, collectionId))
+                ?? throw new ArgumentException("The collection is not set.", nameof(collectionId));
+        }
+    }
+
+    private CollectionRebuilder Rebuilder(IndexStoreBase store, EngineStoreOpenResult opened) =>
+        new(store, opened, _journal, _options.Indexing);
+
+    private async ValueTask<RebuildResult> RebuildAsync(
+        CollectionSpec collection,
+        IndexStoreBase store,
+        EngineStoreOpenResult opened,
+        RebuildOptions rebuild,
+        IProgress<RebuildProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        string[] others =
+            [.. Collections.Where(other => other.StoreId == collection.StoreId && other.Id != collection.Id).Select(other => other.Id)];
+        var result = await Rebuilder(store, opened)
+            .RunAsync(collection.Id, collection.Sources, rebuild, others, progress, cancellationToken);
+        if (result is { IsSwapped: true, CleanupException: null } && opened.RebuildRequired
+            && await store.GetFormatFingerprintAsync(CancellationToken.None) == EngineFormat.Current)
+        {
+            _rebuildRequired = false;
+            Stores?.MarkRebuilt(collection.StoreId!);
+        }
+        return result;
+    }
+
+    private ValueTask<T> WithStoreAsync<T>(
+        string? storeId, Func<IndexStoreBase, EngineStoreOpenResult, CancellationToken, ValueTask<T>> work, CancellationToken cancellationToken) =>
+        WorkAsync(
+            async token =>
+            {
+                using var lease = Stores is null ? null : await Stores.OpenAsync(storeId!, token);
+                return await work(lease?.Store ?? Store!, lease?.Opened ?? _opened!, token);
+            },
+            cancellationToken);
 
     private void CheckStoreId(string? storeId)
     {

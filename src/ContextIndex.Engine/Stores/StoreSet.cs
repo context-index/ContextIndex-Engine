@@ -230,6 +230,18 @@ public sealed partial class StoreSet : IAsyncDisposable
         }
     }
 
+    /// <summary>After a rebuild: the store has the engine's format now.</summary>
+    internal void MarkRebuilt(string storeId)
+    {
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(storeId, out var entry))
+            {
+                entry.RebuildRequired = false;
+            }
+        }
+    }
+
     /// <summary>Waits for running searches and for every lease, then closes all stores. New calls fail at once.</summary>
     public async ValueTask DisposeAsync()
     {
