@@ -36,6 +36,7 @@ internal sealed class PostgreSqlSchema
         GraphNodes = Name + ".graph_nodes_1";
         GraphEdges = Name + ".graph_edges_1";
         WriteLock = Sql.LockKey("contextindex.engine.write", schema);
+        SetupLock = Sql.LockKey("contextindex.engine.setup", schema);
     }
 
     /// <summary>The quoted schema name.</summary>
@@ -69,6 +70,12 @@ internal sealed class PostgreSqlSchema
     /// <summary>The advisory lock every write transaction takes: one writer at a time, so chunk ids become visible in their order.</summary>
     public long WriteLock { get; }
 
+    /// <summary>
+    /// The advisory lock for creating this schema and its tables, taken after the write lock. One per schema: it is held until all tables
+    /// are committed, and indexes in other schemas must not wait for that.
+    /// </summary>
+    private long SetupLock { get; }
+
     /// <summary>The name of the approximate index of one model and dimension count.</summary>
     public static string VectorIndexName(int modelId, int dimensions) =>
         string.Create(CultureInfo.InvariantCulture, $"embeddings_1_hnsw_{modelId}_{dimensions}");
@@ -96,7 +103,7 @@ internal sealed class PostgreSqlSchema
     public async Task CreateSchemaAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         // CREATE SCHEMA IF NOT EXISTS needs the right to create schemas even when there is nothing to do, and two of them can collide.
-        await connection.ExecuteAsync("SELECT pg_advisory_xact_lock($1)", [Sql.LockKey("contextindex.engine.setup")], cancellationToken);
+        await connection.ExecuteAsync("SELECT pg_advisory_xact_lock($1)", [SetupLock], cancellationToken);
         if (!await connection.ScalarAsync<bool>(
             "SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)", [Name.Trim('"')], cancellationToken))
         {
@@ -260,12 +267,18 @@ internal sealed record VectorExtension(string Type, string Distance, string Cosi
             Version.TryParse(reader.GetString(1), out var version) && version >= new Version(0, 8));
     }
 
-    /// <summary>The installed extension; installs it when the user may. The caller holds the setup lock.</summary>
+    /// <summary>The installed extension; installs it when the user may. The caller has an open transaction.</summary>
     public static async Task<VectorExtension> RequireAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         if (await FindAsync(connection, cancellationToken) is { } installed)
         {
             return installed;
+        }
+        // The extension belongs to the whole database. Always the last lock a transaction takes, so two of them cannot wait for each other.
+        await connection.ExecuteAsync("SELECT pg_advisory_xact_lock($1)", [Sql.LockKey("contextindex.engine.extension")], cancellationToken);
+        if (await FindAsync(connection, cancellationToken) is { } installedMeanwhile)
+        {
+            return installedMeanwhile;
         }
         try
         {
