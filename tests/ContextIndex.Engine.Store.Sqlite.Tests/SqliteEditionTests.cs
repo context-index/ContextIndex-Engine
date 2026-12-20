@@ -255,6 +255,50 @@ public sealed class SqliteEditionTests : IAsyncDisposable
         Assert.Single(set.Stores.Select(store => store.InstanceId).Distinct());
     }
 
+    /// <summary>
+    /// The schema of a file is code that SQLite runs. In an edition from elsewhere, a view in the place of a table could compute without
+    /// end at the first question.
+    /// </summary>
+    [Theory]
+    [InlineData("DROP TABLE documents; CREATE VIEW documents AS WITH RECURSIVE n(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM n) SELECT id FROM n;")]
+    [InlineData("CREATE VIEW extra AS SELECT 1 AS a;")]
+    [InlineData("CREATE TRIGGER extra AFTER INSERT ON meta BEGIN DELETE FROM documents; END;")]
+    [InlineData("CREATE INDEX extra ON documents(hex(randomblob(title)));", false)]
+    [InlineData("CREATE INDEX extra ON documents(upper(title));")]
+    [InlineData("DROP TABLE meta; CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT AS (hex(zeroblob(400000000)))) WITHOUT ROWID;")]
+    [InlineData("DROP TABLE meta;")]
+    public async Task An_edition_with_another_schema_is_refused(string change, bool isPossible = true)
+    {
+        await using (var source = await CreateStoreAsync("source"))
+        {
+            await source.SealAsync(EditionPath("changed"), Ct);
+        }
+        if (!isPossible)
+        {
+            await Assert.ThrowsAsync<SqliteException>(() => ExecuteAsync(EditionPath("changed"), change));
+            return;
+        }
+        await ExecuteAsync(EditionPath("changed"), change);
+        foreach (var from in (From[])[From.File, From.Stream])
+        {
+            await using var edition = Open(EditionPath("changed"), from);
+            var error = await Assert.ThrowsAsync<StoreFailureException>(async () => await edition.OpenAsync(StoreOpenMode.ReadOnly, cancellationToken: Ct));
+            Assert.Equal(EngineMessageCodes.StoreDamaged, error.ErrorCode);
+        }
+    }
+
+    [Fact]
+    public async Task Tables_of_the_host_do_not_make_an_edition_unusable()
+    {
+        await using (var source = await CreateStoreAsync("source"))
+        {
+            await source.SealAsync(EditionPath("host"), Ct);
+        }
+        await ExecuteAsync(EditionPath("host"), "CREATE TABLE host(a TEXT PRIMARY KEY, b TEXT); CREATE INDEX host_b ON host(b); ANALYZE;");
+        await using var edition = Open(EditionPath("host"), From.File);
+        Assert.True((await edition.OpenAsync(StoreOpenMode.ReadOnly, cancellationToken: Ct)).IsSealed);
+    }
+
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
 
     private static EngineStoreOpenOptions ReadOnly => new() { Mode = StoreOpenMode.ReadOnly };
@@ -317,12 +361,14 @@ public sealed class SqliteEditionTests : IAsyncDisposable
         return copy;
     }
 
-    private static async Task SetUserVersionAsync(string path, int version)
+    private static Task SetUserVersionAsync(string path, int version) => ExecuteAsync(path, $"PRAGMA user_version = {version};");
+
+    private static async Task ExecuteAsync(string path, string sql)
     {
         await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         await connection.OpenAsync(Ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = $"PRAGMA user_version = {version};";
+        command.CommandText = sql;
         await command.ExecuteNonQueryAsync(Ct);
     }
 

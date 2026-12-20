@@ -141,6 +141,39 @@ internal static class SqliteSchema
         return (found, previousInstanceId);
     }
 
+    /// <summary>
+    /// Whether the file has exactly this schema. A schema is code: a view, a computed column or an index with an expression in a file from
+    /// elsewhere would run inside the queries of the store. Further tables and their plain indexes may exist; the store never reads them.
+    /// </summary>
+    public static async Task<bool> IsUnchangedAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        var expected = _expected ??= await ReadExpectedAsync(cancellationToken);
+        var found = await ReadAsync(connection, cancellationToken);
+        return expected.IsSubsetOf(found) && found.Except(expected).All(extra =>
+            extra.Type == "table" || (extra.Type == "index" && !expected.Any(own => own.Table.Equals(extra.Table, StringComparison.OrdinalIgnoreCase))));
+    }
+
+    private static HashSet<SchemaObject>? _expected;
+
+    private static async Task<HashSet<SchemaObject>> ReadExpectedAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:;Pooling=False");
+        await connection.OpenAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(Create, cancellationToken: cancellationToken));
+        return await ReadAsync(connection, cancellationToken);
+    }
+
+    private static async Task<HashSet<SchemaObject>> ReadAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        var objects = await connection.QueryAsync<(string Type, string Name, string Table, string? Sql)>(new CommandDefinition(
+            "SELECT type, name, tbl_name, sql FROM main.sqlite_master;", cancellationToken: cancellationToken));
+        // The line breaks in the text are those of the computer that built the package.
+        return [.. objects.Select(o => new SchemaObject(
+            o.Type, o.Name, o.Table, string.Join(' ', (o.Sql ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))))];
+    }
+
+    private sealed record SchemaObject(string Type, string Name, string Table, string Sql);
+
     private static async Task<bool> TableExistsAsync(SqliteConnection connection, SqliteTransaction transaction, string table) =>
         await connection.ExecuteScalarAsync<long>(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @table;", new { table }, transaction) > 0;

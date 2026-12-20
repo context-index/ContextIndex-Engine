@@ -42,9 +42,9 @@ public sealed partial class SqliteIndexStore
     /// <summary>
     /// Writes the content of this open store as a sealed edition: one compact file without side files, in the state of this moment.
     /// The store itself is not changed. An edition opens only with <see cref="Storage.StoreOpenMode.ReadOnly"/> and is then never
-    /// written, also in a read-only folder; every copy has the same <see cref="Storage.StoreInfo.InstanceId"/>. The engine does not
-    /// check an edition: the host verifies its checksum or signature before it opens the same bytes. A run journal in the index file
-    /// is left out.
+    /// written, also in a read-only folder; every copy has the same <see cref="Storage.StoreInfo.InstanceId"/>. The engine checks
+    /// only the schema of an edition (<see cref="EngineMessageCodes.StoreDamaged"/>), not its content: the host verifies its checksum or
+    /// signature before it opens the same bytes. A run journal in the index file is left out.
     /// </summary>
     /// <param name="editionPath">The new file; an existing one is never replaced. It appears only when it is complete.</param>
     /// <param name="cancellationToken">Cancels the copy; no file is left behind.</param>
