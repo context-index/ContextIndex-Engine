@@ -3,6 +3,8 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Runs;
+using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Store.PostgreSql.Tests;
@@ -52,5 +54,46 @@ public sealed class PostgreSqlRobustnessTests
             return Task.CompletedTask;
         }, Limit);
         Assert.Null(result.Failure);
+    }
+
+    /// <summary>Rows that something else than the engine changed. These tests need a server.</summary>
+    [Theory]
+    [InlineData("UPDATE {0}.documents SET attributes = 'no json'")]
+    [InlineData("UPDATE {0}.documents SET attributes = '[1]'")]
+    [InlineData("UPDATE {0}.chunks SET heading_path = '{{'")]
+    [InlineData("UPDATE {0}.run_journal_1 SET state = 'Nonsense'")]
+    [InlineData("UPDATE {0}.run_journal_1 SET counts = '{{'")]
+    [InlineData("UPDATE {0}.run_journal_1 SET stages = 'x'")]
+    [InlineData("UPDATE {0}.run_journal_1 SET started_ticks = -1")]
+    public async Task Wrong_values_in_the_rows_fail_with_a_code(string sql)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var factory = new PostgreSqlStoreFactory();
+        await using var store = factory.Create("values");
+        await store.OpenAsync(cancellationToken: cancellationToken);
+        await store.UpsertDocumentsAsync(
+            [
+                new IndexDocument
+                {
+                    CollectionId = "c", SourceId = Guid.NewGuid(), Key = "k", Kind = DocumentKind.Text, ContentHash = ContentHash.Compute("text"),
+                    Attributes = new Dictionary<string, string>(StringComparer.Ordinal) { ["a"] = "b" },
+                    Chunks = [new DocumentChunk(0, "text") { HeadingPath = ["One"] }],
+                },
+            ],
+            cancellationToken);
+        var schema = factory.SchemaOf("values");
+        var journal = new PostgreSqlRunJournal(PostgreSqlTestServer.DataSource, schema);
+        await journal.StartAsync(new IndexRun { Id = Guid.NewGuid(), CollectionId = "c", StartedAt = DateTimeOffset.UtcNow }, cancellationToken);
+        var document = Assert.Single((await store.ListDocumentsAsync(new DocumentListQuery("c"), cancellationToken)).Items);
+
+        await PostgreSqlStoreFactory.ExecuteAsync(string.Format(CultureInfo.InvariantCulture, sql, schema), cancellationToken);
+
+        var failure = await Assert.ThrowsAsync<StoreFailureException>(async () =>
+        {
+            await store.ListDocumentsAsync(new DocumentListQuery("c"), cancellationToken);
+            await store.GetDocumentChunkPageAsync(document.Id, 0, 10, cancellationToken);
+            await journal.ListAsync(new RunListQuery(), cancellationToken);
+        });
+        Assert.Equal(EngineMessageCodes.StoreDamaged, failure.ErrorCode);
     }
 }
