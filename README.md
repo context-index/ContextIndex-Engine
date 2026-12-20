@@ -121,6 +121,7 @@ dotnet test --solution ContextIndex.Engine.slnx
 - [Packages and how to use them](docs/PACKAGES.md)
 - [Platforms and native libraries](docs/PLATFORMS.md)
 - [Read snapshots](docs/proposals/READ-SNAPSHOT.md)
+- [Performance](docs/PERFORMANCE.md)
 - [Measurements](docs/MEASUREMENTS.md)
 - [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

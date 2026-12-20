@@ -38,7 +38,7 @@ a server, see below), `tests/ContextIndex.Engine.Analyzers.Documents.Tests`,
 fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine) and
 `tests/ContextIndex.Engine.Hosting.Tests` (the engine in a generic host). The first three run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
-`benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
+`benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`) and everything in `PERFORMANCE.md`.
 
 ## Pack sizes
 
@@ -50,17 +50,18 @@ with every version). "Package" is the compressed `.nupkg` of the engine package 
 <!-- pack-sizes:begin -->
 | Package | Package (compressed) | Third-party dependencies (compressed, all platforms) | Native files of the dependencies | Total |
 |---|---|---|---|---|
-| `ContextIndex.Engine` | 238 KiB | none | 0 | 238 KiB |
-| `ContextIndex.Engine.Abstractions` | 279 KiB | none | 0 | 279 KiB |
+| `ContextIndex.Engine` | 264 KiB | none | 0 | 264 KiB |
+| `ContextIndex.Engine.Abstractions` | 286 KiB | none | 0 | 286 KiB |
 | `ContextIndex.Engine.Analyzers.Code` | 95 KiB | 69.56 MiB | 257 | 69.66 MiB |
-| `ContextIndex.Engine.Analyzers.Documents` | 87 KiB | 3.60 MiB | 0 | 3.68 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` | 88 KiB | 3.60 MiB | 0 | 3.68 MiB |
 | `ContextIndex.Engine.Analyzers.Pdf` | 90 KiB | 15.94 MiB | 0 | 16.02 MiB |
 | `ContextIndex.Engine.Chat` | 123 KiB | none | 0 | 123 KiB |
 | `ContextIndex.Engine.Chat.LlamaCpp` | 87 KiB | 5.96 MiB | 0 | 6.04 MiB |
-| `ContextIndex.Engine.Embeddings.Onnx` | 119 KiB | 998 KiB | 0 | 1.09 MiB |
+| `ContextIndex.Engine.Embeddings.Onnx` | 120 KiB | 998 KiB | 0 | 1.09 MiB |
 | `ContextIndex.Engine.Hosting` | 79 KiB | none | 0 | 79 KiB |
 | `ContextIndex.Engine.Models` | 121 KiB | none | 0 | 121 KiB |
 | `ContextIndex.Engine.Scheduling` | 113 KiB | none | 0 | 113 KiB |
+| `ContextIndex.Engine.Store.PostgreSql` | 157 KiB | 629 KiB | 0 | 786 KiB |
 | `ContextIndex.Engine.Store.Sqlite` | 149 KiB | 27.15 MiB | 31 | 27.30 MiB |
 | `ContextIndex.Engine.Testing` | 193 KiB | 902 KiB | 0 | 1.07 MiB |
 | `ContextIndex.Engine.WebSearch` | 110 KiB | 3.60 MiB | 0 | 3.70 MiB |
