@@ -80,7 +80,7 @@ public sealed class InMemoryStorage
 /// engine-shipped default (Emulated, NoOp or NotSupported). It checks that the defaults work and is the test double of engine and
 /// host tests.
 /// </summary>
-public sealed class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
+public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
 {
     public InMemoryIndexStore()
         : this(new InMemoryStorage())
