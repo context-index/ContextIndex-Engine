@@ -160,6 +160,30 @@ def build() -> list[str]:
     return (result.stdout + "\n" + result.stderr).splitlines()
 
 
+def check_readmes() -> list[str]:
+    """Every package README has what a newcomer looks for: the install line, a C# example, what the package needs, the packages that go
+    with it (each a package of src) and the link to docs/PACKAGES.md."""
+    packages = {p.parent.name for p in (ROOT / "src").glob("*/*.csproj")}
+    problems = []
+    for readme in sorted((ROOT / "src").glob("*/README.md")):
+        name, text = readme.parent.name, readme.read_text(encoding="utf-8")
+        where = relative(readme)
+        if f"dotnet add package {name} --prerelease" not in text:
+            problems.append(f"{where}: no install line")
+        if "```csharp" not in text:
+            problems.append(f"{where}: no C# example")
+        for heading in ("## What it needs", "## Related packages"):
+            if heading not in text:
+                problems.append(f"{where}: no section '{heading}'")
+        if "docs/PACKAGES.md" not in text:
+            problems.append(f"{where}: no link to docs/PACKAGES.md")
+        related = text.split("## Related packages", 1)[-1].split("## ", 1)[0]
+        for linked in re.findall(r"\[`(ContextIndex\.Engine[\w.]*)`\]", related):
+            if linked not in packages:
+                problems.append(f"{where}: the related package {linked} is not in src")
+    return problems
+
+
 def check_package_table() -> list[str]:
     """docs/PACKAGES.md: the "at a glance" table has one row for every package of src, and its sizes are those of the generated table."""
     text = (ROOT / "docs" / "PACKAGES.md").read_text(encoding="utf-8")
@@ -238,7 +262,7 @@ def main() -> int:
         return run_getting_started(rest[0], rest[1])
     arguments = [a for a in sys.argv[1:] if not a.startswith("--")]
     flags = {a for a in sys.argv[1:] if a.startswith("--")}
-    problems = check_package_table()
+    problems = check_package_table() + check_readmes()
     for problem in problems:
         print(problem)
     snippets = [s for path in documents(arguments) for s in read_snippets(path)]
