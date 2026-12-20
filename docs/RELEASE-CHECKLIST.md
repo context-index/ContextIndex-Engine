@@ -73,8 +73,8 @@ The workflow uses no stored secret. `ci.yml`, `codeql.yml` and `cla.yml` read `E
     git push origin v<version>
     ```
 
-15. **Owner:** when the job "build, test and pack" is green, download its artifact `packages`: the expected number of `.nupkg` files, all with
-    the new version. Then approve the environment `nuget.org`. **This is the step that cannot be undone.**
+15. **Owner:** when the job "build, test and pack" is green, download its artifact `packages`: one `.nupkg` file for each folder in `src`, all
+    with the new version, and one `.snupkg` file for each except the Starter, which has no code. Then approve the environment `nuget.org`. **This is the step that cannot be undone.**
 16. If the upload stops in the middle, use "Re-run failed jobs". Packages that are already there are skipped (`--skip-duplicate`).
 
 ## After the upload
