@@ -125,7 +125,7 @@ public sealed class IndexEngine : IAsyncDisposable
                 if (_options.Rebuild.Policy == RebuildPolicy.Automatic && store.OpenMode == StoreOpenMode.ReadWrite
                     && !IndexPipeline.IsCurrent(await CollectionVersions.ReadOrDefaultAsync(store, collectionId, token)))
                 {
-                    return (await RebuildAsync(collection, store, opened, _options.Rebuild, null, token)).Run;
+                    return (await RunRebuildAsync(collection, store, opened, _options.Rebuild, null, token)).Run;
                 }
                 var pipeline = new IndexPipeline(store, opened, _journal, _options.Indexing);
                 return await pipeline.RunAsync(collectionId, collection.Sources, run, progress, token);
@@ -158,7 +158,7 @@ public sealed class IndexEngine : IAsyncDisposable
         var collection = Find(collectionId, storeId);
         return await WithStoreAsync(
             storeId,
-            (store, opened, token) => RebuildAsync(collection, store, opened, rebuild ?? _options.Rebuild, progress, token),
+            (store, opened, token) => RunRebuildAsync(collection, store, opened, rebuild ?? _options.Rebuild, progress, token),
             cancellationToken);
     }
 
@@ -270,7 +270,7 @@ public sealed class IndexEngine : IAsyncDisposable
     private CollectionRebuilder Rebuilder(IndexStoreBase store, EngineStoreOpenResult opened) =>
         new(store, opened, _journal, _options.Indexing);
 
-    private async ValueTask<RebuildResult> RebuildAsync(
+    private async ValueTask<RebuildResult> RunRebuildAsync(
         CollectionSpec collection,
         IndexStoreBase store,
         EngineStoreOpenResult opened,

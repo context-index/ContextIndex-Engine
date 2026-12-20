@@ -300,6 +300,16 @@ ContextIndex.Engine.Events.IndexReset.PreviousInstanceId.get -> string?
 ContextIndex.Engine.Events.IndexReset.PreviousInstanceId.init -> void
 ContextIndex.Engine.Events.IndexReset.SchemaVersion.get -> int
 ContextIndex.Engine.Events.IndexReset.SchemaVersion.init -> void
+ContextIndex.Engine.Events.IndexSwapped
+ContextIndex.Engine.Events.IndexSwapped.CollectionId.get -> string!
+ContextIndex.Engine.Events.IndexSwapped.CollectionId.init -> void
+ContextIndex.Engine.Events.IndexSwapped.Deconstruct(out string! CollectionId, out bool IsReverted) -> void
+ContextIndex.Engine.Events.IndexSwapped.Equals(ContextIndex.Engine.Events.IndexSwapped? other) -> bool
+ContextIndex.Engine.Events.IndexSwapped.IndexSwapped(string! CollectionId, bool IsReverted) -> void
+ContextIndex.Engine.Events.IndexSwapped.InstanceId.get -> string?
+ContextIndex.Engine.Events.IndexSwapped.InstanceId.init -> void
+ContextIndex.Engine.Events.IndexSwapped.IsReverted.get -> bool
+ContextIndex.Engine.Events.IndexSwapped.IsReverted.init -> void
 ContextIndex.Engine.Events.IndexingElsewhere
 ContextIndex.Engine.Events.IndexingElsewhere.CollectionId.get -> string!
 ContextIndex.Engine.Events.IndexingElsewhere.CollectionId.init -> void
@@ -314,6 +324,29 @@ ContextIndex.Engine.Events.MeasuredUnit
 ContextIndex.Engine.Events.MeasuredUnit.Chunks = 1 -> ContextIndex.Engine.Events.MeasuredUnit
 ContextIndex.Engine.Events.MeasuredUnit.Documents = 0 -> ContextIndex.Engine.Events.MeasuredUnit
 ContextIndex.Engine.Events.MeasuredUnit.Results = 2 -> ContextIndex.Engine.Events.MeasuredUnit
+ContextIndex.Engine.Events.RebuildPhase
+ContextIndex.Engine.Events.RebuildPhase.Cleanup = 3 -> ContextIndex.Engine.Events.RebuildPhase
+ContextIndex.Engine.Events.RebuildPhase.Documents = 0 -> ContextIndex.Engine.Events.RebuildPhase
+ContextIndex.Engine.Events.RebuildPhase.Embeddings = 1 -> ContextIndex.Engine.Events.RebuildPhase
+ContextIndex.Engine.Events.RebuildPhase.Validation = 2 -> ContextIndex.Engine.Events.RebuildPhase
+ContextIndex.Engine.Events.RebuildProgress
+ContextIndex.Engine.Events.RebuildProgress.CollectionId.get -> string!
+ContextIndex.Engine.Events.RebuildProgress.CollectionId.init -> void
+ContextIndex.Engine.Events.RebuildProgress.Deconstruct(out string! CollectionId, out ContextIndex.Engine.Events.RebuildPhase Phase) -> void
+ContextIndex.Engine.Events.RebuildProgress.Done.get -> long
+ContextIndex.Engine.Events.RebuildProgress.Done.init -> void
+ContextIndex.Engine.Events.RebuildProgress.Equals(ContextIndex.Engine.Events.RebuildProgress? other) -> bool
+ContextIndex.Engine.Events.RebuildProgress.InstanceId.get -> string?
+ContextIndex.Engine.Events.RebuildProgress.InstanceId.init -> void
+ContextIndex.Engine.Events.RebuildProgress.Phase.get -> ContextIndex.Engine.Events.RebuildPhase
+ContextIndex.Engine.Events.RebuildProgress.Phase.init -> void
+ContextIndex.Engine.Events.RebuildProgress.RebuildProgress(string! CollectionId, ContextIndex.Engine.Events.RebuildPhase Phase) -> void
+ContextIndex.Engine.Events.RebuildProgress.RunId.get -> System.Guid
+ContextIndex.Engine.Events.RebuildProgress.RunId.init -> void
+ContextIndex.Engine.Events.RebuildProgress.SourceId.get -> System.Guid?
+ContextIndex.Engine.Events.RebuildProgress.SourceId.init -> void
+ContextIndex.Engine.Events.RebuildProgress.Total.get -> long?
+ContextIndex.Engine.Events.RebuildProgress.Total.init -> void
 ContextIndex.Engine.Events.RebuildRequired
 ContextIndex.Engine.Events.RebuildRequired.Deconstruct(out string! EngineFormat, out bool HasStoredFormat) -> void
 ContextIndex.Engine.Events.RebuildRequired.EngineFormat.get -> string!
@@ -375,6 +408,9 @@ ContextIndex.Engine.IndexDocument.SourceId.get -> System.Guid
 ContextIndex.Engine.IndexDocument.SourceId.init -> void
 ContextIndex.Engine.IndexDocument.Title.get -> string?
 ContextIndex.Engine.IndexDocument.Title.init -> void
+ContextIndex.Engine.IndexState
+ContextIndex.Engine.IndexState.Current = 0 -> ContextIndex.Engine.IndexState
+ContextIndex.Engine.IndexState.Rebuilding = 1 -> ContextIndex.Engine.IndexState
 ContextIndex.Engine.KeywordHit
 ContextIndex.Engine.KeywordHit.<Clone>$() -> ContextIndex.Engine.KeywordHit!
 ContextIndex.Engine.KeywordHit.ChunkId.get -> long
@@ -416,6 +452,10 @@ ContextIndex.Engine.LineRange.LineRange() -> void
 ContextIndex.Engine.LineRange.LineRange(int Start, int End) -> void
 ContextIndex.Engine.LineRange.Start.get -> int
 ContextIndex.Engine.LineRange.Start.init -> void
+ContextIndex.Engine.PassageMatch
+ContextIndex.Engine.PassageMatch.Exact = 0 -> ContextIndex.Engine.PassageMatch
+ContextIndex.Engine.PassageMatch.Missing = 2 -> ContextIndex.Engine.PassageMatch
+ContextIndex.Engine.PassageMatch.Moved = 1 -> ContextIndex.Engine.PassageMatch
 ContextIndex.Engine.PassageRef
 ContextIndex.Engine.PassageRef.<Clone>$() -> ContextIndex.Engine.PassageRef!
 ContextIndex.Engine.PassageRef.CollectionId.get -> string!
@@ -431,6 +471,15 @@ ContextIndex.Engine.PassageRef.SourceId.get -> System.Guid
 ContextIndex.Engine.PassageRef.SourceId.init -> void
 ContextIndex.Engine.PassageRef.TextHash.get -> string!
 ContextIndex.Engine.PassageRef.TextHash.init -> void
+ContextIndex.Engine.PassageResolution
+ContextIndex.Engine.PassageResolution.<Clone>$() -> ContextIndex.Engine.PassageResolution!
+ContextIndex.Engine.PassageResolution.Deconstruct(out ContextIndex.Engine.PassageMatch Match, out ContextIndex.Engine.PassageRef? Passage) -> void
+ContextIndex.Engine.PassageResolution.Equals(ContextIndex.Engine.PassageResolution? other) -> bool
+ContextIndex.Engine.PassageResolution.Match.get -> ContextIndex.Engine.PassageMatch
+ContextIndex.Engine.PassageResolution.Match.init -> void
+ContextIndex.Engine.PassageResolution.Passage.get -> ContextIndex.Engine.PassageRef?
+ContextIndex.Engine.PassageResolution.Passage.init -> void
+ContextIndex.Engine.PassageResolution.PassageResolution(ContextIndex.Engine.PassageMatch Match, ContextIndex.Engine.PassageRef? Passage) -> void
 ContextIndex.Engine.PendingChunk
 ContextIndex.Engine.PendingChunk.<Clone>$() -> ContextIndex.Engine.PendingChunk!
 ContextIndex.Engine.PendingChunk.ChunkId.get -> long
@@ -455,6 +504,10 @@ ContextIndex.Engine.PendingChunkPage.Items.init -> void
 ContextIndex.Engine.PendingChunkPage.NextCursor.get -> long?
 ContextIndex.Engine.PendingChunkPage.NextCursor.init -> void
 ContextIndex.Engine.PendingChunkPage.PendingChunkPage(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.PendingChunk!>! Items, long? NextCursor) -> void
+ContextIndex.Engine.RebuildException
+ContextIndex.Engine.RebuildException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
+ContextIndex.Engine.RebuildException.ErrorCode.get -> string!
+ContextIndex.Engine.RebuildException.RebuildException(ContextIndex.Engine.EngineMessage! message) -> void
 ContextIndex.Engine.RevisionUpdate
 ContextIndex.Engine.RevisionUpdate.<Clone>$() -> ContextIndex.Engine.RevisionUpdate!
 ContextIndex.Engine.RevisionUpdate.ChangeToken.get -> string?
@@ -621,6 +674,8 @@ ContextIndex.Engine.SearchResult.Hits.init -> void
 ContextIndex.Engine.SearchResult.ModeUsed.get -> ContextIndex.Engine.SearchMode
 ContextIndex.Engine.SearchResult.ModeUsed.init -> void
 ContextIndex.Engine.SearchResult.SearchResult(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.SearchHit!>! Hits, ContextIndex.Engine.SearchMode ModeUsed) -> void
+ContextIndex.Engine.SearchResult.State.get -> ContextIndex.Engine.IndexState
+ContextIndex.Engine.SearchResult.State.init -> void
 ContextIndex.Engine.SearchResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>!
 ContextIndex.Engine.SearchResult.Warnings.init -> void
 ContextIndex.Engine.Sources.ISourceConnector
@@ -1160,6 +1215,8 @@ const ContextIndex.Engine.EngineMessageCodes.ModelManifestInvalid = "ModelManife
 const ContextIndex.Engine.EngineMessageCodes.ModelTransferInterrupted = "ModelTransferInterrupted" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelUnknown = "ModelUnknown" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ReadSnapshotExpired = "ReadSnapshotExpired" -> string!
+const ContextIndex.Engine.EngineMessageCodes.RebuildIncomplete = "RebuildIncomplete" -> string!
+const ContextIndex.Engine.EngineMessageCodes.RebuildSourceIncomplete = "RebuildSourceIncomplete" -> string!
 const ContextIndex.Engine.EngineMessageCodes.SemanticSearchFailed = "SemanticSearchFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.SemanticSearchUnavailable = "SemanticSearchUnavailable" -> string!
 const ContextIndex.Engine.EngineMessageCodes.SourceDocumentChanged = "SourceDocumentChanged" -> string!
@@ -1255,10 +1312,18 @@ override ContextIndex.Engine.Events.IndexReset.<Clone>$() -> ContextIndex.Engine
 override ContextIndex.Engine.Events.IndexReset.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.IndexReset.GetHashCode() -> int
 override ContextIndex.Engine.Events.IndexReset.ToString() -> string!
+override ContextIndex.Engine.Events.IndexSwapped.<Clone>$() -> ContextIndex.Engine.Events.IndexSwapped!
+override ContextIndex.Engine.Events.IndexSwapped.Equals(object? obj) -> bool
+override ContextIndex.Engine.Events.IndexSwapped.GetHashCode() -> int
+override ContextIndex.Engine.Events.IndexSwapped.ToString() -> string!
 override ContextIndex.Engine.Events.IndexingElsewhere.<Clone>$() -> ContextIndex.Engine.Events.IndexingElsewhere!
 override ContextIndex.Engine.Events.IndexingElsewhere.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.IndexingElsewhere.GetHashCode() -> int
 override ContextIndex.Engine.Events.IndexingElsewhere.ToString() -> string!
+override ContextIndex.Engine.Events.RebuildProgress.<Clone>$() -> ContextIndex.Engine.Events.RebuildProgress!
+override ContextIndex.Engine.Events.RebuildProgress.Equals(object? obj) -> bool
+override ContextIndex.Engine.Events.RebuildProgress.GetHashCode() -> int
+override ContextIndex.Engine.Events.RebuildProgress.ToString() -> string!
 override ContextIndex.Engine.Events.RebuildRequired.<Clone>$() -> ContextIndex.Engine.Events.RebuildRequired!
 override ContextIndex.Engine.Events.RebuildRequired.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.RebuildRequired.GetHashCode() -> int
@@ -1284,6 +1349,9 @@ override ContextIndex.Engine.LineRange.GetHashCode() -> int
 override ContextIndex.Engine.PassageRef.Equals(object? obj) -> bool
 override ContextIndex.Engine.PassageRef.GetHashCode() -> int
 override ContextIndex.Engine.PassageRef.ToString() -> string!
+override ContextIndex.Engine.PassageResolution.Equals(object? obj) -> bool
+override ContextIndex.Engine.PassageResolution.GetHashCode() -> int
+override ContextIndex.Engine.PassageResolution.ToString() -> string!
 override ContextIndex.Engine.PendingChunk.Equals(object? obj) -> bool
 override ContextIndex.Engine.PendingChunk.GetHashCode() -> int
 override ContextIndex.Engine.PendingChunk.ToString() -> string!
@@ -1427,7 +1495,9 @@ override ContextIndex.Engine.VectorQuery.Equals(object? obj) -> bool
 override ContextIndex.Engine.VectorQuery.GetHashCode() -> int
 override ContextIndex.Engine.VectorQuery.ToString() -> string!
 override sealed ContextIndex.Engine.Events.IndexReset.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+override sealed ContextIndex.Engine.Events.IndexSwapped.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.IndexingElsewhere.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+override sealed ContextIndex.Engine.Events.RebuildProgress.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.RebuildRequired.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.StageMeasured.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.StoreFeatureUnavailable.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
@@ -1481,8 +1551,12 @@ static ContextIndex.Engine.Events.EngineEvent.operator !=(ContextIndex.Engine.Ev
 static ContextIndex.Engine.Events.EngineEvent.operator ==(ContextIndex.Engine.Events.EngineEvent? left, ContextIndex.Engine.Events.EngineEvent? right) -> bool
 static ContextIndex.Engine.Events.IndexReset.operator !=(ContextIndex.Engine.Events.IndexReset? left, ContextIndex.Engine.Events.IndexReset? right) -> bool
 static ContextIndex.Engine.Events.IndexReset.operator ==(ContextIndex.Engine.Events.IndexReset? left, ContextIndex.Engine.Events.IndexReset? right) -> bool
+static ContextIndex.Engine.Events.IndexSwapped.operator !=(ContextIndex.Engine.Events.IndexSwapped? left, ContextIndex.Engine.Events.IndexSwapped? right) -> bool
+static ContextIndex.Engine.Events.IndexSwapped.operator ==(ContextIndex.Engine.Events.IndexSwapped? left, ContextIndex.Engine.Events.IndexSwapped? right) -> bool
 static ContextIndex.Engine.Events.IndexingElsewhere.operator !=(ContextIndex.Engine.Events.IndexingElsewhere? left, ContextIndex.Engine.Events.IndexingElsewhere? right) -> bool
 static ContextIndex.Engine.Events.IndexingElsewhere.operator ==(ContextIndex.Engine.Events.IndexingElsewhere? left, ContextIndex.Engine.Events.IndexingElsewhere? right) -> bool
+static ContextIndex.Engine.Events.RebuildProgress.operator !=(ContextIndex.Engine.Events.RebuildProgress? left, ContextIndex.Engine.Events.RebuildProgress? right) -> bool
+static ContextIndex.Engine.Events.RebuildProgress.operator ==(ContextIndex.Engine.Events.RebuildProgress? left, ContextIndex.Engine.Events.RebuildProgress? right) -> bool
 static ContextIndex.Engine.Events.RebuildRequired.operator !=(ContextIndex.Engine.Events.RebuildRequired? left, ContextIndex.Engine.Events.RebuildRequired? right) -> bool
 static ContextIndex.Engine.Events.RebuildRequired.operator ==(ContextIndex.Engine.Events.RebuildRequired? left, ContextIndex.Engine.Events.RebuildRequired? right) -> bool
 static ContextIndex.Engine.Events.StageMeasured.operator !=(ContextIndex.Engine.Events.StageMeasured? left, ContextIndex.Engine.Events.StageMeasured? right) -> bool
@@ -1499,6 +1573,8 @@ static ContextIndex.Engine.LineRange.operator !=(ContextIndex.Engine.LineRange l
 static ContextIndex.Engine.LineRange.operator ==(ContextIndex.Engine.LineRange left, ContextIndex.Engine.LineRange right) -> bool
 static ContextIndex.Engine.PassageRef.operator !=(ContextIndex.Engine.PassageRef? left, ContextIndex.Engine.PassageRef? right) -> bool
 static ContextIndex.Engine.PassageRef.operator ==(ContextIndex.Engine.PassageRef? left, ContextIndex.Engine.PassageRef? right) -> bool
+static ContextIndex.Engine.PassageResolution.operator !=(ContextIndex.Engine.PassageResolution? left, ContextIndex.Engine.PassageResolution? right) -> bool
+static ContextIndex.Engine.PassageResolution.operator ==(ContextIndex.Engine.PassageResolution? left, ContextIndex.Engine.PassageResolution? right) -> bool
 static ContextIndex.Engine.PendingChunk.operator !=(ContextIndex.Engine.PendingChunk? left, ContextIndex.Engine.PendingChunk? right) -> bool
 static ContextIndex.Engine.PendingChunk.operator ==(ContextIndex.Engine.PendingChunk? left, ContextIndex.Engine.PendingChunk? right) -> bool
 static ContextIndex.Engine.PendingChunkPage.operator !=(ContextIndex.Engine.PendingChunkPage? left, ContextIndex.Engine.PendingChunkPage? right) -> bool
