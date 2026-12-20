@@ -811,7 +811,7 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
             }
             return failure is null || text == "good" ? new AnalyzedDocument(text) : throw failure;
         });
-        var options = new IndexPipelineOptions { Analyzers = [analyzer], MaxAnalysisTime = TimeSpan.FromMilliseconds(50) };
+        var options = new IndexPipelineOptions { Analyzers = [analyzer] };
         var pipeline = Pipeline(open, options);
         _connector.SetBytes("a.docx", "old"u8.ToArray());
         Completed(await pipeline.RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
@@ -838,6 +838,8 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
             await FailsAsync(code);
         }
         failure = null;
+        // Only the document that waits gets the short limit: on a busy computer any other one could exceed it too.
+        pipeline = Pipeline(open, options with { MaxAnalysisTime = TimeSpan.FromMilliseconds(50) });
         await FailsAsync(EngineMessageCodes.DocumentTimeout, "wait");
         analyzer.Format = new AnalyzerFormat("docx", 5);
         var reads = analyzer.Reads;

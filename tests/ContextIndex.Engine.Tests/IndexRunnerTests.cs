@@ -81,10 +81,15 @@ public sealed class IndexRunnerTests
     public async Task A_journal_that_hangs_does_not_hang_the_run(bool blocksTheThread)
     {
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var triedAgain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var journal = new FaultyRunJournal(new InMemoryRunJournal())
         {
-            BeforeFinish = (_, _) =>
+            BeforeFinish = (call, _) =>
             {
+                if (call == 2)
+                {
+                    triedAgain.SetResult();
+                }
                 if (blocksTheThread)
                 {
                     release.Task.Wait(CancellationToken.None);
@@ -94,6 +99,8 @@ public sealed class IndexRunnerTests
         };
         var options = new IndexRunnerOptions { JournalWriteTimeout = TimeSpan.FromMilliseconds(50) };
         var outcome = await new IndexRunner(journal, options).RunAsync("collection", null, (_, _) => ValueTask.CompletedTask, Ct);
+        // The time of an attempt also runs while it waits for a thread, so the run can end before the second attempt has started.
+        await triedAgain.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
         release.SetResult();
         Assert.Equal(IndexRunState.Completed, outcome.Run.State);
         Assert.IsType<TimeoutException>(outcome.JournalException);

@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Text;
+using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.WebSearch.Tests;
 
@@ -262,16 +263,24 @@ public sealed class LimitTests
     [Fact]
     public async Task Requests_to_one_host_keep_their_distance()
     {
+        var time = new VirtualTimeProvider();
+        var interval = TimeSpan.FromSeconds(1);
         await using var web = new FakeWeb().Page("site.test/", "<p>a</p>").Page("other.test/", "<p>b</p>");
-        using var fetcher = web.Fetcher(options => options with { MinHostInterval = TimeSpan.FromMilliseconds(300) });
-        var started = TimeProvider.System.GetTimestamp();
-        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => fetcher.FetchAsync(new Uri("http://site.test/")).AsTask()));
-        // Timers may fire a little early.
-        Assert.True(TimeProvider.System.GetElapsedTime(started) >= TimeSpan.FromMilliseconds(550));
+        using var fetcher = web.Fetcher(options => options with { MinHostInterval = interval, TimeProvider = time });
+        // Every request takes its place before its call returns.
+        var fetches = Enumerable.Range(0, 3).Select(_ => fetcher.FetchAsync(new Uri("http://site.test/")).AsTask()).ToArray();
+        await fetches[0];
         await fetcher.FetchAsync(new Uri("http://other.test/"));
-        var waits = web.Events.OfType<WebOperationMeasured>().Select(measured => measured.Waiting).ToArray();
-        Assert.Equal(2, waits.Count(wait => wait > TimeSpan.Zero));
-        Assert.Equal(TimeSpan.Zero, waits[^1]);
+        for (var i = 1; i < fetches.Length; i++)
+        {
+            time.Advance(interval - TimeSpan.FromMilliseconds(1));
+            Assert.Equal(i, web.Requests.Count(request => request.Host == "site.test"));
+            Assert.False(fetches[i].IsCompleted);
+            time.Advance(TimeSpan.FromMilliseconds(1));
+            await fetches[i];
+        }
+        Assert.Equal([TimeSpan.Zero, TimeSpan.Zero, interval, 2 * interval],
+            web.Events.OfType<WebOperationMeasured>().Select(measured => measured.Waiting));
     }
 
     [Fact]
