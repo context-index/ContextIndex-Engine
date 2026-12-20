@@ -196,14 +196,17 @@ internal static class HostileInput
         _ => failure.GetType().Name,
     };
 
-    private static void Report(string line)
+    /// <summary>Writes a line to the test output and to the log. Before a native call it names the input that ended the process.</summary>
+    public static void Report(string line)
     {
         TestContext.Current.TestOutputHelper?.WriteLine(line);
         if (Environment.GetEnvironmentVariable("CONTEXTINDEX_ENGINE_ROBUSTNESS_LOG") is { Length: > 0 } path)
         {
             lock (LogGate)
             {
-                File.AppendAllText(path, line + "\n");
+                // Not AppendAllText: the line may contain half a UTF-16 character.
+                using var file = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                file.Write(Encoding.UTF8.GetBytes(line + "\n"));
             }
         }
     }

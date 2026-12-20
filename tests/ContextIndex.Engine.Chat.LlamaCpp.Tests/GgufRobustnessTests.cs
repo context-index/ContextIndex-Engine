@@ -29,6 +29,27 @@ public sealed class GgufRobustnessTests
         0, 8, Value("general.architecture", "llama"), Number("llama.context_length", 128), Number("llama.embedding_length", 8), Number("llama.block_count", 1),
         Number("llama.feed_forward_length", 16), Number("llama.attention.head_count", 1), Number("llama.vocab_size", 4), Value("tokenizer.ggml.model", "no_vocab"));
 
+    /// <summary>A list of numbers with 4 bytes each.</summary>
+    private static byte[] Numbers(string name, int type, int count, int value = 1) =>
+        [.. Text(name), .. BitConverter.GetBytes(9), .. BitConverter.GetBytes(type), .. BitConverter.GetBytes((ulong)count),
+            .. Enumerable.Repeat(BitConverter.GetBytes(value), count).SelectMany(bytes => bytes)];
+
+    private static byte[] Texts(string name, params string[] values) =>
+        [.. Text(name), .. BitConverter.GetBytes(9), .. BitConverter.GetBytes(8), .. BitConverter.GetBytes((ulong)values.Length), .. values.SelectMany(Text)];
+
+    /// <summary>A model with a small vocabulary that llama.cpp opens, without weights. The lists may have a wrong number of items.</summary>
+    private static byte[] WithVocabulary(string model = "llama", int scores = 262, int types = 262, uint bos = 1, int scoreType = 6, int tokenType = 5)
+    {
+        string[] tokens = ["<unk>", "<s>", "</s>", .. Enumerable.Range(0, 256).Select(i => $"<0x{i:X2}>"), "\u2581", "a", "\u2581a"];
+        return Header(
+            0, 16, Value("general.architecture", "llama"), Number("llama.context_length", 128), Number("llama.embedding_length", 8), Number("llama.block_count", 1),
+            Number("llama.feed_forward_length", 16), Number("llama.attention.head_count", 1), Value("tokenizer.ggml.model", model), Value("tokenizer.ggml.pre", "default"),
+            Texts("tokenizer.ggml.tokens", tokens), Numbers("tokenizer.ggml.scores", scoreType, scores), Numbers("tokenizer.ggml.token_type", tokenType, types, 1),
+            Number("tokenizer.ggml.bos_token_id", bos), Number("tokenizer.ggml.eos_token_id", 2), Number("tokenizer.ggml.unknown_token_id", 0),
+            Texts("tokenizer.ggml.merges", "a a"),
+            Value("tokenizer.chat_template", "{% for m in messages %}<|im_start|>{{m.role}}\n{{m.content}}<|im_end|>\n{% endfor %}"));
+    }
+
     [Fact]
     public async Task Damaged_models_have_a_code()
     {
@@ -48,12 +69,19 @@ public sealed class GgufRobustnessTests
                 BitConverter.GetBytes(1UL << 62), BitConverter.GetBytes(1UL << 62), BitConverter.GetBytes(0), BitConverter.GetBytes(0UL))),
             ("a tensor with 99 dimensions", Header(1, 1, Value("general.architecture", "llama"), Text("t"), BitConverter.GetBytes(99))),
             ("a small model without tensors", Small()),
+            ("a vocabulary without weights", WithVocabulary()), ("word pieces", WithVocabulary("bert")), ("byte pairs", WithVocabulary("gpt2")), ("unigrams", WithVocabulary("t5")),
+            ("an unknown vocabulary", WithVocabulary("nonsense")), ("too few scores", WithVocabulary(scores: 1)), ("too few types", WithVocabulary(types: 1)),
+            ("scores of another type", WithVocabulary(scoreType: 5)), ("types of another type", WithVocabulary(tokenType: 6)), ("a first token that is not there", WithVocabulary(bos: 5000)),
             .. HostileInput.Damaged(Small(), HostileInput.Rounds(100)),
+            .. HostileInput.Damaged(WithVocabulary(), HostileInput.Rounds(200), seed: 8).Select(input => ("vocabulary, " + input.Name, input.Bytes)),
         ];
         try
         {
+            var number = 0;
             await HostileInput.ReadAllAsync("gguf, damaged", inputs, async (bytes, token) =>
             {
+                // The process may end: then the last line of the log names the input.
+                HostileInput.Report($"gguf, reading {inputs[number++].Item1}");
                 await File.WriteAllBytesAsync(path, bytes, token);
                 await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(path), token);
                 await model.AskAsync(new ChatModelRequest([new ChatMessage(ChatRole.User, "x")]), token);

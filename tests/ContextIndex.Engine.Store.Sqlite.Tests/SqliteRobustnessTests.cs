@@ -117,7 +117,7 @@ public sealed class SqliteRobustnessTests : IAsyncDisposable
     [InlineData("UPDATE documents SET attributes = '[1]'")]
     [InlineData("UPDATE documents SET chunk_count = 'many'")]
     [InlineData("UPDATE documents SET chunk_count = 9223372036854775807")]
-    [InlineData("UPDATE documents SET doc_key = ''")]
+    [InlineData("UPDATE documents SET doc_key = '' WHERE id = 1")]
     [InlineData("UPDATE chunks SET heading_path = '{'")]
     [InlineData("UPDATE chunks SET heading_path = '[null]'")]
     [InlineData("UPDATE chunks SET heading_path = printf('%.*c', 100000, '[')")]
@@ -250,6 +250,7 @@ public sealed class SqliteRobustnessTests : IAsyncDisposable
                 await store.KeywordSearchAsync(new KeywordQuery(query, [query], new SearchFilter(["c"])), token);
             }, Limit);
             Assert.True(result.Failure is null or IEngineMessageException or ArgumentException, result.Failure?.ToString());
+            Assert.InRange(result.PeakGrowthBytes, long.MinValue, 1500L << 20);
         }
     }
 }

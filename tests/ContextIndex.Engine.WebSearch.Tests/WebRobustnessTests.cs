@@ -149,7 +149,8 @@ public sealed class WebRobustnessTests
             foreach (var hit in await provider.SearchAsync(new WebSearchQuery("q"), token))
             {
                 // What a caller does with every hit.
-                using var fetcher = web.Fetcher();
+                // The fake web speaks no TLS: an https address only ends with the timeout.
+                using var fetcher = web.Fetcher(options => options with { Timeout = TimeSpan.FromMilliseconds(300) });
                 try
                 {
                     await fetcher.FetchAsync(hit.Url, token);

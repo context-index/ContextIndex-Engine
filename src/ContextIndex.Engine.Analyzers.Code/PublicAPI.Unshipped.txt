@@ -7,6 +7,8 @@ ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.MaxFileBytes.get -> long
 ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.MaxFileBytes.init -> void
 ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.MaxParserMemoryBytes.get -> long
 ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.MaxParserMemoryBytes.init -> void
+ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.MaxParserTime.get -> System.TimeSpan
+ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.MaxParserTime.init -> void
 ContextIndex.Engine.Analyzers.Code.CodeAnalyzers
 override ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.Analyzers.Code.CodeAnalyzerOptions.GetHashCode() -> int

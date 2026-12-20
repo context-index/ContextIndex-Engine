@@ -20,6 +20,12 @@ public sealed record CodeAnalyzerOptions
     /// the process counts too, because native memory cannot be measured for one parser.
     /// </summary>
     public long MaxParserMemoryBytes { get; init; } = 512L * 1024 * 1024;
+
+    /// <summary>
+    /// A file is refused when the native parser of TreeSitter works longer than this on it. Ordinary files take milliseconds; a few contents,
+    /// such as one line of a million quotation marks, take time that grows with the square of their size.
+    /// </summary>
+    public TimeSpan MaxParserTime { get; init; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>
@@ -44,6 +50,8 @@ public static class CodeAnalyzers
         ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MaxFileBytes, 256L * 1024 * 1024, nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxParserMemoryBytes, nameof(options));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MaxParserMemoryBytes, 1L << 50, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.MaxParserTime, TimeSpan.Zero, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MaxParserTime, TimeSpan.FromDays(1), nameof(options));
         return
         [
             new CSharpAnalyzer(options), new SqlAnalyzer(options), new DartAnalyzer(options), new MermaidAnalyzer(options), new JsonAnalyzer(options),

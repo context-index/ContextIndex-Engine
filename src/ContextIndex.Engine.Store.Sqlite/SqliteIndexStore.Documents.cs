@@ -287,9 +287,9 @@ public sealed partial class SqliteIndexStore
         {
             return null;
         }
-        var texts = await connection.QueryAsync<string>(new CommandDefinition(
+        var texts = await SqliteFailures.StoredAsync(connection.QueryAsync<string>(new CommandDefinition(
             "SELECT text FROM chunks WHERE document_id = @documentId ORDER BY ordinal;", new { documentId },
-            cancellationToken: cancellationToken));
+            cancellationToken: cancellationToken)));
         return string.Join('\n', texts);
     }
 
@@ -339,16 +339,46 @@ public sealed partial class SqliteIndexStore
         return hits;
     }
 
+    /// <summary>
+    /// The words of one term that are searched. FTS5 holds the positions of every word of a phrase in memory at the same time, so a phrase of
+    /// many frequent words could take gigabytes. The engine itself sends single words.
+    /// </summary>
+    private const int MaxWordsPerTerm = 64;
+
     /// <summary>FTS5 query: every non-empty term as a quoted phrase, joined with OR; null when there is no term.</summary>
     private static string? BuildMatch(IReadOnlyList<string> terms)
     {
         var phrases = terms
+            .Where(term => !string.IsNullOrWhiteSpace(term))
+            // FTS5 would end the query at a NUL character; it separates words like a space.
+            .Select(term => FirstWords(term).Replace('\0', ' '))
             .Where(term => !string.IsNullOrWhiteSpace(term))
             .Select(term => "\"" + term.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"")
             .Distinct(StringComparer.Ordinal)
             .ToArray();
         return phrases.Length == 0 ? null : string.Join(" OR ", phrases);
     }
+
+    /// <summary>The beginning of a term up to <see cref="MaxWordsPerTerm"/>; a word is never cut.</summary>
+    private static string FirstWords(string term)
+    {
+        var words = 0;
+        var inWord = false;
+        for (var i = 0; i < term.Length; i += char.IsSurrogatePair(term, i) ? 2 : 1)
+        {
+            var isWord = IsWordCharacter(CharUnicodeInfo.GetUnicodeCategory(term, i));
+            if (isWord && !inWord && ++words > MaxWordsPerTerm)
+            {
+                return term[..i];
+            }
+            inWord = isWord;
+        }
+        return term;
+    }
+
+    /// <summary>The categories in the tokenizer of <c>chunks_fts</c>: letters, numbers, marks and private use.</summary>
+    private static bool IsWordCharacter(UnicodeCategory category) => category
+        is <= UnicodeCategory.OtherNumber or UnicodeCategory.PrivateUse;
 
     // ---------------------------------------------------------------- deletion
 

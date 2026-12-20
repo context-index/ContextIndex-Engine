@@ -40,7 +40,7 @@ public sealed class CodeRobustnessTests
     }
 
     private static bool IsRefusal(Exception exception) =>
-        exception is SourceReadException refusal && refusal.EngineMessage.Code is EngineMessageCodes.DocumentTooComplex;
+        exception is SourceReadException refusal && refusal.EngineMessage.Code is EngineMessageCodes.DocumentTooComplex or EngineMessageCodes.DocumentTimeout;
 
     private static string Valid(string kind) => kind switch
     {
@@ -122,6 +122,7 @@ public sealed class CodeRobustnessTests
                 $"code {kind}, one line of 2 MB of '{piece}'", token => ReadAsync(kind, SourceContent.FromText(text), token), Limit);
             Assert.True(result.Failure is null || IsRefusal(result.Failure), result.Failure?.ToString());
             Assert.InRange(result.PeakGrowthBytes, long.MinValue, 1500L << 20);
+            Assert.InRange(result.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(60));
         }
     }
 

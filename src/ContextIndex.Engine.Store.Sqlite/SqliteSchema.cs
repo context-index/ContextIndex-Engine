@@ -112,8 +112,8 @@ internal static class SqliteSchema
                 "SELECT value FROM store_props WHERE name = @name;", new { name = InstanceProperty }, transaction)
             : null;
         IEnumerable<(string Collection, long Generation)> generations = await TableExistsAsync(connection, transaction, "generations")
-            ? await connection.QueryAsync<(string, long)>(
-                "SELECT collection_id, generation FROM generations;", transaction: transaction)
+            ? await SqliteFailures.StoredAsync(connection.QueryAsync<(string, long)>(
+                "SELECT collection_id, generation FROM generations;", transaction: transaction))
             : [];
         // SQLite creates sqlite_sequence with the first AUTOINCREMENT table and removes a table's row when it is dropped.
         var lastChunkId = await TableExistsAsync(connection, transaction, "sqlite_sequence")

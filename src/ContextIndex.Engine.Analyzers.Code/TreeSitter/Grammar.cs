@@ -41,10 +41,10 @@ internal sealed unsafe class Grammar
     /// <summary>Parses a text and reads its tree.</summary>
     /// <param name="kind">The document kind, for a refusal.</param>
     /// <param name="text">The text.</param>
-    /// <param name="maxMemoryBytes">The parse ends when the memory of the process has grown by more than this since its start.</param>
+    /// <param name="options">The parse ends when the memory of the process has grown by more than its limit, or the time is over.</param>
     /// <param name="read">Gets the root of the tree, which is valid only during the call.</param>
     /// <param name="cancellationToken">Also ends a running parse.</param>
-    public T Parse<T>(string kind, string text, long maxMemoryBytes, Func<NativeMethods.Node, T> read, CancellationToken cancellationToken)
+    public T Parse<T>(string kind, string text, CodeAnalyzerOptions options, Func<NativeMethods.Node, T> read, CancellationToken cancellationToken)
     {
         var parser = NativeMethods.ParserNew();
         nint tree = 0;
@@ -53,7 +53,9 @@ internal sealed unsafe class Grammar
             NativeMethods.ParserSetLanguage(parser, _language);
             fixed (char* characters = text)
             {
-                var run = new Run((nint)characters, (uint)text.Length * sizeof(char), Environment.WorkingSet + maxMemoryBytes, cancellationToken);
+                var run = new Run(
+                    (nint)characters, (uint)text.Length * sizeof(char), Environment.WorkingSet + options.MaxParserMemoryBytes,
+                    Stopwatch.GetTimestamp() + (long)(options.MaxParserTime.TotalSeconds * Stopwatch.Frequency), cancellationToken);
                 var handle = GCHandle.Alloc(run);
                 try
                 {
@@ -69,7 +71,9 @@ internal sealed unsafe class Grammar
                 cancellationToken.ThrowIfCancellationRequested();
                 if (tree == 0)
                 {
-                    throw Refusals.TooComplex(kind, nameof(CodeAnalyzerOptions.MaxParserMemoryBytes), maxMemoryBytes);
+                    throw run.IsLate
+                        ? Refusals.TooSlow(kind, options.MaxParserTime)
+                        : Refusals.TooComplex(kind, nameof(CodeAnalyzerOptions.MaxParserMemoryBytes), options.MaxParserMemoryBytes);
                 }
             }
             return read(NativeMethods.TreeRoot(tree));
@@ -123,13 +127,16 @@ internal sealed unsafe class Grammar
     }
 
     /// <summary>The state of one parse, for the callbacks. They run in native code and therefore must not throw.</summary>
-    private sealed class Run(nint text, uint length, long maxWorkingSet, CancellationToken cancellationToken)
+    private sealed class Run(nint text, uint length, long maxWorkingSet, long end, CancellationToken cancellationToken)
     {
         private long _nextCheck = Stopwatch.GetTimestamp();
 
         public nint Text => text;
 
         public uint Length => length;
+
+        /// <summary>The parse was ended because its time was over.</summary>
+        public bool IsLate { get; private set; }
 
         public bool MustStop()
         {
@@ -143,7 +150,8 @@ internal sealed unsafe class Grammar
                 return false;
             }
             _nextCheck = now + (Stopwatch.Frequency / 50);
-            return Environment.WorkingSet > maxWorkingSet;
+            IsLate = now > end;
+            return IsLate || Environment.WorkingSet > maxWorkingSet;
         }
     }
 }

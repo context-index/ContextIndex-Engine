@@ -27,6 +27,9 @@ First preview.
 - `samples/`: five small console samples (index and search, search by meaning, chat with tool approval, scheduled reindex, documents and
   code), each with a README and a smoke test. They are not packed.
 - Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
+- `docs/LIMITS.md`: every limit for files, web pages, models and index files from others, with its default. New optional settings:
+  `CodeAnalyzerOptions.MaxParserTime` (30 seconds) and `HuggingFaceOptions.ListTimeout` (1 minute). Damaged documents, index files, model
+  lists, web pages and chat models fail with an engine error code instead of an exception of the library underneath.
 - `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native
   ONNX Runtime.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.

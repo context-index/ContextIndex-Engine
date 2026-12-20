@@ -30,6 +30,7 @@ bounded amount of time and memory. This page lists them with their defaults. MiB
 | `DocumentAnalyzerOptions.MaxMarkdownBytes` | 8 MiB | read as plain text |
 | `CodeAnalyzerOptions.MaxFileBytes` | 2 MiB | read as plain text |
 | `CodeAnalyzerOptions.MaxParserMemoryBytes` | 512 MiB | refused; counts the growth of the whole process |
+| `CodeAnalyzerOptions.MaxParserTime` | 30 seconds | refused; counts only the native parser |
 | `PdfAnalyzerOptions.MaxPdfBytes` | 256 MiB | refused |
 | `PdfAnalyzerOptions.MaxPages` | 10,000 | refused |
 | `PdfAnalyzerOptions.MaxTextCharacters` | 8,000,000 | refused |
@@ -66,10 +67,13 @@ Fixed limits: an answer of the model server has at most 8 MiB, a file list at mo
 |---|---|---|
 | `SqliteIndexStore.MaxEditionStreamBytes` | 256 MiB | `EditionTooLarge`; open a larger edition as a file |
 
-A value in an index that the engine did not write that way fails with the code `StoreDamaged`.
+Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A value in an index that the engine did not
+write that way fails with the code `StoreDamaged`.
 
 ## What the limits do not cover
 
 Only PDF files are read in a process of their own. TreeSitter, SQLite, ONNX Runtime and llama.cpp are native code inside the host process:
-no limit and no `catch` stops a crash there. Load model files only from a source you trust and check them against the SHA-256 of their
-manifest; the installer does that. A host that indexes code of strangers and must not stop runs the indexing in a process of its own.
+no limit and no `catch` stops a crash there. The header of a GGUF file is checked before llama.cpp reads it, because llama.cpp ends the
+process for some damaged headers; this is no protection against a file made to attack it. Load model files only from a source you trust and
+check them against the SHA-256 of their manifest; the installer does that. A host that indexes code of strangers and must not stop runs the
+indexing in a process of its own.

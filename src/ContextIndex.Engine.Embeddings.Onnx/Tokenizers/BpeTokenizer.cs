@@ -136,6 +136,18 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
 
     public int[] Encode(string text, int maxTokens)
     {
+        try
+        {
+            return EncodeText(text, maxTokens);
+        }
+        catch (RegexMatchTimeoutException exception)
+        {
+            throw new InvalidDataException("A pattern of the tokenizer takes too long on this text.", exception);
+        }
+    }
+
+    private int[] EncodeText(string text, int maxTokens)
+    {
         var budget = Math.Max(0, maxTokens - prefix.Length - suffix.Length);
         var ids = new List<int>(Math.Min(budget, 256) + prefix.Length + suffix.Length);
         ids.AddRange(prefix);

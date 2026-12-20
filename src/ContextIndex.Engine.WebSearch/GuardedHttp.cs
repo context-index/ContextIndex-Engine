@@ -142,8 +142,7 @@ internal sealed class GuardedHttp : IDisposable
             error = exception.ErrorCode;
             throw;
         }
-        catch (Exception exception) when (exception is OperationCanceledException or HttpRequestException or IOException or InvalidDataException
-            or InvalidOperationException)
+        catch (Exception exception) when (exception is OperationCanceledException or HttpRequestException or IOException or InvalidDataException)
         {
             if (cancellationToken.IsCancellationRequested)
             {
@@ -182,8 +181,18 @@ internal sealed class GuardedHttp : IDisposable
         {
             throw NotAllowed("it is too long");
         }
-        var target = FindTarget(url.IdnHost, url.Port);
-        if (WebAddressRules.TryParseLiteral(url.IdnHost, out var address) && !IsAllowed(address, target))
+        string host;
+        try
+        {
+            host = url.IdnHost;
+        }
+        catch (UriFormatException)
+        {
+            // Uri accepts some names that cannot be written in ASCII and says so only here.
+            throw NotAllowed("its host name is not valid");
+        }
+        var target = FindTarget(host, url.Port);
+        if (WebAddressRules.TryParseLiteral(host, out var address) && !IsAllowed(address, target))
         {
             throw WebSearchException.Create(EngineMessageCodes.WebAddressBlocked);
         }
@@ -233,7 +242,16 @@ internal sealed class GuardedHttp : IDisposable
         {
             // One byte more than allowed tells a page of exactly the limit from a larger one.
             var room = _settings.MaxBytes - (int)bytes.Length;
-            var read = await stream.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, room + 1)), cancellationToken);
+            int read;
+            try
+            {
+                read = await stream.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, room + 1)), cancellationToken);
+            }
+            catch (InvalidOperationException exception) when (exception is not ObjectDisposedException)
+            {
+                // What the Brotli reader says about damaged data.
+                throw new InvalidDataException("The compressed content is damaged.", exception);
+            }
             meter.Bytes += read;
             bytes.Write(buffer, 0, Math.Min(read, room));
             if (read == 0 || read > room)

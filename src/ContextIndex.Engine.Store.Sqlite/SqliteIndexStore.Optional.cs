@@ -273,9 +273,9 @@ public sealed partial class SqliteIndexStore
     {
         await using var lease = await OpenReadAsync(cancellationToken);
         var connection = lease.Connection;
-        return await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
+        return await SqliteFailures.StoredAsync(connection.ExecuteScalarAsync<long?>(new CommandDefinition(
             "SELECT generation FROM generations WHERE collection_id = @collectionId;", new { collectionId },
-            cancellationToken: cancellationToken)) ?? 0;
+            cancellationToken: cancellationToken))) ?? 0;
     }
 
     /// <summary>Native sweep by run number: documents written during the run carry its number in the same transaction.</summary>
@@ -504,9 +504,9 @@ public sealed partial class SqliteIndexStore
                 });
             }
         }
-        var edges = (await connection.QueryAsync<(string From, string To, string Kind)>(new CommandDefinition(
+        var edges = (await SqliteFailures.StoredAsync(connection.QueryAsync<(string From, string To, string Kind)>(new CommandDefinition(
                 "SELECT from_id, to_id, kind FROM graph_edges WHERE collection_id = @c ORDER BY id;", new { c = collectionId },
-                cancellationToken: cancellationToken)))
+                cancellationToken: cancellationToken))))
             .Select(row => new GraphEdge(row.From, row.To, row.Kind))
             .ToList();
         return new GraphData(nodes, edges);

@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Data;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
@@ -29,7 +30,20 @@ internal static class SqliteFailures
             return read(reader);
         }
         catch (Exception exception) when (exception is FormatException or JsonException or InvalidCastException or OverflowException
-            or ArgumentException or InvalidOperationException)
+            or ArgumentException or InvalidOperationException or DataException)
+        {
+            throw new StoreFailureException(new EngineMessage(EngineMessageCodes.StoreDamaged), exception);
+        }
+    }
+
+    /// <summary>As <see cref="Stored{TReader, T}"/>, for a query that converts the values itself. It must not run code of the caller.</summary>
+    public static async Task<T> StoredAsync<T>(Task<T> query)
+    {
+        try
+        {
+            return await query;
+        }
+        catch (Exception exception) when (exception is FormatException or InvalidCastException or OverflowException or DataException)
         {
             throw new StoreFailureException(new EngineMessage(EngineMessageCodes.StoreDamaged), exception);
         }

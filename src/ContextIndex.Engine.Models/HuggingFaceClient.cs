@@ -108,7 +108,7 @@ public sealed partial class HuggingFaceClient : IModelSource
         string commit;
         using (info)
         {
-            commit = Text(info.RootElement, "sha") is { } sha && ManifestRules.IsCommit(sha) ? sha : throw Failed("invalid answer");
+            commit = Read(() => Text(info.RootElement, "sha")) is { } sha && ManifestRules.IsCommit(sha) ? sha : throw Failed("invalid answer");
         }
         var files = new List<HuggingFaceFile>();
         Uri? page = new(_base, $"api/models/{repository}/tree/{commit}?recursive=true");
@@ -125,7 +125,7 @@ public sealed partial class HuggingFaceClient : IModelSource
                 {
                     throw Failed("invalid answer");
                 }
-                files.AddRange(tree.RootElement.EnumerateArray().Select(ReadFile).OfType<HuggingFaceFile>());
+                files.AddRange(Read(() => tree.RootElement.EnumerateArray().Select(ReadFile).OfType<HuggingFaceFile>().ToList()));
             }
             page = next;
         }
@@ -332,6 +332,19 @@ public sealed partial class HuggingFaceClient : IModelSource
         }
         var checksum = entry.TryGetProperty("lfs", out var lfs) ? Text(lfs, "oid") : null;
         return new HuggingFaceFile(path, size, ManifestRules.IsSha256(checksum) ? checksum : null);
+    }
+
+    /// <summary>Text that is no valid Unicode is noticed only when it is read.</summary>
+    private static T Read<T>(Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw Failed("invalid answer", exception);
+        }
     }
 
     private static string? Text(JsonElement element, string name) =>
