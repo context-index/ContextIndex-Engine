@@ -10,8 +10,10 @@ using System.Text;
 namespace ContextIndex.Engine.Testing;
 
 /// <summary>The robustness tests measure time and memory of the process, so nothing else runs beside them.</summary>
+#pragma warning disable xUnit1073 // Some test projects include this file without using the collection.
 [CollectionDefinition(nameof(Robustness), DisableParallelization = true)]
 public sealed class Robustness;
+#pragma warning restore xUnit1073
 
 /// <summary>What reading one hostile input cost and how it ended.</summary>
 /// <param name="Failure">The exception, or null when it was read.</param>
