@@ -12,6 +12,7 @@
     <Project Path="src/ContextIndex.Engine.Models/ContextIndex.Engine.Models.csproj" />
     <Project Path="src/ContextIndex.Engine.Embeddings.Onnx/ContextIndex.Engine.Embeddings.Onnx.csproj" />
     <Project Path="src/ContextIndex.Engine.Chat/ContextIndex.Engine.Chat.csproj" />
+    <Project Path="src/ContextIndex.Engine.Chat.LlamaCpp/ContextIndex.Engine.Chat.LlamaCpp.csproj" />
     <Project Path="src/ContextIndex.Engine.Hosting/ContextIndex.Engine.Hosting.csproj" />
     <Project Path="src/ContextIndex.Engine.Scheduling/ContextIndex.Engine.Scheduling.csproj" />
     <Project Path="src/ContextIndex.Engine.Store.Sqlite/ContextIndex.Engine.Store.Sqlite.csproj" />
@@ -29,6 +30,7 @@
     <Project Path="tests/ContextIndex.Engine.Models.Tests/ContextIndex.Engine.Models.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Embeddings.Onnx.Tests/ContextIndex.Engine.Embeddings.Onnx.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Chat.Tests/ContextIndex.Engine.Chat.Tests.csproj" />
+    <Project Path="tests/ContextIndex.Engine.Chat.LlamaCpp.Tests/ContextIndex.Engine.Chat.LlamaCpp.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Hosting.Tests/ContextIndex.Engine.Hosting.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Scheduling.Tests/ContextIndex.Engine.Scheduling.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Store.Sqlite.Tests/ContextIndex.Engine.Store.Sqlite.Tests.csproj" />

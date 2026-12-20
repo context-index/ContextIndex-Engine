@@ -1,0 +1,34 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>ContextIndex.Engine.Chat.LlamaCpp.Tests</RootNamespace>
+    <!-- xUnit1051: tests pass TestContext.Current.CancellationToken where it matters; not every call needs it. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <!-- For the smoke tests with a real model. The package would copy the libraries of every platform; only this machine's are needed. -->
+    <PackageReference Include="LLamaSharp.Backend.Cpu" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive" />
+    <Content Include="$(PkgLLamaSharp_Backend_Cpu)/LLamaSharpRuntimes/$(NETCoreSdkPortableRuntimeIdentifier)/**/*" Visible="false"
+             CopyToOutputDirectory="PreserveNewest" Link="runtimes/$(NETCoreSdkPortableRuntimeIdentifier)/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Chat\ContextIndex.Engine.Chat.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Chat.LlamaCpp\ContextIndex.Engine.Chat.LlamaCpp.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The closure reader of the repository's own architecture tests (not part of the Testing package). -->
+    <Compile Include="..\Shared\PackageClosure.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\EngineExceptionTests.cs" LinkBase="Shared" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

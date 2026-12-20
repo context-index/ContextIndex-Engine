@@ -1,0 +1,52 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+namespace ContextIndex.Engine.Chat.LlamaCpp;
+
+/// <summary>A message for the chat template.</summary>
+internal readonly record struct TemplateMessage(string Role, string Content);
+
+/// <summary>What one generation needs. <paramref name="ContextTokens"/> has room for the prompt and the longest answer.</summary>
+internal sealed record GenerationSettings(int ContextTokens, int Threads, double Temperature);
+
+/// <summary>
+/// The native runtime, as far as the adapter needs it. Every method blocks; the adapter calls it away from its caller's thread. Failures arrive as
+/// <see cref="ChatFailureException"/>, a cancellation as <see cref="OperationCanceledException"/>.
+/// </summary>
+internal interface ILlamaBackend
+{
+    /// <summary>Opens the vocabulary and the chat template of the model without its weights.</summary>
+    ILlamaVocabulary OpenVocabulary(LlamaCppModelOptions options);
+
+    ILlamaWeights LoadWeights(LlamaCppModelOptions options, CancellationToken cancellationToken);
+}
+
+/// <summary>Not safe for use from several threads at once.</summary>
+internal interface ILlamaVocabulary : IDisposable
+{
+    /// <summary>The context window the model was trained for; 0: not stated.</summary>
+    int TrainedContextTokens { get; }
+
+    /// <summary>The tokens of a text; a whole prompt also gets the start token the model expects.</summary>
+    int Count(string text, bool wholePrompt);
+
+    /// <summary>Applies the chat template; the result ends where the answer begins.</summary>
+    string Render(IReadOnlyList<TemplateMessage> messages);
+}
+
+/// <summary>The loaded model. Generations can run at the same time.</summary>
+internal interface ILlamaWeights : IDisposable
+{
+    bool UsesGpu { get; }
+
+    /// <summary>Reserves the memory of a generation. The prompt is read by the first <see cref="ILlamaGeneration.Next"/>.</summary>
+    ILlamaGeneration Start(string prompt, GenerationSettings settings);
+}
+
+internal interface ILlamaGeneration : IDisposable
+{
+    /// <summary>The text of the next token, empty when it completes no character; null at the end of the answer.</summary>
+    string? Next(CancellationToken cancellationToken);
+}

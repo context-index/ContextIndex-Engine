@@ -26,6 +26,8 @@ First preview.
   passages (title, headings and text) after every synchronisation, and `VectorSpaceGuard` keeps the vectors of different models apart.
 - `ContextIndex.Engine.Chat`: answers over the index with citations, prompts within a token budget, streaming, conversations, tools that run
   only after the host approved the call, one measurement per turn. The model comes from the host (`IChatModel`).
+- `ContextIndex.Engine.Chat.LlamaCpp`: local GGUF models through llama.cpp, loaded on demand and unloaded when idle. The application adds the
+  native backend package.
 - `ContextIndex.Engine.Scheduling`: runs after file changes, periodic rescans, priorities and limits, pausing on conditions of the host, retries,
   continuing after a crash.
 - `ContextIndex.Engine.WebSearch`: web search with a SearXNG instance of the host and a page fetcher that reaches only public addresses, with

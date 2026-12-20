@@ -205,6 +205,18 @@ public static class EngineMessageCodes
     public const string ChatRetrievalFailed = "ChatRetrievalFailed";
     /// <summary>The chat model failed.</summary>
     public const string ChatModelFailed = "ChatModelFailed";
+    /// <summary>The file of the chat model does not exist.</summary>
+    public const string ChatModelNotFound = "ChatModelNotFound";
+    /// <summary>The chat model cannot be loaded: the file is damaged, not readable or of an unknown kind.</summary>
+    public const string ChatModelLoadFailed = "ChatModelLoadFailed";
+    /// <summary>There is not enough memory for the chat model or its context window.</summary>
+    public const string ChatModelOutOfMemory = "ChatModelOutOfMemory";
+    /// <summary>The native runtime of the chat model is not installed or cannot be loaded.</summary>
+    public const string ChatRuntimeMissing = "ChatRuntimeMissing";
+    /// <summary>The chat model has no chat template, or one its runtime does not know.</summary>
+    public const string ChatTemplateUnsupported = "ChatTemplateUnsupported";
+    /// <summary>No graphics processor is available to the chat model; it runs on the processor.</summary>
+    public const string ChatGpuUnavailable = "ChatGpuUnavailable";
     /// <summary>The chat model asked for more tool calls than allowed; they did not run.</summary>
     public const string ChatToolLimitReached = "ChatToolLimitReached";
     /// <summary>The audit of a tool call failed.</summary>
@@ -316,6 +328,12 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatPromptTooLong] = "The question and the rules need {Tokens} tokens; the chat model has room for {MaxTokens}.",
         [EngineMessageCodes.ChatRetrievalFailed] = "The search for the chat question failed ({Error}).",
         [EngineMessageCodes.ChatModelFailed] = "The chat model failed ({Error}).",
+        [EngineMessageCodes.ChatModelNotFound] = "The file of the chat model does not exist.",
+        [EngineMessageCodes.ChatModelLoadFailed] = "The chat model cannot be loaded ({Error}).",
+        [EngineMessageCodes.ChatModelOutOfMemory] = "There is not enough memory for the chat model or its context window.",
+        [EngineMessageCodes.ChatRuntimeMissing] = "The native runtime of the chat model is not installed or cannot be loaded.",
+        [EngineMessageCodes.ChatTemplateUnsupported] = "The chat model has no chat template that its runtime knows.",
+        [EngineMessageCodes.ChatGpuUnavailable] = "No graphics processor is available to the chat model; it runs on the processor.",
         [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",
         [EngineMessageCodes.ChatToolAuditFailed] = "The audit of a tool call failed ({Error}).",
         [EngineMessageCodes.WebUrlNotAllowed] = "The web address is not allowed: {Reason}.",

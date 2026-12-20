@@ -23,6 +23,11 @@ copyleft.
 | TreeSitter.DotNet | 1.3.0 | MIT | 2025 Marius Greuel | Analyzers.Code |
 | Microsoft.ML.OnnxRuntime.Managed | 1.24.4 | MIT | Microsoft Corporation | Embeddings.Onnx |
 | System.Numerics.Tensors | 9.0.0 | MIT | .NET Foundation and Contributors | Embeddings.Onnx |
+| LLamaSharp | 0.30.0 | MIT | SciSharp STACK 2026 | Chat.LlamaCpp |
+| CommunityToolkit.HighPerformance | 8.4.2 | MIT | .NET Foundation and Contributors | Chat.LlamaCpp |
+| Microsoft.Extensions.AI.Abstractions | 10.11.0 | MIT | Microsoft Corporation | Chat.LlamaCpp |
+| Microsoft.Bcl.AsyncInterfaces, Microsoft.Bcl.Memory, System.Numerics.Tensors | 10.0.13 | MIT | Microsoft Corporation | Chat.LlamaCpp |
+| System.Linq.Async, System.Interactive.Async | 7.0.1 | MIT | .NET Foundation and Contributors | Chat.LlamaCpp |
 | xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |
 | Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Testing |
 
@@ -34,6 +39,9 @@ dependency: the application adds it, with its own third-party notices.
 TreeSitter.DotNet contains the native libraries `tree-sitter*`: TreeSitter (MIT, 2018 Max Brunsfeld) and its grammars (MIT, the authors of the
 grammars).
 
+`ContextIndex.Engine.Chat.LlamaCpp` contains and brings in no native library. An application that adds a LLamaSharp backend package ships llama.cpp and ggml
+(MIT, The ggml authors) and must keep their notice; the CUDA packages also need NVIDIA's libraries, which have their own terms.
+
 ## Build and test only
 
 Not part of any package and not needed by applications.
@@ -44,6 +52,7 @@ Not part of any package and not needed by applications.
 | Microsoft.Extensions.Hosting | MIT |
 | Microsoft.NET.Test.Sdk | MIT |
 | Microsoft.ML.OnnxRuntime | MIT |
+| LLamaSharp.Backend.Cpu (with llama.cpp and ggml) | MIT |
 | xunit.v3, xunit.runner.visualstudio | Apache-2.0 |
 
 Licence texts: [MIT](https://licenses.nuget.org/MIT), [Apache-2.0](https://licenses.nuget.org/Apache-2.0).

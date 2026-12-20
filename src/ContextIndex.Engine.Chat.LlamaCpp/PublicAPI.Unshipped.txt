@@ -1,0 +1,58 @@
+#nullable enable
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.CountTokens(string! text) -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.GenerateAsync(ContextIndex.Engine.Chat.ChatModelRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.Chat.ChatModelUpdate!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.Info.get -> ContextIndex.Engine.Chat.ChatModelInfo!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.Status.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.UnloadAsync() -> System.Threading.Tasks.Task<bool>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ConfigureNativeLibrary.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ConfigureNativeLibrary.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ContextTokens.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ContextTokens.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Deconstruct(out string! ModelPath) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuIndex.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuIndex.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuLayers.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuLayers.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.IdleUnloadDelay.get -> System.TimeSpan
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.IdleUnloadDelay.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.LlamaCppModelOptions(string! ModelPath) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.MaxParallelGenerations.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.MaxParallelGenerations.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ModelPath.get -> string!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ModelPath.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.StopSequences.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.StopSequences.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Threads.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Threads.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.TimeProvider.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.Deconstruct(out bool IsLoaded, out bool UsesGpu, out System.TimeSpan LoadTime) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.IsLoaded.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.IsLoaded.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.LlamaCppModelStatus(bool IsLoaded, bool UsesGpu, System.TimeSpan LoadTime) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.LoadTime.get -> System.TimeSpan
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.LoadTime.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.UsesGpu.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.UsesGpu.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.Warning.get -> ContextIndex.Engine.EngineMessage?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.Warning.init -> void
+const ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.AllGpuLayers = 2147483647 -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ToString() -> string!
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.OpenAsync(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel!>!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus? right) -> bool

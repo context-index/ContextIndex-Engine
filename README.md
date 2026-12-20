@@ -23,6 +23,7 @@ them: `ContextIndex.Engine.Models` to download a model and `ContextIndex.Engine.
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
 | `ContextIndex.Engine.Embeddings.Onnx` | search by meaning with a local model |
 | `ContextIndex.Engine.Chat` | answers with citations from your own chat model, tools with approval |
+| `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF model for the chat; you add the native backend |
 | `ContextIndex.Engine.Scheduling` | synchronising by itself: after file changes, periodically, with retries and pauses |
 | `ContextIndex.Engine.WebSearch` | searching the web with your SearXNG instance and reading pages |
 | `ContextIndex.Engine.Hosting` | running the engine and the scheduler in a .NET generic host |
@@ -80,7 +81,7 @@ foreach (var hit in result.Hits)
 | PDF | text with pages, with the package `ContextIndex.Engine.Analyzers.Pdf`; scans without a text layer have no text |
 | Keyword search | works without any model |
 | Search by meaning | with `ContextIndex.Engine.Embeddings.Onnx` and a model folder you provide, or with your own `IEmbeddingProvider` |
-| Chat over the index | you supply the model (`IChatModel`). No model runtime package yet |
+| Chat over the index | a local GGUF model with `ContextIndex.Engine.Chat.LlamaCpp`, or your own model (`IChatModel`) |
 | Web search | with your own SearXNG instance, with the package `ContextIndex.Engine.WebSearch` |
 | Several stores searched together, read-only editions, resumable runs | available |
 | Synchronising after file changes, periodic rescans | available with `ContextIndex.Engine.Scheduling` |
