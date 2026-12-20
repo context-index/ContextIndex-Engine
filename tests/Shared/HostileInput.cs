@@ -178,6 +178,8 @@ internal static class HostileInput
                     if (!isAllowed(exception))
                     {
                         wrong.TryAdd($"{exception.GetType().Name} in {exception.TargetSite?.DeclaringType?.Name}", input);
+                        // The type alone does not say where an intermittent one came from (for an array index it names only ThrowHelpers).
+                        Report($"{name}: UNCODED in {input}: {exception}");
                     }
                 }
                 if (watch.Elapsed > TimeSpan.FromSeconds(5))
