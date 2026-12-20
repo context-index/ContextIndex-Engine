@@ -115,24 +115,25 @@ public sealed class EmulatedDefaultsMemoryTests : IDisposable
 
     /// <summary>
     /// The files left in the spill folder, after waiting up to two seconds: Windows removes a delete-on-close file only when the
-    /// last handle to it closes, and another process (a virus scanner) may hold one for a moment.
+    /// last handle to it closes, and another process (a virus scanner) may hold one for a moment. A file that is being removed can be
+    /// missing in one listing and be back under another name in the next, so only two empty listings in a row count.
     /// </summary>
     private async Task<FileInfo[]> RemainingFilesAsync(bool collect)
     {
-        for (var attempt = 0; attempt < 40; attempt++)
+        var files = _directory.GetFiles();
+        var empty = 0;
+        for (var attempt = 0; attempt < 40 && empty < 2; attempt++)
         {
             if (collect)
             {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
             }
-            if (_directory.GetFiles().Length == 0)
-            {
-                break;
-            }
             await Task.Delay(50, Ct);
+            files = _directory.GetFiles();
+            empty = files.Length == 0 ? empty + 1 : 0;
         }
-        return _directory.GetFiles();
+        return files;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
