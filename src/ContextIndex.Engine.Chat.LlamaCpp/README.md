@@ -7,6 +7,12 @@
 Runs a local GGUF chat model for [ContextIndex.Engine.Chat](https://github.com/context-index/ContextIndex-Engine) with llama.cpp, through
 [LLamaSharp](https://github.com/SciSharp/LLamaSharp). Nothing leaves the machine.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.Chat.LlamaCpp --prerelease
+```
+
 **The package contains no native library and no model.** Your application adds the LLamaSharp backend it wants, in exactly the version
 0.30.0:
 

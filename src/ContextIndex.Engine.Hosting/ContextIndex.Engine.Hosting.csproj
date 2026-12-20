@@ -7,6 +7,8 @@
        Configuration, Logging) are part of .NET 11 itself, so it has no package dependency. No other engine package uses them or
        references this one (closure tests). -->
   <PropertyGroup>
+    <Title>ContextIndex Generic host integration</Title>
+    <PackageTags>$(PackageTags);hosting;dependency-injection;generic-host</PackageTags>
     <Description>Runs ContextIndex Engine in a .NET generic host: registration in the service container, opening and closing with the host, the run scheduler as a hosted service, settings from the configuration and a health status.</Description>
     <RootNamespace>ContextIndex.Engine.Hosting</RootNamespace>
   </PropertyGroup>

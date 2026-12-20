@@ -7,6 +7,12 @@
 In-process indexing and search for .NET applications. It synchronises folders or your own sources into an index store, cuts documents into
 passages and answers keyword, vector and hybrid searches with exact locations.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine --prerelease
+```
+
 Add a store package as well, for example `ContextIndex.Engine.Store.Sqlite`.
 
 ```csharp
@@ -41,3 +47,4 @@ source code need an analyzer package (`ContextIndex.Engine.Analyzers.Documents`,
 Preview: the API and the index format still change. Source-available under the
 [ContextIndex Engine Source Available License 1.0](https://github.com/context-index/ContextIndex-Engine/blob/main/LICENSE.md): use inside any application is allowed, offering the engine itself as a
 competing library or service is not. Source, issues and documentation: [github.com/context-index/ContextIndex-Engine](https://github.com/context-index/ContextIndex-Engine).
+All packages, their dependencies and sizes: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md).

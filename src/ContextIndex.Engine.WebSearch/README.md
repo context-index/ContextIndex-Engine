@@ -7,6 +7,12 @@
 Web search for applications built on [ContextIndex.Engine](https://github.com/context-index/ContextIndex-Engine): it asks a
 [SearXNG](https://docs.searxng.org/) instance, reads the best pages and returns their main text, marked as untrusted.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.WebSearch --prerelease
+```
+
 You need your own SearXNG instance, or one whose operator allows it. Its `settings.yml` must list `json` under `search.formats`. The package
 names no public instance.
 
@@ -54,3 +60,4 @@ application before the tool runs.
 Preview: the API still changes. Source-available under the
 [ContextIndex Engine Source Available License 1.0](https://github.com/context-index/ContextIndex-Engine/blob/main/LICENSE.md): use inside any application is allowed, offering the engine itself as a
 competing library or service is not. Source, issues and documentation: [github.com/context-index/ContextIndex-Engine](https://github.com/context-index/ContextIndex-Engine).
+All packages, their dependencies and sizes: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md).

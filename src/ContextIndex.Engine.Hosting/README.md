@@ -7,6 +7,12 @@
 Runs ContextIndex Engine in a .NET generic host (`Microsoft.Extensions.Hosting`): the engine opens and closes with the host, and the
 scheduler runs as a hosted service. Applications without a service container do not need it; they use `EngineBuilder`.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.Hosting --prerelease
+```
+
 ```csharp
 using ContextIndex.Engine;
 using ContextIndex.Engine.Files;
