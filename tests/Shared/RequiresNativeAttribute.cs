@@ -22,8 +22,11 @@ public sealed class RequiresNativeAttribute(string package) : BeforeAfterTestAtt
 
     public override void Before(MethodInfo methodUnderTest, IXunitTest test) =>
         Assert.SkipWhen(
-            MissingOn(NativePackages.Platforms(package), RuntimeInformation.RuntimeIdentifier),
+            MissingHere(package),
             $"The package {package} has no native library for {RuntimeInformation.RuntimeIdentifier} (docs/PLATFORMS.md).");
+
+    /// <summary>Whether the package has no file for this platform. Clean-up code needs it too: it also runs after a skipped test.</summary>
+    internal static bool MissingHere(string package) => MissingOn(NativePackages.Platforms(package), RuntimeInformation.RuntimeIdentifier);
 
     /// <summary>Whether none of the platforms covers the runtime: the same id, or its family (osx for osx-arm64).</summary>
     internal static bool MissingOn(IReadOnlySet<string> platforms, string runtime) =>

@@ -37,7 +37,10 @@ public sealed class SqliteStoreFactory : IStoreFactory
 
     public ValueTask DisposeAsync()
     {
-        SqliteConnection.ClearAllPools();
+        if (!RequiresNativeAttribute.MissingHere("SQLite"))
+        {
+            SqliteConnection.ClearAllPools();
+        }
         try
         {
             System.IO.Directory.Delete(Directory, recursive: true);
