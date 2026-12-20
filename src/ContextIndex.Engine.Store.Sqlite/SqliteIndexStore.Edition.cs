@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Reflection;
 using Dapper;
 using Microsoft.Data.Sqlite;
 
@@ -42,13 +43,33 @@ public sealed partial class SqliteIndexStore
     /// <summary>
     /// Writes the content of this open store as a sealed edition: one compact file without side files, in the state of this moment.
     /// The store itself is not changed. An edition opens only with <see cref="Storage.StoreOpenMode.ReadOnly"/> and is then never
-    /// written, also in a read-only folder; every copy has the same <see cref="Storage.StoreInfo.InstanceId"/>. The engine does not
-    /// check an edition: the host verifies its checksum or signature before it opens the same bytes. A run journal in the index file
-    /// is left out.
+    /// written, also in a read-only folder; every copy has the same <see cref="Storage.StoreInfo.InstanceId"/>. A run journal in the index
+    /// file is left out. The seal does not prove who made the file: for an edition that others receive use <see cref="SealSignedAsync"/>.
     /// </summary>
     /// <param name="editionPath">The new file; an existing one is never replaced. It appears only when it is complete.</param>
     /// <param name="cancellationToken">Cancels the copy; no file is left behind.</param>
-    public async ValueTask SealAsync(string editionPath, CancellationToken cancellationToken = default)
+    public ValueTask SealAsync(string editionPath, CancellationToken cancellationToken = default) =>
+        SealAsync(editionPath, null, cancellationToken);
+
+    /// <summary>
+    /// As <see cref="SealAsync(string, CancellationToken)"/>, and signed: <see cref="EditionVerifier"/> then shows who published the
+    /// edition and finds every later change. Opening an edition does not check the signature. The finished file is checked once
+    /// completely before it appears.
+    /// </summary>
+    /// <param name="editionPath">The new file; an existing one is never replaced. It appears only when it is complete.</param>
+    /// <param name="signing">The name of the publisher and the key.</param>
+    /// <param name="cancellationToken">Cancels the copy; no file is left behind.</param>
+    /// <exception cref="InvalidOperationException">
+    /// The signer failed or its signature does not fit its public key, or the index file has tables of the host, which an edition must
+    /// not contain.
+    /// </exception>
+    public ValueTask SealSignedAsync(string editionPath, EditionSigningOptions signing, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(signing);
+        return SealAsync(editionPath, signing, cancellationToken);
+    }
+
+    private async ValueTask SealAsync(string editionPath, EditionSigningOptions? signing, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(editionPath);
         if (!IsOpen)
@@ -73,7 +94,11 @@ public sealed partial class SqliteIndexStore
                 await lease.Connection.ExecuteAsync(new CommandDefinition(
                     "VACUUM INTO @temporary;", new { temporary }, commandTimeout: 0, cancellationToken: cancellationToken));
             }
-            await WriteSealAsync(temporary, cancellationToken);
+            await WriteSealAsync(temporary, signing is not null, cancellationToken);
+            if (signing is not null)
+            {
+                await SignAsync(temporary, signing, cancellationToken);
+            }
             File.Move(temporary, target);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -92,19 +117,82 @@ public sealed partial class SqliteIndexStore
         }
     }
 
-    private static async Task WriteSealAsync(string path, CancellationToken cancellationToken)
+    private static async Task WriteSealAsync(string path, bool withManifest, CancellationToken cancellationToken)
     {
         await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false,
         }.ToString());
         await connection.OpenAsync(cancellationToken);
-        // The history of index runs names the computer that built the edition.
+        // The history of index runs names the computer that built the edition. The signature of an edition that is sealed again goes too.
         await connection.ExecuteAsync(new CommandDefinition(
             $"PRAGMA journal_mode = DELETE; DROP TABLE IF EXISTS {SqliteRunJournal.TableName}; " +
+            $"DROP TABLE IF EXISTS {EditionContent.ManifestTable}; {(withManifest ? EditionContent.CreateManifestTable + ";" : "")} " +
             $"PRAGMA application_id = {EditionSeal.ApplicationId}; VACUUM;",
             commandTimeout: 0, cancellationToken: cancellationToken));
     }
+
+    private static async Task SignAsync(string path, EditionSigningOptions signing, CancellationToken cancellationToken)
+    {
+        var key = signing.Signer.PublicKey;
+        // Reading every row takes a while: not on the caller's thread.
+        var manifest = await Task.Run(async () =>
+        {
+            await using var content = await EditionContent.OpenAsync(path, cancellationToken);
+            var (collections, vectors) = content.Count();
+            return EditionManifestFormat.Write(new EditionManifest
+            {
+                Format = EditionManifestFormat.Format,
+                Algorithm = EditionManifestFormat.Algorithm,
+                KeyId = key.KeyId,
+                Publisher = signing.Publisher,
+                // Whole seconds: the date is shown to people and compared with the period of a key.
+                CreatedAt = DateTimeOffset.FromUnixTimeSeconds(signing.TimeProvider.GetUtcNow().ToUnixTimeSeconds()),
+                EngineVersion = EngineVersion,
+                SchemaVersion = SchemaVersion,
+                Collections = collections,
+                Vectors = vectors,
+                SchemaHash = content.HashSchema(),
+                ContentHash = content.HashRows(),
+            });
+        }, cancellationToken);
+        if (manifest.Length > EditionManifestFormat.MaxBytes)
+        {
+            throw new InvalidOperationException("The index has too many collections for a signed edition.");
+        }
+
+        byte[] signature;
+        try
+        {
+            signature = (await signing.Signer.SignAsync(EditionManifestFormat.SignedBytes(manifest), cancellationToken)).ToArray();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new InvalidOperationException("The signer failed.", exception);
+        }
+        await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false,
+        }.ToString()))
+        {
+            await connection.OpenAsync(cancellationToken);
+            await connection.ExecuteAsync(new CommandDefinition(
+                $"INSERT INTO {EditionContent.ManifestTable}(id, manifest, signature) VALUES(1, @manifest, @signature);",
+                new { manifest, signature }, cancellationToken: cancellationToken));
+        }
+
+        // What every reader will do: a signature that does not fit must never be published.
+        var result = await EditionVerifier.VerifyAsync(
+            path, [new TrustedEditionKey(key, signing.Publisher)], cancellationToken: cancellationToken);
+        if (!result.IsValid)
+        {
+            throw new InvalidOperationException($"The signed edition does not pass its own check ({result.Status}): {result.Detail}");
+        }
+    }
+
+    /// <summary>The version of this package without the commit behind the plus sign.</summary>
+    private static string EngineVersion =>
+        typeof(SqliteIndexStore).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
     private static void DeleteQuietly(string path)
     {
