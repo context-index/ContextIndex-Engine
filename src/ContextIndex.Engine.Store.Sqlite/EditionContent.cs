@@ -1,0 +1,382 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Data.Sqlite;
+using SQLitePCL;
+
+namespace ContextIndex.Engine.Store.Sqlite;
+
+/// <summary>A table whose rows are in the content hash.</summary>
+/// <param name="Name">The table.</param>
+/// <param name="Columns">All its columns in their order.</param>
+/// <param name="Order">Its key, so the rows come in one order wherever they lie in the file.</param>
+internal sealed record EditionTable(string Name, string[] Columns, string Order)
+{
+    /// <summary>Not in every index: SQLite creates the table when it needs it.</summary>
+    public bool IsOptional => Name.StartsWith("sqlite_", StringComparison.Ordinal);
+
+    public string Select => $"SELECT {string.Join(", ", Columns)} FROM {Name} ORDER BY {Order};";
+}
+
+/// <summary>
+/// Reads an edition without trusting it: the definitions, the structure and all rows. Memory is limited by the page cache and the
+/// longest single value (<see cref="MaxValueBytes"/>), not by the size of the file.
+/// </summary>
+internal sealed class EditionContent : IAsyncDisposable
+{
+    public const string ManifestTable = "edition_manifest";
+    public const string CreateManifestTable =
+        $"CREATE TABLE {ManifestTable}(id INTEGER PRIMARY KEY, manifest BLOB NOT NULL, signature BLOB NOT NULL)";
+
+    /// <summary>The longest text or blob in a signed edition: 64 MiB.</summary>
+    private const int MaxValueBytes = 64 * 1024 * 1024;
+    private const int PageCacheKibibytes = 16 * 1024;
+
+    /// <summary>Instructions of SQLite between two looks at the cancellation token.</summary>
+    private const int CancellationInterval = 10_000;
+
+    /// <summary>
+    /// Every table with rows of its own. The tables behind the search index are here too: without them somebody could hide a passage
+    /// from the search and leave its text untouched. A test compares the list with the schema.
+    /// </summary>
+    public static readonly EditionTable[] Tables =
+    [
+        new("store_props", ["name", "value"], "name"),
+        new("meta", ["key", "value"], "key"),
+        new("generations", ["collection_id", "generation"], "collection_id"),
+        new("sweep_runs", ["collection_id", "source_id", "last_run"], "collection_id, source_id"),
+        new("documents",
+            ["id", "collection_id", "source_id", "doc_key", "kind", "content_hash", "change_token", "title", "language",
+             "analyzer_fingerprint", "attributes", "chunk_count", "seen_run"], "id"),
+        new("chunks",
+            ["id", "document_id", "ordinal", "text", "search_text", "text_hash", "line_start", "line_end", "heading_path", "page"], "id"),
+        new("chunks_fts_data", ["id", "block"], "id"),
+        new("chunks_fts_idx", ["segid", "term", "pgno"], "segid, term"),
+        new("chunks_fts_content", ["id", "c0"], "id"),
+        new("chunks_fts_docsize", ["id", "sz"], "id"),
+        new("chunks_fts_config", ["k", "v"], "k"),
+        new("embeddings", ["chunk_id", "model", "dimensions", "vector"], "chunk_id, model"),
+        new("graph_nodes", ["collection_id", "node_id", "kind", "label", "source_id", "doc_key"], "collection_id, node_id"),
+        new("graph_edges", ["id", "collection_id", "from_id", "to_id", "kind"], "id"),
+        new("sqlite_sequence", ["name", "seq"], "name, seq"),
+        new("sqlite_stat1", ["tbl", "idx", "stat"], "tbl, idx, stat"),
+    ];
+
+    private static readonly HashSet<string> AllowedObjects =
+    [
+        .. Tables.Select(table => "table " + table.Name), "table chunks_fts", "table " + ManifestTable,
+        "index sqlite_autoindex_documents_1", "index sqlite_autoindex_chunks_1", "index documents_collection_kind",
+        "index chunks_text_hash", "index embeddings_model", "index graph_edges_collection",
+    ];
+
+    private readonly SqliteConnection _connection;
+    private readonly CancellationToken _cancellationToken;
+
+    private EditionContent(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        _connection = connection;
+        _cancellationToken = cancellationToken;
+    }
+
+    /// <summary>Opens the file as immutable: SQLite then neither reads nor writes a journal beside it.</summary>
+    public static async Task<EditionContent> OpenAsync(string path, CancellationToken cancellationToken)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = EditionSeal.ImmutableDataSource(path), Mode = SqliteOpenMode.ReadOnly, Pooling = false,
+        }.ToString());
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+            var handle = connection.Handle!;
+            // Nothing in the definitions may run code.
+            Configure(handle, raw.SQLITE_DBCONFIG_DEFENSIVE, 1);
+            Configure(handle, raw.SQLITE_DBCONFIG_TRUSTED_SCHEMA, 0);
+            Configure(handle, raw.SQLITE_DBCONFIG_ENABLE_TRIGGER, 0);
+            Configure(handle, raw.SQLITE_DBCONFIG_ENABLE_VIEW, 0);
+            raw.sqlite3_limit(handle, raw.SQLITE_LIMIT_LENGTH, MaxValueBytes);
+            raw.sqlite3_progress_handler(
+                handle, CancellationInterval, _ => cancellationToken.IsCancellationRequested ? 1 : 0, null);
+            var content = new EditionContent(connection, cancellationToken);
+            content.Execute($"PRAGMA cache_size = -{PageCacheKibibytes}; PRAGMA cell_size_check = ON; PRAGMA query_only = ON;");
+            return content;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>Whether there is a table, index, trigger or view that the engine never writes into an edition.</summary>
+    public bool HasUnexpectedObjects()
+    {
+        using var command = Command("SELECT type, name FROM sqlite_schema;");
+        using var reader = command.ExecuteReader();
+        while (Next(reader))
+        {
+            if (reader.IsDBNull(0) || reader.IsDBNull(1) || !AllowedObjects.Contains($"{reader.GetString(0)} {reader.GetString(1)}"))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The signed bytes and the signature. The table must look as the engine creates it and have one row.</summary>
+    public (ManifestState State, byte[] Manifest, byte[] Signature) ReadManifest()
+    {
+        using (var command = Command($"SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = '{ManifestTable}';"))
+        {
+            switch (command.ExecuteScalar())
+            {
+                case null:
+                    return (ManifestState.Missing, [], []);
+                case not CreateManifestTable:
+                    return (ManifestState.Damaged, [], []);
+            }
+        }
+        using var rows = Command(
+            $"SELECT manifest, signature FROM {ManifestTable} WHERE typeof(manifest) = 'blob' AND typeof(signature) = 'blob' " +
+            $"AND length(manifest) <= {EditionManifestFormat.MaxBytes} AND length(signature) <= 1024 " +
+            $"AND (SELECT COUNT(*) FROM (SELECT 1 FROM {ManifestTable} LIMIT 2)) = 1;");
+        using var reader = rows.ExecuteReader();
+        return Next(reader)
+            ? (ManifestState.Found, reader.GetFieldValue<byte[]>(0), reader.GetFieldValue<byte[]>(1))
+            : (ManifestState.Damaged, [], []);
+    }
+
+    public enum ManifestState
+    {
+        Missing,
+        Damaged,
+        Found,
+    }
+
+    /// <summary>The hash of all definitions: nobody can add a column, a condition or an index, or change one.</summary>
+    public string HashSchema()
+    {
+        using var hash = new Digest("schema");
+        Append(hash, "sqlite_schema", 4, "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name;");
+        return hash.Finish();
+    }
+
+    /// <summary>
+    /// Whether SQLite finds the structure in order. The content hash reads the tables; this check makes sure that every index has
+    /// exactly the rows of its table and that a lookup finds what a full read finds.
+    /// </summary>
+    public bool IsStructureSound()
+    {
+        using var command = Command("PRAGMA integrity_check(1);");
+        return command.ExecuteScalar() is "ok";
+    }
+
+    /// <summary>The hash of every row of every table, with the type and length of each value.</summary>
+    public string HashRows()
+    {
+        using var hash = new Digest("content");
+        foreach (var table in Tables)
+        {
+            if (!table.IsOptional || Exists(table.Name))
+            {
+                Append(hash, table.Name, table.Columns.Length, table.Select);
+            }
+        }
+        return hash.Finish();
+    }
+
+    /// <summary>What the edition contains, for its manifest.</summary>
+    public (IReadOnlyList<EditionCollection> Collections, long Vectors) Count()
+    {
+        var collections = new List<EditionCollection>();
+        // A rebuilt collection is stored under another id; the engine keeps the link in this meta value (CollectionVersions).
+        using (var command = Command("""
+            SELECT COALESCE(
+                       (SELECT substr(m.key, 19, length(m.key) - 27) FROM meta m
+                        WHERE m.key LIKE 'engine.collection.%.versions' AND json_valid(m.value)
+                          AND json_extract(m.value, '$.Live.StoredId') = d.collection_id LIMIT 1),
+                       d.collection_id),
+                   COUNT(*), SUM(d.chunk_count)
+            FROM documents d GROUP BY d.collection_id;
+            """))
+        {
+            using var reader = command.ExecuteReader();
+            while (Next(reader))
+            {
+                collections.Add(new EditionCollection(reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2)));
+            }
+        }
+        using var vectors = Command("SELECT COUNT(*) FROM embeddings;");
+        return ([.. collections.OrderBy(collection => collection.Id, StringComparer.Ordinal)], (long)vectors.ExecuteScalar()!);
+    }
+
+    public ValueTask DisposeAsync() => _connection.DisposeAsync();
+
+    private static void Configure(sqlite3 handle, int option, int value) =>
+        SqliteException.ThrowExceptionForRC(raw.sqlite3_db_config(handle, option, value, out _), handle);
+
+    private bool Exists(string table)
+    {
+        using var command = Command("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = @table;");
+        command.Parameters.AddWithValue("@table", table);
+        return command.ExecuteScalar() is not null;
+    }
+
+    private void Append(Digest hash, string name, int columns, string select)
+    {
+        hash.BeginTable(name, columns);
+        using var command = Command(select);
+        using var reader = command.ExecuteReader();
+        // Straight from SQLite: no string or array per value, and the bytes as they are stored, also when they are no valid text.
+        var row = reader.Handle!;
+        while (Next(reader))
+        {
+            hash.BeginRow();
+            for (var i = 0; i < columns; i++)
+            {
+                hash.AppendValue(row, i);
+            }
+        }
+        hash.EndTable();
+    }
+
+    private bool Next(SqliteDataReader reader)
+    {
+        _cancellationToken.ThrowIfCancellationRequested();
+        return reader.Read();
+    }
+
+    private void Execute(string sql)
+    {
+        using var command = Command(sql);
+        command.ExecuteNonQuery();
+    }
+
+    private SqliteCommand Command(string sql)
+    {
+        _cancellationToken.ThrowIfCancellationRequested();
+        var command = _connection.CreateCommand();
+        command.CommandText = sql;
+        command.CommandTimeout = 0;
+        return command;
+    }
+
+    /// <summary>
+    /// SHA-256 over a form that is unique for its content: every table begins with its name and the number of its columns and ends
+    /// with the number of its rows, and every value has its type and, for texts and blobs, its length. So no value can move into the
+    /// next column, row or table without a change of the hash. Numbers are big-endian.
+    /// </summary>
+    private sealed class Digest : IDisposable
+    {
+        private const byte Table = 0x10;
+        private const byte Row = 0x11;
+        private const byte End = 0x12;
+
+        private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        private readonly byte[] _buffer = new byte[64 * 1024];
+        private int _used;
+        private long _rows;
+
+        public Digest(string subject) => AppendText($"ContextIndex.Engine signed edition, {subject} format 1");
+
+        public void BeginTable(string name, int columns)
+        {
+            _rows = 0;
+            AppendByte(Table);
+            AppendText(name);
+            AppendNumber(columns);
+        }
+
+        public void BeginRow()
+        {
+            _rows++;
+            AppendByte(Row);
+        }
+
+        public void EndTable()
+        {
+            AppendByte(End);
+            AppendNumber(_rows);
+        }
+
+        public void AppendValue(sqlite3_stmt row, int column)
+        {
+            var type = raw.sqlite3_column_type(row, column);
+            AppendByte((byte)type);
+            switch (type)
+            {
+                case raw.SQLITE_INTEGER:
+                    AppendNumber(raw.sqlite3_column_int64(row, column));
+                    break;
+                case raw.SQLITE_FLOAT:
+                    AppendNumber(BitConverter.DoubleToInt64Bits(raw.sqlite3_column_double(row, column)));
+                    break;
+                case raw.SQLITE_TEXT or raw.SQLITE_BLOB:
+                    var bytes = raw.sqlite3_column_blob(row, column);
+                    AppendNumber(bytes.Length);
+                    Append(bytes);
+                    break;
+            }
+        }
+
+        public string Finish()
+        {
+            Flush();
+            return Convert.ToHexStringLower(_hash.GetHashAndReset());
+        }
+
+        public void Dispose() => _hash.Dispose();
+
+        private void AppendText(string text)
+        {
+            var bytes = Encoding.UTF8.GetBytes(text);
+            AppendNumber(bytes.Length);
+            Append(bytes);
+        }
+
+        private void AppendNumber(long number)
+        {
+            Reserve(sizeof(long));
+            BinaryPrimitives.WriteInt64BigEndian(_buffer.AsSpan(_used), number);
+            _used += sizeof(long);
+        }
+
+        private void AppendByte(byte value)
+        {
+            Reserve(1);
+            _buffer[_used++] = value;
+        }
+
+        private void Append(ReadOnlySpan<byte> bytes)
+        {
+            if (bytes.Length > _buffer.Length)
+            {
+                Flush();
+                _hash.AppendData(bytes);
+                return;
+            }
+            Reserve(bytes.Length);
+            bytes.CopyTo(_buffer.AsSpan(_used));
+            _used += bytes.Length;
+        }
+
+        private void Reserve(int length)
+        {
+            if (_buffer.Length - _used < length)
+            {
+                Flush();
+            }
+        }
+
+        private void Flush()
+        {
+            _hash.AppendData(_buffer, 0, _used);
+            _used = 0;
+        }
+    }
+}

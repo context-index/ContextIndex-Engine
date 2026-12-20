@@ -3,28 +3,25 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
-using System.Collections.Concurrent;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace ContextIndex.Engine.Files;
 
 /// <summary>
 /// Matches patterns in the syntax of <c>.gitignore</c> (negation, folder-only patterns, anchoring, <c>*</c>, <c>?</c>, <c>**</c>, character
 /// classes) against '/'-separated relative paths. Later patterns win. Invalid patterns are skipped and reported, they never fail a scan.
-/// Not safe for use from several threads.
+/// The patterns are matched without regular expressions: a strange folder can bring thousands of them, and each one costs at most the
+/// length of the pattern times the length of the path. Not safe for use from several threads.
 /// </summary>
 internal sealed class IgnoreMatcher(bool ignoreCase)
 {
     private const int MaxPatternLength = 1000;
-    private const int MaxCompiledPatterns = 4096;
-    private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
-
-    /// <summary>Compiled patterns, shared: every scan of every source uses mostly the same ones.</summary>
-    private static readonly ConcurrentDictionary<(string Pattern, RegexOptions Options), Regex> Compiled = new();
 
     private readonly List<Rule> _rules = [];
     private readonly Dictionary<string, bool> _folders = new(StringComparer.Ordinal);
+
+    /// <summary>How many patterns there are.</summary>
+    public int Count => _rules.Count;
 
     /// <summary>Adds patterns and returns the 1-based numbers of the invalid ones.</summary>
     /// <param name="patterns">The lines of an ignore file.</param>
@@ -102,24 +99,12 @@ internal sealed class IgnoreMatcher(bool ignoreCase)
                 }
                 local = path[(rule.BaseFolder.Length + 1)..];
             }
-            if (Matches(rule.Regex, local))
+            if (rule.Glob.IsMatch(local))
             {
                 return !rule.Negated;
             }
         }
         return false;
-    }
-
-    private static bool Matches(Regex regex, string path)
-    {
-        try
-        {
-            return regex.IsMatch(path);
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return false;
-        }
     }
 
     private Rule? Parse(string pattern, string baseFolder)
@@ -150,70 +135,214 @@ internal sealed class IgnoreMatcher(bool ignoreCase)
         {
             throw new ArgumentException("The pattern is too long.", nameof(pattern));
         }
-        var options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None);
-        return new Rule(Compile(ToRegex(line, anchored), options), negated, folderOnly, baseFolder);
+        return new Rule(new Glob(line, anchored, ignoreCase), negated, folderOnly, baseFolder);
     }
 
-    private static string ToRegex(string line, bool anchored)
+    private sealed record Rule(Glob Glob, bool Negated, bool FolderOnly, string BaseFolder);
+
+    private enum Part
     {
-        var regex = new StringBuilder(anchored ? "^" : "^(?:.*/)?");
-        for (var i = 0; i < line.Length; i++)
+        /// <summary>One character of the pattern itself.</summary>
+        Character,
+
+        /// <summary><c>?</c>: any character but '/'.</summary>
+        One,
+
+        /// <summary><c>[...]</c>: one character of a set, never '/'.</summary>
+        Set,
+
+        /// <summary><c>*</c>: any characters but '/'.</summary>
+        Many,
+
+        /// <summary><c>**</c> at the end: any characters.</summary>
+        Everything,
+
+        /// <summary><c>**/</c>: any folders, also none.</summary>
+        Folders,
+    }
+
+    /// <summary>One pattern. A pattern without '/' is compared with the last name of a path: folders above it are asked separately.</summary>
+    private sealed class Glob
+    {
+        private readonly List<(Part Part, char Value, CharacterSet? Set)> _parts = [];
+        private readonly string? _literal;
+        private readonly bool _anchored;
+        private readonly bool _ignoreCase;
+
+        public Glob(string pattern, bool anchored, bool ignoreCase)
         {
-            var c = line[i];
-            switch (c)
+            _anchored = anchored;
+            _ignoreCase = ignoreCase;
+            var literal = new StringBuilder();
+            for (var i = 0; i < pattern.Length; i++)
             {
-                case '*' when i + 1 < line.Length && line[i + 1] == '*':
-                    var atStart = i == 0 || line[i - 1] == '/';
-                    if (atStart && i + 2 < line.Length && line[i + 2] == '/')
+                var c = pattern[i];
+                switch (c)
+                {
+                    case '*' when i + 1 < pattern.Length && pattern[i + 1] == '*':
+                        var atStart = i == 0 || pattern[i - 1] == '/';
+                        if (atStart && i + 2 < pattern.Length && pattern[i + 2] == '/')
+                        {
+                            AddRepeated(Part.Folders);
+                            i += 2;
+                        }
+                        else
+                        {
+                            AddRepeated(i + 2 >= pattern.Length ? Part.Everything : Part.Many);
+                            i++;
+                        }
+                        break;
+                    case '*':
+                        AddRepeated(Part.Many);
+                        break;
+                    case '?':
+                        _parts.Add((Part.One, c, null));
+                        break;
+                    case '[' when pattern.IndexOf(']', i + 1) is >= 0 and var end:
+                        _parts.Add((Part.Set, c, new CharacterSet(pattern[(i + 1)..end], ignoreCase)));
+                        i = end;
+                        break;
+                    case '\\' when i + 1 >= pattern.Length:
+                        break;
+                    default:
+                        c = c == '\\' ? pattern[++i] : c;
+                        literal.Append(c);
+                        _parts.Add((Part.Character, Fold(c), null));
+                        break;
+                }
+            }
+            _literal = literal.Length == _parts.Count ? literal.ToString() : null;
+        }
+
+        public bool IsMatch(string path)
+        {
+            var text = _anchored ? path : path.AsSpan(path.LastIndexOf('/') + 1);
+            if (_literal is not null)
+            {
+                return text.Equals(_literal, _ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+            }
+            // All places in the pattern that the text read so far can lead to, at the same time: no way is tried twice.
+            Span<bool> now = stackalloc bool[MaxPatternLength + 1];
+            Span<bool> next = stackalloc bool[MaxPatternLength + 1];
+            now = now[..(_parts.Count + 1)];
+            next = next[..(_parts.Count + 1)];
+            now.Clear();
+            Enter(now, 0);
+            foreach (var c in text)
+            {
+                next.Clear();
+                var isAlive = false;
+                var folded = Fold(c);
+                for (var i = now.IndexOf(true); i >= 0 && i < _parts.Count; i++)
+                {
+                    if (!now[i])
                     {
-                        regex.Append("(?:.*/)?");
-                        i += 2;
+                        continue;
                     }
-                    else
+                    var (part, value, set) = _parts[i];
+                    switch (part)
                     {
-                        regex.Append(i + 2 >= line.Length ? ".*" : "[^/]*");
-                        i++;
+                        case Part.Character when folded == value:
+                        case Part.One when c != '/':
+                        case Part.Set when c != '/' && set!.Contains(c):
+                            Enter(next, i + 1);
+                            isAlive = true;
+                            break;
+                        case Part.Many when c != '/':
+                        case Part.Everything:
+                            Enter(next, i);
+                            isAlive = true;
+                            break;
+                        case Part.Folders:
+                            // Inside a folder name; what follows the folders starts behind a '/'.
+                            next[i] = true;
+                            isAlive = true;
+                            if (c == '/')
+                            {
+                                Enter(next, i + 1);
+                            }
+                            break;
                     }
-                    break;
-                case '*':
-                    regex.Append("[^/]*");
-                    break;
-                case '?':
-                    regex.Append("[^/]");
-                    break;
-                case '[' when line.IndexOf(']', i + 1) is >= 0 and var end:
-                    var set = line[(i + 1)..end];
-                    if (set.StartsWith('!'))
-                    {
-                        set = "^" + set[1..];
-                    }
-                    regex.Append('[').Append(set.Replace("\\", "\\\\", StringComparison.Ordinal)).Append(']');
-                    i = end;
-                    break;
-                case '\\':
-                    if (i + 1 < line.Length)
-                    {
-                        i++;
-                        regex.Append(Regex.Escape(line[i].ToString()));
-                    }
-                    break;
-                default:
-                    regex.Append(Regex.Escape(c.ToString()));
-                    break;
+                }
+                if (!isAlive)
+                {
+                    return false;
+                }
+                var read = now;
+                now = next;
+                next = read;
+            }
+            return now[_parts.Count];
+        }
+
+        /// <summary>Marks a place and the places behind parts that may be empty.</summary>
+        private void Enter(Span<bool> places, int place)
+        {
+            places[place] = true;
+            while (place < _parts.Count && _parts[place].Part is Part.Many or Part.Everything or Part.Folders)
+            {
+                places[++place] = true;
             }
         }
-        // "$" would also match before a final line break, which a file name may contain on Linux.
-        return regex.Append("\\z").ToString();
-    }
 
-    private static Regex Compile(string pattern, RegexOptions options)
-    {
-        if (Compiled.Count >= MaxCompiledPatterns)
+        /// <summary>Two of them in a row mean the same as one.</summary>
+        private void AddRepeated(Part part)
         {
-            Compiled.Clear();
+            if (_parts.Count == 0 || _parts[^1].Part != part)
+            {
+                _parts.Add((part, default, null));
+            }
         }
-        return Compiled.GetOrAdd((pattern, options), static key => new Regex(key.Pattern, key.Options, MatchTimeout));
+
+        private char Fold(char c) => _ignoreCase ? char.ToUpperInvariant(c) : c;
     }
 
-    private sealed record Rule(Regex Regex, bool Negated, bool FolderOnly, string BaseFolder);
+    /// <summary>The characters between <c>[</c> and <c>]</c>: single ones, ranges, and <c>!</c> or <c>^</c> in front for all others.</summary>
+    private sealed class CharacterSet
+    {
+        private readonly List<(char First, char Last)> _ranges = [];
+        private readonly bool _negated;
+        private readonly bool _ignoreCase;
+
+        public CharacterSet(string content, bool ignoreCase)
+        {
+            _ignoreCase = ignoreCase;
+            _negated = content is ['!' or '^', ..];
+            var start = _negated ? 1 : 0;
+            if (start == content.Length)
+            {
+                throw new ArgumentException("The set is empty.", nameof(content));
+            }
+            for (var i = start; i < content.Length; i++)
+            {
+                var first = content[i];
+                var last = first;
+                if (i + 2 < content.Length && content[i + 1] == '-')
+                {
+                    last = content[i + 2];
+                    i += 2;
+                }
+                if (last < first)
+                {
+                    throw new ArgumentException("The range is in the wrong order.", nameof(content));
+                }
+                _ranges.Add((first, last));
+            }
+        }
+
+        public bool Contains(char c) =>
+            _negated != (IsInRange(c) || (_ignoreCase && (IsInRange(char.ToUpperInvariant(c)) || IsInRange(char.ToLowerInvariant(c)))));
+
+        private bool IsInRange(char c)
+        {
+            foreach (var (first, last) in _ranges)
+            {
+                if (c >= first && c <= last)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
 }

@@ -226,7 +226,7 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
     {
         var bytes = Encoding.UTF8.GetBytes(chunk);
         var value = CommonPrefixFirst(bytes);
-        if (value < 0) return null;
+        if (value < 0 || value > normalized.Length) return null;
         var end = value;
         while (end < normalized.Length && normalized[end] != 0) end++;
         return Encoding.UTF8.GetString(normalized, value, end - value);
@@ -245,7 +245,7 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
             unit = trie[nodePos];
             if (Label(unit) != c) return -1;
             nodePos ^= Offset(unit);
-            if (HasLeaf(unit)) return (int)(trie[nodePos] & 0x7FFFFFFFu);
+            if (HasLeaf(unit)) return nodePos < trie.Length ? (int)(trie[nodePos] & 0x7FFFFFFFu) : -1;
         }
         return -1;
     }
@@ -256,7 +256,12 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
 
     private static (uint[] Trie, byte[] Pool) ParseCharsMap(byte[] blob)
     {
-        var trieSize = (int)BinaryPrimitives.ReadUInt32LittleEndian(blob);
+        // The size of the trie in bytes, the trie, and the texts behind it.
+        if (blob.Length < 8 || BinaryPrimitives.ReadUInt32LittleEndian(blob) is var size && (size is 0 || size % 4 != 0 || size > blob.Length - 4))
+        {
+            throw new InvalidDataException("The table of characters is damaged.");
+        }
+        var trieSize = (int)size;
         var units = new uint[trieSize / 4];
         for (var i = 0; i < units.Length; i++) units[i] = BinaryPrimitives.ReadUInt32LittleEndian(blob.AsSpan(4 + i * 4));
         return (units, blob[(4 + trieSize)..]);

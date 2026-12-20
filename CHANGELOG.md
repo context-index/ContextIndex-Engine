@@ -22,9 +22,12 @@ First preview.
 - `ContextIndex.Engine.Analyzers.Pdf`: PDF analyzer that reads every file in a helper process with limits. Arabic, Persian and
   Urdu text is checked with a corpus in eight fonts.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
+- Signed editions (`ContextIndex.Engine.Store.Sqlite`): `SqliteIndexStore.SealSignedAsync` signs an edition with a key of the publisher (ECDSA P-256),
+  `EditionVerifier` shows who published it and finds every later change, with a trust list, key rotation and revocation. Unsigned editions work as
+  before. `tools/ContextIndex.Engine.EditionTool` does the same on the command line; it is not packed.
 - `ContextIndex.Engine.Store.PostgreSql`: the index in a PostgreSQL schema with the same contract, keyword search with word stems per language, vector
   search with pgvector, run journal, write lease for several processes.
-- `samples/`: five small console samples (index and search, search by meaning, chat with tool approval, scheduled reindex, documents and
+- `samples/`: six small console samples (index and search, signed edition, search by meaning, chat with tool approval, scheduled reindex, documents and
   code), each with a README and a smoke test. They are not packed.
 - Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
 - `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native
@@ -32,10 +35,13 @@ First preview.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.
 - `ContextIndex.Engine.Embeddings.Onnx`: local embeddings with ONNX Runtime. `EngineBuilder.UseEmbeddings` embeds new
   passages (title, headings and text) after every synchronisation, and `VectorSpaceGuard` keeps the vectors of different models apart.
+- A security review before the first publication: limits and linear time for hostile folders, `.gitignore` files, Office files and source
+  code, no control tokens or hidden text from passages and web pages in a prompt, a schema check for sealed editions.
 - `ContextIndex.Engine.Chat`: answers over the index with citations, prompts within a token budget, streaming, conversations, tools that run
   only after the host approved the call, one measurement per turn. The model comes from the host (`IChatModel`).
 - `ContextIndex.Engine.Chat.LlamaCpp`: local GGUF models through llama.cpp, loaded on demand and unloaded when idle. The application adds the
-  native backend package.
+  native backend package. Models with the `<tool_call>` format (Qwen 2.5, Qwen 3, Granite 4.0) can ask for tools; a grammar keeps their calls to
+  the offered names and argument types.
 - `ContextIndex.Engine.Scheduling`: runs after file changes, periodic rescans, priorities and limits, pausing on conditions of the host, retries,
   continuing after a crash.
 - `ContextIndex.Engine.WebSearch`: web search with a SearXNG instance of the host and a page fetcher that reaches only public addresses, with

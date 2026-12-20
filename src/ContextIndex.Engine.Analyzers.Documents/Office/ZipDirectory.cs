@@ -15,13 +15,23 @@ internal static class ZipDirectory
 {
     private const int EndLength = 22;
     private const int EntryLength = 46;
+    private const int LocatorLength = 20;
 
     /// <summary>Names, extra fields and comments of all entries together.</summary>
     private const long MaxDirectoryText = 16 * 1024 * 1024;
 
     public static void ThrowIfTooLarge(Stream stream, string kind, int maxEntries)
     {
-        stream.Position = FindDirectory(stream, kind);
+        foreach (var directory in FindDirectories(stream, kind))
+        {
+            Count(stream, directory, kind, maxEntries);
+        }
+        stream.Position = 0;
+    }
+
+    private static void Count(Stream stream, long directory, string kind, int maxEntries)
+    {
+        stream.Position = directory;
         Span<byte> entry = stackalloc byte[EntryLength];
         var entries = 0;
         long text = 0;
@@ -36,31 +46,43 @@ internal static class ZipDirectory
             }
             stream.Seek(length, SeekOrigin.Current);
         }
-        stream.Position = 0;
     }
 
-    private static long FindDirectory(Stream stream, string kind)
+    /// <summary>
+    /// The directories the end of the file names: the ordinary one and that of ZIP64. Several fields of the end record can send a reader to the
+    /// second one, so both are counted.
+    /// </summary>
+    private static List<long> FindDirectories(Stream stream, string kind)
     {
         var tail = new byte[(int)Math.Min(stream.Length, EndLength + ushort.MaxValue)];
-        stream.Position = stream.Length - tail.Length;
+        var start = stream.Length - tail.Length;
+        stream.Position = start;
         stream.ReadExactly(tail);
         var end = tail.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
         if (end < 0 || tail.Length - end < EndLength)
         {
             throw Refusals.Damaged(kind);
         }
+        var directories = new List<long>();
         long offset = BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(end + 16));
-        if (offset == uint.MaxValue)
+        if (offset != uint.MaxValue)
         {
-            // ZIP64: a locator before the end record leads to a second end record.
-            Span<byte> record = stackalloc byte[56];
-            stream.Position = Math.Max(0, stream.Length - tail.Length + end - 20);
-            stream.ReadExactly(record[..20]);
-            stream.Position = Checked(BinaryPrimitives.ReadInt64LittleEndian(record[8..]), stream, kind);
-            stream.ReadExactly(record);
-            offset = BinaryPrimitives.ReadInt64LittleEndian(record[48..]);
+            directories.Add(Checked(offset, stream, kind));
         }
-        return Checked(offset, stream, kind);
+        // A locator directly before the end record leads to the end record of ZIP64.
+        Span<byte> record = stackalloc byte[56];
+        if (start + end >= LocatorLength)
+        {
+            stream.Position = start + end - LocatorLength;
+            stream.ReadExactly(record[..LocatorLength]);
+            if (record.StartsWith("PK\u0006\u0007"u8))
+            {
+                stream.Position = Checked(BinaryPrimitives.ReadInt64LittleEndian(record[8..]), stream, kind);
+                stream.ReadExactly(record);
+                directories.Add(Checked(BinaryPrimitives.ReadInt64LittleEndian(record[48..]), stream, kind));
+            }
+        }
+        return directories.Count > 0 ? directories : throw Refusals.Damaged(kind);
     }
 
     private static long Checked(long offset, Stream stream, string kind) =>

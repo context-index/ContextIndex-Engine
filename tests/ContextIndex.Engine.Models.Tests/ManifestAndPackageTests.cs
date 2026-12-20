@@ -54,6 +54,8 @@ public sealed class ManifestTests : ModelFixture
         ModelManifest[] invalid =
         [
             With(), With(File("a"), File("A")), With(File("a"), File("a/b")), With(File("a") with { Sha256 = "12" }), With(File("a") with { SizeBytes = 0 }),
+            // With the reserve added, such a size would be negative, and the free space would never be checked.
+            With(File("a") with { SizeBytes = long.MaxValue }),
             With(File("a") with { SizeBytes = long.MaxValue }, File("b")), Model with { Revision = "main" }, Model with { Repository = "../x" },
             Model with { EngineFormat = " " }, Model with { Licence = new ModelLicence("") },
         ];

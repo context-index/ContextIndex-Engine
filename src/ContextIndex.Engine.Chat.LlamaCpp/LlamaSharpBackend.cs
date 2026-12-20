@@ -61,6 +61,10 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
     {
         public int TrainedContextTokens { get; } = ReadTrainedContext(model);
 
+        public string? ChatTemplate { get; } = Read(model, "tokenizer.chat_template");
+
+        public IReadOnlyList<string> ControlTokens { get; } = LlamaNative.Run(() => ReadControlTokens(model), EngineMessageCodes.ChatModelLoadFailed);
+
         public int Count(string text, bool wholePrompt) =>
             LlamaNative.Run(() => model.Tokenize(text, wholePrompt, special: true, Encoding.UTF8).Length, EngineMessageCodes.ChatModelFailed);
 
@@ -78,13 +82,37 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
 
         public void Dispose() => model.Dispose();
 
+        private static List<string> ReadControlTokens(SafeLlamaModelHandle model)
+        {
+            var texts = new List<string>();
+            var buffer = new byte[256];
+            for (var id = 0; id < model.Vocab.Count; id++)
+            {
+                LLamaToken token = id;
+                if (!token.IsControl(model) && !token.IsEndOfGeneration(model))
+                {
+                    continue;
+                }
+                // The length is negative or larger than the buffer when the text does not fit.
+                var length = (int)model.TokenToSpan(token, buffer, special: true);
+                if (length > 0 && length <= buffer.Length)
+                {
+                    texts.Add(Encoding.UTF8.GetString(buffer, 0, length));
+                }
+            }
+            return texts;
+        }
+
         private static int ReadTrainedContext(SafeLlamaModelHandle model)
         {
             // The handle itself does not know it as long as only the vocabulary is loaded.
-            string? Read(string key) => model.MetadataValueByKey(key) is { } value ? Encoding.UTF8.GetString(value.Span) : null;
-            return Read("general.architecture") is { } architecture
-                && int.TryParse(Read(architecture + ".context_length"), NumberStyles.None, CultureInfo.InvariantCulture, out var tokens) ? tokens : 0;
+            return Read(model, "general.architecture") is { } architecture
+                && int.TryParse(Read(model, architecture + ".context_length"), NumberStyles.None, CultureInfo.InvariantCulture, out var tokens) ? tokens : 0;
         }
+
+        /// <summary>LLamaSharp hands the key over without the zero that ends it, so that now and then an existing key is not found.</summary>
+        private static string? Read(SafeLlamaModelHandle model, string key) =>
+            model.MetadataValueByKey(key + "\0") is { } value ? Encoding.UTF8.GetString(value.Span) : null;
     }
 
     private sealed class Weights(SafeLlamaModelHandle model, bool usesGpu) : ILlamaWeights
@@ -101,6 +129,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         private readonly SafeLlamaModelHandle _model;
         private readonly SafeLLamaContextHandle _context;
         private readonly AbortCallback _abort;
+        private readonly GenerationSettings _settings;
         private readonly ISamplingPipeline _sampler;
         private readonly StreamingTokenDecoder _decoder;
         private readonly LLamaBatch _batch = new();
@@ -108,6 +137,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         private CancellationToken _running;
         private int _position;
         private LLamaToken? _last;
+        private ISamplingPipeline? _constrained;
 
         public Generation(SafeLlamaModelHandle model, bool usesGpu, string prompt, GenerationSettings settings)
         {
@@ -116,9 +146,8 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             _abort = _ => _running.IsCancellationRequested ? (byte)1 : (byte)0;
             _context = LlamaNative.Run(() => CreateContext(model, usesGpu, settings, _abort), EngineMessageCodes.ChatModelFailed);
             _decoder = new StreamingTokenDecoder(Encoding.UTF8, model);
-            _sampler = settings.Temperature <= 0
-                ? new GreedySamplingPipeline()
-                : new DefaultSamplingPipeline { Temperature = (float)settings.Temperature, Seed = (uint)Random.Shared.NextInt64(uint.MaxValue) };
+            _settings = settings;
+            _sampler = CreateSampler(null);
         }
 
         /// <summary>llama.cpp asks it during a computation; not 0 ends the computation.</summary>
@@ -142,7 +171,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                             Decode(part);
                         }
                     }
-                    var token = _sampler.Sample(_context, _batch.TokenCount - 1);
+                    var token = (_constrained ?? _sampler).Sample(_context, _batch.TokenCount - 1);
                     if (token.IsEndOfGeneration(_model))
                     {
                         return null;
@@ -155,8 +184,16 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                 cancellationToken);
         }
 
+        public void Constrain(string? grammar)
+        {
+            // A sampler reads its grammar from the beginning, so every call gets a new one.
+            _constrained?.Dispose();
+            _constrained = grammar is null ? null : CreateSampler(new Grammar(grammar, "root"));
+        }
+
         public void Dispose()
         {
+            _constrained?.Dispose();
             _sampler.Dispose();
             _context.Dispose();
             GC.KeepAlive(_abort);
@@ -185,6 +222,13 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             }
             return context;
         }
+
+        private ISamplingPipeline CreateSampler(Grammar? grammar) => _settings.Temperature <= 0
+            ? new GreedySamplingPipeline { Grammar = grammar }
+            : new DefaultSamplingPipeline
+            {
+                Temperature = (float)_settings.Temperature, Seed = (uint)Random.Shared.NextInt64(uint.MaxValue), Grammar = grammar,
+            };
 
         private void Decode(ReadOnlySpan<LLamaToken> tokens)
         {

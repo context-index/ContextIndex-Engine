@@ -144,6 +144,14 @@ internal sealed record PdfText
     /// <summary>Fewer escapes than the default, so that the size of an answer follows from its characters.</summary>
     public static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <summary>
+    /// Reads an answer; null when a part is missing. The helper has read a hostile file, so its answer is checked like other foreign data.
+    /// </summary>
+    public static PdfText? Parse(Stream answer) =>
+        JsonSerializer.Deserialize<PdfText>(answer, Json) is { Pages: { } pages } text && pages.All(page => page is { Text: not null })
+            ? text
+            : null;
+
     public PdfFailure Failure { get; init; }
 
     public string? Title { get; init; }

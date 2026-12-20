@@ -250,7 +250,9 @@ public sealed partial class HuggingFaceClient : IModelSource
                 {
                     return response;
                 }
-                address = new Uri(address, response.Headers.Location ?? throw Failed("redirect without an address"));
+                address = response.Headers.Location is { } location && Uri.TryCreate(address, location, out var next)
+                    ? next
+                    : throw Failed("redirect without an address");
             }
             catch
             {

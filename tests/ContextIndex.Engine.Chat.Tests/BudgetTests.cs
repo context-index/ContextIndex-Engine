@@ -8,9 +8,14 @@ namespace ContextIndex.Engine.Chat.Tests;
 /// <summary>The token budget: what stays, what goes first.</summary>
 public sealed class BudgetTests
 {
-    private static int Tokens(ScriptedChatModel model, ChatModelRequest request) =>
-        request.Messages.Sum(message => model.CountTokens(message.Content) + model.Info.MessageOverheadTokens
-            + message.ToolCalls.Sum(call => model.CountTokens(call.Arguments) + model.CountTokens(call.ToolName) + model.Info.MessageOverheadTokens));
+    private static int Tokens(ScriptedChatModel model, ChatModelRequest request)
+    {
+        var item = model.Info.MessageOverheadTokens + model.Info.ToolOverheadTokens;
+        return request.Messages.Sum(message => model.CountTokens(message.Content) + (message.Role == ChatRole.Tool ? item : model.Info.MessageOverheadTokens)
+                + message.ToolCalls.Sum(call => model.CountTokens(call.Arguments) + model.CountTokens(call.ToolName) + item))
+            + request.Tools.Sum(tool => model.CountTokens(tool.Name) + model.CountTokens(tool.Description) + model.CountTokens(tool.ParametersSchema) + item)
+            + (request.Tools.Count > 0 ? model.Info.ToolPromptTokens : 0);
+    }
 
     private static async Task<InMemoryConversationStore> ConversationAsync(int turns, int length = 400)
     {
@@ -101,6 +106,27 @@ public sealed class BudgetTests
         Assert.All(model.Requests, request => Assert.InRange(Tokens(model, request), 1, 2700));
         Assert.True(model.Requests[1].Messages.Count(m => m.Content.StartsWith("question", StringComparison.Ordinal))
             < model.Requests[0].Messages.Count(m => m.Content.StartsWith("question", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task What_the_model_adds_for_tools_is_part_of_the_budget()
+    {
+        var tool = FakeTool.Returns("begin " + new string('z', 100_000));
+        var model = new ScriptedChatModel(
+            _ => [ScriptedChatModel.Call("lookup", """{"city":"a"}"""), ScriptedChatModel.Call("lookup", """{"city":"b"}""")],
+            _ => [new ChatModelText("ok")])
+        {
+            Info = new ChatModelInfo(3000) { SupportsTools = true, ToolPromptTokens = 500, ToolOverheadTokens = 60 },
+        };
+        var options = new FakeHost().WithTool(tool) with
+        {
+            Conversations = await ConversationAsync(20),
+            Limits = new ChatLimits { MaxOutputTokens = 300, MaxToolResultTokens = 1500 },
+        };
+        var answer = await new ChatOrchestrator(model, options).AskAsync(new ChatTurnRequest("q") { ConversationId = "a" });
+        Assert.Equal(2, answer.ToolCalls.Count(call => call.Outcome == ToolCallOutcome.Completed));
+        Assert.Equal(2, model.Requests.Count);
+        Assert.All(model.Requests, request => Assert.InRange(Tokens(model, request), 1, 2700));
     }
 
     [Fact]

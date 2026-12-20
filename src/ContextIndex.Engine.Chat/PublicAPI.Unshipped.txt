@@ -79,6 +79,10 @@ ContextIndex.Engine.Chat.ChatModelInfo.MessageOverheadTokens.get -> int
 ContextIndex.Engine.Chat.ChatModelInfo.MessageOverheadTokens.init -> void
 ContextIndex.Engine.Chat.ChatModelInfo.SupportsTools.get -> bool
 ContextIndex.Engine.Chat.ChatModelInfo.SupportsTools.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo.ToolOverheadTokens.get -> int
+ContextIndex.Engine.Chat.ChatModelInfo.ToolOverheadTokens.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo.ToolPromptTokens.get -> int
+ContextIndex.Engine.Chat.ChatModelInfo.ToolPromptTokens.init -> void
 ContextIndex.Engine.Chat.ChatModelRequest
 ContextIndex.Engine.Chat.ChatModelRequest.<Clone>$() -> ContextIndex.Engine.Chat.ChatModelRequest!
 ContextIndex.Engine.Chat.ChatModelRequest.ChatModelRequest(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatMessage!>! Messages) -> void

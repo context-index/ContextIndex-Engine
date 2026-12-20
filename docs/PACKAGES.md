@@ -16,7 +16,7 @@ published yet.
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
-| `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
+| `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Store.PostgreSql` | net11.0 | `PostgreSqlIndexStore`: the index in a schema of a PostgreSQL database, every feature native; `PostgreSqlRunJournal`; `PostgreSqlWriteLease`: one run per collection across processes. No other package refers to it | Npgsql (the server needs the pgvector extension) |
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
@@ -24,7 +24,7 @@ published yet.
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states), `HuggingFaceClient` (file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource`, JSON stores for speeds and hardware | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore` | none |
-| `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
+| `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
 | `ContextIndex.Engine.WebSearch` | net11.0 | `SearxngSearchProvider` (`IWebSearchProvider`), `WebPageFetcher` (`IWebPageFetcher`), `WebSearchService` (search, then read the best pages), `WebOperationMeasured`. It references only Abstractions | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`), a virtual clock (`VirtualTimeProvider`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
@@ -124,8 +124,8 @@ without that file the packaging uses `docs/brand/icon-512.png`. It is packed as 
 
 ## Samples
 
-`samples/` has five small console programs that a newcomer can copy, each with its own README: [IndexAndSearch](../samples/IndexAndSearch/README.md)
-(`Abstractions`, `Engine`, `Store.Sqlite`), [SemanticSearch](../samples/SemanticSearch/README.md) (`Embeddings.Onnx`),
+`samples/` has six small console programs that a newcomer can copy, each with its own README: [IndexAndSearch](../samples/IndexAndSearch/README.md)
+(`Abstractions`, `Engine`, `Store.Sqlite`), [SignedEdition](../samples/SignedEdition/README.md) (`Store.Sqlite`), [SemanticSearch](../samples/SemanticSearch/README.md) (`Embeddings.Onnx`),
 [ChatWithApproval](../samples/ChatWithApproval/README.md) (`Chat`), [ScheduledReindex](../samples/ScheduledReindex/README.md) (`Scheduling`) and
 [DocumentsAndCode](../samples/DocumentsAndCode/README.md) (`Analyzers.Documents`, `Analyzers.Pdf`, `Analyzers.Code`). They are in the solution, tested by
 `tests/ContextIndex.Engine.Samples.Tests`, and never packed. The overview is [samples/README.md](../samples/README.md).
@@ -528,9 +528,24 @@ graphics processor, later ones get none from Vulkan or CUDA either.
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
 | `ChatModelFailed` | the generation failed |
 
+**Tools.** `Info.SupportsTools` says whether the model can ask for tools; the orchestrator offers none to other models. It is true when the chat
+template in the file writes a call as JSON between `<tool_call>` and `</tool_call>` and the model has a token of its own for the beginning: Qwen 2.5,
+Qwen 3 and Granite 4.0 do. The adapter only reads and writes the format. Approval, limits, audit and everything else in "Tool calls"
+above is the work of the orchestrator.
+
+- The model writes freely until it begins a call. From there a grammar made from the offered tools allows only their names, the declared
+  properties in their order, the required ones, the types, `enum` and `const`. Lengths, number ranges and additional properties are not in the
+  grammar; the orchestrator checks the arguments against the whole schema.
+- The output is still treated as foreign text. A call that cannot be read, for example because the answer reached its maximum length, is
+  reported under the tool name `(unreadable)`, which no tool can have: it does not run and is recorded as `UnknownTool`. Nothing is repaired.
+- Text after a call is not generated further: the model cannot know the result yet.
+- A model that writes a call in another way, for example as plain JSON, has written text; nothing runs then.
+- Small models often talk about the tool instead of calling it. Qwen 2.5 0.5B (Q4_K_M) read the right note and answered from it in 56 of 80
+  simple questions; in the other 24 it made no call.
+
 **Limits.**
 
-- The model is not offered tools, because the tool-call formats of the models are not read yet.
+- Tool calls in other formats are not read (Llama, Mistral, Gemma, Phi, models that write calls as XML). Such models get no tools.
 - A reasoning block is left out of the answer when it is written as `<think>...</think>` at the beginning. Other formats appear as text.
 - Only chat templates llama.cpp recognises work; it does not run the template program of a model.
 - The prompt is read anew for every answer.
@@ -711,6 +726,93 @@ sets and the address of the computer. No cookies, sign-in data, referrer or trac
 
 **Not included:** `robots.txt`, rendering of pages that need scripts, PDF files, other search providers.
 
+## Signed editions
+
+A publisher signs an index as one file, and every reader can check who published it and that nobody changed it since. Part of the SQLite store; no
+further package is needed.
+
+```csharp
+// The publisher
+IEditionSigner signer = new EcdsaEditionSigner(privateKey);      // or your own, for a vault or a smart card
+await store.SealSignedAsync("rivers.edition", new EditionSigningOptions("Example University Press", signer), ct);
+
+// The reader: the keys come from the application, never from the file
+TrustedEditionKey[] trusted = [new(EditionPublicKey.FromPem(publisherPem), "Example University Press")];
+EditionVerification result = await EditionVerifier.VerifyAsync(path, trusted, cancellationToken: ct);
+if (result.IsValid) Show(result.Publisher, result.Manifest!.CreatedAt);
+```
+
+| A valid edition proves | It does not prove |
+|---|---|
+| the holder of the publisher's private key signed it | that the content is true, complete, current or licensed |
+| the content is the one that was signed: documents, passages, vectors, search index, all definitions | that the host's trust list is right: whoever can change that list decides who is trusted |
+| | the time: it comes from the clock of the signer |
+
+**Not copy protection.** Everybody who has the file can read and copy it, and can make an unsigned or differently signed file from its content.
+Digital rights management is out of scope, and an edition is not encrypted.
+
+**Opening does not verify.** `OpenAsync` refuses only a sealed file with another schema (`StoreDamaged`), because a schema is code. The host
+verifies first and decides what it does with a file that is not `Valid`.
+
+| Status | Meaning | What an application should do |
+|---|---|---|
+| `Valid` | signed with a trusted key and unchanged | show `EditionVerification.Publisher` |
+| `Unsigned` | no signature; also what remains when somebody removes it | treat like a file from an unknown person |
+| `UnknownKey` | signed, but the key is not in the trust list | the same; never show the name in the file as the publisher |
+| `ContentChanged` | rows, definitions or the file differ from what was signed, or a journal lies beside the file | refuse |
+| `SignatureInvalid` | signature, manifest and key do not belong together | refuse |
+| `KeyRevoked` | the host marked the key as revoked | refuse |
+| `Expired` | signed outside the period of the key (`SignedFrom`, `SignedUntil`) | refuse, or ask for a newer edition |
+| `SchemaMismatch` | another schema version or manifest format | ask for an edition for this version of the application |
+
+A file that is no sealed edition at all fails with `StoreNotSealed`, one that cannot be read with `StoreAccessFailed`. `Detail` gives the reason
+in English for a log, without content or paths.
+
+**What is signed.** The table `edition_manifest` has one row: the manifest (JSON) and the signature over exactly these bytes. The manifest names
+publisher, key id, time (UTC), versions of engine and schema, the collections with the numbers of documents and passages, the number
+of vectors, the hash of all definitions and the hash of all rows. Collections have the ids the host searches with; a version that an
+unconfirmed rebuild left in the index appears under its stored id, so confirm rebuilds before publishing.
+
+**The full check** reads every row of every table in the order of its key and computes the hash again, after SQLite has checked the structure and
+every index (`integrity_check`). The tables behind the keyword search are included, so a passage cannot be hidden from the search either. Any table,
+index, view or trigger that the engine does not write is refused. Memory is limited by a page cache of 16 MiB and the longest single value,
+whatever the size of the file ([measurement](MEASUREMENTS.md#signed-editions)). A signed edition cannot have a text or blob above 64 MiB. Bytes
+that SQLite does not use, such as the free space of a page, are not signed, because nothing reads them.
+
+**The fast check.** `ComputeFileHash` returns the SHA-256 of a valid file. The host keeps it in its own data and passes it as `KnownFileHash` next time.
+Key, revocation and signature are then checked as always, but the rows are not read again while the file has this hash. It is as strong as
+the place where the host keeps the hash; the full check needs no such place. Use the full check when a file arrives.
+
+**Between check and opening** nobody else may be able to write to the file. Copy an edition into a folder of the application first, then verify the
+copy and open the same copy.
+
+**Keys.** ECDSA on the curve P-256 with SHA-256. The key id is the SHA-256 of the public key, so it cannot be chosen; publishers announce it. The
+engine never sees, stores or logs a private key: `IEditionSigner` gets the bytes to sign and returns 64 bytes (r and s; a service that returns
+the DER form needs a conversion).
+
+| Event | Trust list of the host |
+|---|---|
+| A publisher replaces a key | add the new key with `SignedFrom`, set `SignedUntil` on the old one; old editions stay valid |
+| A private key is stolen or lost | `IsRevoked`: no edition with this key counts any more, also older ones, because a thief writes any date. The publisher signs again |
+| The host no longer trusts a publisher | remove the entry |
+
+**Distributing the trust list** is the task of the host. The simplest way is a list in the application, updated with it. A host that needs revocations
+sooner can load a signed list: JSON with a version number that only rises, an expiry date, and per entry the public key (PEM), publisher, `signedFrom`,
+`signedUntil` and `isRevoked`, signed with a separate key that is built into the application, over a prefix of its own. The host refuses a list
+with a lower version than the last one, and an expired one. This format is only described here; the engine does not implement it.
+
+**Command line.** `tools/ContextIndex.Engine.EditionTool` (not a package) has `keygen`, `sign`, `verify` and `inspect`:
+
+```
+dotnet run --project tools/ContextIndex.Engine.EditionTool -- verify --edition rivers.edition --trust "Example University Press=press.pub.pem"
+```
+
+`keygen` writes the private key only to the file you name, never replaces a file, and warns. `--password-env` encrypts it with a password from an
+environment variable. `inspect` shows what a file says about itself without checking it.
+
+**Other stores.** A PostgreSQL index is exported into an SQLite store and signed there. In a running database the administrator can change
+everything, so a signature over its rows would prove nothing the next moment; there the permissions of the database protect the content.
+
 ## PostgreSQL store
 
 `PostgreSqlIndexStore` keeps one index in one schema. It passes the same contract tests as the SQLite store and gives the same keyword
@@ -778,4 +880,5 @@ random name and drops it at the end. Without the variable, or when the server do
 - **Sealed editions.** `SqliteIndexStore.SealAsync` writes a compact read-only copy of an index to one new file. It opens from a file, also
   in a folder without write access, or from a stream (read into memory, at most `MaxEditionStreamBytes`). Every write fails with
   `StoreReadOnly`, opening it for writing with `StoreSealed`, and an edition of another schema version with `StoreSchemaOutdated`.
-  The seal protects against accidental changes; it is not a signature and does not prove who made the file.
+  The seal protects against accidental changes; it does not prove who made the file. An edition for others is signed:
+  [Signed editions](#signed-editions).

@@ -8,6 +8,9 @@ namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
 /// <summary>A runtime without native code: one token per word, and an answer the test writes.</summary>
 internal sealed class FakeBackend : ILlamaBackend
 {
+    /// <summary>What the adapter looks for in the chat template of a model that can call tools.</summary>
+    public const string ToolTemplate = "<tools></tools><tool_call>{\"name\": , \"arguments\": }</tool_call><tool_response>";
+
     private int _loads;
     private int _liveWeights;
     private int _liveGenerations;
@@ -16,9 +19,16 @@ internal sealed class FakeBackend : ILlamaBackend
     /// <summary>The tokens of every answer.</summary>
     public IReadOnlyList<string> Answer { get; set; } = ["Hello", " ", "world"];
 
+    /// <summary>The answers of the next generations; when it is empty, <see cref="Answer"/>.</summary>
+    public Queue<IReadOnlyList<string>> Rounds { get; set; } = new();
+
+    public string? ChatTemplate { get; set; }
+
     public int TrainedContextTokens { get; set; }
 
     public bool HasGpu { get; set; }
+
+    public IReadOnlyList<string> ControlTokens { get; set; } = [];
 
     /// <summary>Runs at the beginning of a load.</summary>
     public Action<CancellationToken> OnLoad { get; set; } = _ => { };
@@ -40,7 +50,12 @@ internal sealed class FakeBackend : ILlamaBackend
 
     public bool VocabularyOpen { get; private set; }
 
-    public string? Prompt { get; private set; }
+    public string? Prompt => Prompts.LastOrDefault();
+
+    public List<string> Prompts { get; } = [];
+
+    /// <summary>Every change of the grammar; null: free text again.</summary>
+    public List<string?> Constraints { get; } = [];
 
     public GenerationSettings? Settings { get; private set; }
 
@@ -62,6 +77,10 @@ internal sealed class FakeBackend : ILlamaBackend
     {
         public int TrainedContextTokens => backend.TrainedContextTokens;
 
+        public string? ChatTemplate => backend.ChatTemplate;
+
+        public IReadOnlyList<string> ControlTokens => backend.ControlTokens;
+
         public int Count(string text, bool wholePrompt) =>
             text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length + (wholePrompt ? 1 : 0);
 
@@ -79,11 +98,11 @@ internal sealed class FakeBackend : ILlamaBackend
         public ILlamaGeneration Start(string prompt, GenerationSettings settings)
         {
             backend.OnStart();
-            backend.Prompt = prompt;
+            backend.Prompts.Add(prompt);
             backend.Settings = settings;
             var live = Interlocked.Increment(ref backend._liveGenerations);
             InterlockedMax(ref backend._mostGenerations, live);
-            return new Generation(backend);
+            return new Generation(backend, backend.Rounds.Count > 0 ? backend.Rounds.Dequeue() : backend.Answer);
         }
 
         public void Dispose() => Interlocked.Decrement(ref backend._liveWeights);
@@ -97,7 +116,7 @@ internal sealed class FakeBackend : ILlamaBackend
         }
     }
 
-    private sealed class Generation(FakeBackend backend) : ILlamaGeneration
+    private sealed class Generation(FakeBackend backend, IReadOnlyList<string> answer) : ILlamaGeneration
     {
         private int _next;
 
@@ -105,8 +124,10 @@ internal sealed class FakeBackend : ILlamaBackend
         {
             backend.OnNext(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            return _next < backend.Answer.Count ? backend.Answer[_next++] : null;
+            return _next < answer.Count ? answer[_next++] : null;
         }
+
+        public void Constrain(string? grammar) => backend.Constraints.Add(grammar);
 
         public void Dispose() => Interlocked.Decrement(ref backend._liveGenerations);
     }
