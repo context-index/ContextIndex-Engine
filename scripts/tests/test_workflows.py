@@ -36,14 +36,14 @@ jobs:
 
 
 class WorkflowTests(unittest.TestCase):
-    def check(self, text):
+    def check(self, text, name="demo.yml"):
         """The output of the check for one workflow, empty when it is accepted."""
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
             (root / "scripts").mkdir()
             shutil.copy(SCRIPTS / "check-workflows.py", root / "scripts")
             (root / ".github" / "workflows").mkdir(parents=True)
-            (root / ".github" / "workflows" / "demo.yml").write_text(text, encoding="utf-8")
+            (root / ".github" / "workflows" / name).write_text(text, encoding="utf-8")
             done = subprocess.run(
                 [sys.executable, str(root / "scripts" / "check-workflows.py")], capture_output=True, text=True, check=False)
             self.assertIn(done.returncode, (0, 1), done.stderr)
@@ -83,6 +83,29 @@ class WorkflowTests(unittest.TestCase):
         self.refuse("persist-credentials", "          persist-credentials: false\n", "          fetch-depth: 1\n")
         self.refuse("persist-credentials", "          persist-credentials: false\n", "          persist-credentials: true\n")
         self.refuse("persist-credentials", "        with:\n          persist-credentials: false\n", "")
+
+    def test_publishing_stays_switched_off_until_the_owner_switches_it_on(self):
+        name = "publish-nuget.yml"
+        good = (SCRIPTS.parent / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        self.assertEqual("", self.check(good, name))
+        self.assertIn("write permissions", self.check(good, "other.yml"))
+        flag = "vars.NUGET_PUBLISH_ENABLED == 'true'"
+        for expected, old, new in (
+                ("only from version tags", '    tags: ["v*"]\n', '    tags: ["v*"]\n    branches: [main]\n'),
+                ("only from version tags", '    tags: ["v*"]\n', '    tags: ["**"]\n'),
+                ("only from version tags", "  workflow_dispatch:\n", "  workflow_dispatch:\n  schedule:\n    - cron: '0 0 * * *'\n"),
+                ("only from version tags", "  workflow_dispatch:\n", "  workflow_dispatch:\n    inputs:\n      version:\n"),
+                ("without the environment", "    environment: nuget\n", ""),
+                ("without the environment", "    environment: nuget\n", "    environment: nuget.org\n"),
+                ("without the environment", f"{flag} && ", ""),
+                ("without the environment", "startsWith(github.ref, 'refs/tags/v') && ", ""),
+                ("without the environment", " && !github.event.repository.private", ""),
+                ("do nothing for a tag", f"    if: {flag} || github.event_name == 'workflow_dispatch'\n", ""),
+                ("must not push", "dotnet restore ContextIndex.Engine.slnx", "dotnet nuget push x.nupkg"),
+                ("stored secrets", "${{ vars.NUGET_USER }}\n        run", "${{ secrets.NUGET_USER }}\n        run")):
+            with self.subTest(old=old, new=new):
+                self.assertEqual(1, good.count(old), old)
+                self.assertIn(expected, self.check(good.replace(old, new), name))
 
 
 if __name__ == "__main__":

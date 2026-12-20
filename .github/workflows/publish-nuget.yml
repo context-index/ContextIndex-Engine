@@ -2,20 +2,23 @@
 # Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 # SPDX-FileCopyrightText: 2026 Husam Ebish
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
-# Release (docs/RELEASING.md): a version tag on main builds, tests, packs, adds the SBOMs and checks the packages. They are published to nuget.org only
-# from the public repository, with the repository variable NUGET_PUBLISH_ENABLED set to "true", after approval in the environment
-# "nuget.org". Trusted Publishing (GitHub OIDC): no API key is stored.
-name: release
+# Publishes the packages to nuget.org (docs/PUBLISHING.md). The job "pack" builds, tests, packs, adds the SBOMs and checks the packages; the job
+# "publish" uploads exactly those files. It runs only for a version tag, in the public repository, with the repository variable
+# NUGET_PUBLISH_ENABLED set to "true" and after approval in the environment "nuget". Without the variable a tag does nothing.
+# Started by hand it is a rehearsal (pack only), except on a version tag: then it does the same as the push of that tag.
+# Trusted Publishing (GitHub OIDC): no API key is stored. nuget.org knows this file by its name and the environment by its name.
+name: publish-nuget
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release
+  group: publish-nuget
   cancel-in-progress: false
 
 env:
@@ -25,8 +28,9 @@ env:
 jobs:
   pack:
     name: build, test and pack
+    if: vars.NUGET_PUBLISH_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,20 +39,36 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      - name: Publishing is set up, before the long steps and the approval
+        if: vars.NUGET_PUBLISH_ENABLED == 'true'
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: |
+          if [ -z "$NUGET_USER" ]; then
+            echo "::error::NUGET_PUBLISH_ENABLED is true, but the repository variable NUGET_USER (the nuget.org profile name) is not set."
+            exit 1
+          fi
       - name: The tag is the version and its commit is on main
+        if: github.ref_type == 'tag'
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           version=$(dotnet msbuild src/ContextIndex.Engine/ContextIndex.Engine.csproj -getProperty:PackageVersion)
+          if ! grep -qE "^## ${version//./\\.} \([0-9]{4}-[0-9]{2}-[0-9]{2}\)" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no heading '## $version (YYYY-MM-DD)'."
+            exit 1
+          fi
           if [ "$TAG" != "v$version" ]; then
             echo "::error::The tag does not match the version $version in Directory.Build.props."
             exit 1
           fi
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The tagged commit is not on main."; exit 1; }
       - name: The public API is frozen and the next release is compared with this one
+        if: github.ref_type == 'tag'
         run: python3 scripts/check-public-api.py --release
-      - run: dotnet build ContextIndex.Engine.slnx -c Release -m:2
+      - run: dotnet restore ContextIndex.Engine.slnx
+      - run: dotnet build ContextIndex.Engine.slnx -c Release --no-restore -m:2
       - run: dotnet test --solution ContextIndex.Engine.slnx -c Release --no-build
       - run: dotnet pack ContextIndex.Engine.slnx -c Release --no-build -o artifacts/packages
       - name: Put an SPDX SBOM into every package
@@ -69,10 +89,10 @@ jobs:
   publish:
     name: publish to nuget.org
     needs: pack
-    if: vars.NUGET_PUBLISH_ENABLED == 'true' && !github.event.repository.private
+    if: vars.NUGET_PUBLISH_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v') && !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: nuget.org
+    environment: nuget
     permissions:
       id-token: write
     steps:
@@ -80,7 +100,8 @@ jobs:
         with:
           name: packages
           path: packages
-      - id: login
+      - name: Sign in to nuget.org (a key that is valid for one hour)
+        id: login
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ vars.NUGET_USER }}
