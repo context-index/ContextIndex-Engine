@@ -68,7 +68,8 @@ var result = await engine.SearchAsync(new SearchQuery(args[1], ["files"]));
 Console.WriteLine($"{result.Hits.Count} hit(s):");
 foreach (var hit in result.Hits)
 {
-    Console.WriteLine($"  {hit.Citation.Location}  {hit.Text.ReplaceLineEndings(" ")[..Math.Min(80, hit.Text.Length)]}");
+    var line = hit.Text.ReplaceLineEndings(" ");
+    Console.WriteLine($"  {hit.Citation.Location}  {line[..Math.Min(80, line.Length)]}");
 }
 return 0;
 ```
