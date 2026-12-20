@@ -17,3 +17,10 @@ path = ["samples/*/data/**"]
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 Husam Ebish"
 SPDX-License-Identifier = "LicenseRef-ContextIndex-Engine-1.0"
+
+# The Contributor Covenant 2.1; only the way to report was filled in.
+[[annotations]]
+path = ["CODE_OF_CONDUCT.md"]
+precedence = "closest"
+SPDX-FileCopyrightText = "Contributor Covenant contributors"
+SPDX-License-Identifier = "CC-BY-4.0"

@@ -4,6 +4,11 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # ContextIndex Engine
 
+[![CI](https://github.com/context-index/ContextIndex-Engine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/context-index/ContextIndex-Engine/actions/workflows/ci.yml)
+[![Licence: source-available](https://img.shields.io/badge/licence-source--available-blue)](LICENSE.md)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)](global.json)
+[![Status: preview](https://img.shields.io/badge/status-preview-orange)](CHANGELOG.md)
+
 An in-process .NET library that indexes documents and searches them by keyword and by meaning. Your application gives it a store (where
 the index lives) and sources (folders or your own connector), then asks it to synchronise and search.
 
