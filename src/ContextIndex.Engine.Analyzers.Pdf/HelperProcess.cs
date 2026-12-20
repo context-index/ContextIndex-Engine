@@ -82,7 +82,7 @@ internal static class HelperProcess
                 return new HelperAnswer(HelperOutcome.TooMuchOutput);
             }
             await process.WaitForExitAsync(time.Token);
-            if (process.ExitCode == 0 && JsonSerializer.Deserialize<PdfText>(answer, PdfText.Json) is { } text)
+            if (process.ExitCode == 0 && PdfText.Parse(answer) is { } text)
             {
                 return new HelperAnswer(HelperOutcome.Answered, text);
             }
