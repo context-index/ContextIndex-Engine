@@ -42,7 +42,8 @@ First preview.
 - Ruby files with a heredoc name of more than 255 characters are refused with `DocumentTooComplex` (limit `HeredocName`) before TreeSitter
   reads them. On Linux and macOS such a name ended the host process: the Ruby grammar of TreeSitter.DotNet 1.3.0 keeps the length of the
   name in one byte and fails a C assertion (SIGABRT). The check takes every `<<` of the file in linear time, also in strings and comments.
-- `scripts/test-linux.sh` builds and tests the engine on Linux in a container; results in `docs/CROSS-PLATFORM.md`.
+- `scripts/test-linux.sh` builds and tests the engine on Linux in a container; results in `docs/CROSS-PLATFORM.md`. It tests only the projects
+  in `tests/` with `IsTestProject` (`--list` shows them) and skips helper applications.
 - `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native
   ONNX Runtime.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.
