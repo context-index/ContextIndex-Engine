@@ -15,6 +15,9 @@ internal static partial class PromptText
 {
     private const string CutMark = "\n[cut]";
 
+    /// <summary>Scripts and emoji need at most two invisible characters in a row; longer runs carry hidden text.</summary>
+    private const int MaxJoiners = 2;
+
     /// <summary>The unpredictable end of a source element: a text in it cannot close it.</summary>
     public static string NewBoundary() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
 
@@ -25,14 +28,16 @@ internal static partial class PromptText
     public static string Neutralize(string text)
     {
         var visible = new StringBuilder(text.Length);
+        var joiners = 0;
         foreach (var rune in text.EnumerateRunes())
         {
-            if (!IsHidden(rune))
+            joiners = IsJoiner(rune) ? joiners + 1 : 0;
+            if (!IsHidden(rune) && joiners <= MaxJoiners)
             {
                 visible.Append(rune.ToString());
             }
         }
-        return ControlLike().Replace(visible.ToString(), match => match.Value[0] == '<' ? "‹" + match.Value[1..] : "［" + match.Value[1..]);
+        return ControlLike().Replace(visible.ToString(), match => match.Value switch { "<" => "‹", "[" => "［", _ => "］" });
     }
 
     /// <summary>The text as the value of an attribute of a source element.</summary>
@@ -79,16 +84,26 @@ internal static partial class PromptText
         '\n' or '\t' => false,
         // Direction overrides and isolates show a text in another order than the model reads it. The marks U+200E, U+200F stay.
         >= 0x202A and <= 0x202E or >= 0x2066 and <= 0x2069 => true,
-        // Zero-width space, word joiner, byte order mark, soft hyphen; the joiners U+200C, U+200D belong to scripts and emoji.
-        0x200B or 0x2060 or 0xFEFF or 0x00AD => true,
-        // Tag characters: an invisible copy of ASCII.
-        >= 0xE0000 and <= 0xE007F => true,
+        // Zero-width space, word joiner, invisible operators, old format characters, byte order mark, soft hyphen.
+        0x200B or (>= 0x2060 and <= 0x2064) or (>= 0x206A and <= 0x206F) or 0xFEFF or 0x00AD or 0x180E => true,
+        // Letters without a shape, marks of annotations and of musical notes.
+        0x115F or 0x1160 or 0x3164 or 0xFFA0 or (>= 0xFFF9 and <= 0xFFFB) or (>= 0x1D173 and <= 0x1D17A) => true,
+        // Variation selectors, except the two of emoji, and tag characters: both can hold an invisible copy of any text.
+        (>= 0xFE00 and <= 0xFE0D) or (>= 0xE0000 and <= 0xE01EF) => true,
         _ => Rune.GetUnicodeCategory(rune) == UnicodeCategory.Control,
     };
 
+    /// <summary>Invisible but needed: the joiners and direction marks of scripts, the variation selectors of emoji.</summary>
+    private static bool IsJoiner(Rune rune) => rune.Value is (>= 0x200C and <= 0x200F) or 0xFE0E or 0xFE0F;
+
+    // The white space is read once (?>...): a long run of it costs no more than its length.
     [GeneratedRegex(
-        @"<(?=\s*/?\s*(?:source|system|instructions?|user|assistant|human|im_start|im_end|start_of_turn|end_of_turn|start_of_image|think|tools?\b|tool_|function|bos>|eos>|pad>|unk>|s>|\||｜|<\s*/?\s*sys))"
-        + @"|\[(?=\s*/?\s*(?:INST|SYSTEM_PROMPT|AVAILABLE_TOOLS|TOOL_CALLS|TOOL_RESULTS|TOOL_CONTENT|ARGS|CALL_ID|THINK)\s*\])",
+        @"<(?=(?>\s*(?:/\s*)?)(?:source|system|instructions?|user|assistant|human|im_start|im_end|(?:start|end|begin)_of_|think|tools?\b|tool_|function"
+        + @"|[bes]o[sp]>|pad>|unk>|s>|mask>|cls>|sep>|seed:|unused|reserved_|extra_id_|fim_|arg_(?:key|value)>|minimax:|\||｜|<\s*(?:/\s*)?sys))"
+        // <turn|>: the bar at the end.
+        + @"|<(?=[^\s<>|｜]{1,40}[|｜]>)"
+        + @"|\[(?=(?>\s*(?:/\s*)?)(?:INST|SYSTEM_PROMPT|AVAILABLE_TOOLS|TOOL_CALLS|TOOL_RESULTS|TOOL_CONTENT|ARGS|CALL_ID|THINK|[gs]?MASK)\s*\])"
+        + @"|\](?=~!?b[\[\]])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ControlLike();
 }
