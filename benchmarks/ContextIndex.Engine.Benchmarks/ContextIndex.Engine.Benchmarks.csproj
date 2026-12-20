@@ -3,8 +3,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Measurements of the in-memory vector path. Not a test and not a package: run it in Release on the machine whose
-       numbers you want (dotnet run -c Release -project benchmarks/ContextIndex.Engine.Benchmarks [-large]). -->
+  <!-- The measurements of docs/PERFORMANCE.md and docs/MEASUREMENTS.md. Not a test and not a package. See benchmarks/README.md. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
@@ -14,5 +13,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ContextIndex.Engine\ContextIndex.Engine.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Store.Sqlite\ContextIndex.Engine.Store.Sqlite.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Store.PostgreSql\ContextIndex.Engine.Store.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Code\ContextIndex.Engine.Analyzers.Code.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Documents\ContextIndex.Engine.Analyzers.Documents.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Pdf\ContextIndex.Engine.Analyzers.Pdf.csproj" />
   </ItemGroup>
 </Project>
