@@ -20,7 +20,12 @@
     <Authors>Husam Ebish</Authors>
     <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageIcon>contextindex-icon-128.png</PackageIcon>
+    <!-- The icon of a package is docs/brand/icons/<project name>.png; a package without its own file (a new project) falls back to the generic
+         icon. The icon sits in the root of the package under its file name; scripts/check-packages.py checks the choice. -->
+    <EngineIconDirectory>$(MSBuildThisFileDirectory)../docs/brand/</EngineIconDirectory>
+    <EngineIconFile Condition="Exists('$(EngineIconDirectory)icons/$(MSBuildProjectName).png')">icons/$(MSBuildProjectName).png</EngineIconFile>
+    <EngineIconFile Condition="'$(EngineIconFile)' == ''">contextindex-icon-128.png</EngineIconFile>
+    <PackageIcon>$([System.IO.Path]::GetFileName('$(EngineIconFile)'))</PackageIcon>
     <PackageTags>contextindex;search;full-text-search;vector-search;hybrid-search;indexing;embeddings;rag;sqlite</PackageTags>
     <PackageProjectUrl>https://github.com/context-index/ContextIndex-Engine</PackageProjectUrl>
     <PackageReleaseNotes>https://github.com/context-index/ContextIndex-Engine/blob/main/CHANGELOG.md</PackageReleaseNotes>
@@ -42,6 +47,6 @@
     <None Include="$(MSBuildThisFileDirectory)../LICENSE.md" Pack="true" PackagePath="\" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../natives.json" Pack="true" PackagePath="\" Visible="false" />
-    <None Include="$(MSBuildThisFileDirectory)../docs/brand/contextindex-icon-128.png" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(EngineIconDirectory)$(EngineIconFile)" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 </Project>

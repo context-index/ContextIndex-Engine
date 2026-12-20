@@ -1,0 +1,17 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" role="img" aria-label="Models: cube with a download arrow">
+  <!-- Family tile -->
+  <rect x="2" y="2" width="508" height="508" rx="118" fill="#0A0C10" stroke="#22304A" stroke-width="4"/>
+  <rect x="22" y="22" width="468" height="468" rx="98" fill="#0F1218"/>
+  <!-- Glyph -->
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M158 286 124 266V142L236 78 348 142V266L314 286" stroke="#5EEAD4" stroke-width="28"/>
+    <path d="M124 142 236 206 348 142" stroke="#5EEAD4" stroke-width="28"/>
+    <path d="M236 256V380M182 328 236 382 290 328" stroke="#A78BFA" stroke-width="32"/>
+  </g>
+  <!-- Brand mark: 72 px (14%), 70% opacity, fixed corner -->
+  <svg x="376" y="376" width="72" height="72" viewBox="9 9 46 46" opacity=".7"><path d="M46 12H23a11 11 0 0 0-11 11v18a11 11 0 0 0 11 11h23" stroke="#5EEAD4" stroke-width="6" stroke-linecap="round"/><path d="M24 24h28M24 32h18M24 40h10" stroke="#E6E8EE" stroke-width="4" stroke-linecap="round"/><circle cx="43" cy="40" r="3.6" fill="#A78BFA"/></svg>
+</svg>
