@@ -50,8 +50,10 @@ public sealed class SqliteStoreFactory : IStoreFactory
     }
 }
 
+[RequiresNative("SQLite")]
 public sealed class SqliteStoreRequiredContractTests : RequiredStoreContractTests<SqliteStoreFactory>;
 
+[RequiresNative("SQLite")]
 public sealed class SqliteStoreOptionalContractTests : OptionalStoreContractTests<SqliteStoreFactory>;
 
 /// <summary>Creates <see cref="CallCountingIndexStore"/> decorators over SQLite stores (decorators keep the contract).</summary>
@@ -67,6 +69,8 @@ public sealed class DecoratedSqliteStoreFactory : IStoreFactory
     public ValueTask DisposeAsync() => _inner.DisposeAsync();
 }
 
+[RequiresNative("SQLite")]
 public sealed class DecoratedSqliteStoreRequiredContractTests : RequiredStoreContractTests<DecoratedSqliteStoreFactory>;
 
+[RequiresNative("SQLite")]
 public sealed class DecoratedSqliteStoreOptionalContractTests : OptionalStoreContractTests<DecoratedSqliteStoreFactory>;

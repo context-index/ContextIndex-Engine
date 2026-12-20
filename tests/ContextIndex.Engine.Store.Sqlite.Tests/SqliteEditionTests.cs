@@ -15,6 +15,7 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>Sealed read-only editions: from a file and from a stream.</summary>
+[RequiresNative("SQLite")]
 public sealed class SqliteEditionTests : IAsyncDisposable
 {
     private static readonly Guid Source = Guid.Parse("5b0c8f0e-77a1-4d52-9d3e-1c0a9b8f7e01");

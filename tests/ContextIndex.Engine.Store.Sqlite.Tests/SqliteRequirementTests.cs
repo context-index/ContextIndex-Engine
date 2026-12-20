@@ -13,6 +13,7 @@ using Microsoft.Data.Sqlite;
 
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
+[RequiresNative("SQLite")]
 public sealed class SqliteStoreSetTests : StoreSetTests<SqliteStoreFactory>
 {
     protected override IndexStoreBase CreateFor(string storage, InMemoryVectorIndexOptions options) =>
@@ -47,6 +48,7 @@ public sealed class SqliteEngineExceptionTests : EngineExceptionTests
 }
 
 /// <summary>The public store id and the error codes of the SQLite store.</summary>
+[RequiresNative("SQLite")]
 public sealed class SqliteRequirementTests : IAsyncDisposable
 {
     private readonly SqliteStoreFactory _factory = new();

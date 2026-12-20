@@ -8,4 +8,5 @@ using ContextIndex.Engine.Testing;
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>The pipeline over the SQLite store: native sweep and native streamed write.</summary>
+[RequiresNative("SQLite")]
 public sealed class SqliteIndexPipelineTests : IndexPipelineTests<SqliteStoreFactory>;

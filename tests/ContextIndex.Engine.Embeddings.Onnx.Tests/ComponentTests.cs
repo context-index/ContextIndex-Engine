@@ -163,6 +163,7 @@ public sealed class JsonStoreTests : IDisposable
 public sealed class SemanticSearchTests : StoreTestBase<InMemoryStoreFactory>
 {
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Embedded_passages_are_found_by_their_vector()
     {
         using var files = new TestModel();

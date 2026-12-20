@@ -8,4 +8,5 @@ using ContextIndex.Engine.Testing;
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>The facade over SQLite files.</summary>
+[RequiresNative("SQLite")]
 public sealed class SqliteIndexEngineTests : IndexEngineTests<SqliteStoreFactory>;

@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
+using System.Text.Json;
 using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
@@ -40,6 +41,25 @@ public sealed class ClosureTests
             || package.StartsWith("System.", StringComparison.OrdinalIgnoreCase),
             $"Unexpected package in the SQLite store closure: {package}"));
         Assert.DoesNotContain("Microsoft.AspNetCore.App", frameworkReferences, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The same check for the packed packages is scripts/check-packages.py; this one runs on every platform of the CI.</summary>
+    [Fact]
+    public void Every_platform_in_natives_json_has_its_files_in_the_restored_packages()
+    {
+        using var listed = JsonDocument.Parse(File.ReadAllText(Path.Combine(PackageClosure.RepositoryRoot(), "natives.json")));
+        var root = listed.RootElement;
+        var natives = root.GetProperty("natives").EnumerateArray()
+            .Where(native => native.GetProperty("broughtInBy").EnumerateArray().Any(package => package.GetString() == Store)).ToList();
+        foreach (var platform in root.GetProperty("requiredRids").EnumerateArray().Concat(root.GetProperty("optionalRids").EnumerateArray()))
+        {
+            var runtime = platform.GetString()!;
+            var files = natives.Where(native => native.GetProperty("rid").GetString() == runtime).ToList();
+            var deployment = PackageClosure.MeasureDeployment(Store, runtime);
+            Assert.NotEmpty(files);
+            Assert.Equal(files.Select(file => file.GetProperty("name").GetString()!), deployment.NativeFiles);
+            Assert.Equal(files.Sum(file => file.GetProperty("size").GetInt64()), deployment.NativeAssets);
+        }
     }
 
     [Fact]

@@ -23,7 +23,7 @@
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\Shared\PackageClosure.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\PackageClosure.cs;..\Shared\RequiresNativeAttribute.cs" LinkBase="Shared" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>
