@@ -766,6 +766,11 @@ public abstract class RebuildTests<TFactory> : StoreTestBase<TFactory>
         }, Ct)).ToArray();
         try
         {
+            // A slow machine may start the search tasks only after all rebuilds are done: wait for the first completed search.
+            while (Volatile.Read(ref searches) == 0 && !searching.Any(task => task.IsFaulted))
+            {
+                await Task.Delay(10, Ct);
+            }
             for (var version = 1; version <= 8; version++)
             {
                 SetDocuments("v" + version, 12);
