@@ -16,6 +16,9 @@ internal static partial class ManifestRules
     public const string RecordFileName = "model.json";
 
     private const int MaxFiles = 1000;
+
+    /// <summary>1 PiB. Far below the largest number, so that sums with the reserve of the disk never overflow.</summary>
+    private const long MaxTotalBytes = 1L << 50;
     private const int MaxPathLength = 200;
 
     public static bool IsValidId(string? id) => id is not null && Id().IsMatch(id) && IsValidName(id);
@@ -62,7 +65,7 @@ internal static partial class ManifestRules
             {
                 throw ModelException.InvalidManifest("the path of a file is not allowed");
             }
-            if (!IsSha256(file.Sha256) || file.SizeBytes <= 0 || file.SizeBytes > long.MaxValue - total)
+            if (!IsSha256(file.Sha256) || file.SizeBytes <= 0 || file.SizeBytes > MaxTotalBytes - total)
             {
                 throw ModelException.InvalidManifest("a file has no valid checksum or size");
             }
