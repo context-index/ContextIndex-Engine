@@ -50,27 +50,77 @@ with every version). "Package" is the compressed `.nupkg` of the engine package 
 (`natives.json` lists them). The engine packages bring no native file themselves.
 
 <!-- pack-sizes:begin -->
-| Package | Package (compressed) | Third-party dependencies (compressed, all platforms) | Native files of the dependencies | Total |
-|---|---|---|---|---|
-| `ContextIndex.Engine` | 238 KiB | none | 0 | 238 KiB |
-| `ContextIndex.Engine.Abstractions` | 279 KiB | none | 0 | 279 KiB |
-| `ContextIndex.Engine.Analyzers.Code` | 95 KiB | 69.56 MiB | 257 | 69.66 MiB |
-| `ContextIndex.Engine.Analyzers.Documents` | 87 KiB | 3.60 MiB | 0 | 3.68 MiB |
-| `ContextIndex.Engine.Analyzers.Pdf` | 90 KiB | 15.94 MiB | 0 | 16.02 MiB |
-| `ContextIndex.Engine.Chat` | 123 KiB | none | 0 | 123 KiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | 87 KiB | 5.96 MiB | 0 | 6.04 MiB |
-| `ContextIndex.Engine.Embeddings.Onnx` | 119 KiB | 998 KiB | 0 | 1.09 MiB |
-| `ContextIndex.Engine.Hosting` | 79 KiB | none | 0 | 79 KiB |
-| `ContextIndex.Engine.Models` | 121 KiB | none | 0 | 121 KiB |
-| `ContextIndex.Engine.Scheduling` | 113 KiB | none | 0 | 113 KiB |
-| `ContextIndex.Engine.Store.Sqlite` | 149 KiB | 27.15 MiB | 31 | 27.30 MiB |
-| `ContextIndex.Engine.Testing` | 193 KiB | 902 KiB | 0 | 1.07 MiB |
-| `ContextIndex.Engine.WebSearch` | 110 KiB | 3.60 MiB | 0 | 3.70 MiB |
+| Package | Package (compressed) | Third-party dependencies (compressed, all platforms) | Native files of the dependencies | Total | Whole closure (with the engine packages it needs) |
+|---|---|---|---|---|---|
+| `ContextIndex.Engine` | 265 KiB | none | 0 | 265 KiB | 551 KiB |
+| `ContextIndex.Engine.Abstractions` | 286 KiB | none | 0 | 286 KiB | 286 KiB |
+| `ContextIndex.Engine.Analyzers.Code` | 95 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.19 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` | 88 KiB | 3.60 MiB | 0 | 3.68 MiB | 4.22 MiB |
+| `ContextIndex.Engine.Analyzers.Pdf` | 90 KiB | 15.94 MiB | 0 | 16.02 MiB | 16.30 MiB |
+| `ContextIndex.Engine.Chat` | 124 KiB | none | 0 | 124 KiB | 674 KiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | 87 KiB | 5.96 MiB | 0 | 6.05 MiB | 6.70 MiB |
+| `ContextIndex.Engine.Embeddings.Onnx` | 120 KiB | 998 KiB | 0 | 1.09 MiB | 1.37 MiB |
+| `ContextIndex.Engine.Hosting` | 79 KiB | none | 0 | 79 KiB | 743 KiB |
+| `ContextIndex.Engine.Models` | 122 KiB | none | 0 | 122 KiB | 408 KiB |
+| `ContextIndex.Engine.Scheduling` | 113 KiB | none | 0 | 113 KiB | 664 KiB |
+| `ContextIndex.Engine.Starter` | 62 KiB | 116.25 MiB | 288 | 116.31 MiB | 117.45 MiB |
+| `ContextIndex.Engine.Store.PostgreSql` | 157 KiB | 629 KiB | 0 | 786 KiB | 1.05 MiB |
+| `ContextIndex.Engine.Store.Sqlite` | 149 KiB | 27.15 MiB | 31 | 27.30 MiB | 27.84 MiB |
+| `ContextIndex.Engine.Testing` | 193 KiB | 902 KiB | 0 | 1.07 MiB | 1.61 MiB |
+| `ContextIndex.Engine.WebSearch` | 110 KiB | 3.60 MiB | 0 | 3.70 MiB | 3.98 MiB |
 <!-- pack-sizes:end -->
 
 Every package also contains its licence, `THIRD-PARTY-NOTICES.md`, an SPDX SBOM (`_manifest/spdx_2.3/manifest.spdx.json`) and `natives.json`,
 the native files it brings to an application with platform, checksum, origin and licence (`RELEASING.md`). Operating systems and processors of
 every package: [PLATFORMS.md](PLATFORMS.md).
+
+## The Starter package
+
+`ContextIndex.Engine.Starter` is for the first hour: `dotnet add package ContextIndex.Engine.Starter --prerelease` gives a working "index my
+files and search them" setup. It has no code of its own, only dependencies on six packages, and its README has a 15-line program that indexes
+a folder and searches it. The install test (`scripts/test-install.py`) restores the package alone into a new console project, builds the
+program of the README and runs it on a folder with a text, a Markdown and a C# file: each search finds its file.
+
+| Brought by the Starter | Because |
+|---|---|
+| `ContextIndex.Engine` (with `Abstractions`) | the engine |
+| `ContextIndex.Engine.Store.Sqlite` | the index in one file, no server |
+| `ContextIndex.Engine.Analyzers.Documents` | Word, PowerPoint, Excel, HTML and Markdown |
+| `ContextIndex.Engine.Analyzers.Code` | source code, cut at its declarations |
+| `ContextIndex.Engine.Analyzers.Pdf` | PDF files |
+| `ContextIndex.Engine.Hosting` (with `Scheduling`) | the engine in a generic host; Hosting depends on Scheduling, which has no third-party dependency |
+
+Left out: `Embeddings.Onnx` (the host adds the native ONNX Runtime), `Chat`, `Chat.LlamaCpp` (the host adds the native llama.cpp backend),
+`Models`, `WebSearch`, `Store.PostgreSql` (needs a server) and `Testing`. The README of the Starter says how to add each in one line. A
+test (`StarterPackageTests`) fails when the closure of the Starter contains any of them, or any third-party package that its six packages do
+not bring.
+
+**What it costs.** Measured on `0.1.0-preview.1` with a new console project that references only the packages of the row (a framework-dependent
+`dotnet publish` for the runtime id, without the apphost; "download" is the sum of the compressed `.nupkg` files of the closure, for all platforms;
+"on disk" is the NuGet cache with all of them unpacked):
+
+| Packages | Packages restored | Download | On disk (NuGet cache) | Published, win-x64 | linux-x64 | osx-arm64 |
+|---|---|---|---|---|---|---|
+| `Engine` + `Store.Sqlite` (the minimum) | 11 | 27.8 MiB | 85.1 MiB | 3.3 MiB | 2.8 MiB | 3.0 MiB |
+| the minimum + `Analyzers.Documents` | 13 | 31.5 MiB | 104.4 MiB | 4.9 MiB | 4.4 MiB | 4.7 MiB |
+| the above + `Analyzers.Code` + `Hosting` | 20 | 101.4 MiB | 823.7 MiB | 83.3 MiB | 79.8 MiB | 77.0 MiB |
+| the Starter (the above + `Analyzers.Pdf`) | 23 | 117.4 MiB | 893.1 MiB | 88.8 MiB | 85.3 MiB | 82.5 MiB |
+
+The Starter is about 4 times the download and 27 times the published size of the minimum, and almost all of it is the code analyzers:
+TreeSitter brings the grammars of every platform (63 to 71 MB of native files per platform, see [Code analyzers](#code-analyzers)). Hosting
+and Scheduling add less than 1 MiB. `Analyzers.Pdf` adds 16.0 MiB to the download (14 % of the Starter) and 5.5 MiB to a published
+application (6 %): PdfPig is managed code, so no native file comes with it. That is small next to the code analyzers, and PDF files are among
+the most common documents, so the Starter keeps it. An application that wants less references the packages one by one.
+
+**How it is packed.** `IncludeBuildOutput=false`, so there is no assembly; the empty marker `lib/net11.0/_._` makes NuGet apply the
+dependency group of `net11.0` and keeps `NU5128` from appearing; no symbol package; no package validation (nothing to compare);
+`CentralPackageTransitivePinningEnabled=false`, because a pinned transitive package would otherwise be listed as a direct dependency (AngleSharp,
+Dapper, PdfPig and the others) beside the six. The dependencies are the project references, so the nuspec gets the range every package gets
+for a project reference of the same version: that version or higher (`0.1.0-preview.1` as a minimum). `check-packages.py` compares them with
+the project references and fails on an assembly, a native file or a symbol package in a meta-package.
+
+**Icon.** A package may have its own icon, `docs/brand/icons/<package id>.png` (the Starter: `docs/brand/icons/ContextIndex.Engine.Starter.png`);
+without that file the packaging uses `docs/brand/icon-512.png`. It is packed as `icon-512.png` in both cases.
 
 ## Samples
 

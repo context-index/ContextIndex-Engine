@@ -8,6 +8,12 @@ The index store of ContextIndex Engine in a schema of a PostgreSQL database: ful
 search with [pgvector](https://github.com/pgvector/pgvector), read snapshots, a run journal and a write lease for several processes. For
 hosts that already run a PostgreSQL server; applications with a local index use `ContextIndex.Engine.Store.Sqlite`.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.Store.PostgreSql --prerelease
+```
+
 ```csharp
 await using var dataSource = NpgsqlDataSource.Create(connectionString);
 await using var engine = await EngineBuilder.Create()

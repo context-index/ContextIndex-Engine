@@ -6,6 +6,8 @@
   <!-- The index in a PostgreSQL schema, for hosts that run a server. No other engine package may reference it (closure tests): Npgsql
        stays out of every application that does not choose this store. -->
   <PropertyGroup>
+    <Title>ContextIndex PostgreSQL index store</Title>
+    <PackageTags>$(PackageTags);postgresql;pgvector;store</PackageTags>
     <Description>The PostgreSQL index store of ContextIndex Engine: full-text search with language stems, vector search with pgvector, read snapshots, a run journal and a write lease for several processes.</Description>
     <RootNamespace>ContextIndex.Engine.Store.PostgreSql</RootNamespace>
   </PropertyGroup>

@@ -44,8 +44,10 @@ public sealed partial class StarterPackageTests
         Assert.Equal(Members, ProjectReference().Matches(project).Select(match => match.Groups[1].Value).Order(StringComparer.Ordinal));
         Assert.DoesNotContain("<PackageReference", project, StringComparison.Ordinal);
         Assert.Contains("<IncludeBuildOutput>false</IncludeBuildOutput>", project, StringComparison.Ordinal);
-        Assert.Empty(Directory.GetFiles(Folder, "*.cs", SearchOption.AllDirectories).Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-            && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)));
+        var sources = Directory.GetFiles(Folder, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+        Assert.False(sources.Any(), "A meta-package has no code.");
     }
 
     [Fact]
@@ -53,9 +55,8 @@ public sealed partial class StarterPackageTests
     {
         var closure = PackageClosure.Closure(Starter);
         // Hosting needs Scheduling and the engine needs Abstractions; nothing else is an engine project.
-        Assert.Equal(
-            [.. Members, "ContextIndex.Engine.Abstractions", "ContextIndex.Engine.Scheduling"].Order(StringComparer.Ordinal),
-            closure.Projects);
+        string[] expected = [.. Members, "ContextIndex.Engine.Abstractions", "ContextIndex.Engine.Scheduling"];
+        Assert.Equal(expected.Order(StringComparer.Ordinal), closure.Projects);
         Assert.All(LeftOut, name => Assert.DoesNotContain(name, closure.Projects));
     }
 
