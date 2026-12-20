@@ -199,6 +199,10 @@ public static class EngineMessageCodes
     public const string EmbeddingIncomplete = "EmbeddingIncomplete";
     /// <summary>The collection has vectors of another embedding model.</summary>
     public const string VectorSpaceMismatch = "VectorSpaceMismatch";
+    /// <summary>A rebuild could not list all documents of a source, so the old index stays in use.</summary>
+    public const string RebuildSourceIncomplete = "RebuildSourceIncomplete";
+    /// <summary>A rebuilt index would lack documents or vectors, so the old index stays in use.</summary>
+    public const string RebuildIncomplete = "RebuildIncomplete";
     /// <summary>The question does not fit into the context window of the chat model.</summary>
     public const string ChatPromptTooLong = "ChatPromptTooLong";
     /// <summary>The search for a chat question failed.</summary>
@@ -325,6 +329,9 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.EmbeddingTextFailed] = "The embedding model could not process a text ({Error}).",
         [EngineMessageCodes.EmbeddingIncomplete] = "Not all passages could be embedded ({Error}); they stay pending and the next run tries them again.",
         [EngineMessageCodes.VectorSpaceMismatch] = "The collection has vectors of another embedding model ({Stored} instead of {Requested}).",
+        [EngineMessageCodes.RebuildSourceIncomplete] = "A source could not be listed completely. The old index stays in use.",
+        [EngineMessageCodes.RebuildIncomplete] =
+            "The rebuilt index lacks {Documents} documents and the vectors of at least {Passages} passages. The old index stays in use.",
         [EngineMessageCodes.ChatPromptTooLong] = "The question and the rules need {Tokens} tokens; the chat model has room for {MaxTokens}.",
         [EngineMessageCodes.ChatRetrievalFailed] = "The search for the chat question failed ({Error}).",
         [EngineMessageCodes.ChatModelFailed] = "The chat model failed ({Error}).",

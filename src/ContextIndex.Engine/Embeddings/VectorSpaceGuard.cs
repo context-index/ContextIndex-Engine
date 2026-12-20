@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Embeddings;
@@ -16,12 +17,21 @@ public static class VectorSpaceGuard
     private static string MetaKey(string collectionId) => $"engine.vector-space.{collectionId}";
 
     /// <summary>The id of the space of a collection, or null when none is recorded.</summary>
-    public static ValueTask<string?> ReadAsync(IndexStoreBase store, string collectionId, CancellationToken cancellationToken = default)
+    public static async ValueTask<string?> ReadAsync(
+        IndexStoreBase store, string collectionId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(store);
         CollectionId.ThrowIfInvalid(collectionId);
-        return store.GetMetaAsync(MetaKey(collectionId), cancellationToken);
+        return await ReadStoredAsync(
+            store, await CollectionVersions.ResolveAsync(store, collectionId, cancellationToken), cancellationToken);
     }
+
+    /// <summary>The space of one version of a collection (<see cref="CollectionVersion.StoredId"/>).</summary>
+    internal static ValueTask<string?> ReadStoredAsync(IndexStoreBase store, string storedId, CancellationToken cancellationToken) =>
+        store.GetMetaAsync(MetaKey(storedId), cancellationToken);
+
+    internal static ValueTask ClearAsync(IndexStoreBase store, string storedId, CancellationToken cancellationToken) =>
+        store.SetMetaAsync(MetaKey(storedId), null, cancellationToken);
 
     /// <summary>
     /// Throws <see cref="EmbeddingException"/> with <see cref="EngineMessageCodes.VectorSpaceMismatch"/> when the collection uses another
@@ -42,12 +52,13 @@ public static class VectorSpaceGuard
     /// Records the space of a collection, also in place of another one. Passages without a vector of the new space are then pending;
     /// vectors of the old one stay until <see cref="IndexStoreBase.PruneEmbeddingsAsync"/> removes them.
     /// </summary>
-    public static ValueTask RecordAsync(
+    public static async ValueTask RecordAsync(
         IndexStoreBase store, string collectionId, VectorSpace space, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(space);
         CollectionId.ThrowIfInvalid(collectionId);
-        return store.SetMetaAsync(MetaKey(collectionId), space.Id, cancellationToken);
+        var storedId = await CollectionVersions.ResolveAsync(store, collectionId, cancellationToken);
+        await store.SetMetaAsync(MetaKey(storedId), space.Id, cancellationToken);
     }
 }

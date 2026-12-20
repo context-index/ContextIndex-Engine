@@ -15,6 +15,8 @@ First preview.
   events, stable error codes.
 - `ContextIndex.Engine`: `EngineBuilder` and `IndexEngine`, source synchronisation, text decoding and chunking, file-system connector,
   in-memory vector ranking, hybrid search, search over several stores, journaled runs that can be resumed.
+- `IndexBuilder` builds an index in one call. `IndexEngine.RebuildAsync` builds a new version of a collection while the old one is searched,
+  checks it and swaps them in one step; `ResolvePassageAsync` finds stored passages again.
 - `ContextIndex.Engine.Analyzers.Code`: analyzers for C#, ten languages with TreeSitter, SQL, Dart, Mermaid and project files.
 - `ContextIndex.Engine.Analyzers.Documents`: analyzers for Word, PowerPoint, Excel, HTML and Markdown.
 - `ContextIndex.Engine.Analyzers.Pdf`: PDF analyzer that reads every file in a helper process with limits. Arabic, Persian and

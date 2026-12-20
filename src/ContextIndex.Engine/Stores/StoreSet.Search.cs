@@ -35,8 +35,23 @@ public sealed partial class StoreSet
         var stores = ResolveTargets(query, targets);
         var candidates = HybridSearcher.CandidatesOf(query);
         var embedders = new SharedEmbedders(_options.EmbedderFor, cancellationToken);
-        var failures = new ConcurrentDictionary<int, EngineMessage>();
+        for (var attempt = 1; ; attempt++)
+        {
+            var (result, swapped) = await SearchOnceAsync(query, stores, candidates, embedders, cancellationToken);
+            if (!swapped || attempt == HybridSearcher.MaxAttempts)
+            {
+                _options.Events?.Publish(new StageMeasured(
+                    EngineStage.Search, _options.TimeProvider.GetElapsedTime(started), result.Hits.Count, MeasuredUnit.Results));
+                return result;
+            }
+        }
+    }
 
+    /// <summary>Returns also whether passages are missing because another version of a collection came into use.</summary>
+    private async ValueTask<(StoreSetSearchResult Result, bool Swapped)> SearchOnceAsync(
+        SearchQuery query, Target[] stores, int candidates, SharedEmbedders embedders, CancellationToken cancellationToken)
+    {
+        var failures = new ConcurrentDictionary<int, EngineMessage>();
         var rankings = new StoreRankings?[stores.Length];
         await ForEachStoreAsync(
             Enumerable.Range(0, stores.Length),
@@ -56,20 +71,20 @@ public sealed partial class StoreSet
         {
             ranked = RankFusion.GroupByDocument(ranked);
         }
-        var (hits, next) = await ReadPageAsync(ranked, stores, failures, query.Offset, query.Limit, cancellationToken);
+        var (hits, next, swapped) = await ReadPageAsync(ranked, stores, rankings, failures, query.Offset, query.Limit, cancellationToken);
         var semanticUsed = rankings.Any(ranking => ranking is { Vectors.Count: > 0 });
-        _options.Events?.Publish(new StageMeasured(
-            EngineStage.Search, _options.TimeProvider.GetElapsedTime(started), hits.Count, MeasuredUnit.Results));
-        return new StoreSetSearchResult(hits, query.Mode == SearchMode.Hybrid && !semanticUsed ? SearchMode.Keyword : query.Mode)
+        var result = new StoreSetSearchResult(hits, query.Mode == SearchMode.Hybrid && !semanticUsed ? SearchMode.Keyword : query.Mode)
         {
             HasMore = next < ranked.Count,
             Warnings = CombineWarnings(rankings),
+            State = rankings.Any(ranking => ranking?.Scope.State == IndexState.Rebuilding) ? IndexState.Rebuilding : IndexState.Current,
             Failures =
             [
                 .. failures.OrderBy(failure => failure.Key)
                     .Select(failure => new StoreSearchFailure(stores[failure.Key].StoreId, failure.Value)),
             ],
         };
+        return (result, swapped);
     }
 
     /// <summary>The searched stores ordered by store id: an index into them breaks ties.</summary>
@@ -184,9 +199,10 @@ public sealed partial class StoreSet
     }
 
     /// <summary>As in <see cref="HybridSearcher"/>; the passages of a store that fails now are left out and the next ones move up.</summary>
-    private async ValueTask<(List<StoreSetHit> Hits, int Next)> ReadPageAsync(
+    private async ValueTask<(List<StoreSetHit> Hits, int Next, bool Swapped)> ReadPageAsync(
         List<FusedHit> ranked,
         Target[] stores,
+        StoreRankings?[] rankings,
         ConcurrentDictionary<int, EngineMessage> failures,
         int offset,
         int limit,
@@ -194,6 +210,7 @@ public sealed partial class StoreSet
     {
         var hits = new List<StoreSetHit>(limit);
         var next = offset;
+        var swapped = false;
         while (hits.Count < limit && next < ranked.Count)
         {
             var batch = ranked.GetRange(next, Math.Min(limit - hits.Count, ranked.Count - next));
@@ -207,10 +224,15 @@ public sealed partial class StoreSet
                 async (store, lease) =>
                 {
                     var own = batch.FindAll(hit => hit.Store == store);
-                    foreach (var (hit, passage) in await lease.Searcher.ReadHitsAsync(
-                        own, stores[store].Filter, ranked[0].Score, cancellationToken))
+                    var scope = rankings[store]!.Scope;
+                    var read = await lease.Searcher.ReadHitsAsync(own, stores[store].Filter, scope, ranked[0].Score, cancellationToken);
+                    foreach (var (hit, passage) in read)
                     {
                         found[hit] = passage;
+                    }
+                    if (read.Count < own.Count && await scope.HasMovedAsync(lease.Store, cancellationToken))
+                    {
+                        Volatile.Write(ref swapped, true);
                     }
                 },
                 cancellationToken);
@@ -222,7 +244,7 @@ public sealed partial class StoreSet
                 }
             }
         }
-        return (hits, next);
+        return (hits, next, swapped);
     }
 
     private sealed record Target(string StoreId, SearchFilter Filter);

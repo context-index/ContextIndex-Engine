@@ -59,6 +59,8 @@ ContextIndex.Engine.EngineOptions.EngineOptions() -> void
 ContextIndex.Engine.EngineOptions.Equals(ContextIndex.Engine.EngineOptions? other) -> bool
 ContextIndex.Engine.EngineOptions.Indexing.get -> ContextIndex.Engine.Indexing.IndexPipelineOptions!
 ContextIndex.Engine.EngineOptions.Indexing.init -> void
+ContextIndex.Engine.EngineOptions.Rebuild.get -> ContextIndex.Engine.Rebuilding.RebuildOptions!
+ContextIndex.Engine.EngineOptions.Rebuild.init -> void
 ContextIndex.Engine.EngineOptions.Search.get -> ContextIndex.Engine.Searching.HybridSearchOptions!
 ContextIndex.Engine.EngineOptions.Search.init -> void
 ContextIndex.Engine.Events.EngineFormat
@@ -123,10 +125,25 @@ ContextIndex.Engine.Files.ScanPolicy.SymbolicLinks.get -> ContextIndex.Engine.Fi
 ContextIndex.Engine.Files.ScanPolicy.SymbolicLinks.init -> void
 ContextIndex.Engine.Files.ScanPolicy.WellKnownFiles.get -> bool
 ContextIndex.Engine.Files.ScanPolicy.WellKnownFiles.init -> void
+ContextIndex.Engine.IndexBuilder
+ContextIndex.Engine.IndexBuilder.AddAnalyzers(System.Collections.Generic.IEnumerable<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>! analyzers) -> ContextIndex.Engine.IndexBuilder!
+ContextIndex.Engine.IndexBuilder.AddSource(ContextIndex.Engine.Indexing.CollectionSource! source) -> ContextIndex.Engine.IndexBuilder!
+ContextIndex.Engine.IndexBuilder.BuildAsync(System.IProgress<ContextIndex.Engine.Events.RebuildProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Rebuilding.RebuildResult!>
+ContextIndex.Engine.IndexBuilder.UseChunking(ContextIndex.Engine.Text.ChunkerOptions! chunking) -> ContextIndex.Engine.IndexBuilder!
+ContextIndex.Engine.IndexBuilder.UseEmbeddings(ContextIndex.Engine.Embeddings.IEmbeddingProvider! provider) -> ContextIndex.Engine.IndexBuilder!
+ContextIndex.Engine.IndexBuilder.UseEvents(ContextIndex.Engine.Events.IEngineEventSink! events) -> ContextIndex.Engine.IndexBuilder!
+ContextIndex.Engine.IndexBuilder.UseRunJournal(ContextIndex.Engine.Runs.IRunJournal! journal) -> ContextIndex.Engine.IndexBuilder!
+ContextIndex.Engine.IndexBuilder.UseStore(ContextIndex.Engine.Storage.IndexStoreBase! store) -> ContextIndex.Engine.IndexBuilder!
+ContextIndex.Engine.IndexBuilder.UseWriteLease(ContextIndex.Engine.Runs.IWriteLease! lease) -> ContextIndex.Engine.IndexBuilder!
 ContextIndex.Engine.IndexEngine
 ContextIndex.Engine.IndexEngine.Collections.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.CollectionSpec!>!
+ContextIndex.Engine.IndexEngine.ConfirmRebuildAsync(string! collectionId, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.IndexEngine.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.IndexEngine.GetStoredCollectionIdAsync(string! collectionId, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+ContextIndex.Engine.IndexEngine.RebuildAsync(string! collectionId, string? storeId = null, ContextIndex.Engine.Rebuilding.RebuildOptions? rebuild = null, System.IProgress<ContextIndex.Engine.Events.RebuildProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Rebuilding.RebuildResult!>
 ContextIndex.Engine.IndexEngine.RebuildRequired.get -> bool
+ContextIndex.Engine.IndexEngine.ResolvePassageAsync(ContextIndex.Engine.PassageRef! passage, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.PassageResolution!>
+ContextIndex.Engine.IndexEngine.RevertRebuildAsync(string! collectionId, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.IndexEngine.SearchAsync(ContextIndex.Engine.SearchQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.SearchResult!>
 ContextIndex.Engine.IndexEngine.SearchStoresAsync(ContextIndex.Engine.SearchQuery! query, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Stores.StoreTarget!>? targets = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Stores.StoreSetSearchResult!>
 ContextIndex.Engine.IndexEngine.SetCollection(ContextIndex.Engine.CollectionSpec! collection) -> void
@@ -312,6 +329,36 @@ ContextIndex.Engine.Indexing.SyncResult.Skipped.init -> void
 ContextIndex.Engine.Indexing.SyncResult.SyncResult(int Skipped, int Extracted, int Unchanged, int RevisionsUpdated, int Reindexed, int Removed, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentRejection!>! Rejected) -> void
 ContextIndex.Engine.Indexing.SyncResult.Unchanged.get -> int
 ContextIndex.Engine.Indexing.SyncResult.Unchanged.init -> void
+ContextIndex.Engine.Rebuilding.RebuildOptions
+ContextIndex.Engine.Rebuilding.RebuildOptions.<Clone>$() -> ContextIndex.Engine.Rebuilding.RebuildOptions!
+ContextIndex.Engine.Rebuilding.RebuildOptions.AllowMissingContent.get -> bool
+ContextIndex.Engine.Rebuilding.RebuildOptions.AllowMissingContent.init -> void
+ContextIndex.Engine.Rebuilding.RebuildOptions.AllowSpaceChange.get -> bool
+ContextIndex.Engine.Rebuilding.RebuildOptions.AllowSpaceChange.init -> void
+ContextIndex.Engine.Rebuilding.RebuildOptions.Embeddings.get -> ContextIndex.Engine.Embeddings.IEmbeddingProvider?
+ContextIndex.Engine.Rebuilding.RebuildOptions.Embeddings.init -> void
+ContextIndex.Engine.Rebuilding.RebuildOptions.Equals(ContextIndex.Engine.Rebuilding.RebuildOptions? other) -> bool
+ContextIndex.Engine.Rebuilding.RebuildOptions.KeepPrevious.get -> bool
+ContextIndex.Engine.Rebuilding.RebuildOptions.KeepPrevious.init -> void
+ContextIndex.Engine.Rebuilding.RebuildOptions.Policy.get -> ContextIndex.Engine.Rebuilding.RebuildPolicy
+ContextIndex.Engine.Rebuilding.RebuildOptions.Policy.init -> void
+ContextIndex.Engine.Rebuilding.RebuildOptions.RebuildOptions() -> void
+ContextIndex.Engine.Rebuilding.RebuildPolicy
+ContextIndex.Engine.Rebuilding.RebuildPolicy.AskHost = 0 -> ContextIndex.Engine.Rebuilding.RebuildPolicy
+ContextIndex.Engine.Rebuilding.RebuildPolicy.Automatic = 1 -> ContextIndex.Engine.Rebuilding.RebuildPolicy
+ContextIndex.Engine.Rebuilding.RebuildResult
+ContextIndex.Engine.Rebuilding.RebuildResult.<Clone>$() -> ContextIndex.Engine.Rebuilding.RebuildResult!
+ContextIndex.Engine.Rebuilding.RebuildResult.CleanupException.get -> System.Exception?
+ContextIndex.Engine.Rebuilding.RebuildResult.CleanupException.init -> void
+ContextIndex.Engine.Rebuilding.RebuildResult.Deconstruct(out ContextIndex.Engine.Indexing.IndexRunResult! Run) -> void
+ContextIndex.Engine.Rebuilding.RebuildResult.Embeddings.get -> ContextIndex.Engine.Embeddings.CollectionEmbeddingResult?
+ContextIndex.Engine.Rebuilding.RebuildResult.Embeddings.init -> void
+ContextIndex.Engine.Rebuilding.RebuildResult.Equals(ContextIndex.Engine.Rebuilding.RebuildResult? other) -> bool
+ContextIndex.Engine.Rebuilding.RebuildResult.IsSwapped.get -> bool
+ContextIndex.Engine.Rebuilding.RebuildResult.IsSwapped.init -> void
+ContextIndex.Engine.Rebuilding.RebuildResult.RebuildResult(ContextIndex.Engine.Indexing.IndexRunResult! Run) -> void
+ContextIndex.Engine.Rebuilding.RebuildResult.Run.get -> ContextIndex.Engine.Indexing.IndexRunResult!
+ContextIndex.Engine.Rebuilding.RebuildResult.Run.init -> void
 ContextIndex.Engine.Runs.InMemoryRunJournal
 ContextIndex.Engine.Runs.InMemoryRunJournal.FinishAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.Runs.InMemoryRunJournal.GetAsync(System.Guid runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.IndexRun?>
@@ -480,6 +527,8 @@ ContextIndex.Engine.Stores.StoreSetSearchResult.Hits.get -> System.Collections.G
 ContextIndex.Engine.Stores.StoreSetSearchResult.Hits.init -> void
 ContextIndex.Engine.Stores.StoreSetSearchResult.ModeUsed.get -> ContextIndex.Engine.SearchMode
 ContextIndex.Engine.Stores.StoreSetSearchResult.ModeUsed.init -> void
+ContextIndex.Engine.Stores.StoreSetSearchResult.State.get -> ContextIndex.Engine.IndexState
+ContextIndex.Engine.Stores.StoreSetSearchResult.State.init -> void
 ContextIndex.Engine.Stores.StoreSetSearchResult.StoreSetSearchResult(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Stores.StoreSetHit!>! Hits, ContextIndex.Engine.SearchMode ModeUsed) -> void
 ContextIndex.Engine.Stores.StoreSetSearchResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>!
 ContextIndex.Engine.Stores.StoreSetSearchResult.Warnings.init -> void
@@ -691,6 +740,12 @@ override ContextIndex.Engine.Indexing.SyncOptions.ToString() -> string!
 override ContextIndex.Engine.Indexing.SyncResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.Indexing.SyncResult.GetHashCode() -> int
 override ContextIndex.Engine.Indexing.SyncResult.ToString() -> string!
+override ContextIndex.Engine.Rebuilding.RebuildOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Rebuilding.RebuildOptions.GetHashCode() -> int
+override ContextIndex.Engine.Rebuilding.RebuildOptions.ToString() -> string!
+override ContextIndex.Engine.Rebuilding.RebuildResult.Equals(object? obj) -> bool
+override ContextIndex.Engine.Rebuilding.RebuildResult.GetHashCode() -> int
+override ContextIndex.Engine.Rebuilding.RebuildResult.ToString() -> string!
 override ContextIndex.Engine.Runs.IndexRunOutcome.Equals(object? obj) -> bool
 override ContextIndex.Engine.Runs.IndexRunOutcome.GetHashCode() -> int
 override ContextIndex.Engine.Runs.IndexRunOutcome.ToString() -> string!
@@ -766,6 +821,7 @@ static ContextIndex.Engine.Files.ScanPolicy.Code.get -> ContextIndex.Engine.File
 static ContextIndex.Engine.Files.ScanPolicy.Documents.get -> ContextIndex.Engine.Files.ScanPolicy!
 static ContextIndex.Engine.Files.ScanPolicy.operator !=(ContextIndex.Engine.Files.ScanPolicy? left, ContextIndex.Engine.Files.ScanPolicy? right) -> bool
 static ContextIndex.Engine.Files.ScanPolicy.operator ==(ContextIndex.Engine.Files.ScanPolicy? left, ContextIndex.Engine.Files.ScanPolicy? right) -> bool
+static ContextIndex.Engine.IndexBuilder.Create(string! collectionId, ContextIndex.Engine.EngineOptions? options = null) -> ContextIndex.Engine.IndexBuilder!
 static ContextIndex.Engine.Indexing.CollectionSource.operator !=(ContextIndex.Engine.Indexing.CollectionSource? left, ContextIndex.Engine.Indexing.CollectionSource? right) -> bool
 static ContextIndex.Engine.Indexing.CollectionSource.operator ==(ContextIndex.Engine.Indexing.CollectionSource? left, ContextIndex.Engine.Indexing.CollectionSource? right) -> bool
 static ContextIndex.Engine.Indexing.ConnectorSource.Create(System.Guid id, ContextIndex.Engine.Sources.ISourceConnector! connector) -> ContextIndex.Engine.Indexing.ConnectorSource!
@@ -796,6 +852,10 @@ static ContextIndex.Engine.Indexing.SyncOptions.operator !=(ContextIndex.Engine.
 static ContextIndex.Engine.Indexing.SyncOptions.operator ==(ContextIndex.Engine.Indexing.SyncOptions? left, ContextIndex.Engine.Indexing.SyncOptions? right) -> bool
 static ContextIndex.Engine.Indexing.SyncResult.operator !=(ContextIndex.Engine.Indexing.SyncResult? left, ContextIndex.Engine.Indexing.SyncResult? right) -> bool
 static ContextIndex.Engine.Indexing.SyncResult.operator ==(ContextIndex.Engine.Indexing.SyncResult? left, ContextIndex.Engine.Indexing.SyncResult? right) -> bool
+static ContextIndex.Engine.Rebuilding.RebuildOptions.operator !=(ContextIndex.Engine.Rebuilding.RebuildOptions? left, ContextIndex.Engine.Rebuilding.RebuildOptions? right) -> bool
+static ContextIndex.Engine.Rebuilding.RebuildOptions.operator ==(ContextIndex.Engine.Rebuilding.RebuildOptions? left, ContextIndex.Engine.Rebuilding.RebuildOptions? right) -> bool
+static ContextIndex.Engine.Rebuilding.RebuildResult.operator !=(ContextIndex.Engine.Rebuilding.RebuildResult? left, ContextIndex.Engine.Rebuilding.RebuildResult? right) -> bool
+static ContextIndex.Engine.Rebuilding.RebuildResult.operator ==(ContextIndex.Engine.Rebuilding.RebuildResult? left, ContextIndex.Engine.Rebuilding.RebuildResult? right) -> bool
 static ContextIndex.Engine.Runs.InProcessWriteLease.Instance.get -> ContextIndex.Engine.Runs.InProcessWriteLease!
 static ContextIndex.Engine.Runs.IndexRunOutcome.operator !=(ContextIndex.Engine.Runs.IndexRunOutcome? left, ContextIndex.Engine.Runs.IndexRunOutcome? right) -> bool
 static ContextIndex.Engine.Runs.IndexRunOutcome.operator ==(ContextIndex.Engine.Runs.IndexRunOutcome? left, ContextIndex.Engine.Runs.IndexRunOutcome? right) -> bool

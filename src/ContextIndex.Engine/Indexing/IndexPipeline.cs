@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Files;
+using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Sources;
 using ContextIndex.Engine.Storage;
@@ -75,24 +76,40 @@ public sealed class IndexPipeline
         IProgress<IndexProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        run ??= new IndexRunOptions();
+        return await RunAsync(
+            collectionId, sources, (reports, context, token) => SyncAsync(collectionId, sources, run, progress, reports, context, token), cancellationToken);
+    }
+
+    /// <summary>One journaled run over the sources of a collection, with other work than <see cref="SyncAsync"/>.</summary>
+    internal async ValueTask<IndexRunResult> RunAsync(
+        string collectionId,
+        IReadOnlyList<CollectionSource> sources,
+        Func<RunReports, IndexRunContext, CancellationToken, ValueTask> work,
+        CancellationToken cancellationToken)
+    {
         CollectionId.ThrowIfInvalid(collectionId);
         Validate(sources);
-        run ??= new IndexRunOptions();
-        var reports = new List<SourceRunReport>();
-        var failures = new List<SourceFailure>();
-        var removed = new List<RemovedSource>();
+        var reports = new RunReports();
         var outcome = await Task.Run(
             async () => await _runner.RunAsync(
-                collectionId,
-                sources.Count == 1 ? sources[0].Id : null,
-                (context, token) => SyncAsync(collectionId, sources, run, progress, reports, failures, removed, context, token),
-                cancellationToken),
+                collectionId, sources.Count == 1 ? sources[0].Id : null, (context, token) => work(reports, context, token), cancellationToken),
             CancellationToken.None);
-        return new IndexRunResult(outcome.Run, reports, outcome.Exception, outcome.JournalException)
+        return new IndexRunResult(outcome.Run, reports.Sources, outcome.Exception, outcome.JournalException)
         {
-            FailedSources = failures,
-            RemovedSources = removed,
+            FailedSources = reports.Failures,
+            RemovedSources = reports.Removed,
         };
+    }
+
+    /// <summary>What a run did with its sources so far.</summary>
+    internal sealed class RunReports
+    {
+        public List<SourceRunReport> Sources { get; } = [];
+
+        public List<SourceFailure> Failures { get; } = [];
+
+        public List<RemovedSource> Removed { get; } = [];
     }
 
     internal static void Validate(IReadOnlyList<CollectionSource> sources)
@@ -113,20 +130,37 @@ public sealed class IndexPipeline
         IReadOnlyList<CollectionSource> sources,
         IndexRunOptions run,
         IProgress<IndexProgress>? progress,
-        List<SourceRunReport> reports,
-        List<SourceFailure> failures,
-        List<RemovedSource> removed,
+        RunReports reports,
         IndexRunContext context,
         CancellationToken cancellationToken)
+    {
+        await using var lease = await AcquireAsync(collectionId, cancellationToken);
+        var recorded = await CollectionVersions.ReadAsync(_store, collectionId, cancellationToken);
+        var versions = recorded ?? await CollectionVersions.ReadOrDefaultAsync(_store, collectionId, cancellationToken);
+        if (!IsCurrent(versions))
+        {
+            // Passages of two formats in one index would not be comparable.
+            throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreRebuildRequired));
+        }
+        if (recorded is null)
+        {
+            // The collection states its own format: the format of the store changes when its first collections are rebuilt.
+            await versions.WriteAsync(_store, collectionId, cancellationToken);
+        }
+        // What a rebuild could not delete any more.
+        versions = await CollectionVersions.RemoveObsoleteAsync(_store, collectionId, versions, cancellationToken);
+        await SyncSourcesAsync(versions.Live.StoredId, sources, run, progress, reports, context, cancellationToken);
+    }
+
+    internal static bool IsCurrent(CollectionVersions versions) =>
+        string.Equals(versions.Live.Format, EngineFormat.Current, StringComparison.Ordinal);
+
+    /// <summary>The right to write to the collection. Fails when the store is read-only or another run has the right.</summary>
+    internal async ValueTask<IAsyncDisposable> AcquireAsync(string collectionId, CancellationToken cancellationToken)
     {
         if (_store.OpenMode == StoreOpenMode.ReadOnly)
         {
             throw new StoreReadOnlyException();
-        }
-        if (_opened.RebuildRequired)
-        {
-            // Passages of two formats in one index would not be comparable.
-            throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreRebuildRequired));
         }
         var acquired = await _options.WriteLease.TryAcquireAsync(_opened.Info.InstanceId ?? "", collectionId, cancellationToken);
         if (acquired.Lease is null)
@@ -134,7 +168,26 @@ public sealed class IndexPipeline
             _options.Runner.Events?.Publish(new IndexingElsewhere(collectionId, acquired.Holder) { InstanceId = _opened.Info.InstanceId });
             throw new WriteLeaseBusyException(new EngineMessage(EngineMessageCodes.IndexingElsewhere));
         }
-        await using var lease = acquired.Lease;
+        return acquired.Lease;
+    }
+
+    /// <summary>Brings one version of a collection up to date. The caller has the write lease.</summary>
+    /// <param name="collectionId">The id the documents are stored under (<see cref="CollectionVersion.StoredId"/>).</param>
+    /// <param name="sources">All sources of the collection.</param>
+    /// <param name="run">Options of the run.</param>
+    /// <param name="progress">Receives the progress.</param>
+    /// <param name="reports">Receives what happened to the sources.</param>
+    /// <param name="context">The journaled run.</param>
+    /// <param name="cancellationToken">Ends the work after the current store call.</param>
+    internal async ValueTask SyncSourcesAsync(
+        string collectionId,
+        IReadOnlyList<CollectionSource> sources,
+        IndexRunOptions run,
+        IProgress<IndexProgress>? progress,
+        RunReports reports,
+        IndexRunContext context,
+        CancellationToken cancellationToken)
+    {
         FileSource.ThrowIfOverlapping(sources.OfType<FileSource>());
 
         var listed = sources.Select(source => source.Id).ToHashSet();
@@ -149,21 +202,21 @@ public sealed class IndexPipeline
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                reports.Add(await SyncSourceAsync(collectionId, source, run, progress, context, cancellationToken));
+                reports.Sources.Add(await SyncSourceAsync(collectionId, source, run, progress, context, cancellationToken));
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested && !IsStoreFailure(exception))
             {
-                failures.Add(new SourceFailure(source.Id, exception));
+                reports.Failures.Add(new SourceFailure(source.Id, exception));
             }
         }
         // Last: documents that moved from a removed source to another one are already searchable there.
         if (!run.KeepUnlistedSources)
         {
-            await RemoveUnlistedAsync(collectionId, listed, remembered, removed, context, cancellationToken);
+            await RemoveUnlistedAsync(collectionId, listed, remembered, reports.Removed, context, cancellationToken);
         }
-        if (failures.Count > 0)
+        if (reports.Failures.Count > 0)
         {
-            ExceptionDispatchInfo.Throw(failures[0].Exception);
+            ExceptionDispatchInfo.Throw(reports.Failures[0].Exception);
         }
     }
 

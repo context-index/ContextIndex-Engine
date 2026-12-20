@@ -37,4 +37,7 @@ internal static class CollectionSources
     public static ValueTask WriteAsync(
         IndexStoreBase store, string collectionId, IEnumerable<Guid> sources, CancellationToken cancellationToken) =>
         store.SetMetaAsync(MetaKey(collectionId), JsonSerializer.Serialize(sources.Order()), cancellationToken);
+
+    public static ValueTask ClearAsync(IndexStoreBase store, string collectionId, CancellationToken cancellationToken) =>
+        store.SetMetaAsync(MetaKey(collectionId), null, cancellationToken);
 }

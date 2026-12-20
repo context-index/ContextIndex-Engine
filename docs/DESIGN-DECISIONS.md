@@ -44,3 +44,15 @@ revision includes them.
 | C3 | 3.11 | C# is parsed with Roslyn after a check of its nesting, on a thread with a stack of 64 MiB. Without the check Roslyn ended the process in 11 of 24 shapes. |
 | C4 | 3.11 | TreeSitter is called directly instead of through the .NET classes of its package, because only the native function can be stopped. A line of 400,000 characters needed more than 4 GB within 3 seconds. |
 | C5 | 3.11 | Code above the size limit is indexed as plain text, like Markdown. Code above another limit is refused, as in decision 8. |
+
+## 2026-12-20: index builder, rebuild and swap
+
+| # | Design section | Decision |
+|---|---|---|
+| R1 | 3.1 | `IndexBuilder` takes an unopened store instead of a store factory and an output path. `SqliteIndexStore.SealAsync` already writes the finished file in one step. |
+| R2 | 3.8 | All versions of a collection are in one meta value, so every step of a rebuild, not only the swap, is one write. The builder uses the same way for a first build. |
+| R3 | 3.8 | Every collection records its engine format. The format of the store alone cannot say which collections are already rebuilt. |
+| R4 | 3.8 | `RebuildPolicy.Automatic` rebuilds at the next `SyncAsync`. The engine still starts no work by itself. |
+| R5 | 3.5, 3.8 | `ResolvePassageAsync` replaces the event `PassageRemap`: events carry no document keys, and the host only needs the references it has stored. |
+| R6 | 3.8 | A rebuild that would lose documents or vectors does not swap. The host can allow it, except when a source could not be listed completely. |
+| R7 | 3.6 | Vectors of equal passages are reused only when the old version has the current engine format. |

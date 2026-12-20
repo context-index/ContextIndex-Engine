@@ -7,6 +7,7 @@ using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Indexing;
+using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Searching;
 using ContextIndex.Engine.Storage;
@@ -25,6 +26,9 @@ public sealed record EngineOptions
     /// (<see cref="StoreSetOptions"/>).
     /// </summary>
     public HybridSearchOptions Search { get; init; } = new();
+
+    /// <summary>When and how collections are rebuilt (<see cref="IndexEngine.RebuildAsync"/>).</summary>
+    public RebuildOptions Rebuild { get; init; } = new();
 }
 
 /// <summary>

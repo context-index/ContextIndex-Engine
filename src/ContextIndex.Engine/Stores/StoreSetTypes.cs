@@ -106,6 +106,9 @@ public sealed record StoreSetSearchResult(IReadOnlyList<StoreSetHit> Hits, Searc
     /// store answered and empty <see cref="Hits"/> do not mean that nothing matches.
     /// </summary>
     public IReadOnlyList<StoreSearchFailure> Failures { get; init; } = [];
+
+    /// <summary>Whether a searched collection is being rebuilt.</summary>
+    public IndexState State { get; init; }
 }
 
 /// <summary>
