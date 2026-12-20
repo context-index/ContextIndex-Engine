@@ -118,16 +118,15 @@ internal static class Cases
     private static async Task MeasuredRunAsync(IndexEngine engine, Recorder events, int documents, string prefix)
     {
         events.Clear();
-        using var process = Process.GetCurrentProcess();
-        var processor = process.TotalProcessorTime;
+        var processor = ProcessorSeconds();
         var watch = Stopwatch.StartNew();
         var run = await engine.SyncAsync(Collection);
         var seconds = watch.Elapsed.TotalSeconds;
-        process.Refresh();
+        processor = ProcessorSeconds() - processor;
         Check(run);
         Report(prefix + "time", seconds, "s");
         Report(prefix + "documents_per_second", documents / seconds, "documents/s");
-        Report(prefix + "processor_time", (process.TotalProcessorTime - processor).TotalSeconds, "s");
+        Report(prefix + "processor_time", processor, "s");
         var statistics = await engine.Store!.GetStatisticsAsync(Collection);
         if (statistics.Documents != documents)
         {
@@ -218,9 +217,11 @@ internal static class Cases
 
     private static async Task BuildPassagesAsync(IndexEngine engine, int passages)
     {
+        var processor = ProcessorSeconds();
         var watch = Stopwatch.StartNew();
         Check(await engine.SyncAsync(Collection));
         Report("time", watch.Elapsed.TotalSeconds, "s");
+        Report("processor_time", ProcessorSeconds() - processor, "s");
         var statistics = await engine.Store!.GetStatisticsAsync(Collection);
         if (statistics.Chunks != passages)
         {
@@ -273,9 +274,11 @@ internal static class Cases
             var events = new Recorder();
             await using (var engine = await PassageEngineAsync(new SqliteIndexStore(path), new SyntheticEmbeddings("random"), passages, events))
             {
+                var processor = ProcessorSeconds();
                 var watch = Stopwatch.StartNew();
                 var run = await engine.SyncAsync(Collection);
                 var seconds = watch.Elapsed.TotalSeconds;
+                Report("embed_processor_time", ProcessorSeconds() - processor, "s");
                 Check(run);
                 if (run.Embeddings?.Embedded != passages)
                 {
@@ -602,9 +605,11 @@ internal static class Cases
                 var disk = PeakStoreBytesAsync(path, done.Token);
                 var searching = searches ? SearchUntilAsync(engine, done.Token) : Task.FromResult<double[]>([]);
                 events.Clear();
+                var processor = ProcessorSeconds();
                 var watch = Stopwatch.StartNew();
                 var result = await engine.RebuildAsync(Collection);
                 var total = watch.Elapsed;
+                processor = ProcessorSeconds() - processor;
                 await done.CancelAsync();
                 var peak = await disk;
                 var times = await searching;
@@ -614,6 +619,7 @@ internal static class Cases
                     throw new InvalidOperationException("The rebuild was not finished: " + result.CleanupException?.GetType().Name);
                 }
                 Report("time", total.TotalSeconds, "s");
+                Report("processor_time", processor, "s", searches ? "with the searches" : "");
                 ReportPhases(events, total);
                 ReportMemory(memory);
                 Report("extra_disk_peak", (peak - before) / Megabyte, "MB", "sampled every 100 ms");
@@ -689,6 +695,13 @@ internal static class Cases
         {
             Report("helper_process_peak", memory.PeakChildrenBytes / Megabyte, "MB", "sampled four times a second");
         }
+    }
+
+    /// <summary>The processor time of this process so far. Unlike the wall time it hardly depends on the disk and on other programs.</summary>
+    private static double ProcessorSeconds()
+    {
+        using var process = Process.GetCurrentProcess();
+        return process.TotalProcessorTime.TotalSeconds;
     }
 
     private static void Check(IndexRunResult run)
