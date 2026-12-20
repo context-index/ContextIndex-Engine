@@ -18,6 +18,9 @@ public abstract class StoreSetTests<TFactory> : StoreTestBase<TFactory>
     /// <summary>The store a registration creates; a test class of a store that ranks itself passes <paramref name="options"/> on.</summary>
     protected virtual IndexStoreBase CreateFor(string storage, InMemoryVectorIndexOptions options) => Factory.Create(storage);
 
+    /// <summary>Whether a vector search loads the vectors into this process; false for a store whose server ranks them.</summary>
+    protected virtual bool RanksVectorsInMemory => true;
+
     private static QueryEmbedder Embedder(Action? called = null, string model = Model) => new(model, (_, _) =>
     {
         called?.Invoke();
@@ -433,6 +436,11 @@ public abstract class StoreSetTests<TFactory> : StoreTestBase<TFactory>
             measure.Register(Registration("s0"));
             await measure.SearchAsync(new SearchQuery("x", [CollectionA], SearchMode.Semantic), cancellationToken: Ct);
             one = measure.VectorMemory.LoadedBytes;
+            if (!RanksVectorsInMemory)
+            {
+                Assert.Equal(0, one);
+                return;
+            }
             Assert.True(one > 0);
             Assert.Equal(1, measure.VectorMemory.UnloadAll());
             Assert.Equal(0, measure.VectorMemory.LoadedBytes);
