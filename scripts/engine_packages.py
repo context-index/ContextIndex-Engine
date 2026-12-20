@@ -20,6 +20,9 @@ ENGINE_LICENCE = "LicenseRef-ContextIndex-Engine-1.0"
 SBOM_PATH = "_manifest/spdx_2.3/manifest.spdx.json"
 REQUIRED_RIDS = ("win-x64", "linux-x64", "linux-arm64", "osx-arm64")
 OPTIONAL_RIDS = ("win-arm64", "osx-x64")
+# Meta-packages have no code of their own, only dependencies (IncludeBuildOutput=false in the project): no assembly, no symbol package,
+# only the empty marker lib/<framework>/_._ . Every other package has an assembly and its XML documentation per target framework.
+META_PACKAGES = ("ContextIndex.Engine.Starter",)
 
 
 class PackageError(Exception):

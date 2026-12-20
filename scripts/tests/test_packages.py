@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import engine_packages as engine  # noqa: E402
@@ -71,8 +72,9 @@ class Workspace:
     """A repository with two engine packages: Demo depends on Demo.Core and on the third-party package Native.Lib, which depends on
     Other.Lib. A build-only package is in the restore result, but not in the package."""
 
-    def __init__(self, root):
+    def __init__(self, root, meta=False):
         self.root = root
+        self.meta = meta
         self.packages = root / "packages"
         self.packages.mkdir()
         self.cache = root / "cache"
@@ -83,7 +85,7 @@ class Workspace:
         self.third_party("Other.Lib", "3.0.0", '<license type="expression">Apache-2.0</license>', {"lib/other.dll": pe(0x14C, True)})
         self.third_party("Build.Only", "1.0.0", '<license type="expression">GPL-3.0-only</license>', {"tools/tool.so": elf(62)})
         self.extra = {}
-        self.readme_extra, self.fields, self.icon = "", {}, PNG
+        self.readme_extra, self.fields, self.icon, self.references = "", {}, PNG, ("Demo", "Demo.Core")
         (root / "docs" / "brand").mkdir(parents=True)
         (root / "docs" / "brand" / "icon-512.png").write_bytes(PNG)
         self.write()
@@ -110,17 +112,24 @@ class Workspace:
             (self.root / "natives.json").write_text('{"natives": []}', encoding="utf-8")
         self.project("Demo.Core", {})
         self.project("Demo", {"Demo.Core": "1.0.0", "Native.Lib": "2.0.0"})
+        if self.meta:
+            self.project("Demo.Starter", {"Demo": "[1.0.0, )", "Demo.Core": "[1.0.0, )"}, meta=True)
 
-    def project(self, package_id, dependencies):
+    def project(self, package_id, dependencies, meta=False):
         source = self.root / "src" / package_id
         (source / "obj").mkdir(parents=True, exist_ok=True)
-        (source / f"{package_id}.csproj").write_text("<Project />", encoding="utf-8")
+        # A meta-package has only project references; the packages in its restore result are those of its references.
+        references = "".join(f'<ProjectReference Include="..\\{name}\\{name}.csproj" />' for name in self.references) if meta else ""
+        (source / f"{package_id}.csproj").write_text(f"<Project>{references}</Project>", encoding="utf-8")
         libraries = {"Native.Lib/2.0.0": {"dependencies": {"Other.Lib": "3.0.0", "Not.Needed": "1.0.0"}}, "Other.Lib/3.0.0": {}, "Build.Only/1.0.0": {}}
         target = {key: {"type": "package", **value} for key, value in libraries.items()} if dependencies else {}
         details = {key: {"sha512": "AAEC", "path": key.lower()} for key in target}
         if dependencies:
             target["Demo.Core/1.0.0"] = {"type": "project"}
             details["Demo.Core/1.0.0"] = {"path": "../Demo.Core/Demo.Core.csproj"}
+        if meta:
+            target["Demo/1.0.0"] = {"type": "project", "dependencies": {"Demo.Core": "1.0.0", "Native.Lib": "2.0.0"}}
+            details["Demo/1.0.0"] = {"path": "../Demo/Demo.csproj"}
         (source / "obj" / "project.assets.json").write_text(json.dumps({
             "targets": {"net11.0": target, "net11.0/win-x64": {}}, "libraries": details, "packageFolders": {str(self.cache): {}}}), encoding="utf-8")
         group = "".join(f'<dependency id="{name}" version="{version}" />' for name, version in dependencies.items())
@@ -133,15 +142,16 @@ class Workspace:
             f'<dependencies><group targetFramework="net11.0">{group}</group></dependencies></metadata></package>')
         files = {
             "[Content_Types].xml": '<Types><Default Extension="json" ContentType="application/octet" /></Types>', f"{package_id}.nuspec": nuspec,
-            "README.md": readme(package_id, self.readme_extra), "LICENSE.md": "licence", "THIRD-PARTY-NOTICES.md": "n",
+            "README.md": readme(package_id, self.readme_extra + ("\n`Demo` and `Demo.Core`.\n" if meta else "")), "LICENSE.md": "licence", "THIRD-PARTY-NOTICES.md": "n",
             "icon-512.png": self.icon,
             "natives.json": (self.root / "natives.json").read_text(encoding="utf-8"),
-            f"lib/net11.0/{package_id}.dll": pe(0x14C, True), f"lib/net11.0/{package_id}.xml": "<doc />",
-            **(self.extra if package_id == "Demo" else {})}
+            **({"lib/net11.0/_._": ""} if meta else {f"lib/net11.0/{package_id}.dll": pe(0x14C, True), f"lib/net11.0/{package_id}.xml": "<doc />"}),
+            **(self.extra if package_id == ("Demo.Starter" if self.meta else "Demo") else {})}
         with zipfile.ZipFile(self.packages / f"{package_id}.1.0.0.nupkg", "w") as archive:
             for name, data in files.items():
                 archive.writestr(name, data)
-        (self.packages / f"{package_id}.1.0.0.snupkg").write_bytes(b"")
+        if not meta:
+            (self.packages / f"{package_id}.1.0.0.snupkg").write_bytes(b"")
 
     def release(self):
         """The steps of the release: natives.json, pack, SBOM, check. Returns (errors, notes)."""
@@ -456,6 +466,86 @@ class PackageTests(unittest.TestCase):
         self.assertError(self.release_with(readme_extra="\nLorem ipsum dolor.\n"), "placeholder")
         package = self._with_readme(self.work.packages / "Demo.1.0.0.nupkg", "# Other\n\nText.\n")
         self.assertError(check_packages.readme_problems(package), "must start with the heading # Demo")
+
+
+class MetaPackageTests(unittest.TestCase):
+    """A meta-package (ContextIndex.Engine.Starter) has no code, only dependencies."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        patch = mock.patch.object(engine, "META_PACKAGES", ("Demo.Starter",))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.work = Workspace(pathlib.Path(folder.name), meta=True)
+
+    def assertError(self, errors, *parts):
+        self.assertTrue(any(all(part in error for part in parts) for error in errors), f"{parts} not in {errors}")
+
+    def test_a_meta_package_with_the_marker_and_its_dependencies_has_no_errors(self):
+        self.assertEqual(([], []), self.work.release())
+        package = engine.read_package(self.work.packages / "Demo.Starter.1.0.0.nupkg")
+        self.assertEqual(b"", package.files["lib/net11.0/_._"])
+        self.assertFalse((self.work.packages / "Demo.Starter.1.0.0.snupkg").exists())
+
+    def test_the_sbom_of_a_meta_package_lists_what_its_dependencies_bring(self):
+        self.work.release()
+        sbom = json.loads((self.work.root / "sbom" / "Demo.Starter.1.0.0.spdx.json").read_bytes())
+        self.assertEqual({"Demo.Starter", "Demo", "Demo.Core", "Native.Lib", "Other.Lib"}, {entry["name"] for entry in sbom["packages"]})
+
+    def test_code_a_native_file_or_a_missing_marker_in_a_meta_package_fails(self):
+        self.work.extra = {"lib/net11.0/Demo.Starter.dll": pe(0x14C, True)}
+        self.assertError(self.work.release()[0], "a meta-package has no code", "Demo.Starter.dll")
+        self.work.extra = {"runtimes/linux-x64/native/libx.so": elf(62)}
+        self.assertError(self.work.release()[0], "a meta-package has no code", "libx.so")
+        self.work.extra = {"lib/net11.0/_._": "not empty"}
+        self.assertError(self.work.release()[0], "must be an empty file")
+        self.work.extra = {}
+        self.work.release()
+        path = self.work.packages / "Demo.Starter.1.0.0.nupkg"
+        package = engine.read_package(path)
+        del package.files["lib/net11.0/_._"]
+        self.assertError(check_packages.content_problems(package), "needs the empty marker")
+
+    def test_a_symbol_package_of_a_meta_package_fails(self):
+        self.work.release()
+        (self.work.packages / "Demo.Starter.1.0.0.snupkg").write_bytes(b"")
+        self.assertError(self.work.check()[0], "a meta-package has no symbol package")
+
+    def test_the_dependencies_must_be_the_project_references_in_a_range_from_this_version(self):
+        self.work.references = ("Demo",)
+        self.assertError(self.work.release()[0], "depends on ['Demo', 'Demo.Core']", "references ['Demo']")
+        self.work.references = ("Demo", "Demo.Core")
+        self.work.release()
+        package = engine.read_package(self.work.packages / "Demo.Starter.1.0.0.nupkg")
+        package.files["Demo.Starter.nuspec"] = package.files["Demo.Starter.nuspec"].replace(b'id="Demo" version="[1.0.0, )"', b'id="Demo" version="[0.9.0, )"')
+        package = engine.Package(package.path, package.id, package.version, engine.nuspec_fields(package.files["Demo.Starter.nuspec"]), package.files)
+        self.assertError(check_packages.meta_problems(package, self.work.root), "Demo [0.9.0, )", "not a range from 1.0.0")
+
+    def test_the_readme_names_every_dependency(self):
+        self.work.release()
+        package = engine.read_package(self.work.packages / "Demo.Starter.1.0.0.nupkg")
+        package.files["README.md"] = b"# Demo.Starter\n\n`Demo` only.\n"
+        self.assertError(check_packages.meta_problems(package, self.work.root), "does not name Demo.Core")
+
+    def test_an_assembly_is_still_needed_in_every_other_package(self):
+        self.work.release()
+        package = engine.read_package(self.work.packages / "Demo.1.0.0.nupkg")
+        for name in ("lib/net11.0/Demo.dll", "lib/net11.0/Demo.xml"):
+            del package.files[name]
+        self.assertError(check_packages.content_problems(package), "needs the assembly and its XML documentation")
+
+    def test_the_icon_of_a_package_is_its_own_file_when_there_is_one(self):
+        self.work.release()
+        own = self.work.root / "docs" / "brand" / "icons" / "Demo.Starter.png"
+        own.parent.mkdir()
+        own.write_bytes(PNG + b"own")
+        self.assertError(self.work.check()[0], "Demo.Starter.1.0.0.nupkg", "docs/brand/icons/Demo.Starter.png", "pack again")
+        self.work.icon = PNG + b"own"
+        self.assertError(self.work.release()[0], "Demo.1.0.0.nupkg", "docs/brand/icon-512.png")
+        own.unlink()
+        self.work.icon = PNG
+        self.assertEqual([], self.work.release()[0])
 
 
 if __name__ == "__main__":

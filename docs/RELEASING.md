@@ -50,7 +50,7 @@ the assemblies. Use an empty folder: packages of an older version in it are an e
 | File | Content | Made by |
 |---|---|---|
 | `_manifest/spdx_2.3/manifest.spdx.json` in every package | SPDX 2.3 SBOM: the files of the package with checksums, and every direct and transitive dependency with version, checksum, licence, source and commit | `make-sbom.py`, after every pack |
-| `natives.json` in the repository and in every package | every native file that a package contains or brings through a dependency: platform, size, SHA-256, origin, licence | `make-natives.py`, after a dependency changed |
+| `natives.json` in the repository and in every package | every native file that a package contains or brings through a dependency: platform, size, SHA-256, origin, licence | `make-natives.py`, after a dependency changed or a package was added (`broughtInBy` names every package that brings the file) |
 | `THIRD-PARTY-NOTICES.md` | the notices for people | by hand |
 | `scripts/third-party-licences.json` | the compatible licences, the licences a person has read (`reviewed`, `natives`), and the accepted gaps in native libraries (`acceptedNativeGaps`) | by hand |
 
@@ -70,11 +70,19 @@ the assemblies. Use an empty folder: packages of an older version in it are an e
 - the README does not start with the heading of the package and a sentence on what it is, lacks the install line, a C# example, the link
   to `docs/PACKAGES.md` or the licence, or still contains a placeholder (`TODO`, `lorem`, ...).
 
+**Meta-packages and icons.** `ContextIndex.Engine.Starter` has no code: no assembly, only the empty marker `lib/net11.0/_._`, no symbol
+package, and as dependencies exactly the packages its project references (`check-packages.py` compares them, and the README has to name
+each). The packages in `scripts/engine_packages.py` under `META_PACKAGES` are checked like this. Every package has its icon as
+`icon-512.png` in its root: `docs/brand/icons/<package id>.png` when that file exists, else `docs/brand/icon-512.png`; the check compares the
+bytes. To give a package its own icon, add the file and pack again.
+
 `test-install.py` restores every package from the folder (third-party dependencies from nuget.org) into a throw-away console project for
 every target framework the package claims, builds it, and runs a few lines that use one public type. It also checks that the restored
 closure is the one of the closure tests: the engine packages of the project references only (the core pulls in no optional package), no
 banned package, and no third-party package where `PACKAGES.md` lists none. A framework without an installed runtime is only built.
-`pack-sizes.py` writes the table of pack sizes into `PACKAGES.md`.
+`pack-sizes.py` writes the table of pack sizes into `PACKAGES.md`. For the meta-package it restores only that package and runs the
+C# example of its README on a text, a Markdown and a C# file; the packages it brings are the engine packages of its project references and the
+third-party packages of those, and no others.
 
 The versions come from the restore result of the build, so run the scripts on the machine that packed. An application can get a newer
 version of a dependency when it asks for one itself.

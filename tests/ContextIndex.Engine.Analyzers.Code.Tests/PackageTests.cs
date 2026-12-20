@@ -32,7 +32,7 @@ public sealed class PackageTests(ITestOutputHelper output)
         Assert.Equal(["Microsoft.CodeAnalysis.Analyzers", "Microsoft.CodeAnalysis.Common", "Microsoft.CodeAnalysis.CSharp", "TreeSitter.DotNet"], closure.Packages);
         Assert.Equal(["ContextIndex.Engine", "ContextIndex.Engine.Abstractions"], closure.Projects);
         Assert.Equal(["Microsoft.NETCore.App"], closure.FrameworkReferences);
-        Assert.All(PackageClosure.SourceProjects().Where(project => project != Package), project => Assert.DoesNotContain(Package, PackageClosure.Closure(project).Projects));
+        Assert.All(PackageClosure.OtherPackages(Package), project => Assert.DoesNotContain(Package, PackageClosure.Closure(project).Projects));
     }
 
     [Theory]
