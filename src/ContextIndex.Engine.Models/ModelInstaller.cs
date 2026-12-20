@@ -205,9 +205,9 @@ public sealed class ModelInstaller
         }
         finally
         {
-            ModelDisk.TryDeleteFolder(staging);
+            await ModelDisk.TryDeleteFolderAsync(staging);
         }
-        ModelDisk.TryDeleteFolder(Path.Combine(Downloads, model.Id));
+        await ModelDisk.TryDeleteFolderAsync(Path.Combine(Downloads, model.Id));
         run.Report(ModelInstallStep.Finished, model.TotalBytes);
         return new ModelInstallResult(model, target, AlreadyInstalled: false);
     }
@@ -398,7 +398,7 @@ public sealed class ModelInstaller
             await _disk.MoveFolderAsync(replaced, target);
             throw;
         }
-        ModelDisk.TryDeleteFolder(replaced);
+        await ModelDisk.TryDeleteFolderAsync(replaced);
     }
 
     private async ValueTask<ModelStatus> ReadStatusAsync(string modelId, bool verifyContent, CancellationToken cancellationToken)
@@ -576,7 +576,7 @@ public sealed class ModelInstaller
             var oldest = (_options.Time.GetUtcNow() - _options.PartialDownloadLifetime).UtcDateTime;
             if (downloads.Exists && downloads.EnumerateFiles().All(file => file.LastWriteTimeUtc < oldest))
             {
-                ModelDisk.TryDeleteFolder(downloads.FullName);
+                await ModelDisk.TryDeleteFolderAsync(downloads.FullName);
             }
         }
     }
@@ -584,14 +584,14 @@ public sealed class ModelInstaller
     /// <summary>Removes what an interrupted installation of the model left; the caller holds its lock.</summary>
     private async ValueTask CleanUpAsync(string id)
     {
-        ModelDisk.TryDeleteFolder(Path.Combine(Staging, id));
+        await ModelDisk.TryDeleteFolderAsync(Path.Combine(Staging, id));
         var replaced = Path.Combine(Replaced, id);
         if (Directory.Exists(replaced) && !Path.Exists(FolderOf(id)))
         {
             // It ended between the two renames: the previous version goes back to its place.
             await _disk.MoveFolderAsync(replaced, FolderOf(id));
         }
-        ModelDisk.TryDeleteFolder(replaced);
+        await ModelDisk.TryDeleteFolderAsync(replaced);
     }
 
     private string FolderOf(string id) => Path.Combine(_root, id);

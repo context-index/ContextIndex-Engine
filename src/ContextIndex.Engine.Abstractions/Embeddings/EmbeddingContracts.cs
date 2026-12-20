@@ -166,9 +166,10 @@ public interface IEmbeddingProvider
 /// <summary>
 /// Host port that says where the files of an installed model are. The embedding packages do not install or download models.
 /// <para>
-/// The contract belongs to the embedding packages; <c>ContextIndex.Engine.Models</c> implements it for the models it has installed and
-/// verified. That package knows files and licences only. How a model is used (vector length, pooling, prefixes) stays with the embedding
-/// provider. A host with its own model folders implements the interface itself.
+/// The contract belongs to the embedding packages. <c>ContextIndex.Engine.Models</c> installs each verified model in the folder
+/// <c>&lt;models folder&gt;/&lt;model id&gt;/</c>, where <c>FolderModelSource</c> of the package <c>ContextIndex.Engine.Embeddings.Onnx</c> finds
+/// it. The Models package knows files and licences only. How a model is used (vector length, pooling, prefixes) stays with the embedding
+/// provider. A host with other model folders implements the interface itself.
 /// </para>
 /// </summary>
 public interface IEmbeddingModelSource

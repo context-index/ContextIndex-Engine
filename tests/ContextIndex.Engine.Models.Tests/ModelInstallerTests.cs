@@ -32,6 +32,21 @@ public sealed class ModelInstallerTests : ModelFixture
     }
 
     [Fact]
+    public async Task A_folder_with_a_file_that_is_held_for_a_moment_is_still_deleted()
+    {
+        var folder = Path.Combine(ModelsFolder, "held");
+        Directory.CreateDirectory(folder);
+        var file = new FileStream(Path.Combine(folder, "file"), FileMode.Create, FileAccess.Write, FileShare.None);
+
+        // Returns at its first wait on Windows, where an open file cannot be deleted.
+        var deleting = ModelDisk.TryDeleteFolderAsync(folder).AsTask();
+        await file.DisposeAsync();
+        await deleting;
+
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
     public async Task A_model_outside_the_catalog_needs_its_manifest_and_can_then_be_queried()
     {
         var installer = await OpenAsync(Options() with { Catalog = new ModelCatalog([]) });

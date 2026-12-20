@@ -54,18 +54,27 @@ internal class ModelDisk
         }
     }
 
-    /// <summary>Deletes a folder if it can; what stays is removed at the next start.</summary>
-    public static void TryDeleteFolder(string path)
+    /// <summary>
+    /// Deletes a folder if it can; what stays is removed at the next start. As in <see cref="MoveFolderAsync"/>, a file just written can be
+    /// held for a moment.
+    /// </summary>
+    public static async ValueTask TryDeleteFolderAsync(string path)
     {
-        try
+        for (var attempt = 1; Directory.Exists(path); attempt++)
         {
-            if (Directory.Exists(path))
+            try
             {
                 Directory.Delete(path, recursive: true);
+                return;
             }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == 4)
+                {
+                    return;
+                }
+                await Task.Delay(50 * attempt);
+            }
         }
     }
 
