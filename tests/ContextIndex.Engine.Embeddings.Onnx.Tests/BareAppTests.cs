@@ -10,9 +10,17 @@ using ContextIndex.Engine.Testing;
 namespace ContextIndex.Engine.Embeddings.Onnx.Tests;
 
 /// <summary>
+/// Tests that start a process, alone: it inherits the files that ONNX Runtime has open at that moment, and another test could not delete
+/// its model while the process runs.
+/// </summary>
+[CollectionDefinition(nameof(ChildProcess), DisableParallelization = true)]
+public sealed class ChildProcess;
+
+/// <summary>
 /// An application without the native ONNX Runtime package, in a process of its own: a wrong native library ends the process, and the process
 /// of the tests has the right one. On a Windows without its own onnxruntime.dll the first test passes without the guard, too.
 /// </summary>
+[Collection(nameof(ChildProcess))]
 public sealed class BareAppTests
 {
     private const string App = "ContextIndex.Engine.Embeddings.Onnx.BareApp";
