@@ -1,1 +1,51 @@
-{ "accepted": [] }
+{
+  "accepted": [
+    {
+      "reason": "Made-up token and logins in the tests of the model download.",
+      "ids": [
+        "f673381d96f1",
+        "2b841c9cc748",
+        "13aa3fae2bbe",
+        "289a00413783"
+      ]
+    },
+    {
+      "reason": "Made-up login and mail address in the tests of the PostgreSQL store.",
+      "ids": [
+        "406f27aa97be",
+        "f5daa7cc149d"
+      ]
+    },
+    {
+      "reason": "Made-up hosts, private addresses and logins in the tests of the address rules.",
+      "ids": [
+        "c141bdb8aefe",
+        "4648fc8b4b5c",
+        "6e656cb47db6",
+        "28c89651154f",
+        "61b2d7e445bb",
+        "9a98930aeb97",
+        "f016306a66aa",
+        "3aacc6973277",
+        "fd2db736c3d7",
+        "04665e635c0f",
+        "ec3293161920",
+        "165fc597c1d8",
+        "84e26c9fc505",
+        "c449d965037e",
+        "bc5a3f052a46",
+        "6acaed48b125",
+        "f77569053be4",
+        "1c696a89cc18"
+      ]
+    },
+    {
+      "reason": "The address ranges that the web fetcher blocks, as constants in its rules.",
+      "ids": [
+        "8c007341a997",
+        "063b19bac164",
+        "fc80632a877f"
+      ]
+    }
+  ]
+}
