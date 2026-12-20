@@ -64,6 +64,7 @@ internal static class OnnxTelemetry
     }
 
     [DllImport("ucrtbase.dll", EntryPoint = "_wputenv_s", CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int WindowsPutEnv(string name, string value);
 
     [DllImport("libc", EntryPoint = "setenv")]
