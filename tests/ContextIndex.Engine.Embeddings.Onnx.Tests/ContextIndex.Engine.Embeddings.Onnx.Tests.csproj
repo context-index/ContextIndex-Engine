@@ -21,6 +21,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Embeddings.Onnx\ContextIndex.Engine.Embeddings.Onnx.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
+    <!-- Built with the tests, but not part of them: BareAppTests starts it from its own output folder. -->
+    <ProjectReference Include="..\ContextIndex.Engine.Embeddings.Onnx.BareApp\ContextIndex.Engine.Embeddings.Onnx.BareApp.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\PackageClosure.cs;..\Shared\RequiresNativeAttribute.cs;..\Shared\HostileInput.cs" LinkBase="Shared" />

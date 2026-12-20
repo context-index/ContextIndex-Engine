@@ -1,0 +1,18 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An application that forgot the native ONNX Runtime package. BareAppTests starts it: a wrong native library ends the whole process.
+       It keeps the managed version the package asks for; newer ones notice some wrong libraries themselves. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ContextIndex.Engine.Embeddings.Onnx.BareApp</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Embeddings.Onnx\ContextIndex.Engine.Embeddings.Onnx.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\ContextIndex.Engine.Embeddings.Onnx.Tests\TestModel.cs" />
+  </ItemGroup>
+</Project>
