@@ -21,6 +21,7 @@ packages themselves build with warnings as errors); only compiler errors fail th
 Usage: python3 scripts/check-doc-snippets.py [--generate-only] [--keep] [files...]
   --generate-only  write artifacts/doc-snippets and stop (no build, so no build lock is needed)
   --keep           keep artifacts/doc-snippets afterwards (otherwise bin and obj are deleted; the sources stay in artifacts, which is ignored)
+       python3 scripts/check-doc-snippets.py --run-getting-started <folder> "<search text>"   builds and runs the first program of the guide twice
 Exit code 0 when every compiled block builds; 1 otherwise; 2 on a malformed marker."""
 from __future__ import annotations
 
@@ -186,7 +187,52 @@ def check_package_table() -> list[str]:
     return problems
 
 
+def run_getting_started(folder: str, search: str) -> int:
+    """Builds the first program of docs/GETTING-STARTED.md as a console project that references the six projects of the Starter, runs it
+    twice on a folder and prints both outputs: the guide says what the second run prints."""
+    document = ROOT / "docs" / "GETTING-STARTED.md"
+    first = next(s for s in read_snippets(document) if s.mode == "program")
+    work = ROOT / "artifacts" / "doc-run"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    names = ["ContextIndex.Engine", "ContextIndex.Engine.Store.Sqlite", "ContextIndex.Engine.Analyzers.Documents", "ContextIndex.Engine.Analyzers.Code",
+             "ContextIndex.Engine.Analyzers.Pdf", "ContextIndex.Engine.Hosting"]
+    references = "\n".join(f'    <ProjectReference Include="{(ROOT / "src" / n / (n + ".csproj")).as_posix()}" />' for n in names)
+    (work / "FindIt.csproj").write_text(
+        f"""<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+{references}
+  </ItemGroup>
+</Project>
+""", encoding="utf-8")
+    (work / "Program.cs").write_text("\n".join(first.body) + "\n", encoding="utf-8")
+    built = subprocess.run(["dotnet", "build", str(work / "FindIt.csproj"), "-c", "Release", "-m:2", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-nologo", "-v:q", "-clp:NoSummary"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
+    if built.returncode != 0:
+        print(built.stdout[-3000:], built.stderr[-1000:])
+        return 1
+    status = 0
+    for attempt in ("first run", "second run"):
+        ran = subprocess.run(["dotnet", "run", "--no-build", "-c", "Release", "--project", str(work / "FindIt.csproj"), "--", folder, search],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=work)
+        print(f"-- {attempt}, exit code {ran.returncode}")
+        print(ran.stdout.rstrip())
+        print(ran.stderr[-1500:].rstrip())
+        status |= ran.returncode
+    for name in ("bin", "obj"):
+        shutil.rmtree(work / name, ignore_errors=True)
+    return status
+
+
 def main() -> int:
+    if "--run-getting-started" in sys.argv:
+        rest = [a for a in sys.argv[1:] if a != "--run-getting-started"]
+        return run_getting_started(rest[0], rest[1])
     arguments = [a for a in sys.argv[1:] if not a.startswith("--")]
     flags = {a for a in sys.argv[1:] if a.startswith("--")}
     problems = check_package_table()

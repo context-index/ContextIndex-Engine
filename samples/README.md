@@ -24,3 +24,7 @@ dotnet run --project samples/IndexAndSearch
 ```
 
 Every sample indexes into a temporary folder and deletes it at the end. A real application keeps its index file.
+
+**Check them all.** `python3 scripts/run-samples.py` builds every sample, runs it and compares what it prints with the lines of its `Expect`
+block (a line that ends with `...` only has to match up to there). `SemanticSearch` runs with a model folder when the environment variable
+`CONTEXTINDEX_SAMPLE_MODELS` names one; without it only its usage text and exit code 2 are checked.
