@@ -14,12 +14,11 @@ public sealed class ClosureTests
     private const string Store = "ContextIndex.Engine.Store.PostgreSql";
 
     [Fact]
-    public void The_store_brings_only_npgsql_and_its_two_abstractions()
+    public void The_store_brings_only_npgsql()
     {
         var closure = PackageClosure.Closure(Store);
-        Assert.Equal(
-            ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions", "Npgsql"],
-            closure.Packages);
+        // Npgsql's own dependencies (two Microsoft.Extensions abstractions) are part of .NET 11.
+        Assert.Equal(["Npgsql"], closure.Packages);
         Assert.Equal(["ContextIndex.Engine.Abstractions"], closure.Projects);
         Assert.Equal(["Microsoft.NETCore.App"], closure.FrameworkReferences);
     }

@@ -40,12 +40,12 @@ public sealed class PostgreSqlWriteLease : IWriteLease
             try
             {
                 // The lock belongs to the transaction, so it also works behind a pooler that shares connections between transactions.
-                await connection.BeginTransactionAsync(cancellationToken);
+                var transaction = await connection.BeginTransactionAsync(cancellationToken);
                 await connection.ExecuteAsync("SET LOCAL idle_in_transaction_session_timeout = 0", [], cancellationToken);
                 if (await connection.ScalarAsync<bool>(
                     "SELECT pg_try_advisory_xact_lock($1)", [Sql.LockKey("contextindex.engine.lease", storeId, collectionId)], cancellationToken))
                 {
-                    return WriteLeaseResult.Acquired(new Lease(connection));
+                    return WriteLeaseResult.Acquired(new Lease(connection, transaction));
                 }
             }
             catch
@@ -58,8 +58,8 @@ public sealed class PostgreSqlWriteLease : IWriteLease
         });
     }
 
-    /// <summary>Closing the connection rolls its transaction back, which frees the lock.</summary>
-    private sealed class Lease(NpgsqlConnection connection) : IAsyncDisposable
+    /// <summary>The end of the transaction frees the lock.</summary>
+    private sealed class Lease(NpgsqlConnection connection, NpgsqlTransaction transaction) : IAsyncDisposable
     {
         private int _released;
 
@@ -67,6 +67,14 @@ public sealed class PostgreSqlWriteLease : IWriteLease
         {
             if (Interlocked.Exchange(ref _released, 1) == 0)
             {
+                try
+                {
+                    await transaction.DisposeAsync();
+                }
+                catch (Exception exception) when (PostgreSqlFailures.IsConnectionGone(exception))
+                {
+                    // The server freed the lock when it lost the connection.
+                }
                 await connection.DisposeAsync();
             }
         }

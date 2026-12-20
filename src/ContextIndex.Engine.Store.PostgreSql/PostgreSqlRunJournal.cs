@@ -148,7 +148,7 @@ public sealed class PostgreSqlRunJournal : IRunJournal
 
     private async Task CreateAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
-        if (await connection.ScalarAsync<bool>("SELECT to_regclass($1) IS NOT NULL", [_table], cancellationToken))
+        if (await _schema.ExistsAsync(connection, _table, cancellationToken))
         {
             return;
         }

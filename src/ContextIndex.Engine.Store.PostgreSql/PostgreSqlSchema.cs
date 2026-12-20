@@ -97,7 +97,8 @@ internal sealed class PostgreSqlSchema
     {
         // CREATE SCHEMA IF NOT EXISTS needs the right to create schemas even when there is nothing to do, and two of them can collide.
         await connection.ExecuteAsync("SELECT pg_advisory_xact_lock($1)", [Sql.LockKey("contextindex.engine.setup")], cancellationToken);
-        if (!await connection.ScalarAsync<bool>("SELECT to_regnamespace($1) IS NOT NULL", [Name], cancellationToken))
+        if (!await connection.ScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)", [Name.Trim('"')], cancellationToken))
         {
             await connection.ExecuteAsync($"CREATE SCHEMA {Name}", [], cancellationToken);
         }
@@ -148,8 +149,18 @@ internal sealed class PostgreSqlSchema
         return (found, previousInstanceId);
     }
 
-    private static Task<bool> ExistsAsync(NpgsqlConnection connection, string table, CancellationToken cancellationToken) =>
-        connection.ScalarAsync<bool>("SELECT to_regclass($1) IS NOT NULL", [table], cancellationToken);
+    /// <summary>
+    /// Whether a table or index of this schema exists. Reads the catalog itself: to_regclass answers from a cache of the session that a
+    /// wait for an advisory lock does not refresh, so it could miss what the previous holder of the lock created.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="relation">The name, with or without the schema.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    public Task<bool> ExistsAsync(NpgsqlConnection connection, string relation, CancellationToken cancellationToken) =>
+        connection.ScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace " +
+            "WHERE n.nspname = $1 AND c.relname = $2)",
+            [Name.Trim('"'), relation[(relation.IndexOf('.') + 1)..]], cancellationToken);
 
     private string CounterTables() => $"""
         CREATE TABLE {Props}(name text COLLATE "C" PRIMARY KEY, value text COLLATE "C" NOT NULL);

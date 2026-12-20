@@ -25,6 +25,7 @@ public sealed class PostgreSqlKeywordSearchTests : IAsyncDisposable
         string[] words =
         [
             "alpha", "Beta", "gamma", "Straße", "STRASSE", "Müller", "muller", "ΣΊΣΥΦΟΣ", "σίσυφος", "İstanbul", "istanbul", "ısı", "كتاب", "الكتاب",
+            "\u0345", "\u00B5", "\u017Fo", "\u03D0", "\u1FBE",
             "customer_id", "System.Text.Json", "user@mail.com", "v1.2.3", "42", "x²", "नमस्ते", "文档", "don't", "e\u0301clair", "\u00E9clair", "ǅ", "𝒳",
         ];
         var random = new Random(11);

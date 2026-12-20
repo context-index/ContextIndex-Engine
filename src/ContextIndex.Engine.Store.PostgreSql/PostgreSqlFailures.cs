@@ -21,6 +21,9 @@ internal static class PostgreSqlFailures
     public static StoreFailureException Unusable(string reason, Exception? exception = null) =>
         new(EngineMessage.Create(EngineMessageCodes.StoreFailed, ("Error", reason)), exception);
 
+    /// <summary>Whether ending a transaction failed only because its connection is lost: the server has ended it then.</summary>
+    public static bool IsConnectionGone(Exception exception) => exception is NpgsqlException or InvalidOperationException;
+
     /// <summary>Runs an operation of a class that has no <c>TranslateFailure</c> hook.</summary>
     public static async ValueTask<T> GuardAsync<T>(Func<ValueTask<T>> operation)
     {

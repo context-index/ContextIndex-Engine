@@ -43,7 +43,11 @@ public sealed class PostgreSqlRunTests : IAsyncDisposable
     public async Task The_lease_of_a_process_that_ended_is_free_again()
     {
         var store = Guid.NewGuid().ToString("N");
-        await using var ended = PostgreSqlTestServer.CreateDataSource(settings => settings.ApplicationName = "lease-ended");
+        await using var ended = PostgreSqlTestServer.CreateDataSource(settings =>
+        {
+            settings.ApplicationName = "lease-ended";
+            settings.MaxPoolSize = 1;
+        });
         var held = (await new PostgreSqlWriteLease(ended).TryAcquireAsync(store, "c", Ct)).Lease;
         Assert.NotNull(held);
         await PostgreSqlStoreFactory.ExecuteAsync(
@@ -52,6 +56,10 @@ public sealed class PostgreSqlRunTests : IAsyncDisposable
         Assert.NotNull(next);
         await next.DisposeAsync();
         await held.DisposeAsync();
+        // The lost connection does not occupy its place in the pool.
+        var again = (await new PostgreSqlWriteLease(ended).TryAcquireAsync(store, "c", Ct)).Lease;
+        Assert.NotNull(again);
+        await again.DisposeAsync();
     }
 
     [Fact]

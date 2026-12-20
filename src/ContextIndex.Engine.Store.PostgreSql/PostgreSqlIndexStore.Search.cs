@@ -188,8 +188,7 @@ public sealed partial class PostgreSqlIndexStore
     }
 
     private Task<bool> VectorIndexExistsAsync(NpgsqlConnection connection, int modelId, int dimensions, CancellationToken cancellationToken) =>
-        connection.ScalarAsync<bool>(
-            "SELECT to_regclass($1) IS NOT NULL", [$"{_t.Name}.{PostgreSqlSchema.VectorIndexName(modelId, dimensions)}"], cancellationToken);
+        _t.ExistsAsync(connection, PostgreSqlSchema.VectorIndexName(modelId, dimensions), cancellationToken);
 
     /// <summary>Null when the index found fewer hits than wanted (a rare filter): the exact search then finds the rest.</summary>
     private async Task<IReadOnlyList<VectorHit>?> SearchApproximatelyAsync(

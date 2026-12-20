@@ -135,7 +135,7 @@ internal sealed partial class HeldSnapshot : IAsyncDisposable
         {
             await _transaction.DisposeAsync();
         }
-        catch (Exception exception) when (IsConnectionGone(exception))
+        catch (Exception exception) when (PostgreSqlFailures.IsConnectionGone(exception))
         {
             // The transaction ended with its connection.
         }
@@ -143,8 +143,6 @@ internal sealed partial class HeldSnapshot : IAsyncDisposable
     }
 
     private static StoreUnavailableException Expired() => new(new EngineMessage(EngineMessageCodes.ReadSnapshotExpired));
-
-    private static bool IsConnectionGone(Exception exception) => exception is NpgsqlException or InvalidOperationException;
 
     private void CloseIfIdle()
     {
@@ -156,7 +154,7 @@ internal sealed partial class HeldSnapshot : IAsyncDisposable
         {
             _transaction.Dispose();
         }
-        catch (Exception exception) when (IsConnectionGone(exception))
+        catch (Exception exception) when (PostgreSqlFailures.IsConnectionGone(exception))
         {
             // The transaction ended with its connection.
         }

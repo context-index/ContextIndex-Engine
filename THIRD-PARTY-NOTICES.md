@@ -17,7 +17,6 @@ copyleft.
 | SQLitePCLRaw.bundle_e_sqlite3, SQLitePCLRaw.config.e_sqlite3, SQLitePCLRaw.core, SQLitePCLRaw.provider.e_sqlite3 | 3.0.5 | Apache-2.0 | 2014-2026 SourceGear, LLC | Store.Sqlite |
 | SQLite (native library `e_sqlite3`) | 3.53.4 | Public domain ([statement](https://sqlite.org/copyright.html)) | none (SQLite authors); packaging by SourceGear, LLC | Store.Sqlite |
 | Npgsql | 11.0.0 | PostgreSQL | The Npgsql Development Team | Store.PostgreSql |
-| Microsoft.Extensions.Logging.Abstractions, Microsoft.Extensions.DependencyInjection.Abstractions | 11.0.0 | MIT | Microsoft Corporation | Store.PostgreSql |
 | AngleSharp | 1.11.1 | MIT | 2013-2026 AngleSharp | Analyzers.Documents |
 | PdfPig (seven assemblies `UglyToad.PdfPig.*`) | 0.1.16 | Apache-2.0 | UglyToad | Analyzers.Pdf |
 | Microsoft.ML.OnnxRuntime.Managed | 1.24.4 | MIT | Microsoft Corporation | Embeddings.Onnx |

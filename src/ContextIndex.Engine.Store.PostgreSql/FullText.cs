@@ -32,10 +32,13 @@ internal static class FullText
     /// </summary>
     private const int MaxVectorBytes = 1_000_000;
 
-    /// <summary>Folds of FTS5 that differ from the simple lower-case letter.</summary>
+    /// <summary>
+    /// Folds of FTS5 that differ from the simple lower-case letter. Letters that are newer than its table (Unicode 6.1, for example the
+    /// small Cherokee letters) are folded here and not there.
+    /// </summary>
     private static readonly Dictionary<char, char> SpecialFolds = new()
     {
-        ['\u00B5'] = '\u03BC', ['\u017F'] = 's', ['\u1E9B'] = '\u1E61', ['\u0130'] = 'i', ['\u03C2'] = '\u03C3', ['\u03D0'] = '\u03B2',
+        ['\u00B5'] = '\u03BC', ['\u017F'] = 's', ['\u1E9B'] = '\u1E61', ['\u0130'] = '\u0130', ['\u0345'] = '\u03B9', ['\u03C2'] = '\u03C3', ['\u03D0'] = '\u03B2',
         ['\u03D1'] = '\u03B8', ['\u03D5'] = '\u03C6', ['\u03D6'] = '\u03C0', ['\u03F0'] = '\u03BA', ['\u03F1'] = '\u03C1',
         ['\u03F5'] = '\u03B5', ['\u1FBE'] = '\u03B9',
     };
