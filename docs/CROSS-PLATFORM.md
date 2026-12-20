@@ -25,11 +25,12 @@ names, so it would hide an error of that kind.
 
 ## Results
 
-Measured on 20 December 2026 at commit `ba1dd54`, on an x64 computer. The container had 3 GB of memory and 4 processors.
+Measured on 20 December 2026 at commit `dee2286`, on an x64 computer. The container had 4 GB of memory and 4 processors; the models were on the
+disk of the Linux system.
 
 | System | What ran | Result |
 |---|---|---|
-| Linux x64: Ubuntu 26.04, glibc 2.43, .NET SDK 11.0.100 | all test projects in Debug, PostgreSQL 18 with pgvector 0.8.7, real models | 2,577 tests: 2,543 passed, 0 failed, 34 skipped |
+| Linux x64: Ubuntu 26.04, glibc 2.43, .NET SDK 11.0.100 | all test projects in Debug, PostgreSQL 18 with pgvector 0.8.7, real models | 2,937 tests: 2,900 passed, 0 failed, 37 skipped |
 | the same | all test projects at the same time (`--together`), as in CI | the same numbers, 0 failed |
 | the same | pack in Release, SBOM, `check-packages.py` | 16 packages without an error |
 | the same | `test-install.py`: every package installed into a new project, built and used | 16 packages installed and used |
@@ -39,27 +40,25 @@ Measured on 20 December 2026 at commit `ba1dd54`, on an x64 computer. The contai
 
 | Test project | Total | Passed | Failed | Skipped | Seconds |
 |---|---:|---:|---:|---:|---:|
-| `ContextIndex.Engine.Analyzers.Code.Tests` | 113 | 113 | 0 | 0 | 8.7 |
-| `ContextIndex.Engine.Analyzers.Documents.Tests` | 41 | 41 | 0 | 0 | 1.5 |
-| `ContextIndex.Engine.Analyzers.Pdf.Tests` | 42 | 37 | 0 | 5 | 22.1 |
-| `ContextIndex.Engine.Chat.LlamaCpp.Tests` | 173 | 172 | 0 | 1 | 279.2 |
+| `ContextIndex.Engine.Analyzers.Code.Tests` | 222 | 222 | 0 | 0 | 191.6 |
+| `ContextIndex.Engine.Analyzers.Documents.Tests` | 96 | 96 | 0 | 0 | 10.1 |
+| `ContextIndex.Engine.Analyzers.Pdf.Tests` | 73 | 68 | 0 | 5 | 29.4 |
+| `ContextIndex.Engine.Chat.LlamaCpp.Tests` | 179 | 178 | 0 | 1 | 94.9 |
 | `ContextIndex.Engine.Chat.Tests` | 125 | 125 | 0 | 0 | 0.5 |
-| `ContextIndex.Engine.Embeddings.Onnx.Tests` | 92 | 89 | 0 | 3 | 2.4 |
+| `ContextIndex.Engine.Embeddings.Onnx.Tests` | 106 | 100 | 0 | 6 | 11.5 |
 | `ContextIndex.Engine.Hosting.Tests` | 45 | 45 | 0 | 0 | 1.1 |
-| `ContextIndex.Engine.Models.Tests` | 105 | 105 | 0 | 0 | 1.1 |
-| `ContextIndex.Engine.Samples.Tests` | 7 | 7 | 0 | 0 | 2.5 |
-| `ContextIndex.Engine.Scheduling.Tests` | 72 | 72 | 0 | 0 | 1.8 |
-| `ContextIndex.Engine.Store.PostgreSql.Tests` | 378 | 378 | 0 | 0 | 76.5 |
-| `ContextIndex.Engine.Store.Sqlite.Tests` | 473 | 473 | 0 | 0 | 87.3 |
-| `ContextIndex.Engine.Tests` | 729 | 717 | 0 | 12 | 3.5 |
-| `ContextIndex.Engine.WebSearch.Tests` | 182 | 169 | 0 | 13 | 5.8 |
-| **All** | 2,577 | 2,543 | 0 | 34 | 494.0 |
+| `ContextIndex.Engine.Models.Tests` | 123 | 123 | 0 | 0 | 61.6 |
+| `ContextIndex.Engine.Samples.Tests` | 7 | 7 | 0 | 0 | 3.5 |
+| `ContextIndex.Engine.Scheduling.Tests` | 72 | 72 | 0 | 0 | 1.5 |
+| `ContextIndex.Engine.Store.PostgreSql.Tests` | 399 | 399 | 0 | 0 | 81.1 |
+| `ContextIndex.Engine.Store.Sqlite.Tests` | 512 | 512 | 0 | 0 | 94.7 |
+| `ContextIndex.Engine.Tests` | 747 | 735 | 0 | 12 | 40.7 |
+| `ContextIndex.Engine.WebSearch.Tests` | 231 | 218 | 0 | 13 | 13.4 |
+| **All** | 2,937 | 2,900 | 0 | 37 | 635.6 |
 
-Seconds are the run time of the project on its own, without the build. Most of the time of the chat tests is the real model on the processor.
-
-Later run of `ContextIndex.Engine.Analyzers.Code.Tests` alone, at commit `0e59e80` (Debug, 4 GB container): 222 tests, 222 passed, 0 failed,
-0 skipped, 192.7 seconds. The project now has more tests for hostile input, which take most of the time. At commit `9f5ee5b` the same project
-ended with exit code 134 after 114 tests (see "What the first run on Linux found").
+Seconds are the run time of the project on its own, without the build. Most of the time of the chat tests is the real model on the processor,
+and most of the time of the code analyzer tests is the tests for long names and hostile input. `tests/ContextIndex.Engine.Embeddings.Onnx.BareApp`
+is a helper application for a test, not a test project, so the script skips it.
 
 With the real models `multilingual-e5-small` (ONNX Runtime) and Qwen2.5 0.5B Instruct Q4_K_M (llama.cpp, on the processor) the tests of embeddings
 and chat ran too. Without the variables that name the models these tests are skipped.
@@ -73,6 +72,7 @@ Skipped on Linux:
 | 4 | `Analyzers.Pdf.Tests` | print a PDF file with Microsoft Edge and a Windows font |
 | 1 | `Analyzers.Pdf.Tests` | writes the stored PDF files anew, only on request |
 | 3 | `Embeddings.Onnx.Tests` | tokenizers of three models that were not on the computer |
+| 3 | `Embeddings.Onnx.Tests` | the guard against the ONNX Runtime library of the Windows system folder, which exists on Windows only |
 | 1 | `Chat.LlamaCpp.Tests` | only Windows refuses too much memory at once |
 
 ### Linux ARM64 under emulation
