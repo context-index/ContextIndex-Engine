@@ -26,8 +26,8 @@ copyleft.
 
 `ContextIndex.Engine`, `ContextIndex.Engine.Abstractions`, `ContextIndex.Engine.Models`, `ContextIndex.Engine.Chat` and
 `ContextIndex.Engine.Scheduling` have no third-party dependency. The models that `ContextIndex.Engine.Models` downloads are in no package; each
-has its own licence, which the catalog names. The PostgreSQL server and its extension pgvector are not part of any package. The native ONNX Runtime is not a dependency: the application adds it, with its own third-party
-notices.
+has its own licence, which the catalog names. The PostgreSQL server and its extension pgvector are not part of any package. The
+native ONNX Runtime is not a dependency: the application adds it, with its own third-party notices.
 
 ## Build and test only
 
