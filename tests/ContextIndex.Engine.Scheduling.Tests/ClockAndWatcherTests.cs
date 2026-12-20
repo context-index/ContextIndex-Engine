@@ -136,11 +136,13 @@ public sealed class ClockAndWatcherTests
         File.WriteAllText(Path.Combine(folder.Path, "bin", "a.md"), "ignored");
         File.WriteAllText(Path.Combine(folder.Path, "sub", "index.db"), "ignored");
 
-        // Events come in order: when this one arrives, the ones before it were not reported.
-        File.WriteAllText(Path.Combine(folder.Path, "last.md"), string.Empty);
-        Assert.Equal(ChangeSignal.Changed, await Task.Run(() => signals.TryTake(out var signal, TimeSpan.FromSeconds(30)) ? signal : (ChangeSignal?)null));
-        File.Delete(Path.Combine(folder.Path, "last.md"));
-        Assert.Equal(ChangeSignal.Changed, await Task.Run(() => signals.TryTake(out var signal, TimeSpan.FromSeconds(30)) ? signal : (ChangeSignal?)null));
+        // Events come in order: when the ones of the two folders arrive, the ones before them were not reported. Creating a folder is one
+        // event on every system; writing a file is one or more.
+        foreach (var name in new[] { "first", "second" })
+        {
+            Directory.CreateDirectory(Path.Combine(folder.Path, name));
+            Assert.Equal(ChangeSignal.Changed, await Task.Run(() => signals.TryTake(out var signal, TimeSpan.FromSeconds(30)) ? signal : (ChangeSignal?)null));
+        }
         Assert.Empty(signals);
     }
 
