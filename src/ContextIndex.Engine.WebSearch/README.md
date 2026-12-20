@@ -49,6 +49,10 @@ All foreign text has the type `UntrustedText`. A page can contain instructions f
 declare `ToolEffect.Network` and return `result.ToUntrustedText().Value`: the Chat package marks tool results as data and asks your
 application before the tool runs.
 
+## Tests against the real web
+
+The normal test suite is offline. To re-run the checks against real pages and a real SearXNG, set `CONTEXTINDEX_WEB_LIVE=1` (and `CONTEXTINDEX_WEB_LIVE_SEARXNG` to the base URL of your instance) and run the tests with the trait `Category=Live`. They request only harmless public pages.
+
 ## Status and licence
 
 Preview: the API still changes. Source-available under the
