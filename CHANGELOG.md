@@ -24,6 +24,8 @@ First preview.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
 - `ContextIndex.Engine.Store.PostgreSql`: the index in a PostgreSQL schema with the same contract, keyword search with word stems per language, vector
   search with pgvector, run journal, write lease for several processes.
+- `samples/`: five small console samples (index and search, search by meaning, chat with tool approval, scheduled reindex, documents and
+  code), each with a README and a smoke test. They are not packed.
 - Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.
 - `ContextIndex.Engine.Embeddings.Onnx`: local embeddings with ONNX Runtime. `EngineBuilder.UseEmbeddings` embeds new

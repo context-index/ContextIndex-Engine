@@ -43,6 +43,14 @@ fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virt
 Every package also contains its licence, `THIRD-PARTY-NOTICES.md`, an SPDX SBOM (`_manifest/spdx_2.3/manifest.spdx.json`) and `natives.json`,
 the native files it brings to an application with platform, checksum, origin and licence (`RELEASING.md`).
 
+## Samples
+
+`samples/` has five small console programs that a newcomer can copy, each with its own README: [IndexAndSearch](../samples/IndexAndSearch/README.md)
+(`Abstractions`, `Engine`, `Store.Sqlite`), [SemanticSearch](../samples/SemanticSearch/README.md) (`Embeddings.Onnx`),
+[ChatWithApproval](../samples/ChatWithApproval/README.md) (`Chat`), [ScheduledReindex](../samples/ScheduledReindex/README.md) (`Scheduling`) and
+[DocumentsAndCode](../samples/DocumentsAndCode/README.md) (`Analyzers.Documents`, `Analyzers.Pdf`, `Analyzers.Code`). They are in the solution, tested by
+`tests/ContextIndex.Engine.Samples.Tests`, and never packed. The overview is [samples/README.md](../samples/README.md).
+
 ## Planned (names only; no project yet)
 
 | Package | Content |

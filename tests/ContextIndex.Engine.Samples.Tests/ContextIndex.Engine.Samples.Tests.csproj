@@ -1,0 +1,31 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>ContextIndex.Engine.Samples.Tests</RootNamespace>
+    <!-- xUnit1051: the tests pass TestContext.Current.CancellationToken where it matters. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <!-- The semantic sample brings the native ONNX Runtime, which needs this managed part. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" VersionOverride="1.32.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\samples\IndexAndSearch\IndexAndSearch.csproj" />
+    <ProjectReference Include="..\..\samples\SemanticSearch\SemanticSearch.csproj" />
+    <ProjectReference Include="..\..\samples\ChatWithApproval\ChatWithApproval.csproj" />
+    <ProjectReference Include="..\..\samples\ScheduledReindex\ScheduledReindex.csproj" />
+    <ProjectReference Include="..\..\samples\DocumentsAndCode\DocumentsAndCode.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

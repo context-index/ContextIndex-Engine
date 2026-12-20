@@ -1,0 +1,24 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ContextIndex.Samples.SemanticSearch</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Store.Sqlite\ContextIndex.Engine.Store.Sqlite.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Embeddings.Onnx\ContextIndex.Engine.Embeddings.Onnx.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The native ONNX Runtime: the application adds it, the engine package brings the managed part only. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <!-- The native package needs a newer managed part than the engine package asks for. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" VersionOverride="1.32.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The sample files, next to the program when it runs. -->
+    <Content Include="data\**" Link="SemanticSearch-data\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

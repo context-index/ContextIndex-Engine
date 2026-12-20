@@ -23,6 +23,13 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/ContextIndex.Engine.Benchmarks/ContextIndex.Engine.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/IndexAndSearch/IndexAndSearch.csproj" />
+    <Project Path="samples/SemanticSearch/SemanticSearch.csproj" />
+    <Project Path="samples/ChatWithApproval/ChatWithApproval.csproj" />
+    <Project Path="samples/ScheduledReindex/ScheduledReindex.csproj" />
+    <Project Path="samples/DocumentsAndCode/DocumentsAndCode.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ContextIndex.Engine.Tests/ContextIndex.Engine.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Analyzers.Code.Tests/ContextIndex.Engine.Analyzers.Code.Tests.csproj" />
@@ -35,6 +42,7 @@
     <Project Path="tests/ContextIndex.Engine.Hosting.Tests/ContextIndex.Engine.Hosting.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Scheduling.Tests/ContextIndex.Engine.Scheduling.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Store.Sqlite.Tests/ContextIndex.Engine.Store.Sqlite.Tests.csproj" />
+    <Project Path="tests/ContextIndex.Engine.Samples.Tests/ContextIndex.Engine.Samples.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Store.PostgreSql.Tests/ContextIndex.Engine.Store.PostgreSql.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.WebSearch.Tests/ContextIndex.Engine.WebSearch.Tests.csproj" />
   </Folder>

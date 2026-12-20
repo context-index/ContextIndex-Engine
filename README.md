@@ -45,6 +45,16 @@ dotnet add package ContextIndex.Engine.Store.Sqlite --prerelease
 
 Until then, build from source (below).
 
+## Getting started
+
+Run the first sample: it indexes a folder with English and Arabic notes and searches it, without a model or a network.
+
+```
+dotnet run --project samples/IndexAndSearch
+```
+
+[samples/](samples/README.md) has four more: search by meaning, chat with tool approval, scheduled reindexing, PDF and code.
+
 ## Quick start
 
 Index a folder and search it:
