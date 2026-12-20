@@ -29,8 +29,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS and ARM64 join when the repository is public: hosted runners are free for public repositories only.
-        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest","ubuntu-24.04-arm","windows-11-arm"]') }}
+        # One standard runner per supported platform (docs/PLATFORMS.md). GitHub offers all of them to private repositories too.
+        os:
+          - windows-latest # win-x64
+          - windows-11-arm # win-arm64
+          - ubuntu-latest # linux-x64
+          - ubuntu-24.04-arm # linux-arm64
+          - macos-latest # osx-arm64
+          - macos-15-intel # osx-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -43,11 +49,24 @@ jobs:
       - name: Restore
         run: dotnet restore ContextIndex.Engine.slnx
       - name: Build
-        run: dotnet build ContextIndex.Engine.slnx -c Release --no-restore -m:2
+        run: dotnet build ContextIndex.Engine.slnx -c Debug --no-restore -m:2
       - name: Test
-        run: dotnet test --solution ContextIndex.Engine.slnx -c Release --no-build
+        run: dotnet test --solution ContextIndex.Engine.slnx -c Debug --no-build
+
+  pack:
+    name: pack and check the packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build ContextIndex.Engine.slnx -c Release -m:2
       - name: Pack and check the packages
-        if: matrix.os == 'ubuntu-latest'
         run: |
           dotnet pack ContextIndex.Engine.slnx -c Release --no-build -o artifacts/packages
           python3 scripts/make-sbom.py artifacts/packages
