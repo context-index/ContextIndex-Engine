@@ -19,6 +19,8 @@ First preview.
 - `ContextIndex.Engine.Analyzers.Pdf`: PDF analyzer that reads every file in a helper process with limits.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
 - Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
+- `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native
+  ONNX Runtime.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.
 - `ContextIndex.Engine.Embeddings.Onnx`: local embeddings with ONNX Runtime. `CollectionEmbedder` gives indexed passages their vectors, and
   `VectorSpaceGuard` keeps the vectors of different models apart.

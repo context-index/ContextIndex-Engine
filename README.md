@@ -86,8 +86,10 @@ foreach (var hit in result.Hits)
 | Platform | State |
 |---|---|
 | Windows x64 | developed and tested here |
-| Linux x64 | expected to work, not tested yet |
-| macOS ARM64, Windows ARM64, Linux ARM64 | expected to work, not tested yet |
+| Windows ARM64, Linux x64, Linux ARM64, macOS ARM64 | expected to work, not tested yet |
+| macOS x64 (Intel) | expected to work without `ContextIndex.Engine.Embeddings.Onnx`, not tested yet |
+
+Details for every package: [docs/PLATFORMS.md](docs/PLATFORMS.md).
 
 ## Build and test
 
@@ -101,6 +103,7 @@ dotnet test --solution ContextIndex.Engine.slnx
 ## Documentation
 
 - [Packages and how to use them](docs/PACKAGES.md)
+- [Platforms and native libraries](docs/PLATFORMS.md)
 - [Read snapshots](docs/proposals/READ-SNAPSHOT.md)
 - [Measurements](docs/MEASUREMENTS.md)
 - [Changelog](CHANGELOG.md)
