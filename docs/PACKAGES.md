@@ -461,7 +461,9 @@ above is the work of the orchestrator.
 - The output is still treated as foreign text. A call that cannot be read, for example because the answer reached its maximum length, is
   reported under the tool name `(unreadable)`, which no tool can have: it does not run and is recorded as `UnknownTool`. Nothing is repaired.
 - Text after a call is not generated further: the model cannot know the result yet.
-- A model that writes a call in another way, for example as plain JSON, has written text. Small models do that; nothing runs then.
+- A model that writes a call in another way, for example as plain JSON, has written text; nothing runs then.
+- Small models often talk about the tool instead of calling it. Qwen 2.5 0.5B (Q4_K_M) read the right note and answered from it in 56 of 80
+  simple questions; in the other 24 it made no call.
 
 **Limits.**
 
