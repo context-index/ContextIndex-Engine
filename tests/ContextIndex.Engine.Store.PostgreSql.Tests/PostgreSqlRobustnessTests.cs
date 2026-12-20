@@ -59,9 +59,9 @@ public sealed class PostgreSqlRobustnessTests
 
     /// <summary>Rows that something else than the engine changed. These tests need a server.</summary>
     [Theory]
-    [InlineData("UPDATE {0}.documents SET attributes = 'no json'")]
-    [InlineData("UPDATE {0}.documents SET attributes = '[1]'")]
-    [InlineData("UPDATE {0}.chunks SET heading_path = '{{'")]
+    [InlineData("UPDATE {0}.documents_1 SET attributes = 'no json'")]
+    [InlineData("UPDATE {0}.documents_1 SET attributes = '[1]'")]
+    [InlineData("UPDATE {0}.chunks_1 SET heading_path = '{{'")]
     [InlineData("UPDATE {0}.run_journal_1 SET state = 'Nonsense'")]
     [InlineData("UPDATE {0}.run_journal_1 SET counts = '{{'")]
     [InlineData("UPDATE {0}.run_journal_1 SET stages = 'x'")]
