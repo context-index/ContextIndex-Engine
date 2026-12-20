@@ -14,8 +14,11 @@ brings. This page lists them and says what is tested and what is only expected.
 | `ContextIndex.Engine.Abstractions`, `ContextIndex.Engine` | yes | yes | yes | yes | yes | yes | none (calls the operating system) |
 | `ContextIndex.Engine.Analyzers.Documents` | yes | yes | yes | yes | yes | yes | none |
 | `ContextIndex.Engine.Analyzers.Pdf` | yes | yes | yes | yes | yes | yes | none (PdfPig is managed) |
-| `ContextIndex.Engine.Models`, `ContextIndex.Engine.Chat`, `ContextIndex.Engine.Scheduling`, `ContextIndex.Engine.Testing` | yes | yes | yes | yes | yes | yes | none |
+| `ContextIndex.Engine.Analyzers.Code` | yes | yes | yes | yes | yes | yes | TreeSitter, comes with the package |
+| `ContextIndex.Engine.Models`, `ContextIndex.Engine.Chat`, `ContextIndex.Engine.Scheduling`, `ContextIndex.Engine.Hosting`, `ContextIndex.Engine.WebSearch`, `ContextIndex.Engine.Testing` | yes | yes | yes | yes | yes | yes | none |
 | `ContextIndex.Engine.Store.Sqlite` | yes | yes | yes | yes | yes | yes | SQLite, comes with the package |
+| `ContextIndex.Engine.Store.PostgreSql` | yes | yes | yes | yes | yes | yes | none (the database server is separate) |
+| `ContextIndex.Engine.Chat.LlamaCpp` | yes | yes | yes | yes | yes | yes | llama.cpp, added by the host |
 | `ContextIndex.Engine.Embeddings.Onnx` | yes | yes | yes | yes | yes | **no** | ONNX Runtime, added by the host |
 
 "Yes" means that every native file exists for the platform. The next section says whether it was run.
@@ -58,8 +61,8 @@ Sizes in bytes. The processor was read from the files, not from the folder names
 | | osx-arm64 | `libonnxruntime.dylib` | 47622768 | present | |
 | | osx-x64 | | | **missing** | |
 
-`natives.json` lists every file that the packages themselves bring, also for other platforms. The ONNX Runtime files are not in it, because
-the host chooses that package.
+`natives.json` lists every file that the packages themselves bring, also for other platforms, among them the files of TreeSitter (below). The
+files of ONNX Runtime and llama.cpp are not in it, because the host chooses those packages.
 
 What the files need from the system:
 
@@ -76,12 +79,15 @@ What the files need from the system:
 - `NativeRuntimeTests` fails when ONNX Runtime gains or loses a platform, so a lost platform cannot hide behind skipped tests.
 - `scripts/check-packages.py` fails when `natives.json` lists a file that the packed packages do not bring. `ClosureTests` of the SQLite store
   checks the same for the restored packages, for every platform named in `natives.json`.
+- It also fails when a native library is missing for win-x64, linux-x64, linux-arm64 or osx-arm64. The only exceptions are the grammars
+  below, listed with the reason under `acceptedNativeGaps` in `scripts/third-party-licences.json`.
+- The tests of the code analyzers fail when a grammar that they use is missing on one of the six platforms.
 
 ## Known gaps
 
 **Embeddings on Intel Macs.** ONNX Runtime 1.32.0 has no osx-x64 file. A host can supply its own `IEmbeddingProvider`.
 
-**Planned: `ContextIndex.Engine.Chat.LlamaCpp`.** Checked in LLamaSharp 0.30.0 (MIT):
+**Backends of `ContextIndex.Engine.Chat.LlamaCpp`.** The host adds one. Checked in LLamaSharp 0.30.0 (MIT):
 
 | Backend | win-x64 | win-arm64 | linux-x64 | linux-arm64 | osx-arm64 | osx-x64 |
 |---|---|---|---|---|---|---|
@@ -91,7 +97,7 @@ What the files need from the system:
 So chat on Windows ARM64 and Linux ARM64 runs on the processor only. The Linux ARM64 files need glibc 2.38 (Ubuntu 24.04 has 2.39, Ubuntu
 22.04 and Debian 12 are too old); the x64 files need 2.34.
 
-**Planned: `ContextIndex.Engine.Analyzers.Code`.** Roslyn is managed. Checked in TreeSitter.DotNet 1.3.0 (MIT), runtime and grammars:
+**Grammars of `ContextIndex.Engine.Analyzers.Code`.** Roslyn is managed. Checked in TreeSitter.DotNet 1.3.0 (MIT), runtime and grammars:
 
 | | win-x64 | win-arm64 | linux-x64 | linux-arm64 | osx-arm64 | osx-x64 |
 |---|---|---|---|---|---|---|
@@ -99,11 +105,6 @@ So chat on Windows ARM64 and Linux ARM64 runs on the processor only. The Linux A
 | Size of all files | 71627776 | 71734272 | 68535992 | 68711512 | 65300632 | 63614360 |
 | Grammars missing compared with Windows | | | Swift, TOML, TSQ | Swift, TOML, TSQ | the same and OCaml (2 files) | the same and OCaml (2 files) |
 
-The 15 grammars that ContextIndex uses (TypeScript, TSX, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, Scala, Bash, Haskell, Julia)
-exist on all six platforms. There is no musl file. Nobody has loaded the ARM64 files in a test of this repository. How the engine gets its
-grammars is not decided:
-
-1. Use TreeSitter.DotNet and only these 15 grammars. No build of our own; the ARM64 files are tested by the CI matrix.
-2. Build the runtime and the grammars ourselves for every platform. Covers Swift, TOML and musl, but adds a native build, its provenance and
-   its security updates.
-3. Use TreeSitter.DotNet on x64 only and the line-based reader on ARM64. Gives different passages for the same file on different machines.
+The 11 grammars that the code analyzers use (TypeScript, TSX, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++) exist on all six
+platforms. The missing ones are not used; TOML is read without TreeSitter. There is no musl file. Where a file is missing, the language is
+read as plain text. The ARM64 files have not been loaded in a test yet; the CI matrix will do it.

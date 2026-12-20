@@ -50,14 +50,15 @@ the assemblies. Use an empty folder: packages of an older version in it are an e
 | `_manifest/spdx_2.3/manifest.spdx.json` in every package | SPDX 2.3 SBOM: the files of the package with checksums, and every direct and transitive dependency with version, checksum, licence, source and commit | `make-sbom.py`, after every pack |
 | `natives.json` in the repository and in every package | every native file that a package contains or brings through a dependency: platform, size, SHA-256, origin, licence | `make-natives.py`, after a dependency changed |
 | `THIRD-PARTY-NOTICES.md` | the notices for people | by hand |
-| `scripts/third-party-licences.json` | the compatible licences, and the licences a person has read (`reviewed`, `natives`) | by hand |
+| `scripts/third-party-licences.json` | the compatible licences, the licences a person has read (`reviewed`, `natives`), and the accepted gaps in native libraries (`acceptedNativeGaps`) | by hand |
 
 `check-packages.py` fails when
 
 - a package has no SBOM or one that does not describe it;
 - `natives.json` lists a native file wrongly, not at all, or without a known origin and licence;
 - a native library is missing for `win-x64`, `linux-x64`, `linux-arm64` or `osx-arm64`, or is built for another processor. A missing
-  `win-arm64` or `osx-x64` is only reported as a note;
+  `win-arm64` or `osx-x64` is only reported as a note, and so is a gap under `acceptedNativeGaps`;
+- an accepted gap has no reason, or is no gap any more;
 - the platform lists in `natives.json` are not the checked ones;
 - a dependency is missing in the notices, or its version or licence there is wrong, or the notices list a dependency that is gone;
 - a licence is unknown or not on the list of compatible licences.
@@ -74,6 +75,9 @@ version of a dependency when it asks for one itself.
 **Unknown licence:** the package has only a licence file or an address instead of an SPDX expression. Read it, then add an entry to
 `reviewed` in `scripts/third-party-licences.json` with the SPDX identifier and the reason. The entry holds for that licence file
 (`licenceFileSha256`, printed by the check), or with an address only for that `version`.
+
+**Missing native library:** add it to `acceptedNativeGaps` in the same file only when no package uses it, with the reason. An entry holds for
+the named libraries and platforms of one `version`, so every other gap still fails, and a new version has to be looked at again.
 
 **Incompatible licence:** do not add it to `allowed` to make the check pass. Copyleft dependencies are not accepted; anything else is the
 maintainer's decision.

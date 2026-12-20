@@ -276,6 +276,40 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual([f"Native.Lib 2.0.0: the native library demo is missing for {rid}"], self.work.release()[0])
                 file.write_bytes(data)
 
+    def accept(self, **changes):
+        self.work.policy["acceptedNativeGaps"] = [{
+            "package": "Native.Lib", "version": "2.0.0", "libraries": ["demo"], "platforms": ["linux-arm64"], "reason": "Not used.", **changes}]
+
+    def test_an_accepted_gap_is_a_note_with_its_reason_and_hides_no_other_gap(self):
+        runtimes = self.work.cache / "native.lib" / "2.0.0" / "runtimes"
+        (runtimes / "linux-arm64/native/libdemo.so").unlink()
+        self.accept()
+        self.assertEqual(
+            ([], ["Native.Lib 2.0.0: the native library demo is missing for linux-arm64 (accepted: Not used.)"]), self.work.release())
+        (runtimes / "linux-x64/native/libdemo.so").unlink()
+        self.assertEqual(["Native.Lib 2.0.0: the native library demo is missing for linux-x64"], self.work.release()[0])
+
+    def test_an_accepted_gap_holds_for_one_library_and_version_only(self):
+        (self.work.cache / "native.lib" / "2.0.0" / "runtimes/linux-arm64/native/libdemo.so").unlink()
+        for change in ({"version": "1.9.0"}, {"libraries": ["other"]}, {"package": "Other.Lib"}):
+            with self.subTest(change):
+                self.accept(**change)
+                errors = self.work.release()[0]
+                self.assertEqual(2, len(errors), errors)
+                self.assertError(errors, "demo is missing for linux-arm64")
+                self.assertError(errors, "accepted gap", "remove it")
+
+    def test_an_accepted_gap_needs_a_reason(self):
+        (self.work.cache / "native.lib" / "2.0.0" / "runtimes/linux-arm64/native/libdemo.so").unlink()
+        self.accept(reason=" ")
+        self.assertError(self.work.release()[0], "Native.Lib 2.0.0", "no reason")
+
+    def test_an_accepted_gap_that_is_closed_has_to_be_removed(self):
+        self.accept()
+        self.assertEqual(
+            ["Native.Lib 2.0.0: the accepted gap of demo for linux-arm64 is none (any more); remove it from scripts/third-party-licences.json"],
+            self.work.release()[0])
+
     def test_a_missing_optional_platform_is_only_a_note(self):
         for rid in engine.OPTIONAL_RIDS:
             next((self.work.cache / "native.lib" / "2.0.0" / "runtimes" / rid / "native").iterdir()).unlink()

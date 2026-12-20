@@ -78,7 +78,7 @@ def check(folder, repository=engine.REPOSITORY):
         errors.append(f"the packages have different versions: {sorted(versions)}")
     # Without every closure, the lists would be reported as wrong although only a package is.
     if len(closures) == len(packages):
-        native_errors, notes = engine.native_problems(engine.collect_natives(packages, closures, policy), natives)
+        native_errors, notes = engine.native_problems(engine.collect_natives(packages, closures, policy), natives, policy.get("acceptedNativeGaps", []))
         errors.extend(native_errors)
         errors.extend(engine.notice_problems(closures, (repository / "THIRD-PARTY-NOTICES.md").read_text(encoding="utf-8"), policy))
     return errors, notes, packages

@@ -289,8 +289,9 @@ def natives_text(natives):
             f'  "natives": [{chr(10) + lines + chr(10) + "  " if lines else ""}]\n}}\n')
 
 
-def native_problems(natives, listed):
-    """(errors, notes): files that natives.json does not list as they are, wrong architectures and missing platforms."""
+def native_problems(natives, listed, accepted=()):
+    """(errors, notes): files that natives.json does not list as they are, wrong architectures and missing platforms. "accepted" are the known
+    gaps of exactly one package version ("acceptedNativeGaps"), each with its reason; an entry that is no gap any more is an error too."""
     errors, notes = [], []
     for field, rids in (("requiredRids", REQUIRED_RIDS), ("optionalRids", OPTIONAL_RIDS)):
         if listed.get(field) != list(rids):
@@ -311,6 +312,13 @@ def native_problems(natives, listed):
             errors.append(f"{name} is built for {', '.join(sorted(native.architectures))}")
     errors.extend(f"natives.json lists {key[0]} {key[1]}: {key[2]}, which no package brings" for key in actual if key not in expected)
 
+    reasons = {}
+    for gap in accepted:
+        if not gap.get("reason", "").strip():
+            errors.append(f"the accepted gap of {gap['package']} {gap['version']} has no reason (scripts/third-party-licences.json)")
+        for library in gap["libraries"]:
+            reasons.update({(gap["package"], gap["version"], library, rid): gap.get("reason") for rid in gap["platforms"]})
+
     libraries = {}
     for native in natives:
         rid = native.entry["rid"] or ""
@@ -320,11 +328,15 @@ def native_problems(natives, listed):
         libraries.setdefault((native.entry["package"], native.entry["version"], library), set()).update(rids)
     for (package, version, library), rids in sorted(libraries.items(), key=str):
         for rid in REQUIRED_RIDS:
-            if rid not in rids:
+            if rid not in rids and (reason := reasons.pop((package, version, library, rid), None)):
+                notes.append(f"{package} {version}: the native library {library} is missing for {rid} (accepted: {reason})")
+            elif rid not in rids:
                 errors.append(f"{package} {version}: the native library {library} is missing for {rid}")
         for rid in OPTIONAL_RIDS:
             if rid not in rids:
                 notes.append(f"{package} {version}: the native library {library} is missing for {rid} (optional)")
+    errors.extend(f"{package} {version}: the accepted gap of {library} for {rid} is none (any more); remove it from scripts/third-party-licences.json"
+                  for package, version, library, rid in sorted(reasons))
     return errors, notes
 
 
