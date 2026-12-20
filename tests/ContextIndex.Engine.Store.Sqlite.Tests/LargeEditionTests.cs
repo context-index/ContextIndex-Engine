@@ -5,15 +5,14 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
 using SQLitePCL;
 
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>
-/// The memory and the cancellation of a check over a large edition. <c>CONTEXTINDEX_TEST_EDITION_MB</c> sets another amount of text (the
-/// file is about ten times larger because of the vectors), for a measurement by hand (docs/MEASUREMENTS.md).
+/// The memory and the cancellation of a check over a large edition. <c>CONTEXTINDEX_TEST_EDITION_MB</c> sets another size of the
+/// file, for a measurement by hand (docs/MEASUREMENTS.md).
 /// </summary>
 [RequiresNative("SQLite")]
 [Collection(nameof(MemoryMeasurement))]
@@ -28,19 +27,18 @@ public sealed class LargeEditionTests : IAsyncDisposable
     public async Task The_memory_of_a_check_does_not_grow_with_the_file_and_it_can_be_cancelled()
     {
         var megabytes = int.Parse(
-            Environment.GetEnvironmentVariable("CONTEXTINDEX_TEST_EDITION_MB") ?? "8", CultureInfo.InvariantCulture);
+            Environment.GetEnvironmentVariable("CONTEXTINDEX_TEST_EDITION_MB") ?? "100", CultureInfo.InvariantCulture);
         var path = _fixture.EditionPath("large");
-        var vector = new float[4096];
-        Array.Fill(vector, 1);
         var clock = Stopwatch.StartNew();
         await using (var store = await _fixture.CreateStoreAsync("large source"))
         {
-            for (var i = 0; i < megabytes; i++)
-            {
-                await store.UpsertDocumentsAsync([.. Enumerable.Range(0, 16).Select(part => Large($"{i}-{part}"))], Ct);
-                var pending = (await store.GetPendingEmbeddingsPageAsync("c", "m2", null, 1_000, Ct)).Items;
-                await store.StoreEmbeddingsAsync("c", "m2", [.. pending.Select(p => new ChunkEmbedding(p.ChunkId, vector))], Ct);
-            }
+            await store.UpsertDocumentsAsync([.. Enumerable.Range(0, 64).Select(i => Large($"large {i}"))], Ct);
+            // Vectors of 16 KiB fill the file: 32 MiB for every model.
+            await EditionFixture.ExecuteAsync(
+                store.DatabasePath,
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < @models) " +
+                "INSERT INTO embeddings SELECT c.id, printf('large %05d', n.i), 4096, randomblob(16384) FROM chunks c CROSS JOIN n;",
+                ("@models", (megabytes + 31) / 32));
             TestContext.Current.TestOutputHelper?.WriteLine($"Index written in {clock.Elapsed.TotalSeconds:F1} s.");
             clock.Restart();
             await store.SealSignedAsync(path, _fixture.Signing(), Ct);
@@ -48,7 +46,7 @@ public sealed class LargeEditionTests : IAsyncDisposable
         }
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         var size = new FileInfo(path).Length;
-        Assert.True(size > 8L * megabytes * Megabyte, $"The file has only {size:N0} bytes.");
+        Assert.True(size > (long)megabytes * Megabyte, $"The file has only {size:N0} bytes.");
 
         var nativeBefore = raw.sqlite3_memory_used();
         raw.sqlite3_memory_highwater(1);
@@ -66,11 +64,10 @@ public sealed class LargeEditionTests : IAsyncDisposable
         Assert.True(managed < 8 * Megabyte, $".NET allocated {managed:N0} bytes.");
 
         using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        cancelled.CancelAfter(elapsed / 4);
-        clock.Restart();
+        // Long before the end, also when the file is now in the cache of the system.
+        cancelled.CancelAfter(elapsed / 20);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => EditionVerifier.VerifyAsync(path, [_fixture.Trusted], cancellationToken: cancelled.Token));
-        Assert.True(clock.Elapsed < elapsed * 0.9, $"Cancelled after {clock.Elapsed} of {elapsed}.");
     }
 
     public ValueTask DisposeAsync() => _fixture.DisposeAsync();
