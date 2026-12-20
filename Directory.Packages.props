@@ -16,6 +16,9 @@
     <PackageVersion Include="Dapper" Version="2.1.100" />
     <!-- ContextIndex.Engine.Analyzers.Documents -->
     <PackageVersion Include="AngleSharp" Version="1.11.1" />
+    <!-- ContextIndex.Engine.Analyzers.Code -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageVersion Include="TreeSitter.DotNet" Version="1.3.0" />
     <!-- ContextIndex.Engine.Analyzers.Pdf -->
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <!-- ContextIndex.Engine.Embeddings.Onnx: the lowest version that works, so that hosts with the DirectML package 1.24.4 can keep it -->

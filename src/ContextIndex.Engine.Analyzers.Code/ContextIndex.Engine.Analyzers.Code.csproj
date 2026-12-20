@@ -1,0 +1,22 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Code analyzers: C# with Roslyn (syntax only), ten languages with the native TreeSitter grammars; SQL, Dart, Mermaid and project
+       files with own readers. -->
+  <PropertyGroup>
+    <Description>Code analyzers of ContextIndex Engine: source code, SQL, diagrams and project files are indexed with their namespaces, types and members as headings. C# with Roslyn, ten languages with TreeSitter.</Description>
+    <RootNamespace>ContextIndex.Engine.Analyzers.Code</RootNamespace>
+    <!-- The functions of the native TreeSitter library are called directly. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="TreeSitter.DotNet" />
+  </ItemGroup>
+</Project>

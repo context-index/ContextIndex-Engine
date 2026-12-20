@@ -15,6 +15,7 @@ published yet.
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | AngleSharp (only its HTML tokenizer) |
+| `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states), `HuggingFaceClient` (file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource`, JSON stores for speeds and hardware | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
@@ -23,11 +24,12 @@ published yet.
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`), a virtual clock (`VirtualTimeProvider`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
-closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Analyzers.Documents.Tests` and
-`tests/ContextIndex.Engine.Analyzers.Pdf.Tests` (formats, damaged and hostile files), `tests/ContextIndex.Engine.Models.Tests` (installer and
-downloads, with a fake server), `tests/ContextIndex.Engine.Embeddings.Onnx.Tests` (inference with a tiny generated model),
-`tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model) and `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a
-virtual clock, and with the real engine). The first two run the contract suites of
+closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Analyzers.Documents.Tests`,
+`tests/ContextIndex.Engine.Analyzers.Pdf.Tests` and `tests/ContextIndex.Engine.Analyzers.Code.Tests` (formats, damaged and hostile files),
+`tests/ContextIndex.Engine.Models.Tests` (installer and downloads, with a fake server), `tests/ContextIndex.Engine.Embeddings.Onnx.Tests`
+(inference with a tiny generated model), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model) and
+`tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine). The first two run the contract
+suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
@@ -38,7 +40,6 @@ the native files it brings to an application with platform, checksum, origin and
 
 | Package | Content |
 |---|---|
-| `ContextIndex.Engine.Analyzers.Code` | code analyzers |
 | `ContextIndex.Engine.Models` (rest) | model runtime core: devices, placement, residency; chat models |
 | `ContextIndex.Engine.Store.PostgreSql` | PostgreSQL store with native vector search |
 | `ContextIndex.Engine.Chat.LlamaCpp` | llama.cpp backend (the host adds the native backends) |
@@ -211,6 +212,45 @@ table row that is drawn from right to left are separated by spaces and read from
 The tests hold a corpus of six pages (Arabic, Persian, Urdu; a table, mixed lines, vowel marks) printed by Microsoft Edge in eight fonts
 (`tests/ContextIndex.Engine.Analyzers.Pdf.Tests/ArabicCorpus`). They count the words that are read right and in order and fail below a threshold
 for each font. After a change of `corpus.txt`, print the stored files again: run the tests with `CONTEXTINDEX_PRINT_ARABIC_CORPUS=1` on Windows.
+
+## Code analyzers
+
+```csharp
+EngineBuilder.Create().UseStore(store).AddAnalyzers(CodeAnalyzers.Default)
+```
+
+The indexed text is the source text with its line numbers. The analyzers add headings (at most 8 levels); a declaration begins with the
+comments and annotations above it. Only the outermost declaration of a line has a heading.
+
+| Files | Headings | Read with |
+|---|---|---|
+| C# (`.cs`, `.csx`) | namespaces, types, members with the types of their parameters | Roslyn, syntax only |
+| TypeScript with TSX, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++ | namespaces or packages, types, functions and members with their parameters | TreeSitter |
+| SQL of any dialect | the objects of `CREATE` and `ALTER` statements | own reader of tokens |
+| Dart | types and members | own reader of tokens |
+| Mermaid | the diagram, subgraphs, classes, entities, sections | own reader of lines |
+| JSON, also `package.json` | keys of the first level, objects and lists of the second | JSON reader of .NET |
+| TOML, INI, `go.mod` | tables, sections, blocks | own reader of lines |
+| MSBuild projects, solutions, `pom.xml` | the children of the root element | XML reader of .NET |
+
+Other languages are read as plain text as before. Syntax errors are no reason to refuse a file: what can be recognised gets its headings.
+
+| Limit | Value | Result |
+|---|---|---|
+| `CodeAnalyzerOptions.MaxFileBytes` | 2 MiB | the file is streamed as plain text |
+| `CodeAnalyzerOptions.MaxParserMemoryBytes` (growth of the process during one native parse) | 512 MiB | `DocumentTooComplex` |
+| C#: open brackets | 1000 | `DocumentTooComplex` |
+| C#: open brackets and strings inside an interpolated string | 250 | `DocumentTooComplex` |
+| C#: tokens since the last separator over all open brackets; `#if` directives | 10 000 each | `DocumentTooComplex` |
+| `IndexPipelineOptions.MaxAnalysisTime` | 2 minutes | `DocumentTimeout` |
+
+**Nesting.** Roslyn overflows the stack on deeply nested types, patterns, interpolated strings and directives, and a stack overflow ends the
+process. Every C# file is therefore checked before it is parsed, on a thread with a stack of 64 MiB. The check may refuse an unusual file
+that is harmless. The other readers do not work recursively.
+
+**Native files.** TreeSitter.DotNet has them for Windows, Linux and macOS on x64 and ARM64. `CodeAnalyzers.Create` leaves out a language
+whose native file is missing; its files are then read as plain text. They take 63 to 71 MB per platform, of which 14 to 16 MB belong to
+languages that are used here. Roslyn adds 10 MB, and 7 MB of translated messages unless the app sets `SatelliteResourceLanguages`.
 
 ## Installing models
 

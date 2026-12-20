@@ -18,6 +18,9 @@ copyleft.
 | SQLite (native library `e_sqlite3`) | 3.53.4 | Public domain ([statement](https://sqlite.org/copyright.html)) | none (SQLite authors); packaging by SourceGear, LLC | Store.Sqlite |
 | AngleSharp | 1.11.1 | MIT | 2013-2026 AngleSharp | Analyzers.Documents |
 | PdfPig (seven assemblies `UglyToad.PdfPig.*`) | 0.1.16 | Apache-2.0 | UglyToad | Analyzers.Pdf |
+| Microsoft.CodeAnalysis.CSharp, Microsoft.CodeAnalysis.Common (with Microsoft.CodeAnalysis.Analyzers, used only while building) | 5.12.0 | MIT | Microsoft Corporation | Analyzers.Code |
+| TreeSitter.DotNet | 1.3.0 | MIT | 2025 Marius Greuel | Analyzers.Code |
+| TreeSitter and its grammars (native libraries `tree-sitter*` in TreeSitter.DotNet) | as in TreeSitter.DotNet 1.3.0 | MIT | 2018 Max Brunsfeld and the authors of the grammars | Analyzers.Code |
 | Microsoft.ML.OnnxRuntime.Managed | 1.24.4 | MIT | Microsoft Corporation | Embeddings.Onnx |
 | System.Numerics.Tensors | 9.0.0 | MIT | .NET Foundation and Contributors | Embeddings.Onnx |
 | xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |

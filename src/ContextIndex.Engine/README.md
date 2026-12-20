@@ -33,8 +33,8 @@ foreach (var hit in result.Hits)
 ```
 
 Keyword search needs no model. For search by meaning add `ContextIndex.Engine.Embeddings.Onnx` or your own `IEmbeddingProvider` and call
-`EngineBuilder.UseEmbeddings(provider)`: new passages are then embedded after every synchronisation. Office files, HTML and PDF need an
-analyzer package (`ContextIndex.Engine.Analyzers.Documents`, `ContextIndex.Engine.Analyzers.Pdf`).
+`EngineBuilder.UseEmbeddings(provider)`: new passages are then embedded after every synchronisation. Office files, HTML, PDF and headings of
+source code need an analyzer package (`ContextIndex.Engine.Analyzers.Documents`, `.Analyzers.Pdf`, `.Analyzers.Code`).
 
 ## Status and licence
 
