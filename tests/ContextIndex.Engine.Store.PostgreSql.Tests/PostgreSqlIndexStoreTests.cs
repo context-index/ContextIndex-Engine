@@ -362,6 +362,46 @@ public sealed class PostgreSqlIndexStoreTests : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Reusing_vectors_looks_chunks_up_by_their_text_hash(bool hasStatistics)
+    {
+        const int Passages = 2_000;
+        await using var store = await OpenAsync("reuse");
+        var documents = Enumerable.Range(0, Passages).Select(i => Document("doc " + i)).ToList();
+        await store.UpsertDocumentsAsync([.. documents.Select(d => d with { CollectionId = "old" })], Ct);
+        long? cursor = null;
+        do
+        {
+            var page = await store.GetPendingEmbeddingsPageAsync("old", "m", cursor, 1_000, Ct);
+            await store.StoreEmbeddingsAsync("old", "m", [.. page.Items.Select(p => new ChunkEmbedding(p.ChunkId, new float[] { 1, 0 }))], Ct);
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+        await store.UpsertDocumentsAsync([.. documents.Select(d => d with { CollectionId = "new" })], Ct);
+
+        var tables = new PostgreSqlSchema(_factory.SchemaOf("reuse"));
+        if (hasStatistics)
+        {
+            await PostgreSqlStoreFactory.ExecuteAsync($"ANALYZE {tables.Documents}, {tables.Chunks}, {tables.Embeddings}", Ct);
+        }
+        await using var command = PostgreSqlTestServer.DataSource.CreateCommand(
+            "EXPLAIN (COSTS OFF) " + PostgreSqlIndexStore.ReuseEmbeddingsSql(tables));
+        command.Parameters.Add(new NpgsqlParameter { Value = "new" });
+        command.Parameters.Add(new NpgsqlParameter { Value = "m" });
+        var plan = new List<string>();
+        await using (var reader = await command.ExecuteReaderAsync(Ct))
+        {
+            while (await reader.ReadAsync(Ct))
+            {
+                plan.Add(reader.GetString(0).Trim());
+            }
+        }
+        Assert.Contains("Index Cond: (text_hash = c.text_hash)", plan);
+        Assert.Equal(Passages, await store.ReuseEmbeddingsAsync("new", "m", Ct));
+    }
+
     private async Task<PostgreSqlIndexStore> OpenAsync(string storage)
     {
         var store = (PostgreSqlIndexStore)_factory.Create(storage);

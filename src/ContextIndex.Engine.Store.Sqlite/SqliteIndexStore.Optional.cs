@@ -239,6 +239,20 @@ public sealed partial class SqliteIndexStore
     }
 
     /// <summary>
+    /// The statement of <see cref="ReuseEmbeddingsCoreAsync"/>. CROSS JOIN fixes the join order of the lookup (SQLite never reorders it): the
+    /// text hash comes first. With a plain JOIN and no statistics in the file, SQLite walked every stored vector of the model for every
+    /// pending chunk, so a rebuild was quadratic. The index on the text hash is ordered by id, so ORDER BY sorts nothing.
+    /// </summary>
+    internal const string ReuseEmbeddingsSql =
+        "INSERT INTO embeddings(chunk_id, model, dimensions, vector) " +
+        "SELECT c.id, @m, e.dimensions, e.vector FROM chunks c JOIN documents d ON d.id = c.document_id " +
+        "JOIN embeddings e ON e.model = @m AND e.chunk_id = (" +
+        "  SELECT c2.id FROM chunks c2 CROSS JOIN embeddings e2 ON e2.chunk_id = c2.id AND e2.model = @m " +
+        "  CROSS JOIN documents d2 ON d2.id = c2.document_id " +
+        "  WHERE c2.text_hash = c.text_hash AND c2.heading_path IS c.heading_path AND d2.title IS d.title ORDER BY c2.id LIMIT 1) " +
+        "WHERE d.collection_id = @c AND NOT EXISTS (SELECT 1 FROM embeddings x WHERE x.chunk_id = c.id AND x.model = @m);";
+
+    /// <summary>
     /// Native deduplication: a pending chunk gets a copy of the vector of any chunk with the same model, text hash, heading path and
     /// document title, so it needs no embedding run. (Vectors are copied per chunk, not shared by reference.)
     /// </summary>
@@ -248,15 +262,7 @@ public sealed partial class SqliteIndexStore
         await using (connection)
         await using (transaction)
         {
-            long reused = await connection.ExecuteAsync(
-                "INSERT INTO embeddings(chunk_id, model, dimensions, vector) " +
-                "SELECT c.id, @m, e.dimensions, e.vector FROM chunks c JOIN documents d ON d.id = c.document_id " +
-                "JOIN embeddings e ON e.model = @m AND e.chunk_id = (" +
-                "  SELECT c2.id FROM chunks c2 JOIN embeddings e2 ON e2.chunk_id = c2.id AND e2.model = @m " +
-                "  JOIN documents d2 ON d2.id = c2.document_id " +
-                "  WHERE c2.text_hash = c.text_hash AND c2.heading_path IS c.heading_path AND d2.title IS d.title LIMIT 1) " +
-                "WHERE d.collection_id = @c AND NOT EXISTS (SELECT 1 FROM embeddings x WHERE x.chunk_id = c.id AND x.model = @m);",
-                new { c = collectionId, m = model }, transaction);
+            long reused = await connection.ExecuteAsync(ReuseEmbeddingsSql, new { c = collectionId, m = model }, transaction);
             if (reused > 0)
             {
                 await BumpGenerationAsync(connection, transaction, collectionId);
