@@ -274,7 +274,7 @@ public sealed partial class PostgreSqlIndexStore
         return true;
     }
 
-    private static StoredDocument ReadDocument(NpgsqlDataReader reader) => new()
+    private static StoredDocument ReadDocument(NpgsqlDataReader reader) => PostgreSqlFailures.Stored(reader, static reader => new StoredDocument
     {
         Id = reader.GetInt64(0),
         CollectionId = reader.GetString(1),
@@ -290,9 +290,9 @@ public sealed partial class PostgreSqlIndexStore
             (reader.IsDBNull(10) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(reader.GetString(10), Json)) ?? [],
             StringComparer.Ordinal),
         ChunkCount = reader.GetInt32(11),
-    };
+    });
 
-    private static StoredChunk ReadChunk(NpgsqlDataReader reader) => new()
+    private static StoredChunk ReadChunk(NpgsqlDataReader reader) => PostgreSqlFailures.Stored(reader, static reader => new StoredChunk
     {
         Id = reader.GetInt64(0),
         DocumentId = reader.GetInt64(1),
@@ -303,11 +303,13 @@ public sealed partial class PostgreSqlIndexStore
         Lines = reader.IsDBNull(6) || reader.IsDBNull(7) ? null : new LineRange(reader.GetInt32(6), reader.GetInt32(7)),
         HeadingPath = ReadHeadings(reader, 8),
         Page = reader.IsDBNull(9) ? null : reader.GetInt32(9),
-    };
+    });
 
     // JSON escapes the characters PostgreSQL refuses, so these columns are not encoded again.
     private static string[]? ReadHeadings(NpgsqlDataReader reader, int column) =>
-        reader.IsDBNull(column) ? null : JsonSerializer.Deserialize<string[]>(reader.GetString(column), Json);
+        reader.IsDBNull(column)
+            ? null
+            : PostgreSqlFailures.Stored(reader.GetString(column), static json => JsonSerializer.Deserialize<string[]>(json, Json));
 
     /// <summary>Writes documents and their chunks in one write transaction.</summary>
     private sealed class DocumentWriter(PostgreSqlIndexStore store, NpgsqlConnection connection)

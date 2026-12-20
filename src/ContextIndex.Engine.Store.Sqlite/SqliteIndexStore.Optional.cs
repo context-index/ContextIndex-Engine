@@ -46,7 +46,9 @@ public sealed partial class SqliteIndexStore
                 reader.GetString(4))
             {
                 Title = reader.IsDBNull(5) ? null : reader.GetString(5),
-                HeadingPath = reader.IsDBNull(6) ? null : JsonSerializer.Deserialize<string[]>(reader.GetString(6), Json),
+                HeadingPath = reader.IsDBNull(6)
+                    ? null
+                    : SqliteFailures.Stored(reader.GetString(6), static json => JsonSerializer.Deserialize<string[]>(json, Json)),
             });
         }
         if (items.Count > limit)
@@ -524,7 +526,8 @@ public sealed partial class SqliteIndexStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            vectors.Add(new ExportedVector(reader.GetInt32(0), reader.GetString(1), FromBlob((byte[])reader.GetValue(2))));
+            vectors.Add(SqliteFailures.Stored(reader, static reader =>
+                new ExportedVector(reader.GetInt32(0), reader.GetString(1), FromBlob((byte[])reader.GetValue(2)))));
         }
         return vectors;
     }
@@ -537,13 +540,13 @@ public sealed partial class SqliteIndexStore
         }
     }
 
-    private static StoredVector ReadVector(SqliteDataReader reader) => new(
+    private static StoredVector ReadVector(SqliteDataReader reader) => SqliteFailures.Stored(reader, static reader => new StoredVector(
         reader.GetInt64(0),
         reader.GetInt64(1),
         ParseSource(reader.GetString(2)),
         reader.GetString(3),
         reader.IsDBNull(4) ? null : reader.GetString(4),
-        FromBlob((byte[])reader.GetValue(5)));
+        FromBlob((byte[])reader.GetValue(5))));
 
     /// <summary>float32 little-endian, independent of the machine's byte order.</summary>
     private static byte[] ToBlob(ReadOnlySpan<float> vector)

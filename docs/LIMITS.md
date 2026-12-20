@@ -1,0 +1,75 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+# Limits
+
+The engine reads files, web pages, models and index files that somebody else made. Every reader has limits, so that one bad input costs a
+bounded amount of time and memory. This page lists them with their defaults. MiB = 1,048,576 bytes.
+
+## What happens at a limit
+
+- A document is refused and reported, never indexed in part. The other documents of the run continue. The reasons have stable codes:
+  `DocumentTooLarge`, `DocumentTooComplex` (with the name of the limit), `DocumentEncrypted`, `DocumentTimeout`, `DocumentDamaged`.
+- Where a limit cuts instead of refusing, the table says so.
+- Cancellation is not a failure: a cancelled call throws `OperationCanceledException`.
+
+## Files and documents
+
+| Option | Default | Above it |
+|---|---|---|
+| `ScanPolicy.MaxFileSizeBytes` | 256 MiB | the file is reported as skipped |
+| `IndexPipelineOptions.MaxBufferedBytes` | 1 MiB | the document is streamed instead of held in memory |
+| `IndexPipelineOptions.MaxAnalysisTime` | 2 minutes | refused, as soon as the analyzer notices |
+| `DocumentAnalyzerOptions.MaxOfficeBytes` | 256 MiB | refused |
+| `DocumentAnalyzerOptions.MaxUnpackedBytes` | 512 MiB | refused; counts what is really unpacked, not what the file declares |
+| `DocumentAnalyzerOptions.MaxArchiveEntries` | 20,000 | refused before the list of files is read |
+| `DocumentAnalyzerOptions.MaxCells` | 2,000,000 | refused |
+| `DocumentAnalyzerOptions.MaxTextCharacters` | 8,000,000 | refused |
+| `DocumentAnalyzerOptions.MaxHtmlBytes` | 32 MiB | refused |
+| `DocumentAnalyzerOptions.MaxMarkdownBytes` | 8 MiB | read as plain text |
+| `CodeAnalyzerOptions.MaxFileBytes` | 2 MiB | read as plain text |
+| `CodeAnalyzerOptions.MaxParserMemoryBytes` | 512 MiB | refused; counts the growth of the whole process |
+| `PdfAnalyzerOptions.MaxPdfBytes` | 256 MiB | refused |
+| `PdfAnalyzerOptions.MaxPages` | 10,000 | refused |
+| `PdfAnalyzerOptions.MaxTextCharacters` | 8,000,000 | refused |
+| `PdfAnalyzerOptions.MaxMemoryBytes` | 1 GiB for each helper process | the helper process ends, the document is refused |
+| `PdfAnalyzerOptions.MaxReadTime` | 1 minute | the helper process is ended, the document is refused |
+| `PdfAnalyzerOptions.MaxHelpers` | 2 | further documents wait |
+
+Fixed limits: the XML of an Office file may be nested 256 levels deep; a C# file may have 1,000 open brackets.
+
+## Web
+
+| Option | Default | Above it |
+|---|---|---|
+| `WebPageFetcherOptions.Timeout`, `SearxngOptions.Timeout` | 15 seconds | `WebTimeout` |
+| `WebPageFetcherOptions.MaxBytes` (decompressed) | 2 MiB | the beginning of the page is used |
+| `SearxngOptions.MaxBytes` (decompressed) | 2 MiB | an error |
+| `WebPageFetcherOptions.MaxTextLength` | 100,000 characters | the text is cut |
+| `WebPageFetcherOptions.MaxRedirects` | 5 | an error |
+
+## Models
+
+| Option | Default | Above it |
+|---|---|---|
+| `HuggingFaceOptions.ListTimeout` | 1 minute for each page of a file list | `ModelException` |
+| `ModelInstallerOptions.StallTimeout` | 1 minute without a byte | the transfer has failed |
+| `ModelInstallerOptions.FreeSpaceReserveBytes` | 512 MiB | the model is not installed |
+
+Fixed limits: an answer of the model server has at most 8 MiB, a file list at most 50 pages, a manifest at most 1,000 files. A pattern in a
+`tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
+
+## Stores
+
+| Option | Default | Above it |
+|---|---|---|
+| `SqliteIndexStore.MaxEditionStreamBytes` | 256 MiB | `EditionTooLarge`; open a larger edition as a file |
+
+A value in an index that the engine did not write that way fails with the code `StoreDamaged`.
+
+## What the limits do not cover
+
+Only PDF files are read in a process of their own. TreeSitter, SQLite, ONNX Runtime and llama.cpp are native code inside the host process:
+no limit and no `catch` stops a crash there. Load model files only from a source you trust and check them against the SHA-256 of their
+manifest; the installer does that. A host that indexes code of strangers and must not stop runs the indexing in a process of its own.

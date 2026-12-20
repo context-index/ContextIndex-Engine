@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Text.Json;
 using Npgsql;
 
 namespace ContextIndex.Engine.Store.PostgreSql;
@@ -34,6 +35,22 @@ internal static class PostgreSqlFailures
         catch (NpgsqlException exception)
         {
             throw Translate(exception)!;
+        }
+    }
+
+    /// <summary>
+    /// Reads a row the engine wrote. A value in another form means that the index was damaged or changed by something else.
+    /// </summary>
+    public static T Stored<TReader, T>(TReader reader, Func<TReader, T> read)
+    {
+        try
+        {
+            return read(reader);
+        }
+        catch (Exception exception) when (exception is FormatException or JsonException or InvalidCastException or OverflowException
+            or ArgumentException or InvalidOperationException)
+        {
+            throw new StoreFailureException(new EngineMessage(EngineMessageCodes.StoreDamaged), exception);
         }
     }
 

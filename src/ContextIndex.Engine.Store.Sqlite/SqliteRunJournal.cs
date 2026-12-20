@@ -119,7 +119,7 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
             await using var connection = await OpenAsync(cancellationToken);
             var row = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
                 Select + " WHERE id = @id;", new { id = Text(runId) }, cancellationToken: cancellationToken));
-            return row?.ToRun();
+            return row is null ? null : SqliteFailures.Stored(row, static row => row.ToRun());
         });
     }
 
@@ -139,7 +139,7 @@ public sealed class SqliteRunJournal : IRunJournal, IAsyncDisposable
                 """,
                 new { collectionId = query.CollectionId, state = query.State?.ToString(), limit = query.Limit },
                 cancellationToken: cancellationToken));
-            return [.. rows.Select(row => row.ToRun())];
+            return [.. rows.Select(row => SqliteFailures.Stored(row, static row => row.ToRun()))];
         });
     }
 

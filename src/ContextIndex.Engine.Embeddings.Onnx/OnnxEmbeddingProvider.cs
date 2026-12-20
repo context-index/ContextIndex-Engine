@@ -6,6 +6,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ContextIndex.Engine.Embeddings.Onnx.Tokenizers;
 using Microsoft.ML.OnnxRuntime;
 
@@ -471,7 +472,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             return (tokenizer, [.. ProbeTexts.Select(text => tokenizer.Encode(text, _model.MaxInputTokens))]);
         }
         catch (Exception exception) when (exception is InvalidDataException or JsonException or KeyNotFoundException or InvalidOperationException
-            or FormatException or ArgumentException or IndexOutOfRangeException or IOException or UnauthorizedAccessException)
+            or FormatException or ArgumentException or IndexOutOfRangeException or IOException or UnauthorizedAccessException
+            or RegexMatchTimeoutException)
         {
             throw new EmbeddingException(
                 EngineMessage.Create(EngineMessageCodes.EmbeddingModelInvalid, ("Reason", "tokenizer")), exception);
@@ -510,9 +512,9 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             {
                 encoded[i] = loaded.Tokenizer.Encode(prefix + Cut(inputs[i]), _model.MaxInputTokens);
             }
-            catch (Exception exception) when (exception is InvalidDataException or ArgumentException)
+            catch (Exception exception) when (exception is InvalidDataException or ArgumentException or RegexMatchTimeoutException)
             {
-                // Not valid Unicode, or a character the model has no token for.
+                // Not valid Unicode, a character the model has no token for, or a pattern of the model that takes too long on this text.
                 results[i] = Failed(exception);
             }
         });

@@ -265,7 +265,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     private static string SourceText(Guid sourceId) => sourceId.ToString("D", CultureInfo.InvariantCulture);
 
-    private static Guid ParseSource(string value) => Guid.ParseExact(value, "D");
+    private static Guid ParseSource(string value) => SqliteFailures.Stored(value, static value => Guid.ParseExact(value, "D"));
 
     private static SqliteCommand Command(SqliteConnection connection, string sql, SqliteTransaction? transaction = null)
     {

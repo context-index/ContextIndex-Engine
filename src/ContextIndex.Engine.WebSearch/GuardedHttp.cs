@@ -142,7 +142,8 @@ internal sealed class GuardedHttp : IDisposable
             error = exception.ErrorCode;
             throw;
         }
-        catch (Exception exception) when (exception is OperationCanceledException or HttpRequestException or IOException or InvalidDataException)
+        catch (Exception exception) when (exception is OperationCanceledException or HttpRequestException or IOException or InvalidDataException
+            or InvalidOperationException)
         {
             if (cancellationToken.IsCancellationRequested)
             {

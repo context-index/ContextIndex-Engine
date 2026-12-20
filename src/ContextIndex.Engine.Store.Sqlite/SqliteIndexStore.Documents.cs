@@ -269,7 +269,8 @@ public sealed partial class SqliteIndexStore
             var json = reader.GetString(1);
             if (seen.Add(json))
             {
-                sections.Add(new DocumentSection(JsonSerializer.Deserialize<string[]>(json, Json) ?? [], reader.GetInt32(0)));
+                sections.Add(SqliteFailures.Stored(reader, static reader =>
+                    new DocumentSection(JsonSerializer.Deserialize<string[]>(reader.GetString(1), Json) ?? [], reader.GetInt32(0))));
             }
         }
         return sections;
@@ -408,7 +409,7 @@ public sealed partial class SqliteIndexStore
 
     // ---------------------------------------------------------------- row readers
 
-    private static StoredDocument ReadDocument(SqliteDataReader reader) => new()
+    private static StoredDocument ReadDocument(SqliteDataReader reader) => SqliteFailures.Stored(reader, static reader => new StoredDocument
     {
         Id = reader.GetInt64(0),
         CollectionId = reader.GetString(1),
@@ -425,9 +426,9 @@ public sealed partial class SqliteIndexStore
             : new Dictionary<string, string>(
                 JsonSerializer.Deserialize<Dictionary<string, string>>(reader.GetString(10), Json) ?? [], StringComparer.Ordinal),
         ChunkCount = reader.GetInt32(11),
-    };
+    });
 
-    private static StoredChunk ReadChunk(SqliteDataReader reader) => new()
+    private static StoredChunk ReadChunk(SqliteDataReader reader) => SqliteFailures.Stored(reader, static reader => new StoredChunk
     {
         Id = reader.GetInt64(0),
         DocumentId = reader.GetInt64(1),
@@ -438,7 +439,7 @@ public sealed partial class SqliteIndexStore
         Lines = reader.IsDBNull(6) || reader.IsDBNull(7) ? null : new LineRange(reader.GetInt32(6), reader.GetInt32(7)),
         HeadingPath = reader.IsDBNull(8) ? null : JsonSerializer.Deserialize<string[]>(reader.GetString(8), Json),
         Page = reader.IsDBNull(9) ? null : reader.GetInt32(9),
-    };
+    });
 
     /// <summary>Writes documents and their chunks on one write transaction with prepared commands.</summary>
     private sealed class DocumentWriter : IAsyncDisposable

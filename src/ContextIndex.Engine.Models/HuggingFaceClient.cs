@@ -27,6 +27,12 @@ public sealed record HuggingFaceOptions
     /// host it redirects to, and it is in no message.
     /// </summary>
     public Func<CancellationToken, ValueTask<string?>>? GetAccessTokenAsync { get; init; }
+
+    /// <summary>
+    /// How long one page of a file list may take, from the request to its last byte. Default: 1 minute. Downloads have their own limit,
+    /// <see cref="ModelInstallerOptions.StallTimeout"/>.
+    /// </summary>
+    public TimeSpan ListTimeout { get; init; } = TimeSpan.FromMinutes(1);
 }
 
 /// <summary>A file of a repository.</summary>
@@ -67,6 +73,7 @@ public sealed partial class HuggingFaceClient : IModelSource
         ArgumentNullException.ThrowIfNull(http);
         _http = http;
         _options = options ?? new HuggingFaceOptions();
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_options.ListTimeout, TimeSpan.Zero, nameof(options));
         var address = _options.BaseAddress;
         if (!address.IsAbsoluteUri || address.UserInfo.Length > 0 || address.Query.Length > 0
             || !(address.Scheme == Uri.UriSchemeHttps || (address.Scheme == Uri.UriSchemeHttp && address.IsLoopback)))
@@ -177,15 +184,17 @@ public sealed partial class HuggingFaceClient : IModelSource
 
     private async ValueTask<(JsonDocument Document, Uri? Next)> GetJsonAsync(Uri address, CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(address, 0, cancellationToken);
-        EnsureSuccess(response);
+        using var time = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        time.CancelAfter(_options.ListTimeout);
         try
         {
+            using var response = await SendAsync(address, 0, time.Token);
+            EnsureSuccess(response);
             using var content = new MemoryStream();
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            await using var stream = await response.Content.ReadAsStreamAsync(time.Token);
             var buffer = new byte[64 * 1024];
             int read;
-            while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+            while ((read = await stream.ReadAsync(buffer, time.Token)) > 0)
             {
                 if (content.Length + read > MaxMetadataBytes)
                 {
@@ -202,6 +211,10 @@ public sealed partial class HuggingFaceClient : IModelSource
         catch (IOException exception)
         {
             throw Failed("connection lost", exception);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw Failed("no answer in time", exception);
         }
     }
 
@@ -313,7 +326,7 @@ public sealed partial class HuggingFaceClient : IModelSource
     private static HuggingFaceFile? ReadFile(JsonElement entry)
     {
         if (Text(entry, "type") != "file" || Text(entry, "path") is not { } path || !ManifestRules.IsValidPath(path)
-            || !entry.TryGetProperty("size", out var sizeValue) || !sizeValue.TryGetInt64(out var size))
+            || !entry.TryGetProperty("size", out var sizeValue) || sizeValue.ValueKind != JsonValueKind.Number || !sizeValue.TryGetInt64(out var size))
         {
             return null;
         }

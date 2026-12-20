@@ -259,10 +259,13 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
             : [element];
     }
 
+    /// <summary>A pattern of the model file runs no longer than this on one text: a bad one could otherwise take years.</summary>
+    private static readonly TimeSpan PatternTimeout = TimeSpan.FromSeconds(5);
+
     private static Regex Pattern(JsonElement pattern) =>
         pattern.TryGetProperty("Regex", out var regex)
-            ? new Regex(regex.GetString() ?? "", RegexOptions.CultureInvariant | RegexOptions.Compiled)
-            : new Regex(Regex.Escape(pattern.GetProperty("String").GetString() ?? ""), RegexOptions.CultureInvariant | RegexOptions.Compiled);
+            ? new Regex(regex.GetString() ?? "", RegexOptions.CultureInvariant | RegexOptions.Compiled, PatternTimeout)
+            : new Regex(Regex.Escape(pattern.GetProperty("String").GetString() ?? ""), RegexOptions.CultureInvariant | RegexOptions.Compiled, PatternTimeout);
 
     private static List<Func<string, string>> ParseNormalizers(JsonElement normalizer)
     {
