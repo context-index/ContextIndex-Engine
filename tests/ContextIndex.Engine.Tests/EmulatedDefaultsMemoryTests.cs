@@ -119,20 +119,21 @@ public sealed class EmulatedDefaultsMemoryTests : IDisposable
     /// </summary>
     private async Task<FileInfo[]> RemainingFilesAsync(bool collect)
     {
-        for (var attempt = 0; attempt < 40; attempt++)
+        for (var attempt = 0; ; attempt++)
         {
             if (collect)
             {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
             }
-            if (_directory.GetFiles().Length == 0)
+            // The listing that was checked is the result: a file being deleted can appear once more under another name.
+            var files = _directory.GetFiles();
+            if (files.Length == 0 || attempt == 40)
             {
-                break;
+                return files;
             }
             await Task.Delay(50, Ct);
         }
-        return _directory.GetFiles();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
