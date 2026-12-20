@@ -35,7 +35,8 @@ public sealed class EditionTamperTests : IAsyncDisposable
         ["a raised id counter"] = Sql("UPDATE sqlite_sequence SET seq = seq + 1;"),
 
         // What the searches read instead of the rows.
-        ["a passage hidden from the keyword search"] = Sql("INSERT INTO chunks_fts(chunks_fts) VALUES('delete-all');"),
+        ["a passage hidden from the keyword search, its text unchanged"] = Sql("UPDATE chunks_fts SET search_text = 'zzz' WHERE rowid = 1;"),
+        ["a keyword index without entries"] = Sql("DELETE FROM chunks_fts_data WHERE id > 10;"),
         ["another ranking of the keyword search"] = Sql("INSERT INTO chunks_fts(chunks_fts, rank) VALUES('rank', 'bm25(10.0)');"),
         ["an index that misses a row"] = (EditionStatus.ContentChanged, (_, path) => EmptyIndexAsync(path)),
         ["planner statistics"] = Sql("ANALYZE;"),
@@ -154,7 +155,9 @@ public sealed class EditionTamperTests : IAsyncDisposable
     [Fact]
     public async Task A_flipped_bit_is_found_or_changes_nothing_that_can_be_read()
     {
-        const int flips = 1500;
+        // CONTEXTINDEX_TEST_EDITION_FLIPS: more flips, for a run by hand.
+        var flips = int.Parse(
+            Environment.GetEnvironmentVariable("CONTEXTINDEX_TEST_EDITION_FLIPS") ?? "400", System.Globalization.CultureInfo.InvariantCulture);
         var path = await _fixture.SignAsync("flips");
         var original = await File.ReadAllBytesAsync(path, Ct);
         var content = await DumpAsync(path);

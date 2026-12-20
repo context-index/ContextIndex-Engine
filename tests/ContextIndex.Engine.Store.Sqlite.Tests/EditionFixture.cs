@@ -5,6 +5,7 @@
 
 using System.Security.Cryptography;
 using ContextIndex.Engine.Storage;
+using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Testing;
 using Microsoft.Data.Sqlite;
 

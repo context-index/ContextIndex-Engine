@@ -36,3 +36,141 @@ ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.MaxEditionStreamBytes.init -> 
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SealAsync(string! editionPath, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SqliteIndexStore(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.IO.Stream!>>! openEdition) -> void
 const ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.DefaultMaxEditionStreamBytes = 268435456 -> int
+ContextIndex.Engine.Store.Sqlite.EcdsaEditionSigner
+ContextIndex.Engine.Store.Sqlite.EcdsaEditionSigner.EcdsaEditionSigner(System.Security.Cryptography.ECDsa! key) -> void
+ContextIndex.Engine.Store.Sqlite.EcdsaEditionSigner.PublicKey.get -> ContextIndex.Engine.Store.Sqlite.EditionPublicKey!
+ContextIndex.Engine.Store.Sqlite.EcdsaEditionSigner.SignAsync(System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<byte>>
+ContextIndex.Engine.Store.Sqlite.EditionCollection
+ContextIndex.Engine.Store.Sqlite.EditionCollection.<Clone>$() -> ContextIndex.Engine.Store.Sqlite.EditionCollection!
+ContextIndex.Engine.Store.Sqlite.EditionCollection.Deconstruct(out string! Id, out long Documents, out long Passages) -> void
+ContextIndex.Engine.Store.Sqlite.EditionCollection.Documents.get -> long
+ContextIndex.Engine.Store.Sqlite.EditionCollection.Documents.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionCollection.EditionCollection(string! Id, long Documents, long Passages) -> void
+ContextIndex.Engine.Store.Sqlite.EditionCollection.Equals(ContextIndex.Engine.Store.Sqlite.EditionCollection? other) -> bool
+ContextIndex.Engine.Store.Sqlite.EditionCollection.Id.get -> string!
+ContextIndex.Engine.Store.Sqlite.EditionCollection.Id.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionCollection.Passages.get -> long
+ContextIndex.Engine.Store.Sqlite.EditionCollection.Passages.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest
+ContextIndex.Engine.Store.Sqlite.EditionManifest.<Clone>$() -> ContextIndex.Engine.Store.Sqlite.EditionManifest!
+ContextIndex.Engine.Store.Sqlite.EditionManifest.Algorithm.get -> string!
+ContextIndex.Engine.Store.Sqlite.EditionManifest.Algorithm.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest.Collections.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Store.Sqlite.EditionCollection!>!
+ContextIndex.Engine.Store.Sqlite.EditionManifest.Collections.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest.ContentHash.get -> string!
+ContextIndex.Engine.Store.Sqlite.EditionManifest.ContentHash.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest.CreatedAt.get -> System.DateTimeOffset
+ContextIndex.Engine.Store.Sqlite.EditionManifest.CreatedAt.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest.EditionManifest() -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest.EngineVersion.get -> string!
+ContextIndex.Engine.Store.Sqlite.EditionManifest.EngineVersion.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest.Equals(ContextIndex.Engine.Store.Sqlite.EditionManifest? other) -> bool
+ContextIndex.Engine.Store.Sqlite.EditionManifest.Format.get -> int
+ContextIndex.Engine.Store.Sqlite.EditionManifest.Format.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest.KeyId.get -> string!
+ContextIndex.Engine.Store.Sqlite.EditionManifest.KeyId.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest.Publisher.get -> string!
+ContextIndex.Engine.Store.Sqlite.EditionManifest.Publisher.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest.SchemaHash.get -> string!
+ContextIndex.Engine.Store.Sqlite.EditionManifest.SchemaHash.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest.SchemaVersion.get -> int
+ContextIndex.Engine.Store.Sqlite.EditionManifest.SchemaVersion.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionManifest.Vectors.get -> long
+ContextIndex.Engine.Store.Sqlite.EditionManifest.Vectors.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionPublicKey
+ContextIndex.Engine.Store.Sqlite.EditionPublicKey.KeyId.get -> string!
+ContextIndex.Engine.Store.Sqlite.EditionPublicKey.ToPem() -> string!
+ContextIndex.Engine.Store.Sqlite.EditionSigningOptions
+ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.<Clone>$() -> ContextIndex.Engine.Store.Sqlite.EditionSigningOptions!
+ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.EditionSigningOptions(string! publisher, ContextIndex.Engine.Store.Sqlite.IEditionSigner! signer) -> void
+ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.Equals(ContextIndex.Engine.Store.Sqlite.EditionSigningOptions? other) -> bool
+ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.Publisher.get -> string!
+ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.Signer.get -> ContextIndex.Engine.Store.Sqlite.IEditionSigner!
+ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.TimeProvider.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionStatus
+ContextIndex.Engine.Store.Sqlite.EditionStatus.ContentChanged = 2 -> ContextIndex.Engine.Store.Sqlite.EditionStatus
+ContextIndex.Engine.Store.Sqlite.EditionStatus.Expired = 6 -> ContextIndex.Engine.Store.Sqlite.EditionStatus
+ContextIndex.Engine.Store.Sqlite.EditionStatus.KeyRevoked = 5 -> ContextIndex.Engine.Store.Sqlite.EditionStatus
+ContextIndex.Engine.Store.Sqlite.EditionStatus.SchemaMismatch = 7 -> ContextIndex.Engine.Store.Sqlite.EditionStatus
+ContextIndex.Engine.Store.Sqlite.EditionStatus.SignatureInvalid = 3 -> ContextIndex.Engine.Store.Sqlite.EditionStatus
+ContextIndex.Engine.Store.Sqlite.EditionStatus.UnknownKey = 4 -> ContextIndex.Engine.Store.Sqlite.EditionStatus
+ContextIndex.Engine.Store.Sqlite.EditionStatus.Unsigned = 0 -> ContextIndex.Engine.Store.Sqlite.EditionStatus
+ContextIndex.Engine.Store.Sqlite.EditionStatus.Valid = 1 -> ContextIndex.Engine.Store.Sqlite.EditionStatus
+ContextIndex.Engine.Store.Sqlite.EditionVerification
+ContextIndex.Engine.Store.Sqlite.EditionVerification.<Clone>$() -> ContextIndex.Engine.Store.Sqlite.EditionVerification!
+ContextIndex.Engine.Store.Sqlite.EditionVerification.Detail.get -> string?
+ContextIndex.Engine.Store.Sqlite.EditionVerification.Detail.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionVerification.EditionVerification() -> void
+ContextIndex.Engine.Store.Sqlite.EditionVerification.Equals(ContextIndex.Engine.Store.Sqlite.EditionVerification? other) -> bool
+ContextIndex.Engine.Store.Sqlite.EditionVerification.FileHash.get -> string?
+ContextIndex.Engine.Store.Sqlite.EditionVerification.FileHash.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionVerification.IsContentRead.get -> bool
+ContextIndex.Engine.Store.Sqlite.EditionVerification.IsContentRead.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionVerification.IsValid.get -> bool
+ContextIndex.Engine.Store.Sqlite.EditionVerification.Manifest.get -> ContextIndex.Engine.Store.Sqlite.EditionManifest?
+ContextIndex.Engine.Store.Sqlite.EditionVerification.Manifest.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionVerification.Publisher.get -> string?
+ContextIndex.Engine.Store.Sqlite.EditionVerification.Publisher.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionVerification.Status.get -> ContextIndex.Engine.Store.Sqlite.EditionStatus
+ContextIndex.Engine.Store.Sqlite.EditionVerification.Status.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionVerifier
+ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions
+ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.<Clone>$() -> ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions!
+ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.ComputeFileHash.get -> bool
+ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.ComputeFileHash.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.EditionVerifyOptions() -> void
+ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.Equals(ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions? other) -> bool
+ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.KnownFileHash.get -> string?
+ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.KnownFileHash.init -> void
+ContextIndex.Engine.Store.Sqlite.IEditionSigner
+ContextIndex.Engine.Store.Sqlite.IEditionSigner.PublicKey.get -> ContextIndex.Engine.Store.Sqlite.EditionPublicKey!
+ContextIndex.Engine.Store.Sqlite.IEditionSigner.SignAsync(System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<byte>>
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SealSignedAsync(string! editionPath, ContextIndex.Engine.Store.Sqlite.EditionSigningOptions! signing, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.<Clone>$() -> ContextIndex.Engine.Store.Sqlite.TrustedEditionKey!
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.Equals(ContextIndex.Engine.Store.Sqlite.TrustedEditionKey? other) -> bool
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.IsRevoked.get -> bool
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.IsRevoked.init -> void
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.Key.get -> ContextIndex.Engine.Store.Sqlite.EditionPublicKey!
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.Publisher.get -> string!
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.SignedFrom.get -> System.DateTimeOffset?
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.SignedFrom.init -> void
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.SignedUntil.get -> System.DateTimeOffset?
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.SignedUntil.init -> void
+ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.TrustedEditionKey(ContextIndex.Engine.Store.Sqlite.EditionPublicKey! key, string! publisher) -> void
+override ContextIndex.Engine.Store.Sqlite.EcdsaEditionSigner.ToString() -> string!
+override ContextIndex.Engine.Store.Sqlite.EditionCollection.Equals(object? obj) -> bool
+override ContextIndex.Engine.Store.Sqlite.EditionCollection.GetHashCode() -> int
+override ContextIndex.Engine.Store.Sqlite.EditionCollection.ToString() -> string!
+override ContextIndex.Engine.Store.Sqlite.EditionManifest.Equals(object? obj) -> bool
+override ContextIndex.Engine.Store.Sqlite.EditionManifest.GetHashCode() -> int
+override ContextIndex.Engine.Store.Sqlite.EditionManifest.ToString() -> string!
+override ContextIndex.Engine.Store.Sqlite.EditionPublicKey.ToString() -> string!
+override ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.GetHashCode() -> int
+override ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.ToString() -> string!
+override ContextIndex.Engine.Store.Sqlite.EditionVerification.Equals(object? obj) -> bool
+override ContextIndex.Engine.Store.Sqlite.EditionVerification.GetHashCode() -> int
+override ContextIndex.Engine.Store.Sqlite.EditionVerification.ToString() -> string!
+override ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.GetHashCode() -> int
+override ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.ToString() -> string!
+override ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.Equals(object? obj) -> bool
+override ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.GetHashCode() -> int
+override ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.ToString() -> string!
+static ContextIndex.Engine.Store.Sqlite.EditionCollection.operator !=(ContextIndex.Engine.Store.Sqlite.EditionCollection? left, ContextIndex.Engine.Store.Sqlite.EditionCollection? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.EditionCollection.operator ==(ContextIndex.Engine.Store.Sqlite.EditionCollection? left, ContextIndex.Engine.Store.Sqlite.EditionCollection? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.EditionManifest.operator !=(ContextIndex.Engine.Store.Sqlite.EditionManifest? left, ContextIndex.Engine.Store.Sqlite.EditionManifest? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.EditionManifest.operator ==(ContextIndex.Engine.Store.Sqlite.EditionManifest? left, ContextIndex.Engine.Store.Sqlite.EditionManifest? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.EditionPublicKey.FromPem(System.ReadOnlySpan<char> pem) -> ContextIndex.Engine.Store.Sqlite.EditionPublicKey!
+static ContextIndex.Engine.Store.Sqlite.EditionPublicKey.FromSubjectPublicKeyInfo(System.ReadOnlySpan<byte> info) -> ContextIndex.Engine.Store.Sqlite.EditionPublicKey!
+static ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.operator !=(ContextIndex.Engine.Store.Sqlite.EditionSigningOptions? left, ContextIndex.Engine.Store.Sqlite.EditionSigningOptions? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.EditionSigningOptions.operator ==(ContextIndex.Engine.Store.Sqlite.EditionSigningOptions? left, ContextIndex.Engine.Store.Sqlite.EditionSigningOptions? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.EditionVerification.operator !=(ContextIndex.Engine.Store.Sqlite.EditionVerification? left, ContextIndex.Engine.Store.Sqlite.EditionVerification? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.EditionVerification.operator ==(ContextIndex.Engine.Store.Sqlite.EditionVerification? left, ContextIndex.Engine.Store.Sqlite.EditionVerification? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.EditionVerifier.VerifyAsync(string! path, System.Collections.Generic.IReadOnlyCollection<ContextIndex.Engine.Store.Sqlite.TrustedEditionKey!>! trustedKeys, ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Store.Sqlite.EditionVerification!>!
+static ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.operator !=(ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions? left, ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.operator ==(ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions? left, ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.operator !=(ContextIndex.Engine.Store.Sqlite.TrustedEditionKey? left, ContextIndex.Engine.Store.Sqlite.TrustedEditionKey? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.operator ==(ContextIndex.Engine.Store.Sqlite.TrustedEditionKey? left, ContextIndex.Engine.Store.Sqlite.TrustedEditionKey? right) -> bool
