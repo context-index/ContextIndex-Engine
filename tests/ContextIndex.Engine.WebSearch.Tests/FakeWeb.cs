@@ -129,6 +129,10 @@ internal sealed class FakeWeb : IWebHostResolver, IAsyncDisposable
         catch (Exception exception) when (exception is OperationCanceledException or SocketException or ObjectDisposedException)
         {
         }
+        catch (InvalidOperationException) when (_stop.IsCancellationRequested)
+        {
+            // The listener was stopped between two connections, before the next one was awaited.
+        }
         await Task.WhenAll(running);
     }
 
