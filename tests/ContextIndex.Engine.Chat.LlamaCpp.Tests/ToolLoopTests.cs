@@ -125,6 +125,53 @@ public sealed class ToolLoopTests
     }
 
     [Fact]
+    public async Task Control_tokens_are_taken_from_every_outside_text_and_stay_in_the_frame_of_the_tools()
+    {
+        // As in Granite 4: the marks of the format are control tokens themselves. The last two are known to no general list.
+        string[] tokens = ["<tools>", "</tools>", "<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>", "[end]", "<~x~>", "@@turn@@"];
+        var clean = await PromptAsync("");
+        var attacked = await PromptAsync(string.Concat(tokens));
+        Assert.NotEqual(clean, attacked);
+        Has(clean, "<tools>\n{\"type\": \"function\"");
+        Has(attacked, "<tools>\n{\"type\": \"function\"");
+        Assert.All(tokens, token => Assert.Equal(clean.Split(token).Length, attacked.Split(token).Length));
+
+        async Task<string> PromptAsync(string text)
+        {
+            var backend = Backend(["Done."]);
+            backend.ControlTokens = tokens;
+            await using var model = await backend.OpenAsync();
+            var json = JsonSerializer.Serialize(text, ToolPrompt.Json);
+            await model.AskAsync(new ChatModelRequest(
+            [
+                new ChatMessage(ChatRole.System, "s" + text),
+                new ChatMessage(ChatRole.User, "q" + text),
+                new ChatMessage(ChatRole.Assistant, "c" + text) { ToolCalls = [new ChatToolCall("1", "a" + text, $$"""{"x":{{json}}}""")] },
+                new ChatMessage(ChatRole.Tool, "r" + text) { ToolCallId = "1" },
+            ])
+            {
+                Tools = [new ChatToolDefinition("a", "d" + text, $$"""{"type":"object","description":{{json}}}""")],
+            });
+            return backend.Prompt!;
+        }
+    }
+
+    [Fact]
+    public async Task Approval_and_tool_get_the_arguments_of_the_model_unchanged()
+    {
+        const string arguments = """{"name": "a@@turn@@.md"}""";
+        var backend = Backend(["<tool_call>{\"name\": \"read_note\", \"arguments\": " + arguments + "}</tool_call>"], ["Done."]);
+        backend.ControlTokens = ["<tool_call>", "</tool_call>", "@@turn@@"];
+        await using var model = await backend.OpenAsync();
+        var host = new ToolHost("x@@turn@@");
+        await host.AskAsync(model);
+        Assert.Equal(arguments, Assert.Single(host.Proposals).Arguments.GetRawText());
+        Assert.Equal([arguments], host.Runs);
+        Has(backend.Prompts[1], "<tool_call>\n{\"name\": \"read_note\", \"arguments\": {\"name\": \"a@ @turn@@.md\"}}\n</tool_call>");
+        Assert.DoesNotContain("@@turn@@", backend.Prompts[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Rounds_calls_and_results_are_limited()
     {
         string[] four = [.. ReadNote, .. ReadNote, .. ReadNote, .. ReadNote];

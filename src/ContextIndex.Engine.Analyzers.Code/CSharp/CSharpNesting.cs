@@ -23,6 +23,9 @@ internal static class CSharpNesting
     /// </summary>
     public const int MaxRun = 10_000;
 
+    /// <summary>Closing braces without an opening one. The time of the parser grows with the square of their number.</summary>
+    public const int MaxStrayBraces = 1000;
+
     /// <summary>Open brackets and strings inside an interpolated string. The time of the lexer explodes with them.</summary>
     public const int MaxInterpolationDepth = 250;
 
@@ -34,6 +37,7 @@ internal static class CSharpNesting
         CheckLexer(kind, text, cancellationToken);
         var open = new Stack<(SyntaxKind Close, int Run, int Angles)>();
         var (total, run, angles) = (0, 0, 0);
+        var (braces, stray) = (0, 0);
         var count = 0;
         foreach (var token in SyntaxFactory.ParseTokens(text, options: options))
         {
@@ -51,15 +55,21 @@ internal static class CSharpNesting
                         SyntaxKind.OpenBracketToken => SyntaxKind.CloseBracketToken,
                         _ => SyntaxKind.CloseBraceToken,
                     }, run + 1, angles));
+                    braces += type == SyntaxKind.OpenBraceToken ? 1 : 0;
                     total++;
                     (run, angles) = (0, 0);
                     Limit(kind, open.Count, MaxDepth, "Nesting");
                     break;
                 case SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken or SyntaxKind.CloseBraceToken:
+                    if (type == SyntaxKind.CloseBraceToken && braces == 0)
+                    {
+                        Limit(kind, ++stray, MaxStrayBraces, "Nesting");
+                    }
                     // A brace also ends brackets that were left open; another bracket that does not fit closes nothing.
-                    while (open.TryPeek(out var top) && (top.Close == type || (type == SyntaxKind.CloseBraceToken && open.Any(o => o.Close == type))))
+                    while (open.TryPeek(out var top) && (top.Close == type || (type == SyntaxKind.CloseBraceToken && braces > 0)))
                     {
                         open.Pop();
+                        braces -= top.Close == SyntaxKind.CloseBraceToken ? 1 : 0;
                         total -= run;
                         (run, angles) = (top.Run, top.Angles);
                         if (top.Close == type)
@@ -111,9 +121,11 @@ internal static class CSharpNesting
             throw Refusals.TooComplex(kind, "InterpolationNesting", MaxInterpolationDepth);
         }
         var conditions = 0;
-        for (var at = text.IndexOf('#'); at >= 0; at = text.IndexOf('#', at + 1))
+        for (var at = text.IndexOf('#'); at >= 0; at = text.IndexOf('#', at))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var rest = text.AsSpan(at + 1).TrimStart();
+            at = text.Length - rest.Length;
             var isIf = rest.StartsWith("if", StringComparison.Ordinal);
             if (!isIf && !rest.StartsWith("elif", StringComparison.Ordinal))
             {
@@ -122,6 +134,8 @@ internal static class CSharpNesting
             conditions += isIf ? 1 : 0;
             var end = rest.IndexOfAny("\n\r\u0085\u2028\u2029");
             var condition = end < 0 ? rest : rest[..end];
+            // A line has one directive.
+            at += condition.Length;
             Limit(kind, Math.Max(conditions, condition.Count('(') + condition.Count('!')), MaxRun, "Directives");
         }
     }

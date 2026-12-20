@@ -107,6 +107,11 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         {
             throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaNewer));
         }
+        // An edition may come from elsewhere; the host may have checked nothing.
+        if (_sealed && !await SqliteSchema.IsUnchangedAsync(connection, cancellationToken))
+        {
+            throw new StoreFailureException(new EngineMessage(EngineMessageCodes.StoreDamaged));
+        }
         var wasReset = version != 0 && version < SchemaVersion;
         if (mode == StoreOpenMode.ReadWrite)
         {

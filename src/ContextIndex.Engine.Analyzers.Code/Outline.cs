@@ -20,6 +20,9 @@ internal sealed class Outline(string text, CancellationToken cancellationToken)
 
     private readonly LineIndex _lines = new(text);
     private readonly List<TextHeading> _headings = [];
+
+    /// <summary>The lines with a declaration, and the first line that belongs to it.</summary>
+    private readonly Dictionary<int, int> _declared = [];
     private readonly HashSet<int> _used = [];
 
     public string? Title { get; set; }
@@ -49,16 +52,27 @@ internal sealed class Outline(string text, CancellationToken cancellationToken)
         }
     }
 
-    /// <summary>The first line of the comments and annotations directly above a declaration: they belong to it.</summary>
+    /// <summary>
+    /// The first line of the comments and annotations directly above a declaration: they belong to it. Every line is passed over only once,
+    /// for the first declaration below it, so the time stays linear.
+    /// </summary>
     /// <param name="line">The line of the declaration.</param>
     /// <param name="markers">How such a line begins.</param>
     public int WithLeading(int line, ReadOnlySpan<string> markers)
     {
-        while (line > 1 && !_used.Contains(line - 1) && StartsWithAny(Line(line - 1).TrimStart(), markers))
+        // Only the first declaration of a line counts (see Add): the others get the same line.
+        if (_declared.TryGetValue(line, out var known))
         {
-            line--;
+            return known;
         }
-        return line;
+        var first = line;
+        while (first > 1 && !_used.Contains(first - 1) && !_declared.ContainsKey(first - 1)
+            && StartsWithAny(Line(first - 1).TrimStart(), markers))
+        {
+            first--;
+        }
+        _declared.Add(line, first);
+        return first;
     }
 
     /// <summary>One line without repeated white space and of limited length.</summary>

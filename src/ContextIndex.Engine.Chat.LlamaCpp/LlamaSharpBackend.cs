@@ -63,6 +63,8 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
 
         public string? ChatTemplate { get; } = Read(model, "tokenizer.chat_template");
 
+        public IReadOnlyList<string> ControlTokens { get; } = LlamaNative.Run(() => ReadControlTokens(model), EngineMessageCodes.ChatModelLoadFailed);
+
         public int Count(string text, bool wholePrompt) =>
             LlamaNative.Run(() => model.Tokenize(text, wholePrompt, special: true, Encoding.UTF8).Length, EngineMessageCodes.ChatModelFailed);
 
@@ -79,6 +81,27 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             EngineMessageCodes.ChatTemplateUnsupported);
 
         public void Dispose() => model.Dispose();
+
+        private static List<string> ReadControlTokens(SafeLlamaModelHandle model)
+        {
+            var texts = new List<string>();
+            var buffer = new byte[256];
+            for (var id = 0; id < model.Vocab.Count; id++)
+            {
+                LLamaToken token = id;
+                if (!token.IsControl(model) && !token.IsEndOfGeneration(model))
+                {
+                    continue;
+                }
+                // The length is negative or larger than the buffer when the text does not fit.
+                var length = (int)model.TokenToSpan(token, buffer, special: true);
+                if (length > 0 && length <= buffer.Length)
+                {
+                    texts.Add(Encoding.UTF8.GetString(buffer, 0, length));
+                }
+            }
+            return texts;
+        }
 
         private static int ReadTrainedContext(SafeLlamaModelHandle model)
         {

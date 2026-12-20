@@ -32,6 +32,9 @@ internal interface ILlamaVocabulary : IDisposable
     /// <summary>The program of the chat template as the file states it, or null. It is only looked at, never run.</summary>
     string? ChatTemplate { get; }
 
+    /// <summary>The texts of the tokens that steer the model: the parts of its chat template, the ends of an answer.</summary>
+    IReadOnlyList<string> ControlTokens { get; }
+
     /// <summary>The tokens of a text; a whole prompt also gets the start token the model expects.</summary>
     int Count(string text, bool wholePrompt);
 
