@@ -34,3 +34,15 @@ revision includes them.
 | 16 | 3.7, 3.11, section 9 question 5 | PDF is a package of its own and is read by PdfPig in a helper process, one process per document. Memory, time, pages and output are limited from outside; a crash refuses only its document. |
 | 17 | 4.1 | The helper is the assembly of the package itself, started with the .NET host of the app. The package ships no executable, no native file and no copy of PdfPig. Self-contained and single-file apps start themselves as the helper. |
 | 18 | 3.7 | The code that puts right-to-left text of a PDF page into reading order comes from ContextIndex (`PROVENANCE.md`). |
+
+## 2026-12-20: index builder, rebuild and swap
+
+| # | Design section | Decision |
+|---|---|---|
+| R1 | 3.1 | `IndexBuilder` takes an unopened store instead of a store factory and an output path. `SqliteIndexStore.SealAsync` already writes the finished file in one step. |
+| R2 | 3.8 | All versions of a collection are in one meta value, so every step of a rebuild, not only the swap, is one write. The builder uses the same way for a first build. |
+| R3 | 3.8 | Every collection records its engine format. The format of the store alone cannot say which collections are already rebuilt. |
+| R4 | 3.8 | `RebuildPolicy.Automatic` rebuilds at the next `SyncAsync`. The engine still starts no work by itself. |
+| R5 | 3.5, 3.8 | `ResolvePassageAsync` replaces the event `PassageRemap`: events carry no document keys, and the host only needs the references it has stored. |
+| R6 | 3.8 | A rebuild that would lose documents or vectors does not swap. The host can allow it, except when a source could not be listed completely. |
+| R7 | 3.6 | Vectors of equal passages are reused only when the old version has the current engine format. |

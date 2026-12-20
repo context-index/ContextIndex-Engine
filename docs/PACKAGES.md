@@ -12,7 +12,7 @@ published yet.
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`) | none |
-| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
+| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
@@ -60,6 +60,66 @@ SearchResult result = await engine.SearchAsync(new SearchQuery(text, ["books"]),
 With `UseStores(StoreSet)` a collection names its store (`CollectionSpec.StoreId`), `SyncAsync` takes the store id, and `SearchStoresAsync`
 searches several stores at once. The engine owns what it was given: disposing it cancels running work, waits for it and closes the stores.
 The engine does not store the collections; the host sets them after every start.
+
+## Building an index in one call
+
+`IndexBuilder` is for a build tool, a test, or an index that ships with an application:
+
+```csharp
+await using var store = new SqliteIndexStore(workFile);
+RebuildResult result = await IndexBuilder.Create("docs")
+    .AddSource(FileSource.Create(sourceId, folder, ScanPolicy.Documents))
+    .AddAnalyzers(DocumentAnalyzers.Default)
+    .UseChunking(new ChunkerOptions { TargetCharacters = 800 })   // optional
+    .UseEmbeddings(provider)                                      // optional
+    .UseStore(store)
+    .BuildAsync(progress, ct);
+if (result.IsSwapped) await store.SealAsync("docs.edition", ct);  // optional: one read-only file
+```
+
+The store stays open and belongs to the caller. A collection appears in searches only when it is complete, also in a store that has an
+older version of it: the builder uses the rebuild described below. Equal sources and settings give the same documents and passages in the
+same order. The files are not equal byte by byte, because every store has its own random id.
+
+## Rebuilding a collection
+
+An index of another engine format is never migrated. `IndexEngine.RebuildAsync` builds a new version of the collection next to the one in use
+and swaps them. By default the host decides when (`RebuildPolicy.AskHost`): opening raises `RebuildRequired`, and index runs of the
+collection fail with `StoreRebuildRequired` until then. With `RebuildPolicy.Automatic` the next `SyncAsync` rebuilds.
+
+1. **Start.** The run takes the write lease and records the new version before its first document.
+2. **Build.** It reads every source and, with `RebuildOptions.Embeddings`, computes the vectors.
+3. **Validate.** The new version must have every document that was read. A source that could not be listed completely always ends the rebuild
+   with `RebuildSourceIncomplete`. Documents of the old version that cannot be read now, and passages without a vector, end it with
+   `RebuildIncomplete`, unless `AllowMissingContent` is set.
+4. **Swap.** One write in the store puts the new version in use. The engine reads it back; only then is the swap done.
+5. **Clean up.** The old version is deleted. With `KeepPrevious` it stays until `ConfirmRebuildAsync`; `RevertRebuildAsync` goes back to it.
+
+| Case | Result |
+|---|---|
+| A search during the rebuild | answered from the old version; `SearchResult.State` is `Rebuilding` |
+| A search during the swap | runs again when the version it used was replaced, so it does not mix two versions |
+| Cancelled, failed, or the process ends before the swap | the old version stays in use; the next `RebuildAsync` goes on with what is committed, and `RevertRebuildAsync` discards it |
+| The process ends after the swap | the new version is in use; the next run of the collection deletes the rest of the old one |
+| The old version cannot be deleted | the run is `Completed` with `CleanupException`; the next run tries again |
+| Another run or builder writes to the collection | `Cancelled` with `IndexingElsewhere`. Normal runs wait for the next time too, because a rebuild has the write lease to its end |
+| Another embedding model than the collection has, or none | `VectorSpaceMismatch` before anything is read, unless `AllowSpaceChange` is set |
+
+Progress goes to `IProgress<RebuildProgress>` and, as the same events, to the event sink; `IndexSwapped` follows the swap.
+
+**Space.** Until the old version is deleted, the store holds both. SQLite reuses the freed space but does not make the file smaller.
+
+**Stored references.** Passages can move in a rebuild. `IndexEngine.ResolvePassageAsync` finds the passage of a stored `PassageRef` again:
+`Exact`, `Moved` (the same text at another position) or `Missing`.
+
+**Reading the store directly.** A rebuilt collection is stored under another id. Searches, runs, `CollectionEmbedder` and `VectorSpaceGuard` take
+the collection id as always; calls such as `ListDocumentsAsync` need the id of `IndexEngine.GetStoredCollectionIdAsync`.
+
+**Several collections in one store.** Each collection records its own format (`engine.collection.<id>.versions` in the store's meta). The store
+counts as rebuilt when all collections set in the engine are.
+
+**Not covered:** a change of the database schema. `SqliteIndexStore` still empties an index with an older schema when it opens it
+(`IndexReset`), so there is no old version to search during that rebuild.
 
 ## Indexing a collection
 
