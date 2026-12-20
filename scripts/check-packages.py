@@ -19,7 +19,10 @@ import engine_packages as engine  # noqa: E402
 
 make_sbom = importlib.import_module("make-sbom")
 
-REQUIRED = {"README.md", "LICENSE.md", "THIRD-PARTY-NOTICES.md", "natives.json", "contextindex-icon-128.png"}
+ICON = "icon-512.png"
+REQUIRED = {"README.md", "LICENSE.md", "THIRD-PARTY-NOTICES.md", "natives.json", ICON}
+ICON_SOURCE = "docs/brand/" + ICON
+PLACEHOLDER = re.compile(r"\b(todo|fixme|tbd|xxx|lorem|ipsum|placeholder|coming soon)\b|<your |\{\{", re.IGNORECASE)
 PLUMBING = re.compile(r"(_rels/\.rels|\[Content_Types\]\.xml|package/services/metadata/core-properties/\w+\.psmdcp)")
 
 
@@ -39,9 +42,11 @@ def content_problems(package):
     frameworks = {name.split("/")[1] for name in libraries}
     if not frameworks or len(libraries) != 2 * len(frameworks):
         errors.append(f"{file}: every target framework needs the assembly and its XML documentation")
-    for field in ("authors", "description", "tags", "readme", "icon", "license", "projectUrl", "releaseNotes", "copyright"):
+    for field in ("authors", "title", "description", "tags", "readme", "icon", "license", "projectUrl", "releaseNotes", "copyright"):
         if not engine.text_of(package.metadata, field):
             errors.append(f"{file}: the metadata has no {field}")
+    errors.extend(metadata_problems(package))
+    errors.extend(readme_problems(package))
     source = package.metadata.get("repository")
     if source is None or source.get("type") != "git" or not re.fullmatch(r"[0-9a-f]{40}", source.get("commit", "")):
         errors.append(f"{file}: the metadata has no repository commit")
@@ -51,6 +56,63 @@ def content_problems(package):
             errors.append(f"{file}: {name} contains a path of the build machine")
     if not package.path.with_suffix(".snupkg").is_file():
         errors.append(f"{file}: no symbol package")
+    return errors
+
+
+def metadata_problems(package):
+    """Title, description, tags, icon, repository and licence of the nuspec."""
+    errors, file, fields = [], package.path.name, package.metadata
+    description, tags = engine.text_of(fields, "description"), engine.text_of(fields, "tags").replace(";", " ").split()
+    if description and (len(description) < 40 or PLACEHOLDER.search(description) or not description.endswith(".")):
+        errors.append(f"{file}: the description must be one real sentence (at least 40 characters, ending with a full stop)")
+    if description and len(description) > 1000:
+        errors.append(f"{file}: the description is longer than 1000 characters")
+    title = engine.text_of(fields, "title")
+    if title and (PLACEHOLDER.search(title) or title == package.id):
+        errors.append(f"{file}: the title must be a readable name, not the package id")
+    if tags and (len(tags) < 4 or "contextindex" not in tags or len(set(tags)) != len(tags)):
+        errors.append(f"{file}: the tags need contextindex, at least four different tags in all")
+    if engine.text_of(fields, "icon") not in ("", ICON):
+        errors.append(f"{file}: the icon must be {ICON}")
+    if ICON in package.files:
+        icon = package.files[ICON]
+        if icon[:8] != b"\x89PNG\r\n\x1a\n" or len(icon) > 1024 * 1024:
+            errors.append(f"{file}: {ICON} is not a PNG file of at most 1 MB")
+    source = fields.get("repository")
+    if source is not None and (source.get("branch") != "main" or not source.get("url", "").startswith("https://github.com/")):
+        errors.append(f"{file}: the metadata has no repository branch main and a GitHub url")
+    if engine.text_of(fields, "requireLicenseAcceptance") not in ("", "false"):
+        errors.append(f"{file}: requireLicenseAcceptance must be off")
+    license_element = fields.get("license")
+    if license_element is not None and license_element.get("type") == "file" and engine.text_of(fields, "license") != "LICENSE.md":
+        errors.append(f"{file}: the licence file must be LICENSE.md")
+    return errors
+
+
+def readme_problems(package):
+    """The README opens with what the package is, has the install line, an example, the link to PACKAGES.md and the licence."""
+    readme = package.files.get("README.md")
+    if readme is None:
+        return []
+    file, text = package.path.name, readme.decode("utf-8")
+    body = re.sub(r"<!--.*?-->\s*", "", text.replace("\r\n", "\n"), flags=re.DOTALL)
+    errors = []
+    lines = body.splitlines()
+    if not lines or lines[0].strip() != "# " + package.id:
+        errors.append(f"{file}: the README must start with the heading # {package.id}")
+    elif len(lines) < 3 or not lines[1].strip() == "" or not lines[2].strip() or lines[2].startswith(("#", "`", "-")):
+        errors.append(f"{file}: the README must say what the package is right after the heading")
+    if f"dotnet add package {package.id}" not in body:
+        errors.append(f"{file}: the README has no install line (dotnet add package {package.id})")
+    if not re.search(r"```csharp\n.*?\n```", body, re.DOTALL):
+        errors.append(f"{file}: the README has no C# example")
+    if "docs/PACKAGES.md" not in body:
+        errors.append(f"{file}: the README has no link to docs/PACKAGES.md")
+    if not re.search(r"licen[sc]e", body, re.IGNORECASE) or "LICENSE.md" not in body:
+        errors.append(f"{file}: the README does not name the licence and link LICENSE.md")
+    match = PLACEHOLDER.search(body)
+    if match:
+        errors.append(f"{file}: the README still contains a placeholder ({match.group(0)})")
     return errors
 
 
@@ -69,6 +131,8 @@ def check(folder, repository=engine.REPOSITORY):
             errors.extend(make_sbom.sbom_problems(package, *closures[package.id]))
         except engine.PackageError as error:
             errors.append(str(error))
+    if not (repository / ICON_SOURCE).is_file():
+        errors.append(f"{ICON_SOURCE} is missing: the packages have no icon")
     found = {package.id for package in packages}
     expected = {path.stem for path in (repository / "src").glob("*/*.csproj")}
     if found != expected:

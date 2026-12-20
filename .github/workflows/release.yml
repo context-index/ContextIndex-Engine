@@ -52,6 +52,7 @@ jobs:
       - name: Put an SPDX SBOM into every package
         run: python3 scripts/make-sbom.py artifacts/packages artifacts/sbom
       - run: python3 scripts/check-packages.py artifacts/packages
+      - run: python3 scripts/test-install.py artifacts/packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages

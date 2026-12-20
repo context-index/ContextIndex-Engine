@@ -5,6 +5,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Chat orchestration over the engine's search. Managed only: no model runtime, no native file, no network. -->
   <PropertyGroup>
+    <Title>ContextIndex Chat with citations</Title>
+    <PackageTags>$(PackageTags);chat;llm;citations;retrieval-augmented-generation</PackageTags>
     <Description>Chat over a ContextIndex Engine index: retrieval with citations, prompts within a token budget, streamed answers and tools that run only after the host approved them. Bring your own model through IChatModel.</Description>
     <RootNamespace>ContextIndex.Engine.Chat</RootNamespace>
   </PropertyGroup>

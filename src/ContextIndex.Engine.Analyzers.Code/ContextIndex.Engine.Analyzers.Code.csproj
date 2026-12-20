@@ -6,6 +6,8 @@
   <!-- Code analyzers: C# with Roslyn (syntax only), ten languages with the native TreeSitter grammars; SQL, Dart, Mermaid and project
        files with own readers. -->
   <PropertyGroup>
+    <Title>ContextIndex Code analyzers</Title>
+    <PackageTags>$(PackageTags);analyzer;source-code;sql;csharp;tree-sitter</PackageTags>
     <Description>Code analyzers of ContextIndex Engine: source code, SQL, diagrams and project files are indexed with their namespaces, types and members as headings. C# with Roslyn, ten languages with TreeSitter.</Description>
     <RootNamespace>ContextIndex.Engine.Analyzers.Code</RootNamespace>
     <!-- The functions of the native TreeSitter library are called directly. -->

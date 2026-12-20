@@ -52,6 +52,7 @@ jobs:
           dotnet pack ContextIndex.Engine.slnx -c Release --no-build -o artifacts/packages
           python3 scripts/make-sbom.py artifacts/packages
           python3 scripts/check-packages.py artifacts/packages
+          python3 scripts/test-install.py artifacts/packages
 
   secret-scan:
     name: secret scan (gitleaks)

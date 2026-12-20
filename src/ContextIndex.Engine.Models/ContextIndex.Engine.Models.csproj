@@ -6,6 +6,8 @@
   <!-- Model catalog, installer and Hugging Face client. Only the .NET base library and Engine.Abstractions (error codes, events); no
        native files. ContextIndex.Engine does not reference this package (closure test). -->
   <PropertyGroup>
+    <Title>ContextIndex Model installer</Title>
+    <PackageTags>$(PackageTags);models;huggingface;download;checksum</PackageTags>
     <Description>Model files for ContextIndex Engine: a catalog with pinned checksums, an installer for downloads and local folders that activates a model in one step, and a small Hugging Face client.</Description>
     <RootNamespace>ContextIndex.Engine.Models</RootNamespace>
   </PropertyGroup>
