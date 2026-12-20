@@ -5,7 +5,7 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.DisposeAsync() -> System.Thr
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.GenerateAsync(ContextIndex.Engine.Chat.ChatModelRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.Chat.ChatModelUpdate!>!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.Info.get -> ContextIndex.Engine.Chat.ChatModelInfo!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.Status.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus!
-ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.UnloadAsync() -> System.Threading.Tasks.Task<bool>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.UnloadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ConfigureNativeLibrary.get -> bool

@@ -44,6 +44,14 @@ Every package also contains its licence, `THIRD-PARTY-NOTICES.md`, an SPDX SBOM 
 the native files it brings to an application with platform, checksum, origin and licence (`RELEASING.md`). Operating systems and processors of
 every package: [PLATFORMS.md](PLATFORMS.md).
 
+## Which .NET a package needs
+
+An application needs **.NET 11** (SDK 11.0.100 or later, `global.json`) for every package except one: `ContextIndex.Engine.Abstractions`
+also targets .NET 10, because plugins for .NET 10 hosts only use the contracts. The other packages target `net11.0` alone; none of them
+is tested on .NET 10. `ContextIndex.Engine.Hosting` needs .NET 11 in any case: the `Microsoft.Extensions` abstractions that it uses come
+with the .NET 11 runtime, not from a package. Both target frameworks of `Abstractions` have the same public API; package validation
+checks that. The public API of every package is frozen and compared at every release: [API-COMPATIBILITY.md](API-COMPATIBILITY.md).
+
 ## Samples
 
 `samples/` has five small console programs that a newcomer can copy, each with its own README: [IndexAndSearch](../samples/IndexAndSearch/README.md)

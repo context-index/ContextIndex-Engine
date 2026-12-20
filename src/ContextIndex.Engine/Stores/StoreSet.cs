@@ -113,9 +113,13 @@ public sealed partial class StoreSet : IAsyncDisposable
     public ValueTask<bool> CloseAsync(string storeId, CancellationToken cancellationToken = default) =>
         CloseAsync(storeId, remove: false, cancellationToken);
 
-    /// <summary>Closes the stores unused for <see cref="StoreSetOptions.IdleTimeout"/>; a timer calls it too. Returns how many.</summary>
-    public async ValueTask<int> CloseIdleAsync()
+    /// <summary>
+    /// Closes the stores unused for <see cref="StoreSetOptions.IdleTimeout"/>; a timer calls it too. Returns how many. The token is
+    /// checked before the first store is chosen; once stores are chosen, they are closed completely.
+    /// </summary>
+    public async ValueTask<int> CloseIdleAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (_options.IdleTimeout == Timeout.InfiniteTimeSpan)
         {
             return 0;

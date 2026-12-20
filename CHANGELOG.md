@@ -27,6 +27,9 @@ First preview.
 - `samples/`: five small console samples (index and search, search by meaning, chat with tool approval, scheduled reindex, documents and
   code), each with a README and a smoke test. They are not packed.
 - Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
+- Public API: every package lists its API in `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`; the build fails on any difference,
+  `scripts/check-public-api.py` guards the files and the analyzer rules, and package validation compares the next stable release with this
+  one. Rules for breaking changes: `docs/API-COMPATIBILITY.md`.
 - `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native
   ONNX Runtime.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.

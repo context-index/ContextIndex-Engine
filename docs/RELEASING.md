@@ -10,8 +10,10 @@ Packages are published to nuget.org only by the workflow `release.yml`, started 
 
 1. `VersionPrefix` and `VersionSuffix` in `Directory.Build.props` are the new version. All packages share it.
 2. `CHANGELOG.md` has the version with its date, and "Index rebuild required" when the index format changed.
-3. The entries of `PublicAPI.Unshipped.txt` move to `PublicAPI.Shipped.txt` in every package.
-4. From the second release on, `PackageValidationBaselineVersion` in `src/Directory.Build.props` is the last released version.
+3. Stable versions only: `python3 scripts/check-public-api.py --freeze` moves the entries of `PublicAPI.Unshipped.txt` to `PublicAPI.Shipped.txt`
+   in every package. A preview keeps them unshipped. The release workflow checks this (`check-public-api.py --release`).
+4. From the second stable release on, `PackageValidationBaselineVersion` in `src/Directory.Build.props` is the last released version
+   (the workflow checks that too). The rules for breaking changes are in [API-COMPATIBILITY.md](API-COMPATIBILITY.md).
 5. `natives.json` and `THIRD-PARTY-NOTICES.md` match the dependencies (see "When a dependency changed"). CI checks this.
 6. CI is green on `main`.
 

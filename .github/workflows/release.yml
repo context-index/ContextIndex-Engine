@@ -46,6 +46,8 @@ jobs:
             exit 1
           fi
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The tagged commit is not on main."; exit 1; }
+      - name: The public API is frozen and the next release is compared with this one
+        run: python3 scripts/check-public-api.py --release
       - run: dotnet build ContextIndex.Engine.slnx -c Release -m:2
       - run: dotnet test --solution ContextIndex.Engine.slnx -c Release --no-build
       - run: dotnet pack ContextIndex.Engine.slnx -c Release --no-build -o artifacts/packages

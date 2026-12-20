@@ -132,5 +132,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/check-workflows.py
+      - name: Public API files and analyzer severities
+        run: python3 scripts/check-public-api.py
       - name: Tests of the release scripts
         run: python3 -m unittest discover -s scripts/tests
