@@ -102,10 +102,11 @@ foreach (var hit in result.Hits)
 | Platform | State |
 |---|---|
 | Windows x64 | developed and tested here |
-| Windows ARM64, Linux x64, Linux ARM64, macOS ARM64 | expected to work, not tested yet |
+| Linux x64 | all tests run in a container |
+| Windows ARM64, Linux ARM64, macOS ARM64 | expected to work, not tested yet |
 | macOS x64 (Intel) | expected to work without `ContextIndex.Engine.Embeddings.Onnx`, not tested yet |
 
-Details for every package: [docs/PLATFORMS.md](docs/PLATFORMS.md).
+Details for every package: [docs/PLATFORMS.md](docs/PLATFORMS.md). What ran on Linux, with numbers: [docs/CROSS-PLATFORM.md](docs/CROSS-PLATFORM.md).
 
 ## Build and test
 
@@ -115,6 +116,8 @@ Requires the .NET SDK named in `global.json`. All packages restore from nuget.or
 dotnet build ContextIndex.Engine.slnx
 dotnet test --solution ContextIndex.Engine.slnx
 ```
+
+`bash scripts/test-linux.sh` runs the same tests on Linux in a container (needs Docker).
 
 ## Documentation
 

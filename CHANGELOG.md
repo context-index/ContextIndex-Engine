@@ -27,6 +27,8 @@ First preview.
 - `samples/`: five small console samples (index and search, search by meaning, chat with tool approval, scheduled reindex, documents and
   code), each with a README and a smoke test. They are not packed.
 - Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
+- `FileSystemConnector` opens only regular files. On Linux and macOS a named pipe in a folder no longer stops a run.
+- `scripts/test-linux.sh` builds and tests the engine on Linux in a container; results in `docs/CROSS-PLATFORM.md`.
 - `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native
   ONNX Runtime.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.

@@ -29,8 +29,8 @@ brings. This page lists them and says what is tested and what is only expected.
 |---|---|---|
 | win-x64 | `windows-latest` | tested on a developer's machine |
 | win-arm64 | `windows-11-arm` | expected; no CI run yet |
-| linux-x64 | `ubuntu-latest` | expected; no CI run yet |
-| linux-arm64 | `ubuntu-24.04-arm` | expected; no CI run yet |
+| linux-x64 | `ubuntu-latest` | tested in a container ([CROSS-PLATFORM.md](CROSS-PLATFORM.md)); no CI run yet |
+| linux-arm64 | `ubuntu-24.04-arm` | expected; only one small test project ran, emulated; no CI run yet |
 | osx-arm64 | `macos-latest` | expected; no CI run yet |
 | osx-x64 | `macos-15-intel` | expected without embeddings; no CI run yet |
 
