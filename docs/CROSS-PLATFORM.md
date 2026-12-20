@@ -57,6 +57,10 @@ Measured on 20 December 2026 at commit `ba1dd54`, on an x64 computer. The contai
 
 Seconds are the run time of the project on its own, without the build. Most of the time of the chat tests is the real model on the processor.
 
+Later run of `ContextIndex.Engine.Analyzers.Code.Tests` alone, at commit `0e59e80` (Debug, 4 GB container): 222 tests, 222 passed, 0 failed,
+0 skipped, 192.7 seconds. The project now has more tests for hostile input, which take most of the time. At commit `9f5ee5b` the same project
+ended with exit code 134 after 114 tests (see "What the first run on Linux found").
+
 With the real models `multilingual-e5-small` (ONNX Runtime) and Qwen2.5 0.5B Instruct Q4_K_M (llama.cpp, on the processor) the tests of embeddings
 and chat ran too. Without the variables that name the models these tests are skipped.
 
@@ -86,6 +90,7 @@ ONNX Runtime or llama.cpp on ARM64.
 | The memory test of the streamed write in the PostgreSQL store failed in some runs | test: it measures the whole process, and other tests ran beside it | tests that measure memory run alone |
 | The test of ignored files in the file watcher failed | test: writing a file is a different number of events on Linux | markers that cause exactly one event |
 | The test of searches during rebuilds failed | test: all rebuilds could end before the first search | the test waits for searches |
+| A Ruby file with a heredoc name of 256 to about 1,029 characters ended the test process (SIGABRT, exit code 134). The Ruby grammar of TreeSitter.DotNet 1.3.0 keeps the length of the name in one byte, and its Linux and macOS builds keep the C assertion that notices it. The Windows builds have no assertions | error in the engine, Linux and macOS | such files are refused with `DocumentTooComplex` (limit `HeredocName`, 255 characters) before TreeSitter reads them, on every system |
 
 There was no error from upper and lower case, path separators, line endings or file locks. The container has no language set and runs in UTC, so
 other system languages and time zones were not tried.

@@ -24,6 +24,10 @@ internal sealed unsafe class TreeSitterAnalyzer(SyntaxRules rules, CodeAnalyzerO
 
     protected override void Read(string kind, string text, Outline outline, CancellationToken cancellationToken)
     {
+        if (rules.Kind == "ruby")
+        {
+            RubyHeredocs.Check(kind, text, cancellationToken);
+        }
         for (var i = 0; i < rules.Grammars.Count; i++)
         {
             var isLast = i == rules.Grammars.Count - 1;

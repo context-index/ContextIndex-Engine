@@ -39,6 +39,9 @@ First preview.
 - `RebuildAsync` with vectors in the SQLite store: the vector of an unchanged passage is found through the index on the text hash. Before, the time
   grew with the square of the number of passages. The file format did not change.
 - `FileSystemConnector` opens only regular files. On Linux and macOS a named pipe in a folder no longer stops a run.
+- Ruby files with a heredoc name of more than 255 characters are refused with `DocumentTooComplex` (limit `HeredocName`) before TreeSitter
+  reads them. On Linux and macOS such a name ended the host process: the Ruby grammar of TreeSitter.DotNet 1.3.0 keeps the length of the
+  name in one byte and fails a C assertion (SIGABRT). The check takes every `<<` of the file in linear time, also in strings and comments.
 - `scripts/test-linux.sh` builds and tests the engine on Linux in a container; results in `docs/CROSS-PLATFORM.md`.
 - `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native
   ONNX Runtime.

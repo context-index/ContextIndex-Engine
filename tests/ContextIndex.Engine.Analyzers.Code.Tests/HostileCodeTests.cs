@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Diagnostics;
+using System.Globalization;
 using ContextIndex.Engine.Sources;
 
 namespace ContextIndex.Engine.Analyzers.Code.Tests;
@@ -179,6 +180,9 @@ public sealed class HostileCodeTests
             "declarations below a long comment" => Fill("", "//\n", Size / 2) + Fill("", "a;", Size / 2),
             "annotated members of a deep class" => Fill(string.Concat(Enumerable.Repeat("class C {\n", 12)), "@A x;\n", Size),
             "classes below a long comment" => Fill("", "//\n", Size / 4) + Fill("", "class A{}", Size / 4),
+            // Every name is just short enough, and many begin inside others; the last one is too long, so the whole file is looked at.
+            "heredoc names just below the limit" =>
+                Fill("", "<<~'" + string.Concat(Enumerable.Repeat("<<a", 80)) + "'\n<<-\"" + new string('b', 250) + "\"\n", Size) + "<<" + new string('A', 256),
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };
     }
@@ -192,6 +196,7 @@ public sealed class HostileCodeTests
     [InlineData("dart", "declarations below a long comment")]
     [InlineData("dart", "annotated members of a deep class")]
     [InlineData("javascript", "classes below a long comment")]
+    [InlineData("ruby", "heredoc names just below the limit")]
     public async Task A_long_file_costs_no_quadratic_time(string kind, string shape)
     {
         var text = LongFile(shape);
@@ -199,6 +204,58 @@ public sealed class HostileCodeTests
         var time = Stopwatch.StartNew();
         await ReadsAsync(kind, text);
         Assert.InRange(time.Elapsed.TotalSeconds, 0, 15);
+    }
+
+    /// <summary>
+    /// The Ruby grammar keeps the length of a heredoc name in one byte. On Linux and macOS a name of 256 to about 1,029 characters ended the
+    /// process. Such names are refused before the parser sees them, on every system alike.
+    /// </summary>
+    [Theory]
+    [InlineData("x = <<{0}\na\n{0}\n")]
+    [InlineData("x = <<-{0}\na\n  {0}\n")]
+    [InlineData("x = <<~{0}\n  a\n  {0}\n")]
+    [InlineData("x = <<'{0}'\na\n{0}\n")]
+    [InlineData("x = <<~\"{0}\"\na #{{b}}\n{0}\n")]
+    [InlineData("x = <<-`{0}`\nls\n{0}\n")]
+    [InlineData("x = f(<<A, <<{0})\na\nA\nb\n{0}\n")]
+    [InlineData("x = <<~A\n  #{{<<~{0}}}\n  b\n  {0}\n  A\n")]
+    [InlineData("# a comment <<{0}\n")]
+    [InlineData("x = \"<<-'{0}'\"\n")]
+    public async Task Ruby_heredoc_names_longer_than_the_scanner_keeps_are_refused(string shape)
+    {
+        foreach (var (length, reads) in ((int, bool)[])[(1, true), (255, true), (256, false), (257, false), (1029, false), (1030, false), (5000, false)])
+        {
+            var text = string.Format(CultureInfo.InvariantCulture, shape, new string('A', length));
+            Assert.True(reads == await ReadsAsync("ruby", text), $"{length}: {shape}");
+        }
+    }
+
+    [Fact]
+    public async Task Ruby_heredoc_names_are_counted_as_the_scanner_counts_them()
+    {
+        // A quoted name goes on across lines, and up to the end of the file without its closing quote.
+        Assert.False(await ReadsAsync("ruby", "x = <<'" + new string('a', 200) + "\n" + new string('b', 60) + "'\nc\n"));
+        Assert.False(await ReadsAsync("ruby", "x = <<\"" + new string('a', 256)));
+        Assert.True(await ReadsAsync("ruby", "x = <<\"" + new string('a', 255)));
+        // A pair of surrogates is one character, and every character outside ASCII may belong to a name.
+        Assert.True(await ReadsAsync("ruby", "x = <<\"" + string.Concat(Enumerable.Repeat("\uD83D\uDE00", 255)) + "\"\n"));
+        Assert.False(await ReadsAsync("ruby", "x = <<\"" + string.Concat(Enumerable.Repeat("\uD83D\uDE00", 256)) + "\"\n"));
+        Assert.True(await ReadsAsync("ruby", "x = <<" + new string('\u00E4', 255) + "\n"));
+        Assert.False(await ReadsAsync("ruby", "x = <<" + new string('\u00E4', 256) + "\n"));
+        // Long words that are no heredoc names.
+        Assert.True(await ReadsAsync("ruby", "class << self\n  def " + new string('a', 300) + "; end\nend\nx << " + new string('b', 300) + "\n"));
+        Assert.True(await ReadsAsync("ruby", "x = <<" + new string('a', 200) + "." + new string('a', 200) + "\n"));
+        Assert.True(await ReadsAsync("ruby", "x = <<'" + new string('a', 200) + "' + '" + new string('b', 200) + "'\n"));
+        // Other languages are not concerned.
+        Assert.True(await ReadsAsync("python", "x = 1 <<" + new string('a', 300) + "\n"));
+    }
+
+    [Fact]
+    public async Task Ruby_with_heredocs_is_read()
+    {
+        var document = await AnalyzerTests.AnalyzeAsync(
+            "ruby", "class A\n  X = <<~'" + new string('E', 255) + "'\n    text\n  " + new string('E', 255) + "\n  def f\n    <<-B\n    b\n    B\n  end\nend\n");
+        Assert.Equal(["1:class A", "2:f"], document.Headings.Select(heading => $"{heading.Level}:{heading.Title}"));
     }
 
     [Fact]

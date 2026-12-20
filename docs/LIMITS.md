@@ -38,7 +38,8 @@ bounded amount of time and memory. This page lists them with their defaults. MiB
 | `PdfAnalyzerOptions.MaxReadTime` | 1 minute | the helper process is ended, the document is refused |
 | `PdfAnalyzerOptions.MaxHelpers` | 2 | further documents wait |
 
-Fixed limits: the XML of an Office file may be nested 256 levels deep; a C# file may have 1,000 open brackets.
+Fixed limits: the XML of an Office file may be nested 256 levels deep; a C# file may have 1,000 open brackets; a heredoc name in a Ruby
+file may have 255 characters (a longer one ended the process on Linux and macOS in the Ruby grammar of TreeSitter).
 
 ## Web
 
