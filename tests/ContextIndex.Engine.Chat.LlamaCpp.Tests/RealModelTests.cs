@@ -79,11 +79,14 @@ public sealed class RealModelTests
     {
         // Linux may promise memory it does not have.
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses the memory at once.");
+        // Much larger, and the bookkeeping per token, which is really reserved, would itself take gigabytes.
+        const int tokens = 20_000_000;
+        Assert.SkipWhen(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes > 128L << 30, "This machine may have enough memory.");
         var options = Options;
         await Task.Run(() =>
         {
             using var weights = new LlamaSharpBackend().LoadWeights(options, Model.Ct);
-            var failure = Assert.Throws<ChatFailureException>(() => weights.Start("Hello", new GenerationSettings(2_000_000_000, 2, 0)));
+            var failure = Assert.Throws<ChatFailureException>(() => weights.Start("Hello", new GenerationSettings(tokens, 2, 0)));
             Assert.Equal(EngineMessageCodes.ChatModelOutOfMemory, failure.ErrorCode);
             using var generation = weights.Start("Hello", new GenerationSettings(64, 2, 0));
             Assert.NotNull(generation.Next(Model.Ct));
