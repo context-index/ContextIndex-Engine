@@ -75,6 +75,23 @@ ends with an `OverflowException`.
 **An index above its configured budget is loaded again for every search.** With 1,000,000 vectors and a budget of 256 MB, six searches loaded
 it six times and took 10.2 s each (10.1-10.7, including generating the vectors).
 
+## One very large file
+
+Twenty normal files and one file of 200 MB that is hard to read. Every run completed, and the 20 normal files were always indexed.
+
+| Large file | Result | Time of the run (s) | Peak of the process (MB) | Peak of the helper process (MB) |
+|---|---|---:|---:|---:|
+| Text in lines | indexed | 86.7 (82.1-87.1) | 87 (87-88) | |
+| Text in one line | indexed | 80.2 (80.0-80.7) | 89 (87-90) | |
+| C# | indexed | 86.9 (84.3-87.5) | 87 (87-88) | |
+| Zero bytes with a text name | refused, `DocumentNotText` | 0.7 (0.4-1.0) | 73 (73-74) | |
+| HTML | refused, `DocumentTooLarge` | 0.5 (0.4-0.5) | 72 (72-72) | |
+| Word | refused, `DocumentTooComplex` | 1.3 (1.3-1.4) | 96 (96-97) | |
+| PDF with damaged content | refused, `DocumentDamaged` | 13.7 (13.4-15.4) | 76 (76-76) | 229 (229-229) |
+| PDF with one huge page | refused, `DocumentTooComplex` | 8.5 (8.3-9.1) | 81 (81-82) | 932 (932-932) |
+
+PDF files are read in a helper process, which is limited to 1 GB. Its peak is sampled four times a second, so a shorter peak can be missed.
+
 ## Size on disk
 
 100,000 passages of about 1,350 characters (159 MB of text in UTF-8), SQLite store, 384 dimensions. All three repetitions gave the same sizes.
