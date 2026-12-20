@@ -30,7 +30,7 @@ BANNED = ("Npgsql", "Pgvector", "Microsoft.AspNetCore.", "Microsoft.EntityFramew
 BANNED_FRAMEWORKS = ("Microsoft.AspNetCore.App",)
 # Packages whose third-party dependencies are listed in docs/PACKAGES.md; the packages not listed bring none.
 THIRD_PARTY = {
-    "Store.Sqlite": ("Microsoft.Data.Sqlite", "Dapper"), "Analyzers.Documents": ("AngleSharp",), "Analyzers.Code": ("Microsoft.CodeAnalysis", "TreeSitter"),
+    "Store.Sqlite": ("Microsoft.Data.Sqlite", "Dapper"), "Store.PostgreSql": ("Npgsql",), "Analyzers.Documents": ("AngleSharp",), "Analyzers.Code": ("Microsoft.CodeAnalysis", "TreeSitter"),
     "Analyzers.Pdf": ("PdfPig",), "Embeddings.Onnx": ("Microsoft.ML.OnnxRuntime",), "Chat.LlamaCpp": ("LLamaSharp",), "WebSearch": ("AngleSharp",),
     "Testing": ("xunit.v3",)}
 # One public type of every package, used in a few lines. The program prints "OK" when it works.
@@ -40,6 +40,8 @@ SMOKE = {
     "Store.Sqlite": ("ContextIndex.Engine.Store.Sqlite", """var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".db");
 await using (var store = new SqliteIndexStore(path)) { Console.WriteLine(store.Capabilities is not null ? "OK" : "FAIL"); }
 foreach (var file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(path) + "*")) { File.Delete(file); }"""),
+    # No server here: the constructor is only read by reflection, which loads Npgsql.
+    "Store.PostgreSql": ("ContextIndex.Engine.Store.PostgreSql", 'Console.WriteLine(typeof(PostgreSqlIndexStore).GetConstructors()[0].GetParameters()[0].ParameterType.Name == "NpgsqlDataSource" ? "OK" : "FAIL");'),
     "Analyzers.Documents": ("ContextIndex.Engine.Analyzers.Documents", 'Console.WriteLine(DocumentAnalyzers.Create().Count > 0 ? "OK" : "FAIL");'),
     "Analyzers.Code": ("ContextIndex.Engine.Analyzers.Code", 'Console.WriteLine(CodeAnalyzers.Create().Count > 0 ? "OK" : "FAIL");'),
     "Analyzers.Pdf": ("ContextIndex.Engine.Analyzers.Pdf", 'Console.WriteLine(PdfAnalyzers.Create().Count > 0 ? "OK" : "FAIL");'),
