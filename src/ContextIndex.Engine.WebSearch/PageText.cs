@@ -25,7 +25,7 @@ internal static class PageText
         using var tokenizer = new HtmlTokenizer(source, HtmlEntityProvider.Resolver)
         {
             SkipComments = true,
-            // Without it a tag with very many attributes is compared with itself again and again.
+            // The other attributes are not used; leaving them out saves memory.
             ShouldEmitAttribute = static (ref _, name) => name.Span is "hidden" or "aria-hidden" or "style" or "role",
         };
         while (true)
