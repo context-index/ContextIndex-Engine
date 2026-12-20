@@ -7,6 +7,7 @@ using ContextIndex.Samples.DocumentsAndCode;
 using ContextIndex.Samples.IndexAndSearch;
 using ContextIndex.Samples.ScheduledReindex;
 using ContextIndex.Samples.SemanticSearch;
+using ContextIndex.Samples.SignedEdition;
 
 namespace ContextIndex.Engine.Samples.Tests;
 
@@ -31,6 +32,20 @@ public sealed class SampleTests
         Assert.Contains("Second run: 4 documents unchanged.", text);
         Assert.Contains("budget-notes.md", text);
         Assert.Contains("arabic-budget.md", text);
+    }
+
+    [Fact]
+    public async Task Signed_edition_names_its_publisher_and_a_changed_copy_is_found()
+    {
+        var output = new StringWriter();
+
+        var exitCode = await SignedEditionSample.RunAsync(output, Ct);
+
+        var text = output.ToString();
+        Assert.Equal(0, exitCode);
+        Assert.Contains("The edition: Valid, published by Example University Press", text);
+        Assert.Contains("Found in: danube.md", text);
+        Assert.Contains("The changed copy: ContentChanged", text);
     }
 
     [Fact]

@@ -5,7 +5,7 @@
 # ContextIndex.Engine.Store.Sqlite
 
 The complete index store of ContextIndex Engine in one SQLite file: full-text search, vectors, read snapshots that hold a read
-transaction, sealed read-only editions, and a run journal (`SqliteRunJournal`).
+transaction, sealed and signed read-only editions, and a run journal (`SqliteRunJournal`).
 
 ```csharp
 await using var engine = await EngineBuilder.Create()
@@ -14,6 +14,15 @@ await using var engine = await EngineBuilder.Create()
 ```
 
 The file contains the text of the indexed documents and is not encrypted.
+
+An index can be published as one signed file. `SealSignedAsync` signs it with the publisher's key, and `EditionVerifier` shows the reader who published
+it and whether it was changed:
+
+```csharp
+await store.SealSignedAsync("rivers.edition", new EditionSigningOptions("Example University Press", new EcdsaEditionSigner(privateKey)));
+
+var result = await EditionVerifier.VerifyAsync("rivers.edition", [new TrustedEditionKey(publicKey, "Example University Press")]);
+```
 
 ## Status and licence
 

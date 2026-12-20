@@ -69,3 +69,19 @@ revision includes them.
 | 24 | 3.3 | U+0000, which PostgreSQL cannot store in text, is escaped and comes back unchanged. |
 | 25 | 3.4 | There are no sealed editions in this store: they are files. An index is moved between the stores by export and import. |
 | 26 | 4.1 | The tokenizer rules and the BM25 formula come from ContextIndex (`PROVENANCE.md`). |
+
+## 2026-12-20: signed editions
+
+| # | Design section | Decision |
+|---|---|---|
+| E1 | 4.1 | Signing and verifying are part of `Store.Sqlite`, not a package of their own. They need the schema of the store and nothing but .NET, so a package would only split the knowledge of one file format. `ContextIndex.Engine` and Abstractions know nothing of it. |
+| E2 | 3.3 | ECDSA P-256 with SHA-256. .NET 11 has Ed25519 only as half of a combined ML-DSA signature, not alone, and a further dependency for it is not worth it. P-256 works on every platform and in the usual vaults and smart cards. The manifest names format and algorithm, so another algorithm can follow. |
+| E3 | 3.3 | The manifest is one signed JSON document in one row, not a table with a column per value. The signature is over the stored bytes, so signer and reader never have to build the same bytes twice. |
+| E4 | 3.3 | The key id is the hash of the public key, and the signer hands over the public key instead of a free id. Two keys cannot share an id, and sealing checks the signature before the file appears. |
+| E5 | 3.3 | The rows are hashed in the order of their keys, not combined without an order: sums and XOR of hashes can be forged. The result does not depend on the place of a row in the file. |
+| E6 | 3.4 | The hash includes the tables behind the keyword index, and the check runs `integrity_check` for the other indexes. A hash of the texts alone would not notice that somebody made a passage impossible to find. |
+| E7 | 3.3 | The definitions of all tables and indexes have a hash of their own, compared before a row is read. Names outside a fixed list, views and triggers are refused before anything else. |
+| E8 | 3.3 | The publisher that is shown comes from the trust list of the host. The name in the file is only a claim: the holder of any trusted key could write another name. |
+| E9 | 3.3 | A revoked key invalidates all its editions, also older ones. The date in an edition comes from the holder of the key. For a normal change of keys there is `SignedUntil`. |
+| E10 | 3.3 | Opening an edition checks only its schema and does not verify it. A full check reads the whole file; the host decides when, and what an unsigned file means for it. |
+| E11 | 3.3 | `Unsigned` is the default value of `EditionStatus`, so a status nobody set is never `Valid`. |
