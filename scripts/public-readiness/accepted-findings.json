@@ -46,6 +46,13 @@
         "063b19bac164",
         "fc80632a877f"
       ]
+    },
+    {
+      "reason": "The public support address of nuget.org in the steps for publishing.",
+      "ids": [
+        "32d32d370c46",
+        "c54a9f8e44e0"
+      ]
     }
   ]
 }

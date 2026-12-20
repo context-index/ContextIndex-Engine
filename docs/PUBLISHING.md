@@ -80,6 +80,9 @@ In a private repository the upload never runs.
     python scripts/test-install.py artifacts/packages
     ```
 
+    Then write the sizes into `docs/PACKAGES.md`: `python scripts/pack-sizes.py artifacts/packages --write` updates the table under "Pack sizes";
+    copy the sizes into the column "Download" of the overview table by hand.
+
     Run the PostgreSQL tests too (`CONTEXTINDEX_TEST_POSTGRES`, see [PACKAGES.md](PACKAGES.md)): without a server they are skipped, also in the
     workflow.
 12. **Owner only:** merge the branch into `main` and wait until CI is green on that commit.
