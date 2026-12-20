@@ -38,11 +38,17 @@
          (0.1.0-preview.1); after it set the property to it, so that a breaking change fails the pack. -->
     <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
+  <!-- The icon: docs/brand/icons/<package id>.png when that file exists, else the generic docs/brand/icon-512.png. Either way it is
+       packed as icon-512.png in the root of the package. -->
+  <PropertyGroup>
+    <PackageIconSource>$(MSBuildThisFileDirectory)../docs/brand/icons/$(MSBuildProjectName).png</PackageIconSource>
+    <PackageIconSource Condition="!Exists('$(PackageIconSource)')">$(MSBuildThisFileDirectory)../docs/brand/icon-512.png</PackageIconSource>
+  </PropertyGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
     <None Include="$(MSBuildThisFileDirectory)../LICENSE.md" Pack="true" PackagePath="\" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../natives.json" Pack="true" PackagePath="\" Visible="false" />
-    <None Include="$(MSBuildThisFileDirectory)../docs/brand/icon-512.png" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(PackageIconSource)" Pack="true" PackagePath="icon-512.png" Visible="false" />
   </ItemGroup>
 </Project>

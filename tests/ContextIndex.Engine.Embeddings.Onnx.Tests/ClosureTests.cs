@@ -29,7 +29,7 @@ public sealed class ClosureTests
     [Fact]
     public void No_other_package_references_it()
     {
-        foreach (var project in PackageClosure.SourceProjects().Where(project => project != Package))
+        foreach (var project in PackageClosure.OtherPackages(Package))
         {
             Assert.DoesNotContain(Package, PackageClosure.Closure(project).Projects);
         }

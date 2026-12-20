@@ -4,7 +4,8 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Packages
 
-All packages are named `ContextIndex.Engine.*` and share one version (lockstep, SemVer, `0.x` previews first). No package is
+All packages are named `ContextIndex.Engine.*` and share one version (lockstep, SemVer, `0.x` previews first). There are 16: 15 with code and
+the meta-package `ContextIndex.Engine.Starter`. No package is
 published yet.
 
 ## In this repository now
@@ -13,6 +14,7 @@ published yet.
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`) | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
+| `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Store.PostgreSql` | net11.0 | `PostgreSqlIndexStore`: the index in a schema of a PostgreSQL database, every feature native; `PostgreSqlRunJournal`; `PostgreSqlWriteLease`: one run per collection across processes. No other package refers to it | Npgsql (the server needs the pgvector extension) |

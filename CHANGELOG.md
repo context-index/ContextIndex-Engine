@@ -42,4 +42,8 @@ First preview.
   limits for time, size, redirects, content types and requests per host. Foreign text has the type `UntrustedText` (Abstractions).
 - `ContextIndex.Engine.Hosting`: the engine and the scheduler in a .NET generic host, stopping within a time limit, settings from the
   configuration, health status, search by meaning with a registered `IEmbeddingProvider`.
+- `ContextIndex.Engine.Starter`: a meta-package for beginners. It has no code, only dependencies, so that `dotnet add package
+  ContextIndex.Engine.Starter` gives a working "index my files and search them" setup: the engine, the SQLite store, the analyzers for
+  documents, code and PDF files, and hosting. Embeddings, chat, models, web search, the PostgreSQL store and the test kit are not part of
+  it; its README says how to add each. Packages can have a package-specific icon (`docs/brand/icons/<package id>.png`).
 - `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes, a virtual clock.

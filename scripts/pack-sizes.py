@@ -4,7 +4,8 @@
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 """Writes the table of pack sizes of docs/PACKAGES.md: per package its compressed .nupkg, the compressed .nupkg files of its third-party
 dependencies (every platform; an application restores all of them but publishes only the files of its own platform) and the native files
-among them. Needs the restore results of the solution (build it first).
+among them, and the whole closure: the package, the engine packages it needs and the third-party dependencies (what one `dotnet add package`
+restores). Needs the restore results of the solution (build it first).
 Usage: python3 scripts/pack-sizes.py <folder with .nupkg files> [--write]   (--write replaces the table between the markers in docs/PACKAGES.md)"""
 import pathlib
 import sys
@@ -23,8 +24,9 @@ def table(folder):
     policy = engine.load_policy()
     packages = engine.read_packages(folder)
     closures = {package.id: engine.closure(package, engine.REPOSITORY, policy) for package in packages}
-    rows = ["| Package | Package (compressed) | Third-party dependencies (compressed, all platforms) | Native files of the dependencies | Total |",
-            "|---|---|---|---|---|"]
+    sizes = {package.id: package.path.stat().st_size for package in packages}
+    rows = ["| Package | Package (compressed) | Third-party dependencies (compressed, all platforms) | Native files of the dependencies | Total | Whole closure (with the engine packages it needs) |",
+            "|---|---|---|---|---|---|"]
     for package in packages:
         own = package.path.stat().st_size
         dependencies = [dependency for dependency in closures[package.id][1].values() if not dependency.engine]
@@ -35,7 +37,10 @@ def table(folder):
             compressed += archive.stat().st_size if archive else 0
             natives += sum(1 for file in dependency.folder.rglob("*") if file.is_file() and engine.native_architectures(file.read_bytes()) is not None)
         natives += sum(1 for data in package.files.values() if engine.native_architectures(data) is not None)
-        rows.append(f"| `{package.id}` | {mebibytes(own)} | {mebibytes(compressed) if dependencies else 'none'} | {natives} | {mebibytes(own + compressed)} |")
+        # The engine packages of the closure are the other packed packages it names (a package of the closure that was not packed counts 0).
+        needed = sum(sizes.get(dependency.id, 0) for dependency in closures[package.id][1].values() if dependency.engine)
+        rows.append(f"| `{package.id}` | {mebibytes(own)} | {mebibytes(compressed) if dependencies else 'none'} | {natives} | {mebibytes(own + compressed)} "
+                    f"| {mebibytes(own + needed + compressed)} |")
     return "\n".join(rows)
 
 

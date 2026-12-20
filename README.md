@@ -19,6 +19,7 @@ them: `ContextIndex.Engine.Models` to download a model and `ContextIndex.Engine.
 
 | Package | Use it for |
 |---|---|
+| `ContextIndex.Engine.Starter` | the easy start: the engine, the SQLite store, document, code and PDF analyzers and hosting in one package, no code of its own |
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
 | `ContextIndex.Engine.Store.PostgreSql` | the index in a PostgreSQL database, shared by several processes |
@@ -36,7 +37,14 @@ All packages have the same version. They target .NET 11; `Abstractions` also tar
 
 ## Install
 
-After the first preview is published:
+After the first preview is published, the easy start is one line: the engine, the SQLite store, the analyzers for documents, code and
+PDF files, and hosting (what it leaves out and why: [docs/PACKAGES.md](docs/PACKAGES.md#the-starter-package)):
+
+```
+dotnet add package ContextIndex.Engine.Starter --prerelease
+```
+
+To choose the packages yourself:
 
 ```
 dotnet add package ContextIndex.Engine --prerelease

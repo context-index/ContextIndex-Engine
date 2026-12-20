@@ -90,7 +90,7 @@ public sealed class ArchitectureTests
         Assert.Equal(
             project switch
             {
-                "ContextIndex.Engine.Analyzers.Code" => CodeParsers,
+                "ContextIndex.Engine.Analyzers.Code" or PackageClosure.StarterPackage => CodeParsers,
                 PostgreSqlStore => ["Npgsql"],
                 _ => [],
             },
@@ -99,7 +99,7 @@ public sealed class ArchitectureTests
     [Fact]
     public void No_other_package_knows_the_hosting_package() =>
         Assert.All(
-            PackageClosure.SourceProjects().Where(project => project != "ContextIndex.Engine.Hosting"),
+            PackageClosure.OtherPackages("ContextIndex.Engine.Hosting"),
             project => Assert.DoesNotContain("ContextIndex.Engine.Hosting", PackageClosure.Closure(project).Projects));
 
     [Theory]

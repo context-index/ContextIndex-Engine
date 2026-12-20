@@ -119,6 +119,6 @@ public sealed class ModelsClosureTests
     [Fact]
     public void No_other_package_references_it() =>
         Assert.All(
-            PackageClosure.SourceProjects().Where(project => project != Package),
+            PackageClosure.OtherPackages(Package),
             project => Assert.DoesNotContain(Package, PackageClosure.Closure(project).Projects));
 }

@@ -182,7 +182,7 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Empty(PackageClosure.MeasureDeployment(Package, "win-x64").NativeFiles);
         Assert.Empty(PackageClosure.MeasureDeployment(Package, "linux-arm64").NativeFiles);
         Assert.All(
-            PackageClosure.SourceProjects().Where(project => project != Package),
+            PackageClosure.OtherPackages(Package),
             project => Assert.DoesNotContain(Package, PackageClosure.Closure(project).Projects));
     }
 

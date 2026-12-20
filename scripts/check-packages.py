@@ -31,16 +31,24 @@ def content_problems(package):
     errors = []
     file = package.path.name
     names = {name for name in package.files if not PLUMBING.fullmatch(name)}
+    meta = package.id in engine.META_PACKAGES
     library = re.compile(r"lib/net\d+\.0/" + re.escape(package.id) + r"\.(dll|xml)")
     libraries = {name for name in names if library.fullmatch(name)}
+    # A meta-package has the empty marker lib/<framework>/_._ instead of an assembly.
+    markers = {name for name in names if meta and re.fullmatch(r"lib/net\d+\.0/_\._", name)}
     # Native files are checked against natives.json.
     natives = {name for name in names if engine.native_architectures(package.files[name]) is not None}
     for name in sorted(REQUIRED - names):
         errors.append(f"{file}: {name} is missing")
-    for name in sorted(names - REQUIRED - libraries - natives - {package.id + ".nuspec", engine.SBOM_PATH}):
+    for name in sorted(names - REQUIRED - libraries - markers - natives - {package.id + ".nuspec", engine.SBOM_PATH}):
         errors.append(f"{file}: unexpected file {name}")
     frameworks = {name.split("/")[1] for name in libraries}
-    if not frameworks or len(libraries) != 2 * len(frameworks):
+    if meta:
+        errors.extend(f"{file}: a meta-package has no code and no native file, but brings {name}" for name in sorted(natives | libraries))
+        errors.extend(f"{file}: the marker {name} must be an empty file" for name in sorted(markers) if package.files[name])
+        if not markers:
+            errors.append(f"{file}: a meta-package needs the empty marker lib/<framework>/_._ for every target framework")
+    elif not frameworks or len(libraries) != 2 * len(frameworks):
         errors.append(f"{file}: every target framework needs the assembly and its XML documentation")
     for field in ("authors", "title", "description", "tags", "readme", "icon", "license", "projectUrl", "releaseNotes", "copyright"):
         if not engine.text_of(package.metadata, field):
@@ -54,8 +62,11 @@ def content_problems(package):
     for name in sorted(libraries):
         if re.search(rb"[A-Za-z]:\\(Users|source)\\|/home/", package.files[name]):
             errors.append(f"{file}: {name} contains a path of the build machine")
-    if not package.path.with_suffix(".snupkg").is_file():
+    # A meta-package has no assembly, so it has no symbols.
+    if not meta and not package.path.with_suffix(".snupkg").is_file():
         errors.append(f"{file}: no symbol package")
+    if meta and package.path.with_suffix(".snupkg").is_file():
+        errors.append(f"{file}: a meta-package has no symbol package")
     return errors
 
 
@@ -116,6 +127,36 @@ def readme_problems(package):
     return errors
 
 
+def icon_problems(package, repository):
+    """The icon in the package is the one of the package (docs/brand/icons/<id>.png) or else the generic one (docs/brand/icon-512.png)."""
+    own = repository / "docs" / "brand" / "icons" / f"{package.id}.png"
+    source = own if own.is_file() else repository / ICON_SOURCE
+    if ICON in package.files and source.is_file() and package.files[ICON] != source.read_bytes():
+        return [f"{package.path.name}: {ICON} is not {source.relative_to(repository).as_posix()}; pack again"]
+    return []
+
+
+def meta_problems(package, repository):
+    """A meta-package depends on exactly the packages its project references, each with the lowest version of this package (the range NuGet
+    writes for a project reference of the same version), and on no third-party package; its README names every one of them."""
+    errors, file = [], package.path.name
+    project = (repository / "src" / package.id / f"{package.id}.csproj").read_text(encoding="utf-8")
+    expected = set(re.findall(r'<ProjectReference Include="[^"]*?([\w.]+)\.csproj"', project))
+    groups = package.metadata.get("dependencies")
+    groups = list(groups) if groups is not None else []
+    if not groups:
+        errors.append(f"{file}: the metadata has no dependencies")
+    for group in groups:
+        found = {element.get("id") for element in group}
+        if found != expected:
+            errors.append(f"{file}: {group.get('targetFramework')} depends on {sorted(found)}, the project references {sorted(expected)}")
+        errors.extend(f"{file}: {element.get('id')} {element.get('version')} is not a range from {package.version}"
+                      for element in group if engine.minimum_version(element.get("version")) != package.version)
+    readme = package.files.get("README.md", b"").decode("utf-8")
+    errors.extend(f"{file}: the README does not name {name}" for name in sorted(expected) if f"`{name}`" not in readme)
+    return errors
+
+
 def check(folder, repository=engine.REPOSITORY):
     """(errors, notes, packages) of the packages in a folder."""
     packages = engine.read_packages(folder)
@@ -124,6 +165,9 @@ def check(folder, repository=engine.REPOSITORY):
     natives = json.loads((repository / "natives.json").read_text(encoding="utf-8"))
     for package in packages:
         errors.extend(content_problems(package))
+        errors.extend(icon_problems(package, repository))
+        if package.id in engine.META_PACKAGES:
+            errors.extend(meta_problems(package, repository))
         if "natives.json" in package.files and json.loads(package.files["natives.json"]) != natives:
             errors.append(f"{package.path.name}: its natives.json is not the one of the repository; pack again")
         try:
