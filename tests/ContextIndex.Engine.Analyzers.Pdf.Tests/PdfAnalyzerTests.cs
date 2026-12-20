@@ -84,6 +84,15 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task Marked_contents_inside_each_other_do_no_harm()
+    {
+        var watch = Stopwatch.StartNew();
+        var document = await AnalyzeAsync(PdfFile.MarkedContents(200_000));
+        output.WriteLine($"200 000 levels after {watch.Elapsed.TotalSeconds:0.0} s");
+        Assert.Equal("\u0628", document.Text);
+    }
+
+    [Fact]
     public async Task Files_that_are_no_pdf_need_a_password_or_exceed_a_limit_are_refused()
     {
         Assert.Equal(EngineMessageCodes.DocumentDamaged, (await RefusedAsync([])).Code);

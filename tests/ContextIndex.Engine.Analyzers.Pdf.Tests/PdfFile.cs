@@ -101,8 +101,10 @@ internal static class PdfFile
     /// <summary>
     /// A page that places every glyph by itself, as PDF producers do. A glyph is the text its code stands for (a ligature: several
     /// letters). <paramref name="lines"/> are the glyphs in the order of the file, drawn from left to right, or from right to left.
+    /// <paramref name="actual"/> is the text the file states for a glyph (ActualText).
     /// </summary>
-    public static byte[] Glyphs(IReadOnlyList<IReadOnlyList<string>> lines, bool rightToLeft = false)
+    public static byte[] Glyphs(
+        IReadOnlyList<IReadOnlyList<string>> lines, bool rightToLeft = false, IReadOnlyDictionary<string, string>? actual = null)
     {
         var glyphs = lines.SelectMany(line => line).Distinct().ToList();
         string Code(string glyph) => (0x21 + glyphs.IndexOf(glyph)).ToString("X2", CultureInfo.InvariantCulture);
@@ -112,14 +114,17 @@ internal static class PdfFile
             for (var n = 0; n < lines[i].Count; n++)
             {
                 var x = rightToLeft ? 500 - (6 * (n + 1)) : 40 + (6 * n);
+                var stated = actual?.GetValueOrDefault(lines[i][n]);
+                if (stated is not null) content.Append(CultureInfo.InvariantCulture, $"/Span<</ActualText<FEFF{Utf16(stated)}>>>BDC\n");
                 content.Append(CultureInfo.InvariantCulture, $"BT /F 10 Tf 1 0 0 1 {x} {780 - (20 * i)} Tm <{Code(lines[i][n])}> Tj ET\n");
+                if (stated is not null) content.Append("EMC\n");
             }
         }
         var map = new StringBuilder("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Adobe-Identity-UCS def /CMapType 2 def\n")
             .Append(CultureInfo.InvariantCulture, $"1 begincodespacerange <00> <FF> endcodespacerange {glyphs.Count} beginbfchar\n");
         foreach (var glyph in glyphs)
         {
-            map.Append(CultureInfo.InvariantCulture, $"<{Code(glyph)}> <{string.Concat(glyph.Select(c => ((int)c).ToString("X4", CultureInfo.InvariantCulture)))}>\n");
+            map.Append(CultureInfo.InvariantCulture, $"<{Code(glyph)}> <{Utf16(glyph)}>\n");
         }
         map.Append("endbfchar endcmap CMapName currentdict /CMap defineresource pop end end");
         var font = $"<</Type/Font/Subtype/Type3/FontBBox[0 0 600 800]/FontMatrix[0.001 0 0 0.001 0 0]/CharProcs<</g 8 0 R>>"
@@ -128,6 +133,21 @@ internal static class PdfFile
         return Write(
             "", Ascii("<</Type/Catalog/Pages 2 0 R>>"), Ascii(OnePage), Ascii(Page), Stream("", Ascii(content.ToString())), Ascii(font), Ascii("null"),
             Stream("", Ascii(map.ToString())), Stream("", Ascii("600 0 d0")));
+    }
+
+    private static string Utf16(string text) => string.Concat(text.Select(c => ((int)c).ToString("X4", CultureInfo.InvariantCulture)));
+
+    /// <summary>A page with marked contents inside each other; each states an Arabic letter for all that is in it.</summary>
+    public static byte[] MarkedContents(int levels)
+    {
+        var open = Ascii(string.Concat(Enumerable.Repeat("/Span<</ActualText<FEFF0628>>>BDC ", 1000)));
+        var close = Ascii(string.Concat(Enumerable.Repeat("EMC ", 1000)));
+        return OnePageFile(Stream("/Filter/FlateDecode", Deflate(stream =>
+        {
+            for (var i = 0; i < levels / 1000; i++) stream.Write(open);
+            stream.Write(Ascii("BT /F 12 Tf 50 700 Td (Hello) Tj ET "));
+            for (var i = 0; i < levels / 1000; i++) stream.Write(close);
+        })));
     }
 
     private static byte[] OnePageFile(byte[] content, params byte[][] forms) => Write(

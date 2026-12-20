@@ -90,7 +90,8 @@ public static class PdfHelper
     })
     { IsBackground = true }.Start();
 
-    // Not UseActualText: with it the library loses the positions of Arabic vowel marks, and words with them fall apart.
+    // Not UseActualText: the library gives the text to the first glyph, often a dot or a vowel mark beside the letter, and words fall apart.
+    // RightToLeftText reads it from the marked content.
     private static PdfText Read(byte[] file, int maxPages, int maxCharacters)
     {
         using var document = PdfDocument.Open(file, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true, ClipPaths = false });
@@ -105,7 +106,7 @@ public static class PdfHelper
             var page = document.GetPage(number);
             var text = ContentOrderTextExtractor.GetText(
                 page, new ContentOrderTextExtractor.Options { ReplaceWhitespaceWithSpace = true, SeparateParagraphsWithDoubleNewline = true });
-            text = RightToLeftText.ToLogical(text, page.Letters);
+            text = RightToLeftText.ToLogical(text, page.Letters, page.GetMarkedContents());
             characters += text.Length;
             if (characters > maxCharacters)
             {

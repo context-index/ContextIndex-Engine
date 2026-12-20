@@ -18,8 +18,20 @@ namespace ContextIndex.Engine.Analyzers.Pdf;
 /// </summary>
 internal static class RightToLeftText
 {
-    /// <summary>A glyph of the extracted text (its value and position), or one character the text extractor added.</summary>
-    private readonly record struct Token(string Value, Letter? Glyph);
+    /// <summary>
+    /// A glyph of the extracted text (its value and position), or one character the text extractor added. Exact: the value is the text the file
+    /// states for the glyph, not what its font makes of it.
+    /// </summary>
+    private readonly record struct Token(string Value, Letter? Glyph, bool Exact = false);
+
+    /// <summary>The text the file states for a group of glyphs (ActualText). Not a record: two letters in a row can have equal statements.</summary>
+    private sealed class Statement(string text)
+    {
+        public string Text { get; } = text;
+    }
+
+    /// <summary>Statements are for a letter, a ligature or a word. A longer one says nothing about the order of the glyphs on the page.</summary>
+    private const int MaxStatement = 64;
 
     /// <summary>
     /// Which letter shapes are folded to the Arabic letters a reader types: Arabic fonts draw yeh, heh and kaf with glyphs that extract as the
@@ -27,11 +39,16 @@ internal static class RightToLeftText
     /// </summary>
     private enum Folding { None, Persian, Arabic }
 
-    /// <summary><paramref name="text"/> (the extracted text of a page with the glyphs <paramref name="glyphs"/>, in the same order) in reading order.</summary>
-    public static string ToLogical(string text, IReadOnlyList<Letter> glyphs)
+    /// <summary>
+    /// <paramref name="text"/> (the extracted text of a page with the glyphs <paramref name="glyphs"/>, in the same order) in reading order.
+    /// <paramref name="contents"/> is the marked content of the page.
+    /// </summary>
+    public static string ToLogical(string text, IReadOnlyList<Letter> glyphs, IReadOnlyList<MarkedContentElement> contents)
     {
-        if (!text.Any(IsRtl)) return text;
-        var lines = Tokenize(text.ReplaceLineEndings("\n"), glyphs);
+        var statements = Statements(contents);
+        if (statements.Count == 0 && !text.Any(IsRtl)) return text;
+        var lines = Tokenize(text.ReplaceLineEndings("\n"), glyphs, statements);
+        if (statements.Count > 0) text = string.Join('\n', lines.Select(line => string.Concat(line.Select(t => t.Value))));
         var visual = IsVisualOrder(lines);
         var pageRtl = text.Count(c => IsRtl(c) && char.IsLetter(c)) >= text.Count(c => !IsRtl(c) && char.IsLetter(c));
         var folding = FoldingFor(text);
@@ -40,7 +57,9 @@ internal static class RightToLeftText
         {
             if (i > 0) result.Append('\n');
             var line = lines[i];
-            if (!line.Exists(t => t.Value.Any(IsRtl)))
+            var hasRtl = line.Exists(t => t.Value.Any(IsRtl));
+            if (visual) line = SeparateCells(line, sort: hasRtl);
+            if (!hasRtl)
             {
                 foreach (var token in line) result.Append(token.Value);
                 continue;
@@ -48,20 +67,46 @@ internal static class RightToLeftText
             RemoveFalseSpaces(line);
             var repair = visual || line.Exists(t => t.Value.Any(IsPresentationForm));
             foreach (var token in visual ? Reorder(line, pageRtl) : line)
-                result.Append(repair ? Plain(token.Value, folding) : token.Value);
+                result.Append(repair ? Plain(token.Value, token.Exact ? Folding.None : folding) : token.Value);
         }
         return result.ToString();
     }
 
+    /// <summary>
+    /// The glyphs for which the file states right-to-left text. Browsers do that for every letter the font draws with several glyphs (the dots
+    /// beside the letter) or with a glyph that other letters share. The outermost statement counts.
+    /// </summary>
+    private static Dictionary<Letter, Statement> Statements(IReadOnlyList<MarkedContentElement> contents)
+    {
+        var result = new Dictionary<Letter, Statement>(ReferenceEqualityComparer.Instance);
+        // Not recursive: a file can nest them as deep as it likes.
+        var open = new Stack<(MarkedContentElement Element, Statement? Outer)>(contents.Select(c => (c, (Statement?)null)));
+        while (open.TryPop(out var next))
+        {
+            var (element, statement) = next;
+            if (statement is null && element.ActualText is { Length: > 0 and <= MaxStatement } text && text.Any(c => IsRtl(c) || IsJoiner(c)))
+                statement = new Statement(text);
+            if (statement is not null)
+                foreach (var glyph in element.Letters) result.TryAdd(glyph, statement);
+            foreach (var child in element.Children) open.Push((child, statement));
+        }
+        return result;
+    }
+
     /// <summary>The lines of the text as tokens: the extractor appends the glyphs in their order, with spaces and line breaks of its own between.</summary>
-    private static List<List<Token>> Tokenize(string text, IReadOnlyList<Letter> glyphs)
+    private static List<List<Token>> Tokenize(string text, IReadOnlyList<Letter> glyphs, Dictionary<Letter, Statement> statements)
     {
         var starts = new Dictionary<int, (string Value, Letter Glyph)>();
         var cursor = 0;
         foreach (var glyph in glyphs)
         {
             var value = glyph.Value.Trim();
-            if (value.Length == 0) continue;
+            if (value.Length == 0)
+            {
+                // A space that stands for something else, as a browser draws the zero width non-joiner.
+                if (glyph.Value.Length > 0 && statements.ContainsKey(glyph) && cursor < text.Length && text[cursor] == ' ') starts[cursor++] = (" ", glyph);
+                continue;
+            }
             // Only whitespace lies between two glyphs; the short window keeps a glyph that is not in the text from matching far ahead.
             while (cursor < text.Length && char.IsWhiteSpace(text[cursor])) cursor++;
             var at = text.IndexOf(value, cursor, Math.Min(text.Length - cursor, value.Length + 8), StringComparison.Ordinal);
@@ -70,19 +115,74 @@ internal static class RightToLeftText
             cursor = at + value.Length;
         }
         List<List<Token>> lines = [[]];
+        // The token of the statement that is being read. Its other glyphs, and spaces between them, add nothing.
+        Statement? current = null;
+        var token = 0;
         for (var i = 0; i < text.Length;)
         {
             if (starts.TryGetValue(i, out var glyph))
             {
-                lines[^1].Add(new Token(glyph.Value, glyph.Glyph));
                 i += glyph.Value.Length;
+                if (!statements.TryGetValue(glyph.Glyph, out var statement))
+                {
+                    current = null;
+                    lines[^1].Add(new Token(glyph.Value, glyph.Glyph));
+                }
+                else if (statement != current)
+                {
+                    current = statement;
+                    token = lines[^1].Count;
+                    lines[^1].Add(new Token(statement.Text, glyph.Glyph, Exact: true));
+                }
+                else
+                {
+                    lines[^1].RemoveRange(token + 1, lines[^1].Count - token - 1);
+                    // The letter itself is the widest glyph; dots and marks have no width.
+                    if (Right(glyph.Glyph) - Left(glyph.Glyph) > Right(lines[^1][token].Glyph!) - Left(lines[^1][token].Glyph!))
+                        lines[^1][token] = lines[^1][token] with { Glyph = glyph.Glyph };
+                }
                 continue;
             }
-            if (text[i] == '\n') lines.Add([]);
-            else lines[^1].Add(new Token(text[i].ToString(), null));
+            if (text[i] == '\n')
+            {
+                current = null;
+                lines.Add([]);
+            }
+            else
+            {
+                lines[^1].Add(new Token(text[i].ToString(), null));
+            }
             i++;
         }
         return lines;
+    }
+
+    /// <summary>
+    /// Cells of a table and other parts of a line that are drawn from right to left: the extractor puts no space where the next glyph lies before
+    /// the last one. They get one, and with <paramref name="sort"/> the parts are put into visual order.
+    /// </summary>
+    private static List<Token> SeparateCells(List<Token> line, bool sort)
+    {
+        List<(double X, List<Token> Tokens)> parts = [(0, [])];
+        Letter? previous = null;
+        foreach (var token in line)
+        {
+            if (token.Glyph is { } glyph && !IsAttached(token.Value))
+            {
+                if (previous is not null && Right(glyph) < Left(previous) - (0.15 * glyph.PointSize)) parts.Add((Left(glyph), []));
+                else if (previous is null) parts[0] = (Left(glyph), parts[0].Tokens);
+                previous = glyph;
+            }
+            parts[^1].Tokens.Add(token);
+        }
+        if (parts.Count == 1) return line;
+        List<Token> result = [];
+        foreach (var (_, tokens) in sort ? parts.OrderBy(p => p.X) : parts.AsEnumerable())
+        {
+            if (result.Count > 0 && result[^1].Value != " " && tokens[0].Value != " ") result.Add(new Token(" ", null));
+            result.AddRange(tokens);
+        }
+        return result;
     }
 
     /// <summary>
@@ -95,10 +195,10 @@ internal static class RightToLeftText
         foreach (var line in lines)
         {
             Letter? previous = null;
-            foreach (var (value, glyph) in line)
+            foreach (var (value, glyph, _) in line)
             {
                 // Spaces and punctuation between two right-to-left letters keep their direction; a Latin word or a number ends the run.
-                if (IsMark(value)) continue;
+                if (IsAttached(value)) continue;
                 if (char.IsDigit(value[0]) || (char.IsLetter(value[0]) && !IsRtl(value[0]))) previous = null;
                 if (glyph is null || !IsRtl(value[0]) || !char.IsLetter(value[0])) continue;
                 if (previous is not null && (glyph.RenderingMode != TextRenderingMode.Neither || IsPresentationForm(value[0])))
@@ -110,26 +210,29 @@ internal static class RightToLeftText
     }
 
     /// <summary>
-    /// A vowel mark drawn beside its letter makes the extractor see a gap: a space next to a mark is removed when the letters on both sides of it
-    /// touch on the page.
+    /// A vowel mark or dots drawn beside their letter make the extractor see a gap: a space next to them is removed when the letters on both sides
+    /// of it touch on the page.
     /// </summary>
     private static void RemoveFalseSpaces(List<Token> line)
     {
         for (var i = line.Count - 2; i > 0; i--)
         {
-            if (line[i].Value != " " || !(IsMark(line[i - 1].Value) || IsMark(line[i + 1].Value))) continue;
+            if (line[i] is not { Value: " " } || !(IsDrawnApart(line[i - 1]) || IsDrawnApart(line[i + 1]))) continue;
             var before = i - 1;
-            while (before > 0 && IsMark(line[before].Value)) before--;
+            while (before > 0 && IsAttached(line[before].Value)) before--;
             var after = i + 1;
-            while (after < line.Count - 1 && IsMark(line[after].Value)) after++;
+            while (after < line.Count - 1 && IsAttached(line[after].Value)) after++;
             if (line[before].Glyph is not { } a || line[after].Glyph is not { } b) continue;
             var gap = Math.Max(Left(b) - Right(a), Left(a) - Right(b));
             if (gap < 0.15 * a.PointSize) line.RemoveAt(i);
         }
 
-        static double Left(Letter l) => Math.Min(l.StartBaseLine.X, l.EndBaseLine.X);
-        static double Right(Letter l) => Math.Max(l.StartBaseLine.X, l.EndBaseLine.X);
+        static bool IsDrawnApart(Token token) => token.Exact || IsAttached(token.Value);
     }
+
+    private static double Left(Letter glyph) => Math.Min(glyph.StartBaseLine.X, glyph.EndBaseLine.X);
+
+    private static double Right(Letter glyph) => Math.Max(glyph.StartBaseLine.X, glyph.EndBaseLine.X);
 
     /// <summary>
     /// Visual to logical order for one line, after the Unicode bidirectional algorithm in reverse: right-to-left runs are reversed (brackets
@@ -201,6 +304,7 @@ internal static class RightToLeftText
     private static char Direction(string value)
     {
         var c = value[0];
+        if (value.Length > 1 && value.Any(l => IsRtl(l) && char.IsLetter(l))) return 'R';
         if (char.IsDigit(c)) return 'D';
         if (IsRtl(c)) return char.IsLetter(c) || IsMark(value) || c == '\u0640' ? 'R' : 'N';
         return char.IsLetter(c) ? 'L' : 'N';
@@ -256,4 +360,9 @@ internal static class RightToLeftText
     /// <summary>A nonspacing mark, or the presentation form of one (which decomposes to a space and the mark).</summary>
     private static bool IsMark(string value) => CharUnicodeInfo.GetUnicodeCategory(value[0]) == UnicodeCategory.NonSpacingMark
         || (IsPresentationForm(value[0]) && value[..1].Normalize(NormalizationForm.FormKC).StartsWith(' '));
+
+    private static bool IsJoiner(char c) => c is '\u200C' or '\u200D';
+
+    /// <summary>A mark or a joining character: it belongs to the letter beside it.</summary>
+    private static bool IsAttached(string value) => IsJoiner(value[0]) || IsMark(value);
 }

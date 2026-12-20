@@ -204,7 +204,13 @@ A helper that crashes refuses its document with `DocumentReaderCrashed`. When th
 run is cancelled, and when the app ends. It costs about 0.6 seconds per document (measured on one Windows x64 PC, small files).
 
 A page that cannot be read refuses the whole document. A file without a text layer is indexed without text. Lines with Arabic, Hebrew or
-Persian text are put into reading order and presentation forms become plain letters.
+Persian text are put into reading order and presentation forms become plain letters. Where the file states the text of a letter, a ligature or a
+word (`ActualText`, up to 64 characters with right-to-left letters), that text counts and not the Unicode values of the font. The cells of a
+table row that is drawn from right to left are separated by spaces and read from right to left.
+
+The tests hold a corpus of six pages (Arabic, Persian, Urdu; a table, mixed lines, vowel marks) printed by Microsoft Edge in eight fonts
+(`tests/ContextIndex.Engine.Analyzers.Pdf.Tests/ArabicCorpus`). They count the words that are read right and in order and fail below a threshold
+for each font. After a change of `corpus.txt`, print the stored files again: run the tests with `CONTEXTINDEX_PRINT_ARABIC_CORPUS=1` on Windows.
 
 ## Installing models
 
