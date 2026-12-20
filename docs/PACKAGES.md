@@ -64,7 +64,8 @@ closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/
 a server, see below), `tests/ContextIndex.Engine.Analyzers.Documents.Tests`,
 `tests/ContextIndex.Engine.Analyzers.Pdf.Tests` and `tests/ContextIndex.Engine.Analyzers.Code.Tests` (formats, damaged and hostile files),
 `tests/ContextIndex.Engine.Models.Tests` (installer and downloads, with a fake server), `tests/ContextIndex.Engine.Embeddings.Onnx.Tests`
-(inference with a tiny generated model), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
+(inference with a tiny generated model; it starts `tests/ContextIndex.Engine.Embeddings.Onnx.BareApp`, an application without the native
+library), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
 `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` (the llama.cpp adapter with a fake runtime; with a real model when
 `CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
 fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine) and
@@ -326,7 +327,7 @@ working memory of the inferences that run at the same time. It works with an est
 weights of the model.
 
 **Native library.** The package depends on `Microsoft.ML.OnnxRuntime.Managed` only, version 1.24.4 or newer. The host adds the native
-package of the same version.
+package of the same version. The `onnxruntime.dll` of Windows itself is not used ([PLATFORMS.md](PLATFORMS.md), "When a file is missing").
 
 ## Document analyzers
 
