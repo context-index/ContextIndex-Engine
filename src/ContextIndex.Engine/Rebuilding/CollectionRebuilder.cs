@@ -23,6 +23,9 @@ internal sealed class CollectionRebuilder(
     private readonly IndexPipeline _pipeline = new(store, opened, journal, options);
     private readonly IEngineEventSink? _events = options.Runner.Events;
 
+    /// <summary>True when the last rebuild left the whole store in the engine's format.</summary>
+    public bool IsStoreCurrent { get; private set; }
+
     /// <param name="collectionId">The collection.</param>
     /// <param name="sources">All its sources.</param>
     /// <param name="rebuild">Options of the rebuild.</param>
@@ -95,7 +98,7 @@ internal sealed class CollectionRebuilder(
                     _events?.Publish(new IndexSwapped(collectionId, IsReverted: false) { InstanceId = opened.Info.InstanceId });
                     Report(RebuildPhase.Cleanup);
                     await CollectionVersions.RemoveObsoleteAsync(store, collectionId, versions, token);
-                    await MarkStoreAsync(otherCollections, token);
+                    IsStoreCurrent = await MarkStoreAsync(otherCollections, token);
                 }
                 catch (Exception exception)
                 {
@@ -241,20 +244,21 @@ internal sealed class CollectionRebuilder(
     /// Gives the store the engine's format when every collection of the host has it. A collection the host did not name is safe: it
     /// states its own format, and its runs still ask for a rebuild.
     /// </summary>
-    private async ValueTask MarkStoreAsync(IReadOnlyList<string> otherCollections, CancellationToken cancellationToken)
+    private async ValueTask<bool> MarkStoreAsync(IReadOnlyList<string> otherCollections, CancellationToken cancellationToken)
     {
         if (await store.GetFormatFingerprintAsync(cancellationToken) == EngineFormat.Current)
         {
-            return;
+            return true;
         }
         foreach (var other in otherCollections)
         {
             if (!IndexPipeline.IsCurrent(await CollectionVersions.ReadOrDefaultAsync(store, other, cancellationToken)))
             {
-                return;
+                return false;
             }
         }
         await store.SetFormatFingerprintAsync(EngineFormat.Current, cancellationToken);
+        return true;
     }
 
     private sealed class DocumentProgress(Action<IndexProgress> report) : IProgress<IndexProgress>

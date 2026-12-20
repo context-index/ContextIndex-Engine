@@ -35,6 +35,16 @@ public sealed class SqliteRebuildTests : RebuildTests<SqliteStoreFactory>
         Assert.Equal(("docs", "a"), (hit.Citation.Passage.CollectionId, hit.Citation.Passage.DocumentKey));
     }
 
+}
+
+/// <summary>The tests that measure the memory of the process run alone.</summary>
+[CollectionDefinition(nameof(MemoryMeasurement), DisableParallelization = true)]
+public sealed class MemoryMeasurement;
+
+/// <summary>A large index over the SQLite store.</summary>
+[Collection(nameof(MemoryMeasurement))]
+public sealed class SqliteLargeRebuildTests : StoreTestBase<SqliteStoreFactory>
+{
     /// <summary>10,000 documents with about 160 million characters, made when they are read.</summary>
     private sealed class LargeConnector(int documents) : ISourceConnector
     {
@@ -63,7 +73,8 @@ public sealed class SqliteRebuildTests : RebuildTests<SqliteStoreFactory>
         const long budget = 64L * 1024 * 1024;
         var source = ConnectorSource.Create(SourceA, new LargeConnector(documents));
         var baseline = GC.GetTotalMemory(forceFullCollection: true);
-        long highest = 0;
+        var highest = long.MinValue;
+        var measured = 0;
         var next = 0L;
         var measure = new Progress(step =>
         {
@@ -72,6 +83,7 @@ public sealed class SqliteRebuildTests : RebuildTests<SqliteStoreFactory>
                 return;
             }
             next = step.Done + 1_000;
+            measured++;
             highest = Math.Max(highest, GC.GetTotalMemory(forceFullCollection: true) - baseline);
         });
         await using var engine = await EngineBuilder.Create().UseStore(Factory.Create("large")).OpenAsync(Ct);
@@ -83,7 +95,8 @@ public sealed class SqliteRebuildTests : RebuildTests<SqliteStoreFactory>
             Assert.True(result.IsSwapped, result.Run.Exception?.ToString());
             Assert.Null(result.CleanupException);
             Assert.Equal(documents, result.Run.Run.Counts.Reindexed);
-            Assert.InRange(highest, 1, budget);
+            Assert.True(measured >= 10 * build, $"Measured {measured} times.");
+            Assert.True(highest <= budget, $"{highest:N0} bytes above the start.");
             var found = await engine.SearchAsync(new SearchQuery("document09999", [CollectionA], SearchMode.Keyword), Ct);
             Assert.Equal("doc 09999", found.Hits[0].Citation.Passage.DocumentKey);
         }

@@ -523,6 +523,9 @@ public abstract class RebuildTests<TFactory> : StoreTestBase<TFactory>
         await RefusedAsync(EngineMessageCodes.SourceUnavailable, lenient);
         _connector.ScanFailure = null;
 
+        // The attempts have built every document; without that work, the next one depends on what it can read itself.
+        Assert.True(await engine.RevertRebuildAsync(CollectionA, cancellationToken: Ct));
+
         // A document the old version has cannot be read, another one is only listed as skipped.
         _connector.BeforeRead = key =>
         {

@@ -280,10 +280,9 @@ public sealed class IndexEngine : IAsyncDisposable
     {
         string[] others =
             [.. Collections.Where(other => other.StoreId == collection.StoreId && other.Id != collection.Id).Select(other => other.Id)];
-        var result = await Rebuilder(store, opened)
-            .RunAsync(collection.Id, collection.Sources, rebuild, others, progress, cancellationToken);
-        if (result is { IsSwapped: true, CleanupException: null } && opened.RebuildRequired
-            && await store.GetFormatFingerprintAsync(CancellationToken.None) == EngineFormat.Current)
+        var rebuilder = Rebuilder(store, opened);
+        var result = await rebuilder.RunAsync(collection.Id, collection.Sources, rebuild, others, progress, cancellationToken);
+        if (opened.RebuildRequired && rebuilder.IsStoreCurrent)
         {
             _rebuildRequired = false;
             Stores?.MarkRebuilt(collection.StoreId!);
