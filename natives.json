@@ -1,6 +1,6 @@
 {
   "requiredRids": ["win-x64", "linux-x64", "linux-arm64", "osx-arm64"],
-  "optionalRids": ["win-arm64"],
+  "optionalRids": ["win-arm64", "osx-x64"],
   "natives": [
     {"name": "libe_sqlite3.so", "rid": "android-arm", "path": "runtimes/android-arm/native/libe_sqlite3.so", "size": 1246788, "sha256": "6846178c7337b5b9a3c9d7090808a6621dd09db6879efdf16075ce2afc260212", "package": "SQLite", "version": "3.53.4", "source": "https://sqlite.org/", "commit": null, "licence": "blessing", "broughtInBy": ["ContextIndex.Engine.Store.Sqlite"]},
     {"name": "libe_sqlite3.so", "rid": "android-arm64", "path": "runtimes/android-arm64/native/libe_sqlite3.so", "size": 1772160, "sha256": "52d49cc84918c112d5713a6de83269d33f03c4c7c3ed721fbd2c8c00adf4ca80", "package": "SQLite", "version": "3.53.4", "source": "https://sqlite.org/", "commit": null, "licence": "blessing", "broughtInBy": ["ContextIndex.Engine.Store.Sqlite"]},

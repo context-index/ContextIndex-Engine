@@ -27,6 +27,8 @@ First preview.
 - `samples/`: five small console samples (index and search, search by meaning, chat with tool approval, scheduled reindex, documents and
   code), each with a README and a smoke test. They are not packed.
 - Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
+- `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native
+  ONNX Runtime.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.
 - `ContextIndex.Engine.Embeddings.Onnx`: local embeddings with ONNX Runtime. `EngineBuilder.UseEmbeddings` embeds new
   passages (title, headings and text) after every synchronisation, and `VectorSpaceGuard` keeps the vectors of different models apart.

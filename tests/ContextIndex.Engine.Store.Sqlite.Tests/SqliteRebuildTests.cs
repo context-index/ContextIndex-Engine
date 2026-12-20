@@ -13,6 +13,7 @@ using ContextIndex.Engine.Testing;
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>Builder and rebuild over the SQLite store.</summary>
+[RequiresNative("SQLite")]
 public sealed class SqliteRebuildTests : RebuildTests<SqliteStoreFactory>
 {
     [Fact]
@@ -42,6 +43,7 @@ public sealed class SqliteRebuildTests : RebuildTests<SqliteStoreFactory>
 public sealed class MemoryMeasurement;
 
 /// <summary>A large index over the SQLite store.</summary>
+[RequiresNative("SQLite")]
 [Collection(nameof(MemoryMeasurement))]
 public sealed class SqliteLargeRebuildTests : StoreTestBase<SqliteStoreFactory>
 {

@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Testing;
 using Microsoft.ML.OnnxRuntime;
 
 namespace ContextIndex.Engine.Embeddings.Onnx.Tests;
@@ -43,6 +44,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Vectors_are_the_normalised_mean_of_the_real_tokens_in_the_order_of_the_texts()
     {
         await using var provider = Provider();
@@ -58,6 +60,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Padded_batches_give_the_same_vectors_as_single_texts()
     {
         await using var provider = Provider(new OnnxEmbeddingOptions { Devices = [new BatchDevice()] });
@@ -71,6 +74,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_device_whose_vectors_depend_on_the_batch_gets_one_text_at_a_time()
     {
         _files.WriteGraph("model.onnx", TestGraph.BatchDependent);
@@ -84,6 +88,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task The_prefix_belongs_to_the_purpose()
     {
         await using var provider = Provider(model: TestModel.Definition with { QueryPrefix = "query : ", PassagePrefix = "passage : " });
@@ -92,6 +97,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Long_texts_are_cut_to_the_token_limit_and_vectors_to_the_chosen_length()
     {
         await using var provider = Provider(model: TestModel.Definition with { MaxInputTokens = 8, CutDimensions = 2 });
@@ -104,6 +110,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task The_model_can_pool_itself()
     {
         _files.WriteGraph("model.onnx", TestGraph.Pooled);
@@ -114,6 +121,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Only_the_text_that_fails_gets_an_error(bool batches)
     {
         await using var provider = Provider(batches ? new OnnxEmbeddingOptions { Devices = [new BatchDevice()] } : null);
@@ -129,6 +137,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task The_next_device_takes_over_when_the_preferred_one_fails()
     {
         await using var provider = Provider(new OnnxEmbeddingOptions
@@ -143,6 +152,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     private sealed class OnnxRuntimeExceptionProbe : Exception;
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Several_devices_work_together_only_when_their_vectors_agree()
     {
         _files.WriteGraph("other.onnx", TestGraph.Plain, seed: 2);
@@ -164,6 +174,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_first_device_is_enough_by_default()
     {
         await using var provider = Provider(new OnnxEmbeddingOptions { Devices = [ExecutionProviders.Cpu, new BatchDevice()] });
@@ -172,6 +183,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Missing_and_damaged_files_have_their_own_codes()
     {
         async Task<string> CodeAsync(OnnxEmbeddingModel model)
@@ -199,6 +211,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_failed_load_is_tried_again_by_the_next_call()
     {
         var attempts = 0;
@@ -212,6 +225,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task The_model_is_loaded_once_by_calls_at_the_same_time()
     {
         var loads = 0;
@@ -230,6 +244,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task An_idle_model_leaves_the_memory_and_comes_back()
     {
         var time = new ManualTime();
@@ -247,6 +262,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Unloading_and_disposing_during_calls_lets_them_finish()
     {
         var provider = Provider();
@@ -266,6 +282,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Cancelling_stops_the_call_and_leaves_the_provider_usable()
     {
         await using var provider = Provider();
@@ -285,6 +302,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task The_estimated_memory_stays_in_the_budget_and_larger_texts_still_run(bool batches)
     {
         // Room for two short texts; the long one alone needs more than the budget.
@@ -301,6 +319,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Speeds_and_the_hardware_profile_are_recorded_without_failing_the_call()
     {
         var speeds = new JsonSpeedSampleStore(Path.Combine(_files.Root, "state", "speeds.json"));
@@ -371,6 +390,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
 
     /// <summary>The real model, when a folder with it is given; the check of the whole path with a real tokenizer.</summary>
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_real_model_finds_the_passage_that_answers_the_question()
     {
         var root = Environment.GetEnvironmentVariable("CONTEXTINDEX_TEST_MODELS_ROOT");

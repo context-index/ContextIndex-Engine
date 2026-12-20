@@ -10,6 +10,7 @@ using ContextIndex.Engine.Testing;
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>Hybrid search with the store's native vector search.</summary>
+[RequiresNative("SQLite")]
 public sealed class SqliteHybridSearchTests : HybridSearchTests<SqliteStoreFactory>;
 
 /// <summary>Creates journals in a temporary folder; the same storage name is the same file, opened by a new journal.</summary>
@@ -22,9 +23,11 @@ public sealed class SqliteRunJournalFactory : IRunJournalFactory
     public ValueTask DisposeAsync() => _files.DisposeAsync();
 }
 
+[RequiresNative("SQLite")]
 public sealed class SqliteRunJournalContractTests : RunJournalContractTests<SqliteRunJournalFactory>;
 
 /// <summary>The journal table next to the tables of an index.</summary>
+[RequiresNative("SQLite")]
 public sealed class SqliteRunJournalFileTests : IAsyncDisposable
 {
     private readonly SqliteStoreFactory _factory = new();

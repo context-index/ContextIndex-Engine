@@ -4,12 +4,14 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Storage;
+using ContextIndex.Engine.Testing;
 using ContextIndex.Engine.Vectors;
 using Microsoft.Data.Sqlite;
 
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>What the SQLite store's read snapshots do beyond the contract: the held transaction, its idle time, vector memory.</summary>
+[RequiresNative("SQLite")]
 public sealed class SqliteReadSnapshotTests : IAsyncDisposable
 {
     private static readonly Guid Source = Guid.Parse("d7e1a3b5-2c4f-4e6a-9b8d-1f0e2d3c4b01");

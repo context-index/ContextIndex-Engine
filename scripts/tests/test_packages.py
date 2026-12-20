@@ -53,6 +53,7 @@ NATIVES = {
     "runtimes/linux-x64/native/libdemo.so": elf(62),
     "runtimes/linux-arm64/native/libdemo.so": elf(183),
     "runtimes/osx-arm64/native/libdemo.dylib": mach(0x0100000C),
+    "runtimes/osx-x64/native/libdemo.dylib": mach(0x01000007),
 }
 
 
@@ -244,6 +245,28 @@ class PackageTests(unittest.TestCase):
         self.assertError(errors, "linux-x64/native/libdemo.so", "differs from natives.json in sha256, size")
         self.assertError(errors, "win-arm64/native/demo.dll", "which no package brings")
 
+    def test_a_listed_platform_without_its_file_in_the_packed_package_fails(self):
+        origin = {"version": "1", "source": "https://example.org/own", "commit": COMMIT, "licence": "MIT"}
+        own = {name.replace("demo", "own"): data for name, data in NATIVES.items()}
+        self.work.policy["natives"] = {name: origin for name in ("own.dll", "libown.so", "libown.dylib")}
+        self.work.extra = own
+        self.assertEqual([], self.work.release()[0])
+        for rid in engine.REQUIRED_RIDS + engine.OPTIONAL_RIDS:
+            with self.subTest(rid):
+                self.work.extra = {name: data for name, data in own.items() if f"/{rid}/" not in name}
+                self.assertEqual(len(own) - 1, len(self.work.extra))
+                self.work.pack()
+                self.work.sbom()
+                self.assertError(self.work.check()[0], f"natives.json lists Demo 1: runtimes/{rid}/native/", "which no package brings")
+
+    def test_the_platform_lists_in_natives_json_are_the_checked_ones(self):
+        self.work.release()
+        path = self.work.root / "natives.json"
+        path.write_text(path.read_text(encoding="utf-8").replace('"optionalRids": [', '"optionalRids": ["linux-riscv64", '), encoding="utf-8")
+        self.work.pack()
+        self.work.sbom()
+        self.assertError(self.work.check()[0], "optionalRids", "linux-riscv64", "make-natives.py")
+
     def test_every_required_platform_is_needed(self):
         for rid in engine.REQUIRED_RIDS:
             with self.subTest(rid):
@@ -253,11 +276,12 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual([f"Native.Lib 2.0.0: the native library demo is missing for {rid}"], self.work.release()[0])
                 file.write_bytes(data)
 
-    def test_a_missing_win_arm64_is_only_a_note(self):
-        (self.work.cache / "native.lib" / "2.0.0" / "runtimes/win-arm64/native/demo.dll").unlink()
+    def test_a_missing_optional_platform_is_only_a_note(self):
+        for rid in engine.OPTIONAL_RIDS:
+            next((self.work.cache / "native.lib" / "2.0.0" / "runtimes" / rid / "native").iterdir()).unlink()
         errors, notes = self.work.release()
         self.assertEqual([], errors)
-        self.assertError(notes, "win-arm64", "optional")
+        self.assertEqual([f"Native.Lib 2.0.0: the native library demo is missing for {rid} (optional)" for rid in engine.OPTIONAL_RIDS], notes)
 
     def test_a_universal_macos_file_covers_arm64(self):
         runtimes = self.work.cache / "native.lib" / "2.0.0" / "runtimes"

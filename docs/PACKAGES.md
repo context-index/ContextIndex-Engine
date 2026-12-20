@@ -41,7 +41,8 @@ fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virt
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
 Every package also contains its licence, `THIRD-PARTY-NOTICES.md`, an SPDX SBOM (`_manifest/spdx_2.3/manifest.spdx.json`) and `natives.json`,
-the native files it brings to an application with platform, checksum, origin and licence (`RELEASING.md`).
+the native files it brings to an application with platform, checksum, origin and licence (`RELEASING.md`). Operating systems and processors of
+every package: [PLATFORMS.md](PLATFORMS.md).
 
 ## Samples
 
