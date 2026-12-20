@@ -160,8 +160,8 @@ def create_project(folder, package, framework, packages, program):
 
 
 def readme_example(package):
-    """The C# example of the packed README of a package."""
-    match = re.search(r"```csharp\n(.*?)\n```", package.files["README.md"].decode("utf-8"), re.DOTALL)
+    """The C# example of the packed README of a package. The line breaks in the file are those of the computer that packed it."""
+    match = re.search(r"```csharp\n(.*?)\n```", package.files["README.md"].decode("utf-8").replace("\r\n", "\n"), re.DOTALL)
     if match is None:
         raise engine.PackageError(f"{package.id}: the README has no C# example")
     return match.group(1) + "\n"

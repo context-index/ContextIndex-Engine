@@ -23,6 +23,7 @@ import engine_packages as engine  # noqa: E402
 check_packages = importlib.import_module("check-packages")
 make_natives = importlib.import_module("make-natives")
 make_sbom = importlib.import_module("make-sbom")
+test_install = importlib.import_module("test-install")
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 MIT = '<license type="expression">MIT</license>'
@@ -527,6 +528,14 @@ class MetaPackageTests(unittest.TestCase):
         package = engine.read_package(self.work.packages / "Demo.Starter.1.0.0.nupkg")
         package.files["README.md"] = b"# Demo.Starter\n\n`Demo` only.\n"
         self.assertError(check_packages.meta_problems(package, self.work.root), "does not name Demo.Core")
+
+    def test_the_example_of_a_readme_is_found_with_the_line_breaks_of_windows_too(self):
+        self.work.release()
+        package = engine.read_package(self.work.packages / "Demo.Starter.1.0.0.nupkg")
+        text = "# Demo.Starter\n\n```csharp\nusing Demo;\nRun();\n```\n"
+        for packed in (text, text.replace("\n", "\r\n")):
+            package.files["README.md"] = packed.encode("utf-8")
+            self.assertEqual("using Demo;\nRun();\n", test_install.readme_example(package))
 
     def test_an_assembly_is_still_needed_in_every_other_package(self):
         self.work.release()
