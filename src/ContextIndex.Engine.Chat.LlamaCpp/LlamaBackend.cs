@@ -29,6 +29,9 @@ internal interface ILlamaVocabulary : IDisposable
     /// <summary>The context window the model was trained for; 0: not stated.</summary>
     int TrainedContextTokens { get; }
 
+    /// <summary>The program of the chat template as the file states it, or null. It is only looked at, never run.</summary>
+    string? ChatTemplate { get; }
+
     /// <summary>The tokens of a text; a whole prompt also gets the start token the model expects.</summary>
     int Count(string text, bool wholePrompt);
 
@@ -49,4 +52,7 @@ internal interface ILlamaGeneration : IDisposable
 {
     /// <summary>The text of the next token, empty when it completes no character; null at the end of the answer.</summary>
     string? Next(CancellationToken cancellationToken);
+
+    /// <summary>From the next token on the output follows the grammar (GBNF, rule <c>root</c>), from its beginning; null: no grammar.</summary>
+    void Constrain(string? grammar);
 }

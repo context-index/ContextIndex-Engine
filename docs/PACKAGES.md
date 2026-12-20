@@ -22,7 +22,7 @@ published yet.
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states), `HuggingFaceClient` (file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource`, JSON stores for speeds and hardware | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore` | none |
-| `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
+| `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
 | `ContextIndex.Engine.WebSearch` | net11.0 | `SearxngSearchProvider` (`IWebSearchProvider`), `WebPageFetcher` (`IWebPageFetcher`), `WebSearchService` (search, then read the best pages), `WebOperationMeasured`. It references only Abstractions | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`), a virtual clock (`VirtualTimeProvider`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
@@ -450,9 +450,24 @@ graphics processor, later ones get none from Vulkan or CUDA either.
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
 | `ChatModelFailed` | the generation failed |
 
+**Tools.** `Info.SupportsTools` says whether the model can ask for tools; the orchestrator offers none to other models. It is true when the chat
+template in the file writes a call as JSON between `<tool_call>` and `</tool_call>` and the model has a token of its own for the beginning: Qwen 2.5,
+Qwen 3 and Granite 4.0 do. The adapter only reads and writes the format. Approval, limits, audit and everything else in "Tool calls"
+above is the work of the orchestrator.
+
+- The model writes freely until it begins a call. From there a grammar made from the offered tools allows only their names, the declared
+  properties in their order, the required ones, the types, `enum` and `const`. Lengths, number ranges and additional properties are not in the
+  grammar; the orchestrator checks the arguments against the whole schema.
+- The output is still treated as foreign text. A call that cannot be read, for example because the answer reached its maximum length, is
+  reported under the tool name `(unreadable)`, which no tool can have: it does not run and is recorded as `UnknownTool`. Nothing is repaired.
+- Text after a call is not generated further: the model cannot know the result yet.
+- A model that writes a call in another way, for example as plain JSON, has written text; nothing runs then.
+- Small models often talk about the tool instead of calling it. Qwen 2.5 0.5B (Q4_K_M) read the right note and answered from it in 56 of 80
+  simple questions; in the other 24 it made no call.
+
 **Limits.**
 
-- The model is not offered tools, because the tool-call formats of the models are not read yet.
+- Tool calls in other formats are not read (Llama, Mistral, Gemma, Phi, models that write calls as XML). Such models get no tools.
 - A reasoning block is left out of the answer when it is written as `<think>...</think>` at the beginning. Other formats appear as text.
 - Only chat templates llama.cpp recognises work; it does not run the template program of a model.
 - The prompt is read anew for every answer.
