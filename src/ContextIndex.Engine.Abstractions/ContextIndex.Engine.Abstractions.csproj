@@ -7,6 +7,8 @@
   <PropertyGroup>
     <TargetFramework></TargetFramework>
     <TargetFrameworks>$(EngineAbstractionsTargetFrameworks)</TargetFrameworks>
+    <Title>ContextIndex Abstractions</Title>
+    <PackageTags>$(PackageTags);contracts;abstractions;index-store;connector</PackageTags>
     <Description>Contracts of ContextIndex Engine: the connector-neutral document model, the index-store contract (IndexStoreBase) with capability reporting, source connectors, run journal, events and error codes. No third-party dependencies.</Description>
     <RootNamespace>ContextIndex.Engine</RootNamespace>
   </PropertyGroup>

@@ -6,6 +6,8 @@
   <!-- When index runs start: queue, limit, file changes, rescans, pauses, retries. Managed code without third-party packages. The engine
        does not know this package (closure test). -->
   <PropertyGroup>
+    <Title>ContextIndex Run scheduler</Title>
+    <PackageTags>$(PackageTags);scheduling;background-jobs;file-watcher</PackageTags>
     <Description>Schedules the index runs of ContextIndex Engine: priorities and a shared limit over all collections, runs after file changes, periodic rescans, pausing on conditions of the host, retries with growing delays and continuing after a crash.</Description>
     <RootNamespace>ContextIndex.Engine.Scheduling</RootNamespace>
   </PropertyGroup>

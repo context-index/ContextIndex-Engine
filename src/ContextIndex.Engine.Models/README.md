@@ -7,6 +7,12 @@
 Installs the model files of ContextIndex Engine, from a download or from a folder you ship. Every file is checked against a pinned
 SHA-256, and a model becomes visible in one step or not at all. The package installs models; it does not run them.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.Models --prerelease
+```
+
 ```csharp
 var installer = await ModelInstaller.OpenAsync(new ModelInstallerOptions { ModelsFolder = modelsFolder });
 

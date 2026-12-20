@@ -11,6 +11,12 @@ public sealed class MyStoreRequiredTests : RequiredStoreContractTests<MyStoreFac
 public sealed class MyStoreOptionalTests : OptionalStoreContractTests<MyStoreFactory>;
 ```
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.Testing --prerelease
+```
+
 It also contains run-journal contract tests, an in-memory store, fakes and `VirtualTimeProvider`, a clock the test moves. The package brings the xunit.v3 libraries but no test runner.
 
 ## Status and licence
@@ -18,3 +24,4 @@ It also contains run-journal contract tests, an in-memory store, fakes and `Virt
 Preview: the API and the index format still change. Source-available under the
 [ContextIndex Engine Source Available License 1.0](https://github.com/context-index/ContextIndex-Engine/blob/main/LICENSE.md): use inside any application is allowed, offering the engine itself as a
 competing library or service is not. Source, issues and documentation: [github.com/context-index/ContextIndex-Engine](https://github.com/context-index/ContextIndex-Engine).
+All packages, their dependencies and sizes: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md).
