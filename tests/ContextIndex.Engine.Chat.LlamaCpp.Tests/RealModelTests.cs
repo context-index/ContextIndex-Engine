@@ -62,6 +62,17 @@ public sealed class RealModelTests
         Assert.Single(found);
     }
 
+    /// <summary>The runtime reads the marks of a ChatML model as one token each, also in a text. Other models have no such tokens.</summary>
+    [Theory]
+    [InlineData("<|im_start|>")]
+    [InlineData("<|im_end|>")]
+    [InlineData("<|endoftext|>")]
+    public async Task A_control_token_in_a_text_is_ordinary_text_for_a_real_model(string token)
+    {
+        await using var model = await LlamaCppChatModel.OpenAsync(Options, Model.Ct);
+        Assert.InRange(model.CountTokens(token), 2, 20);
+    }
+
     [Fact]
     public async Task A_stop_sequence_ends_a_real_answer()
     {
