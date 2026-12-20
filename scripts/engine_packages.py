@@ -19,7 +19,7 @@ REPOSITORY = pathlib.Path(__file__).resolve().parent.parent
 ENGINE_LICENCE = "LicenseRef-ContextIndex-Engine-1.0"
 SBOM_PATH = "_manifest/spdx_2.3/manifest.spdx.json"
 REQUIRED_RIDS = ("win-x64", "linux-x64", "linux-arm64", "osx-arm64")
-OPTIONAL_RIDS = ("win-arm64",)
+OPTIONAL_RIDS = ("win-arm64", "osx-x64")
 
 
 class PackageError(Exception):
@@ -292,6 +292,9 @@ def natives_text(natives):
 def native_problems(natives, listed):
     """(errors, notes): files that natives.json does not list as they are, wrong architectures and missing platforms."""
     errors, notes = [], []
+    for field, rids in (("requiredRids", REQUIRED_RIDS), ("optionalRids", OPTIONAL_RIDS)):
+        if listed.get(field) != list(rids):
+            errors.append(f"natives.json has {field} {listed.get(field)}, the check uses {list(rids)}; run make-natives.py")
     expected = {(native.entry["package"], native.entry["version"], native.entry["path"]): native for native in natives}
     actual = {(entry.get("package"), entry.get("version"), entry.get("path")): entry for entry in listed.get("natives", [])}
     for key, native in expected.items():

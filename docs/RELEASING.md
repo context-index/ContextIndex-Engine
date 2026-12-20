@@ -57,7 +57,8 @@ the assemblies. Use an empty folder: packages of an older version in it are an e
 - a package has no SBOM or one that does not describe it;
 - `natives.json` lists a native file wrongly, not at all, or without a known origin and licence;
 - a native library is missing for `win-x64`, `linux-x64`, `linux-arm64` or `osx-arm64`, or is built for another processor. A missing
-  `win-arm64` is only reported as a note;
+  `win-arm64` or `osx-x64` is only reported as a note;
+- the platform lists in `natives.json` are not the checked ones;
 - a dependency is missing in the notices, or its version or licence there is wrong, or the notices list a dependency that is gone;
 - a licence is unknown or not on the list of compatible licences.
 
