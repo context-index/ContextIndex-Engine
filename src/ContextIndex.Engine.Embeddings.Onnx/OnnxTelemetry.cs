@@ -39,11 +39,13 @@ internal static class OnnxTelemetry
 
     /// <summary>
     /// <see cref="Disable"/> and the API's switch for the events. Use it instead of <see cref="OrtEnv.Instance"/> and call it before every
-    /// session: an event trace session on Windows can switch the events on again.
+    /// session: an event trace session on Windows can switch the events on again. Every use of ONNX Runtime in the package starts here, so
+    /// this is also where <see cref="OnnxNativeLibrary.Guard"/> runs.
     /// </summary>
     internal static OrtEnv DisableEvents()
     {
         Disable();
+        OnnxNativeLibrary.Guard();
         var env = OrtEnv.Instance();
         env.DisableTelemetryEvents();
         return env;
