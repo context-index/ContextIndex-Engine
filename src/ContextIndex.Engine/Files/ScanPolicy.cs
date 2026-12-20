@@ -26,7 +26,10 @@ public enum LinkMode
     /// <summary>Follow the link when its final target lies inside the source folder.</summary>
     WithinRoot,
 
-    /// <summary>Follow the link wherever it leads. A link back to a folder it was reached through is never followed.</summary>
+    /// <summary>
+    /// Follow the link wherever it leads. A link back to a folder it was reached through is never followed, and a folder that is reached
+    /// through more than 16 links is listed 16 times.
+    /// </summary>
     Follow,
 }
 
@@ -97,7 +100,10 @@ public sealed record ScanPolicy
     /// </summary>
     public IReadOnlyList<string> IgnoreGlobs { get; init; } = [];
 
-    /// <summary>Whether the <c>.gitignore</c> files in the source folder leave out files, also without a Git repository.</summary>
+    /// <summary>
+    /// Whether the <c>.gitignore</c> files in the source folder leave out files, also without a Git repository. One that is a link or larger
+    /// than 512 KB is not applied but reported, and so are more than 50,000 patterns of all files together.
+    /// </summary>
     public bool RespectGitIgnore { get; init; } = true;
 
     /// <summary>Larger files are not listed but reported as skipped, and refused when they grow after the scan.</summary>
