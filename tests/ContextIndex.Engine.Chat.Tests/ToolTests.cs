@@ -152,12 +152,13 @@ public sealed class ToolTests
     [MemberData(nameof(Failures))]
     public async Task A_failure_after_approval_gives_the_model_no_result(string kind, ToolCallOutcome outcome)
     {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var tool = new FakeTool("lookup", async (_, _) =>
         {
             if (kind == "timeout")
             {
-                // Ignores its token.
-                await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+                // Ignores its token and works on until the answer is there.
+                await release.Task;
             }
             return kind == "tool" ? throw new IOException("SECRET") : "SECRET";
         });
@@ -175,6 +176,7 @@ public sealed class ToolTests
         var model = CallsThenSays();
         var options = host.WithTool(tool) with { Limits = new ChatLimits { ToolTimeout = TimeSpan.FromMilliseconds(100) } };
         var answer = await new ChatOrchestrator(model, options).AskAsync(new ChatTurnRequest("q"));
+        release.SetResult();
         var result = Assert.Single(answer.ToolCalls);
         Assert.Equal((outcome, null, null), (result.Outcome, result.Text, result.SourceId));
         Assert.DoesNotContain("SECRET", model.Requests[1].AllText(), StringComparison.Ordinal);

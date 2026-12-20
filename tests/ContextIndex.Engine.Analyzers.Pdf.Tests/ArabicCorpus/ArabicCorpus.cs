@@ -109,7 +109,8 @@ internal static class ArabicCorpus
             }
             using var browser = Process.Start(start)!;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            limit.CancelAfter(TimeSpan.FromMinutes(1));
+            // Only against a browser that hangs: on a busy computer it has needed more than a minute.
+            limit.CancelAfter(TimeSpan.FromMinutes(5));
             try
             {
                 await Task.WhenAll(

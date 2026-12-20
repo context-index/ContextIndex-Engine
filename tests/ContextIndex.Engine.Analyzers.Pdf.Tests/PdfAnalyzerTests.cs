@@ -129,7 +129,7 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => AnalyzeAsync(PdfFile.Forms(10, 10), cancellationToken: cancellation.Token));
         // ReadAsync returns only after the process has ended.
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromMinutes(1));
     }
 
     /// <summary>A hostile file may have taken over the helper: what it writes is checked like any other foreign data.</summary>

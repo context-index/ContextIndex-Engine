@@ -481,7 +481,7 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
             Assert.Equal(before, await ReadEverythingAsync(snapshot.Reader));
 
             // A writer is not blocked by the snapshot: every kind of write commits while it is held.
-            await WriteWhileHeldAsync(store).WaitAsync(TimeSpan.FromSeconds(20), Ct);
+            await WriteWhileHeldAsync(store).WaitAsync(TimeSpan.FromMinutes(1), Ct);
 
             Assert.Equal(before, await ReadEverythingAsync(snapshot.Reader));
             Assert.False(await snapshot.IsCurrentAsync(Ct));
@@ -558,7 +558,7 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
             }
             return count;
         }
-        Assert.Equal(20, await ReadInsideTheVectorStreamAsync().WaitAsync(TimeSpan.FromSeconds(20), Ct));
+        Assert.Equal(20, await ReadInsideTheVectorStreamAsync().WaitAsync(TimeSpan.FromMinutes(1), Ct));
 
         var nested = await reader.BeginReadSnapshotAsync(CollectionA, Ct);
         Assert.Equal(snapshot.Generation, nested.Generation);

@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
@@ -114,7 +115,7 @@ public sealed class EmulatedDefaultsMemoryTests : IDisposable
     }
 
     /// <summary>
-    /// The files left in the spill folder, after waiting up to two seconds: Windows removes a delete-on-close file only when the
+    /// The files left in the spill folder, after waiting up to 30 seconds: Windows removes a delete-on-close file only when the
     /// last handle to it closes, and another process (a virus scanner) may hold one for a moment. A file that is being removed can be
     /// missing in one listing and be back under another name in the next, so only two empty listings in a row count.
     /// </summary>
@@ -122,7 +123,7 @@ public sealed class EmulatedDefaultsMemoryTests : IDisposable
     {
         var files = _directory.GetFiles();
         var empty = 0;
-        for (var attempt = 0; attempt < 40 && empty < 2; attempt++)
+        for (var started = Stopwatch.StartNew(); started.Elapsed < TimeSpan.FromSeconds(30) && empty < 2;)
         {
             if (collect)
             {

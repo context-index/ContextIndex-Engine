@@ -58,6 +58,23 @@ public sealed class IndexStoreBaseTests
     }
 
     [Fact]
+    public async Task Stores_opening_a_new_storage_together_agree_on_the_emulated_instance_id()
+    {
+        var storage = new InMemoryStorage();
+        await using var first = new SlowIdStore(storage);
+        await using var second = new InMemoryIndexStore(storage);
+        var opening = first.OpenAsync(cancellationToken: Ct).AsTask();
+        await first.Writing.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        // The first store has seen that there is no id and has not written one yet.
+        var openingToo = second.OpenAsync(cancellationToken: Ct).AsTask();
+        first.Proceed.SetResult();
+        var id = (await opening).InstanceId;
+        Assert.NotNull(id);
+        Assert.Equal(id, (await openingToo).InstanceId);
+        Assert.Equal(id, await second.GetMetaAsync(IndexStoreBase.InstanceIdMetaKey, Ct));
+    }
+
+    [Fact]
     public async Task NotSupported_features_throw_before_the_store_is_called()
     {
         var capabilities = StoreCapabilities.Defaults with
@@ -214,6 +231,24 @@ public sealed class IndexStoreBaseTests
         {
             DeleteCalls++;
             return base.DeleteDocumentsCoreAsync(collectionId, sourceId, keys, cancellationToken);
+        }
+    }
+
+    /// <summary>Stops before it writes its new instance id.</summary>
+    private sealed class SlowIdStore(InMemoryStorage storage) : InMemoryIndexStore(storage)
+    {
+        public TaskCompletionSource Writing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Proceed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken)
+        {
+            if (key == InstanceIdMetaKey)
+            {
+                Writing.TrySetResult();
+                await Proceed.Task.WaitAsync(cancellationToken);
+            }
+            await base.SetMetaCoreAsync(key, value, cancellationToken);
         }
     }
 }

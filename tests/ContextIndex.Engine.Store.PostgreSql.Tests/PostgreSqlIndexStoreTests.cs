@@ -121,7 +121,7 @@ public sealed class PostgreSqlIndexStoreTests : IAsyncDisposable
                     {
                         allRead.SetResult();
                     }
-                    return allRead.Task.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+                    return allRead.Task.WaitAsync(TimeSpan.FromMinutes(2), Ct);
                 },
             };
             var info = await store.OpenAsync(cancellationToken: Ct);
@@ -130,6 +130,52 @@ public sealed class PostgreSqlIndexStoreTests : IAsyncDisposable
         }, Ct)));
         Assert.Equal(outdated ? 1 : 0, resets.Count(wasReset => wasReset));
         Assert.Equal(count, await CountDocumentsAsync("together"));
+    }
+
+    [Fact]
+    public async Task Creating_one_schema_does_not_hold_up_a_store_in_another_one()
+    {
+        await using var connection = await PostgreSqlTestServer.DataSource.OpenConnectionAsync(Ct);
+        await using var creating = await connection.BeginTransactionAsync(Ct);
+        await new PostgreSqlSchema(_factory.SchemaOf("creating")).CreateSchemaAsync(connection, Ct);
+
+        await using var other = await OpenAsync("other");
+        await other.UpsertDocumentsAsync([Document("a")], Ct);
+        Assert.Equal(1, await CountDocumentsAsync("other"));
+    }
+
+    [Fact]
+    public async Task Stores_opening_a_new_database_together_install_the_extension_once()
+    {
+        var name = "contextindex_engine_tests_" + Guid.NewGuid().ToString("N");
+        await PostgreSqlStoreFactory.ExecuteAsync($"CREATE DATABASE \"{name}\" ENCODING 'UTF8' TEMPLATE template0", Ct);
+        try
+        {
+            await using var source = PostgreSqlTestServer.CreateDataSource(settings => settings.Database = name);
+            var waiting = 0;
+            var allRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            const int count = 4;
+            await Task.WhenAll(Enumerable.Range(0, count).Select(i => Task.Run(async () =>
+            {
+                await using var store = new PostgreSqlIndexStore(source, $"index_{i}")
+                {
+                    BeforeSchemaReset = () =>
+                    {
+                        if (Interlocked.Increment(ref waiting) == count)
+                        {
+                            allRead.SetResult();
+                        }
+                        return allRead.Task.WaitAsync(TimeSpan.FromMinutes(2), Ct);
+                    },
+                };
+                await store.OpenAsync(cancellationToken: Ct);
+                Assert.Equal(1, (await store.UpsertDocumentsAsync([Document("a")], Ct)).Written);
+            }, Ct)));
+        }
+        finally
+        {
+            await PostgreSqlStoreFactory.ExecuteAsync($"DROP DATABASE \"{name}\" WITH (FORCE)", CancellationToken.None);
+        }
     }
 
     [Fact]

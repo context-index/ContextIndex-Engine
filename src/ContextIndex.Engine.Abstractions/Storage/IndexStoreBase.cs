@@ -42,6 +42,12 @@ public abstract class IndexStoreBase : IAsyncDisposable
     private const int StatisticsPageSize = 1_000;
     private const int VectorPageSize = 1_000;
 
+    /// <summary>
+    /// Stores of one process read or create the emulated instance id one after the other. With two ids for one storage, two runs would
+    /// both get the write lease of a collection.
+    /// </summary>
+    private static readonly SemaphoreSlim EmulatedInstanceIdGate = new(1, 1);
+
     private int _openMode = -1;
     private int _disposed;
     private long _emulatedRunCounter;
@@ -1092,16 +1098,24 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// <summary>The id from meta. A store that has none, or was just reset, gets a new one when it is writable.</summary>
     private async ValueTask<StoreInfo> WithEmulatedInstanceIdAsync(StoreInfo info, StoreOpenMode mode, CancellationToken cancellationToken)
     {
-        var stored = await GetMetaCoreAsync(InstanceIdMetaKey, cancellationToken);
-        if (mode == StoreOpenMode.ReadOnly || (stored is not null && !info.WasReset))
+        await EmulatedInstanceIdGate.WaitAsync(cancellationToken);
+        try
         {
-            return info with { InstanceId = stored };
+            var stored = await GetMetaCoreAsync(InstanceIdMetaKey, cancellationToken);
+            if (mode == StoreOpenMode.ReadOnly || (stored is not null && !info.WasReset))
+            {
+                return info with { InstanceId = stored };
+            }
+            return info with
+            {
+                InstanceId = await RenewInstanceIdCoreAsync(cancellationToken),
+                PreviousInstanceId = info.PreviousInstanceId ?? stored,
+            };
         }
-        return info with
+        finally
         {
-            InstanceId = await RenewInstanceIdCoreAsync(cancellationToken),
-            PreviousInstanceId = info.PreviousInstanceId ?? stored,
-        };
+            EmulatedInstanceIdGate.Release();
+        }
     }
 
     private async ValueTask Guard(Func<ValueTask> core)

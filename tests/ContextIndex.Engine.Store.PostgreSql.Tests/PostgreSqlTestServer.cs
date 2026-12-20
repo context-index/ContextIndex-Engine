@@ -21,6 +21,12 @@ public sealed class PostgreSqlTestServer : IAsyncDisposable
 
     private static readonly Lazy<(NpgsqlDataSource? Source, string? SkipReason)> Database = new(Create);
 
+    /// <summary>Seconds. The server starts a process for every connection, which took longer than the default of 15 on a busy computer.</summary>
+    private const int ConnectTimeout = 120;
+
+    /// <summary>Seconds. Creating the tables of an index took longer than the default of 30 on a busy computer.</summary>
+    private const int CommandTimeout = 300;
+
     private static string? s_databaseName;
 
     /// <summary>The connections of the test database; skips the running test when there is none.</summary>
@@ -38,7 +44,12 @@ public sealed class PostgreSqlTestServer : IAsyncDisposable
     public static NpgsqlDataSource CreateDataSource(Action<NpgsqlConnectionStringBuilder> change)
     {
         _ = DataSource;
-        var settings = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(Variable)) { Database = s_databaseName };
+        var settings = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(Variable))
+        {
+            Database = s_databaseName,
+            Timeout = ConnectTimeout,
+            CommandTimeout = CommandTimeout,
+        };
         change(settings);
         return NpgsqlDataSource.Create(settings);
     }
@@ -69,13 +80,20 @@ public sealed class PostgreSqlTestServer : IAsyncDisposable
             return (null, $"The PostgreSQL test server has no usable pgvector extension (SQLSTATE {exception.SqlState}).");
         }
         return (NpgsqlDataSource.Create(
-            new NpgsqlConnectionStringBuilder(server) { Database = name, MaxPoolSize = 60, IncludeErrorDetail = true }), null);
+            new NpgsqlConnectionStringBuilder(server)
+            {
+                Database = name,
+                MaxPoolSize = 60,
+                IncludeErrorDetail = true,
+                Timeout = ConnectTimeout,
+                CommandTimeout = CommandTimeout,
+            }), null);
     }
 
     /// <remarks>Dropping a database waits for a checkpoint, which takes long on a slow disk.</remarks>
     private static void Execute(string server, string? database, string sql)
     {
-        var settings = new NpgsqlConnectionStringBuilder(server) { Pooling = false, Timeout = 10, CommandTimeout = 300 };
+        var settings = new NpgsqlConnectionStringBuilder(server) { Pooling = false, Timeout = ConnectTimeout, CommandTimeout = CommandTimeout };
         if (database is not null)
         {
             settings.Database = database;
