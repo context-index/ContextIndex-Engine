@@ -334,8 +334,10 @@ public sealed class PostgreSqlIndexStoreTests : IAsyncDisposable
     private Task<long> CountDocumentsAsync(string storage) =>
         PostgreSqlStoreFactory.ScalarAsync<long>($"SELECT count(*) FROM {_factory.SchemaOf(storage)}.documents_1", Ct);
 
+    /// <summary>Not from the view pg_indexes: it also reads the indexes of other schemas and fails when another test drops one meanwhile.</summary>
     private Task<long> CountVectorIndexesAsync(string storage) => PostgreSqlStoreFactory.ScalarAsync<long>(
-        $"SELECT count(*) FROM pg_indexes WHERE schemaname = '{_factory.SchemaOf(storage)}' AND indexdef LIKE '%USING hnsw%'", Ct);
+        "SELECT count(*) FROM pg_class c JOIN pg_am a ON a.oid = c.relam JOIN pg_namespace n ON n.oid = c.relnamespace " +
+        $"WHERE n.nspname = '{_factory.SchemaOf(storage)}' AND c.relkind = 'i' AND a.amname = 'hnsw'", Ct);
 
     private static IndexDocument Document(string key) => new()
     {
