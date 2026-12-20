@@ -70,6 +70,11 @@ engine.SetCollection(new CollectionSpec("files", [FileSource.Create(sourceId, Pa
 var run = await engine.SyncAsync("files");
 Console.WriteLine($"Run {run.Run.State}: {run.Sources.Sum(s => s.Documents.Extracted)} read, {run.Sources.Sum(s => s.Documents.Rejected.Count)} rejected.");
 
+foreach (var source in run.Sources.Where(s => !s.IsComplete))
+{
+    Console.WriteLine($"  Part of the folder could not be listed: {source.Problems[0].Message.Code}");
+}
+
 var result = await engine.SearchAsync(new SearchQuery(args[1], ["files"]));
 Console.WriteLine($"{result.Hits.Count} hit(s):");
 foreach (var hit in result.Hits)
@@ -111,7 +116,8 @@ Run it again with another search text: `Run Completed: 0 read` — the unchanged
 files cost time. Delete `index.db` to start from nothing. A file that cannot be read (damaged, protected by a password, too large) is counted
 as rejected and the run goes on.
 
-If a search finds nothing you expected: the file type may not be in the scan policy (add its extension to `Extensions`), the folder may be
+If a search finds nothing you expected: the run may have said that part of the folder could not be listed (a run is `Completed` even then, and
+nothing is removed from the index); the file type may not be in the scan policy (add its extension to `Extensions`), the folder may be
 listed in `IgnoredFolderNames`, or a `.gitignore` in the folder excludes it (`RespectGitIgnore`).
 
 ## 5. Where to go next
