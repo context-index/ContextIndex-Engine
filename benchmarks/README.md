@@ -1,0 +1,58 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+# Benchmarks
+
+`ContextIndex.Engine.Benchmarks` measures the engine on the computer it runs on. Results and what they mean: `docs/PERFORMANCE.md`.
+
+## Run everything
+
+```
+dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- all
+```
+
+Run it from the repository root. It writes one CSV file per area to `benchmarks/results` and replaces the files of the areas it measures.
+`-- summary` prints the median, the smallest and the largest value of every metric.
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--only <areas>` | comma-separated: `machine`, `index`, `hostile`, `search`, `rebuild`, `sizes`, `vector-limits`, `postgres` | all |
+| `--work <folder>` | generated files and indexes; about 10 GB are needed. Each area deletes its own | temporary folder |
+| `--results <folder>` | where the CSV files go | `benchmarks/results` |
+| `--repetitions <n>` | runs of every measurement | 3 |
+| `--max-count <n>` | leaves out the larger scales, for a quick look | no limit |
+| `--max-memory-load <percent>` | no measurement starts while more of the computer's memory is in use | 80 |
+
+PostgreSQL is measured when `CONTEXTINDEX_TEST_POSTGRES` has the connection string of a database with UTF-8 encoding whose user may create
+the extension `vector`. The measurements leave schemas with the prefix `benchmark_` in it: use a database made for this.
+
+`vector-limits` needs up to 6 GB of memory.
+
+## What is measured
+
+| Area | Case | What it does |
+|---|---|---|
+| `machine` | `disk` | speed of the work folder: sequential writing, and a small write that is flushed to the disk |
+| `index` | `index <kind> <files>` | a first run over generated files (new SQLite index, no vectors), then a run with nothing changed |
+| `hostile` | `hostile <variant>` | 20 normal files and one of 200 MB that is hard to read |
+| `search` | `prepare`, `search <vectors> <passages>` | 200 searches per kind, one at a time, after 20 that are not counted; a slow kind ends after 60 seconds (`..._searches` has the number) |
+| `rebuild` | `rebuild <passages> alone\|searching` | rebuild and swap of an index with vectors, without and with searches meanwhile |
+| `sizes` | `sizes <passages>` | files of the index and of a sealed edition, without and with vectors |
+| `vector-limits` | `vector-limit <vectors>` | one in-memory vector index of this size over generated vectors |
+| `vector-limits` | `vector-budget <vectors> <MB>` | searches in an index that is larger than its memory budget |
+| `postgres` | `postgres-prepare`, `postgres-search` | as `search`, with exact and with approximate vector search |
+
+Every repetition is a new process, so its peak memory is its own. The columns of the CSV files are `case, scale, repetition, metric, value, unit, note`;
+MB is 1,048,576 bytes. `other_processor_load_before` is how busy the processors were with other programs just before the measurement.
+
+All data is generated from fixed seeds. No model is used: vectors are computed from the hash of a passage, so the time of an embedding model
+is in no number. `random` vectors are independent directions, `clustered` ones form 200 groups.
+
+## Package sizes
+
+`scripts/pack-sizes.py` measures the packages, not this project (`docs/RELEASING.md`).
+
+## The in-memory vector index alone
+
+Without a command the project prints the table of `docs/MEASUREMENTS.md`; `-- --large` adds one million vectors.

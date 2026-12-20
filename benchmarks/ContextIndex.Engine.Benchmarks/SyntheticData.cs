@@ -96,7 +96,7 @@ internal sealed class SyntheticEmbeddings : IEmbeddingProvider
 }
 
 /// <summary>
-/// Documents made when they are read, with exactly ten passages of about 1,150 characters each (English, Arabic and German in turn): for the
+/// Documents made when they are read, with exactly ten passages of about 1,350 characters each (English, Arabic and German in turn): for the
 /// measurements that need a number of passages, not files.
 /// </summary>
 internal sealed class PassageConnector(int passages) : ISourceConnector
@@ -115,7 +115,7 @@ internal sealed class PassageConnector(int passages) : ISourceConnector
     {
         var random = new Random(number);
         var vocabulary = Vocabulary.All[number % 3];
-        // Two paragraphs never fit into one passage (1,200 characters), and one is never cut (2,400).
-        return string.Join("\n\n", Enumerable.Range(0, PassagesPerDocument).Select(_ => vocabulary.Paragraph(random, 1_100)));
+        // Plain text is cut at the last blank line before 2,400 characters: one paragraph fits, two never do.
+        return string.Join("\n\n", Enumerable.Range(0, PassagesPerDocument).Select(_ => vocabulary.Paragraph(random, 1_250)));
     }
 }

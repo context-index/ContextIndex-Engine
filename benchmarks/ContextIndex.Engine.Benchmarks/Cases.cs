@@ -34,6 +34,10 @@ internal static class Cases
     private const double Megabyte = 1024 * 1024;
     private const int Queries = 200;
     private const int WarmUpQueries = 20;
+    private const int FewestQueries = 10;
+
+    /// <summary>A slow kind of search ends after this time, when it has <see cref="FewestQueries"/> results.</summary>
+    private static readonly TimeSpan MaxSeriesTime = TimeSpan.FromSeconds(60);
 
     private static readonly Guid SourceId = Guid.Parse("0b6f2c55-7a01-4f0e-9d53-0c3f5a3c1e11");
 
@@ -90,7 +94,7 @@ internal static class Cases
         var events = new Recorder();
         try
         {
-            using var memory = new MemoryWatch();
+            using var memory = new MemoryWatch(withChildren: kind == "pdf");
             await using (var engine = await FileEngineAsync(path, folder, kind == "csharp" ? ScanPolicy.Code : ScanPolicy.Documents, events))
             {
                 await MeasuredRunAsync(engine, events, count, "");
@@ -155,7 +159,7 @@ internal static class Cases
                 await File.WriteAllTextAsync(Path.Combine(folder, $"normal-{i:D2}.txt"), Corpus.Text(new Random(i), Vocabulary.All[i % 3]));
             }
             var policy = ScanPolicy.Documents with { Extensions = [".txt", ".cs", ".html", ".docx", ".pdf"] };
-            using var memory = new MemoryWatch();
+            using var memory = new MemoryWatch(withChildren: true);
             await using (var engine = await FileEngineAsync(path, folder, policy, new Recorder()))
             {
                 var watch = Stopwatch.StartNew();
@@ -270,18 +274,21 @@ internal static class Cases
     private static async Task LatenciesAsync(IndexEngine engine, SearchMode mode, string name, Func<Random, string> query)
     {
         var random = new Random(4711);
-        for (var i = 0; i < WarmUpQueries; i++)
+        var warmUp = Stopwatch.StartNew();
+        for (var i = 0; i < WarmUpQueries && (i == 0 || warmUp.Elapsed < MaxSeriesTime / 4); i++)
         {
             await AnswerAsync(engine, mode, query(random));
         }
-        var times = new double[Queries];
-        for (var i = 0; i < times.Length; i++)
+        var times = new List<double>(Queries);
+        var series = Stopwatch.StartNew();
+        while (times.Count < Queries && (times.Count < FewestQueries || series.Elapsed < MaxSeriesTime))
         {
             var text = query(random);
             var watch = Stopwatch.StartNew();
             await AnswerAsync(engine, mode, text);
-            times[i] = watch.Elapsed.TotalMilliseconds;
+            times.Add(watch.Elapsed.TotalMilliseconds);
         }
+        Report(name + "_searches", times.Count, "searches");
         ReportLatencies(name, times);
     }
 
@@ -295,7 +302,7 @@ internal static class Cases
         }
     }
 
-    private static void ReportLatencies(string name, double[] times)
+    private static void ReportLatencies(string name, IReadOnlyCollection<double> times)
     {
         Report(name + "_p50", Statistics.Percentile(times, 0.50), "ms");
         Report(name + "_p95", Statistics.Percentile(times, 0.95), "ms");
@@ -604,7 +611,7 @@ internal static class Cases
         Report("working_set_peak", MemoryWatch.PeakBytes / Megabyte, "MB");
         if (memory.PeakChildrenBytes > 0)
         {
-            Report("helper_processes_peak", memory.PeakChildrenBytes / Megabyte, "MB", "sampled every 50 ms");
+            Report("helper_process_peak", memory.PeakChildrenBytes / Megabyte, "MB", "sampled four times a second");
         }
     }
 

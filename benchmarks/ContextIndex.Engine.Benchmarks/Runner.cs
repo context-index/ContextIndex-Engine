@@ -81,7 +81,7 @@ internal static class Runner
                from kind in new[] { "text", "csharp" }
                select new Step("index", [kind, Text(count)]),
             new Step("index", ["pdf", "100"]),
-            new Step("index", ["pdf", "1000"]),
+            new Step("index", ["pdf", "300"]),
         ]);
         yield return ("hostile", [.. HostileFiles.Variants.Select(variant => new Step("hostile", [variant]))]);
         yield return ("search",
