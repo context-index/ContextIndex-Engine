@@ -16,6 +16,7 @@ copyleft.
 | Dapper | 2.1.100 | Apache-2.0 | 2019 Stack Exchange, Inc. | Store.Sqlite |
 | SQLitePCLRaw.bundle_e_sqlite3, SQLitePCLRaw.config.e_sqlite3, SQLitePCLRaw.core, SQLitePCLRaw.provider.e_sqlite3 | 3.0.5 | Apache-2.0 | 2014-2026 SourceGear, LLC | Store.Sqlite |
 | SQLite (native library `e_sqlite3`) | 3.53.4 | Public domain ([statement](https://sqlite.org/copyright.html)) | none (SQLite authors); packaging by SourceGear, LLC | Store.Sqlite |
+| Npgsql | 11.0.0 | PostgreSQL | The Npgsql Development Team | Store.PostgreSql |
 | AngleSharp | 1.11.1 | MIT | 2013-2026 AngleSharp | Analyzers.Documents, WebSearch |
 | PdfPig (seven assemblies `UglyToad.PdfPig.*`) | 0.1.16 | Apache-2.0 | UglyToad | Analyzers.Pdf |
 | Microsoft.CodeAnalysis.CSharp, Microsoft.CodeAnalysis.Common | 5.12.0 | MIT | Microsoft Corporation | Analyzers.Code |
@@ -34,7 +35,8 @@ copyleft.
 `ContextIndex.Engine`, `ContextIndex.Engine.Abstractions`, `ContextIndex.Engine.Models`, `ContextIndex.Engine.Chat`,
 `ContextIndex.Engine.Scheduling` and `ContextIndex.Engine.Hosting` have no third-party dependency. The models that
 `ContextIndex.Engine.Models` downloads are in no package; each has its own licence, which the catalog names. The native ONNX Runtime is not a
-dependency: the application adds it, with its own third-party notices.
+dependency: the application adds it, with its own third-party notices. The PostgreSQL server and its extension pgvector are not part of any
+package.
 
 TreeSitter.DotNet contains the native libraries `tree-sitter*`: TreeSitter (MIT, 2018 Max Brunsfeld) and its grammars (MIT, the authors of the
 grammars).
@@ -55,4 +57,5 @@ Not part of any package and not needed by applications.
 | LLamaSharp.Backend.Cpu (with llama.cpp and ggml) | MIT |
 | xunit.v3, xunit.runner.visualstudio | Apache-2.0 |
 
-Licence texts: [MIT](https://licenses.nuget.org/MIT), [Apache-2.0](https://licenses.nuget.org/Apache-2.0).
+Licence texts: [MIT](https://licenses.nuget.org/MIT), [Apache-2.0](https://licenses.nuget.org/Apache-2.0),
+[PostgreSQL](https://licenses.nuget.org/PostgreSQL).

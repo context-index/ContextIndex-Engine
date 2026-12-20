@@ -21,6 +21,7 @@ them: `ContextIndex.Engine.Models` to download a model and `ContextIndex.Engine.
 |---|---|
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
+| `ContextIndex.Engine.Store.PostgreSql` | the index in a PostgreSQL database, shared by several processes |
 | `ContextIndex.Engine.Embeddings.Onnx` | search by meaning with a local model |
 | `ContextIndex.Engine.Chat` | answers with citations from your own chat model, tools with approval |
 | `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF model for the chat; you add the native backend |

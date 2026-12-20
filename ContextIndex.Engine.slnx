@@ -16,6 +16,7 @@
     <Project Path="src/ContextIndex.Engine.Hosting/ContextIndex.Engine.Hosting.csproj" />
     <Project Path="src/ContextIndex.Engine.Scheduling/ContextIndex.Engine.Scheduling.csproj" />
     <Project Path="src/ContextIndex.Engine.Store.Sqlite/ContextIndex.Engine.Store.Sqlite.csproj" />
+    <Project Path="src/ContextIndex.Engine.Store.PostgreSql/ContextIndex.Engine.Store.PostgreSql.csproj" />
     <Project Path="src/ContextIndex.Engine.Testing/ContextIndex.Engine.Testing.csproj" />
     <Project Path="src/ContextIndex.Engine.WebSearch/ContextIndex.Engine.WebSearch.csproj" />
   </Folder>
@@ -34,6 +35,7 @@
     <Project Path="tests/ContextIndex.Engine.Hosting.Tests/ContextIndex.Engine.Hosting.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Scheduling.Tests/ContextIndex.Engine.Scheduling.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Store.Sqlite.Tests/ContextIndex.Engine.Store.Sqlite.Tests.csproj" />
+    <Project Path="tests/ContextIndex.Engine.Store.PostgreSql.Tests/ContextIndex.Engine.Store.PostgreSql.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.WebSearch.Tests/ContextIndex.Engine.WebSearch.Tests.csproj" />
   </Folder>
 </Solution>

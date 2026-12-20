@@ -15,6 +15,7 @@ published yet.
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
+| `ContextIndex.Engine.Store.PostgreSql` | net11.0 | `PostgreSqlIndexStore`: the index in a schema of a PostgreSQL database, every feature native; `PostgreSqlRunJournal`; `PostgreSqlWriteLease`: one run per collection across processes. No other package refers to it | Npgsql (the server needs the pgvector extension) |
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
@@ -27,14 +28,15 @@ published yet.
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`), a virtual clock (`VirtualTimeProvider`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
-closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Analyzers.Documents.Tests`,
+closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Store.PostgreSql.Tests` (PostgreSQL store; needs
+a server, see below), `tests/ContextIndex.Engine.Analyzers.Documents.Tests`,
 `tests/ContextIndex.Engine.Analyzers.Pdf.Tests` and `tests/ContextIndex.Engine.Analyzers.Code.Tests` (formats, damaged and hostile files),
 `tests/ContextIndex.Engine.Models.Tests` (installer and downloads, with a fake server), `tests/ContextIndex.Engine.Embeddings.Onnx.Tests`
 (inference with a tiny generated model), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
 `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` (the llama.cpp adapter with a fake runtime; with a real model when
 `CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
 fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine) and
-`tests/ContextIndex.Engine.Hosting.Tests` (the engine in a generic host). The first two run the contract suites of
+`tests/ContextIndex.Engine.Hosting.Tests` (the engine in a generic host). The first three run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
@@ -46,7 +48,6 @@ the native files it brings to an application with platform, checksum, origin and
 | Package | Content |
 |---|---|
 | `ContextIndex.Engine.Models` (rest) | model runtime core: devices, placement, residency; chat models |
-| `ContextIndex.Engine.Store.PostgreSql` | PostgreSQL store with native vector search |
 
 ## Opening an index, synchronising and searching
 
@@ -618,6 +619,49 @@ as data. The URL is foreign too: it can contain words for a reader or a model.
 sets and the address of the computer. No cookies, sign-in data, referrer or trace headers are sent.
 
 **Not included:** `robots.txt`, rendering of pages that need scripts, PDF files, other search providers.
+
+## PostgreSQL store
+
+`PostgreSqlIndexStore` keeps one index in one schema. It passes the same contract tests as the SQLite store and gives the same keyword
+order and scores for a query without a language. The data source belongs to the host: the store never sees a connection string, and
+several stores can share one pool.
+
+**Words.** The store splits text into words itself, at the same places as the SQLite store, and writes them into a `tsvector` column with a
+GIN index. PostgreSQL's own parser would keep paths, host names and versions as one word. Hits are ranked by BM25 over the whole index.
+
+**Languages.** The text search configuration is chosen by a language code, never guessed from the text:
+
+| | Language from | Effect |
+|---|---|---|
+| a document | `IndexDocument.Language` (`de`, `de-AT`, `ar`, …) | besides its exact words, the stems of PostgreSQL's dictionary for this language are indexed (`german_stem`, `arabic_stem`, …) |
+| a query | `SearchQuery.TextLanguage`, `KeywordQuery.Language` | also finds other forms of a word, in documents of the same language only |
+
+- A stem is stored with its language (`de/haus`), so it never meets a word or a stem of another language. A query in German finds *Häuser* for
+  *Haus* in German documents; in all other documents it finds the exact word.
+- An exact word counts fully, another form of it half. Stop words have no stem and are found as exact words.
+- Without a language, with an unknown one, or with one the server has no dictionary for, only exact words are searched.
+- Languages: ar, ca, da, de, el, en, es, et, eu, fi, fr, ga, hi, hu, hy, id, it, lt, ne, nl, no (nb, nn), pt, ro, ru, sr, sv, ta, tr, yi. Older servers
+  have fewer dictionaries.
+- Arabic marks and the tatweel are removed by the engine before the store sees the words (`KeywordText`), as for every store.
+- A language that changes while the text stays the same rewrites only the stems; chunks and vectors stay.
+
+**Vectors.** Text search configurations and vectors never mix. Vectors are stored per model name and dimension count, and a search compares
+only vectors of the model in the query; no language takes part. The vector space of a collection is recorded in the index
+(`VectorSpaceGuard`) and does not change with a document's language or a query's. By default the server compares the query with every
+vector, so results are exact. `ApproximateVectorSearchThreshold` allows an HNSW index for models with more vectors than the threshold,
+built by `MaintainVectorIndexAsync`: faster on large indexes, but it can miss near hits. It needs pgvector 0.8 and at most 2,000 dimensions.
+
+**Writes.** One writer at a time per schema, in all processes; a second one waits up to `WriteLockTimeout` and then fails with `StoreBusy`. Pass
+a `PostgreSqlWriteLease` to `EngineBuilder.UseWriteLease` when several processes index the same collections.
+
+**Read snapshots.** A snapshot holds a `REPEATABLE READ` transaction on one connection. Each read of it uses another connection, so reads run
+side by side. Writers are not blocked. An unused snapshot is closed after `PostgreSqlReadSnapshotOptions.IdleTimeout`.
+
+**Differences from the SQLite store.** There are no sealed editions: they are files. Vectors must consist of finite numbers. Words
+longer than 2,046 bytes are not in the keyword index.
+
+**Tests.** Set `CONTEXTINDEX_TEST_POSTGRES` to a connection string whose user may create databases and extensions. A run creates one database with a
+random name and drops it at the end. Without the variable, or when the server does not answer, these tests are skipped.
 
 ## Requirements of library hosts
 

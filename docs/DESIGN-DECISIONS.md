@@ -56,3 +56,16 @@ revision includes them.
 | R5 | 3.5, 3.8 | `ResolvePassageAsync` replaces the event `PassageRemap`: events carry no document keys, and the host only needs the references it has stored. |
 | R6 | 3.8 | A rebuild that would lose documents or vectors does not swap. The host can allow it, except when a source could not be listed completely. |
 | R7 | 3.6 | Vectors of equal passages are reused only when the old version has the current engine format. |
+
+## 2026-12-20: PostgreSQL store
+
+| # | Design section | Decision |
+|---|---|---|
+| 19 | 4.1 | The package depends on Npgsql alone. Dapper is left out: plain Npgsql needs a few helper lines and the closure is one package smaller. The package Pgvector is left out too: vectors travel as `real[]` and the server casts them. Pgvector's type mapping would have to be registered in the host's data source, and again after the extension is created. |
+| 20 | 4.1 | The host passes an `NpgsqlDataSource`. The store never sees a connection string or password, and many stores share one pool. |
+| 21 | 3.3 | One index is one schema. Tables carry the schema version in their names, so that a newer engine creates its own tables and never waits for a reader of the old ones. |
+| 22 | 3.4 | Vector search is exact by default. The approximate HNSW index is an option of the host, because it can miss hits that the contract promises. |
+| 23 | 3.4 | Words are split in the store as in the SQLite store, and ranked by the same BM25. The text search configuration of a language adds stems, only when both the document and the query name that language. Languages are never guessed. |
+| 24 | 3.3 | U+0000, which PostgreSQL cannot store in text, is escaped and comes back unchanged. |
+| 25 | 3.4 | There are no sealed editions in this store: they are files. An index is moved between the stores by export and import. |
+| 26 | 4.1 | The tokenizer rules and the BM25 formula come from ContextIndex (`PROVENANCE.md`). |

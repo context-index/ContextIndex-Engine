@@ -1,0 +1,21 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The index in a PostgreSQL schema, for hosts that run a server. No other engine package may reference it (closure tests): Npgsql
+       stays out of every application that does not choose this store. -->
+  <PropertyGroup>
+    <Description>The PostgreSQL index store of ContextIndex Engine: full-text search with language stems, vector search with pgvector, read snapshots, a run journal and a write lease for several processes.</Description>
+    <RootNamespace>ContextIndex.Engine.Store.PostgreSql</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ContextIndex.Engine.Store.PostgreSql.Tests" />
+  </ItemGroup>
+</Project>

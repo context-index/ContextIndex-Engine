@@ -75,6 +75,9 @@ public sealed class ArchitectureTests
             missing.Order());
     }
 
+    /// <summary>The one package that may bring Npgsql: hosts choose it, no other package refers to it.</summary>
+    private const string PostgreSqlStore = "ContextIndex.Engine.Store.PostgreSql";
+
     public static TheoryData<string> Packages() => [.. PackageClosure.SourceProjects()];
 
     /// <summary>The code analyzers are the only package that may bring the parsers of programming languages, and nothing else that is banned.</summary>
@@ -84,13 +87,25 @@ public sealed class ArchitectureTests
     [Theory]
     [MemberData(nameof(Packages))]
     public void No_package_has_a_banned_dependency_through_project_references_or_restored_packages(string project) =>
-        Assert.Equal(project == "ContextIndex.Engine.Analyzers.Code" ? CodeParsers : [], PackageClosure.FindBanned(project));
+        Assert.Equal(
+            project switch
+            {
+                "ContextIndex.Engine.Analyzers.Code" => CodeParsers,
+                PostgreSqlStore => ["Npgsql"],
+                _ => [],
+            },
+            PackageClosure.FindBanned(project));
 
     [Fact]
     public void No_other_package_knows_the_hosting_package() =>
         Assert.All(
             PackageClosure.SourceProjects().Where(project => project != "ContextIndex.Engine.Hosting"),
             project => Assert.DoesNotContain("ContextIndex.Engine.Hosting", PackageClosure.Closure(project).Projects));
+
+    [Theory]
+    [MemberData(nameof(Packages))]
+    public void No_package_references_the_postgresql_store(string project) =>
+        Assert.DoesNotContain(PostgreSqlStore, PackageClosure.Closure(project).Projects);
 
     [Fact]
     public void The_closure_follows_project_references_and_package_framework_references()

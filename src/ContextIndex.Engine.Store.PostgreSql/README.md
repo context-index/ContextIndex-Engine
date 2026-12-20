@@ -1,0 +1,34 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+# ContextIndex.Engine.Store.PostgreSql
+
+The index store of ContextIndex Engine in a schema of a PostgreSQL database: full-text search with word stems for 29 languages, vector
+search with [pgvector](https://github.com/pgvector/pgvector), read snapshots, a run journal and a write lease for several processes. For
+hosts that already run a PostgreSQL server; applications with a local index use `ContextIndex.Engine.Store.Sqlite`.
+
+```csharp
+await using var dataSource = NpgsqlDataSource.Create(connectionString);
+await using var engine = await EngineBuilder.Create()
+    .UseStore(new PostgreSqlIndexStore(dataSource, "books_index"))
+    .UseRunJournal(new PostgreSqlRunJournal(dataSource, "books_index"))
+    .OpenAsync();
+```
+
+## What the server needs
+
+- A database with the encoding UTF8. The tests run on PostgreSQL 18 with pgvector 0.8.
+- The extension `vector`. An administrator installs it once per database: `CREATE EXTENSION vector`.
+- A user who owns the schema of the index, or may create it. Give every index a schema of its own.
+- More than one connection in the pool: every open read snapshot and every write lease holds one.
+
+The schema contains the text of the indexed documents. Access to it is controlled by the server's own rights; the engine does not encrypt it.
+
+How words, languages and vectors are searched: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#postgresql-store).
+
+## Status and licence
+
+Preview: the API and the index format still change. Source-available under the
+[ContextIndex Engine Source Available License 1.0](https://github.com/context-index/ContextIndex-Engine/blob/main/LICENSE.md): use inside any application is allowed, offering the engine itself as a
+competing library or service is not. Source, issues and documentation: [github.com/context-index/ContextIndex-Engine](https://github.com/context-index/ContextIndex-Engine).
