@@ -45,7 +45,7 @@ inside() {
   echo "== $(. /etc/os-release; echo "$PRETTY_NAME"), $(uname -m), glibc $(getconf GNU_LIBC_VERSION | cut -d' ' -f2), SDK $(dotnet --version), user $(id -un), commit $(git rev-parse --short HEAD)"
 
   if [ "$TESTS" = 1 ]; then
-    local targets=() arguments=(--report-xunit-trx) filter
+    local targets=() arguments=() filter
     if [ -n "$PROJECTS" ]; then
       for name in $PROJECTS; do targets+=("tests/$name/$name.csproj"); done
     else
@@ -58,7 +58,8 @@ inside() {
     dotnet build-server shutdown >/dev/null 2>&1 || true # the compiler server would keep its memory during the tests
     for filter in $FILTERS; do arguments+=(--filter-class "$filter"); done
     if [ "$TOGETHER" = 1 ]; then
-      dotnet test --solution ContextIndex.Engine.slnx -c Debug --no-build --results-directory /tmp/results "${arguments[@]}" || failed=1
+      # No result files: projects that start at the same moment would give them the same name. The test run prints its own summary.
+      dotnet test --solution ContextIndex.Engine.slnx -c Debug --no-build "${arguments[@]}" || failed=1
     else
       for project in tests/*/*.csproj; do
         name=$(basename "$project" .csproj)
@@ -66,7 +67,7 @@ inside() {
         echo "== test $name"
         code=0
         timeout 1800 dotnet test --project "$project" -c Debug --no-build --results-directory /tmp/results \
-          "${arguments[@]}" --report-xunit-trx-filename "$name.trx" >"/tmp/results/$name.log" 2>&1 || code=$?
+          "${arguments[@]}" --report-xunit-trx --report-xunit-trx-filename "$name.trx" >"/tmp/results/$name.log" 2>&1 || code=$?
         # 8: no test was run, which a filter causes in the other projects.
         if [ "$code" != 0 ] && ! { [ "$code" = 8 ] && [ -n "$FILTERS" ]; }; then
           failed=1
@@ -74,8 +75,8 @@ inside() {
           [ -f "/tmp/results/$name.trx" ] || tail -n 60 "/tmp/results/$name.log"
         fi
       done
+      python3 /in/test-linux-summary.py /tmp/results || failed=1
     fi
-    python3 /in/test-linux-summary.py /tmp/results || failed=1
   fi
 
   if [ "$PACKAGES" = 1 ]; then
