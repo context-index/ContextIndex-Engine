@@ -14,11 +14,12 @@ public sealed class FakeWebTests
     /// <summary>
     /// The fake web speaks no TLS, so an https request sends it a TLS client hello. Its random bytes (more than 1,000 with the post-quantum key
     /// share of OpenSSL 3.5) sometimes hold an empty line, and the fake web used to read what came before as a request and fail on it.
+    /// Every case ends with its first empty line: bytes the fake web has not read when it closes would reset the connection.
     /// </summary>
     [Theory]
     [InlineData("\u0016\u0003\u0001\u0006\u00F4\u0001\nx\u00C3\u0007\n\n")]
     [InlineData("\u0016\u0003\u0001\u0006\u00F4\u0001\u0000\n\r\n")]
-    [InlineData("\n\n")]
+    [InlineData("\r\n")]
     [InlineData("GET\r\n\r\n")]
     [InlineData("GET / HTTP/1.1\r\nno colon\r\n\r\n")]
     [InlineData("GET / HTTP/1.1\r\nAccept: */*\r\n\r\n")]
