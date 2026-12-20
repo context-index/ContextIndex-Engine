@@ -14,6 +14,9 @@ Runs a local GGUF chat model for [ContextIndex.Engine.Chat](https://github.com/c
 dotnet add package LLamaSharp.Backend.Cpu --version 0.30.0
 ```
 
+On Linux the backend also needs the OpenMP runtime of the system, which the .NET container images do not have
+(`apt-get install libgomp1` on Debian and Ubuntu). Without it `OpenAsync` fails with `ChatRuntimeMissing`.
+
 ```csharp
 using ContextIndex.Engine.Chat;
 using ContextIndex.Engine.Chat.LlamaCpp;

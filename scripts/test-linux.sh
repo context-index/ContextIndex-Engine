@@ -19,7 +19,10 @@
 # The container gets a Git checkout of HEAD plus the changes of the tracked and staged files. A mounted folder of a Windows computer would
 # ignore upper and lower case in file names and have other line endings, so it would hide the errors this script looks for. Sources, build
 # output and the NuGet cache stay in Docker volumes; only the results come back, to artifacts/test-linux. The tests run as a user without
-# special rights. Memory and processors: ENGINE_LINUX_MEMORY (default 7g) and ENGINE_LINUX_CPUS (default 4).
+# special rights. Limits: ENGINE_LINUX_MEMORY (default 7g), ENGINE_LINUX_CPUS (default 4) and ENGINE_LINUX_BUILD_JOBS (projects built at the
+# same time, default 2); 3g is enough with one build job. The variables that name models for the tests with a real model
+# (CONTEXTINDEX_TEST_MODELS_ROOT, CONTEXTINDEX_TEST_TOKENIZER_IDS, CONTEXTINDEX_SAMPLE_MODELS, CONTEXTINDEX_ENGINE_TEST_GGUF) work as outside:
+# the container sees those folders and files read-only.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1 # Git Bash would turn the paths of the container into Windows paths
 
@@ -50,8 +53,9 @@ inside() {
     fi
     for project in "${targets[@]}"; do
       echo "== build $project"
-      dotnet build "$project" -c Debug -m:2 -nodeReuse:false -v:q -nologo
+      dotnet build "$project" -c Debug "-m:$BUILD_JOBS" -nodeReuse:false -v:q -nologo
     done
+    dotnet build-server shutdown >/dev/null 2>&1 || true # the compiler server would keep its memory during the tests
     for filter in $FILTERS; do arguments+=(--filter-class "$filter"); done
     if [ "$TOGETHER" = 1 ]; then
       dotnet test --solution ContextIndex.Engine.slnx -c Debug --no-build --results-directory /tmp/results "${arguments[@]}" || failed=1
@@ -77,7 +81,7 @@ inside() {
   if [ "$PACKAGES" = 1 ]; then
     echo "== pack"
     rm -rf /work/packages
-    dotnet build ContextIndex.Engine.slnx -c Release -m:2 -nodeReuse:false -v:q -nologo
+    dotnet build ContextIndex.Engine.slnx -c Release "-m:$BUILD_JOBS" -nodeReuse:false -v:q -nologo
     dotnet pack ContextIndex.Engine.slnx -c Release --no-build -nodeReuse:false -v:q -nologo -o /work/packages
     python3 scripts/make-sbom.py /work/packages
     python3 scripts/check-packages.py /work/packages || failed=1
@@ -148,13 +152,13 @@ if [ "$postgres" = 1 ] && ! docker image inspect "$POSTGRES_IMAGE" >/dev/null 2>
   postgres_pull=$!
 fi
 
-# The SDK of global.json, Python for the package scripts, and the .NET 10 runtime for the net10.0 build of the Abstractions package.
+# The SDK of global.json, the OpenMP runtime that llama.cpp needs, Python for the package scripts, and the .NET 10 runtime for the net10.0 build of the Abstractions package.
 sdk=$(sed -n 's/.*"version": *"\([0-9][^"]*\)".*/\1/p' global.json)
 mkdir "$temporary/image"
 cat >"$temporary/image/Dockerfile" <<DOCKERFILE
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS net10
 FROM mcr.microsoft.com/dotnet/sdk:$sdk
-RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 >/dev/null && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends libgomp1 python3 >/dev/null && rm -rf /var/lib/apt/lists/*
 COPY --from=net10 /usr/share/dotnet/shared/Microsoft.NETCore.App/ /usr/share/dotnet/shared/Microsoft.NETCore.App/
 RUN useradd --create-home tester && mkdir -p /in /work /home/tester/.nuget/packages && chown -R tester:tester /work /home/tester
 USER tester
@@ -176,12 +180,20 @@ if [ "$postgres" = 1 ]; then
   done
 fi
 
+models=()
+for variable in CONTEXTINDEX_TEST_MODELS_ROOT CONTEXTINDEX_TEST_TOKENIZER_IDS CONTEXTINDEX_SAMPLE_MODELS CONTEXTINDEX_ENGINE_TEST_GGUF; do
+  if [ -n "${!variable:-}" ]; then
+    target=/models/$variable/$(basename "${!variable//\\//}")
+    models+=(-v "$(host_path "${!variable}"):$target:ro" -e "$variable=$target")
+  fi
+done
+
 memory=${ENGINE_LINUX_MEMORY:-7g}
 docker create --name "$name" --platform "$platform" --network "$name" --init --memory "$memory" --memory-swap "$memory" \
   --cpus "${ENGINE_LINUX_CPUS:-4}" -v "$name-work:/work" -v "$name-nuget:/home/tester/.nuget/packages" \
   -e CI=true -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_CLI_USE_MSBUILD_SERVER=0 -e MSBUILDDISABLENODEREUSE=1 \
-  -e TESTS="$tests" -e PACKAGES="$packages" -e TOGETHER="$together" -e PROJECTS="${projects# }" -e FILTERS="${filters# }" \
-  -e CONTEXTINDEX_TEST_POSTGRES="$connection" "$image" bash /in/test-linux.sh --inside >/dev/null
+  -e BUILD_JOBS="${ENGINE_LINUX_BUILD_JOBS:-2}" -e TESTS="$tests" -e PACKAGES="$packages" -e TOGETHER="$together" -e PROJECTS="${projects# }" -e FILTERS="${filters# }" \
+  -e CONTEXTINDEX_TEST_POSTGRES="$connection" ${models[@]+"${models[@]}"} "$image" bash /in/test-linux.sh --inside >/dev/null
 docker cp -q "$(host_path "$temporary/in")/." "$name:/in"
 result=0
 docker start -a "$name" || result=$?

@@ -69,7 +69,9 @@ What the files need from the system:
 | Library | Linux | Windows |
 |---|---|---|
 | SQLite | glibc 2.34 (or musl, with its own file) | nothing |
-| ONNX Runtime | glibc 2.28; no musl file | Visual C++ runtime (`msvcp140.dll`, `vcruntime140.dll`) |
+| ONNX Runtime | glibc 2.28, `libstdc++6`; no musl file | Visual C++ runtime (`msvcp140.dll`, `vcruntime140.dll`) |
+| TreeSitter | glibc 2.14 (x64), 2.17 (ARM64) | nothing |
+| llama.cpp (`LLamaSharp.Backend.Cpu`) | glibc (see "Known gaps"), `libstdc++6` and **`libgomp1`**, which the .NET container images do not have | not checked |
 
 ## When a file is missing
 
