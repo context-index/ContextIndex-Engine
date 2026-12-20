@@ -1,0 +1,66 @@
+#nullable enable
+ContextIndex.Engine.Hosting.EngineHealth
+ContextIndex.Engine.Hosting.EngineHealth.Degraded = 1 -> ContextIndex.Engine.Hosting.EngineHealth
+ContextIndex.Engine.Hosting.EngineHealth.Healthy = 0 -> ContextIndex.Engine.Hosting.EngineHealth
+ContextIndex.Engine.Hosting.EngineHealth.Unhealthy = 2 -> ContextIndex.Engine.Hosting.EngineHealth
+ContextIndex.Engine.Hosting.EngineHost
+ContextIndex.Engine.Hosting.EngineHost.Engine.get -> ContextIndex.Engine.IndexEngine!
+ContextIndex.Engine.Hosting.EngineHost.GetStatus() -> ContextIndex.Engine.Hosting.EngineHostStatus!
+ContextIndex.Engine.Hosting.EngineHostState
+ContextIndex.Engine.Hosting.EngineHostState.Failed = 3 -> ContextIndex.Engine.Hosting.EngineHostState
+ContextIndex.Engine.Hosting.EngineHostState.NotStarted = 0 -> ContextIndex.Engine.Hosting.EngineHostState
+ContextIndex.Engine.Hosting.EngineHostState.Running = 2 -> ContextIndex.Engine.Hosting.EngineHostState
+ContextIndex.Engine.Hosting.EngineHostState.Starting = 1 -> ContextIndex.Engine.Hosting.EngineHostState
+ContextIndex.Engine.Hosting.EngineHostState.Stopped = 5 -> ContextIndex.Engine.Hosting.EngineHostState
+ContextIndex.Engine.Hosting.EngineHostState.Stopping = 4 -> ContextIndex.Engine.Hosting.EngineHostState
+ContextIndex.Engine.Hosting.EngineHostStatus
+ContextIndex.Engine.Hosting.EngineHostStatus.<Clone>$() -> ContextIndex.Engine.Hosting.EngineHostStatus!
+ContextIndex.Engine.Hosting.EngineHostStatus.BlockedCollections.get -> int
+ContextIndex.Engine.Hosting.EngineHostStatus.BlockedCollections.init -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.BlockingConditions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Hosting.EngineHostStatus.BlockingConditions.init -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.Deconstruct(out ContextIndex.Engine.Hosting.EngineHostState State, out ContextIndex.Engine.Hosting.EngineHealth Health) -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.EngineHostStatus(ContextIndex.Engine.Hosting.EngineHostState State, ContextIndex.Engine.Hosting.EngineHealth Health) -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.Equals(ContextIndex.Engine.Hosting.EngineHostStatus? other) -> bool
+ContextIndex.Engine.Hosting.EngineHostStatus.ErrorCode.get -> string?
+ContextIndex.Engine.Hosting.EngineHostStatus.ErrorCode.init -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.FailingCollections.get -> int
+ContextIndex.Engine.Hosting.EngineHostStatus.FailingCollections.init -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.Health.get -> ContextIndex.Engine.Hosting.EngineHealth
+ContextIndex.Engine.Hosting.EngineHostStatus.Health.init -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.PausedCollections.get -> int
+ContextIndex.Engine.Hosting.EngineHostStatus.PausedCollections.init -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.RebuildRequired.get -> bool
+ContextIndex.Engine.Hosting.EngineHostStatus.RebuildRequired.init -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.RunningRuns.get -> int
+ContextIndex.Engine.Hosting.EngineHostStatus.RunningRuns.init -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.State.get -> ContextIndex.Engine.Hosting.EngineHostState
+ContextIndex.Engine.Hosting.EngineHostStatus.State.init -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.UnwatchedFolders.get -> int
+ContextIndex.Engine.Hosting.EngineHostStatus.UnwatchedFolders.init -> void
+ContextIndex.Engine.Hosting.EngineHostStatus.WaitingRuns.get -> int
+ContextIndex.Engine.Hosting.EngineHostStatus.WaitingRuns.init -> void
+ContextIndex.Engine.Hosting.EngineHostingOptions
+ContextIndex.Engine.Hosting.EngineHostingOptions.Configuration.get -> Microsoft.Extensions.Configuration.IConfiguration?
+ContextIndex.Engine.Hosting.EngineHostingOptions.Configuration.set -> void
+ContextIndex.Engine.Hosting.EngineHostingOptions.ConfigureEngine.get -> System.Func<System.IServiceProvider!, ContextIndex.Engine.EngineOptions!, ContextIndex.Engine.EngineOptions!>?
+ContextIndex.Engine.Hosting.EngineHostingOptions.ConfigureEngine.set -> void
+ContextIndex.Engine.Hosting.EngineHostingOptions.ConfigureScheduler.get -> System.Func<System.IServiceProvider!, ContextIndex.Engine.Scheduling.SchedulerOptions!, ContextIndex.Engine.Scheduling.SchedulerOptions!>?
+ContextIndex.Engine.Hosting.EngineHostingOptions.ConfigureScheduler.set -> void
+ContextIndex.Engine.Hosting.EngineHostingOptions.EngineHostingOptions() -> void
+ContextIndex.Engine.Hosting.EngineHostingOptions.OnOpened.get -> System.Func<System.IServiceProvider!, ContextIndex.Engine.IndexEngine!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>?
+ContextIndex.Engine.Hosting.EngineHostingOptions.OnOpened.set -> void
+ContextIndex.Engine.Hosting.EngineHostingOptions.StopTimeout.get -> System.TimeSpan?
+ContextIndex.Engine.Hosting.EngineHostingOptions.StopTimeout.set -> void
+ContextIndex.Engine.Hosting.EngineHostingOptions.StoreMode.get -> ContextIndex.Engine.Storage.StoreOpenMode
+ContextIndex.Engine.Hosting.EngineHostingOptions.StoreMode.set -> void
+ContextIndex.Engine.Hosting.EngineHostingOptions.UseScheduler.get -> bool
+ContextIndex.Engine.Hosting.EngineHostingOptions.UseScheduler.set -> void
+ContextIndex.Engine.Hosting.EngineServiceCollectionExtensions
+override ContextIndex.Engine.Hosting.EngineHostStatus.Equals(object? obj) -> bool
+override ContextIndex.Engine.Hosting.EngineHostStatus.GetHashCode() -> int
+override ContextIndex.Engine.Hosting.EngineHostStatus.ToString() -> string!
+static ContextIndex.Engine.Hosting.EngineHostStatus.operator !=(ContextIndex.Engine.Hosting.EngineHostStatus? left, ContextIndex.Engine.Hosting.EngineHostStatus? right) -> bool
+static ContextIndex.Engine.Hosting.EngineHostStatus.operator ==(ContextIndex.Engine.Hosting.EngineHostStatus? left, ContextIndex.Engine.Hosting.EngineHostStatus? right) -> bool
+static ContextIndex.Engine.Hosting.EngineServiceCollectionExtensions.AddContextIndexEngine(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<ContextIndex.Engine.Hosting.EngineHostingOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static readonly ContextIndex.Engine.Hosting.EngineHostingOptions.DefaultStopTimeout -> System.TimeSpan

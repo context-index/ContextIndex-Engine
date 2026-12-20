@@ -87,6 +87,12 @@ public sealed class ArchitectureTests
         Assert.Equal(project == "ContextIndex.Engine.Analyzers.Code" ? CodeParsers : [], PackageClosure.FindBanned(project));
 
     [Fact]
+    public void No_other_package_knows_the_hosting_package() =>
+        Assert.All(
+            PackageClosure.SourceProjects().Where(project => project != "ContextIndex.Engine.Hosting"),
+            project => Assert.DoesNotContain("ContextIndex.Engine.Hosting", PackageClosure.Closure(project).Projects));
+
+    [Fact]
     public void The_closure_follows_project_references_and_package_framework_references()
     {
         Assert.Equal(["ContextIndex.Engine.Abstractions"], PackageClosure.Closure("ContextIndex.Engine").Projects);

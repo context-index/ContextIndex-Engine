@@ -26,10 +26,10 @@ copyleft.
 | xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |
 | Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Testing |
 
-`ContextIndex.Engine`, `ContextIndex.Engine.Abstractions`, `ContextIndex.Engine.Models`, `ContextIndex.Engine.Chat` and
-`ContextIndex.Engine.Scheduling` have no third-party dependency. The models that `ContextIndex.Engine.Models` downloads are in no package; each
-has its own licence, which the catalog names. The native ONNX Runtime is not a dependency: the application adds it, with its own third-party
-notices.
+`ContextIndex.Engine`, `ContextIndex.Engine.Abstractions`, `ContextIndex.Engine.Models`, `ContextIndex.Engine.Chat`,
+`ContextIndex.Engine.Scheduling` and `ContextIndex.Engine.Hosting` have no third-party dependency. The models that
+`ContextIndex.Engine.Models` downloads are in no package; each has its own licence, which the catalog names. The native ONNX Runtime is not a
+dependency: the application adds it, with its own third-party notices.
 
 ## Build and test only
 
@@ -38,6 +38,7 @@ Not part of any package and not needed by applications.
 | Package | Licence |
 |---|---|
 | Microsoft.CodeAnalysis.PublicApiAnalyzers | MIT |
+| Microsoft.Extensions.Hosting | MIT |
 | Microsoft.NET.Test.Sdk | MIT |
 | Microsoft.ML.OnnxRuntime | MIT |
 | xunit.v3, xunit.runner.visualstudio | Apache-2.0 |

@@ -30,4 +30,6 @@ First preview.
   continuing after a crash.
 - `ContextIndex.Engine.WebSearch`: web search with a SearXNG instance of the host and a page fetcher that reaches only public addresses, with
   limits for time, size, redirects, content types and requests per host. Foreign text has the type `UntrustedText` (Abstractions).
+- `ContextIndex.Engine.Hosting`: the engine and the scheduler in a .NET generic host, stopping within a time limit, settings from the
+  configuration, health status.
 - `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes, a virtual clock.

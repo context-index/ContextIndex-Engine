@@ -25,6 +25,7 @@ them: `ContextIndex.Engine.Models` to download a model and `ContextIndex.Engine.
 | `ContextIndex.Engine.Chat` | answers with citations from your own chat model, tools with approval |
 | `ContextIndex.Engine.Scheduling` | synchronising by itself: after file changes, periodically, with retries and pauses |
 | `ContextIndex.Engine.WebSearch` | searching the web with your SearXNG instance and reading pages |
+| `ContextIndex.Engine.Hosting` | running the engine and the scheduler in a .NET generic host |
 | `ContextIndex.Engine.Abstractions` | writing a store, a connector or a host port |
 | `ContextIndex.Engine.Models` | downloading and installing model files |
 | `ContextIndex.Engine.Testing` | testing your own store against the contract |

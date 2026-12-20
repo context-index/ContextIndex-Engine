@@ -1,0 +1,21 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The engine and its scheduler in a generic host. The abstractions it uses (Microsoft.Extensions.DependencyInjection, Hosting,
+       Configuration, Logging) are part of .NET 11 itself, so it has no package dependency. No other engine package uses them or
+       references this one (closure tests). -->
+  <PropertyGroup>
+    <Description>Runs ContextIndex Engine in a .NET generic host: registration in the service container, opening and closing with the host, the run scheduler as a hosted service, settings from the configuration and a health status.</Description>
+    <RootNamespace>ContextIndex.Engine.Hosting</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine.Scheduling\ContextIndex.Engine.Scheduling.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ContextIndex.Engine.Hosting.Tests" />
+  </ItemGroup>
+</Project>
