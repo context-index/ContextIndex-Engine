@@ -52,7 +52,11 @@ git config core.hooksPath scripts/git-hooks
 dotnet build ContextIndex.Engine.slnx
 dotnet test --solution ContextIndex.Engine.slnx
 bash scripts/check-headers.sh
+python3 scripts/check-public-api.py
 ```
+
+A new public type or member needs its line in `PublicAPI.Unshipped.txt` of the project (the build fails otherwise; the code fix of the IDE
+adds it). What counts as a breaking change is in [docs/API-COMPATIBILITY.md](docs/API-COMPATIBILITY.md).
 
 Files that cannot carry a comment are listed in `REUSE.toml`. `pipx run reuse lint` checks the licence data. Maintainers: the release
 steps are in [docs/RELEASING.md](docs/RELEASING.md).

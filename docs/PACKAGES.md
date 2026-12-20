@@ -122,6 +122,14 @@ the project references and fails on an assembly, a native file or a symbol packa
 **Icon.** Every package has its own icon, `docs/brand/icons/<package id>.png` (the Starter: `docs/brand/icons/ContextIndex.Engine.Starter.png`),
 packed under its file name. A new project without that file packs `docs/brand/icon-512.png`, and `check-packages.py` fails until it has one.
 
+## Which .NET a package needs
+
+An application needs **.NET 11** (SDK 11.0.100 or later, `global.json`) for every package except one: `ContextIndex.Engine.Abstractions`
+also targets .NET 10, because plugins for .NET 10 hosts only use the contracts. The other packages target `net11.0` alone; none of them
+is tested on .NET 10. `ContextIndex.Engine.Hosting` needs .NET 11 in any case: the `Microsoft.Extensions` abstractions that it uses come
+with the .NET 11 runtime, not from a package. Both target frameworks of `Abstractions` have the same public API; package validation
+checks that. The public API of every package is frozen and compared at every release: [API-COMPATIBILITY.md](API-COMPATIBILITY.md).
+
 ## Samples
 
 `samples/` has six small console programs that a newcomer can copy, each with its own README: [IndexAndSearch](../samples/IndexAndSearch/README.md)

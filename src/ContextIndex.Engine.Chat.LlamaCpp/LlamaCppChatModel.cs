@@ -132,9 +132,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 
     /// <summary>Releases the memory of the weights now, unless an answer is being generated. The next answer loads them again.</summary>
     /// <returns>Whether the weights are out of memory.</returns>
-    public async Task<bool> UnloadAsync()
+    public async Task<bool> UnloadAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             if (_users > 0)

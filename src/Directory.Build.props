@@ -39,9 +39,11 @@
     <DebugType>portable</DebugType>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <!-- Compares the target frameworks of a package with each other. No PackageValidationBaselineVersion for the first release
-         (0.1.0-preview.1); after it set the property to it, so that a breaking change fails the pack. -->
+    <!-- Compares the target frameworks of a package with each other. After the first stable release set PackageValidationBaselineVersion
+         to it, so that a breaking change fails the pack (docs/API-COMPATIBILITY.md; the release check of scripts/check-public-api.py tests it). -->
     <EnablePackageValidation>true</EnablePackageValidation>
+    <!-- The public API rules are errors even if an .editorconfig is missing (scripts/check-public-api.py checks that nothing lowers them). -->
+    <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017;RS0036;RS0037</WarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />

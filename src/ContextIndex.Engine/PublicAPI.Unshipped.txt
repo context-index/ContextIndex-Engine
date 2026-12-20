@@ -462,7 +462,7 @@ ContextIndex.Engine.Stores.StoreSearchFailure.StoreSearchFailure(string! StoreId
 ContextIndex.Engine.Stores.StoreSet
 ContextIndex.Engine.Stores.StoreSet.BeginReadSnapshotAsync(string! storeId, string! collectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.ReadSnapshot!>
 ContextIndex.Engine.Stores.StoreSet.CloseAsync(string! storeId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-ContextIndex.Engine.Stores.StoreSet.CloseIdleAsync() -> System.Threading.Tasks.ValueTask<int>
+ContextIndex.Engine.Stores.StoreSet.CloseIdleAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 ContextIndex.Engine.Stores.StoreSet.DisposeAsync() -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Stores.StoreSet.OpenAsync(string! storeId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Stores.StoreLease!>
 ContextIndex.Engine.Stores.StoreSet.Register(ContextIndex.Engine.Stores.StoreRegistration! registration) -> void
