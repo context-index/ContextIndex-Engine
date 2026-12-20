@@ -47,6 +47,12 @@ if (args.Length < 2)
     return 2;
 }
 
+if (!Directory.Exists(args[0]))
+{
+    Console.WriteLine($"Folder not found: {args[0]}");
+    return 2;
+}
+
 // The index is one SQLite file. The analyzers teach the engine to read Word, PowerPoint, Excel, HTML, Markdown, PDF and source code.
 await using var engine = await EngineBuilder.Create()
     .UseStore(new SqliteIndexStore("index.db"))

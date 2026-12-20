@@ -4,7 +4,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Counts the public types and members of every package under src that have no XML documentation summary. Not a package, not part of
-       the solution: run it with  dotnet run --project tools/doc-coverage -c Release -- [--list] [--markdown] [package names...]
+       the solution: run it with: dotnet run --project tools/doc-coverage -c Release (then the options --list, --markdown, --root and package names, each after a double hyphen separator)
        It reads the sources only (Roslyn syntax and declaration symbols), so it needs no build of the packages. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

@@ -16,6 +16,7 @@ dotnet add package ContextIndex.Engine.Scheduling --prerelease
 <!-- snippet: params IndexEngine engine, CollectionSpec collection, IRunJournal journal, CancellationToken stopToken -->
 ```csharp
 using ContextIndex.Engine;
+using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Scheduling;
 
 // "engine" is an open IndexEngine, "collection" one of its collections, "journal" the run journal it uses.
