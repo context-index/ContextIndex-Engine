@@ -59,8 +59,8 @@ public sealed class FileSystemConnector : ISourceConnector
         try
         {
             var expected = ExpectedLocation(key);
-            var handle = File.OpenHandle(
-                path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var handle = RegularFile.Open(path, out var reason)
+                ?? throw new SourceReadException(new EngineMessage(EngineMessageCodes.SourceDocumentUnreadable), reason);
             try
             {
                 // Where the system cannot name an open file, the way to it is checked a second time.
@@ -73,7 +73,7 @@ public sealed class FileSystemConnector : ISourceConnector
                     throw new SourceReadException(
                         EngineMessage.Create(EngineMessageCodes.DocumentTooLarge, ("LimitBytes", _policy.MaxFileSizeBytes)));
                 }
-                return new FileStream(handle, FileAccess.Read, bufferSize: 1 << 16, isAsync: true);
+                return new FileStream(handle, FileAccess.Read, bufferSize: 1 << 16, handle.IsAsync);
             }
             catch
             {
@@ -319,6 +319,10 @@ public sealed class FileSystemConnector : ISourceConnector
                 }
                 file = new FileInfo(target);
             }
+            if (!RegularFile.IsRegular(file))
+            {
+                return;
+            }
             var length = file.Length;
             var placeholder = RealPath.IsPlaceholder(file.Attributes);
             _cloudBacked |= placeholder || kind == LinkKind.Cloud;
@@ -362,7 +366,7 @@ public sealed class FileSystemConnector : ISourceConnector
             }
         }
 
-        /// <summary>The lines of an ignore file, or null when it is a link (as in Git, whatever the policy says) or too large.</summary>
+        /// <summary>The lines of an ignore file, or null when it is a link (as in Git, whatever the policy says), no regular file or too large.</summary>
         private static List<string>? ReadIgnoreFile(string path, string expected)
         {
             // Not even opened: on Windows a link to a network share would sign in there.
@@ -370,8 +374,8 @@ public sealed class FileSystemConnector : ISourceConnector
             {
                 return null;
             }
-            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (!RealPath.AreSame(RealPath.Of(handle) ?? RealPath.Of(path) ?? "", expected) || RandomAccess.GetLength(handle) > MaxIgnoreFileBytes)
+            using var handle = RegularFile.Open(path, out _);
+            if (handle is null || !RealPath.AreSame(RealPath.Of(handle) ?? RealPath.Of(path) ?? "", expected) || RandomAccess.GetLength(handle) > MaxIgnoreFileBytes)
             {
                 return null;
             }

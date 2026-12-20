@@ -20,6 +20,9 @@ dotnet add package ContextIndex.Engine.Chat.LlamaCpp --prerelease
 dotnet add package LLamaSharp.Backend.Cpu --version 0.30.0
 ```
 
+On Linux the backend also needs the OpenMP runtime of the system, which the .NET container images do not have
+(`apt-get install libgomp1` on Debian and Ubuntu). Without it `OpenAsync` fails with `ChatRuntimeMissing`.
+
 <!-- snippet: params IndexEngine engine -->
 ```csharp
 using ContextIndex.Engine;

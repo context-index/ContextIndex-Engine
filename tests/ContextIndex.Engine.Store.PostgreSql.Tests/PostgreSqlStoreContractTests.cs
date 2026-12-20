@@ -71,6 +71,11 @@ public sealed class PostgreSqlStoreFactory : IStoreFactory
 
 public sealed class PostgreSqlStoreRequiredContractTests : RequiredStoreContractTests<PostgreSqlStoreFactory>;
 
+/// <summary>The tests that measure the memory of the process run alone.</summary>
+[CollectionDefinition(nameof(MemoryMeasurement), DisableParallelization = true)]
+public sealed class MemoryMeasurement;
+
+[Collection(nameof(MemoryMeasurement))]
 public sealed class PostgreSqlStoreOptionalContractTests : OptionalStoreContractTests<PostgreSqlStoreFactory>;
 
 /// <summary>Creates <see cref="CallCountingIndexStore"/> decorators over PostgreSQL stores (decorators keep the contract).</summary>
@@ -88,6 +93,7 @@ public sealed class DecoratedPostgreSqlStoreFactory : IStoreFactory
 
 public sealed class DecoratedPostgreSqlStoreRequiredContractTests : RequiredStoreContractTests<DecoratedPostgreSqlStoreFactory>;
 
+[Collection(nameof(MemoryMeasurement))]
 public sealed class DecoratedPostgreSqlStoreOptionalContractTests : OptionalStoreContractTests<DecoratedPostgreSqlStoreFactory>;
 
 /// <summary>Hybrid search with the store's full-text and vector search.</summary>

@@ -57,6 +57,7 @@ public sealed class SqliteStoreFactory : IStoreFactory
 public sealed class SqliteStoreRequiredContractTests : RequiredStoreContractTests<SqliteStoreFactory>;
 
 [RequiresNative("SQLite")]
+[Collection(nameof(MemoryMeasurement))]
 public sealed class SqliteStoreOptionalContractTests : OptionalStoreContractTests<SqliteStoreFactory>;
 
 /// <summary>Creates <see cref="CallCountingIndexStore"/> decorators over SQLite stores (decorators keep the contract).</summary>
@@ -76,4 +77,5 @@ public sealed class DecoratedSqliteStoreFactory : IStoreFactory
 public sealed class DecoratedSqliteStoreRequiredContractTests : RequiredStoreContractTests<DecoratedSqliteStoreFactory>;
 
 [RequiresNative("SQLite")]
+[Collection(nameof(MemoryMeasurement))]
 public sealed class DecoratedSqliteStoreOptionalContractTests : OptionalStoreContractTests<DecoratedSqliteStoreFactory>;
