@@ -302,7 +302,7 @@ public sealed class HybridSearcher : IDisposable
             {
                 _indexes.Remove(key, out var index);
                 _options.Trimmer?.Unregister(index!);
-                index!.Dispose();
+                index!.Retire();
             }
         }
     }

@@ -230,6 +230,13 @@ public sealed class InMemoryVectorIndex : IDisposable
         Unload();
     }
 
+    /// <summary>As <see cref="Dispose"/>, but searches that still use the index can end.</summary>
+    internal void Retire()
+    {
+        _disposed = true;
+        Unload();
+    }
+
     /// <summary>Called by the budget, which holds its lock and does the counting.</summary>
     internal void Drop() => Volatile.Write(ref _snapshot, null);
 
