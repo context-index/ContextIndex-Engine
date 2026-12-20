@@ -137,13 +137,16 @@ public sealed class EngineAndStressTests
             }
         }, Ct))).WaitAsync(Limit, Ct);
 
-        // One last request each: after it every collection must run once more and come to rest.
+        // One last request each: after it every collection must run once more and come to rest. The runs are so short that they may never
+        // overlap on a busy computer, so from here on they wait for each other until all places were in use once.
         power.Set(true);
+        executor.HoldRunsUntilFull();
         var before = ids.ToDictionary(id => id, id => executor.Started(id));
         foreach (var id in ids)
         {
             scheduler.RequestRun(id);
         }
+        await executor.Full.WaitAsync(Limit, Ct);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         limit.CancelAfter(Limit);
         while (scheduler.GetStatus().Collections.Any(status => status.Activity != CollectionActivity.Idle))
@@ -227,6 +230,8 @@ public sealed class EngineAndStressTests
     {
         private readonly ConcurrentDictionary<CollectionRef, int> _active = new();
         private readonly ConcurrentDictionary<CollectionRef, int> _started = new();
+        private readonly TaskCompletionSource _full = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private volatile bool _holdsRuns;
         private int _running;
         private int _inLane;
         private int _peak;
@@ -234,6 +239,12 @@ public sealed class EngineAndStressTests
         public ConcurrentQueue<string> Violations { get; } = new();
 
         public int Peak => _peak;
+
+        /// <summary>Ends when as many runs as allowed worked at the same time.</summary>
+        public Task Full => _full.Task;
+
+        /// <summary>Runs that start from now on keep their place until <see cref="Full"/> ends.</summary>
+        public void HoldRunsUntilFull() => _holdsRuns = true;
 
         public int Started(CollectionRef collection) => _started.GetValueOrDefault(collection);
 
@@ -252,6 +263,10 @@ public sealed class EngineAndStressTests
                 Violations.Enqueue("Too many runs.");
             }
             InterlockedMax(ref _peak, running);
+            if (running == maxConcurrent)
+            {
+                _full.TrySetResult();
+            }
             if (isInLane && Interlocked.Increment(ref _inLane) > laneLimit)
             {
                 Violations.Enqueue("Too many runs in the lane.");
@@ -260,6 +275,10 @@ public sealed class EngineAndStressTests
             var id = Guid.NewGuid();
             try
             {
+                if (_holdsRuns)
+                {
+                    await _full.Task.WaitAsync(cancellationToken);
+                }
                 for (var step = 0; step < 3; step++)
                 {
                     await Task.Yield();
