@@ -43,3 +43,19 @@ the first recorded number. A larger package set can be measured the same way onc
 | 2026-12-18 | Release | 381,952 | 528,696 | 1,972,224 | 2,882,872 |
 
 Native assets: `e_sqlite3.dll` (win-x64) from the `SQLite` package that `Microsoft.Data.Sqlite` 11.0.1 pulls in.
+
+## Signed editions
+
+How measured: `LargeEditionTests` with `CONTEXTINDEX_TEST_EDITION_MB`, one run per size. Vectors of 16 KiB fill most of the file. "SQLite at most" is the
+highest memory of SQLite during `EditionVerifier.VerifyAsync`, above its start; ".NET allocated" is the sum of all allocations of the process during
+the check. The file had just been written, so a part of it was still in the cache of the operating system: the first check of a file from
+a slow disk takes longer.
+
+Machine (2026-12-20): 32 GB RAM, Windows 11, .NET 11.0.1, x64, files on a slow data disk, other work running at the same time.
+
+| Edition | Build | Full check (s) | SQLite at most (MiB) | .NET allocated (MiB) |
+|---:|---|---:|---:|---:|
+| 150 MiB | Debug | 0.9 | 16.8 | 0.2 |
+| 5,309 MiB | Release | 28.5 | 16.9 | 0.2 |
+
+Sealing, signing and the check before the file appears took 1,083 s for the large file: the index is copied, compacted and read twice.

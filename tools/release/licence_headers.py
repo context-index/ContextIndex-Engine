@@ -76,7 +76,7 @@ def comment_style(path):
         return "@* ", " *@"
     if ext == ".mdx" or (ext == ".md" and path.parts[:2] in {("docs-site", "docs"), ("docs-site", "i18n")}):
         return "{/* ", " */}"
-    if ext in {".md", ".html", ".xml", ".csproj", ".props", ".targets", ".slnx", ".config", ".resx", ".plist", ".mobileconfig", ".wxs", ".admx", ".adml"}:
+    if ext in {".md", ".html", ".svg", ".xml", ".csproj", ".props", ".targets", ".slnx", ".config", ".resx", ".plist", ".mobileconfig", ".wxs", ".admx", ".adml"}:
         return "<!-- ", " -->"
     if ext == ".sql":
         return "-- ", ""

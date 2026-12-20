@@ -132,6 +132,16 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
     }
 
+    /// <summary>A hostile file may have taken over the helper: what it writes is checked like any other foreign data.</summary>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{\"Pages\":null}")]
+    [InlineData("{\"Pages\":[null]}")]
+    [InlineData("{\"Pages\":[{\"Number\":1,\"Text\":null}]}")]
+    [InlineData("{\"Pages\":[{\"Number\":1}]}")]
+    public void An_answer_that_the_helper_never_gives_is_refused(string answer) =>
+        Assert.Null(PdfText.Parse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(answer))));
+
     [Fact]
     public async Task A_helper_ends_when_the_app_is_gone()
     {
@@ -182,7 +192,7 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Empty(PackageClosure.MeasureDeployment(Package, "win-x64").NativeFiles);
         Assert.Empty(PackageClosure.MeasureDeployment(Package, "linux-arm64").NativeFiles);
         Assert.All(
-            PackageClosure.SourceProjects().Where(project => project != Package),
+            PackageClosure.OtherPackages(Package),
             project => Assert.DoesNotContain(Package, PackageClosure.Closure(project).Projects));
     }
 

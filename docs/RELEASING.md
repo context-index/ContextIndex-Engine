@@ -38,6 +38,8 @@ A published version cannot be replaced or deleted on nuget.org, only unlisted. F
 dotnet pack ContextIndex.Engine.slnx -c Release -o artifacts/packages
 python scripts/make-sbom.py artifacts/packages artifacts/sbom
 python scripts/check-packages.py artifacts/packages
+python scripts/test-install.py artifacts/packages
+python scripts/pack-sizes.py artifacts/packages --write
 ```
 
 On a developer's machine, set the environment variable `CI` to `true` for the build and the pack. Otherwise the check finds local paths in
@@ -48,7 +50,7 @@ the assemblies. Use an empty folder: packages of an older version in it are an e
 | File | Content | Made by |
 |---|---|---|
 | `_manifest/spdx_2.3/manifest.spdx.json` in every package | SPDX 2.3 SBOM: the files of the package with checksums, and every direct and transitive dependency with version, checksum, licence, source and commit | `make-sbom.py`, after every pack |
-| `natives.json` in the repository and in every package | every native file that a package contains or brings through a dependency: platform, size, SHA-256, origin, licence | `make-natives.py`, after a dependency changed |
+| `natives.json` in the repository and in every package | every native file that a package contains or brings through a dependency: platform, size, SHA-256, origin, licence | `make-natives.py`, after a dependency changed or a package was added (`broughtInBy` names every package that brings the file) |
 | `THIRD-PARTY-NOTICES.md` | the notices for people | by hand |
 | `scripts/third-party-licences.json` | the compatible licences, the licences a person has read (`reviewed`, `natives`), and the accepted gaps in native libraries (`acceptedNativeGaps`) | by hand |
 
@@ -61,7 +63,26 @@ the assemblies. Use an empty folder: packages of an older version in it are an e
 - an accepted gap has no reason, or is no gap any more;
 - the platform lists in `natives.json` are not the checked ones;
 - a dependency is missing in the notices, or its version or licence there is wrong, or the notices list a dependency that is gone;
-- a licence is unknown or not on the list of compatible licences.
+- a licence is unknown or not on the list of compatible licences;
+- the metadata is incomplete or weak: title, description (one real sentence), at least four tags with `contextindex`, authors, copyright,
+  project and release-notes address, repository address, branch `main` and commit, the licence file, the icon (a PNG of at least 128 x 128
+  pixels and at most 1 MB, the file `docs/brand/icons/<package id>.png`), or a symbol package;
+- the README does not start with the heading of the package and a sentence on what it is, lacks the install line, a C# example, the link
+  to `docs/PACKAGES.md` or the licence, or still contains a placeholder (`TODO`, `lorem`, ...).
+
+**Meta-packages and icons.** `ContextIndex.Engine.Starter` has no code: no assembly, only the empty marker `lib/net11.0/_._`, no symbol
+package, and as dependencies exactly the packages its project references (`check-packages.py` compares them, and the README has to name
+each). The packages in `scripts/engine_packages.py` under `META_PACKAGES` are checked like this. Every package has
+`docs/brand/icons/<package id>.png` in its root, and the check compares the bytes. A new project without that file packs the generic
+`docs/brand/icon-512.png`, and the check fails until the file is there.
+
+`test-install.py` restores every package from the folder (third-party dependencies from nuget.org) into a throw-away console project for
+every target framework the package claims, builds it, and runs a few lines that use one public type. It also checks that the restored
+closure is the one of the closure tests: the engine packages of the project references only (the core pulls in no optional package), no
+banned package, and no third-party package where `PACKAGES.md` lists none. A framework without an installed runtime is only built.
+`pack-sizes.py` writes the table of pack sizes into `PACKAGES.md`. For the meta-package it restores only that package and runs the
+C# example of its README on a text, a Markdown and a C# file; the packages it brings are the engine packages of its project references and the
+third-party packages of those, and no others.
 
 The versions come from the restore result of the build, so run the scripts on the machine that packed. An application can get a newer
 version of a dependency when it asks for one itself.

@@ -7,6 +7,8 @@
        assembly itself: it has an entry point and is started with the .NET host of the app. So the package has no executable, no native
        file and no file of a third party. -->
   <PropertyGroup>
+    <Title>ContextIndex PDF analyzer</Title>
+    <PackageTags>$(PackageTags);analyzer;pdf</PackageTags>
     <Description>PDF analyzer of ContextIndex Engine: PDF files become text with pages. They are read in a helper process with limits for memory, time and output, so a damaged or hostile file cannot harm the app.</Description>
     <RootNamespace>ContextIndex.Engine.Analyzers.Pdf</RootNamespace>
     <OutputType>Exe</OutputType>

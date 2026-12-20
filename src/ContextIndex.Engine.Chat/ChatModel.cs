@@ -46,6 +46,12 @@ public sealed record ChatModelInfo(int ContextTokens)
 
     /// <summary>Tokens the chat template adds to every message.</summary>
     public int MessageOverheadTokens { get; init; } = 8;
+
+    /// <summary>Tokens the model adds to a prompt once when tools are offered, for example to explain how a call is written.</summary>
+    public int ToolPromptTokens { get; init; }
+
+    /// <summary>Tokens the model adds to every offered tool, every call and every result, besides <see cref="MessageOverheadTokens"/>.</summary>
+    public int ToolOverheadTokens { get; init; }
 }
 
 /// <summary>One generation.</summary>

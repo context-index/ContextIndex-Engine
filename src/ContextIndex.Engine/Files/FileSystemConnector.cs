@@ -170,6 +170,13 @@ public sealed class FileSystemConnector : ISourceConnector
     /// <summary>One scan: the state of the walk and its results.</summary>
     private sealed class Scan(FileSystemConnector connector, CancellationToken cancellationToken)
     {
+        /// <summary>More ways than this to one folder through links are not followed: links can multiply the paths without end.</summary>
+        private const int MaxWaysToFolder = 16;
+
+        /// <summary>Size of one <c>.gitignore</c>, and the patterns of all of them together.</summary>
+        private const int MaxIgnoreFileBytes = 512 * 1024;
+        private const int MaxIgnorePatterns = 50_000;
+
         private static readonly EnumerationOptions Everything = new()
         {
             IgnoreInaccessible = false, AttributesToSkip = FileAttributes.None, RecurseSubdirectories = false,
@@ -183,6 +190,8 @@ public sealed class FileSystemConnector : ISourceConnector
         private readonly List<SourceProblem> _problems = [];
         private readonly List<SourceProblem> _notices = [];
         private readonly Stack<Folder> _pending = new();
+        private readonly Dictionary<string, int> _ways = new(
+            OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         private string _realRoot = "";
         private bool _cloudBacked;
 
@@ -256,7 +265,7 @@ public sealed class FileSystemConnector : ISourceConnector
 
         private void VisitFolder(Folder parent, FileSystemInfo child, string key)
         {
-            if (child.Name == ".git" || _ignored.IsIgnored(key, isFolder: true) || _gitIgnored.IsIgnored(key, isFolder: true))
+            if (child.Name.Equals(".git", StringComparison.OrdinalIgnoreCase) || _ignored.IsIgnored(key, isFolder: true) || _gitIgnored.IsIgnored(key, isFolder: true))
             {
                 return;
             }
@@ -268,11 +277,13 @@ public sealed class FileSystemConnector : ISourceConnector
                 return;
             }
             var target = connector.FollowedTarget(child.FullName, kind, _realRoot);
-            if (target is null || SensitiveFiles.IsSensitiveFolder(target) || LeadsBack(parent, target))
+            var ways = target is null ? 0 : _ways.GetValueOrDefault(target);
+            if (target is null || SensitiveFiles.IsSensitiveFolder(target) || LeadsBack(parent, target) || ways == MaxWaysToFolder)
             {
                 _skipped.Add(new SkippedSourceEntry(key, SourceSkipReason.Link));
                 return;
             }
+            _ways[target] = ways + 1;
             _pending.Push(new Folder(child.FullName, key, target, parent));
         }
 
@@ -342,14 +353,12 @@ public sealed class FileSystemConnector : ISourceConnector
             var key = folder.KeyOf(".gitignore");
             try
             {
-                using var handle = RegularFile.Open(path, out _);
-                if (handle is null)
+                if (ReadIgnoreFile(path, Path.Combine(folder.RealPath, ".gitignore")) is { } lines && _gitIgnored.Count + lines.Count <= MaxIgnorePatterns)
                 {
-                    _problems.Add(new SourceProblem(key, new EngineMessage(EngineMessageCodes.IgnoreFileUnreadable)));
+                    ReportInvalid(key, _gitIgnored.Add(lines, folder.Key));
                     return;
                 }
-                using var reader = new StreamReader(new FileStream(handle, FileAccess.Read, bufferSize: 1 << 12, handle.IsAsync));
-                ReportInvalid(key, _gitIgnored.Add(Lines(reader), folder.Key));
+                _problems.Add(new SourceProblem(key, new EngineMessage(EngineMessageCodes.IgnoreFileUnreadable)));
             }
             catch (Exception ex) when (RealPath.IsPathFailure(ex))
             {
@@ -357,12 +366,34 @@ public sealed class FileSystemConnector : ISourceConnector
             }
         }
 
-        private static IEnumerable<string> Lines(StreamReader reader)
+        /// <summary>The lines of an ignore file, or null when it is a link (as in Git, whatever the policy says), no regular file or too large.</summary>
+        private static List<string>? ReadIgnoreFile(string path, string expected)
         {
+            // Not even opened: on Windows a link to a network share would sign in there.
+            if (RealPath.KindOf(path, File.GetAttributes(path)) is not (LinkKind.None or LinkKind.Cloud))
+            {
+                return null;
+            }
+            using var handle = RegularFile.Open(path, out _);
+            if (handle is null || !RealPath.AreSame(RealPath.Of(handle) ?? RealPath.Of(path) ?? "", expected) || RandomAccess.GetLength(handle) > MaxIgnoreFileBytes)
+            {
+                return null;
+            }
+            // Read through the limit, not through the length: the file may grow meanwhile.
+            var bytes = new byte[MaxIgnoreFileBytes];
+            var length = 0;
+            int read;
+            while (length < bytes.Length && (read = RandomAccess.Read(handle, bytes.AsSpan(length), length)) > 0)
+            {
+                length += read;
+            }
+            using var reader = new StreamReader(new MemoryStream(bytes, 0, length));
+            var lines = new List<string>();
             while (reader.ReadLine() is { } line)
             {
-                yield return line;
+                lines.Add(line);
             }
+            return lines;
         }
 
         private void ReportInvalid(string? key, IReadOnlyList<int> lines)

@@ -4,6 +4,11 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # ContextIndex Engine
 
+[![CI](https://github.com/context-index/ContextIndex-Engine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/context-index/ContextIndex-Engine/actions/workflows/ci.yml)
+[![Licence: source-available](https://img.shields.io/badge/licence-source--available-blue)](LICENSE.md)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)](global.json)
+[![Status: preview](https://img.shields.io/badge/status-preview-orange)](CHANGELOG.md)
+
 An in-process .NET library that indexes documents and searches them by keyword and by meaning. Your application gives it a store (where
 the index lives) and sources (folders or your own connector), then asks it to synchronise and search.
 
@@ -19,6 +24,7 @@ them: `ContextIndex.Engine.Models` to download a model and `ContextIndex.Engine.
 
 | Package | Use it for |
 |---|---|
+| `ContextIndex.Engine.Starter` | the easy start: the engine, the SQLite store, document, code and PDF analyzers and hosting in one package, no code of its own |
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
 | `ContextIndex.Engine.Store.PostgreSql` | the index in a PostgreSQL database, shared by several processes |
@@ -36,7 +42,14 @@ All packages have the same version. They target .NET 11; `Abstractions` also tar
 
 ## Install
 
-After the first preview is published:
+After the first preview is published, the easy start is one line: the engine, the SQLite store, the analyzers for documents, code and
+PDF files, and hosting (what it leaves out and why: [docs/PACKAGES.md](docs/PACKAGES.md#the-starter-package)):
+
+```
+dotnet add package ContextIndex.Engine.Starter --prerelease
+```
+
+To choose the packages yourself:
 
 ```
 dotnet add package ContextIndex.Engine --prerelease

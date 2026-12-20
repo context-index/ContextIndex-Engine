@@ -7,6 +7,12 @@
 Runs a local GGUF chat model for [ContextIndex.Engine.Chat](https://github.com/context-index/ContextIndex-Engine) with llama.cpp, through
 [LLamaSharp](https://github.com/SciSharp/LLamaSharp). Nothing leaves the machine.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.Chat.LlamaCpp --prerelease
+```
+
 **The package contains no native library and no model.** Your application adds the LLamaSharp backend it wants, in exactly the version
 0.30.0:
 
@@ -29,6 +35,10 @@ var chat = new ChatOrchestrator(model, new ChatOptions { Retriever = new EngineC
 ```
 
 The first answer loads the model; after ten minutes without use its memory is released (`IdleUnloadDelay`).
+
+Models whose chat template writes tool calls as JSON between `<tool_call>` marks (Qwen 2.5, Qwen 3, Granite 4.0) can ask for the tools of your
+application: `model.Info.SupportsTools`. A grammar keeps their calls to the offered names and argument types, and `ChatOrchestrator` runs none without
+your approval.
 
 Which backends exist for which platform, graphics processors, error codes and limits:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md), section "Local chat models".

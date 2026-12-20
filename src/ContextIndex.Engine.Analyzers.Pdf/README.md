@@ -6,6 +6,12 @@
 
 PDF analyzer for ContextIndex Engine: PDF files become text with page numbers, so that the engine can index them.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.Analyzers.Pdf --prerelease
+```
+
 ```csharp
 await using var engine = await EngineBuilder.Create()
     .UseStore(new SqliteIndexStore("index.db"))
@@ -46,3 +52,4 @@ incomplete. The package is managed code without native files.
 Preview: the API and the index format still change. Source-available under the
 [ContextIndex Engine Source Available License 1.0](https://github.com/context-index/ContextIndex-Engine/blob/main/LICENSE.md): use inside any application is allowed, offering the engine itself as a
 competing library or service is not. Source, issues and documentation: [github.com/context-index/ContextIndex-Engine](https://github.com/context-index/ContextIndex-Engine).
+All packages, their dependencies and sizes: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md).

@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Text;
 using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Sources;
@@ -190,6 +191,60 @@ public sealed class HostileDocumentTests
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(end + 8), 1);
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(end + 10), 1);
         await RefusedAsync("docx", bytes, EngineMessageCodes.DocumentTooComplex, nameof(options.MaxArchiveEntries), options);
+    }
+
+    [Fact]
+    public async Task The_directory_of_a_zip64_archive_is_counted_too()
+    {
+        var file = OfficeFile.Word(OfficeFile.Paragraph("text"));
+        for (var i = 0; i < 300; i++)
+        {
+            file.Part($"extra/{i}", "");
+        }
+        var bytes = file.ToBytes();
+        var end = bytes.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
+        var directory = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(end + 16));
+        var size = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(end + 12));
+
+        // The ordinary end record names an empty place, and only its number of entries sends .NET to the ZIP64 record with the real one.
+        var record = new byte[56];
+        "PK\u0006\u0006"u8.CopyTo(record);
+        BinaryPrimitives.WriteInt64LittleEndian(record.AsSpan(4), 44);
+        BinaryPrimitives.WriteInt64LittleEndian(record.AsSpan(24), 306);
+        BinaryPrimitives.WriteInt64LittleEndian(record.AsSpan(32), 306);
+        BinaryPrimitives.WriteInt64LittleEndian(record.AsSpan(40), size);
+        BinaryPrimitives.WriteInt64LittleEndian(record.AsSpan(48), directory);
+        var locator = new byte[20];
+        "PK\u0006\u0007"u8.CopyTo(locator);
+        BinaryPrimitives.WriteInt64LittleEndian(locator.AsSpan(8), end);
+        BinaryPrimitives.WriteInt32LittleEndian(locator.AsSpan(16), 1);
+        var last = bytes[end..];
+        BinaryPrimitives.WriteUInt16LittleEndian(last.AsSpan(8), ushort.MaxValue);
+        BinaryPrimitives.WriteUInt16LittleEndian(last.AsSpan(10), ushort.MaxValue);
+        BinaryPrimitives.WriteUInt32LittleEndian(last.AsSpan(16), (uint)end);
+        byte[] zip64 = [.. bytes[..end], .. record, .. locator, .. last];
+
+        var options = new DocumentAnalyzerOptions { MaxArchiveEntries = 100 };
+        await RefusedAsync("docx", zip64, EngineMessageCodes.DocumentTooComplex, nameof(options.MaxArchiveEntries), options);
+    }
+
+    [Fact]
+    public async Task White_space_shared_by_many_cells_is_read_once()
+    {
+        var cells = string.Concat(Enumerable.Repeat("<row><c t=\"s\"><v>0</v></c></row>", 200_000));
+        var file = OfficeFile.Excel([$"<t xml:space=\"preserve\">{new string(' ', 1_500_000)}</t>"], ("S", cells)).ToBytes();
+        var watch = Stopwatch.StartNew();
+        await AnalyzerTests.AnalyzeAsync("xlsx", file);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+    }
+
+    [Fact]
+    public async Task A_tag_with_countless_attributes_is_read_in_linear_time()
+    {
+        var html = Encoding.UTF8.GetBytes("<p " + string.Concat(Enumerable.Range(0, 400_000).Select(i => $"a{i} ")) + ">text</p>");
+        var watch = Stopwatch.StartNew();
+        Assert.Equal("text", (await AnalyzerTests.AnalyzeAsync("html", html)).Text);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
     }
 
     [Theory]

@@ -11,8 +11,12 @@ namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
 /// The real runtime on the processor. The tests with a model need a small GGUF chat model, named by <c>CONTEXTINDEX_ENGINE_TEST_GGUF</c>;
 /// without it they are skipped.
 /// </summary>
+[Collection(Name)]
 public sealed class RealModelTests
 {
+    /// <summary>The tests with a real model run one after the other.</summary>
+    public const string Name = "Real model";
+
     private static readonly ChatModelRequest Capital = new(
         [new ChatMessage(ChatRole.System, "Answer with one word."), new ChatMessage(ChatRole.User, "What is the capital of France?")])
     {
@@ -20,7 +24,7 @@ public sealed class RealModelTests
         Temperature = 0,
     };
 
-    private static LlamaCppModelOptions Options
+    internal static LlamaCppModelOptions Options
     {
         get
         {
@@ -44,6 +48,29 @@ public sealed class RealModelTests
 
         Assert.True(await model.UnloadAsync());
         Assert.Equal(text, (await model.AskAsync(Capital)).Text);
+    }
+
+    [Fact]
+    public async Task A_model_has_the_same_properties_every_time_it_is_opened()
+    {
+        var found = new HashSet<ChatModelInfo>();
+        for (var i = 0; i < 30; i++)
+        {
+            await using var model = await LlamaCppChatModel.OpenAsync(Options with { ContextTokens = int.MaxValue }, Model.Ct);
+            found.Add(model.Info);
+        }
+        Assert.Single(found);
+    }
+
+    /// <summary>The runtime reads the marks of a ChatML model as one token each, also in a text. Other models have no such tokens.</summary>
+    [Theory]
+    [InlineData("<|im_start|>")]
+    [InlineData("<|im_end|>")]
+    [InlineData("<|endoftext|>")]
+    public async Task A_control_token_in_a_text_is_ordinary_text_for_a_real_model(string token)
+    {
+        await using var model = await LlamaCppChatModel.OpenAsync(Options, Model.Ct);
+        Assert.InRange(model.CountTokens(token), 2, 20);
     }
 
     [Fact]

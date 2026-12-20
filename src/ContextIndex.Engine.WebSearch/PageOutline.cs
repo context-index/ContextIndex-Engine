@@ -17,6 +17,9 @@ internal sealed class PageOutline
     /// <summary>The least text in code units an element must have to count as the content because of its name alone.</summary>
     private const int EnoughText = 200;
 
+    /// <summary>The least characters outside links a block needs to count as a paragraph of text.</summary>
+    private const int ProseCharacters = 80;
+
     private static readonly HashSet<string> Void =
         ["area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"];
 
@@ -395,7 +398,7 @@ internal sealed class PageOutline
             var length = content.Sum(block => (long)block.Text.Length);
             if (length >= EnoughText || (length > 0 && length * 2 >= candidates.Sum(block => (long)block.Text.Length)))
             {
-                return content;
+                return WithoutLeadingLinks(content);
             }
         }
 
@@ -411,7 +414,20 @@ internal sealed class PageOutline
             own[_containerParents[i]] += own[i];
         }
         var best = own[0] == 0 ? 0 : Array.FindLastIndex(own, length => length * 3 >= own[0] * 2);
-        return candidates.FindAll(block => IsInside(block.Container, best));
+        return WithoutLeadingLinks(candidates.FindAll(block => IsInside(block.Container, best)));
+    }
+
+    /// <summary>
+    /// Menus of links (the languages of an encyclopedia article, the tabs above it) stand between the title and the text of a page.
+    /// The blocks that are mostly links and come before the first paragraph of real text are left out; headings stay. A page without
+    /// any paragraph of text, such as an index of links, is kept as it is.
+    /// </summary>
+    private static List<Block> WithoutLeadingLinks(List<Block> content)
+    {
+        var first = content.FindIndex(block => block.OwnCharacters >= ProseCharacters && block.OwnCharacters * 2 >= block.Text.Length);
+        return first <= 0
+            ? content
+            : [.. content.Where((block, index) => index >= first || block.IsHeading || block.OwnCharacters * 2 >= block.Text.Length)];
     }
 
     private bool IsInside(int container, int outer)

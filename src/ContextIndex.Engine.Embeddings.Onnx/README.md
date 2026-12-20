@@ -7,6 +7,12 @@
 Search by meaning for ContextIndex Engine, computed on the user's machine with ONNX Runtime: tokenizers, pooling, batches within a memory
 budget, and a choice of devices. It makes no network call and downloads nothing.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.Embeddings.Onnx --prerelease
+```
+
 ```csharp
 await using var provider = new OnnxEmbeddingProvider(
     OnnxEmbeddingModels.Find("multilingual-e5-small")!, new FolderModelSource(modelsFolder));
@@ -33,3 +39,4 @@ the start are switched off.
 Preview: the API and the index format still change. Source-available under the
 [ContextIndex Engine Source Available License 1.0](https://github.com/context-index/ContextIndex-Engine/blob/main/LICENSE.md): use inside any application is allowed, offering the engine itself as a
 competing library or service is not. Source, issues and documentation: [github.com/context-index/ContextIndex-Engine](https://github.com/context-index/ContextIndex-Engine).
+All packages, their dependencies and sizes: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md).

@@ -159,6 +159,18 @@ public sealed class HuggingFaceClientTests : ModelFixture
         Assert.Equal(ModelState.Missing, await StateAsync());
     }
 
+    [Theory]
+    [InlineData("//[")]
+    [InlineData("https://[")]
+    [InlineData("https://:0")]
+    [InlineData("")]
+    public async Task A_redirect_without_a_usable_address_has_a_code(string address)
+    {
+        _server.RawLocation = address;
+        await FailsAsync(EngineMessageCodes.ModelDownloadFailed, async () => await InstallAsync());
+        Assert.Single(_server.Requests);
+    }
+
     [Fact]
     public async Task Endless_redirects_end()
     {
@@ -246,6 +258,8 @@ public sealed class HuggingFaceClientTests : ModelFixture
 
         public string? RedirectFilesTo { get; set; }
 
+        public string? RawLocation { get; set; }
+
         public string? NextPage { get; set; }
 
         public int? CutAfter { get; set; }
@@ -273,6 +287,11 @@ public sealed class HuggingFaceClientTests : ModelFixture
             {
                 response.StatusCode = HttpStatusCode.Found;
                 response.Headers.Location = new Uri(target + path);
+            }
+            else if (RawLocation is not null && path.StartsWith("/owner", StringComparison.Ordinal))
+            {
+                response.StatusCode = HttpStatusCode.Found;
+                response.Headers.TryAddWithoutValidation("Location", RawLocation);
             }
             else if (!path.StartsWith(PathPrefix, StringComparison.Ordinal)
                 || !Files.TryGetValue(path[PathPrefix.Length..].Replace("/blob", string.Empty, StringComparison.Ordinal), out var content))

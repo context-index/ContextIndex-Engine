@@ -59,13 +59,17 @@ public sealed record WebSource(Uri Url, UntrustedText Text)
 /// <param name="Sources">The sources.</param>
 public sealed record WebSearchResult(string Query, IReadOnlyList<WebSource> Sources)
 {
-    /// <summary>All sources as one text with numbers, titles and addresses, for a chat tool that returns them to a model.</summary>
+    /// <summary>
+    /// All sources as one text with numbers, titles and addresses, for a chat tool that returns them to a model. A line of a page cannot
+    /// start like a source: its <c>[2]</c> gets another bracket.
+    /// </summary>
     public UntrustedText ToUntrustedText()
     {
         var text = new StringBuilder();
         foreach (var (index, source) in Sources.Index())
         {
-            text.Append(CultureInfo.InvariantCulture, $"[{index + 1}] {source.Title?.Value}\n{source.Url.AbsoluteUri}\n{source.Text.Value}\n\n");
+            text.Append(CultureInfo.InvariantCulture, $"[{index + 1}] {WebText.Line(source.Title?.Value, int.MaxValue / 4)?.Value}\n");
+            text.Append(CultureInfo.InvariantCulture, $"{source.Url.AbsoluteUri}\n{WebText.WithoutSourceNumbers(source.Text.Value)}\n\n");
         }
         return new UntrustedText(text.ToString().TrimEnd());
     }

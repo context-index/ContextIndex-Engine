@@ -7,6 +7,12 @@
 Code analyzers for ContextIndex Engine. The engine indexes the source text with its line numbers; these analyzers add the namespaces, types
 and members as headings, so that a hit shows where it stands and passages end between declarations.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.Analyzers.Code --prerelease
+```
+
 | Files | Read with |
 |---|---|
 | C# | Roslyn, syntax only: nothing is compiled |
@@ -32,3 +38,4 @@ published.
 Preview: the API and the index format still change. Source-available under the
 [ContextIndex Engine Source Available License 1.0](https://github.com/context-index/ContextIndex-Engine/blob/main/LICENSE.md): use inside any application is allowed, offering the engine itself as a
 competing library or service is not. Source, issues and documentation: [github.com/context-index/ContextIndex-Engine](https://github.com/context-index/ContextIndex-Engine).
+All packages, their dependencies and sizes: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md).

@@ -7,6 +7,12 @@
 Decides when the collections of a ContextIndex Engine index are synchronised: on request, after file changes, periodically, and again after
 failures and crashes.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.Scheduling --prerelease
+```
+
 ```csharp
 using ContextIndex.Engine;
 using ContextIndex.Engine.Scheduling;

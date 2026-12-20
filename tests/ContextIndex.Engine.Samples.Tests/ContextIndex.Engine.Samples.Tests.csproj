@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\samples\ChatWithApproval\ChatWithApproval.csproj" />
     <ProjectReference Include="..\..\samples\ScheduledReindex\ScheduledReindex.csproj" />
     <ProjectReference Include="..\..\samples\DocumentsAndCode\DocumentsAndCode.csproj" />
+    <ProjectReference Include="..\..\samples\SignedEdition\SignedEdition.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

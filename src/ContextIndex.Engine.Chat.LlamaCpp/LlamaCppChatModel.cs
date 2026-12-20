@@ -3,19 +3,25 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
 /// <summary>
 /// A local GGUF model as <see cref="IChatModel"/>, run by llama.cpp. The weights are loaded by the first answer, shared by all answers and
-/// released after a time without use; vocabulary and chat template stay open. The model is not offered tools.
+/// released after a time without use; vocabulary and chat template stay open. Tools are supported for models whose chat template writes calls as
+/// JSON between <c>&lt;tool_call&gt;</c> and <c>&lt;/tool_call&gt;</c> (<see cref="ChatModelInfo.SupportsTools"/>); a grammar keeps a call to the
+/// offered names and their schemas.
 /// </summary>
 public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 {
     private readonly LlamaCppModelOptions _options;
     private readonly ILlamaBackend _backend;
     private readonly ILlamaVocabulary _vocabulary;
+    private readonly SearchValues<string> _controlTokens;
     private readonly Lock _vocabularyLock = new();
     private readonly SemaphoreSlim _slots;
     private readonly CancellationTokenSource _disposing = new();
@@ -35,6 +41,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         _options = options;
         _backend = backend;
         _vocabulary = vocabulary;
+        _controlTokens = SearchValues.Create(
+            [.. vocabulary.ControlTokens.Where(token => token.Length > 1 && !string.IsNullOrWhiteSpace(token))], StringComparison.Ordinal);
         _slots = new SemaphoreSlim(options.MaxParallelGenerations);
         _idleTimer = options.TimeProvider.CreateTimer(_ => _ = UnloadIdleAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Info = info;
@@ -73,6 +81,10 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     {
                         MessageOverheadTokens = MessageOverhead(vocabulary),
                     };
+                    if (ToolPrompt.IsSupported(vocabulary))
+                    {
+                        info = ToolPrompt.Measure(vocabulary, info with { SupportsTools = true });
+                    }
                     return new LlamaCppChatModel(options, backend, vocabulary, info);
                 }
                 catch
@@ -88,7 +100,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     public int CountTokens(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return text.Length == 0 ? 0 : WithVocabulary(vocabulary => vocabulary.Count(text, wholePrompt: false));
+        return text.Length == 0 ? 0 : WithVocabulary(vocabulary => vocabulary.Count(WithoutControlTokens(text), wholePrompt: false));
     }
 
     /// <inheritdoc/>
@@ -101,11 +113,21 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfLessThan(request.MaxOutputTokens, 1);
         ObjectDisposedException.ThrowIf(_disposed != 0, this);
-        if (request.Tools.Count > 0 || request.Messages.Any(message => message.Role == ChatRole.Tool || message.ToolCalls.Count > 0))
+        var usesTools = request.Tools.Count > 0 || request.Messages.Any(message => message.Role == ChatRole.Tool || message.ToolCalls.Count > 0);
+        if (usesTools && !Info.SupportsTools)
         {
             throw new ArgumentException("The model does not support tools.", nameof(request));
         }
-        return GenerateCoreAsync(request, cancellationToken);
+        string? grammar = null;
+        try
+        {
+            grammar = request.Tools.Count > 0 ? ToolGrammar.Create(request.Tools) : null;
+        }
+        catch (JsonException exception)
+        {
+            throw new ArgumentException("The schema of a tool is not valid JSON.", nameof(request), exception);
+        }
+        return GenerateCoreAsync(request, usesTools, grammar, cancellationToken);
     }
 
     /// <summary>Releases the memory of the weights now, unless an answer is being generated. The next answer loads them again.</summary>
@@ -166,15 +188,51 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         return each + Math.Max(0, (two - (2 * each) + 1) / 2);
     }
 
-    private static string RoleName(ChatRole role) => role switch
+    /// <summary>
+    /// The runtime reads the control tokens of the whole prompt, so one in the text of a message would count like one of the template: it
+    /// could end the message and begin another one. Changing the first character makes it ordinary text.
+    /// </summary>
+    private string WithoutControlTokens(string text)
     {
-        ChatRole.System => "system",
-        ChatRole.Assistant => "assistant",
-        _ => "user",
+        var rest = text.AsSpan();
+        var at = rest.IndexOfAny(_controlTokens);
+        if (at < 0)
+        {
+            return text;
+        }
+        var result = new StringBuilder(text.Length + 16);
+        for (; at >= 0; at = rest.IndexOfAny(_controlTokens))
+        {
+            result.Append(rest[..at]);
+            _ = rest[at] switch
+            {
+                '<' => result.Append('‹'),
+                '[' => result.Append('［'),
+                var first => result.Append(first).Append(' '),
+            };
+            rest = rest[(at + 1)..];
+        }
+        return result.Append(rest).ToString();
+    }
+
+    /// <summary>
+    /// Every text of the message that comes from outside, without control tokens. This happens before the frame of the tools is written: its
+    /// marks are control tokens of some models and have to stay.
+    /// </summary>
+    private ChatMessage WithoutControlTokens(ChatMessage message) => message with
+    {
+        Content = WithoutControlTokens(message.Content),
+        ToolCalls = [.. message.ToolCalls.Select(call => call with
+        {
+            ToolName = WithoutControlTokens(call.ToolName), Arguments = WithoutControlTokens(call.Arguments),
+        })],
     };
 
+    private ChatToolDefinition WithoutControlTokens(ChatToolDefinition tool) => new(
+        WithoutControlTokens(tool.Name), WithoutControlTokens(tool.Description), WithoutControlTokens(tool.ParametersSchema));
+
     private async IAsyncEnumerable<ChatModelUpdate> GenerateCoreAsync(
-        ChatModelRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+        ChatModelRequest request, bool usesTools, string? grammar, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposing.Token);
         var token = linked.Token;
@@ -184,7 +242,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             // Checked before the weights are loaded: a prompt that does not fit costs nothing.
             var (prompt, promptTokens) = WithVocabulary(vocabulary =>
             {
-                var rendered = vocabulary.Render([.. request.Messages.Select(message => new TemplateMessage(RoleName(message.Role), message.Content))]);
+                var rendered = vocabulary.Render(ToolPrompt.Render(
+                    [.. request.Messages.Select(WithoutControlTokens)], [.. request.Tools.Select(WithoutControlTokens)]));
                 return (rendered, vocabulary.Count(rendered, wholePrompt: true));
             });
             var maxTokens = Math.Min(request.MaxOutputTokens, Info.ContextTokens - promptTokens);
@@ -199,9 +258,10 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             {
                 var settings = new GenerationSettings(promptTokens + maxTokens, _options.EffectiveThreads, request.Temperature);
                 using var generation = await RunAsync(() => weights.Start(prompt, settings), cancellationToken, token);
-                var filter = new AnswerFilter(_options.StopSequences, prompt);
+                var reader = new AnswerReader(_options.StopSequences, prompt, usesTools);
+                var constrained = false;
                 var outputTokens = 0;
-                while (outputTokens < maxTokens && !filter.Stopped)
+                while (outputTokens < maxTokens && !reader.Ended)
                 {
                     var piece = await RunAsync(() => generation.Next(token), cancellationToken, token);
                     if (piece is null)
@@ -209,14 +269,20 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                         break;
                     }
                     outputTokens++;
-                    if (filter.Add(piece) is { Length: > 0 } text)
+                    foreach (var update in reader.Add(piece))
                     {
-                        yield return new ChatModelText(text);
+                        yield return update;
+                    }
+                    if (grammar is not null && constrained != reader.InCall)
+                    {
+                        constrained = reader.InCall;
+                        var next = constrained ? grammar : null;
+                        await RunAsync(() => { generation.Constrain(next); return true; }, cancellationToken, token);
                     }
                 }
-                if (filter.Finish() is { Length: > 0 } rest)
+                foreach (var update in reader.Finish())
                 {
-                    yield return new ChatModelText(rest);
+                    yield return update;
                 }
                 yield return new ChatModelUsage(promptTokens, outputTokens);
             }

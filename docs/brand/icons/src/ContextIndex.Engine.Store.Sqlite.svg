@@ -1,0 +1,19 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" role="img" aria-label="SQLite store: database cylinder with a document tick">
+  <!-- Family tile -->
+  <rect x="2" y="2" width="508" height="508" rx="118" fill="#0A0C10" stroke="#22304A" stroke-width="4"/>
+  <rect x="22" y="22" width="468" height="468" rx="98" fill="#0F1218"/>
+  <!-- Glyph -->
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M100 134v180c0 26 50 46 112 46s112-20 112-46V134" stroke="#5EEAD4" stroke-width="28"/>
+    <ellipse cx="212" cy="134" rx="112" ry="46" stroke="#5EEAD4" stroke-width="28"/>
+    <path d="M100 224c0 26 50 46 112 46" stroke="#5EEAD4" stroke-width="22"/>
+    <path d="M254 206h64l48 48v88a24 24 0 0 1-24 24h-88a24 24 0 0 1-24-24V230a24 24 0 0 1 24-24Z" fill="#A78BFA" stroke="#0F1218" stroke-width="28" paint-order="stroke"/>
+    <path d="M264 296 290 322 334 272" stroke="#0A0C10" stroke-width="24"/>
+  </g>
+  <!-- Brand mark: 72 px (14%), 70% opacity, fixed corner -->
+  <svg x="376" y="376" width="72" height="72" viewBox="9 9 46 46" opacity=".7"><path d="M46 12H23a11 11 0 0 0-11 11v18a11 11 0 0 0 11 11h23" stroke="#5EEAD4" stroke-width="6" stroke-linecap="round"/><path d="M24 24h28M24 32h18M24 40h10" stroke="#E6E8EE" stroke-width="4" stroke-linecap="round"/><circle cx="43" cy="40" r="3.6" fill="#A78BFA"/></svg>
+</svg>

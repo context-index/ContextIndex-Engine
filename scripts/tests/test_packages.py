@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import engine_packages as engine  # noqa: E402
@@ -22,6 +23,7 @@ import engine_packages as engine  # noqa: E402
 check_packages = importlib.import_module("check-packages")
 make_natives = importlib.import_module("make-natives")
 make_sbom = importlib.import_module("make-sbom")
+test_install = importlib.import_module("test-install")
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 MIT = '<license type="expression">MIT</license>'
@@ -47,6 +49,11 @@ def mach(cpu):
     return b"\xcf\xfa\xed\xfe" + struct.pack("<I", cpu) + bytes(40)
 
 
+def png(size, filler=b""):
+    """The start of a PNG file of this size (enough for the checks of the icon)."""
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", size, size) + bytes(5) + filler
+
+
 NATIVES = {
     "runtimes/win-x64/native/demo.dll": pe(0x8664, False),
     "runtimes/win-arm64/native/demo.dll": pe(0xAA64, False),
@@ -57,12 +64,22 @@ NATIVES = {
 }
 
 
+DESCRIPTION = "Demonstrates what the package does in one honest sentence."
+
+
+def readme(package_id, extra=""):
+    return (f"<!-- header -->\n# {package_id}\n\nA demo package that does one thing.\n\n## Install\n\n```\ndotnet add package {package_id} --prerelease\n```\n\n"
+            "```csharp\nConsole.WriteLine(1);\n```\n\n## Licence\n\nSee [LICENSE.md](https://example.org/LICENSE.md). "
+            "All packages: [docs/PACKAGES.md](https://example.org/docs/PACKAGES.md).\n" + extra)
+
+
 class Workspace:
     """A repository with two engine packages: Demo depends on Demo.Core and on the third-party package Native.Lib, which depends on
     Other.Lib. A build-only package is in the restore result, but not in the package."""
 
-    def __init__(self, root):
+    def __init__(self, root, meta=False):
         self.root = root
+        self.meta = meta
         self.packages = root / "packages"
         self.packages.mkdir()
         self.cache = root / "cache"
@@ -73,6 +90,9 @@ class Workspace:
         self.third_party("Other.Lib", "3.0.0", '<license type="expression">Apache-2.0</license>', {"lib/other.dll": pe(0x14C, True)})
         self.third_party("Build.Only", "1.0.0", '<license type="expression">GPL-3.0-only</license>', {"tools/tool.so": elf(62)})
         self.extra = {}
+        self.readme_extra, self.fields, self.icon, self.references = "", {}, None, ("Demo", "Demo.Core")
+        (root / "docs" / "brand").mkdir(parents=True)
+        (root / "docs" / "brand" / "icon-512.png").write_bytes(png(512, b"generic"))
         self.write()
         self.pack()
 
@@ -95,37 +115,57 @@ class Workspace:
         """Writes the packages with the natives.json of the repository, as 'dotnet pack' does."""
         if not (self.root / "natives.json").exists():
             (self.root / "natives.json").write_text('{"natives": []}', encoding="utf-8")
+        brand = self.root / "docs" / "brand"
+        (brand / "icons").mkdir(parents=True, exist_ok=True)
+        for package_id in ("Demo.Core", "Demo", "Demo.Starter"):
+            if not (brand / "icons" / f"{package_id}.png").exists():
+                (brand / "icons" / f"{package_id}.png").write_bytes(png(512, package_id.encode()))
         self.project("Demo.Core", {})
         self.project("Demo", {"Demo.Core": "1.0.0", "Native.Lib": "2.0.0"})
+        if self.meta:
+            self.project("Demo.Starter", {"Demo": "[1.0.0, )", "Demo.Core": "[1.0.0, )"}, meta=True)
 
-    def project(self, package_id, dependencies):
+    def project(self, package_id, dependencies, meta=False):
         source = self.root / "src" / package_id
         (source / "obj").mkdir(parents=True, exist_ok=True)
-        (source / f"{package_id}.csproj").write_text("<Project />", encoding="utf-8")
+        # A meta-package has only project references; the packages in its restore result are those of its references.
+        references = "".join(f'<ProjectReference Include="..\\{name}\\{name}.csproj" />' for name in self.references) if meta else ""
+        (source / f"{package_id}.csproj").write_text(f"<Project>{references}</Project>", encoding="utf-8")
         libraries = {"Native.Lib/2.0.0": {"dependencies": {"Other.Lib": "3.0.0", "Not.Needed": "1.0.0"}}, "Other.Lib/3.0.0": {}, "Build.Only/1.0.0": {}}
         target = {key: {"type": "package", **value} for key, value in libraries.items()} if dependencies else {}
         details = {key: {"sha512": "AAEC", "path": key.lower()} for key in target}
         if dependencies:
             target["Demo.Core/1.0.0"] = {"type": "project"}
             details["Demo.Core/1.0.0"] = {"path": "../Demo.Core/Demo.Core.csproj"}
+        if meta:
+            target["Demo/1.0.0"] = {"type": "project", "dependencies": {"Demo.Core": "1.0.0", "Native.Lib": "2.0.0"}}
+            details["Demo/1.0.0"] = {"path": "../Demo/Demo.csproj"}
         (source / "obj" / "project.assets.json").write_text(json.dumps({
             "targets": {"net11.0": target, "net11.0/win-x64": {}}, "libraries": details, "packageFolders": {str(self.cache): {}}}), encoding="utf-8")
         group = "".join(f'<dependency id="{name}" version="{version}" />' for name, version in dependencies.items())
+        # The packing rule of src/Directory.Build.props: the own icon of the package, else the generic one.
+        icon = self.root / "docs" / "brand" / "icons" / f"{package_id}.png"
+        if not icon.exists():
+            icon = self.root / "docs" / "brand" / "icon-512.png"
+        fields = {"title": "Demo title", "description": DESCRIPTION, "tags": "contextindex;a;b;c", "icon": icon.name, **self.fields}
+        shown = "".join(f"<{name}>{value}</{name}>" for name, value in fields.items() if value is not None)
         nuspec = (
-            f'<package xmlns="urn:x"><metadata><id>{package_id}</id><version>1.0.0</version><authors>Me</authors><description>d</description>'
-            '<tags>t</tags><readme>README.md</readme><icon>i</icon><license type="file">LICENSE.md</license><projectUrl>u</projectUrl>'
-            f'<releaseNotes>r</releaseNotes><copyright>c</copyright><repository type="git" commit="{COMMIT}" />'
+            f'<package xmlns="urn:x"><metadata><id>{package_id}</id><version>1.0.0</version><authors>Me</authors>{shown}'
+            '<readme>README.md</readme><license type="file">LICENSE.md</license><projectUrl>u</projectUrl>'
+            f'<releaseNotes>r</releaseNotes><copyright>c</copyright><repository type="git" url="https://github.com/x/y" branch="main" commit="{COMMIT}" />'
             f'<dependencies><group targetFramework="net11.0">{group}</group></dependencies></metadata></package>')
         files = {
             "[Content_Types].xml": '<Types><Default Extension="json" ContentType="application/octet" /></Types>', f"{package_id}.nuspec": nuspec,
-            "README.md": "r", "LICENSE.md": "licence", "THIRD-PARTY-NOTICES.md": "n", "contextindex-icon-128.png": "i",
+            "README.md": readme(package_id, self.readme_extra + ("\n`Demo` and `Demo.Core`.\n" if meta else "")), "LICENSE.md": "licence", "THIRD-PARTY-NOTICES.md": "n",
+            icon.name: icon.read_bytes() if self.icon is None else self.icon,
             "natives.json": (self.root / "natives.json").read_text(encoding="utf-8"),
-            f"lib/net11.0/{package_id}.dll": pe(0x14C, True), f"lib/net11.0/{package_id}.xml": "<doc />",
-            **(self.extra if package_id == "Demo" else {})}
+            **({"lib/net11.0/_._": ""} if meta else {f"lib/net11.0/{package_id}.dll": pe(0x14C, True), f"lib/net11.0/{package_id}.xml": "<doc />"}),
+            **(self.extra if package_id == ("Demo.Starter" if self.meta else "Demo") else {})}
         with zipfile.ZipFile(self.packages / f"{package_id}.1.0.0.nupkg", "w") as archive:
             for name, data in files.items():
                 archive.writestr(name, data)
-        (self.packages / f"{package_id}.1.0.0.snupkg").write_bytes(b"")
+        if not meta:
+            (self.packages / f"{package_id}.1.0.0.snupkg").write_bytes(b"")
 
     def release(self):
         """The steps of the release: natives.json, pack, SBOM, check. Returns (errors, notes)."""
@@ -385,6 +425,49 @@ class PackageTests(unittest.TestCase):
 
     # Content
 
+    # Icons
+
+    def test_a_project_without_an_icon_file_of_its_own_fails_the_check_but_packs_with_the_generic_icon(self):
+        (self.work.root / "docs" / "brand" / "icons" / "Demo.png").unlink()
+        self.work.project("Demo", {"Demo.Core": "1.0.0", "Native.Lib": "2.0.0"})
+        errors = self.work.check()[0]
+        self.assertError(errors, "Demo: docs/brand/icons/Demo.png is missing")
+        # The packed package itself is consistent: it has the generic icon, as the packing rule does for a project without a file.
+        self.assertFalse([error for error in errors if "icon" in error and "is missing" not in error], errors)
+
+    def test_a_package_with_another_icon_than_its_file_fails(self):
+        (self.work.root / "docs" / "brand" / "icons" / "Demo.png").write_bytes(png(512, b"new"))
+        self.assertError(self.work.check()[0], "Demo.1.0.0.nupkg", "icon Demo.png is not the file docs/brand/icons/Demo.png")
+        self.assertEqual(([], []), self.work.release())
+
+    def test_the_generic_icon_is_not_the_icon_of_a_package_that_has_its_own(self):
+        icon = self.work.root / "docs" / "brand" / "icon-512.png"
+        self.work.extra = {}
+        with zipfile.ZipFile(self.work.packages / "Demo.1.0.0.nupkg") as archive:
+            files = {name: archive.read(name) for name in archive.namelist()}
+        files["Demo.nuspec"] = files["Demo.nuspec"].replace(b"<icon>Demo.png</icon>", b"<icon>icon-512.png</icon>")
+        files["icon-512.png"] = icon.read_bytes()
+        del files["Demo.png"]
+        with zipfile.ZipFile(self.work.packages / "Demo.1.0.0.nupkg", "w") as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        self.assertError(self.work.check()[0], "Demo.1.0.0.nupkg", "names the icon icon-512.png, expected Demo.png")
+
+    def test_an_icon_that_is_not_in_the_package_fails(self):
+        with zipfile.ZipFile(self.work.packages / "Demo.1.0.0.nupkg") as archive:
+            files = {name: archive.read(name) for name in archive.namelist() if name != "Demo.png"}
+        with zipfile.ZipFile(self.work.packages / "Demo.1.0.0.nupkg", "w") as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        self.assertError(self.work.check()[0], "Demo.1.0.0.nupkg", "icon Demo.png named in the nuspec is not in the package")
+
+    def test_a_small_a_large_and_a_wrong_icon_fail(self):
+        icon = self.work.root / "docs" / "brand" / "icons" / "Demo.png"
+        for data, message in ((png(64), "64 x 64 pixels"), (png(512, bytes(2 * 1024 * 1024)), "larger than 1 MB"), (b"GIF89a" + bytes(40), "not a PNG")):
+            icon.write_bytes(data)
+            self.work.pack()
+            self.assertError(self.work.check()[0], "Demo.1.0.0.nupkg", message)
+
     def test_missing_and_unexpected_files_fail(self):
         self.work.extra = {"lib/net11.0/Copied.dll": pe(0x14C, True)}
         errors = self.work.release()[0]
@@ -394,6 +477,138 @@ class PackageTests(unittest.TestCase):
         errors = self.work.check()[0]
         self.assertError(errors, "no symbol package")
         self.assertError(errors, "differ from the projects")
+
+    # Metadata, README and icon
+
+    def release_with(self, **settings):
+        for name, value in settings.items():
+            setattr(self.work, name, value)
+        return self.work.release()[0]
+
+    def test_a_missing_field_icon_or_tag_fails(self):
+        self.assertError(self.release_with(fields={"title": None}), "no title")
+        self.assertError(self.release_with(fields={"description": None}), "no description")
+        self.assertError(self.release_with(fields={"tags": None}), "no tags")
+        self.assertError(self.release_with(fields={"tags": "a;b"}), "tags need contextindex")
+        self.assertError(self.release_with(fields={"icon": None}), "no icon")
+        self.assertError(self.release_with(fields={"icon": "i.png"}), "names the icon i.png, expected Demo.png")
+
+    def test_a_weak_description_or_title_fails(self):
+        self.assertError(self.release_with(fields={"description": "A package."}), "one real sentence")
+        self.assertError(self.release_with(fields={"description": "TODO write a description for this package."}), "one real sentence")
+        self.assertError(self.release_with(fields={"title": "Demo"}), "title must be a readable name")
+
+    def test_the_icon_must_be_a_png_in_the_package_and_in_the_repository(self):
+        self.assertError(self.release_with(icon=b"not a picture"), "not a PNG")
+        (self.work.root / "docs" / "brand" / "icon-512.png").unlink()
+        self.assertError(self.work.check()[0], "docs/brand/icon-512.png is missing")
+
+    def test_a_readme_without_install_line_example_link_or_licence_fails(self):
+        for part, message in (("dotnet add package", "install line"), ("```csharp", "C# example"), ("docs/PACKAGES.md", "PACKAGES.md"),
+                              ("LICENSE.md", "licence")):
+            with self.subTest(part):
+                self.work.release()
+                path = self.work.packages / "Demo.1.0.0.nupkg"
+                broken = readme("Demo").replace(part, "x")
+                self.work.project("Demo", {"Demo.Core": "1.0.0", "Native.Lib": "2.0.0"})
+                self.assertIn(message, " ".join(check_packages.readme_problems(self._with_readme(path, broken))))
+
+    def _with_readme(self, path, text):
+        package = engine.read_package(path)
+        package.files["README.md"] = text.encode("utf-8")
+        return package
+
+    def test_a_readme_with_a_placeholder_or_a_wrong_start_fails(self):
+        self.assertError(self.release_with(readme_extra="\nTODO: write this.\n"), "placeholder")
+        self.assertError(self.release_with(readme_extra="\nLorem ipsum dolor.\n"), "placeholder")
+        package = self._with_readme(self.work.packages / "Demo.1.0.0.nupkg", "# Other\n\nText.\n")
+        self.assertError(check_packages.readme_problems(package), "must start with the heading # Demo")
+
+
+class MetaPackageTests(unittest.TestCase):
+    """A meta-package (ContextIndex.Engine.Starter) has no code, only dependencies."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        patch = mock.patch.object(engine, "META_PACKAGES", ("Demo.Starter",))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.work = Workspace(pathlib.Path(folder.name), meta=True)
+
+    def assertError(self, errors, *parts):
+        self.assertTrue(any(all(part in error for part in parts) for error in errors), f"{parts} not in {errors}")
+
+    def test_a_meta_package_with_the_marker_and_its_dependencies_has_no_errors(self):
+        self.assertEqual(([], []), self.work.release())
+        package = engine.read_package(self.work.packages / "Demo.Starter.1.0.0.nupkg")
+        self.assertEqual(b"", package.files["lib/net11.0/_._"])
+        self.assertFalse((self.work.packages / "Demo.Starter.1.0.0.snupkg").exists())
+
+    def test_the_sbom_of_a_meta_package_lists_what_its_dependencies_bring(self):
+        self.work.release()
+        sbom = json.loads((self.work.root / "sbom" / "Demo.Starter.1.0.0.spdx.json").read_bytes())
+        self.assertEqual({"Demo.Starter", "Demo", "Demo.Core", "Native.Lib", "Other.Lib"}, {entry["name"] for entry in sbom["packages"]})
+
+    def test_code_a_native_file_or_a_missing_marker_in_a_meta_package_fails(self):
+        self.work.extra = {"lib/net11.0/Demo.Starter.dll": pe(0x14C, True)}
+        self.assertError(self.work.release()[0], "a meta-package has no code", "Demo.Starter.dll")
+        self.work.extra = {"runtimes/linux-x64/native/libx.so": elf(62)}
+        self.assertError(self.work.release()[0], "a meta-package has no code", "libx.so")
+        self.work.extra = {"lib/net11.0/_._": "not empty"}
+        self.assertError(self.work.release()[0], "must be an empty file")
+        self.work.extra = {}
+        self.work.release()
+        path = self.work.packages / "Demo.Starter.1.0.0.nupkg"
+        package = engine.read_package(path)
+        del package.files["lib/net11.0/_._"]
+        self.assertError(check_packages.content_problems(package), "needs the empty marker")
+
+    def test_a_symbol_package_of_a_meta_package_fails(self):
+        self.work.release()
+        (self.work.packages / "Demo.Starter.1.0.0.snupkg").write_bytes(b"")
+        self.assertError(self.work.check()[0], "a meta-package has no symbol package")
+
+    def test_the_dependencies_must_be_the_project_references_in_a_range_from_this_version(self):
+        self.work.references = ("Demo",)
+        self.assertError(self.work.release()[0], "depends on ['Demo', 'Demo.Core']", "references ['Demo']")
+        self.work.references = ("Demo", "Demo.Core")
+        self.work.release()
+        package = engine.read_package(self.work.packages / "Demo.Starter.1.0.0.nupkg")
+        package.files["Demo.Starter.nuspec"] = package.files["Demo.Starter.nuspec"].replace(b'id="Demo" version="[1.0.0, )"', b'id="Demo" version="[0.9.0, )"')
+        package = engine.Package(package.path, package.id, package.version, engine.nuspec_fields(package.files["Demo.Starter.nuspec"]), package.files)
+        self.assertError(check_packages.meta_problems(package, self.work.root), "Demo [0.9.0, )", "not a range from 1.0.0")
+
+    def test_the_readme_names_every_dependency(self):
+        self.work.release()
+        package = engine.read_package(self.work.packages / "Demo.Starter.1.0.0.nupkg")
+        package.files["README.md"] = b"# Demo.Starter\n\n`Demo` only.\n"
+        self.assertError(check_packages.meta_problems(package, self.work.root), "does not name Demo.Core")
+
+    def test_the_example_of_a_readme_is_found_with_the_line_breaks_of_windows_too(self):
+        self.work.release()
+        package = engine.read_package(self.work.packages / "Demo.Starter.1.0.0.nupkg")
+        text = "# Demo.Starter\n\n```csharp\nusing Demo;\nRun();\n```\n"
+        for packed in (text, text.replace("\n", "\r\n")):
+            package.files["README.md"] = packed.encode("utf-8")
+            self.assertEqual("using Demo;\nRun();\n", test_install.readme_example(package))
+
+    def test_an_assembly_is_still_needed_in_every_other_package(self):
+        self.work.release()
+        package = engine.read_package(self.work.packages / "Demo.1.0.0.nupkg")
+        for name in ("lib/net11.0/Demo.dll", "lib/net11.0/Demo.xml"):
+            del package.files[name]
+        self.assertError(check_packages.content_problems(package), "needs the assembly and its XML documentation")
+
+    def test_the_icon_of_a_package_is_its_own_file_when_there_is_one(self):
+        self.work.release()
+        own = self.work.root / "docs" / "brand" / "icons" / "Demo.Starter.png"
+        own.write_bytes(png(512, b"own"))
+        self.assertError(self.work.check()[0], "Demo.Starter.1.0.0.nupkg", "docs/brand/icons/Demo.Starter.png", "pack again")
+        self.work.icon = png(512, b"own")
+        self.assertError(self.work.release()[0], "Demo.1.0.0.nupkg", "docs/brand/icons/Demo.png")
+        self.work.icon = None
+        self.assertEqual([], self.work.release()[0])
 
 
 if __name__ == "__main__":

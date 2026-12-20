@@ -30,6 +30,8 @@ internal static class SensitiveFiles
     private static readonly HashSet<string> Folders = new(StringComparer.OrdinalIgnoreCase)
     {
         ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".m2",
+        // Its configuration can hold access tokens. Here also for links that lead to it under another name.
+        ".git",
     };
 
     private static readonly HashSet<string> ConfigurationExtensions = new(StringComparer.OrdinalIgnoreCase)

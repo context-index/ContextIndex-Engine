@@ -7,6 +7,8 @@
        read with the XML reader of .NET, not with an object model, so that their size and nesting cannot exhaust the process.
        AngleSharp: only its tokenizer. No native binaries. -->
   <PropertyGroup>
+    <Title>ContextIndex Document analyzers</Title>
+    <PackageTags>$(PackageTags);analyzer;docx;pptx;xlsx;html;markdown</PackageTags>
     <Description>Document analyzers of ContextIndex Engine: Word, PowerPoint, Excel, HTML and Markdown files become text with headings and pages. Managed code with limits for damaged and hostile files.</Description>
     <RootNamespace>ContextIndex.Engine.Analyzers.Documents</RootNamespace>
   </PropertyGroup>

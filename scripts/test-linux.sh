@@ -46,6 +46,8 @@ inside() {
 
   if [ "$TESTS" = 1 ]; then
     local targets=() arguments=() filter
+    # The whole solution, also for one project: the tests of the package closures read the restore results of all packages.
+    dotnet restore ContextIndex.Engine.slnx -v:q -nologo
     if [ -n "$PROJECTS" ]; then
       for name in $PROJECTS; do targets+=("tests/$name/$name.csproj"); done
     else

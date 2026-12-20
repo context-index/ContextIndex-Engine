@@ -1,0 +1,43 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A meta-package for beginners: no code of its own, only dependencies, so that one line installs a working "index my files and search
+       them" setup: the engine, the SQLite store, the analyzers for documents, code and PDF files, and hosting. Not included (large natives
+       or optional): Embeddings.Onnx, Chat, Chat.LlamaCpp, Models, WebSearch, Store.PostgreSql, Testing. Scheduling comes along because
+       Hosting needs it. The dependencies are the project references, so the nuspec gets the same version range as every other package
+       (at least this version); the closure tests and test-install.py check what the package brings.
+       Dependency-only package, the NuGet way: IncludeBuildOutput=false leaves out the empty assembly, and the marker lib/net11.0/_._
+       (below) tells NuGet that the package supports net11.0, so the dependency group applies and NU5128 (target framework without
+       lib or ref folder) does not occur. No symbol package (there is no assembly), no package validation (nothing to compare), no
+       documentation file (no code). -->
+  <PropertyGroup>
+    <Title>ContextIndex Engine Starter</Title>
+    <PackageTags>$(PackageTags);starter;meta-package;beginner;documents;code-search</PackageTags>
+    <Description>The easy start for ContextIndex Engine: one package that brings the engine, the SQLite store, analyzers for documents, code and PDF files, and hosting, so that you can index your files and search them in a few lines.</Description>
+    <RootNamespace>ContextIndex.Engine.Starter</RootNamespace>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Directory.Packages.props pins transitive packages, and a pinned package becomes a direct dependency in the nuspec. For this
+         package that would list AngleSharp, Dapper, PdfPig and the others beside the six packages; the six bring them themselves. -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine.Store.Sqlite\ContextIndex.Engine.Store.Sqlite.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine.Analyzers.Documents\ContextIndex.Engine.Analyzers.Documents.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine.Analyzers.Code\ContextIndex.Engine.Analyzers.Code.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine.Analyzers.Pdf\ContextIndex.Engine.Analyzers.Pdf.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine.Hosting\ContextIndex.Engine.Hosting.csproj" />
+  </ItemGroup>
+  <!-- The empty marker file of a dependency-only package, written at pack time (nothing to track or to give a licence header). -->
+  <Target Name="WriteDependencyOnlyMarker" BeforeTargets="_GetPackageFiles">
+    <WriteLinesToFile File="$(IntermediateOutputPath)_._" Lines="" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)_._" Pack="true" PackagePath="lib/$(TargetFramework)/" Visible="false" />
+    </ItemGroup>
+  </Target>
+</Project>

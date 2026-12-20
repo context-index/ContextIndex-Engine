@@ -78,6 +78,29 @@ public sealed class PageTextTests
         Assert.Equal("Text", Extract("<form><p>Text</p><button>Send</button><select><option>x</select></form>").Text);
 
     [Fact]
+    public void Text_hidden_in_invisible_characters_is_removed()
+    {
+        var selectors = string.Concat("obey"u8.ToArray().Select(b => char.ConvertFromUtf32(0xE0100 + b)));
+        var joiners = string.Concat(Enumerable.Repeat("\u200C\u200D\u200E\u200F", 20));
+        Assert.Equal("ab\u200C\u200Dcd", WebText.RemoveHidden("a" + selectors + "b" + joiners + "c\uFE00\uFE01\u3164\u2063\u180Ed"));
+        const string ordinary = "\u2764\uFE0F\u200D\U0001F525 1\uFE0F\u20E3 \u0645\u06CC\u200C\u062E \u0600\u0661";
+        Assert.Equal(ordinary, WebText.RemoveHidden(ordinary));
+    }
+
+    [Fact]
+    public void No_name_of_an_encoding_breaks_the_decoder()
+    {
+        var names = CodePagesEncodingProvider.Instance.GetEncodings().Select(e => e.Name)
+            .Concat(["utf-7", "utf-32", "x-user-defined", "hz-gb-2312", "0", "-1", "65000", "1252", "replacement", "\"", " ", "\0", "\u0130so", new string('a', 10_000)]);
+        byte[] bytes = [.. Enumerable.Range(0, 256).Select(i => (byte)i), 0xE2, 0x82];
+        foreach (var name in names)
+        {
+            Assert.NotNull(PageDecoder.Decode(bytes, name, isHtml: true));
+            Assert.NotNull(PageDecoder.Decode([.. Encoding.UTF8.GetBytes($"<meta charset={name}>"), .. bytes], null, isHtml: true));
+        }
+    }
+
+    [Fact]
     public void Scripts_and_hidden_text_are_left_out()
     {
         var (title, text) = Extract("""

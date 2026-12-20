@@ -39,7 +39,8 @@ internal sealed class ChatPrompt
         _loadedTurns = history.Count;
         _system = new ChatMessage(ChatRole.System, Rules(prompts, request, passages is not null, tools.Count > 0));
         var toolTokens = tools.Sum(tool =>
-            model.CountTokens(tool.Name) + model.CountTokens(tool.Description) + model.CountTokens(tool.ParametersSchema) + model.Info.MessageOverheadTokens);
+            model.CountTokens(tool.Name) + model.CountTokens(tool.Description) + model.CountTokens(tool.ParametersSchema) + ToolItemTokens)
+            + (tools.Count > 0 ? model.Info.ToolPromptTokens : 0);
 
         // The wording around the passages depends on their number, so the longest one is counted.
         var question = PromptText.Neutralize(request.Question.Trim());
@@ -109,6 +110,9 @@ internal sealed class ChatPrompt
     /// <summary>The counted tokens of the prompt.</summary>
     public int Tokens => _used;
 
+    /// <summary>What an offered tool, a call or a result needs besides its text.</summary>
+    private int ToolItemTokens => _model.Info.MessageOverheadTokens + _model.Info.ToolOverheadTokens;
+
     /// <summary>The messages for the model.</summary>
     public IReadOnlyList<ChatMessage> Messages() =>
         [_system, .. _history.SelectMany(turn => new[] { turn.Question, turn.Answer }), _question, .. _exchange];
@@ -117,7 +121,7 @@ internal sealed class ChatPrompt
     /// Makes room for a round of tool calls with at least <paramref name="resultTokens"/> for every result; false when it cannot fit.
     /// </summary>
     public bool TryMakeRoom(string text, IReadOnlyList<ChatToolCall> calls, int resultTokens) =>
-        DropTurnsUntilFree(Count(CallMessage(text, calls)) + (calls.Count * (resultTokens + _model.Info.MessageOverheadTokens)));
+        DropTurnsUntilFree(Count(CallMessage(text, calls)) + (calls.Count * (resultTokens + ToolItemTokens)));
 
     /// <summary>Adds the message in which the model asked for the calls.</summary>
     public void AddCalls(string text, IReadOnlyList<ChatToolCall> calls) => Add(CallMessage(text, calls));
@@ -134,7 +138,7 @@ internal sealed class ChatPrompt
         // Every result gets its own end: the model has seen the others and could have given them to a tool.
         var boundary = PromptText.NewBoundary();
         string Wrap(string content) => Element(sourceId, $"type=\"tool-result\" tool=\"{toolName}\"", content, boundary);
-        var frame = _model.CountTokens(Wrap(string.Empty)) + _model.Info.MessageOverheadTokens;
+        var frame = _model.CountTokens(Wrap(string.Empty)) + ToolItemTokens;
         var content = PromptText.CutToTokens(PromptText.Neutralize(text).Trim(), maxTokens, _model.CountTokens);
         DropTurnsUntilFree(frame + _model.CountTokens(content) + reserved);
         content = PromptText.CutToTokens(content, Math.Max(0, _budget - _used - reserved - frame), _model.CountTokens);
@@ -173,8 +177,8 @@ internal sealed class ChatPrompt
     }
 
     private int Count(ChatMessage message) =>
-        _model.CountTokens(message.Content) + _model.Info.MessageOverheadTokens
-        + message.ToolCalls.Sum(call => _model.CountTokens(call.ToolName) + _model.CountTokens(call.Arguments) + _model.Info.MessageOverheadTokens);
+        _model.CountTokens(message.Content) + (message.Role == ChatRole.Tool ? ToolItemTokens : _model.Info.MessageOverheadTokens)
+        + message.ToolCalls.Sum(call => _model.CountTokens(call.ToolName) + _model.CountTokens(call.Arguments) + ToolItemTokens);
 
     private (ChatMessage, ChatMessage, int) ToHistory(ChatTurn turn, CitationReader citations)
     {

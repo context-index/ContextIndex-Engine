@@ -155,6 +155,41 @@ public sealed class TokenizerTests : IDisposable
         Assert.Equal([0, 5, 2], tokenizer.Encode("ab ab ab", 3));
     }
 
+    /// <summary>The table of characters is binary data of the model file: a size or a position outside it must not end in a crash later.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("00")]
+    [InlineData("00000080")]
+    [InlineData("FFFFFFFF")]
+    [InlineData("FCFFFF7F")]
+    [InlineData("0800000000000000")]
+    [InlineData("0300000000000000")]
+    public void A_damaged_table_of_characters_is_refused(string table) =>
+        Assert.Throws<InvalidDataException>(() => Load(WithTable(Convert.FromHexString(table))));
+
+    [Fact]
+    public void Positions_outside_the_table_of_characters_change_nothing()
+    {
+        // The root leads to "a" (0x61), which has a leaf outside the table or a text outside the pool.
+        static byte[] Table(uint letter, uint leaf)
+        {
+            var units = new uint[0x63];
+            units[0x61] = letter;
+            units[0x62] = leaf;
+            return [.. BitConverter.GetBytes(units.Length * 4), .. units.SelectMany(BitConverter.GetBytes), (byte)'b', 0];
+        }
+        const uint HasLeaf = 1 << 8;
+        Assert.Equal([0, 5, 2], Load(WithTable(Table(0, 0))).Encode("ab", 64));
+        // 0x61 ^ 3 = 0x62: the letter a becomes "b".
+        Assert.Equal([0, 4, 7, 7, 2], Load(WithTable(Table(0x61 | HasLeaf | (3 << 10), 0))).Encode("ab", 64));
+        Assert.Equal([0, 5, 2], Load(WithTable(Table(0x61 | HasLeaf | (0x1FFFFF << 10), 0))).Encode("ab", 64));
+        Assert.Equal([0, 5, 2], Load(WithTable(Table(0x61 | HasLeaf | (3 << 10), 0x7FFFFFFF))).Encode("ab", 64));
+    }
+
+    private static string WithTable(byte[] table) => UnigramJson.Replace(
+        "{ \"type\": \"Replace\", \"pattern\": { \"Regex\": \" {2,}\" }, \"content\": \" \" }",
+        $"{{ \"type\": \"Precompiled\", \"precompiled_charsmap\": \"{Convert.ToBase64String(table)}\" }}", StringComparison.Ordinal);
+
     /// <summary>An unpaired surrogate, control characters and a very long word must give an answer or a clean error, never a crash.</summary>
     [Fact]
     public void Odd_texts_are_encoded()
