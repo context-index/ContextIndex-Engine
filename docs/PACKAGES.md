@@ -21,15 +21,16 @@ published yet.
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource`, JSON stores for speeds and hardware | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore` | none |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
+| `ContextIndex.Engine.WebSearch` | net11.0 | `SearxngSearchProvider` (`IWebSearchProvider`), `WebPageFetcher` (`IWebPageFetcher`), `WebSearchService` (search, then read the best pages), `WebOperationMeasured`. It references only Abstractions | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`), a virtual clock (`VirtualTimeProvider`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
 closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Analyzers.Documents.Tests`,
 `tests/ContextIndex.Engine.Analyzers.Pdf.Tests` and `tests/ContextIndex.Engine.Analyzers.Code.Tests` (formats, damaged and hostile files),
 `tests/ContextIndex.Engine.Models.Tests` (installer and downloads, with a fake server), `tests/ContextIndex.Engine.Embeddings.Onnx.Tests`
-(inference with a tiny generated model), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model) and
-`tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine). The first two run the contract
-suites of
+(inference with a tiny generated model), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
+fake web) and `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine). The first two run
+the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
 
@@ -43,7 +44,6 @@ the native files it brings to an application with platform, checksum, origin and
 | `ContextIndex.Engine.Models` (rest) | model runtime core: devices, placement, residency; chat models |
 | `ContextIndex.Engine.Store.PostgreSql` | PostgreSQL store with native vector search |
 | `ContextIndex.Engine.Chat.LlamaCpp` | llama.cpp backend (the host adds the native backends) |
-| `ContextIndex.Engine.WebSearch` | web search provider and page fetcher |
 | `ContextIndex.Engine.Hosting` | dependency-injection registration and hosted-service adapters |
 
 ## Opening an index, synchronising and searching
@@ -404,6 +404,56 @@ for each run, and `RunConditionsChanged`, `WatchingChanged` and `SchedulerPortFa
 **Time.** All delays use elapsed time, so changing the date or time of day has no effect. `VirtualTimeProvider` of the Testing package replaces
 the clock in tests.
 
+## Web search
+
+`WebSearchService.SearchAsync(question)` asks an `IWebSearchProvider`, reads the best pages with an `IWebPageFetcher` and returns `WebSource`s.
+A page that cannot be read contributes the snippet of the provider and says why (`PageError`). Both parts also work alone.
+
+**Provider.** `SearxngSearchProvider` uses the JSON interface of a SearXNG instance. The host names the instance; there is no default. Naming it
+allows requests to this host and port, also in the own network. Redirects of the instance are not followed.
+
+**Which addresses a page may have.** A search result or a redirect can name any address, so every one is checked.
+
+| Address | Read |
+|---|---|
+| public, https, standard port | yes |
+| public, http | only with `AllowHttp` |
+| public, another port; other schemes; sign-in data in the URL | no (`WebUrlNotAllowed`) |
+| loopback, private, link-local, carrier-grade NAT, multicast, reserved and transition ranges, cloud metadata services | no (`WebAddressBlocked`) |
+| host and port in `InternalTargets` | yes, also with http; not after a redirect from a public page |
+
+- A host name is resolved once per connection (`IWebHostResolver`), all answers are checked, and the connection goes to a checked one. A name
+  that changes its address between check and use (DNS rebinding) therefore gains nothing.
+- A host name in `InternalTargets` opens loopback and private addresses, never link-local ones and metadata services. An IP address opens
+  exactly itself. There are no wildcards and no ranges.
+- No proxy is used, because it would resolve the name itself. On a computer that reaches the internet only through a proxy, pages cannot be read.
+
+**Limits of the page fetcher**
+
+| Limit | Default | When it is reached |
+|---|---|---|
+| `Timeout`, for a page with all redirects and waiting | 15 s | `WebTimeout` |
+| `MaxBytes`, after decompression | 2 MiB | the beginning is used, `IsTruncated` |
+| `MaxTextLength` | 100,000 code units | the text is cut, `IsTruncated` |
+| `MaxRedirects` | 5 | `WebTooManyRedirects` |
+| `MinHostInterval`, between two requests to one host | 1 s | the request waits; `WebHostBusy` when its turn comes after the time limit |
+| `ContentTypes` | HTML, XHTML, plain text, Markdown | `WebContentTypeNotAllowed` |
+
+**Text of a page.** Scripts, styles, form controls and hidden elements are left out, and so are invisible characters. The content is the `main`
+element, else the `article` elements, else the smallest part with two thirds of the text outside links; navigation, header and footer of
+the page are left out. The page is read token by token, without a document tree, so deep nesting cannot exhaust the stack. Text hidden by a style sheet
+or added by a script is not recognised. The encoding comes from the byte order mark, the header, the page itself, or is UTF-8, else
+Windows-1252.
+
+**Untrusted text.** Titles, snippets and texts have the type `UntrustedText`; its `ToString()` shows only the length. A host reads `Value`
+on purpose. For the Chat package, a tool with `ToolEffect.Network` returns `WebSearchResult.ToUntrustedText().Value`; Chat marks tool results
+as data. The URL is foreign too: it can contain words for a reader or a model.
+
+**What leaves the computer.** The provider gets the question, at most 400 code units, after `QueryFilter`. Servers see the user agent the host
+sets and the address of the computer. No cookies, sign-in data, referrer or trace headers are sent.
+
+**Not included:** `robots.txt`, rendering of pages that need scripts, PDF files, other search providers.
+
 ## Requirements of library hosts
 
 - **Error codes.** Every exception type of the engine implements `IEngineMessageException`; `ErrorCode` is one of the constants in
@@ -419,6 +469,8 @@ the clock in tests.
   streamed document, the first reading counts as `Chunk` and the second as `Write`. `CollectionEmbedder` reports `Embed`, once per run.
 - **Chat timing.** `ChatTurnMeasured` (package Chat) reports every turn once, also a cancelled or failed one: time to the first token, prompt
   processing, generation, search, approval and tools, and tokens per second. It contains no text.
+- **Web timing.** `WebOperationMeasured` (package WebSearch) reports every search and every page once, also cancelled and failed ones: duration,
+  waiting, bytes, redirects and the error code. It contains no address and no query.
 - **Several stores.** `StoreSet` (`ContextIndex.Engine.Stores`) opens registered stores on demand, keeps a limited number open, closes idle
   ones, shares one memory limit for loaded vectors and answers one `SearchQuery` over all of them. A store that fails is listed in
   `StoreSetSearchResult.Failures`; the others still answer. Vector hits are merged by score, keyword hits by rank (scores of different

@@ -209,6 +209,30 @@ public static class EngineMessageCodes
     public const string ChatToolLimitReached = "ChatToolLimitReached";
     /// <summary>The audit of a tool call failed.</summary>
     public const string ChatToolAuditFailed = "ChatToolAuditFailed";
+    /// <summary>The web address may not be requested: scheme, port, sign-in data or length.</summary>
+    public const string WebUrlNotAllowed = "WebUrlNotAllowed";
+    /// <summary>The web address leads to this computer, a private network or another address that is not public.</summary>
+    public const string WebAddressBlocked = "WebAddressBlocked";
+    /// <summary>The web server redirected too often.</summary>
+    public const string WebTooManyRedirects = "WebTooManyRedirects";
+    /// <summary>The web server sent a content type that is not read.</summary>
+    public const string WebContentTypeNotAllowed = "WebContentTypeNotAllowed";
+    /// <summary>The web server did not answer completely in time.</summary>
+    public const string WebTimeout = "WebTimeout";
+    /// <summary>The web server answered with an error.</summary>
+    public const string WebHttpError = "WebHttpError";
+    /// <summary>The web server cannot be reached or the connection failed.</summary>
+    public const string WebRequestFailed = "WebRequestFailed";
+    /// <summary>The answer of the search provider is larger than the limit.</summary>
+    public const string WebResponseTooLarge = "WebResponseTooLarge";
+    /// <summary>The web server refuses more requests for now.</summary>
+    public const string WebRateLimited = "WebRateLimited";
+    /// <summary>Too many requests to one web server wait already.</summary>
+    public const string WebHostBusy = "WebHostBusy";
+    /// <summary>The search provider does not offer its results as JSON.</summary>
+    public const string WebSearchFormatDisabled = "WebSearchFormatDisabled";
+    /// <summary>The answer of the search provider cannot be read.</summary>
+    public const string WebSearchResponseInvalid = "WebSearchResponseInvalid";
 }
 
 internal static class EngineMessageTexts
@@ -294,6 +318,18 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatModelFailed] = "The chat model failed ({Error}).",
         [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",
         [EngineMessageCodes.ChatToolAuditFailed] = "The audit of a tool call failed ({Error}).",
+        [EngineMessageCodes.WebUrlNotAllowed] = "The web address is not allowed: {Reason}.",
+        [EngineMessageCodes.WebAddressBlocked] = "The web address does not lead to a public internet address.",
+        [EngineMessageCodes.WebTooManyRedirects] = "The web server redirected more than {MaxRedirects} times.",
+        [EngineMessageCodes.WebContentTypeNotAllowed] = "The web server sent a content type that is not read.",
+        [EngineMessageCodes.WebTimeout] = "The web request took longer than {Seconds} seconds.",
+        [EngineMessageCodes.WebHttpError] = "The web server answered with the status {Status}.",
+        [EngineMessageCodes.WebRequestFailed] = "The web request failed ({Error}).",
+        [EngineMessageCodes.WebResponseTooLarge] = "The answer is larger than the limit of {MaxBytes} bytes.",
+        [EngineMessageCodes.WebRateLimited] = "The web server refuses more requests for now.",
+        [EngineMessageCodes.WebHostBusy] = "Too many requests to one web server wait already.",
+        [EngineMessageCodes.WebSearchFormatDisabled] = "The search provider does not offer its results as JSON.",
+        [EngineMessageCodes.WebSearchResponseInvalid] = "The answer of the search provider cannot be read.",
     };
 
     public static string Format(EngineMessage message)

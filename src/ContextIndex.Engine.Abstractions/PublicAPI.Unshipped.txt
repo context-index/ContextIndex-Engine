@@ -1038,6 +1038,13 @@ ContextIndex.Engine.Text.TextPage.Line.init -> void
 ContextIndex.Engine.Text.TextPage.Number.get -> int
 ContextIndex.Engine.Text.TextPage.Number.init -> void
 ContextIndex.Engine.Text.TextPage.TextPage(int Line, int Number) -> void
+ContextIndex.Engine.UntrustedText
+ContextIndex.Engine.UntrustedText.Deconstruct(out string! Value) -> void
+ContextIndex.Engine.UntrustedText.Equals(ContextIndex.Engine.UntrustedText other) -> bool
+ContextIndex.Engine.UntrustedText.UntrustedText() -> void
+ContextIndex.Engine.UntrustedText.UntrustedText(string! Value) -> void
+ContextIndex.Engine.UntrustedText.Value.get -> string!
+ContextIndex.Engine.UntrustedText.Value.init -> void
 ContextIndex.Engine.UpsertResult
 ContextIndex.Engine.UpsertResult.<Clone>$() -> ContextIndex.Engine.UpsertResult!
 ContextIndex.Engine.UpsertResult.Deconstruct(out int Written, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentRejection!>! Rejected) -> void
@@ -1201,6 +1208,18 @@ const ContextIndex.Engine.EngineMessageCodes.StoreSealed = "StoreSealed" -> stri
 const ContextIndex.Engine.EngineMessageCodes.StoreSetBusy = "StoreSetBusy" -> string!
 const ContextIndex.Engine.EngineMessageCodes.TemporaryFolderMissing = "TemporaryFolderMissing" -> string!
 const ContextIndex.Engine.EngineMessageCodes.VectorSpaceMismatch = "VectorSpaceMismatch" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebAddressBlocked = "WebAddressBlocked" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebContentTypeNotAllowed = "WebContentTypeNotAllowed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebHostBusy = "WebHostBusy" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebHttpError = "WebHttpError" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebRateLimited = "WebRateLimited" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebRequestFailed = "WebRequestFailed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebResponseTooLarge = "WebResponseTooLarge" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebSearchFormatDisabled = "WebSearchFormatDisabled" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebSearchResponseInvalid = "WebSearchResponseInvalid" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebTimeout = "WebTimeout" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebTooManyRedirects = "WebTooManyRedirects" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WebUrlNotAllowed = "WebUrlNotAllowed" -> string!
 const ContextIndex.Engine.Runs.RunListQuery.MaxLimit = 10000 -> int
 const ContextIndex.Engine.SearchQuery.MaxTextLength = 1000 -> int
 const ContextIndex.Engine.SearchQuery.MaxWindow = 500 -> int
@@ -1426,6 +1445,8 @@ override ContextIndex.Engine.Text.TextHeading.ToString() -> string!
 override ContextIndex.Engine.Text.TextPage.Equals(object? obj) -> bool
 override ContextIndex.Engine.Text.TextPage.GetHashCode() -> int
 override ContextIndex.Engine.Text.TextPage.ToString() -> string!
+override ContextIndex.Engine.UntrustedText.GetHashCode() -> int
+override ContextIndex.Engine.UntrustedText.ToString() -> string!
 override ContextIndex.Engine.UpsertResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.UpsertResult.GetHashCode() -> int
 override ContextIndex.Engine.UpsertResult.ToString() -> string!
@@ -1581,6 +1602,8 @@ static ContextIndex.Engine.Text.TextHeading.operator !=(ContextIndex.Engine.Text
 static ContextIndex.Engine.Text.TextHeading.operator ==(ContextIndex.Engine.Text.TextHeading? left, ContextIndex.Engine.Text.TextHeading? right) -> bool
 static ContextIndex.Engine.Text.TextPage.operator !=(ContextIndex.Engine.Text.TextPage? left, ContextIndex.Engine.Text.TextPage? right) -> bool
 static ContextIndex.Engine.Text.TextPage.operator ==(ContextIndex.Engine.Text.TextPage? left, ContextIndex.Engine.Text.TextPage? right) -> bool
+static ContextIndex.Engine.UntrustedText.operator !=(ContextIndex.Engine.UntrustedText left, ContextIndex.Engine.UntrustedText right) -> bool
+static ContextIndex.Engine.UntrustedText.operator ==(ContextIndex.Engine.UntrustedText left, ContextIndex.Engine.UntrustedText right) -> bool
 static ContextIndex.Engine.UpsertResult.operator !=(ContextIndex.Engine.UpsertResult? left, ContextIndex.Engine.UpsertResult? right) -> bool
 static ContextIndex.Engine.UpsertResult.operator ==(ContextIndex.Engine.UpsertResult? left, ContextIndex.Engine.UpsertResult? right) -> bool
 static ContextIndex.Engine.VectorHit.operator !=(ContextIndex.Engine.VectorHit? left, ContextIndex.Engine.VectorHit? right) -> bool
@@ -1617,3 +1640,4 @@ virtual ContextIndex.Engine.Storage.IndexStoreBase.TranslateFailure(System.Excep
 virtual ContextIndex.Engine.Storage.IndexStoreBase.UpsertStreamedDocumentCoreAsync(ContextIndex.Engine.IndexDocument! document, System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.DocumentChunk!>! chunks, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.UpsertResult!>
 ~override ContextIndex.Engine.LineRange.Equals(object obj) -> bool
 ~override ContextIndex.Engine.LineRange.ToString() -> string
+~override ContextIndex.Engine.UntrustedText.Equals(object obj) -> bool

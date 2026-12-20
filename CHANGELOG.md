@@ -28,4 +28,6 @@ First preview.
   only after the host approved the call, one measurement per turn. The model comes from the host (`IChatModel`).
 - `ContextIndex.Engine.Scheduling`: runs after file changes, periodic rescans, priorities and limits, pausing on conditions of the host, retries,
   continuing after a crash.
+- `ContextIndex.Engine.WebSearch`: web search with a SearXNG instance of the host and a page fetcher that reaches only public addresses, with
+  limits for time, size, redirects, content types and requests per host. Foreign text has the type `UntrustedText` (Abstractions).
 - `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes, a virtual clock.
