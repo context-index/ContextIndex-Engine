@@ -185,6 +185,24 @@ class PackageTests(unittest.TestCase):
 
     # SBOM
 
+    def test_a_package_that_another_program_reads_for_a_moment_is_replaced_later(self):
+        replace, calls = make_sbom.os.replace, []
+
+        def busy_twice(source, target):
+            calls.append(target)
+            if len(calls) <= 2:
+                raise PermissionError("in use")
+            replace(source, target)
+
+        with mock.patch.object(make_sbom.os, "replace", busy_twice), mock.patch.object(make_sbom.time, "sleep"):
+            self.assertEqual(([], []), self.work.release())
+        self.assertGreater(len(calls), 2)
+
+    def test_a_package_that_stays_in_use_is_an_error(self):
+        with mock.patch.object(make_sbom.os, "replace", side_effect=PermissionError("in use")), mock.patch.object(make_sbom.time, "sleep") as sleep:
+            self.assertRaises(PermissionError, self.work.release)
+        self.assertEqual(19, sleep.call_count)
+
     def test_the_sbom_lists_files_and_transitive_dependencies_with_licences(self):
         self.work.release()
         sbom = json.loads((self.work.root / "sbom" / "Demo.1.0.0.spdx.json").read_bytes())
