@@ -15,6 +15,7 @@
 #   bash scripts/test-linux.sh --platform linux/arm64  another processor, emulated when the computer has a different one
 #   bash scripts/test-linux.sh --no-postgres           the tests that need a PostgreSQL server are skipped
 #   bash scripts/test-linux.sh --clean                 removes the volumes and the image of this script
+#   bash scripts/test-linux.sh --list                  lists the projects in tests/ that are tested and those that are skipped
 #
 # The container gets a Git checkout of HEAD plus the changes of the tracked and staged files. A mounted folder of a Windows computer would
 # ignore upper and lower case in file names and have other line endings, so it would hide the errors this script looks for. Sources, build
@@ -28,6 +29,10 @@ export MSYS_NO_PATHCONV=1 # Git Bash would turn the paths of the container into 
 
 POSTGRES_IMAGE=pgvector/pgvector:0.8.7-pg18
 NAME=contextindex-engine-linux
+
+# Only projects with <IsTestProject>true</IsTestProject> are tested. The other projects in tests/ are helpers that tests start, for example
+# an application without the native ONNX Runtime package; `dotnet test` finds no test in them and fails.
+is_test_project() { grep -qiE '<IsTestProject>[[:space:]]*true[[:space:]]*</IsTestProject>' "$1"; }
 
 # ---------------------------------------------------------------------------------------------------------------- inside the container
 inside() {
@@ -66,6 +71,7 @@ inside() {
       for project in tests/*/*.csproj; do
         name=$(basename "$project" .csproj)
         if [ -n "$PROJECTS" ] && ! grep -qxF "$name" <<<"${PROJECTS// /$'\n'}"; then continue; fi
+        if ! is_test_project "$project"; then echo "== skip $name, not a test project"; continue; fi
         echo "== test $name"
         code=0
         timeout 1800 dotnet test --project "$project" -c Debug --no-build --results-directory /tmp/results \
@@ -105,7 +111,7 @@ fi
 
 # ------------------------------------------------------------------------------------------------------------------- on the computer
 cd "$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
-platform='' projects='' filters='' tests=1 packages=1 together=0 postgres=1 clean=0
+platform='' projects='' filters='' tests=1 packages=1 together=0 postgres=1 clean=0 list=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --platform) platform=$2; shift ;;
@@ -116,10 +122,17 @@ while [ $# -gt 0 ]; do
     --together) together=1 ;;
     --no-postgres) postgres=0 ;;
     --clean) clean=1 ;;
-    *) sed -n '7,18s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+    --list) list=1 ;;
+    *) sed -n '7,19s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
   esac
   shift
 done
+if [ "$list" = 1 ]; then
+  for project in tests/*/*.csproj; do
+    if is_test_project "$project"; then echo "test $(basename "$project" .csproj)"; else echo "skip $(basename "$project" .csproj)"; fi
+  done
+  exit
+fi
 [ "$tests" = 1 ] || postgres=0
 [ -n "$platform" ] || platform=linux/$(docker version --format '{{.Server.Arch}}')
 architecture=${platform##*/}
