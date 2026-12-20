@@ -53,8 +53,9 @@ only when a decorator needs it.
 
 ## Other stores
 
-- A store that can hold a read transaction (for example PostgreSQL with `REPEATABLE READ`) overrides
-  `BeginReadSnapshotCoreAsync` and declares the feature Native.
+- A store that can hold a read transaction overrides `BeginReadSnapshotCoreAsync` and declares the feature Native.
+- `PostgreSqlIndexStore` holds a `REPEATABLE READ` transaction that exports its snapshot; every read imports it on a connection of its
+  own. A cancelled or failed statement ends a PostgreSQL transaction, so reads on the held connection itself would end the snapshot.
 - A store that discards its content when it opens must keep its generations rising and must not reuse chunk ids, because vector
   indexes rely on both.
 

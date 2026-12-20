@@ -75,12 +75,20 @@ public sealed class ArchitectureTests
             missing.Order());
     }
 
+    /// <summary>The one package that may bring Npgsql: hosts choose it, no other package refers to it.</summary>
+    private const string PostgreSqlStore = "ContextIndex.Engine.Store.PostgreSql";
+
     public static TheoryData<string> Packages() => [.. PackageClosure.SourceProjects()];
 
     [Theory]
     [MemberData(nameof(Packages))]
     public void No_package_has_a_banned_dependency_through_project_references_or_restored_packages(string project) =>
-        Assert.Empty(PackageClosure.FindBanned(project));
+        Assert.Equal(project == PostgreSqlStore ? ["Npgsql"] : [], PackageClosure.FindBanned(project));
+
+    [Theory]
+    [MemberData(nameof(Packages))]
+    public void No_package_references_the_postgresql_store(string project) =>
+        Assert.DoesNotContain(PostgreSqlStore, PackageClosure.Closure(project).Projects);
 
     [Fact]
     public void The_closure_follows_project_references_and_package_framework_references()

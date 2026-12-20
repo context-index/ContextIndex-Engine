@@ -21,6 +21,7 @@ separate package `ContextIndex.Engine.Models` does, when your application starts
 |---|---|
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
+| `ContextIndex.Engine.Store.PostgreSql` | the index in a PostgreSQL database, shared by several processes |
 | `ContextIndex.Engine.Embeddings.Onnx` | search by meaning with a local model |
 | `ContextIndex.Engine.Chat` | answers with citations from your own chat model, tools with approval |
 | `ContextIndex.Engine.Scheduling` | synchronising by itself: after file changes, periodically, with retries and pauses |

@@ -1,0 +1,36 @@
+#nullable enable
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.ApproximateVectorSearchThreshold.get -> int?
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.ApproximateVectorSearchThreshold.init -> void
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.PostgreSqlIndexStore(Npgsql.NpgsqlDataSource! dataSource, string! schema = "contextindex") -> void
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.ReadSnapshotOptions.get -> ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions!
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.ReadSnapshotOptions.init -> void
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.Schema.get -> string!
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.WriteLockTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.WriteLockTimeout.init -> void
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.<Clone>$() -> ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions!
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.Equals(ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions? other) -> bool
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.IdleTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.IdleTimeout.init -> void
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.PostgreSqlReadSnapshotOptions() -> void
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.TimeProvider.init -> void
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlRunJournal
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlRunJournal.FinishAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlRunJournal.GetAsync(System.Guid runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.IndexRun?>
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlRunJournal.ListAsync(ContextIndex.Engine.Runs.RunListQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Runs.IndexRun!>!>
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlRunJournal.PostgreSqlRunJournal(Npgsql.NpgsqlDataSource! dataSource, string! schema = "contextindex") -> void
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlRunJournal.StartAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlWriteLease
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlWriteLease.PostgreSqlWriteLease(Npgsql.NpgsqlDataSource! dataSource) -> void
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlWriteLease.TryAcquireAsync(string! storeId, string! collectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.WriteLeaseResult!>
+const ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.DefaultSchema = "contextindex" -> string!
+const ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.SchemaVersion = 1 -> int
+override ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.Capabilities.get -> ContextIndex.Engine.Storage.StoreCapabilities!
+override ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.GetHashCode() -> int
+override ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.ToString() -> string!
+static ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.Default.get -> ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions!
+static ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.operator !=(ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions? left, ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions? right) -> bool
+static ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.operator ==(ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions? left, ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions? right) -> bool
