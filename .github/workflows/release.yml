@@ -26,7 +26,7 @@ jobs:
   pack:
     name: build, test and pack
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,12 +35,25 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      - name: Publishing is set up, before the long steps and the approval
+        if: vars.NUGET_PUBLISH_ENABLED == 'true'
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: |
+          if [ -z "$NUGET_USER" ]; then
+            echo "::error::NUGET_PUBLISH_ENABLED is true, but the repository variable NUGET_USER (the nuget.org profile name) is not set."
+            exit 1
+          fi
       - name: The tag is the version and its commit is on main
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           version=$(dotnet msbuild src/ContextIndex.Engine/ContextIndex.Engine.csproj -getProperty:PackageVersion)
+          if ! grep -qE "^## ${version//./\\.} \([0-9]{4}-[0-9]{2}-[0-9]{2}\)" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no heading '## $version (YYYY-MM-DD)'."
+            exit 1
+          fi
           if [ "$TAG" != "v$version" ]; then
             echo "::error::The tag does not match the version $version in Directory.Build.props."
             exit 1
