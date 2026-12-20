@@ -8,8 +8,16 @@ Test support for your own index stores, as abstract xunit.v3 classes. Give them 
 
 ```csharp
 public sealed class MyStoreRequiredTests : RequiredStoreContractTests<MyStoreFactory>;
+
+[CollectionDefinition("Memory", DisableParallelization = true)]
+public sealed class MemoryTests;
+
+[Collection("Memory")]
 public sealed class MyStoreOptionalTests : OptionalStoreContractTests<MyStoreFactory>;
 ```
+
+The optional tests measure the memory of the whole process when the store writes streams itself. They need a collection that does not run beside
+other tests; otherwise the memory of those tests counts too.
 
 It also contains run-journal contract tests, an in-memory store, fakes and `VirtualTimeProvider`, a clock the test moves. The package brings the xunit.v3 libraries but no test runner.
 

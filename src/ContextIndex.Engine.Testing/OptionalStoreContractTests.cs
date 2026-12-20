@@ -15,6 +15,10 @@ namespace ContextIndex.Engine.Testing;
 /// changes nothing; NotSupported → the member throws only <see cref="StoreFeatureNotSupportedException"/> and indexing, search and
 /// deletion still work. Plus the capability consistency check.
 /// </summary>
+/// <remarks>
+/// With a native streamed write one test measures the memory of the whole process. Put the derived class into a collection with
+/// <c>DisableParallelization</c>, so that the memory of other tests does not count.
+/// </remarks>
 public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFactory>
     where TFactory : IStoreFactory, new()
 {

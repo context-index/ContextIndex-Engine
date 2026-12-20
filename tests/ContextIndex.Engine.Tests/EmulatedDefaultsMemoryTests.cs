@@ -11,8 +11,10 @@ namespace ContextIndex.Engine.Tests;
 
 /// <summary>
 /// Memory of the emulated defaults: the sweep spills its key sets to temporary files above the threshold, and the
-/// streamed-write probe tells a bounded write from one that collects the stream.
+/// streamed-write probe tells a bounded write from one that collects the stream. The probe measures the whole process, so these tests run alone.
 /// </summary>
+[CollectionDefinition(nameof(EmulatedDefaultsMemoryTests), DisableParallelization = true)]
+[Collection(nameof(EmulatedDefaultsMemoryTests))]
 public sealed class EmulatedDefaultsMemoryTests : IDisposable
 {
     private static readonly Guid Source = Guid.Parse("9d4e2c1b-3a5f-4e6d-8c7b-0a1b2c3d4e01");
