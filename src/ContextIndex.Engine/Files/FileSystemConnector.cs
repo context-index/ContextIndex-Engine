@@ -59,8 +59,8 @@ public sealed class FileSystemConnector : ISourceConnector
         try
         {
             var expected = ExpectedLocation(key);
-            var handle = File.OpenHandle(
-                path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var handle = RegularFile.Open(path, out var reason)
+                ?? throw new SourceReadException(new EngineMessage(EngineMessageCodes.SourceDocumentUnreadable), reason);
             try
             {
                 // Where the system cannot name an open file, the way to it is checked a second time.
@@ -73,7 +73,7 @@ public sealed class FileSystemConnector : ISourceConnector
                     throw new SourceReadException(
                         EngineMessage.Create(EngineMessageCodes.DocumentTooLarge, ("LimitBytes", _policy.MaxFileSizeBytes)));
                 }
-                return new FileStream(handle, FileAccess.Read, bufferSize: 1 << 16, isAsync: true);
+                return new FileStream(handle, FileAccess.Read, bufferSize: 1 << 16, handle.IsAsync);
             }
             catch
             {
@@ -308,6 +308,10 @@ public sealed class FileSystemConnector : ISourceConnector
                 }
                 file = new FileInfo(target);
             }
+            if (!RegularFile.IsRegular(file))
+            {
+                return;
+            }
             var length = file.Length;
             var placeholder = RealPath.IsPlaceholder(file.Attributes);
             _cloudBacked |= placeholder || kind == LinkKind.Cloud;
@@ -338,11 +342,26 @@ public sealed class FileSystemConnector : ISourceConnector
             var key = folder.KeyOf(".gitignore");
             try
             {
-                ReportInvalid(key, _gitIgnored.Add(File.ReadAllLines(path), folder.Key));
+                using var handle = RegularFile.Open(path, out _);
+                if (handle is null)
+                {
+                    _problems.Add(new SourceProblem(key, new EngineMessage(EngineMessageCodes.IgnoreFileUnreadable)));
+                    return;
+                }
+                using var reader = new StreamReader(new FileStream(handle, FileAccess.Read, bufferSize: 1 << 12, handle.IsAsync));
+                ReportInvalid(key, _gitIgnored.Add(Lines(reader), folder.Key));
             }
             catch (Exception ex) when (RealPath.IsPathFailure(ex))
             {
                 _problems.Add(new SourceProblem(key, new EngineMessage(EngineMessageCodes.IgnoreFileUnreadable)));
+            }
+        }
+
+        private static IEnumerable<string> Lines(StreamReader reader)
+        {
+            while (reader.ReadLine() is { } line)
+            {
+                yield return line;
             }
         }
 

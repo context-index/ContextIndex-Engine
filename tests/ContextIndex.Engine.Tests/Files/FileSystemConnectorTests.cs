@@ -305,6 +305,45 @@ public sealed class FileSystemConnectorTests : IDisposable
         await AssertRefusedAsync(EngineMessageCodes.SourceDocumentMoved, connector, entry);
     }
 
+    /// <summary>Opening a named pipe waits until somebody writes to it: one file in a folder could stop every run for good.</summary>
+    [Fact]
+    public async Task A_named_pipe_is_no_document_and_never_blocks_a_run()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Named pipes lie in folders only on Unix.");
+        Write(Source, "guide.md");
+        Write(Source, "empty.md", "");
+        var connector = Connector(ScanPolicy.Documents with { RespectGitIgnore = true });
+        foreach (var name in new[] { "pipe.md", ".gitignore" })
+        {
+            using var process = Process.Start(new ProcessStartInfo("mkfifo", [Path.Combine(Source, name)]))!;
+            await process.WaitForExitAsync(Ct);
+            Assert.Equal(0, process.ExitCode);
+        }
+
+        var scan = await connector.ScanAsync(Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(20), Ct);
+        Assert.Equal(["empty.md", "guide.md"], Keys(scan));
+        Assert.Equal(EngineMessageCodes.IgnoreFileUnreadable, Assert.Single(scan.Problems).Message.Code);
+        await AssertRefusedAsync(EngineMessageCodes.SourceDocumentUnreadable, connector, new SourceEntry("pipe.md", null))
+            .WaitAsync(TimeSpan.FromSeconds(20), Ct);
+        // The file became a pipe after the scan.
+        File.Delete(Path.Combine(Source, "guide.md"));
+        File.Move(Path.Combine(Source, "pipe.md"), Path.Combine(Source, "guide.md"));
+        await AssertRefusedAsync(EngineMessageCodes.SourceDocumentUnreadable, connector, new SourceEntry("guide.md", null))
+            .WaitAsync(TimeSpan.FromSeconds(20), Ct);
+    }
+
+    /// <summary>A link to an endless device would fill the memory.</summary>
+    [Fact]
+    public async Task A_gitignore_that_leads_to_a_device_is_not_read()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Devices lie in folders only on Unix.");
+        Write(Source, "guide.md");
+        SymbolicLink(Path.Combine(Source, ".gitignore"), "/dev/null");
+        var scan = await ScanAsync(ScanPolicy.Documents with { RespectGitIgnore = true });
+        Assert.Equal(["guide.md"], Keys(scan));
+        Assert.Equal(EngineMessageCodes.IgnoreFileUnreadable, Assert.Single(scan.Problems).Message.Code);
+    }
+
     [Theory]
     [InlineData("../outside/canary.md")]
     [InlineData("a/../../outside/canary.md")]
