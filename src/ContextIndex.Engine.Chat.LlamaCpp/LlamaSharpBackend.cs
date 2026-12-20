@@ -87,8 +87,9 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                 && int.TryParse(Read(model, architecture + ".context_length"), NumberStyles.None, CultureInfo.InvariantCulture, out var tokens) ? tokens : 0;
         }
 
+        /// <summary>LLamaSharp hands the key over without the zero that ends it, so that now and then an existing key is not found.</summary>
         private static string? Read(SafeLlamaModelHandle model, string key) =>
-            model.MetadataValueByKey(key) is { } value ? Encoding.UTF8.GetString(value.Span) : null;
+            model.MetadataValueByKey(key + "\0") is { } value ? Encoding.UTF8.GetString(value.Span) : null;
     }
 
     private sealed class Weights(SafeLlamaModelHandle model, bool usesGpu) : ILlamaWeights

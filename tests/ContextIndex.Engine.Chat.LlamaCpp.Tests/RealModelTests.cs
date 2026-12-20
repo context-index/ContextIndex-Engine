@@ -51,6 +51,18 @@ public sealed class RealModelTests
     }
 
     [Fact]
+    public async Task A_model_has_the_same_properties_every_time_it_is_opened()
+    {
+        var found = new HashSet<ChatModelInfo>();
+        for (var i = 0; i < 30; i++)
+        {
+            await using var model = await LlamaCppChatModel.OpenAsync(Options with { ContextTokens = int.MaxValue }, Model.Ct);
+            found.Add(model.Info);
+        }
+        Assert.Single(found);
+    }
+
+    [Fact]
     public async Task A_stop_sequence_ends_a_real_answer()
     {
         var request = new ChatModelRequest([new ChatMessage(ChatRole.User, "Count from 1 to 20, separated by commas.")]) { Temperature = 0, MaxOutputTokens = 100 };
