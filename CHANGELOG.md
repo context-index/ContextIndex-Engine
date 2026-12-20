@@ -20,8 +20,8 @@ First preview.
 - `ContextIndex.Engine.Store.Sqlite`: the complete reference store, read snapshots, sealed read-only editions, run journal.
 - Every package contains an SPDX SBOM and `natives.json`, the list of the native files it brings to an application.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.
-- `ContextIndex.Engine.Embeddings.Onnx`: local embeddings with ONNX Runtime. `CollectionEmbedder` gives indexed passages their vectors, and
-  `VectorSpaceGuard` keeps the vectors of different models apart.
+- `ContextIndex.Engine.Embeddings.Onnx`: local embeddings with ONNX Runtime. `EngineBuilder.UseEmbeddings` embeds new
+  passages (title, headings and text) after every synchronisation, and `VectorSpaceGuard` keeps the vectors of different models apart.
 - `ContextIndex.Engine.Chat`: answers over the index with citations, prompts within a token budget, streaming, conversations, tools that run
   only after the host approved the call, one measurement per turn. The model comes from the host (`IChatModel`).
 - `ContextIndex.Engine.Scheduling`: runs after file changes, periodic rescans, priorities and limits, pausing on conditions of the host, retries,

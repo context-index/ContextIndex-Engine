@@ -448,8 +448,8 @@ public abstract class IndexStoreBase : IAsyncDisposable
     }
 
     /// <summary>
-    /// Deduplication: gives pending chunks of a collection the vector of another chunk with the same text hash and model, so
-    /// they need no embedding run. Returns the number of chunks that received a vector.
+    /// Deduplication: gives pending chunks of a collection the vector of another chunk with the same model, text hash, heading path and
+    /// document title (all of them are embedded), so they need no embedding run. Returns the number of chunks that received a vector.
     /// </summary>
     public async ValueTask<long> ReuseEmbeddingsAsync(string collectionId, string model, CancellationToken cancellationToken = default)
     {

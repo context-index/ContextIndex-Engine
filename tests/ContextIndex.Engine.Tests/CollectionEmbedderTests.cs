@@ -150,10 +150,53 @@ public sealed class CollectionEmbedderTests : StoreTestBase<InMemoryStoreFactory
         Assert.Equal(1, await PendingAsync(store, Space(dimensions: 3)));
     }
 
+    [Theory]
+    [InlineData("دليل الشحن", new[] { "الطلبات", "مواعيد التسليم" }, "تُشحن الطلبات بعد الدفع.", "دليل الشحن > الطلبات > مواعيد التسليم\nتُشحن الطلبات بعد الدفع.")]
+    [InlineData("Versandhandbuch", new[] { "Größen & Maße" }, "Bis 30 kg.", "Versandhandbuch > Größen & Maße\nBis 30 kg.")]
+    [InlineData(" Guide ", new[] { "Guide" }, "text", "Guide\ntext")]
+    [InlineData("Guide", new[] { "Guide", "Orders" }, "text", "Guide > Guide > Orders\ntext")]
+    [InlineData(null, new[] { "Orders", " " }, "text", "Orders\ntext")]
+    [InlineData("Guide", null, "text", "Guide\ntext")]
+    [InlineData(" ", new string[0], " text", " text")]
+    public async Task Title_headings_and_passage_are_embedded_together(string? title, string[]? headings, string text, string expected)
+    {
+        Assert.Equal(expected, EmbeddingText.Compose(title, headings, text));
+
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, Doc("a") with { Title = title, Chunks = [new DocumentChunk(0, text) { HeadingPath = headings }] });
+        var provider = new FakeProvider(Space());
+        await new CollectionEmbedder(store, provider).RunAsync(CollectionA, cancellationToken: Ct);
+        Assert.Equal([expected], Assert.Single(provider.Calls));
+    }
+
+    [Fact]
+    public void A_long_text_is_cut_between_characters()
+    {
+        Assert.Equal(EmbeddingText.MaxLength, EmbeddingText.Compose("t", null, new string('x', 5_000)).Length);
+        var cut = EmbeddingText.Compose(null, null, new string('x', EmbeddingText.MaxLength - 1) + "😀");
+        Assert.Equal(new string('x', EmbeddingText.MaxLength - 1), cut);
+    }
+
+    [Fact]
+    public async Task Another_text_format_is_another_space()
+    {
+        var current = Space();
+        var changed = new VectorSpace("m", "1", 2, EmbeddingPooling.Mean, EmbeddingNormalization.L2, textFormat: "txt3");
+        Assert.Equal(EmbeddingText.Format, current.TextFormat);
+        Assert.NotEqual(current.Id, changed.Id);
+
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, Doc("a", "one"));
+        await new CollectionEmbedder(store, new FakeProvider(current)).RunAsync(CollectionA, cancellationToken: Ct);
+        Assert.Equal(1, await PendingAsync(store, changed));
+        await Assert.ThrowsAsync<EmbeddingException>(async () => await VectorSpaceGuard.CheckAsync(store, CollectionA, changed, Ct));
+        Assert.Throws<ArgumentException>(() => new CollectionEmbedder(store, new FakeProvider(changed)));
+    }
+
     [Fact]
     public void The_id_of_a_space_is_stable_and_unambiguous()
     {
-        Assert.Equal("m|1|2|Mean|L2|default", Space().Id);
+        Assert.Equal("m|1|2|Mean|L2|default|txt2", Space().Id);
         Assert.Equal(Space(), Space());
         Assert.Throws<ArgumentException>(() => Space("a|b"));
         Assert.Throws<ArgumentException>(() => Space("a\n"));

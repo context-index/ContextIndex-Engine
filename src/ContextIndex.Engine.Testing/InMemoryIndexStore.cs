@@ -381,7 +381,11 @@ public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
                     && Storage.Documents[c.DocumentId].CollectionId == collectionId
                     && !Storage.Vectors.ContainsKey((c.Id, model)))
                 .Take(limit + 1)
-                .Select(c => new PendingChunk(c.Id, c.DocumentId, c.Text, c.SearchText, c.TextHash))
+                .Select(c => new PendingChunk(c.Id, c.DocumentId, c.Text, c.SearchText, c.TextHash)
+                {
+                    Title = Storage.Documents[c.DocumentId].Title,
+                    HeadingPath = c.HeadingPath,
+                })
                 .ToList();
             if (items.Count > limit)
             {

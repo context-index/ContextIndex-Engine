@@ -66,6 +66,8 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MemoryBudgetBytes.init 
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.OnnxEmbeddingOptions() -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Parallelism.get -> int
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Parallelism.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.ProbeVectors.get -> ContextIndex.Engine.Embeddings.IProbeVectorStore?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.ProbeVectors.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.SpeedSamples.get -> ContextIndex.Engine.Embeddings.ISpeedSampleStore?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.SpeedSamples.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.TimeProvider.get -> System.TimeProvider!
@@ -81,6 +83,7 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.LoadAsync(System.Threa
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.MaxInputTokens.get -> int
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.OnnxEmbeddingProvider(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel! model, ContextIndex.Engine.Embeddings.IEmbeddingModelSource! source, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? options = null) -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.PreferredBatchSize.get -> int
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.ProbeKey.get -> string!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Space.get -> ContextIndex.Engine.Embeddings.VectorSpace!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Unload() -> bool
 override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Equals(object? obj) -> bool

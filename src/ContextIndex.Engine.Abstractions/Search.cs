@@ -40,7 +40,14 @@ public sealed record VectorQuery(string Model, ReadOnlyMemory<float> Vector, int
 public sealed record VectorHit(long ChunkId, long DocumentId, Guid SourceId, string Kind, double Score);
 
 /// <summary>A chunk that has no vector for a model yet.</summary>
-public sealed record PendingChunk(long ChunkId, long DocumentId, string Text, string? SearchText, string TextHash);
+public sealed record PendingChunk(long ChunkId, long DocumentId, string Text, string? SearchText, string TextHash)
+{
+    /// <summary>Title of the document, or null. It is embedded with the passage.</summary>
+    public string? Title { get; init; }
+
+    /// <summary>Headings above the passage, outermost first, or null. They are embedded with the passage.</summary>
+    public IReadOnlyList<string>? HeadingPath { get; init; }
+}
 
 /// <summary>One page of pending chunks, ordered by chunk id.</summary>
 public sealed record PendingChunkPage(IReadOnlyList<PendingChunk> Items, long? NextCursor);

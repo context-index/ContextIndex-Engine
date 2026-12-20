@@ -52,14 +52,20 @@ public enum EmbeddingDeviceState
     /// <summary>The device or its native library is not available, or it cannot run the model.</summary>
     Failed,
 
-    /// <summary>The vectors of the device differ from those of the first active device, so it is not used.</summary>
+    /// <summary>
+    /// The vectors of the device differ from those of the first active device or from the stored probe vectors
+    /// (<see cref="IProbeVectorStore"/>), so it is not used.
+    /// </summary>
     Inconsistent,
 }
 
 /// <summary>A device that was tried when a model was loaded.</summary>
 public sealed record EmbeddingDeviceStatus(string DeviceId, EmbeddingDeviceState State)
 {
-    /// <summary>The type of the error for <see cref="EmbeddingDeviceState.Failed"/>. Never a message: it could contain a path.</summary>
+    /// <summary>
+    /// The type of the error for <see cref="EmbeddingDeviceState.Failed"/>, or <see cref="EngineMessageCodes.EmbeddingDeviceMismatch"/> for
+    /// a device that does not fit the stored probe vectors. Never a message: it could contain a path.
+    /// </summary>
     public string? Error { get; init; }
 
     /// <summary>The smallest cosine similarity with the first active device over the test texts; null for that device itself.</summary>
@@ -67,6 +73,21 @@ public sealed record EmbeddingDeviceStatus(string DeviceId, EmbeddingDeviceState
 
     /// <summary>The device computes the same vector for a text alone and in a batch. Otherwise it gets one text at a time.</summary>
     public bool BatchIndependent { get; init; } = true;
+}
+
+/// <summary>
+/// Keeps the vectors of a few fixed texts (probes) for every vector space. A provider compares a device with them when it loads the model,
+/// so that a device which computes other vectors than the index has is noticed.
+/// </summary>
+public interface IProbeVectorStore
+{
+    /// <summary>The stored vectors, or null when there are none.</summary>
+    /// <param name="key">The vector space and the version of the probe texts.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    ValueTask<IReadOnlyList<ReadOnlyMemory<float>>?> ReadAsync(string key, CancellationToken cancellationToken = default);
+
+    /// <summary>Stores the vectors of a key.</summary>
+    ValueTask SaveAsync(string key, IReadOnlyList<ReadOnlyMemory<float>> vectors, CancellationToken cancellationToken = default);
 }
 
 /// <summary>What was found when a model was loaded on this machine. It contains no machine or user name.</summary>

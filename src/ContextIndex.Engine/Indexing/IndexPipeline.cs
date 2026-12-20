@@ -26,7 +26,8 @@ namespace ContextIndex.Engine.Indexing;
 /// recognised by their change token, or by a checkpoint when the source has no tokens.</item>
 /// <item>One run per collection at a time (<see cref="IWriteLease"/>); a second one ends Cancelled.</item>
 /// </list>
-/// The store stays the caller's. Embeddings are not part of the run: new passages are pending in the store.
+/// The store stays the caller's. Embeddings are not part of the run: new passages are pending in the store
+/// (<see cref="EngineBuilder.UseEmbeddings"/>).
 /// </summary>
 public sealed class IndexPipeline
 {

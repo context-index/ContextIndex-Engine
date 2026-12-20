@@ -35,6 +35,7 @@ ContextIndex.Engine.Testing.KeyVectors
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Bulk_load_equals_the_paged_read() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Capabilities_are_consistent_with_the_overridden_members() -> void
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Deduplication_needs_the_same_title_and_headings() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Deduplication_reuses_vectors_of_identical_text() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Emulated_read_snapshot_reads_from_the_store_itself() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Export_then_import_round_trips_documents_chunks_and_vectors() -> System.Threading.Tasks.Task!
@@ -105,6 +106,7 @@ ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Missing_documen
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Nothing_of_a_deleted_collection_remains() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Null_token_falls_back_to_the_content_hash() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Pending_and_vector_pages_have_no_gaps_or_duplicates() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Pending_chunks_carry_the_title_and_the_headings() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Read_only_stores_reject_every_write_and_still_read() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.RequiredStoreContractTests() -> void
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Text_and_fields_round_trip_byte_exact() -> System.Threading.Tasks.Task!

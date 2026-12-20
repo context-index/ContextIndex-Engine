@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Analysis;
+using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Sources;
 
@@ -103,4 +104,16 @@ public sealed record IndexRunResult(
 
     /// <summary>The sources taken out of the collection since an earlier run.</summary>
     public IReadOnlyList<RemovedSource> RemovedSources { get; init; } = [];
+
+    /// <summary>
+    /// What the embedding after the run did (<see cref="EngineBuilder.UseEmbeddings"/>). Null without it, when the run did not complete,
+    /// or when the embedding stopped early (<see cref="Warnings"/>).
+    /// </summary>
+    public CollectionEmbeddingResult? Embeddings { get; init; }
+
+    /// <summary>
+    /// Problems that do not change how the run ended, for example <see cref="EngineMessageCodes.EmbeddingIncomplete"/>. They contain no
+    /// document text and no exception text.
+    /// </summary>
+    public IReadOnlyList<EngineMessage> Warnings { get; init; } = [];
 }

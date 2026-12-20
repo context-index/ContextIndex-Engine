@@ -11,12 +11,12 @@ budget, and a choice of devices. It makes no network call and downloads nothing.
 await using var provider = new OnnxEmbeddingProvider(
     OnnxEmbeddingModels.Find("multilingual-e5-small")!, new FolderModelSource(modelsFolder));
 
-// After an index run: give the new passages vectors.
-await new CollectionEmbedder(store, provider).RunAsync("books");
-
-// For the search:
-var options = new HybridSearchOptions { EmbedderFor = _ => provider.ToQueryEmbedder() };
+// SyncAsync now embeds new passages, and SearchAsync finds by meaning.
+await using var engine = await EngineBuilder.Create().UseStore(store).UseEmbeddings(provider).OpenAsync();
 ```
+
+Without `IndexEngine`, call `CollectionEmbedder` after an index run and set `HybridSearchOptions.EmbedderFor` to
+`provider.ToQueryEmbedder()`.
 
 ## The native library
 

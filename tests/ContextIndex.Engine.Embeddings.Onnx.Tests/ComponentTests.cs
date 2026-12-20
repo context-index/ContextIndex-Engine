@@ -162,6 +162,120 @@ public sealed class JsonStoreTests : IDisposable
 /// <summary>Passages in a store, embedded by the real provider and found by meaning.</summary>
 public sealed class SemanticSearchTests : StoreTestBase<InMemoryStoreFactory>
 {
+    /// <summary>Stands in for the model installer, which implements the same port.</summary>
+    private sealed class FakeModelSource(string? folder) : IEmbeddingModelSource
+    {
+        public List<string> Asked { get; } = [];
+
+        public ValueTask<string?> FindModelFolderAsync(string modelId, CancellationToken cancellationToken = default)
+        {
+            Asked.Add(modelId);
+            return ValueTask.FromResult(folder);
+        }
+    }
+
+    private sealed class Device(string id) : IExecutionProviderModule
+    {
+        public string DeviceId => id;
+
+        public bool UsesBatches => false;
+
+        public void Configure(Microsoft.ML.OnnxRuntime.SessionOptions options)
+        {
+        }
+    }
+
+    /// <summary>The devices named "other" run a model with other vectors, like a GPU with a faulty driver.</summary>
+    private static OnnxEmbeddingProvider WithProbes(TestModel files, IProbeVectorStore probes, params string[] devices) =>
+        new(TestModel.Definition, files.Source, new OnnxEmbeddingOptions
+        {
+            ProbeVectors = probes,
+            Devices = [.. devices.Select(id => new Device(id))],
+            OpenSession = (module, path) => OnnxEmbeddingProvider.OpenSession(
+                module, module.DeviceId == "other" ? Path.Combine(Path.GetDirectoryName(path)!, "other.onnx") : path),
+        });
+
+    [Fact]
+    public async Task The_folder_of_a_model_comes_from_the_model_source()
+    {
+        using var files = new TestModel();
+        var source = new FakeModelSource(files.Folder);
+        await using var provider = new OnnxEmbeddingProvider(TestModel.Definition, source);
+        await provider.LoadAsync(Ct);
+        Assert.Equal([TestModel.Id], source.Asked);
+
+        await using var missing = new OnnxEmbeddingProvider(TestModel.Definition, new FakeModelSource(null));
+        Assert.Equal(EngineMessageCodes.EmbeddingModelMissing, (await Assert.ThrowsAsync<EmbeddingException>(() => missing.LoadAsync(Ct))).ErrorCode);
+    }
+
+    [Fact]
+    public async Task A_device_that_does_not_fit_the_stored_vectors_is_refused()
+    {
+        using var files = new TestModel();
+        files.WriteGraph("other.onnx", TestGraph.Plain, seed: 2);
+        var store = await OpenStoreAsync();
+        var probes = new StoreProbeVectors(store);
+        await using (var first = WithProbes(files, probes, "good"))
+        {
+            Assert.Null(await probes.ReadAsync(first.ProbeKey, Ct));
+            await first.LoadAsync(Ct);
+            Assert.Equal([4, 4, 4], (await probes.ReadAsync(first.ProbeKey, Ct))!.Select(vector => vector.Length));
+        }
+
+        // The next device takes over; without one the load fails with the code.
+        await using var fallback = WithProbes(files, probes, "other", "good");
+        await fallback.LoadAsync(Ct);
+        Assert.Equal([EmbeddingDeviceState.Inconsistent, EmbeddingDeviceState.Active], fallback.Devices.Select(device => device.State));
+        Assert.Equal(EngineMessageCodes.EmbeddingDeviceMismatch, fallback.Devices[0].Error);
+
+        await using var refused = WithProbes(files, probes, "other");
+        var exception = await Assert.ThrowsAsync<EmbeddingException>(() => refused.LoadAsync(Ct));
+        Assert.Equal(EngineMessageCodes.EmbeddingDeviceMismatch, exception.ErrorCode);
+        Assert.Equal("other", exception.EngineMessage.Args["Device"]);
+
+        // The host gives up the old vectors on purpose.
+        await probes.RemoveAsync(refused.ProbeKey, Ct);
+        await refused.LoadAsync(Ct);
+        Assert.NotNull(await probes.ReadAsync(refused.ProbeKey, Ct));
+    }
+
+    [Fact]
+    public async Task A_small_difference_of_a_device_is_accepted()
+    {
+        using var files = new TestModel();
+        var probes = new StoreProbeVectors(await OpenStoreAsync());
+        await using var first = WithProbes(files, probes, "good");
+        await first.LoadAsync(Ct);
+        var stored = (await probes.ReadAsync(first.ProbeKey, Ct))!;
+        await probes.SaveAsync(first.ProbeKey, [.. stored.Select(vector => (ReadOnlyMemory<float>)vector.ToArray().Select(value => value + 0.01f).ToArray())], Ct);
+        await using var second = WithProbes(files, probes, "good");
+        await second.LoadAsync(Ct);
+        Assert.Equal(EmbeddingDeviceState.Active, Assert.Single(second.Devices).State);
+    }
+
+    [Fact]
+    public async Task A_read_only_store_is_compared_but_not_written()
+    {
+        using var files = new TestModel();
+        await (await OpenStoreAsync()).DisposeAsync();
+        var store = await OpenStoreAsync(mode: StoreOpenMode.ReadOnly);
+        var probes = new StoreProbeVectors(store);
+        await using var provider = WithProbes(files, probes, "good");
+        await provider.LoadAsync(Ct);
+        Assert.Null(await probes.ReadAsync(provider.ProbeKey, Ct));
+    }
+
+    [Theory]
+    [InlineData("not base64")]
+    [InlineData("AAA=")]
+    [InlineData("AACAPw==;")]
+    public async Task Damaged_probe_vectors_count_as_missing(string value)
+    {
+        var store = await OpenStoreAsync();
+        await store.SetMetaAsync("engine.probe-vectors.k", value, Ct);
+        Assert.Null(await new StoreProbeVectors(store).ReadAsync("k", Ct));
+    }
+
     [Fact]
     public async Task Embedded_passages_are_found_by_their_vector()
     {

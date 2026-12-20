@@ -32,9 +32,9 @@ foreach (var hit in result.Hits)
 }
 ```
 
-Keyword search needs no model. For search by meaning add `ContextIndex.Engine.Embeddings.Onnx` or your own `IEmbeddingProvider`
-(`HybridSearchOptions.EmbedderFor`). Office files, HTML and PDF need an analyzer package (`ContextIndex.Engine.Analyzers.Documents`,
-`ContextIndex.Engine.Analyzers.Pdf`).
+Keyword search needs no model. For search by meaning add `ContextIndex.Engine.Embeddings.Onnx` or your own `IEmbeddingProvider` and call
+`EngineBuilder.UseEmbeddings(provider)`: new passages are then embedded after every synchronisation. Office files, HTML and PDF need an
+analyzer package (`ContextIndex.Engine.Analyzers.Documents`, `ContextIndex.Engine.Analyzers.Pdf`).
 
 ## Status and licence
 

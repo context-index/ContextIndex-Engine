@@ -327,6 +327,23 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
     }
 
     [Fact]
+    public async Task Deduplication_needs_the_same_title_and_headings()
+    {
+        var store = await OpenStoreAsync();
+        if (!store.Capabilities.IsCallable(StoreFeature.Deduplication))
+        {
+            return;
+        }
+        static IndexDocument With(string key, string? title, params string[]? headings) =>
+            Doc(key) with { Title = title, Chunks = [new DocumentChunk(0, "same text") { HeadingPath = headings }] };
+        await WriteAsync(store, With("embedded", "Guide", "Orders"));
+        await EmbedAllAsync(store);
+        await WriteAsync(store, With("equal", "Guide", "Orders"), With("title", "Manual", "Orders"), With("heading", "Guide", "Returns"), With("none", null, null));
+        Assert.Equal(1, await store.ReuseEmbeddingsAsync(CollectionA, Model, Ct));
+        Assert.Equal(3, (await store.GetPendingEmbeddingsPageAsync(CollectionA, Model, null, 10, Ct)).Items.Count);
+    }
+
+    [Fact]
     public async Task Generation_rises_on_every_committed_write_and_not_on_reads()
     {
         var store = await OpenStoreAsync();

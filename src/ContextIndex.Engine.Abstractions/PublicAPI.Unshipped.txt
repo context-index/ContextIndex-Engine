@@ -185,6 +185,7 @@ ContextIndex.Engine.Embeddings.EmbeddingResult.Equals(ContextIndex.Engine.Embedd
 ContextIndex.Engine.Embeddings.EmbeddingResult.Error.get -> ContextIndex.Engine.EngineMessage?
 ContextIndex.Engine.Embeddings.EmbeddingResult.Tokens.get -> int
 ContextIndex.Engine.Embeddings.EmbeddingResult.Vector.get -> System.ReadOnlyMemory<float>
+ContextIndex.Engine.Embeddings.EmbeddingText
 ContextIndex.Engine.Embeddings.HardwareProfile
 ContextIndex.Engine.Embeddings.HardwareProfile.<Clone>$() -> ContextIndex.Engine.Embeddings.HardwareProfile!
 ContextIndex.Engine.Embeddings.HardwareProfile.Architecture.get -> string!
@@ -216,6 +217,9 @@ ContextIndex.Engine.Embeddings.IEmbeddingProvider.Space.get -> ContextIndex.Engi
 ContextIndex.Engine.Embeddings.IHardwareProfileStore
 ContextIndex.Engine.Embeddings.IHardwareProfileStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.HardwareProfile!>!>
 ContextIndex.Engine.Embeddings.IHardwareProfileStore.SaveAsync(ContextIndex.Engine.Embeddings.HardwareProfile! profile, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Embeddings.IProbeVectorStore
+ContextIndex.Engine.Embeddings.IProbeVectorStore.ReadAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>?>
+ContextIndex.Engine.Embeddings.IProbeVectorStore.SaveAsync(string! key, System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>! vectors, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Embeddings.ISpeedSampleStore
 ContextIndex.Engine.Embeddings.ISpeedSampleStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.SpeedMeasurement!>!>
 ContextIndex.Engine.Embeddings.ISpeedSampleStore.RecordAsync(ContextIndex.Engine.Embeddings.SpeedSample! sample, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
@@ -266,7 +270,8 @@ ContextIndex.Engine.Embeddings.VectorSpace.ModelId.get -> string!
 ContextIndex.Engine.Embeddings.VectorSpace.Normalization.get -> ContextIndex.Engine.Embeddings.EmbeddingNormalization
 ContextIndex.Engine.Embeddings.VectorSpace.Pooling.get -> ContextIndex.Engine.Embeddings.EmbeddingPooling
 ContextIndex.Engine.Embeddings.VectorSpace.Revision.get -> string!
-ContextIndex.Engine.Embeddings.VectorSpace.VectorSpace(string! modelId, string! revision, int dimensions, ContextIndex.Engine.Embeddings.EmbeddingPooling pooling, ContextIndex.Engine.Embeddings.EmbeddingNormalization normalization, string! inputFormat = "default") -> void
+ContextIndex.Engine.Embeddings.VectorSpace.TextFormat.get -> string!
+ContextIndex.Engine.Embeddings.VectorSpace.VectorSpace(string! modelId, string! revision, int dimensions, ContextIndex.Engine.Embeddings.EmbeddingPooling pooling, ContextIndex.Engine.Embeddings.EmbeddingNormalization normalization, string! inputFormat = "default", string? textFormat = null) -> void
 ContextIndex.Engine.EngineMessage
 ContextIndex.Engine.EngineMessage.<Clone>$() -> ContextIndex.Engine.EngineMessage!
 ContextIndex.Engine.EngineMessage.Args.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
@@ -439,6 +444,8 @@ ContextIndex.Engine.PendingChunk.Deconstruct(out long ChunkId, out long Document
 ContextIndex.Engine.PendingChunk.DocumentId.get -> long
 ContextIndex.Engine.PendingChunk.DocumentId.init -> void
 ContextIndex.Engine.PendingChunk.Equals(ContextIndex.Engine.PendingChunk? other) -> bool
+ContextIndex.Engine.PendingChunk.HeadingPath.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.PendingChunk.HeadingPath.init -> void
 ContextIndex.Engine.PendingChunk.PendingChunk(long ChunkId, long DocumentId, string! Text, string? SearchText, string! TextHash) -> void
 ContextIndex.Engine.PendingChunk.SearchText.get -> string?
 ContextIndex.Engine.PendingChunk.SearchText.init -> void
@@ -446,6 +453,8 @@ ContextIndex.Engine.PendingChunk.Text.get -> string!
 ContextIndex.Engine.PendingChunk.Text.init -> void
 ContextIndex.Engine.PendingChunk.TextHash.get -> string!
 ContextIndex.Engine.PendingChunk.TextHash.init -> void
+ContextIndex.Engine.PendingChunk.Title.get -> string?
+ContextIndex.Engine.PendingChunk.Title.init -> void
 ContextIndex.Engine.PendingChunkPage
 ContextIndex.Engine.PendingChunkPage.<Clone>$() -> ContextIndex.Engine.PendingChunkPage!
 ContextIndex.Engine.PendingChunkPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.PendingChunk!>! Items, out long? NextCursor) -> void
@@ -1112,6 +1121,7 @@ const ContextIndex.Engine.DocumentKind.Presentation = "presentation" -> string!
 const ContextIndex.Engine.DocumentKind.Spreadsheet = "spreadsheet" -> string!
 const ContextIndex.Engine.DocumentKind.Text = "text" -> string!
 const ContextIndex.Engine.DocumentKind.Word = "word" -> string!
+const ContextIndex.Engine.Embeddings.EmbeddingText.MaxLength = 4000 -> int
 const ContextIndex.Engine.EngineMessageCodes.ChangeTokenInvalid = "ChangeTokenInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChangeTokenTooLong = "ChangeTokenTooLong" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatModelFailed = "ChatModelFailed" -> string!
@@ -1135,7 +1145,9 @@ const ContextIndex.Engine.EngineMessageCodes.DocumentTooLarge = "DocumentTooLarg
 const ContextIndex.Engine.EngineMessageCodes.DuplicateKeyInBatch = "DuplicateKeyInBatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionTooLarge = "EditionTooLarge" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingIncomplete = "EmbeddingIncomplete" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingModelInvalid = "EmbeddingModelInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingModelMissing = "EmbeddingModelMissing" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingRuntimeMissing = "EmbeddingRuntimeMissing" -> string!
@@ -1466,6 +1478,8 @@ static ContextIndex.Engine.Embeddings.EmbeddingResult.Failure(ContextIndex.Engin
 static ContextIndex.Engine.Embeddings.EmbeddingResult.Success(System.ReadOnlyMemory<float> vector, int tokens = 0) -> ContextIndex.Engine.Embeddings.EmbeddingResult!
 static ContextIndex.Engine.Embeddings.EmbeddingResult.operator !=(ContextIndex.Engine.Embeddings.EmbeddingResult? left, ContextIndex.Engine.Embeddings.EmbeddingResult? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingResult.operator ==(ContextIndex.Engine.Embeddings.EmbeddingResult? left, ContextIndex.Engine.Embeddings.EmbeddingResult? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingText.Compose(string? title, System.Collections.Generic.IReadOnlyList<string!>? headingPath, string! text) -> string!
+static ContextIndex.Engine.Embeddings.EmbeddingText.Format.get -> string!
 static ContextIndex.Engine.Embeddings.HardwareProfile.operator !=(ContextIndex.Engine.Embeddings.HardwareProfile? left, ContextIndex.Engine.Embeddings.HardwareProfile? right) -> bool
 static ContextIndex.Engine.Embeddings.HardwareProfile.operator ==(ContextIndex.Engine.Embeddings.HardwareProfile? left, ContextIndex.Engine.Embeddings.HardwareProfile? right) -> bool
 static ContextIndex.Engine.Embeddings.SpeedMeasurement.operator !=(ContextIndex.Engine.Embeddings.SpeedMeasurement? left, ContextIndex.Engine.Embeddings.SpeedMeasurement? right) -> bool

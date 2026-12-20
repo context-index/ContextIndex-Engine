@@ -99,8 +99,10 @@ all sources of its collection. For a run over a part of them, set `IndexRunOptio
 **Several processes.** The default write lease works inside one process. When several processes open the same index, the host sets
 `IndexPipelineOptions.WriteLease`.
 
-**Not part of the run:** embeddings. New passages are pending in the store (`GetPendingEmbeddingsPageAsync`); `CollectionEmbedder`
-gives them vectors.
+**Not part of the run:** embeddings. New passages are pending in the store (`GetPendingEmbeddingsPageAsync`). With
+`EngineBuilder.UseEmbeddings(provider)`, `IndexEngine.SyncAsync` embeds them after a completed run. When that fails, the run stays
+completed: `IndexRunResult.Warnings` has `EmbeddingIncomplete`, and the next call tries again. Without it, the host calls
+`CollectionEmbedder` itself or searches by words only.
 
 ## Search by meaning
 
@@ -110,16 +112,24 @@ gives them vectors.
 | Part | Job |
 |---|---|
 | `IEmbeddingProvider` | turns texts into vectors; a text that fails gets an error, the others their vectors |
-| `VectorSpace` | the identity of the vectors: model, revision, length, pooling, normalisation, passage prefix and token limit. Its `Id` is the model name in the store |
-| `IEmbeddingModelSource` | says in which folder the files of a model are; `FolderModelSource` expects `<root>/<model id>/` |
+| `VectorSpace` | the identity of the vectors: model, revision, length, pooling, normalisation, passage prefix, token limit and format of the embedded text. Its `Id` is the model name in the store |
+| `EmbeddingText` | the text embedded for a passage: title, headings and passage, at most 4,000 characters. `EmbeddingText.Format` is its version |
+| `IEmbeddingModelSource` | says in which folder the files of a model are; `FolderModelSource` expects `<root>/<model id>/`. `ContextIndex.Engine.Models` implements it for installed models |
 | `CollectionEmbedder` (in `Engine`) | gives the pending passages of a collection their vectors, page by page; failed passages stay pending |
 | `VectorSpaceGuard` (in `Engine`) | records the space of a collection in the store. Another model fails with `VectorSpaceMismatch` until the host sets `AllowSpaceChange`; a search with another model gets a warning |
+| `IProbeVectorStore` | keeps the vectors of three texts to check devices against; `StoreProbeVectors` (in `Engine`) keeps them in the index |
 | `ISpeedSampleStore`, `IHardwareProfileStore` | measured speeds and the devices that were found; `JsonSpeedSampleStore` and `JsonHardwareProfileStore` keep them in files |
 
 **Devices.** The processor is the default. `ExecutionProviders.DirectMl()` and `Cuda()` need the matching native package from the host; a
 host can add others with `IExecutionProviderModule`. With `DeviceUse.First` the first device that works is used. With `All`, every device
 works that returns the same vectors as the first one (cosine 0.999 over five short texts). `OnnxEmbeddingProvider.Devices` says what
-became of each. Vectors already in the store are not compared with those of the current device.
+became of each.
+
+With `OnnxEmbeddingOptions.ProbeVectors = new StoreProbeVectors(store)`, the first load of a model stores the vectors of three short texts in
+the index. Every later load compares each device with them. A device below cosine 0.99 is refused with `EmbeddingDeviceMismatch` and the next
+one is tried, so a fallback never mixes unlike vectors in one index. To embed an index again with a refused device, call
+`StoreProbeVectors.RemoveAsync(provider.ProbeKey)` and remove the old vectors. A provider for several stores needs one `IProbeVectorStore`
+of the host. Without the option, devices are compared with each other only.
 
 **Memory.** The model is loaded by the first call and unloaded after `UnloadAfter` (10 minutes) without use. `MemoryBudgetBytes` limits the
 working memory of the inferences that run at the same time. It works with an estimate, not with measured memory, and does not include the
