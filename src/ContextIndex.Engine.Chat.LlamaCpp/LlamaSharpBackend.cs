@@ -105,7 +105,6 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         private readonly StreamingTokenDecoder _decoder;
         private readonly LLamaBatch _batch = new();
         private readonly LLamaToken[] _prompt;
-        private readonly bool _usesGpu;
         private CancellationToken _running;
         private int _position;
         private LLamaToken? _last;
@@ -113,7 +112,6 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         public Generation(SafeLlamaModelHandle model, bool usesGpu, string prompt, GenerationSettings settings)
         {
             _model = model;
-            _usesGpu = usesGpu;
             _prompt = LlamaNative.Run(() => model.Tokenize(prompt, addBos: true, special: true, Encoding.UTF8), EngineMessageCodes.ChatModelFailed);
             _abort = _ => _running.IsCancellationRequested ? (byte)1 : (byte)0;
             _context = LlamaNative.Run(() => CreateContext(model, usesGpu, settings, _abort), EngineMessageCodes.ChatModelFailed);
@@ -197,12 +195,6 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                 _batch.Add(tokens[index], _position++, LLamaSeqId.Zero, logits: index == tokens.Length - 1);
             }
             var result = _context.Decode(_batch);
-            if (_usesGpu)
-            {
-                // A graphics processor only queues the work and cannot be interrupted. Without waiting here the whole prompt would be queued
-                // before a cancellation is seen.
-                _context.Synchronize();
-            }
             _running.ThrowIfCancellationRequested();
             if (result != DecodeResult.Ok)
             {
