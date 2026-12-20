@@ -41,15 +41,15 @@ public sealed partial class SqliteIndexStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            items.Add(new PendingChunk(
+            items.Add(SqliteFailures.Stored(reader, static reader => new PendingChunk(
                 reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
                 reader.GetString(4))
             {
                 Title = reader.IsDBNull(5) ? null : reader.GetString(5),
                 HeadingPath = reader.IsDBNull(6)
                     ? null
-                    : SqliteFailures.Stored(reader.GetString(6), static json => JsonSerializer.Deserialize<string[]>(json, Json)),
-            });
+                    : JsonSerializer.Deserialize<string[]>(reader.GetString(6), Json),
+            }));
         }
         if (items.Count > limit)
         {
@@ -497,11 +497,11 @@ public sealed partial class SqliteIndexStore
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
-                nodes.Add(new GraphNode(reader.GetString(0), reader.GetString(1), reader.GetString(2))
+                nodes.Add(SqliteFailures.Stored(reader, static reader => new GraphNode(reader.GetString(0), reader.GetString(1), reader.GetString(2))
                 {
                     SourceId = reader.IsDBNull(3) ? null : ParseSource(reader.GetString(3)),
                     DocumentKey = reader.IsDBNull(4) ? null : reader.GetString(4),
-                });
+                }));
             }
         }
         var edges = (await SqliteFailures.StoredAsync(connection.QueryAsync<(string From, string To, string Kind)>(new CommandDefinition(

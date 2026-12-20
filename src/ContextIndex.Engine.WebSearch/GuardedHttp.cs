@@ -250,7 +250,7 @@ internal sealed class GuardedHttp : IDisposable
             catch (InvalidOperationException exception) when (exception is not ObjectDisposedException)
             {
                 // What the Brotli reader says about damaged data.
-                throw new InvalidDataException("The compressed content is damaged.", exception);
+                throw new WebSearchException(EngineMessage.Create(EngineMessageCodes.WebRequestFailed, ("Error", "damaged compression")), exception);
             }
             meter.Bytes += read;
             bytes.Write(buffer, 0, Math.Min(read, room));

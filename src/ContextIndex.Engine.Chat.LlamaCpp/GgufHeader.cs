@@ -27,18 +27,18 @@ internal static class GgufHeader
     private sealed record Value(Kind Type, string? Text = null, long? Number = null, Kind Items = default, ulong Count = 0);
 
     /// <returns>True, so that it can be used as a call with a result.</returns>
-    /// <exception cref="InvalidDataException">The file is no GGUF file with a vocabulary that llama.cpp can open.</exception>
+    /// <exception cref="ChatFailureException">The file is no GGUF file with a vocabulary that llama.cpp can open.</exception>
     public static bool Check(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024);
         var reader = new Reader(stream);
         if (reader.UInt32() != 0x46554747)
         {
-            throw new InvalidDataException("No GGUF file.");
+            throw Invalid("it is no GGUF file");
         }
         if (reader.UInt32() is not (2 or 3))
         {
-            throw new InvalidDataException("An unknown version of GGUF.");
+            throw Invalid("an unknown version of GGUF");
         }
         var tensors = reader.Count(MaxEntries);
         var values = new Dictionary<string, Value>(StringComparer.Ordinal);
@@ -46,7 +46,7 @@ internal static class GgufHeader
         {
             if (!values.TryAdd(reader.Name(), reader.Value()))
             {
-                throw new InvalidDataException("A value stands twice in the header.");
+                throw Invalid("a value stands twice in the header");
             }
         }
         for (; tensors > 0; tensors--)
@@ -55,7 +55,7 @@ internal static class GgufHeader
             var dimensions = reader.UInt32();
             if (dimensions > MaxDimensions)
             {
-                throw new InvalidDataException("A tensor has too many dimensions.");
+                throw Invalid("a tensor has too many dimensions");
             }
             // The dimensions, the type and the offset: llama.cpp checks them itself.
             reader.Skip((dimensions * sizeof(ulong)) + sizeof(uint) + sizeof(ulong));
@@ -64,20 +64,23 @@ internal static class GgufHeader
         return true;
     }
 
+    private static ChatFailureException Invalid(string reason) =>
+        new(EngineMessage.Create(EngineMessageCodes.ChatModelLoadFailed, ("Error", reason)));
+
     private static void CheckVocabulary(Dictionary<string, Value> values)
     {
         if (values.GetValueOrDefault("general.architecture")?.Type != Kind.Text)
         {
-            throw new InvalidDataException("The architecture is missing.");
+            throw Invalid("the architecture is missing");
         }
         // Without a vocabulary the model loads, but the first text to count ends the process.
         if (values.GetValueOrDefault("tokenizer.ggml.model") is not { Type: Kind.Text, Text: not (null or "" or "none" or "no_vocab") })
         {
-            throw new InvalidDataException("The model has no vocabulary.");
+            throw Invalid("the model has no vocabulary");
         }
         if (values.GetValueOrDefault("tokenizer.ggml.tokens") is not { Type: Kind.List, Items: Kind.Text, Count: > 0 and <= int.MaxValue } tokens)
         {
-            throw new InvalidDataException("The vocabulary is empty.");
+            throw Invalid("the vocabulary is empty");
         }
         // llama.cpp reads one of these per token without looking at their number.
         CheckList("tokenizer.ggml.scores", tokens.Count, Kind.Float32);
@@ -88,12 +91,12 @@ internal static class GgufHeader
             if (name.StartsWith("tokenizer.ggml.", StringComparison.Ordinal) && name.EndsWith("_token_id", StringComparison.Ordinal)
                 && (value.Type != Kind.UInt32 || (value.Number >= (long)tokens.Count && value.Number != uint.MaxValue)))
             {
-                throw new InvalidDataException("A special token is not in the vocabulary.");
+                throw Invalid("a special token is not in the vocabulary");
             }
         }
         if (values.GetValueOrDefault("tokenizer.chat_template") is { Type: not Kind.Text })
         {
-            throw new InvalidDataException("The chat template is no text.");
+            throw Invalid("the chat template is no text");
         }
 
         void CheckList(string name, ulong? count, params ReadOnlySpan<Kind> types)
@@ -101,7 +104,7 @@ internal static class GgufHeader
             if (values.TryGetValue(name, out var list)
                 && (list.Type != Kind.List || !types.Contains(list.Items) || (count is { } expected && list.Count != expected)))
             {
-                throw new InvalidDataException("A list of the vocabulary does not fit the tokens.");
+                throw Invalid("a list of the vocabulary does not fit the tokens");
             }
         }
     }
@@ -116,10 +119,10 @@ internal static class GgufHeader
         public ulong Count(ulong maximum)
         {
             var count = BinaryPrimitives.ReadUInt64LittleEndian(Bytes(sizeof(ulong)));
-            return count <= maximum ? count : throw new InvalidDataException("The header names too many entries.");
+            return count <= maximum ? count : throw Invalid("the header names too many entries");
         }
 
-        public string Name() => Text(MaxNameBytes) ?? throw new InvalidDataException("A name is too long.");
+        public string Name() => Text(MaxNameBytes) ?? throw Invalid("a name is too long");
 
         public Value Value()
         {
@@ -133,7 +136,7 @@ internal static class GgufHeader
                     var count = Count(long.MaxValue);
                     if (items == Kind.List)
                     {
-                        throw new InvalidDataException("A list of lists is not supported.");
+                        throw Invalid("a list of lists is not supported");
                     }
                     if (items != Kind.Text)
                     {
@@ -161,7 +164,7 @@ internal static class GgufHeader
         {
             if (bytes > (ulong)(stream.Length - stream.Position))
             {
-                throw new InvalidDataException("The file ends in the header.");
+                throw Invalid("the file ends in the header");
             }
             stream.Seek((long)bytes, SeekOrigin.Current);
         }
@@ -177,7 +180,7 @@ internal static class GgufHeader
         private Kind Type()
         {
             var type = UInt32();
-            return type <= (uint)Kind.Float64 ? (Kind)type : throw new InvalidDataException("An unknown type.");
+            return type <= (uint)Kind.Float64 ? (Kind)type : throw Invalid("an unknown type");
         }
 
         /// <summary>A text, or null for one longer than <paramref name="maximum"/>, which is skipped.</summary>
@@ -204,7 +207,7 @@ internal static class GgufHeader
         {
             if (stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) < bytes.Length)
             {
-                throw new InvalidDataException("The file ends in the header.");
+                throw Invalid("the file ends in the header");
             }
         }
     }

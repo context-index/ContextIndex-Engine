@@ -37,12 +37,12 @@ public sealed partial class SqliteIndexStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            states.Add(new DocumentState(
+            states.Add(SqliteFailures.Stored(reader, static reader => new DocumentState(
                 ParseSource(reader.GetString(0)),
                 reader.GetString(1),
                 reader.IsDBNull(2) ? null : reader.GetString(2),
                 reader.GetString(3),
-                reader.IsDBNull(4) ? null : reader.GetString(4)));
+                reader.IsDBNull(4) ? null : reader.GetString(4))));
         }
         return states;
     }
@@ -266,7 +266,7 @@ public sealed partial class SqliteIndexStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            var json = reader.GetString(1);
+            var json = SqliteFailures.Stored(reader, static reader => reader.GetString(1));
             if (seen.Add(json))
             {
                 sections.Add(SqliteFailures.Stored(reader, static reader =>
@@ -332,9 +332,9 @@ public sealed partial class SqliteIndexStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            hits.Add(new KeywordHit(
+            hits.Add(SqliteFailures.Stored(reader, static reader => new KeywordHit(
                 reader.GetInt64(0), reader.GetInt64(1), ParseSource(reader.GetString(2)), reader.GetString(3), reader.GetString(4),
-                -reader.GetDouble(5)));
+                -reader.GetDouble(5))));
         }
         return hits;
     }
@@ -563,11 +563,12 @@ public sealed partial class SqliteIndexStore
             {
                 if (await reader.ReadAsync(cancellationToken))
                 {
-                    existingId = reader.GetInt64(0);
+                    var (id, hash, fingerprint) = SqliteFailures.Stored(
+                        reader, static reader => (reader.GetInt64(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
+                    existingId = id;
                     sameContent = !forceReplace
-                        && string.Equals(reader.GetString(1), document.ContentHash, StringComparison.Ordinal)
-                        && string.Equals(reader.IsDBNull(2) ? null : reader.GetString(2), document.AnalyzerFingerprint,
-                            StringComparison.Ordinal);
+                        && string.Equals(hash, document.ContentHash, StringComparison.Ordinal)
+                        && string.Equals(fingerprint, document.AnalyzerFingerprint, StringComparison.Ordinal);
                 }
             }
             var run = await CurrentRunAsync(document.CollectionId, source);

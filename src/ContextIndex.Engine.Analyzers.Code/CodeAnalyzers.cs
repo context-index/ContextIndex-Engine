@@ -23,7 +23,8 @@ public sealed record CodeAnalyzerOptions
 
     /// <summary>
     /// A file is refused when the native parser of TreeSitter works longer than this on it. Ordinary files take milliseconds; a few contents,
-    /// such as one line of a million quotation marks, take time that grows with the square of their size.
+    /// such as one line of a million quotation marks, take time that grows with the square of their size. A TypeScript file or a C header that
+    /// is read with a second grammar has the time once more for it.
     /// </summary>
     public TimeSpan MaxParserTime { get; init; } = TimeSpan.FromSeconds(30);
 }

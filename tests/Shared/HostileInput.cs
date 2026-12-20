@@ -167,6 +167,7 @@ internal static class HostileInput
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 count++;
+                var watch = Stopwatch.StartNew();
                 try
                 {
                     await read(bytes, cancellationToken);
@@ -179,8 +180,12 @@ internal static class HostileInput
                         wrong.TryAdd($"{exception.GetType().Name} in {exception.TargetSite?.DeclaringType?.Name}", input);
                     }
                 }
+                if (watch.Elapsed > TimeSpan.FromSeconds(5))
+                {
+                    Report($"{name}: SLOW {input}, {watch.Elapsed.TotalSeconds:0} s");
+                }
             }
-        }, limit);
+        }, limit * Rounds(1));
         Report($"{name}: {count} inputs, {refused} refused");
         foreach (var (exception, input) in wrong)
         {
