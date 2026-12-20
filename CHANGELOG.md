@@ -41,6 +41,7 @@ First preview.
 - `ContextIndex.Engine.Models`: model catalog with pinned checksums, installer for downloads and local folders, Hugging Face client.
 - `ContextIndex.Engine.Embeddings.Onnx`: local embeddings with ONNX Runtime. `EngineBuilder.UseEmbeddings` embeds new
   passages (title, headings and text) after every synchronisation, and `VectorSpaceGuard` keeps the vectors of different models apart.
+  Without the native package it reports `EmbeddingRuntimeMissing`, also on Windows 11, which has an older `onnxruntime.dll` of its own.
 - A security review before the first publication: limits and linear time for hostile folders, `.gitignore` files, Office files and source
   code, no control tokens or hidden text from passages and web pages in a prompt, a schema check for sealed editions.
 - `ContextIndex.Engine.Chat`: answers over the index with citations, prompts within a token budget, streaming, conversations, tools that run

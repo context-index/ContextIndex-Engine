@@ -74,7 +74,9 @@ What the files need from the system:
 
 ## When a file is missing
 
-- `ContextIndex.Engine.Embeddings.Onnx` reports the error code `EmbeddingRuntimeMissing`. Keyword search does not need it.
+- `ContextIndex.Engine.Embeddings.Onnx` reports the error code `EmbeddingRuntimeMissing`. Keyword search does not need it. The older
+  `onnxruntime.dll` in the system folder of Windows 11 is never used: it does not fit and would end the process. An application that
+  registers its own resolver for ONNX Runtime, or uses ONNX Runtime before the engine does, decides for itself.
 - A test with `[RequiresNative("<package>")]` is reported as skipped, with the reason, when the referenced package has no file for the platform.
   When the package has the file but it is missing or does not load, the test fails.
 - `NativeRuntimeTests` fails when ONNX Runtime gains or loses a platform, so a lost platform cannot hide behind skipped tests.
