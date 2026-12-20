@@ -13,6 +13,8 @@ using ContextIndex.Engine.Vectors;
 namespace ContextIndex.Engine.Searching;
 
 /// <summary>Embeds queries with one model. <paramref name="Model"/> is the name the store keeps the passage vectors under.</summary>
+/// <param name="Model">The name the store keeps the passage vectors under.</param>
+/// <param name="EmbedAsync">Embeds a query text; the vectors must come from the same model as the passage vectors.</param>
 public sealed record QueryEmbedder(string Model, Func<string, CancellationToken, ValueTask<ReadOnlyMemory<float>>> EmbedAsync);
 
 /// <summary>Options of <see cref="HybridSearcher"/>.</summary>

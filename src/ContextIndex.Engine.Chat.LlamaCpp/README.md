@@ -20,7 +20,9 @@ dotnet add package ContextIndex.Engine.Chat.LlamaCpp --prerelease
 dotnet add package LLamaSharp.Backend.Cpu --version 0.30.0
 ```
 
+<!-- snippet: params IndexEngine engine -->
 ```csharp
+using ContextIndex.Engine;
 using ContextIndex.Engine.Chat;
 using ContextIndex.Engine.Chat.LlamaCpp;
 
@@ -39,6 +41,18 @@ your approval.
 
 Which backends exist for which platform, graphics processors, error codes and limits:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md), section "Local chat models".
+
+## What it needs
+
+- A LLamaSharp backend in exactly version 0.30.0, added by your application (for example `LLamaSharp.Backend.Cpu`; graphics processors have their own backends). Without it opening the model fails.
+- A chat model as a GGUF file, which you provide. The package contains no model and no native library.
+- `ContextIndex.Engine.Chat` and an index to search.
+
+## Related packages
+
+- [`ContextIndex.Engine.Chat`](https://www.nuget.org/packages/ContextIndex.Engine.Chat): the orchestrator this package plugs into
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the index
+- [`ContextIndex.Engine.Models`](https://www.nuget.org/packages/ContextIndex.Engine.Models): downloads and checks model files
 
 ## Status and licence
 

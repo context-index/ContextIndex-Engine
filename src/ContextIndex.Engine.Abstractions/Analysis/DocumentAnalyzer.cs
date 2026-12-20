@@ -49,6 +49,7 @@ public sealed record AnalyzerFormat(string Kind, long MaxBytes)
 }
 
 /// <summary>The text of a document and its structure. Lines end with <c>\n</c>; line numbers start at 1.</summary>
+/// <param name="Text">The text of the document, with lines ending in <c>\n</c>.</param>
 public sealed record AnalyzedDocument(string Text)
 {
     /// <summary>The title of the document, shown with its passages.</summary>

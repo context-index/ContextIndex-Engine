@@ -40,6 +40,7 @@ public sealed record SourceEntry(string Key, string? ChangeToken)
 }
 
 /// <summary>The result of a scan. <see cref="Entries"/> are ordered by key (ordinal).</summary>
+/// <param name="Entries">The documents of the source, ordered by key (ordinal).</param>
 public sealed record SourceScan(IReadOnlyList<SourceEntry> Entries)
 {
     /// <summary>Selected documents that were left out on purpose; never silent.</summary>
@@ -72,12 +73,17 @@ public enum SourceSkipReason
 }
 
 /// <summary>A selected document (or a link to a folder) that was not listed.</summary>
+/// <param name="Key">The key the entry would have had.</param>
+/// <param name="Reason">Why it was left out.</param>
+/// <param name="SizeBytes">Its size, when known.</param>
 public sealed record SkippedSourceEntry(string Key, SourceSkipReason Reason, long? SizeBytes = null);
 
 /// <summary>
 /// A problem with one part of a source. The message contains neither key nor path; <see cref="Key"/> says where it happened and is
 /// null for the source itself.
 /// </summary>
+/// <param name="Key">Where the problem happened; null for the source itself.</param>
+/// <param name="Message">What happened, without key or path.</param>
 public sealed record SourceProblem(string? Key, EngineMessage Message);
 
 /// <summary>The content of a document: text when the connector has text, otherwise a stream of bytes to decode or to parse.</summary>

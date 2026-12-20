@@ -8,6 +8,7 @@ using ContextIndex.Engine.Events;
 namespace ContextIndex.Engine.Chat;
 
 /// <summary>A question to answer.</summary>
+/// <param name="Question">The question to answer.</param>
 public sealed record ChatTurnRequest(string Question)
 {
     /// <summary>The id of the turn in events, approvals and audit records.</summary>
@@ -38,12 +39,15 @@ public abstract record ChatEvent;
 public sealed record ChatSourcesFound(IReadOnlyList<ChatSource> Sources, IReadOnlyList<EngineMessage> Warnings) : ChatEvent;
 
 /// <summary>The next piece of the answer. All pieces together are <see cref="ChatAnswer.Text"/>.</summary>
+/// <param name="Text">The piece of text.</param>
 public sealed record ChatTextDelta(string Text) : ChatEvent;
 
 /// <summary>A tool call ended.</summary>
+/// <param name="Result">How the call ended and what the model got.</param>
 public sealed record ChatToolCallFinished(ChatToolResult Result) : ChatEvent;
 
 /// <summary>The turn is finished and stored.</summary>
+/// <param name="Answer">The finished answer.</param>
 public sealed record ChatTurnCompleted(ChatAnswer Answer) : ChatEvent;
 
 /// <summary>A tool call of a turn.</summary>
@@ -60,6 +64,8 @@ public sealed record ChatToolResult(string CallId, string ToolName, ToolCallOutc
 }
 
 /// <summary>A finished answer. The text is output of a model: a host shows it as untrusted text.</summary>
+/// <param name="TurnId">The id of the turn (<see cref="ChatTurnRequest.TurnId"/>).</param>
+/// <param name="Text">The text of the answer, all <see cref="ChatTextDelta"/> pieces together.</param>
 public sealed record ChatAnswer(Guid TurnId, string Text)
 {
     /// <summary>The passages the model got.</summary>
@@ -101,6 +107,8 @@ public enum ChatTurnOutcome
 }
 
 /// <summary>The measurements of one turn, published once when it ends. Carries no question, answer, key or tool name.</summary>
+/// <param name="TurnId">The id of the turn.</param>
+/// <param name="Outcome">How the turn ended.</param>
 public sealed record ChatTurnMeasured(Guid TurnId, ChatTurnOutcome Outcome) : EngineEvent
 {
     /// <summary>From the start to the end of the turn. It includes the time the host took to read the events.</summary>

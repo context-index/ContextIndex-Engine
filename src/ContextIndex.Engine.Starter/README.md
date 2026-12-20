@@ -51,6 +51,9 @@ and changed files are read. The default search is by keywords (and by meaning on
 | `ContextIndex.Engine.Analyzers.Pdf` | PDF files, read in a helper process |
 | `ContextIndex.Engine.Hosting` (with `Scheduling`) | the engine in a .NET generic host, with the scheduler that keeps the index up to date |
 
+`ContextIndex.Engine.Hosting` registers the engine in a generic host (`AddContextIndexEngine`); the host itself comes from
+`Microsoft.Extensions.Hosting`, which your application adds when it wants one (a Worker Service has it already).
+
 The package is a meta-package: it has the same version as the others, and your project gets each package above as a dependency, so you can
 use its types directly. Sizes: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#pack-sizes).
 A self-contained or single-file application starts the PDF helper from itself (`PdfHelper.RunIfRequested(args)` first in `Main`); an
@@ -71,6 +74,17 @@ They carry large native files or are optional, so each is one more line:
 | tests of your own store or analyzer | `dotnet add package ContextIndex.Engine.Testing --prerelease` |
 
 A project that needs only some of the six packages above references those instead of this package.
+
+## What it needs
+
+- The .NET 11 SDK or runtime. Everything else is in the package.
+- About 117 MiB of download, almost all of it the code analyzer's TreeSitter grammars for every platform; see the sizes in the packages table.
+
+## Related packages
+
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the engine
+- [`ContextIndex.Engine.Embeddings.Onnx`](https://www.nuget.org/packages/ContextIndex.Engine.Embeddings.Onnx): add search by meaning
+- [`ContextIndex.Engine.Chat`](https://www.nuget.org/packages/ContextIndex.Engine.Chat): add answers with citations
 
 ## Status and licence
 

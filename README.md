@@ -60,7 +60,8 @@ Until then, build from source (below).
 
 ## Getting started
 
-Run the first sample: it indexes a folder with English and Arabic notes and searches it, without a model or a network.
+New here? [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) takes ten minutes: a console program that indexes a folder of your files and
+searches it, in five steps. To see the engine run first, run the first sample: it indexes a folder with English and Arabic notes and searches it, without a model or a network.
 
 ```
 dotnet run --project samples/IndexAndSearch
@@ -131,7 +132,8 @@ dotnet test --solution ContextIndex.Engine.slnx
 
 ## Documentation
 
-- [Packages and how to use them](docs/PACKAGES.md)
+- [Getting started: index a folder and search it](docs/GETTING-STARTED.md)
+- [Packages and how to use them](docs/PACKAGES.md), with all packages in one table
 - [Platforms and native libraries](docs/PLATFORMS.md)
 - [Read snapshots](docs/proposals/READ-SNAPSHOT.md)
 - [Measurements](docs/MEASUREMENTS.md)

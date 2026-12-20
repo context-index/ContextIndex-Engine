@@ -26,6 +26,18 @@ Console.WriteLine(DocumentKey.IsValid("notes/2026/plan.md"));   // True
 Console.WriteLine(ContentHash.Compute("hello").Length);          // 64
 ```
 
+## What it needs
+
+- Nothing: no native file, no third-party package, no model, no database. Targets net10.0 and net11.0.
+- The packages that implement the contracts: a store (`Store.Sqlite`, `Store.PostgreSql`) and the engine itself.
+
+## Related packages
+
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the engine: synchronises sources into a store and searches it
+- [`ContextIndex.Engine.Store.Sqlite`](https://www.nuget.org/packages/ContextIndex.Engine.Store.Sqlite): the reference store, a good model for your own
+- [`ContextIndex.Engine.Store.PostgreSql`](https://www.nuget.org/packages/ContextIndex.Engine.Store.PostgreSql): a store in a PostgreSQL schema
+- [`ContextIndex.Engine.Testing`](https://www.nuget.org/packages/ContextIndex.Engine.Testing): contract tests that a store of your own must pass
+
 ## Status and licence
 
 Preview: the API and the index format still change. Source-available under the

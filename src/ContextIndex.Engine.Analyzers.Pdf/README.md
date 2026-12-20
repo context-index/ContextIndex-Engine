@@ -13,6 +13,10 @@ dotnet add package ContextIndex.Engine.Analyzers.Pdf --prerelease
 ```
 
 ```csharp
+using ContextIndex.Engine;
+using ContextIndex.Engine.Analyzers.Pdf;
+using ContextIndex.Engine.Store.Sqlite;
+
 await using var engine = await EngineBuilder.Create()
     .UseStore(new SqliteIndexStore("index.db"))
     .AddAnalyzers(PdfAnalyzers.Create())
@@ -31,6 +35,8 @@ reported; the app and the rest of the run go on.
 | self-contained or single file | the app starts itself as the helper, see below |
 
 ```csharp
+using ContextIndex.Engine.Analyzers.Pdf;
+
 // The first lines of Main:
 if (PdfHelper.RunIfRequested(args))
 {
@@ -46,6 +52,18 @@ Scanned pages without a text layer have no text; text recognition is not include
 text is put into reading order. Some fonts draw the dots of Arabic letters as glyphs of their own (Noto Naskh Arabic, Noto Kufi Arabic). Their
 words are complete when the file states the text of such letters (`ActualText`), as files printed by Edge do; without it many words are
 incomplete. The package is managed code without native files.
+
+## What it needs
+
+- `ContextIndex.Engine` to use it with, and a store package.
+- No native file, no model, no network access. It starts a helper process for every file; on an installed .NET runtime that needs nothing, a self-contained or single-file application calls `PdfHelper.RunIfRequested(args)` first (see above).
+
+## Related packages
+
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the engine that runs the analyzers
+- [`ContextIndex.Engine.Analyzers.Documents`](https://www.nuget.org/packages/ContextIndex.Engine.Analyzers.Documents): Word, PowerPoint, Excel, HTML, Markdown
+- [`ContextIndex.Engine.Analyzers.Code`](https://www.nuget.org/packages/ContextIndex.Engine.Analyzers.Code): source code
+- [`ContextIndex.Engine.Starter`](https://www.nuget.org/packages/ContextIndex.Engine.Starter): all three analyzers, a store and the engine in one package
 
 ## Status and licence
 

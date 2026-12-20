@@ -30,6 +30,9 @@ public enum StoreUpgradePolicy
 /// the engine then raises <c>IndexReset</c>. When several stores open an outdated index at the same time, only one resets it.
 /// A <see cref="FormatFingerprint"/> different from the engine's format raises <c>RebuildRequired</c>.
 /// </summary>
+/// <param name="FormatFingerprint">The engine format the content was built by, or null when the store has none.</param>
+/// <param name="SchemaVersion">The schema version of the store.</param>
+/// <param name="WasReset">True when this open discarded the content.</param>
 public sealed record StoreInfo(string? FormatFingerprint, int SchemaVersion, bool WasReset)
 {
     /// <summary>
@@ -76,6 +79,10 @@ public sealed class SweepRun
 }
 
 /// <summary>Counts and sizes of a collection; a null size means the store does not know it.</summary>
+/// <param name="Documents">Number of documents.</param>
+/// <param name="Chunks">Number of passages.</param>
+/// <param name="Vectors">Number of vectors, or null when the store does not know.</param>
+/// <param name="SizeBytes">Size in bytes, or null when the store does not know.</param>
 public sealed record StoreStatistics(long Documents, long Chunks, long? Vectors, long? SizeBytes);
 
 /// <summary>
@@ -95,6 +102,7 @@ public sealed class ReadSnapshot : IAsyncDisposable
     private readonly Func<ValueTask>? _release;
     private int _disposed;
 
+    /// <summary>Creates a snapshot. Stores call it; a host gets one from <see cref="IndexStoreBase.BeginReadSnapshotAsync"/>.</summary>
     /// <param name="collectionId">The collection <paramref name="generation"/> belongs to.</param>
     /// <param name="generation">The collection's generation in the snapshot.</param>
     /// <param name="reader">The open store whose reads run inside the snapshot; the store itself when nothing is held.</param>
@@ -144,9 +152,14 @@ public sealed class ReadSnapshot : IAsyncDisposable
 }
 
 /// <summary>A vector of an exported chunk, addressed by the chunk's ordinal (store ids do not travel).</summary>
+/// <param name="ChunkOrdinal">The ordinal of the chunk the vector belongs to.</param>
+/// <param name="Model">The embedding model.</param>
+/// <param name="Vector">The vector.</param>
 public sealed record ExportedVector(int ChunkOrdinal, string Model, ReadOnlyMemory<float> Vector);
 
 /// <summary>One document of the neutral transfer format: the document with its chunks, plus its vectors.</summary>
+/// <param name="Document">The document with its chunks.</param>
+/// <param name="Vectors">Its vectors.</param>
 public sealed record ExportedDocument(IndexDocument Document, IReadOnlyList<ExportedVector> Vectors);
 
 /// <summary>Receives the documents of an export.</summary>
@@ -164,9 +177,16 @@ public interface IStoreImportReader
 }
 
 /// <summary>What an import wrote.</summary>
+/// <param name="Documents">Number of documents written.</param>
+/// <param name="Vectors">Number of vectors written.</param>
+/// <param name="CollectionIds">The collections the documents went to.</param>
+/// <param name="Rejected">The documents that were refused.</param>
 public sealed record ImportResult(int Documents, int Vectors, IReadOnlyList<string> CollectionIds, IReadOnlyList<DocumentRejection> Rejected);
 
 /// <summary>A node of a collection's graph (for example a code symbol), optionally tied to a document key.</summary>
+/// <param name="Id">The id of the node, unique within the collection.</param>
+/// <param name="Kind">What the node is (for example a code symbol kind).</param>
+/// <param name="Label">The text shown for the node.</param>
 public sealed record GraphNode(string Id, string Kind, string Label)
 {
     /// <summary>Source of the document the node belongs to, or null.</summary>
@@ -177,9 +197,14 @@ public sealed record GraphNode(string Id, string Kind, string Label)
 }
 
 /// <summary>A directed edge between two nodes of the same collection.</summary>
+/// <param name="FromId">The id of the node the edge starts at.</param>
+/// <param name="ToId">The id of the node it ends at.</param>
+/// <param name="Kind">What the edge means (for example a call or a containment).</param>
 public sealed record GraphEdge(string FromId, string ToId, string Kind);
 
 /// <summary>The whole graph of a collection.</summary>
+/// <param name="Nodes">The nodes.</param>
+/// <param name="Edges">The edges between them.</param>
 public sealed record GraphData(IReadOnlyList<GraphNode> Nodes, IReadOnlyList<GraphEdge> Edges)
 {
     /// <summary>A graph without nodes.</summary>

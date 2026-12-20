@@ -696,6 +696,7 @@ public sealed class VectorIndexTrimmer : IDisposable
     private readonly Func<bool> _isUnderMemoryPressure;
     private ITimer? _timer;
 
+    /// <summary>Creates a trimmer; it unloads the registered indexes when memory is short.</summary>
     /// <param name="isUnderMemoryPressure">The host's pressure signal; default: the GC reports a memory load at or above its high threshold.</param>
     public VectorIndexTrimmer(Func<bool>? isUnderMemoryPressure = null) =>
         _isUnderMemoryPressure = isUnderMemoryPressure ?? IsGcMemoryLoadHigh;

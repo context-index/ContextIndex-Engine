@@ -11,9 +11,14 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Indexing;
 
 /// <summary>A document a connector offers: its key and its change token (null when the connector has none).</summary>
+/// <param name="Key">The document key within the source.</param>
+/// <param name="ChangeToken">The change token, or null when the connector has none.</param>
 public sealed record SourceItem(string Key, string? ChangeToken);
 
 /// <summary>The extracted form of a source item: the full text (hashed for <see cref="IndexDocument.ContentHash"/>) and its chunks.</summary>
+/// <param name="Kind">The kind of the document (for example <c>markdown</c>).</param>
+/// <param name="Text">The full text.</param>
+/// <param name="Chunks">The passages the text was cut into.</param>
 public sealed record ExtractedDocument(string Kind, string Text, IReadOnlyList<DocumentChunk> Chunks)
 {
     /// <summary>Title to show, or null.</summary>
@@ -78,6 +83,13 @@ public sealed record SyncOptions
 internal sealed record SyncCommit(SyncResult Result, int Processed, string? LastKey);
 
 /// <summary>What a synchronisation did. <see cref="Extracted"/> counts calls of the extractor.</summary>
+/// <param name="Skipped">Documents that were not read because their change token and analyzer fingerprint were those of the stored version.</param>
+/// <param name="Extracted">Documents the extractor read.</param>
+/// <param name="Unchanged">Read documents whose content and change token were those of the stored version, so nothing was written.</param>
+/// <param name="RevisionsUpdated">Read documents whose content was unchanged but whose change token differed; only the token was stored.</param>
+/// <param name="Reindexed">Documents that were written to the store.</param>
+/// <param name="Removed">Documents removed because the source no longer offers them.</param>
+/// <param name="Rejected">Documents that were refused, with the reason.</param>
 public sealed record SyncResult(
     int Skipped,
     int Extracted,

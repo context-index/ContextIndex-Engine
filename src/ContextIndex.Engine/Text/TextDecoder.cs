@@ -21,6 +21,9 @@ public enum DecodeOutcome
 }
 
 /// <summary>Decoded bytes. <see cref="Content"/> is empty for binary content.</summary>
+/// <param name="Outcome">Whether the bytes are text, binary or generated.</param>
+/// <param name="Content">The decoded text; empty for binary content.</param>
+/// <param name="EncodingName">The name of the encoding that was used.</param>
 public sealed record DecodedText(DecodeOutcome Outcome, string Content, string EncodingName);
 
 /// <summary>

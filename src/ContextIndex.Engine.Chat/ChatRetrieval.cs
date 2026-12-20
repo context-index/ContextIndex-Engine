@@ -31,6 +31,7 @@ public sealed record ChatSearchScope(IReadOnlyList<string> CollectionIds)
 }
 
 /// <summary>A found passage.</summary>
+/// <param name="Hit">The search hit with the passage and where it comes from.</param>
 public sealed record ChatPassage(SearchHit Hit)
 {
     /// <summary>The store of the passage when the engine has several.</summary>
@@ -38,6 +39,7 @@ public sealed record ChatPassage(SearchHit Hit)
 }
 
 /// <summary>The passages for a question, best first.</summary>
+/// <param name="Passages">The passages, best first.</param>
 public sealed record ChatRetrievalResult(IReadOnlyList<ChatPassage> Passages)
 {
     /// <summary>Why passages may be missing.</summary>

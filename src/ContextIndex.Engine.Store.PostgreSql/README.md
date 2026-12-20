@@ -14,7 +14,12 @@ hosts that already run a PostgreSQL server; applications with a local index use 
 dotnet add package ContextIndex.Engine.Store.PostgreSql --prerelease
 ```
 
+<!-- snippet: params string connectionString -->
 ```csharp
+using ContextIndex.Engine;
+using ContextIndex.Engine.Store.PostgreSql;
+using Npgsql;
+
 await using var dataSource = NpgsqlDataSource.Create(connectionString);
 await using var engine = await EngineBuilder.Create()
     .UseStore(new PostgreSqlIndexStore(dataSource, "books_index"))
@@ -32,6 +37,17 @@ await using var engine = await EngineBuilder.Create()
 The schema contains the text of the indexed documents. Access to it is controlled by the server's own rights; the engine does not encrypt it.
 
 How words, languages and vectors are searched: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#postgresql-store).
+
+## What it needs
+
+- The .NET 11 SDK or runtime and `ContextIndex.Engine` to use the store with.
+- A PostgreSQL server with the `vector` extension (pgvector); see "What the server needs" below. No native file in the package.
+
+## Related packages
+
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the engine that uses the store
+- [`ContextIndex.Engine.Store.Sqlite`](https://www.nuget.org/packages/ContextIndex.Engine.Store.Sqlite): the local alternative: one file, no server
+- [`ContextIndex.Engine.Testing`](https://www.nuget.org/packages/ContextIndex.Engine.Testing): the contract tests this store passes
 
 ## Status and licence
 

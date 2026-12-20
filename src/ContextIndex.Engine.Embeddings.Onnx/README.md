@@ -13,7 +13,13 @@ budget, and a choice of devices. It makes no network call and downloads nothing.
 dotnet add package ContextIndex.Engine.Embeddings.Onnx --prerelease
 ```
 
+<!-- snippet: params string modelsFolder, IndexStoreBase store -->
 ```csharp
+using ContextIndex.Engine;
+using ContextIndex.Engine.Embeddings.Onnx;
+using ContextIndex.Engine.Storage;
+
+// modelsFolder/multilingual-e5-small/ holds model.onnx and tokenizer.json; store is your store, for example a SqliteIndexStore.
 await using var provider = new OnnxEmbeddingProvider(
     OnnxEmbeddingModels.Find("multilingual-e5-small")!, new FolderModelSource(modelsFolder));
 
@@ -33,6 +39,18 @@ first call fails with `EmbeddingRuntimeMissing`.
 Before the first session the package switches off the telemetry of ONNX Runtime with the environment variables `ORT_DISABLE_TELEMETRY` and,
 on Windows, `ORT_RUNNING_UNIT_TESTS`. They apply to the whole process. The DirectML build 1.24.4 ignores both; there only its events after
 the start are switched off.
+
+## What it needs
+
+- The native ONNX Runtime, added by your application (`Microsoft.ML.OnnxRuntime`, or `.DirectML` for a GPU on Windows).
+- The files of a model, for example `multilingual-e5-small` (`model.onnx` and `tokenizer.json`) in a folder you provide. `ContextIndex.Engine.Models` can download and verify them.
+- `ContextIndex.Engine` to use it with, and a store package.
+
+## Related packages
+
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): `EngineBuilder.UseEmbeddings` takes the provider
+- [`ContextIndex.Engine.Models`](https://www.nuget.org/packages/ContextIndex.Engine.Models): downloads and checks the model files
+- [`ContextIndex.Engine.Chat`](https://www.nuget.org/packages/ContextIndex.Engine.Chat): answers from the index, with citations
 
 ## Status and licence
 

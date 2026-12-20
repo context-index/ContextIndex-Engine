@@ -13,8 +13,10 @@ failures and crashes.
 dotnet add package ContextIndex.Engine.Scheduling --prerelease
 ```
 
+<!-- snippet: params IndexEngine engine, CollectionSpec collection, IRunJournal journal, CancellationToken stopToken -->
 ```csharp
 using ContextIndex.Engine;
+using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Scheduling;
 
 // "engine" is an open IndexEngine, "collection" one of its collections, "journal" the run journal it uses.
@@ -37,6 +39,18 @@ Stop the scheduler and await `running` before you dispose the engine.
 
 What starts first, what is retried and what survives a restart:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#scheduling-index-runs).
+
+## What it needs
+
+- `ContextIndex.Engine` and an open `IndexEngine` to run. Nothing native, no model, no network access.
+- A consent port (`IRunConsent`): by default every run the scheduler proposes is refused, so write `RunConsent.Approve` or your own rule.
+- Optionally a run journal (`IRunJournal`, for example the `SqliteRunJournal`) to continue runs that a crash interrupted, and an `IScheduleStore` to keep what is waiting over a restart (default: in memory).
+
+## Related packages
+
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the engine whose collections it synchronises
+- [`ContextIndex.Engine.Hosting`](https://www.nuget.org/packages/ContextIndex.Engine.Hosting): runs the scheduler as a hosted service of a .NET host
+- [`ContextIndex.Engine.Store.Sqlite`](https://www.nuget.org/packages/ContextIndex.Engine.Store.Sqlite): also has the `SqliteRunJournal`
 
 ## Status and licence
 

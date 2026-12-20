@@ -55,6 +55,16 @@ All foreign text has the type `UntrustedText`. A page can contain instructions f
 declare `ToolEffect.Network` and return `result.ToUntrustedText().Value`: the Chat package marks tool results as data and asks your
 application before the tool runs.
 
+## What it needs
+
+- A SearXNG instance of your own (or one whose operator allows your use) with `json` listed in `search.formats`. No public instance is named.
+- Network access to it and to the pages it finds. No native file, no model. Needs only `Abstractions`.
+
+## Related packages
+
+- [`ContextIndex.Engine.Chat`](https://www.nuget.org/packages/ContextIndex.Engine.Chat): a web search tool for the chat orchestrator
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the index for local documents
+
 ## Tests against the real web
 
 The normal test suite is offline. To re-run the checks against real pages and a real SearXNG, set `CONTEXTINDEX_WEB_LIVE=1` (and `CONTEXTINDEX_WEB_LIVE_SEARXNG` to the base URL of your instance) and run the tests with the trait `Category=Live`. They request only harmless public pages.

@@ -8,6 +8,36 @@ All packages are named `ContextIndex.Engine.*` and share one version (lockstep, 
 the meta-package `ContextIndex.Engine.Starter`. No package is
 published yet.
 
+## All 16 packages at a glance
+
+One row per package. "Needs" lists the engine packages it references directly (`Abstractions` is behind every one of them and not repeated; NuGet
+restores all of them for you). "Your application provides" is what the package does not bring and a program must supply: a native library, a
+model, a server. "Download" is the compressed package alone, then the whole closure that one `dotnet add package` restores (the engine packages
+it needs and all third-party packages for every platform); both come from the table under [Pack sizes](#pack-sizes). Target framework: net11.0;
+`Abstractions` also targets net10.0. The first-time setup is the [Starter](#the-starter-package); a first program is
+[GETTING-STARTED.md](GETTING-STARTED.md).
+
+<!-- at-a-glance:begin -->
+| Package | What it is for | Needs | Your application provides | Native files it brings | Download (alone / closure) |
+|---|---|---|---|---|---|
+| `ContextIndex.Engine.Starter` | the easy start: one package that brings the six below it marked ★ | the six marked ★ | nothing | 288 (SQLite and TreeSitter, every platform) | 62 KiB / 117.45 MiB |
+| `ContextIndex.Engine` ★ | the engine: folders into an index, passages, keyword, vector and hybrid search with citations | `Abstractions` | an index store (`Store.Sqlite`, `Store.PostgreSql`) and the analyzers for the file types you read | none | 265 KiB / 551 KiB |
+| `ContextIndex.Engine.Abstractions` | the contracts: document model, store base classes, search types, events, ports; write your own store or connector | none | nothing | none | 286 KiB / 286 KiB |
+| `ContextIndex.Engine.Store.Sqlite` ★ | the index in one SQLite file, no server | `Engine` | a file path | 31 (SQLite, every platform) | 149 KiB / 27.84 MiB |
+| `ContextIndex.Engine.Store.PostgreSql` | the index in a schema of a PostgreSQL database; several processes, one write lease | `Abstractions` | a PostgreSQL server with the `vector` extension (pgvector) | none | 157 KiB / 1.05 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` ★ | Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | `Engine` | nothing | none | 88 KiB / 4.22 MiB |
+| `ContextIndex.Engine.Analyzers.Code` ★ | C#, TypeScript, Python, Java, Go, Rust and more, cut at their declarations | `Engine` | nothing | 257 (TreeSitter grammars, every platform; 63 to 71 MB per platform) | 95 KiB / 70.19 MiB |
+| `ContextIndex.Engine.Analyzers.Pdf` ★ | PDF into text with page numbers, read in a helper process | `Abstractions` | nothing on an installed .NET; a self-contained app calls `PdfHelper.RunIfRequested(args)` | none | 90 KiB / 16.30 MiB |
+| `ContextIndex.Engine.Hosting` ★ | the engine in a .NET generic host: opens and closes with the host, runs the scheduler | `Engine`, `Scheduling` | a host: `Microsoft.Extensions.Hosting` for `Host.CreateApplicationBuilder` (not brought by this package; a Worker Service has it) | none | 79 KiB / 743 KiB |
+| `ContextIndex.Engine.Scheduling` | when collections are synchronised: requests, file changes, rescans, retries, after a crash | `Engine` | a consent port (`RunConsent`); the default refuses every run the scheduler proposes | none | 113 KiB / 664 KiB |
+| `ContextIndex.Engine.Embeddings.Onnx` | search by meaning: local embeddings with ONNX Runtime | `Abstractions` | the native ONNX Runtime (`Microsoft.ML.OnnxRuntime`) and the model files | none | 120 KiB / 1.37 MiB |
+| `ContextIndex.Engine.Models` | installs and verifies model files (download or folder), pinned SHA-256 | `Abstractions` | the user's consent to a download; a models folder | none | 122 KiB / 408 KiB |
+| `ContextIndex.Engine.Chat` | answers from the index with citations; tools that run only after approval | `Engine` | a model behind `IChatModel`, an approval port | none | 124 KiB / 674 KiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 0.30.0 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 87 KiB / 6.70 MiB |
+| `ContextIndex.Engine.WebSearch` | web search through SearXNG, reads the best pages, marks the text untrusted | `Abstractions` | a SearXNG instance with the `json` format enabled | none | 110 KiB / 3.98 MiB |
+| `ContextIndex.Engine.Testing` | contract tests for your own store or run journal, an in-memory store, a virtual clock | `Engine` | an xunit.v3 test runner | none | 193 KiB / 1.61 MiB |
+<!-- at-a-glance:end -->
+
 ## In this repository now
 
 | Package | Target frameworks | Content | Third-party dependencies |

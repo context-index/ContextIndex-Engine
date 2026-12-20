@@ -14,6 +14,10 @@ dotnet add package ContextIndex.Engine.Analyzers.Documents --prerelease
 ```
 
 ```csharp
+using ContextIndex.Engine;
+using ContextIndex.Engine.Analyzers.Documents;
+using ContextIndex.Engine.Store.Sqlite;
+
 await using var engine = await EngineBuilder.Create()
     .UseStore(new SqliteIndexStore("index.db"))
     .AddAnalyzers(DocumentAnalyzers.Default)
@@ -23,6 +27,18 @@ await using var engine = await EngineBuilder.Create()
 Every limit is an option (`DocumentAnalyzerOptions`). A document that is damaged, protected by a password or above a limit is reported
 and left out; the run goes on. The package is managed code without native files. PDF is read by the package
 `ContextIndex.Engine.Analyzers.Pdf`.
+
+## What it needs
+
+- `ContextIndex.Engine` to use it with, and a store package.
+- Nothing native, no model, no network access. Managed code only (AngleSharp for the HTML tokenizer).
+
+## Related packages
+
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the engine that runs the analyzers
+- [`ContextIndex.Engine.Analyzers.Pdf`](https://www.nuget.org/packages/ContextIndex.Engine.Analyzers.Pdf): PDF files
+- [`ContextIndex.Engine.Analyzers.Code`](https://www.nuget.org/packages/ContextIndex.Engine.Analyzers.Code): source code
+- [`ContextIndex.Engine.Starter`](https://www.nuget.org/packages/ContextIndex.Engine.Starter): all three analyzers, a store and the engine in one package
 
 ## Status and licence
 

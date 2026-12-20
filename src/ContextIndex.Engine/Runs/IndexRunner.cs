@@ -31,6 +31,9 @@ public sealed record IndexRunnerOptions
 /// How a run ended. <see cref="Exception"/> is what stopped it, for the host's log. <see cref="JournalException"/> is set when the end
 /// could not be written; the journal then shows the run as running until <see cref="IndexRunner.RecoverStaleRunsAsync"/>.
 /// </summary>
+/// <param name="Run">The run as the journal has it at its end.</param>
+/// <param name="Exception">What stopped the run, or null.</param>
+/// <param name="JournalException">Set when the end could not be written to the journal; otherwise null.</param>
 public sealed record IndexRunOutcome(IndexRun Run, Exception? Exception, Exception? JournalException);
 
 /// <summary>

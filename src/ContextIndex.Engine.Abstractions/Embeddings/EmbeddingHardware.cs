@@ -15,6 +15,9 @@ namespace ContextIndex.Engine.Embeddings;
 public sealed record SpeedSample(string ModelId, string DeviceId, int Threads, int Chunks, long Tokens, TimeSpan Duration);
 
 /// <summary>The measured speed of one model on one device with one thread count. Recent samples count more.</summary>
+/// <param name="ModelId">The embedding model.</param>
+/// <param name="DeviceId">The device or devices that computed.</param>
+/// <param name="Threads">Inferences that ran at the same time.</param>
 public sealed record SpeedMeasurement(string ModelId, string DeviceId, int Threads)
 {
     /// <summary>Passages of the samples, weighted.</summary>
@@ -60,6 +63,8 @@ public enum EmbeddingDeviceState
 }
 
 /// <summary>A device that was tried when a model was loaded.</summary>
+/// <param name="DeviceId">The device that was tried.</param>
+/// <param name="State">What came of it.</param>
 public sealed record EmbeddingDeviceStatus(string DeviceId, EmbeddingDeviceState State)
 {
     /// <summary>
@@ -91,6 +96,7 @@ public interface IProbeVectorStore
 }
 
 /// <summary>What was found when a model was loaded on this machine. It contains no machine or user name.</summary>
+/// <param name="ModelId">The embedding model that was loaded.</param>
 public sealed record HardwareProfile(string ModelId)
 {
     /// <summary>The processor architecture, for example <c>X64</c>.</summary>

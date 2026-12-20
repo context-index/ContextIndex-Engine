@@ -56,3 +56,7 @@ First preview.
   documents, code and PDF files, and hosting. Embeddings, chat, models, web search, the PostgreSQL store and the test kit are not part of
   it; its README says how to add each. Packages can have a package-specific icon (`docs/brand/icons/<package id>.png`).
 - `ContextIndex.Engine.Testing`: contract tests for your own stores and run journals, an in-memory store, test fakes, a virtual clock.
+- Documentation for a first-time user: `docs/GETTING-STARTED.md` (index a folder and search it in five steps), one table of all 16 packages at
+  the top of `docs/PACKAGES.md`, and in every package README what it needs from the application and which packages go with it.
+  `scripts/check-doc-snippets.py` compiles the C# blocks of these documents, `scripts/run-samples.py` builds and runs the samples and checks
+  their output against their READMEs, and `tools/doc-coverage` counts public API without an XML summary.

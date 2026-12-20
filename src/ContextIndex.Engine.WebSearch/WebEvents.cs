@@ -31,6 +31,8 @@ public enum WebOperationOutcome
 }
 
 /// <summary>The measurements of one search or one page, published once when it ends. Carries no address, host, query or text.</summary>
+/// <param name="Operation">What was measured: a search or a page.</param>
+/// <param name="Outcome">How the operation ended.</param>
 public sealed record WebOperationMeasured(WebOperation Operation, WebOperationOutcome Outcome) : EngineEvent
 {
     /// <summary>From the start to the end, with <see cref="Waiting"/>.</summary>

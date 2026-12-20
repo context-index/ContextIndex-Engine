@@ -82,9 +82,16 @@ public sealed record DocumentChunk
 }
 
 /// <summary>An inclusive, 1-based line range.</summary>
+/// <param name="Start">First line, 1-based.</param>
+/// <param name="End">Last line, 1-based; not before <paramref name="Start"/>.</param>
 public readonly record struct LineRange(int Start, int End);
 
 /// <summary>What a store knows about a document's revision: used to skip unchanged documents.</summary>
+/// <param name="SourceId">The source the document belongs to.</param>
+/// <param name="Key">The document key within the source.</param>
+/// <param name="ChangeToken">The change token of the last write (for example size and time of a file), or null when the source gives none.</param>
+/// <param name="ContentHash">Hash of the extracted content.</param>
+/// <param name="AnalyzerFingerprint">Identifies the analyzer and its settings that read the document, or null when none did; a different fingerprint means the document is read again.</param>
 public sealed record DocumentState(
     Guid SourceId,
     string Key,
@@ -93,6 +100,9 @@ public sealed record DocumentState(
     string? AnalyzerFingerprint);
 
 /// <summary>Sets only the change token of a stored document (its content hash is unchanged).</summary>
+/// <param name="SourceId">The source the document belongs to.</param>
+/// <param name="Key">The document key within the source.</param>
+/// <param name="ChangeToken">The new change token, or null for none.</param>
 public sealed record RevisionUpdate(Guid SourceId, string Key, string? ChangeToken);
 
 /// <summary>A document as a store returns it. <see cref="Id"/> is store-internal and changes on every rebuild.</summary>
@@ -167,6 +177,7 @@ public sealed record StoredChunk
 }
 
 /// <summary>Filter and page of <c>ListDocumentsAsync</c>. <see cref="AfterId"/> is the cursor of the previous page.</summary>
+/// <param name="CollectionId">The collection to list.</param>
 public sealed record DocumentListQuery(string CollectionId)
 {
     /// <summary>Only documents of this source; null: every source.</summary>
@@ -186,15 +197,25 @@ public sealed record DocumentListQuery(string CollectionId)
 }
 
 /// <summary>One page of documents, ordered by id; <see cref="NextCursor"/> is null on the last page.</summary>
+/// <param name="Items">The documents of this page, ordered by id.</param>
+/// <param name="NextCursor">Pass it as <see cref="DocumentListQuery.AfterId"/> to get the next page; null on the last page.</param>
 public sealed record DocumentPage(IReadOnlyList<StoredDocument> Items, long? NextCursor);
 
 /// <summary>A section (heading path) of a document and the ordinal of its first chunk.</summary>
+/// <param name="HeadingPath">The headings above the section, outermost first.</param>
+/// <param name="FirstOrdinal">The ordinal of the first chunk of the section.</param>
 public sealed record DocumentSection(IReadOnlyList<string> HeadingPath, int FirstOrdinal);
 
 /// <summary>A document the store did not write, and why.</summary>
+/// <param name="CollectionId">The collection, or null when the write named none.</param>
+/// <param name="SourceId">The source of the document.</param>
+/// <param name="Key">The document key, or null when it had none.</param>
+/// <param name="Reason">Why the document was refused (a code of <see cref="EngineMessageCodes"/>).</param>
 public sealed record DocumentRejection(string? CollectionId, Guid SourceId, string? Key, EngineMessage Reason);
 
 /// <summary>Result of a document write: how many documents were written and which were rejected before the store was called.</summary>
+/// <param name="Written">Number of documents written.</param>
+/// <param name="Rejected">The documents that were refused before the store was called.</param>
 public sealed record UpsertResult(int Written, IReadOnlyList<DocumentRejection> Rejected)
 {
     /// <summary>Nothing written, nothing rejected.</summary>

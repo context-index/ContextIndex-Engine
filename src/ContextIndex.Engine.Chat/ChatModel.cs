@@ -28,6 +28,8 @@ public enum ChatRole
 public sealed record ChatToolCall(string Id, string ToolName, string Arguments);
 
 /// <summary>A message of a prompt.</summary>
+/// <param name="Role">Who the message is from.</param>
+/// <param name="Content">The text of the message.</param>
 public sealed record ChatMessage(ChatRole Role, string Content)
 {
     /// <summary>The calls an <see cref="ChatRole.Assistant"/> message asked for.</summary>
@@ -72,12 +74,16 @@ public sealed record ChatModelRequest(IReadOnlyList<ChatMessage> Messages)
 public abstract record ChatModelUpdate;
 
 /// <summary>The next piece of the answer.</summary>
+/// <param name="Text">The piece of text.</param>
 public sealed record ChatModelText(string Text) : ChatModelUpdate;
 
 /// <summary>A complete tool call.</summary>
+/// <param name="Call">The tool call the model asks for.</param>
 public sealed record ChatModelToolCall(ChatToolCall Call) : ChatModelUpdate;
 
 /// <summary>Exact token counts of the generation. Without it the engine counts with <see cref="IChatModel.CountTokens"/>.</summary>
+/// <param name="PromptTokens">Tokens of the prompt.</param>
+/// <param name="OutputTokens">Tokens the model generated.</param>
 public sealed record ChatModelUsage(int PromptTokens, int OutputTokens) : ChatModelUpdate;
 
 /// <summary>

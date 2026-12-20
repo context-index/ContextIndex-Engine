@@ -41,6 +41,10 @@ public enum MeasuredUnit
 /// One summary per stage and index run, or one per search. <see cref="Duration"/> is busy time: stages run in parallel, so the times
 /// of a run do not add up to its wall time (<see cref="Runs.IndexRun.Duration"/>). Carries no text, key or question.
 /// </summary>
+/// <param name="Stage">The stage.</param>
+/// <param name="Duration">The busy time of the stage.</param>
+/// <param name="Count">How many units the stage handled.</param>
+/// <param name="Unit">What <paramref name="Count"/> counts.</param>
 public sealed record StageMeasured(EngineStage Stage, TimeSpan Duration, long Count, MeasuredUnit Unit) : EngineEvent
 {
     /// <summary>The index run the stage belongs to; null for a search.</summary>
