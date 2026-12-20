@@ -144,6 +144,21 @@ public sealed partial class PostgreSqlIndexStore
         return removed;
     }
 
+    /// <summary>The statement of <see cref="ReuseEmbeddingsCoreAsync"/>; a test checks that its plan looks chunks up by their text hash.</summary>
+    internal static string ReuseEmbeddingsSql(PostgreSqlSchema tables) =>
+        $"""
+        INSERT INTO {tables.Embeddings}(chunk_id, model_id, dimensions, embedding)
+        SELECT c.id, v.model_id, v.dimensions, v.embedding
+        FROM {tables.Chunks} c JOIN {tables.Documents} d ON d.id = c.document_id CROSS JOIN LATERAL (
+            SELECT e.model_id, e.dimensions, e.embedding FROM {tables.Chunks} same JOIN {tables.Embeddings} e ON e.chunk_id = same.id
+                JOIN {tables.Documents} o ON o.id = same.document_id
+            WHERE same.text_hash = c.text_hash AND same.heading_path IS NOT DISTINCT FROM c.heading_path
+                AND o.title IS NOT DISTINCT FROM d.title AND e.model_id = (SELECT id FROM {tables.Models} WHERE name = $2)
+            ORDER BY same.id LIMIT 1) v
+        WHERE d.collection_id = $1
+            AND NOT EXISTS (SELECT FROM {tables.Embeddings} x WHERE x.chunk_id = c.id AND x.model_id = v.model_id)
+        """;
+
     /// <summary>
     /// Native deduplication: a pending chunk gets a copy of the vector of any chunk with the same model, text hash, heading path and
     /// document title, so it needs no embedding run.
@@ -151,20 +166,7 @@ public sealed partial class PostgreSqlIndexStore
     protected override async ValueTask<long> ReuseEmbeddingsCoreAsync(string collectionId, string model, CancellationToken cancellationToken)
     {
         await using var write = await BeginWriteAsync(cancellationToken);
-        long reused = await write.Connection.ExecuteAsync(
-            $"""
-            INSERT INTO {_t.Embeddings}(chunk_id, model_id, dimensions, embedding)
-            SELECT c.id, v.model_id, v.dimensions, v.embedding
-            FROM {_t.Chunks} c JOIN {_t.Documents} d ON d.id = c.document_id CROSS JOIN LATERAL (
-                SELECT e.model_id, e.dimensions, e.embedding FROM {_t.Chunks} same JOIN {_t.Embeddings} e ON e.chunk_id = same.id
-                    JOIN {_t.Documents} o ON o.id = same.document_id
-                WHERE same.text_hash = c.text_hash AND same.heading_path IS NOT DISTINCT FROM c.heading_path
-                    AND o.title IS NOT DISTINCT FROM d.title AND e.model_id = (SELECT id FROM {_t.Models} WHERE name = $2)
-                ORDER BY same.id LIMIT 1) v
-            WHERE d.collection_id = $1
-                AND NOT EXISTS (SELECT FROM {_t.Embeddings} x WHERE x.chunk_id = c.id AND x.model_id = v.model_id)
-            """,
-            [collectionId, Sql.Encode(model)], cancellationToken);
+        long reused = await write.Connection.ExecuteAsync(ReuseEmbeddingsSql(_t), [collectionId, Sql.Encode(model)], cancellationToken);
         if (reused > 0)
         {
             await BumpGenerationAsync(write.Connection, collectionId, cancellationToken);

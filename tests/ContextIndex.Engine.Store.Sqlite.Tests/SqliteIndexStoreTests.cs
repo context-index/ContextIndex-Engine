@@ -231,6 +231,85 @@ public sealed class SqliteIndexStoreTests : IAsyncDisposable
 
     public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Reusing_vectors_looks_chunks_up_by_their_text_hash(bool hasStatistics)
+    {
+        var path = await CreateRebuildAsync("plan", 50);
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        await connection.OpenAsync(Ct);
+        await using var command = connection.CreateCommand();
+        if (hasStatistics)
+        {
+            command.CommandText = "ANALYZE;";
+            await command.ExecuteNonQueryAsync(Ct);
+        }
+        command.CommandText = "EXPLAIN QUERY PLAN " + SqliteIndexStore.ReuseEmbeddingsSql;
+        command.Parameters.AddWithValue("@c", "new");
+        command.Parameters.AddWithValue("@m", "m");
+        var plan = new List<string>();
+        await using (var reader = await command.ExecuteReaderAsync(Ct))
+        {
+            while (await reader.ReadAsync(Ct))
+            {
+                plan.Add(reader.GetString(3));
+            }
+        }
+        Assert.Contains("SEARCH c2 USING INDEX chunks_text_hash (text_hash=?)", plan);
+        Assert.Contains(plan, step => step.StartsWith("SEARCH e2 ", StringComparison.Ordinal) && step.Contains("chunk_id=?", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan, step => step.StartsWith("SCAN ", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan, step => step.Contains("TEMP B-TREE", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_work_to_reuse_a_vector_does_not_grow_with_the_store()
+    {
+        const int Small = 100;
+        const int Large = 1_600;
+        var small = await CountReuseStepsAsync("small", Small) / Small;
+        var large = await CountReuseStepsAsync("large", Large) / Large;
+        // Instructions of the SQLite virtual machine per passage, not time: equal up to the depth of the trees.
+        Assert.True(large < small * 2, $"{small} instructions per passage with {Small} passages, {large} with {Large}.");
+    }
+
+    private async Task<long> CountReuseStepsAsync(string name, int passages)
+    {
+        var path = await CreateRebuildAsync(name, passages);
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        await connection.OpenAsync(Ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = SqliteIndexStore.ReuseEmbeddingsSql;
+        command.Parameters.AddWithValue("@c", "new");
+        command.Parameters.AddWithValue("@m", "m");
+        var steps = 0L;
+        SQLitePCL.raw.sqlite3_progress_handler(connection.Handle, 1, _ => { steps++; return 0; }, null);
+        Assert.Equal(passages, await command.ExecuteNonQueryAsync(Ct));
+        SQLitePCL.raw.sqlite3_progress_handler(connection.Handle, 0, null, null);
+        Assert.True(steps > passages);
+        return steps;
+    }
+
+    /// <summary>A store as a rebuild finds it: every passage with a vector in one collection and again without one in another.</summary>
+    private async Task<string> CreateRebuildAsync(string name, int passages)
+    {
+        var path = _factory.PathOf(name);
+        await using var store = new SqliteIndexStore(path);
+        await store.OpenAsync(cancellationToken: Ct);
+        var documents = Enumerable.Range(0, passages).Select(i => Document("doc " + i)).ToList();
+        await store.UpsertDocumentsAsync([.. documents.Select(d => d with { CollectionId = "old" })], Ct);
+        long? cursor = null;
+        do
+        {
+            var page = await store.GetPendingEmbeddingsPageAsync("old", "m", cursor, 1_000, Ct);
+            await store.StoreEmbeddingsAsync("old", "m", [.. page.Items.Select(p => new ChunkEmbedding(p.ChunkId, new float[] { 1, 0 }))], Ct);
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+        await store.UpsertDocumentsAsync([.. documents.Select(d => d with { CollectionId = "new" })], Ct);
+        return path;
+    }
+
     private async Task<string> CreateWithDocumentAsync(string name)
     {
         var path = _factory.PathOf(name);
