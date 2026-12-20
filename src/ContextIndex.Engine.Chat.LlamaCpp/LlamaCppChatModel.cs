@@ -3,7 +3,9 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Text;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
@@ -16,6 +18,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private readonly LlamaCppModelOptions _options;
     private readonly ILlamaBackend _backend;
     private readonly ILlamaVocabulary _vocabulary;
+    private readonly SearchValues<string> _controlTokens;
     private readonly Lock _vocabularyLock = new();
     private readonly SemaphoreSlim _slots;
     private readonly CancellationTokenSource _disposing = new();
@@ -35,6 +38,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         _options = options;
         _backend = backend;
         _vocabulary = vocabulary;
+        _controlTokens = SearchValues.Create(
+            [.. vocabulary.ControlTokens.Where(token => token.Length > 1 && !string.IsNullOrWhiteSpace(token))], StringComparison.Ordinal);
         _slots = new SemaphoreSlim(options.MaxParallelGenerations);
         _idleTimer = options.TimeProvider.CreateTimer(_ => _ = UnloadIdleAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Info = info;
@@ -88,7 +93,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     public int CountTokens(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return text.Length == 0 ? 0 : WithVocabulary(vocabulary => vocabulary.Count(text, wholePrompt: false));
+        return text.Length == 0 ? 0 : WithVocabulary(vocabulary => vocabulary.Count(WithoutControlTokens(text), wholePrompt: false));
     }
 
     /// <inheritdoc/>
@@ -166,6 +171,33 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         return each + Math.Max(0, (two - (2 * each) + 1) / 2);
     }
 
+    /// <summary>
+    /// The runtime reads the control tokens of the whole prompt, so one in the text of a message would count like one of the template: it
+    /// could end the message and begin another one. Changing the first character makes it ordinary text.
+    /// </summary>
+    private string WithoutControlTokens(string text)
+    {
+        var rest = text.AsSpan();
+        var at = rest.IndexOfAny(_controlTokens);
+        if (at < 0)
+        {
+            return text;
+        }
+        var result = new StringBuilder(text.Length + 16);
+        for (; at >= 0; at = rest.IndexOfAny(_controlTokens))
+        {
+            result.Append(rest[..at]);
+            _ = rest[at] switch
+            {
+                '<' => result.Append('‹'),
+                '[' => result.Append('［'),
+                var first => result.Append(first).Append(' '),
+            };
+            rest = rest[(at + 1)..];
+        }
+        return result.Append(rest).ToString();
+    }
+
     private static string RoleName(ChatRole role) => role switch
     {
         ChatRole.System => "system",
@@ -184,7 +216,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             // Checked before the weights are loaded: a prompt that does not fit costs nothing.
             var (prompt, promptTokens) = WithVocabulary(vocabulary =>
             {
-                var rendered = vocabulary.Render([.. request.Messages.Select(message => new TemplateMessage(RoleName(message.Role), message.Content))]);
+                var rendered = vocabulary.Render([.. request.Messages.Select(message => new TemplateMessage(RoleName(message.Role), WithoutControlTokens(message.Content)))]);
                 return (rendered, vocabulary.Count(rendered, wholePrompt: true));
             });
             var maxTokens = Math.Min(request.MaxOutputTokens, Info.ContextTokens - promptTokens);

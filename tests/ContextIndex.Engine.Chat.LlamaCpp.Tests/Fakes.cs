@@ -20,6 +20,8 @@ internal sealed class FakeBackend : ILlamaBackend
 
     public bool HasGpu { get; set; }
 
+    public IReadOnlyList<string> ControlTokens { get; set; } = [];
+
     /// <summary>Runs at the beginning of a load.</summary>
     public Action<CancellationToken> OnLoad { get; set; } = _ => { };
 
@@ -61,6 +63,8 @@ internal sealed class FakeBackend : ILlamaBackend
     private sealed class Vocabulary(FakeBackend backend) : ILlamaVocabulary
     {
         public int TrainedContextTokens => backend.TrainedContextTokens;
+
+        public IReadOnlyList<string> ControlTokens => backend.ControlTokens;
 
         public int Count(string text, bool wholePrompt) =>
             text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length + (wholePrompt ? 1 : 0);
