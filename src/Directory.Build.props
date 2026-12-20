@@ -20,12 +20,13 @@
     <Authors>Husam Ebish</Authors>
     <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageIcon>contextindex-icon-128.png</PackageIcon>
+    <PackageIcon>icon-512.png</PackageIcon>
     <PackageTags>contextindex;search;full-text-search;vector-search;hybrid-search;indexing;embeddings;rag;sqlite</PackageTags>
     <PackageProjectUrl>https://github.com/context-index/ContextIndex-Engine</PackageProjectUrl>
     <PackageReleaseNotes>https://github.com/context-index/ContextIndex-Engine/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <RepositoryUrl>https://github.com/context-index/ContextIndex-Engine</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <RepositoryBranch>main</RepositoryBranch>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Debugging into the packages: Source Link (part of the .NET SDK) and symbol packages. -->
@@ -33,8 +34,8 @@
     <DebugType>portable</DebugType>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <!-- Compares the target frameworks of a package with each other. After the first release set PackageValidationBaselineVersion
-         to it, so that a breaking change fails the pack. -->
+    <!-- Compares the target frameworks of a package with each other. No PackageValidationBaselineVersion for the first release
+         (0.1.0-preview.1); after it set the property to it, so that a breaking change fails the pack. -->
     <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
   <ItemGroup>
@@ -42,6 +43,6 @@
     <None Include="$(MSBuildThisFileDirectory)../LICENSE.md" Pack="true" PackagePath="\" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../natives.json" Pack="true" PackagePath="\" Visible="false" />
-    <None Include="$(MSBuildThisFileDirectory)../docs/brand/contextindex-icon-128.png" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../docs/brand/icon-512.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 </Project>

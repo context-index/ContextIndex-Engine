@@ -8,6 +8,12 @@ Chat over an index of [ContextIndex.Engine](https://github.com/context-index/Con
 builds a prompt that fits the model, streams the answer and says which passages the answer cites. The model can ask for tools of your
 application; a tool runs only after your application approved the call.
 
+## Install
+
+```
+dotnet add package ContextIndex.Engine.Chat --prerelease
+```
+
 The package contains no model and no model runtime. You connect one by implementing `IChatModel`.
 
 ```csharp
@@ -57,3 +63,4 @@ but no prompt can rule it out. The approval is the protection: show the user the
 Preview: the API still changes. Source-available under the
 [ContextIndex Engine Source Available License 1.0](https://github.com/context-index/ContextIndex-Engine/blob/main/LICENSE.md): use inside any application is allowed, offering the engine itself as a
 competing library or service is not. Source, issues and documentation: [github.com/context-index/ContextIndex-Engine](https://github.com/context-index/ContextIndex-Engine).
+All packages, their dependencies and sizes: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md).

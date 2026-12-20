@@ -6,6 +6,8 @@
   <!-- The managed part of ONNX Runtime only: the host adds the native package (Microsoft.ML.OnnxRuntime, .DirectML, .Gpu.Linux). The
        version is the lowest supported one, so that hosts with the older DirectML package can keep it; the native package raises it. -->
   <PropertyGroup>
+    <Title>ContextIndex Local embeddings (ONNX Runtime)</Title>
+    <PackageTags>$(PackageTags);onnx;onnxruntime;local-ai</PackageTags>
     <Description>Local embeddings for ContextIndex Engine with ONNX Runtime: tokenizers, pooling, batching within a memory budget and device selection. The application adds the native ONNX Runtime package.</Description>
     <RootNamespace>ContextIndex.Engine.Embeddings.Onnx</RootNamespace>
   </PropertyGroup>

@@ -10,6 +10,8 @@
   <PropertyGroup>
     <RootNamespace>ContextIndex.Engine.Testing</RootNamespace>
     <IsTestProject>false</IsTestProject>
+    <Title>ContextIndex Store contract tests</Title>
+    <PackageTags>$(PackageTags);testing;xunit;contract-tests</PackageTags>
     <Description>Store contract tests (REQUIRED and OPTIONAL), an in-memory index store and test fakes for ContextIndex Engine stores.</Description>
     <!-- xUnit1051: the contract tests pass TestContext.Current.CancellationToken where it matters; not every call needs it.
          CS1591: the names of the contract tests say what they check. -->

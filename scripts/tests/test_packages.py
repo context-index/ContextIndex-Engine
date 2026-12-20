@@ -57,6 +57,16 @@ NATIVES = {
 }
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(32)
+DESCRIPTION = "Demonstrates what the package does in one honest sentence."
+
+
+def readme(package_id, extra=""):
+    return (f"<!-- header -->\n# {package_id}\n\nA demo package that does one thing.\n\n## Install\n\n```\ndotnet add package {package_id} --prerelease\n```\n\n"
+            "```csharp\nConsole.WriteLine(1);\n```\n\n## Licence\n\nSee [LICENSE.md](https://example.org/LICENSE.md). "
+            "All packages: [docs/PACKAGES.md](https://example.org/docs/PACKAGES.md).\n" + extra)
+
+
 class Workspace:
     """A repository with two engine packages: Demo depends on Demo.Core and on the third-party package Native.Lib, which depends on
     Other.Lib. A build-only package is in the restore result, but not in the package."""
@@ -73,6 +83,9 @@ class Workspace:
         self.third_party("Other.Lib", "3.0.0", '<license type="expression">Apache-2.0</license>', {"lib/other.dll": pe(0x14C, True)})
         self.third_party("Build.Only", "1.0.0", '<license type="expression">GPL-3.0-only</license>', {"tools/tool.so": elf(62)})
         self.extra = {}
+        self.readme_extra, self.fields, self.icon = "", {}, PNG
+        (root / "docs" / "brand").mkdir(parents=True)
+        (root / "docs" / "brand" / "icon-512.png").write_bytes(PNG)
         self.write()
         self.pack()
 
@@ -111,14 +124,17 @@ class Workspace:
         (source / "obj" / "project.assets.json").write_text(json.dumps({
             "targets": {"net11.0": target, "net11.0/win-x64": {}}, "libraries": details, "packageFolders": {str(self.cache): {}}}), encoding="utf-8")
         group = "".join(f'<dependency id="{name}" version="{version}" />' for name, version in dependencies.items())
+        fields = {"title": "Demo title", "description": DESCRIPTION, "tags": "contextindex;a;b;c", "icon": "icon-512.png", **self.fields}
+        shown = "".join(f"<{name}>{value}</{name}>" for name, value in fields.items() if value is not None)
         nuspec = (
-            f'<package xmlns="urn:x"><metadata><id>{package_id}</id><version>1.0.0</version><authors>Me</authors><description>d</description>'
-            '<tags>t</tags><readme>README.md</readme><icon>i</icon><license type="file">LICENSE.md</license><projectUrl>u</projectUrl>'
-            f'<releaseNotes>r</releaseNotes><copyright>c</copyright><repository type="git" commit="{COMMIT}" />'
+            f'<package xmlns="urn:x"><metadata><id>{package_id}</id><version>1.0.0</version><authors>Me</authors>{shown}'
+            '<readme>README.md</readme><license type="file">LICENSE.md</license><projectUrl>u</projectUrl>'
+            f'<releaseNotes>r</releaseNotes><copyright>c</copyright><repository type="git" url="https://github.com/x/y" branch="main" commit="{COMMIT}" />'
             f'<dependencies><group targetFramework="net11.0">{group}</group></dependencies></metadata></package>')
         files = {
             "[Content_Types].xml": '<Types><Default Extension="json" ContentType="application/octet" /></Types>', f"{package_id}.nuspec": nuspec,
-            "README.md": "r", "LICENSE.md": "licence", "THIRD-PARTY-NOTICES.md": "n", "contextindex-icon-128.png": "i",
+            "README.md": readme(package_id, self.readme_extra), "LICENSE.md": "licence", "THIRD-PARTY-NOTICES.md": "n",
+            "icon-512.png": self.icon,
             "natives.json": (self.root / "natives.json").read_text(encoding="utf-8"),
             f"lib/net11.0/{package_id}.dll": pe(0x14C, True), f"lib/net11.0/{package_id}.xml": "<doc />",
             **(self.extra if package_id == "Demo" else {})}
@@ -394,6 +410,52 @@ class PackageTests(unittest.TestCase):
         errors = self.work.check()[0]
         self.assertError(errors, "no symbol package")
         self.assertError(errors, "differ from the projects")
+
+    # Metadata, README and icon
+
+    def release_with(self, **settings):
+        for name, value in settings.items():
+            setattr(self.work, name, value)
+        return self.work.release()[0]
+
+    def test_a_missing_field_icon_or_tag_fails(self):
+        self.assertError(self.release_with(fields={"title": None}), "no title")
+        self.assertError(self.release_with(fields={"description": None}), "no description")
+        self.assertError(self.release_with(fields={"tags": None}), "no tags")
+        self.assertError(self.release_with(fields={"tags": "a;b"}), "tags need contextindex")
+        self.assertError(self.release_with(fields={"icon": None}), "no icon")
+        self.assertError(self.release_with(fields={"icon": "i.png"}), "icon must be icon-512.png")
+
+    def test_a_weak_description_or_title_fails(self):
+        self.assertError(self.release_with(fields={"description": "A package."}), "one real sentence")
+        self.assertError(self.release_with(fields={"description": "TODO write a description for this package."}), "one real sentence")
+        self.assertError(self.release_with(fields={"title": "Demo"}), "title must be a readable name")
+
+    def test_the_icon_must_be_a_png_in_the_package_and_in_the_repository(self):
+        self.assertError(self.release_with(icon=b"not a picture"), "not a PNG")
+        (self.work.root / "docs" / "brand" / "icon-512.png").unlink()
+        self.assertError(self.work.check()[0], "docs/brand/icon-512.png is missing")
+
+    def test_a_readme_without_install_line_example_link_or_licence_fails(self):
+        for part, message in (("dotnet add package", "install line"), ("```csharp", "C# example"), ("docs/PACKAGES.md", "PACKAGES.md"),
+                              ("LICENSE.md", "licence")):
+            with self.subTest(part):
+                self.work.release()
+                path = self.work.packages / "Demo.1.0.0.nupkg"
+                broken = readme("Demo").replace(part, "x")
+                self.work.project("Demo", {"Demo.Core": "1.0.0", "Native.Lib": "2.0.0"})
+                self.assertIn(message, " ".join(check_packages.readme_problems(self._with_readme(path, broken))))
+
+    def _with_readme(self, path, text):
+        package = engine.read_package(path)
+        package.files["README.md"] = text.encode("utf-8")
+        return package
+
+    def test_a_readme_with_a_placeholder_or_a_wrong_start_fails(self):
+        self.assertError(self.release_with(readme_extra="\nTODO: write this.\n"), "placeholder")
+        self.assertError(self.release_with(readme_extra="\nLorem ipsum dolor.\n"), "placeholder")
+        package = self._with_readme(self.work.packages / "Demo.1.0.0.nupkg", "# Other\n\nText.\n")
+        self.assertError(check_packages.readme_problems(package), "must start with the heading # Demo")
 
 
 if __name__ == "__main__":

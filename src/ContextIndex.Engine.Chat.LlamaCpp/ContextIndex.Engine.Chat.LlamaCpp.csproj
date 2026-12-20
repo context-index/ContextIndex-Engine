@@ -5,6 +5,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Local GGUF models through llama.cpp. Managed only: the application adds the native backend package it wants. -->
   <PropertyGroup>
+    <Title>ContextIndex Local chat models (llama.cpp)</Title>
+    <PackageTags>$(PackageTags);chat;llm;llama-cpp;gguf;local-ai</PackageTags>
     <Description>Local GGUF chat models for ContextIndex Engine through llama.cpp (LLamaSharp). Contains no native library: your application adds the LLamaSharp backend package for its platform.</Description>
     <!-- The generated code of LibraryImport (LlamaNative). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
