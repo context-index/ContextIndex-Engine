@@ -165,8 +165,11 @@ internal sealed class FakeWeb : IWebHostResolver, IAsyncDisposable
                     }
                     lines.Add(text);
                 }
-                var headers = lines.Skip(1).Select(header => header.Split(": ", 2)).ToDictionary(pair => pair[0], pair => pair[1], StringComparer.OrdinalIgnoreCase);
-                var request = new FakeRequest(headers["Host"], lines[0].Split(' ')[1], headers);
+                if (Parse(lines) is not { } request)
+                {
+                    await stream.WriteAsync("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), _stop.Token);
+                    return;
+                }
                 Requests.Enqueue(request);
                 if (_routes.TryGetValue(request.Host + request.Target.Split('?')[0], out var answer))
                 {
@@ -182,5 +185,27 @@ internal sealed class FakeWeb : IWebHostResolver, IAsyncDisposable
                 // The package closed the connection, or the test ended.
             }
         }
+    }
+
+    /// <summary>
+    /// The request line and the headers, or null for bytes that are no HTTP request. The fake web speaks no TLS, so an https request sends
+    /// it a TLS client hello, whose random bytes can hold an empty line; that must end as a bad request and not fail the test that uses this.
+    /// </summary>
+    private static FakeRequest? Parse(List<string> lines)
+    {
+        if (lines.Count == 0 || lines[0].Split(' ') is not [{ Length: > 0 }, { Length: > 0 } target, { Length: > 0 }])
+        {
+            return null;
+        }
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in lines.Skip(1))
+        {
+            var colon = line.IndexOf(':', StringComparison.Ordinal);
+            if (colon <= 0 || !headers.TryAdd(line[..colon], line[(colon + 1)..].Trim()))
+            {
+                return null;
+            }
+        }
+        return headers.TryGetValue("Host", out var host) ? new FakeRequest(host, target, headers) : null;
     }
 }
