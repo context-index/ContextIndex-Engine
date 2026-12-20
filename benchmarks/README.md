@@ -27,7 +27,7 @@ Run it from the repository root. It writes one CSV file per area to `benchmarks/
 PostgreSQL is measured when `CONTEXTINDEX_TEST_POSTGRES` has the connection string of a database with UTF-8 encoding whose user may create
 the extension `vector`. The measurements leave schemas with the prefix `benchmark_` in it: use a database made for this.
 
-`vector-limits` needs up to 6 GB of memory.
+`vector-limits` needs up to 7.5 GB of memory. Its case with 5,600,000 vectors is expected to fail: it shows the largest size of one index.
 
 ## What is measured
 

@@ -35,6 +35,46 @@ Other programs worked on the same computer and the same disk during the measurem
 spread between repetitions is large for that reason. `other_processor_load_before` in the CSV files is how busy the processors were just
 before each measurement.
 
+## Giving passages their vectors
+
+The engine gives every passage of a SQLite index a vector that costs almost nothing to compute (under 1 second in total for 50,000), so this
+is the engine's own work:
+
+| Passages | Time (s) | Passages per second | Processor time (s) |
+|---:|---:|---:|---:|
+| 10,000 | 9.6 (9.6-9.8) | 1,037 (1,020-1,044) | 7.1 (7.1-7.1) |
+| 25,000 | 54.8 (52.7-59.0) | 456 (424-474) | 47.4 (45.1-47.9) |
+| 50,000 | 234.7 (231.8-235.1) | 213 (213-216) | 215.7 (214.1-217.2) |
+
+**This is slow, and it gets slower with size:** twice the passages take about four times as long.
+
+## Memory of the in-memory vector index
+
+One index over generated vectors with 384 dimensions, no store behind it. An index needs 436 bytes per vector. The process needs more: its
+peak is what a memory limit of the process has to allow.
+
+| Vectors | Index (MB) | Peak of the process (MB) | Search p50 (ms) | p95 (ms) | p99 (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 1,000,000 | 416 | 1,166 (1,166-1,167) | 34.3 (33.6-34.5) | 39.1 (39.0-43.2) | 40.6 (40.2-45.6) |
+| 2,000,000 | 832 | 2,333 (2,318-2,339) | 67.5 (64.7-67.7) | 71.7 (71.6-72.7) | 75.5 (74.0-79.2) |
+| 4,000,000 | 1,663 | 4,524 (4,409-4,614) | 138.3 (134.1-138.5) | 151.7 (149.3-160.6) | 161.2 (155.6-164.1) |
+| 5,500,000 | 2,287 | 7,157 (7,155-7,173) | 182.7 (181.5-186.3) | 195.9 (192.9-216.9) | 204.3 (198.1-218.9) |
+| 5,600,000 | fails | | | | |
+
+Where it stops fitting:
+
+| Budget | For the index alone (calculated) | For the whole process (measured sizes) |
+|---|---|---|
+| 2 GB | 4.9 million vectors | between 1 and 2 million |
+| 4 GB | not reachable with one index | between 2 and 4 million |
+| 8 GB | not reachable with one index | 5.5 million fit; the next measured size fails for another reason |
+
+One index cannot hold more than about 5.59 million vectors of 384 dimensions, whatever the memory: its data is one array, and loading more
+ends with an `OverflowException`.
+
+**An index above its configured budget is loaded again for every search.** With 1,000,000 vectors and a budget of 256 MB, six searches loaded
+it six times and took 10.2 s each (10.1-10.7, including generating the vectors).
+
 ## Size on disk
 
 100,000 passages of about 1,350 characters (159 MB of text in UTF-8), SQLite store, 384 dimensions. All three repetitions gave the same sizes.
