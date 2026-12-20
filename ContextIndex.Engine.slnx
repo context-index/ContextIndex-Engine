@@ -18,6 +18,13 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/ContextIndex.Engine.Benchmarks/ContextIndex.Engine.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/IndexAndSearch/IndexAndSearch.csproj" />
+    <Project Path="samples/SemanticSearch/SemanticSearch.csproj" />
+    <Project Path="samples/ChatWithApproval/ChatWithApproval.csproj" />
+    <Project Path="samples/ScheduledReindex/ScheduledReindex.csproj" />
+    <Project Path="samples/DocumentsAndCode/DocumentsAndCode.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ContextIndex.Engine.Tests/ContextIndex.Engine.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Analyzers.Documents.Tests/ContextIndex.Engine.Analyzers.Documents.Tests.csproj" />
@@ -27,5 +34,6 @@
     <Project Path="tests/ContextIndex.Engine.Chat.Tests/ContextIndex.Engine.Chat.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Scheduling.Tests/ContextIndex.Engine.Scheduling.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Store.Sqlite.Tests/ContextIndex.Engine.Store.Sqlite.Tests.csproj" />
+    <Project Path="tests/ContextIndex.Engine.Samples.Tests/ContextIndex.Engine.Samples.Tests.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,3 @@
+Team meeting, Monday
+
+We agreed to move the release to the first week of the month. The documentation needs another review, and the support team will test the installer on a clean machine.

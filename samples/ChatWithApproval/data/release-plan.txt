@@ -1,0 +1,3 @@
+Release plan
+
+The release moves to the first week of the month. Support tests the installer on a clean machine before it ships.

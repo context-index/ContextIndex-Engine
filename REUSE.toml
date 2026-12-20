@@ -10,3 +10,10 @@ path = ["**/*.json", "**/*.png", "**/PublicAPI.Shipped.txt", "**/PublicAPI.Unshi
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 Husam Ebish"
 SPDX-License-Identifier = "LicenseRef-ContextIndex-Engine-1.0"
+
+# The files the samples index (their content is the sample data, a licence header would change what the samples find).
+[[annotations]]
+path = ["samples/*/data/**"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Husam Ebish"
+SPDX-License-Identifier = "LicenseRef-ContextIndex-Engine-1.0"
