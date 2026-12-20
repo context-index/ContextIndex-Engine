@@ -12,6 +12,7 @@ import os
 import pathlib
 import re
 import sys
+import time
 import zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -98,6 +99,18 @@ def sbom_problems(package, direct, dependencies):
     return []
 
 
+def replace(source, target, attempts=20, delay=0.25):
+    """os.replace, again for a few seconds: on Windows a virus scanner that reads a new file refuses the replacement for a moment."""
+    for attempt in range(1, attempts + 1):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == attempts:
+                raise
+            time.sleep(delay)
+
+
 def embed(path, content):
     """Puts the SBOM into the package, instead of an older one."""
     temporary = path.with_suffix(".tmp")
@@ -110,7 +123,7 @@ def embed(path, content):
             if entry.filename != engine.SBOM_PATH:
                 target.writestr(entry, source.read(entry))
         target.writestr(engine.SBOM_PATH, content)
-    os.replace(temporary, path)
+    replace(temporary, path)
 
 
 def make(folder, copies=None, repository=engine.REPOSITORY):

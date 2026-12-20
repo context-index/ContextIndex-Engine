@@ -43,6 +43,21 @@ CI builds and runs all tests in Debug on every platform, and packs once, in Rele
 The tests of right-to-left PDF text draw their own glyphs and need no installed font, so they run on every platform. There is no test yet
 that prints a document with real Arabic fonts.
 
+## How an application can be published
+
+Tried on win-x64 with the packages of 0.1.0-preview.1 and an application that uses the engine, the SQLite store, the document analyzers and
+hosting:
+
+| Publish | Result |
+|---|---|
+| framework-dependent | works |
+| self-contained, single file | works; `e_sqlite3.dll` lies next to the program, or inside it with `IncludeNativeLibrariesForSelfExtract` |
+| trimmed (`PublishTrimmed`) | **not supported**: the build warns (`IL2026`, `IL2070` and others), and the SQLite store does not open |
+| Native AOT (`PublishAot`) | **not supported**: the build warns (`IL3050` and others), and the SQLite store does not open |
+
+The reasons are Dapper, which makes code at run time and reads properties by reflection, and JSON serialisation by reflection in the engine
+and the store. Do not suppress these warnings: the program builds and then fails when it starts.
+
 ## Native files
 
 Sizes in bytes. The processor was read from the files, not from the folder names.
