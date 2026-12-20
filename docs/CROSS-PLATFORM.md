@@ -1,0 +1,104 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+# Tests on other systems
+
+What has been run outside Windows x64, with the numbers, and what has not. Which native files exist for which platform is in
+[PLATFORMS.md](PLATFORMS.md).
+
+## How to run the tests on Linux
+
+```
+bash scripts/test-linux.sh
+```
+
+needs Docker and Git; on Windows run it in Git Bash. It builds the engine in the container image of the .NET SDK named in `global.json`,
+starts a PostgreSQL server with pgvector beside it, runs every test project, packs the packages, checks them and installs them
+into new projects (`scripts/test-install.py`). The head of the script lists the options: one project, one class, only tests, only packages,
+another processor, real models.
+
+The container may use 7 GB of memory by default. On a computer with little free memory, `ENGINE_LINUX_MEMORY=3g ENGINE_LINUX_BUILD_JOBS=1` is enough.
+
+The sources are a Git checkout inside the container, not a mounted folder. A folder of a Windows computer ignores upper and lower case in file
+names, so it would hide an error of that kind.
+
+## Results
+
+Measured on 20 December 2026 at commit `ba1dd54`, on an x64 computer. The container had 3 GB of memory and 4 processors.
+
+| System | What ran | Result |
+|---|---|---|
+| Linux x64: Ubuntu 26.04, glibc 2.43, .NET SDK 11.0.100 | all test projects in Debug, PostgreSQL 18 with pgvector 0.8.7, real models | 2,577 tests: 2,543 passed, 0 failed, 34 skipped |
+| the same | all test projects at the same time (`--together`), as in CI | the same numbers, 0 failed |
+| the same | pack in Release, SBOM, `check-packages.py` | 16 packages without an error |
+| the same | `test-install.py`: every package installed into a new project, built and used | 16 packages installed and used |
+| Linux ARM64, **emulated** on the same computer | `ContextIndex.Engine.Analyzers.Documents.Tests` only, at the earlier commit `dab4880` | 38 tests: 38 passed |
+
+### Linux x64 by test project
+
+| Test project | Total | Passed | Failed | Skipped | Seconds |
+|---|---:|---:|---:|---:|---:|
+| `ContextIndex.Engine.Analyzers.Code.Tests` | 113 | 113 | 0 | 0 | 8.7 |
+| `ContextIndex.Engine.Analyzers.Documents.Tests` | 41 | 41 | 0 | 0 | 1.5 |
+| `ContextIndex.Engine.Analyzers.Pdf.Tests` | 42 | 37 | 0 | 5 | 22.1 |
+| `ContextIndex.Engine.Chat.LlamaCpp.Tests` | 173 | 172 | 0 | 1 | 279.2 |
+| `ContextIndex.Engine.Chat.Tests` | 125 | 125 | 0 | 0 | 0.5 |
+| `ContextIndex.Engine.Embeddings.Onnx.Tests` | 92 | 89 | 0 | 3 | 2.4 |
+| `ContextIndex.Engine.Hosting.Tests` | 45 | 45 | 0 | 0 | 1.1 |
+| `ContextIndex.Engine.Models.Tests` | 105 | 105 | 0 | 0 | 1.1 |
+| `ContextIndex.Engine.Samples.Tests` | 7 | 7 | 0 | 0 | 2.5 |
+| `ContextIndex.Engine.Scheduling.Tests` | 72 | 72 | 0 | 0 | 1.8 |
+| `ContextIndex.Engine.Store.PostgreSql.Tests` | 378 | 378 | 0 | 0 | 76.5 |
+| `ContextIndex.Engine.Store.Sqlite.Tests` | 473 | 473 | 0 | 0 | 87.3 |
+| `ContextIndex.Engine.Tests` | 729 | 717 | 0 | 12 | 3.5 |
+| `ContextIndex.Engine.WebSearch.Tests` | 182 | 169 | 0 | 13 | 5.8 |
+| **All** | 2,577 | 2,543 | 0 | 34 | 494.0 |
+
+Seconds are the run time of the project on its own, without the build. Most of the time of the chat tests is the real model on the processor.
+
+With the real models `multilingual-e5-small` (ONNX Runtime) and Qwen2.5 0.5B Instruct Q4_K_M (llama.cpp, on the processor) the tests of embeddings
+and chat ran too. Without the variables that name the models these tests are skipped.
+
+Skipped on Linux:
+
+| Number | Project | Reason |
+|---:|---|---|
+| 13 | `WebSearch.Tests` | tests against the real web, which run only on request (`CONTEXTINDEX_WEB_LIVE=1`) |
+| 12 | `ContextIndex.Engine.Tests` | behaviour that exists on Windows only: device names (10), Windows paths, files on demand |
+| 4 | `Analyzers.Pdf.Tests` | print a PDF file with Microsoft Edge and a Windows font |
+| 1 | `Analyzers.Pdf.Tests` | writes the stored PDF files anew, only on request |
+| 3 | `Embeddings.Onnx.Tests` | tokenizers of three models that were not on the computer |
+| 1 | `Chat.LlamaCpp.Tests` | only Windows refuses too much memory at once |
+
+### Linux ARM64 under emulation
+
+It works, but slowly: the build of the one project took 4 minutes 38 seconds and its tests 25.8 seconds, against about 1 second on x64. That is
+usable to check a single project, not for the whole suite. The project has no native library, so it says nothing about SQLite, TreeSitter,
+ONNX Runtime or llama.cpp on ARM64.
+
+## What the first run on Linux found
+
+| Finding | Kind | Solution |
+|---|---|---|
+| A named pipe in an indexed folder (a document name, or `.gitignore`) blocked the run for good. A `.gitignore` that links to a device was read, which for an endless device would fill the memory | error in the engine, Linux and macOS | only regular files are opened |
+| `ChatRuntimeMissing` although the backend package was installed | system library `libgomp1` missing in the .NET container image | documented; the test image installs it |
+| The memory test of the streamed write in the PostgreSQL store failed in some runs | test: it measures the whole process, and other tests ran beside it | tests that measure memory run alone |
+| The test of ignored files in the file watcher failed | test: writing a file is a different number of events on Linux | markers that cause exactly one event |
+| The test of searches during rebuilds failed | test: all rebuilds could end before the first search | the test waits for searches |
+
+There was no error from upper and lower case, path separators, line endings or file locks. The container has no language set and runs in UTC, so
+other system languages and time zones were not tried.
+
+## Not tested
+
+- **macOS**, on ARM64 and on Intel: nothing has run. The file connector has its own code for macOS.
+- **Linux ARM64** on a real processor, and every native library there.
+- **Windows ARM64**: nothing has run.
+- Other Linux distributions than Ubuntu 26.04, also older ones with the lowest glibc of the libraries, and Alpine (musl).
+- Graphics processors on Linux (CUDA, Vulkan, ONNX Runtime providers).
+- The tests in a Release build on Linux, and the CI workflows on Linux.
+- The script to its end on Windows with Docker Desktop. The results above come from Docker in an Ubuntu system under WSL 2. With Docker Desktop the
+  script started and built, but the computer had too little free memory and the run was stopped.
+- PDF files printed with Windows fonts on Linux. The PDF files of the corpus that are in the repository are read there.
+- Large indexes and long runs on Linux. The numbers above are tests, not measurements of speed.
