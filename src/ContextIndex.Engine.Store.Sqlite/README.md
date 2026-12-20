@@ -14,12 +14,27 @@ dotnet add package ContextIndex.Engine.Store.Sqlite --prerelease
 ```
 
 ```csharp
+using ContextIndex.Engine;
+using ContextIndex.Engine.Store.Sqlite;
+
 await using var engine = await EngineBuilder.Create()
     .UseStore(new SqliteIndexStore("index.db"))
     .OpenAsync();
 ```
 
 The file contains the text of the indexed documents and is not encrypted.
+
+## What it needs
+
+- The .NET 11 SDK or runtime and `ContextIndex.Engine`, which brings the engine around the store.
+- A path for the database file, in a folder the application may write to. No server.
+- SQLite itself comes with the package (31 native files, one set per platform, from `Microsoft.Data.Sqlite`); a published application contains only the files of its own platform.
+
+## Related packages
+
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the engine that uses the store
+- [`ContextIndex.Engine.Store.PostgreSql`](https://www.nuget.org/packages/ContextIndex.Engine.Store.PostgreSql): the same contract in a server database, for several processes
+- [`ContextIndex.Engine.Testing`](https://www.nuget.org/packages/ContextIndex.Engine.Testing): the contract tests this store passes; use them for a store of your own
 
 ## Status and licence
 

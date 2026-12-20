@@ -13,7 +13,10 @@ SHA-256, and a model becomes visible in one step or not at all. The package inst
 dotnet add package ContextIndex.Engine.Models --prerelease
 ```
 
+<!-- snippet: params string modelsFolder, IProgress<ModelInstallProgress> progress -->
 ```csharp
+using ContextIndex.Engine.Models;
+
 var installer = await ModelInstaller.OpenAsync(new ModelInstallerOptions { ModelsFolder = modelsFolder });
 
 var status = await installer.GetSearchModelStatusAsync();
@@ -29,6 +32,16 @@ Nothing is downloaded unless you call an install method with a source that downl
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#installing-models).
 
 Models have their own licences. `ModelManifest.Licence` names them; the licence of this package does not cover them.
+
+## What it needs
+
+- A models folder on disk and the user's consent before a download: nothing is downloaded unless you call an install method with a source that downloads.
+- Network access to Hugging Face only for such a download; installing from a folder you ship needs none. No native file.
+
+## Related packages
+
+- [`ContextIndex.Engine.Embeddings.Onnx`](https://www.nuget.org/packages/ContextIndex.Engine.Embeddings.Onnx): runs the embedding models this package installs
+- [`ContextIndex.Engine.Chat.LlamaCpp`](https://www.nuget.org/packages/ContextIndex.Engine.Chat.LlamaCpp): runs a chat model file
 
 ## Status and licence
 

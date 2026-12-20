@@ -42,6 +42,26 @@ Keyword search needs no model. For search by meaning add `ContextIndex.Engine.Em
 `EngineBuilder.UseEmbeddings(provider)`: new passages are then embedded after every synchronisation. Office files, HTML, PDF and headings of
 source code need an analyzer package (`ContextIndex.Engine.Analyzers.Documents`, `.Analyzers.Pdf`, `.Analyzers.Code`).
 
+## What it needs
+
+- The .NET 11 SDK or runtime.
+- An index store: `ContextIndex.Engine.Store.Sqlite` (one file, no server) or `ContextIndex.Engine.Store.PostgreSql`. The engine alone has none.
+- An analyzer package for every file type beyond plain text and Markdown (Office, HTML, PDF, source code headings); see below.
+- No native file, no model, no network access of its own. Search by meaning needs an embedding provider and its model.
+
+## Related packages
+
+- [`ContextIndex.Engine.Store.Sqlite`](https://www.nuget.org/packages/ContextIndex.Engine.Store.Sqlite): the index in one file (start here)
+- [`ContextIndex.Engine.Store.PostgreSql`](https://www.nuget.org/packages/ContextIndex.Engine.Store.PostgreSql): the index in a PostgreSQL database
+- [`ContextIndex.Engine.Analyzers.Documents`](https://www.nuget.org/packages/ContextIndex.Engine.Analyzers.Documents): Word, PowerPoint, Excel, HTML
+- [`ContextIndex.Engine.Analyzers.Pdf`](https://www.nuget.org/packages/ContextIndex.Engine.Analyzers.Pdf): PDF
+- [`ContextIndex.Engine.Analyzers.Code`](https://www.nuget.org/packages/ContextIndex.Engine.Analyzers.Code): source code, cut at declarations
+- [`ContextIndex.Engine.Embeddings.Onnx`](https://www.nuget.org/packages/ContextIndex.Engine.Embeddings.Onnx): search by meaning with a local model
+- [`ContextIndex.Engine.Scheduling`](https://www.nuget.org/packages/ContextIndex.Engine.Scheduling): keep collections up to date while the app runs
+- [`ContextIndex.Engine.Hosting`](https://www.nuget.org/packages/ContextIndex.Engine.Hosting): the engine in a .NET generic host
+- [`ContextIndex.Engine.Chat`](https://www.nuget.org/packages/ContextIndex.Engine.Chat): answers with citations over the index
+- [`ContextIndex.Engine.Starter`](https://www.nuget.org/packages/ContextIndex.Engine.Starter): the first six of these in one package
+
 ## Status and licence
 
 Preview: the API and the index format still change. Source-available under the

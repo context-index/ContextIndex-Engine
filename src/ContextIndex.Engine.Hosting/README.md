@@ -13,6 +13,7 @@ scheduler runs as a hosted service. Applications without a service container do 
 dotnet add package ContextIndex.Engine.Hosting --prerelease
 ```
 
+<!-- snippet: params Guid sourceId, string notesFolder -->
 ```csharp
 using ContextIndex.Engine;
 using ContextIndex.Engine.Files;
@@ -51,6 +52,18 @@ Inject `IndexEngine` to search and `RunScheduler` to ask for runs. Another hoste
 
 Settings, the order of starting and stopping, and what happens when a run does not stop:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#running-in-a-generic-host).
+
+## What it needs
+
+- A .NET generic host (`Host.CreateApplicationBuilder`); the Microsoft.Extensions abstractions it uses are part of .NET 11.
+- A store registered as a singleton (`IndexStoreBase`), for example `SqliteIndexStore`. No native file, no model, no network access.
+
+## Related packages
+
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the engine that the host opens and closes
+- [`ContextIndex.Engine.Scheduling`](https://www.nuget.org/packages/ContextIndex.Engine.Scheduling): the scheduler the host runs as a hosted service
+- [`ContextIndex.Engine.Store.Sqlite`](https://www.nuget.org/packages/ContextIndex.Engine.Store.Sqlite): a store to register
+- [`ContextIndex.Engine.Starter`](https://www.nuget.org/packages/ContextIndex.Engine.Starter): this package and the others of a first setup
 
 ## Status and licence
 

@@ -16,6 +16,7 @@ dotnet add package ContextIndex.Engine.Chat --prerelease
 
 The package contains no model and no model runtime. You connect one by implementing `IChatModel`.
 
+<!-- snippet: params IndexEngine engine, IChatModel model -->
 ```csharp
 using ContextIndex.Engine;
 using ContextIndex.Engine.Chat;
@@ -57,6 +58,19 @@ start. A refusal, an exception and a timeout all mean that the tool does not run
 Passages and tool results are marked as untrusted data for the model. That makes it harder for a text in a document to give the model orders,
 but no prompt can rule it out. The approval is the protection: show the user the tool and its arguments, and be careful when
 `ToolCallProposal.AfterUntrustedText` is set.
+
+## What it needs
+
+- A model behind `IChatModel`: write the adapter, or use `ContextIndex.Engine.Chat.LlamaCpp` for a local GGUF file. The package contains no model and no model runtime.
+- `ContextIndex.Engine` and a store package with an index to search.
+- An approval port (`IToolApproval`) when you register tools. No native file, no network access.
+
+## Related packages
+
+- [`ContextIndex.Engine.Chat.LlamaCpp`](https://www.nuget.org/packages/ContextIndex.Engine.Chat.LlamaCpp): a local GGUF chat model as `IChatModel`
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the index the answers come from
+- [`ContextIndex.Engine.Embeddings.Onnx`](https://www.nuget.org/packages/ContextIndex.Engine.Embeddings.Onnx): search by meaning, so that the retrieval finds more
+- [`ContextIndex.Engine.WebSearch`](https://www.nuget.org/packages/ContextIndex.Engine.WebSearch): a tool that reads the web, for questions the index cannot answer
 
 ## Status and licence
 

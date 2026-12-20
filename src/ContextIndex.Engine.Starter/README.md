@@ -72,6 +72,17 @@ They carry large native files or are optional, so each is one more line:
 
 A project that needs only some of the six packages above references those instead of this package.
 
+## What it needs
+
+- The .NET 11 SDK or runtime. Everything else is in the package.
+- About 117 MiB of download, almost all of it the code analyzer's TreeSitter grammars for every platform; see the sizes in the packages table.
+
+## Related packages
+
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the engine
+- [`ContextIndex.Engine.Embeddings.Onnx`](https://www.nuget.org/packages/ContextIndex.Engine.Embeddings.Onnx): add search by meaning
+- [`ContextIndex.Engine.Chat`](https://www.nuget.org/packages/ContextIndex.Engine.Chat): add answers with citations
+
 ## Status and licence
 
 Preview: the API and the index format still change. Source-available under the

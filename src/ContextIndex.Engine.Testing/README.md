@@ -6,6 +6,7 @@
 
 Test support for your own index stores, as abstract xunit.v3 classes. Give them an `IStoreFactory`:
 
+<!-- snippet: skip MyStoreFactory is the factory of the reader's own store -->
 ```csharp
 public sealed class MyStoreRequiredTests : RequiredStoreContractTests<MyStoreFactory>;
 public sealed class MyStoreOptionalTests : OptionalStoreContractTests<MyStoreFactory>;
@@ -18,6 +19,17 @@ dotnet add package ContextIndex.Engine.Testing --prerelease
 ```
 
 It also contains run-journal contract tests, an in-memory store, fakes and `VirtualTimeProvider`, a clock the test moves. The package brings the xunit.v3 libraries but no test runner.
+
+## What it needs
+
+- xunit.v3 (the package brings its libraries, but no test runner: your test project adds `xunit.v3` itself).
+- An `IStoreFactory` for your store; for a journal an `IRunJournalFactory`. Nothing native, no model.
+
+## Related packages
+
+- [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the engine and its stores
+- [`ContextIndex.Engine.Store.Sqlite`](https://www.nuget.org/packages/ContextIndex.Engine.Store.Sqlite): an example: its test project derives one class per suite
+- [`ContextIndex.Engine.Abstractions`](https://www.nuget.org/packages/ContextIndex.Engine.Abstractions): the contracts you implement
 
 ## Status and licence
 
