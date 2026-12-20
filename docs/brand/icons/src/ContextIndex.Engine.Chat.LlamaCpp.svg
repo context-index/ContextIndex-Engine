@@ -1,0 +1,17 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" role="img" aria-label="Local chat models: chip with a speech bubble">
+  <!-- Family tile -->
+  <rect x="2" y="2" width="508" height="508" rx="118" fill="#0A0C10" stroke="#22304A" stroke-width="4"/>
+  <rect x="22" y="22" width="468" height="468" rx="98" fill="#0F1218"/>
+  <!-- Glyph -->
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M176 78v42M236 78v42M296 78v42M176 344v42M236 344v42M296 344v42M82 172h42M82 232h42M82 292h42M348 172h42M348 232h42M348 292h42" stroke="#5EEAD4" stroke-width="22"/>
+    <rect x="124" y="120" width="224" height="224" rx="38" stroke="#5EEAD4" stroke-width="28"/>
+    <path d="M186 176h100a20 20 0 0 1 20 20v54a20 20 0 0 1-20 20h-46l-36 32v-32h-18a20 20 0 0 1-20-20v-54a20 20 0 0 1 20-20Z" fill="#A78BFA"/>
+  </g>
+  <!-- Brand mark: 72 px (14%), 70% opacity, fixed corner -->
+  <svg x="376" y="376" width="72" height="72" viewBox="9 9 46 46" opacity=".7"><path d="M46 12H23a11 11 0 0 0-11 11v18a11 11 0 0 0 11 11h23" stroke="#5EEAD4" stroke-width="6" stroke-linecap="round"/><path d="M24 24h28M24 32h18M24 40h10" stroke="#E6E8EE" stroke-width="4" stroke-linecap="round"/><circle cx="43" cy="40" r="3.6" fill="#A78BFA"/></svg>
+</svg>

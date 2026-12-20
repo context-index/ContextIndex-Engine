@@ -65,16 +65,16 @@ the assemblies. Use an empty folder: packages of an older version in it are an e
 - a dependency is missing in the notices, or its version or licence there is wrong, or the notices list a dependency that is gone;
 - a licence is unknown or not on the list of compatible licences;
 - the metadata is incomplete or weak: title, description (one real sentence), at least four tags with `contextindex`, authors, copyright,
-  project and release-notes address, repository address, branch `main` and commit, the licence file, the icon `icon-512.png` (a PNG, at
-  most 1 MB, also present as `docs/brand/icon-512.png`), or a symbol package;
+  project and release-notes address, repository address, branch `main` and commit, the licence file, the icon (a PNG of at least 128 x 128
+  pixels and at most 1 MB, the file `docs/brand/icons/<package id>.png`), or a symbol package;
 - the README does not start with the heading of the package and a sentence on what it is, lacks the install line, a C# example, the link
   to `docs/PACKAGES.md` or the licence, or still contains a placeholder (`TODO`, `lorem`, ...).
 
 **Meta-packages and icons.** `ContextIndex.Engine.Starter` has no code: no assembly, only the empty marker `lib/net11.0/_._`, no symbol
 package, and as dependencies exactly the packages its project references (`check-packages.py` compares them, and the README has to name
-each). The packages in `scripts/engine_packages.py` under `META_PACKAGES` are checked like this. Every package has its icon as
-`icon-512.png` in its root: `docs/brand/icons/<package id>.png` when that file exists, else `docs/brand/icon-512.png`; the check compares the
-bytes. To give a package its own icon, add the file and pack again.
+each). The packages in `scripts/engine_packages.py` under `META_PACKAGES` are checked like this. Every package has
+`docs/brand/icons/<package id>.png` in its root, and the check compares the bytes. A new project without that file packs the generic
+`docs/brand/icon-512.png`, and the check fails until the file is there.
 
 `test-install.py` restores every package from the folder (third-party dependencies from nuget.org) into a throw-away console project for
 every target framework the package claims, builds it, and runs a few lines that use one public type. It also checks that the restored

@@ -78,7 +78,7 @@ revision includes them.
 | S2 | 4.1 | Its content is the engine, the SQLite store, the analyzers for documents, code and PDF files, and hosting. Left out are the packages with large native files or an optional purpose: embeddings (ONNX Runtime comes from the host), chat, the llama.cpp adapter, models, web search, the PostgreSQL store, the test kit. Scheduling comes along because hosting needs it. The sizes behind this choice are in `PACKAGES.md`, "The Starter package". |
 | S3 | 4.1 | It has the version of the other packages (lockstep) and depends on the others with the range NuGet writes for a project reference of the same version: that version or higher. `check-packages.py` compares the dependencies with the project references. |
 | S4 | 4.1 | It is packed the NuGet way for a package without assemblies: `IncludeBuildOutput=false`, the empty marker `lib/net11.0/_._` (so that NuGet applies the dependency group of net11.0 and `NU5128` does not occur), no symbol package, no package validation. The marker is written at pack time, so no tracked file needs a licence header. |
-| S5 | 4.1 | A package may have its own icon: `docs/brand/icons/<package id>.png`; without it the packaging uses `docs/brand/icon-512.png`. It is packed as `icon-512.png` in both cases. |
+| S5 | 4.1 | Every package has its own icon, `docs/brand/icons/<package id>.png`, packed in the root under its file name. A new project without the file packs the generic `docs/brand/icon-512.png`, and `check-packages.py` reports the missing file. |
 
 ## 2026-12-20: signed editions
 

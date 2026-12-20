@@ -119,8 +119,8 @@ Dapper, PdfPig and the others) beside the six. The dependencies are the project 
 for a project reference of the same version: that version or higher (`0.1.0-preview.1` as a minimum). `check-packages.py` compares them with
 the project references and fails on an assembly, a native file or a symbol package in a meta-package.
 
-**Icon.** A package may have its own icon, `docs/brand/icons/<package id>.png` (the Starter: `docs/brand/icons/ContextIndex.Engine.Starter.png`);
-without that file the packaging uses `docs/brand/icon-512.png`. It is packed as `icon-512.png` in both cases.
+**Icon.** Every package has its own icon, `docs/brand/icons/<package id>.png` (the Starter: `docs/brand/icons/ContextIndex.Engine.Starter.png`),
+packed under its file name. A new project without that file packs `docs/brand/icon-512.png`, and `check-packages.py` fails until it has one.
 
 ## Samples
 

@@ -49,6 +49,11 @@ def mach(cpu):
     return b"\xcf\xfa\xed\xfe" + struct.pack("<I", cpu) + bytes(40)
 
 
+def png(size, filler=b""):
+    """The start of a PNG file of this size (enough for the checks of the icon)."""
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", size, size) + bytes(5) + filler
+
+
 NATIVES = {
     "runtimes/win-x64/native/demo.dll": pe(0x8664, False),
     "runtimes/win-arm64/native/demo.dll": pe(0xAA64, False),
@@ -59,7 +64,6 @@ NATIVES = {
 }
 
 
-PNG = b"\x89PNG\r\n\x1a\n" + bytes(32)
 DESCRIPTION = "Demonstrates what the package does in one honest sentence."
 
 
@@ -86,9 +90,9 @@ class Workspace:
         self.third_party("Other.Lib", "3.0.0", '<license type="expression">Apache-2.0</license>', {"lib/other.dll": pe(0x14C, True)})
         self.third_party("Build.Only", "1.0.0", '<license type="expression">GPL-3.0-only</license>', {"tools/tool.so": elf(62)})
         self.extra = {}
-        self.readme_extra, self.fields, self.icon, self.references = "", {}, PNG, ("Demo", "Demo.Core")
+        self.readme_extra, self.fields, self.icon, self.references = "", {}, None, ("Demo", "Demo.Core")
         (root / "docs" / "brand").mkdir(parents=True)
-        (root / "docs" / "brand" / "icon-512.png").write_bytes(PNG)
+        (root / "docs" / "brand" / "icon-512.png").write_bytes(png(512, b"generic"))
         self.write()
         self.pack()
 
@@ -111,6 +115,11 @@ class Workspace:
         """Writes the packages with the natives.json of the repository, as 'dotnet pack' does."""
         if not (self.root / "natives.json").exists():
             (self.root / "natives.json").write_text('{"natives": []}', encoding="utf-8")
+        brand = self.root / "docs" / "brand"
+        (brand / "icons").mkdir(parents=True, exist_ok=True)
+        for package_id in ("Demo.Core", "Demo", "Demo.Starter"):
+            if not (brand / "icons" / f"{package_id}.png").exists():
+                (brand / "icons" / f"{package_id}.png").write_bytes(png(512, package_id.encode()))
         self.project("Demo.Core", {})
         self.project("Demo", {"Demo.Core": "1.0.0", "Native.Lib": "2.0.0"})
         if self.meta:
@@ -134,7 +143,11 @@ class Workspace:
         (source / "obj" / "project.assets.json").write_text(json.dumps({
             "targets": {"net11.0": target, "net11.0/win-x64": {}}, "libraries": details, "packageFolders": {str(self.cache): {}}}), encoding="utf-8")
         group = "".join(f'<dependency id="{name}" version="{version}" />' for name, version in dependencies.items())
-        fields = {"title": "Demo title", "description": DESCRIPTION, "tags": "contextindex;a;b;c", "icon": "icon-512.png", **self.fields}
+        # The packing rule of src/Directory.Build.props: the own icon of the package, else the generic one.
+        icon = self.root / "docs" / "brand" / "icons" / f"{package_id}.png"
+        if not icon.exists():
+            icon = self.root / "docs" / "brand" / "icon-512.png"
+        fields = {"title": "Demo title", "description": DESCRIPTION, "tags": "contextindex;a;b;c", "icon": icon.name, **self.fields}
         shown = "".join(f"<{name}>{value}</{name}>" for name, value in fields.items() if value is not None)
         nuspec = (
             f'<package xmlns="urn:x"><metadata><id>{package_id}</id><version>1.0.0</version><authors>Me</authors>{shown}'
@@ -144,7 +157,7 @@ class Workspace:
         files = {
             "[Content_Types].xml": '<Types><Default Extension="json" ContentType="application/octet" /></Types>', f"{package_id}.nuspec": nuspec,
             "README.md": readme(package_id, self.readme_extra + ("\n`Demo` and `Demo.Core`.\n" if meta else "")), "LICENSE.md": "licence", "THIRD-PARTY-NOTICES.md": "n",
-            "icon-512.png": self.icon,
+            icon.name: icon.read_bytes() if self.icon is None else self.icon,
             "natives.json": (self.root / "natives.json").read_text(encoding="utf-8"),
             **({"lib/net11.0/_._": ""} if meta else {f"lib/net11.0/{package_id}.dll": pe(0x14C, True), f"lib/net11.0/{package_id}.xml": "<doc />"}),
             **(self.extra if package_id == ("Demo.Starter" if self.meta else "Demo") else {})}
@@ -412,6 +425,49 @@ class PackageTests(unittest.TestCase):
 
     # Content
 
+    # Icons
+
+    def test_a_project_without_an_icon_file_of_its_own_fails_the_check_but_packs_with_the_generic_icon(self):
+        (self.work.root / "docs" / "brand" / "icons" / "Demo.png").unlink()
+        self.work.project("Demo", {"Demo.Core": "1.0.0", "Native.Lib": "2.0.0"})
+        errors = self.work.check()[0]
+        self.assertError(errors, "Demo: docs/brand/icons/Demo.png is missing")
+        # The packed package itself is consistent: it has the generic icon, as the packing rule does for a project without a file.
+        self.assertFalse([error for error in errors if "icon" in error and "is missing" not in error], errors)
+
+    def test_a_package_with_another_icon_than_its_file_fails(self):
+        (self.work.root / "docs" / "brand" / "icons" / "Demo.png").write_bytes(png(512, b"new"))
+        self.assertError(self.work.check()[0], "Demo.1.0.0.nupkg", "icon Demo.png is not the file docs/brand/icons/Demo.png")
+        self.assertEqual(([], []), self.work.release())
+
+    def test_the_generic_icon_is_not_the_icon_of_a_package_that_has_its_own(self):
+        icon = self.work.root / "docs" / "brand" / "icon-512.png"
+        self.work.extra = {}
+        with zipfile.ZipFile(self.work.packages / "Demo.1.0.0.nupkg") as archive:
+            files = {name: archive.read(name) for name in archive.namelist()}
+        files["Demo.nuspec"] = files["Demo.nuspec"].replace(b"<icon>Demo.png</icon>", b"<icon>icon-512.png</icon>")
+        files["icon-512.png"] = icon.read_bytes()
+        del files["Demo.png"]
+        with zipfile.ZipFile(self.work.packages / "Demo.1.0.0.nupkg", "w") as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        self.assertError(self.work.check()[0], "Demo.1.0.0.nupkg", "names the icon icon-512.png, expected Demo.png")
+
+    def test_an_icon_that_is_not_in_the_package_fails(self):
+        with zipfile.ZipFile(self.work.packages / "Demo.1.0.0.nupkg") as archive:
+            files = {name: archive.read(name) for name in archive.namelist() if name != "Demo.png"}
+        with zipfile.ZipFile(self.work.packages / "Demo.1.0.0.nupkg", "w") as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        self.assertError(self.work.check()[0], "Demo.1.0.0.nupkg", "icon Demo.png named in the nuspec is not in the package")
+
+    def test_a_small_a_large_and_a_wrong_icon_fail(self):
+        icon = self.work.root / "docs" / "brand" / "icons" / "Demo.png"
+        for data, message in ((png(64), "64 x 64 pixels"), (png(512, bytes(2 * 1024 * 1024)), "larger than 1 MB"), (b"GIF89a" + bytes(40), "not a PNG")):
+            icon.write_bytes(data)
+            self.work.pack()
+            self.assertError(self.work.check()[0], "Demo.1.0.0.nupkg", message)
+
     def test_missing_and_unexpected_files_fail(self):
         self.work.extra = {"lib/net11.0/Copied.dll": pe(0x14C, True)}
         errors = self.work.release()[0]
@@ -435,7 +491,7 @@ class PackageTests(unittest.TestCase):
         self.assertError(self.release_with(fields={"tags": None}), "no tags")
         self.assertError(self.release_with(fields={"tags": "a;b"}), "tags need contextindex")
         self.assertError(self.release_with(fields={"icon": None}), "no icon")
-        self.assertError(self.release_with(fields={"icon": "i.png"}), "icon must be icon-512.png")
+        self.assertError(self.release_with(fields={"icon": "i.png"}), "names the icon i.png, expected Demo.png")
 
     def test_a_weak_description_or_title_fails(self):
         self.assertError(self.release_with(fields={"description": "A package."}), "one real sentence")
@@ -547,13 +603,11 @@ class MetaPackageTests(unittest.TestCase):
     def test_the_icon_of_a_package_is_its_own_file_when_there_is_one(self):
         self.work.release()
         own = self.work.root / "docs" / "brand" / "icons" / "Demo.Starter.png"
-        own.parent.mkdir()
-        own.write_bytes(PNG + b"own")
+        own.write_bytes(png(512, b"own"))
         self.assertError(self.work.check()[0], "Demo.Starter.1.0.0.nupkg", "docs/brand/icons/Demo.Starter.png", "pack again")
-        self.work.icon = PNG + b"own"
-        self.assertError(self.work.release()[0], "Demo.1.0.0.nupkg", "docs/brand/icon-512.png")
-        own.unlink()
-        self.work.icon = PNG
+        self.work.icon = png(512, b"own")
+        self.assertError(self.work.release()[0], "Demo.1.0.0.nupkg", "docs/brand/icons/Demo.png")
+        self.work.icon = None
         self.assertEqual([], self.work.release()[0])
 
 

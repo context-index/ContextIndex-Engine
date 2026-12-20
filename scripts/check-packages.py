@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 """Checks the packed NuGet packages after make-sbom.py:
 - the expected files and metadata are there and nothing else is;
+- every package carries its own icon (docs/brand/icons/<package id>.png, a PNG of at most 1 MB and 128 x 128 pixels or more) and the nuspec names it;
 - the SBOM in every package describes exactly this package and its dependencies;
 - natives.json lists every native file a package brings, with origin and licence, and no required platform is missing;
 - every third-party dependency has a known, compatible licence and its row in THIRD-PARTY-NOTICES.md.
@@ -12,6 +13,7 @@ import importlib
 import json
 import pathlib
 import re
+import struct
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -19,16 +21,46 @@ import engine_packages as engine  # noqa: E402
 
 make_sbom = importlib.import_module("make-sbom")
 
-ICON = "icon-512.png"
-REQUIRED = {"README.md", "LICENSE.md", "THIRD-PARTY-NOTICES.md", "natives.json", ICON}
-ICON_SOURCE = "docs/brand/" + ICON
+REQUIRED = {"README.md", "LICENSE.md", "THIRD-PARTY-NOTICES.md", "natives.json"}
+GENERIC_ICON = "icon-512.png"  # docs/brand: the icon of a package that has no file of its own yet
+ICON_FOLDER = pathlib.PurePosixPath("docs/brand/icons")
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+MAXIMUM_ICON_SIZE = 1024 * 1024  # NuGet: at most 1 MB, PNG or JPEG, 128 x 128 pixels or more
 PLACEHOLDER = re.compile(r"\b(todo|fixme|tbd|xxx|lorem|ipsum|placeholder|coming soon)\b|<your |\{\{", re.IGNORECASE)
 PLUMBING = re.compile(r"(_rels/\.rels|\[Content_Types\]\.xml|package/services/metadata/core-properties/\w+\.psmdcp)")
 
 
-def content_problems(package):
-    """Missing and unexpected files, missing metadata and paths of the build machine."""
+def icon_problems(package, repository):
+    """The icon of a package: the file of the repository that belongs to the package id (else the generic icon), listed in the nuspec,
+    in the root of the package, a PNG of at most 1 MB and 128 x 128 pixels or more."""
+    file = package.path.name
+    own = repository / ICON_FOLDER / f"{package.id}.png"
+    source = own if own.is_file() else repository / "docs" / "brand" / GENERIC_ICON
+    name = engine.text_of(package.metadata, "icon")
+    if not name:
+        return []  # reported with the other missing metadata
+    if name != source.name:
+        return [f"{file}: the nuspec names the icon {name}, expected {source.name}"
+                + ("" if own.is_file() else f" ({ICON_FOLDER}/{package.id}.png is missing, so the generic icon is used)")]
+    if name not in package.files:
+        return [f"{file}: the icon {name} named in the nuspec is not in the package"]
+    data = package.files[name]
     errors = []
+    if not source.is_file() or data != source.read_bytes():
+        errors.append(f"{file}: the icon {name} is not the file {source.relative_to(repository).as_posix()}; pack again")
+    if not data.startswith(PNG_SIGNATURE) or len(data) < 24:
+        return errors + [f"{file}: the icon {name} is not a PNG file"]
+    width, height = struct.unpack(">II", data[16:24])
+    if min(width, height) < 128:
+        errors.append(f"{file}: the icon {name} is {width} x {height} pixels, NuGet wants at least 128 x 128")
+    if len(data) > MAXIMUM_ICON_SIZE:
+        errors.append(f"{file}: the icon {name} is larger than 1 MB")
+    return errors
+
+
+def content_problems(package, repository=engine.REPOSITORY):
+    """Missing and unexpected files, missing metadata and paths of the build machine."""
+    errors = icon_problems(package, repository)
     file = package.path.name
     names = {name for name in package.files if not PLUMBING.fullmatch(name)}
     meta = package.id in engine.META_PACKAGES
@@ -40,7 +72,7 @@ def content_problems(package):
     natives = {name for name in names if engine.native_architectures(package.files[name]) is not None}
     for name in sorted(REQUIRED - names):
         errors.append(f"{file}: {name} is missing")
-    for name in sorted(names - REQUIRED - libraries - markers - natives - {package.id + ".nuspec", engine.SBOM_PATH}):
+    for name in sorted(names - REQUIRED - libraries - markers - natives - {package.id + ".nuspec", engine.SBOM_PATH, engine.text_of(package.metadata, "icon")}):
         errors.append(f"{file}: unexpected file {name}")
     frameworks = {name.split("/")[1] for name in libraries}
     if meta:
@@ -71,7 +103,7 @@ def content_problems(package):
 
 
 def metadata_problems(package):
-    """Title, description, tags, icon, repository and licence of the nuspec."""
+    """Title, description, tags, repository and licence of the nuspec (the icon: icon_problems)."""
     errors, file, fields = [], package.path.name, package.metadata
     description, tags = engine.text_of(fields, "description"), engine.text_of(fields, "tags").replace(";", " ").split()
     if description and (len(description) < 40 or PLACEHOLDER.search(description) or not description.endswith(".")):
@@ -83,12 +115,6 @@ def metadata_problems(package):
         errors.append(f"{file}: the title must be a readable name, not the package id")
     if tags and (len(tags) < 4 or "contextindex" not in tags or len(set(tags)) != len(tags)):
         errors.append(f"{file}: the tags need contextindex, at least four different tags in all")
-    if engine.text_of(fields, "icon") not in ("", ICON):
-        errors.append(f"{file}: the icon must be {ICON}")
-    if ICON in package.files:
-        icon = package.files[ICON]
-        if icon[:8] != b"\x89PNG\r\n\x1a\n" or len(icon) > 1024 * 1024:
-            errors.append(f"{file}: {ICON} is not a PNG file of at most 1 MB")
     source = fields.get("repository")
     if source is not None and (source.get("branch") != "main" or not source.get("url", "").startswith("https://github.com/")):
         errors.append(f"{file}: the metadata has no repository branch main and a GitHub url")
@@ -127,15 +153,6 @@ def readme_problems(package):
     return errors
 
 
-def icon_problems(package, repository):
-    """The icon in the package is the one of the package (docs/brand/icons/<id>.png) or else the generic one (docs/brand/icon-512.png)."""
-    own = repository / "docs" / "brand" / "icons" / f"{package.id}.png"
-    source = own if own.is_file() else repository / ICON_SOURCE
-    if ICON in package.files and source.is_file() and package.files[ICON] != source.read_bytes():
-        return [f"{package.path.name}: {ICON} is not {source.relative_to(repository).as_posix()}; pack again"]
-    return []
-
-
 def meta_problems(package, repository):
     """A meta-package depends on exactly the packages its project references, each with the lowest version of this package (the range NuGet
     writes for a project reference of the same version), and on no third-party package; its README names every one of them."""
@@ -164,8 +181,7 @@ def check(folder, repository=engine.REPOSITORY):
     errors, notes, closures = [], [], {}
     natives = json.loads((repository / "natives.json").read_text(encoding="utf-8"))
     for package in packages:
-        errors.extend(content_problems(package))
-        errors.extend(icon_problems(package, repository))
+        errors.extend(content_problems(package, repository))
         if package.id in engine.META_PACKAGES:
             errors.extend(meta_problems(package, repository))
         if "natives.json" in package.files and json.loads(package.files["natives.json"]) != natives:
@@ -175,12 +191,16 @@ def check(folder, repository=engine.REPOSITORY):
             errors.extend(make_sbom.sbom_problems(package, *closures[package.id]))
         except engine.PackageError as error:
             errors.append(str(error))
-    if not (repository / ICON_SOURCE).is_file():
-        errors.append(f"{ICON_SOURCE} is missing: the packages have no icon")
+    if not (repository / "docs" / "brand" / GENERIC_ICON).is_file():
+        errors.append(f"docs/brand/{GENERIC_ICON} is missing: a new package has no icon")
     found = {package.id for package in packages}
     expected = {path.stem for path in (repository / "src").glob("*/*.csproj")}
     if found != expected:
         errors.append(f"packages {sorted(found)} differ from the projects {sorted(expected)}")
+    # A project without its own icon would silently pack the generic one.
+    for project in sorted(expected):
+        if not (repository / ICON_FOLDER / f"{project}.png").is_file():
+            errors.append(f"{project}: {ICON_FOLDER}/{project}.png is missing")
     versions = {package.version for package in packages}
     if len(versions) != 1:
         errors.append(f"the packages have different versions: {sorted(versions)}")
