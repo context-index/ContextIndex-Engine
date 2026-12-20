@@ -209,10 +209,9 @@ Modified copies, and an Application that contains Modified Software, must state 
 acquire rights in an Application or in documents or data merely processed with ContextIndex Engine.
 
 6.5 **Authorship of the original project.** ContextIndex Engine was conceived, specified, designed, directed, reviewed, and selected by Husam
-Ebish, who created it with the assistance of software tools, including AI-based coding assistants working under his instructions and
-review. To the extent copyright or related rights subsist in the original first-party Covered Software, including in its selection,
-arrangement, documentation, and design, they belong to Husam Ebish, except for contributions of others, Third-Party Materials, and any
-superior right established by a legally effective agreement or by mandatory law. This statement is an assertion of the founder's
+Ebish, who created it. To the extent copyright or related rights subsist in the original first-party Covered Software, including in its
+selection, arrangement, documentation, and design, they belong to Husam Ebish, except for contributions of others, Third-Party Materials, and
+any superior right established by a legally effective agreement or by mandatory law. This statement is an assertion of the founder's
 rights, not a certification of title to every file.
 
 6.6 **Material without copyright protection.** Some portions of the Covered Software may not be protected by copyright, for example
