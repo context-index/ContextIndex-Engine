@@ -1,0 +1,10 @@
+case,scale,repetition,metric,value,unit,note
+disk,,1,sequential_write,28.3492,MB/s,
+disk,,1,flushed_4k_write_p50,4.0571,ms,
+disk,,1,other_processor_load_before,28,percent,
+disk,,2,sequential_write,29.9174,MB/s,
+disk,,2,flushed_4k_write_p50,8.2515,ms,
+disk,,2,other_processor_load_before,22.6,percent,
+disk,,3,sequential_write,31.0625,MB/s,
+disk,,3,flushed_4k_write_p50,8.3679,ms,
+disk,,3,other_processor_load_before,30.9,percent,

@@ -1,0 +1,223 @@
+case,scale,repetition,metric,value,unit,note
+hostile,text-lines,1,time,82.0496,s,
+hostile,text-lines,1,run_completed,1,0/1,
+hostile,text-lines,1,refused,0,documents,
+hostile,text-lines,1,working_set_start,47.8398,MB,
+hostile,text-lines,1,working_set_peak,87.8008,MB,
+hostile,text-lines,1,documents_indexed,21,documents,of 20 normal files and the large one
+hostile,text-lines,1,passages,90794,passages,
+hostile,text-lines,1,store_size,838.7539,MB,
+hostile,text-lines,1,other_processor_load_before,27.5,percent,
+hostile,text-lines,2,time,87.134,s,
+hostile,text-lines,2,run_completed,1,0/1,
+hostile,text-lines,2,refused,0,documents,
+hostile,text-lines,2,working_set_start,45.0469,MB,
+hostile,text-lines,2,working_set_peak,87.3281,MB,
+hostile,text-lines,2,documents_indexed,21,documents,of 20 normal files and the large one
+hostile,text-lines,2,passages,90794,passages,
+hostile,text-lines,2,store_size,838.7539,MB,
+hostile,text-lines,2,other_processor_load_before,34.2,percent,
+hostile,text-lines,3,time,86.687,s,
+hostile,text-lines,3,run_completed,1,0/1,
+hostile,text-lines,3,refused,0,documents,
+hostile,text-lines,3,working_set_start,44.7813,MB,
+hostile,text-lines,3,working_set_peak,87.4609,MB,
+hostile,text-lines,3,documents_indexed,21,documents,of 20 normal files and the large one
+hostile,text-lines,3,passages,90794,passages,
+hostile,text-lines,3,store_size,838.7539,MB,
+hostile,text-lines,3,other_processor_load_before,40.5,percent,
+hostile,text-one-line,1,time,79.9959,s,
+hostile,text-one-line,1,run_completed,1,0/1,
+hostile,text-one-line,1,refused,0,documents,
+hostile,text-one-line,1,working_set_start,47.5859,MB,
+hostile,text-one-line,1,working_set_peak,89.2852,MB,
+hostile,text-one-line,1,documents_indexed,21,documents,of 20 normal files and the large one
+hostile,text-one-line,1,passages,87891,passages,
+hostile,text-one-line,1,store_size,783.1484,MB,
+hostile,text-one-line,1,other_processor_load_before,39.7,percent,
+hostile,text-one-line,2,time,80.6869,s,
+hostile,text-one-line,2,run_completed,1,0/1,
+hostile,text-one-line,2,refused,0,documents,
+hostile,text-one-line,2,working_set_start,46.7305,MB,
+hostile,text-one-line,2,working_set_peak,89.9883,MB,
+hostile,text-one-line,2,documents_indexed,21,documents,of 20 normal files and the large one
+hostile,text-one-line,2,passages,87891,passages,
+hostile,text-one-line,2,store_size,783.1484,MB,
+hostile,text-one-line,2,other_processor_load_before,43.9,percent,
+hostile,text-one-line,3,time,80.1937,s,
+hostile,text-one-line,3,run_completed,1,0/1,
+hostile,text-one-line,3,refused,0,documents,
+hostile,text-one-line,3,working_set_start,44.8867,MB,
+hostile,text-one-line,3,working_set_peak,87.2969,MB,
+hostile,text-one-line,3,documents_indexed,21,documents,of 20 normal files and the large one
+hostile,text-one-line,3,passages,87891,passages,
+hostile,text-one-line,3,store_size,783.1484,MB,
+hostile,text-one-line,3,other_processor_load_before,46.9,percent,
+hostile,text-zero-bytes,1,time,0.6683,s,
+hostile,text-zero-bytes,1,run_completed,1,0/1,
+hostile,text-zero-bytes,1,refused,1,documents,DocumentNotText
+hostile,text-zero-bytes,1,working_set_start,44.9453,MB,
+hostile,text-zero-bytes,1,working_set_peak,72.875,MB,
+hostile,text-zero-bytes,1,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,text-zero-bytes,1,passages,73,passages,
+hostile,text-zero-bytes,1,store_size,0.7148,MB,
+hostile,text-zero-bytes,1,other_processor_load_before,44.4,percent,
+hostile,text-zero-bytes,2,time,1.0187,s,
+hostile,text-zero-bytes,2,run_completed,1,0/1,
+hostile,text-zero-bytes,2,refused,1,documents,DocumentNotText
+hostile,text-zero-bytes,2,working_set_start,44.8672,MB,
+hostile,text-zero-bytes,2,working_set_peak,74.3516,MB,
+hostile,text-zero-bytes,2,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,text-zero-bytes,2,passages,73,passages,
+hostile,text-zero-bytes,2,store_size,0.7148,MB,
+hostile,text-zero-bytes,2,other_processor_load_before,41.5,percent,
+hostile,text-zero-bytes,3,time,0.4029,s,
+hostile,text-zero-bytes,3,run_completed,1,0/1,
+hostile,text-zero-bytes,3,refused,1,documents,DocumentNotText
+hostile,text-zero-bytes,3,working_set_start,45,MB,
+hostile,text-zero-bytes,3,working_set_peak,72.5742,MB,
+hostile,text-zero-bytes,3,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,text-zero-bytes,3,passages,73,passages,
+hostile,text-zero-bytes,3,store_size,0.7148,MB,
+hostile,text-zero-bytes,3,other_processor_load_before,50.8,percent,
+hostile,csharp,1,time,84.2802,s,
+hostile,csharp,1,run_completed,1,0/1,
+hostile,csharp,1,refused,0,documents,
+hostile,csharp,1,working_set_start,44.8828,MB,
+hostile,csharp,1,working_set_peak,87.0547,MB,
+hostile,csharp,1,documents_indexed,21,documents,of 20 normal files and the large one
+hostile,csharp,1,passages,87890,passages,
+hostile,csharp,1,store_size,843.6836,MB,
+hostile,csharp,1,other_processor_load_before,44.1,percent,
+hostile,csharp,2,time,87.4454,s,
+hostile,csharp,2,run_completed,1,0/1,
+hostile,csharp,2,refused,0,documents,
+hostile,csharp,2,working_set_start,44.7344,MB,
+hostile,csharp,2,working_set_peak,87.5078,MB,
+hostile,csharp,2,documents_indexed,21,documents,of 20 normal files and the large one
+hostile,csharp,2,passages,87890,passages,
+hostile,csharp,2,store_size,843.6836,MB,
+hostile,csharp,2,other_processor_load_before,39.8,percent,
+hostile,csharp,3,time,86.8909,s,
+hostile,csharp,3,run_completed,1,0/1,
+hostile,csharp,3,refused,0,documents,
+hostile,csharp,3,working_set_start,44.918,MB,
+hostile,csharp,3,working_set_peak,87.2344,MB,
+hostile,csharp,3,documents_indexed,21,documents,of 20 normal files and the large one
+hostile,csharp,3,passages,87890,passages,
+hostile,csharp,3,store_size,843.6836,MB,
+hostile,csharp,3,other_processor_load_before,45,percent,
+hostile,html,1,time,0.472,s,
+hostile,html,1,run_completed,1,0/1,
+hostile,html,1,refused,1,documents,DocumentTooLarge
+hostile,html,1,working_set_start,44.7852,MB,
+hostile,html,1,working_set_peak,71.6602,MB,
+hostile,html,1,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,html,1,passages,73,passages,
+hostile,html,1,store_size,0.7148,MB,
+hostile,html,1,other_processor_load_before,46.5,percent,
+hostile,html,2,time,0.4492,s,
+hostile,html,2,run_completed,1,0/1,
+hostile,html,2,refused,1,documents,DocumentTooLarge
+hostile,html,2,working_set_start,45.0859,MB,
+hostile,html,2,working_set_peak,71.8359,MB,
+hostile,html,2,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,html,2,passages,73,passages,
+hostile,html,2,store_size,0.7148,MB,
+hostile,html,2,other_processor_load_before,41.9,percent,
+hostile,html,3,time,0.3772,s,
+hostile,html,3,run_completed,1,0/1,
+hostile,html,3,refused,1,documents,DocumentTooLarge
+hostile,html,3,working_set_start,44.7695,MB,
+hostile,html,3,working_set_peak,71.668,MB,
+hostile,html,3,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,html,3,passages,73,passages,
+hostile,html,3,store_size,0.7148,MB,
+hostile,html,3,other_processor_load_before,43.4,percent,
+hostile,docx,1,time,1.2735,s,
+hostile,docx,1,run_completed,1,0/1,
+hostile,docx,1,refused,1,documents,DocumentTooComplex
+hostile,docx,1,working_set_start,45.0117,MB,
+hostile,docx,1,working_set_peak,95.8477,MB,
+hostile,docx,1,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,docx,1,passages,73,passages,
+hostile,docx,1,store_size,0.7148,MB,
+hostile,docx,1,other_processor_load_before,40.7,percent,
+hostile,docx,2,time,1.2605,s,
+hostile,docx,2,run_completed,1,0/1,
+hostile,docx,2,refused,1,documents,DocumentTooComplex
+hostile,docx,2,working_set_start,44.8125,MB,
+hostile,docx,2,working_set_peak,95.7188,MB,
+hostile,docx,2,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,docx,2,passages,73,passages,
+hostile,docx,2,store_size,0.7148,MB,
+hostile,docx,2,other_processor_load_before,38.6,percent,
+hostile,docx,3,time,1.419,s,
+hostile,docx,3,run_completed,1,0/1,
+hostile,docx,3,refused,1,documents,DocumentTooComplex
+hostile,docx,3,working_set_start,44.7656,MB,
+hostile,docx,3,working_set_peak,97.0234,MB,
+hostile,docx,3,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,docx,3,passages,73,passages,
+hostile,docx,3,store_size,0.7148,MB,
+hostile,docx,3,other_processor_load_before,39.5,percent,
+hostile,pdf-garbage,1,time,15.3639,s,
+hostile,pdf-garbage,1,run_completed,1,0/1,
+hostile,pdf-garbage,1,refused,1,documents,DocumentDamaged
+hostile,pdf-garbage,1,working_set_start,45.1523,MB,
+hostile,pdf-garbage,1,working_set_peak,76.4023,MB,
+hostile,pdf-garbage,1,helper_process_peak,228.5781,MB,sampled four times a second
+hostile,pdf-garbage,1,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,pdf-garbage,1,passages,73,passages,
+hostile,pdf-garbage,1,store_size,0.7148,MB,
+hostile,pdf-garbage,1,other_processor_load_before,35.6,percent,
+hostile,pdf-garbage,2,time,13.435,s,
+hostile,pdf-garbage,2,run_completed,1,0/1,
+hostile,pdf-garbage,2,refused,1,documents,DocumentDamaged
+hostile,pdf-garbage,2,working_set_start,45.0039,MB,
+hostile,pdf-garbage,2,working_set_peak,75.75,MB,
+hostile,pdf-garbage,2,helper_process_peak,228.5781,MB,sampled four times a second
+hostile,pdf-garbage,2,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,pdf-garbage,2,passages,73,passages,
+hostile,pdf-garbage,2,store_size,0.7148,MB,
+hostile,pdf-garbage,2,other_processor_load_before,40.3,percent,
+hostile,pdf-garbage,3,time,13.7178,s,
+hostile,pdf-garbage,3,run_completed,1,0/1,
+hostile,pdf-garbage,3,refused,1,documents,DocumentDamaged
+hostile,pdf-garbage,3,working_set_start,44.9414,MB,
+hostile,pdf-garbage,3,working_set_peak,75.6484,MB,
+hostile,pdf-garbage,3,helper_process_peak,228.5547,MB,sampled four times a second
+hostile,pdf-garbage,3,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,pdf-garbage,3,passages,73,passages,
+hostile,pdf-garbage,3,store_size,0.7148,MB,
+hostile,pdf-garbage,3,other_processor_load_before,41.4,percent,
+hostile,pdf-one-page,1,time,8.5071,s,
+hostile,pdf-one-page,1,run_completed,1,0/1,
+hostile,pdf-one-page,1,refused,1,documents,DocumentTooComplex
+hostile,pdf-one-page,1,working_set_start,45,MB,
+hostile,pdf-one-page,1,working_set_peak,82.3164,MB,
+hostile,pdf-one-page,1,helper_process_peak,932.0352,MB,sampled four times a second
+hostile,pdf-one-page,1,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,pdf-one-page,1,passages,73,passages,
+hostile,pdf-one-page,1,store_size,0.7148,MB,
+hostile,pdf-one-page,1,other_processor_load_before,37.1,percent,
+hostile,pdf-one-page,2,time,8.2958,s,
+hostile,pdf-one-page,2,run_completed,1,0/1,
+hostile,pdf-one-page,2,refused,1,documents,DocumentTooComplex
+hostile,pdf-one-page,2,working_set_start,44.7656,MB,
+hostile,pdf-one-page,2,working_set_peak,81.1289,MB,
+hostile,pdf-one-page,2,helper_process_peak,932.0703,MB,sampled four times a second
+hostile,pdf-one-page,2,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,pdf-one-page,2,passages,73,passages,
+hostile,pdf-one-page,2,store_size,0.7148,MB,
+hostile,pdf-one-page,2,other_processor_load_before,48.3,percent,
+hostile,pdf-one-page,3,time,9.1164,s,
+hostile,pdf-one-page,3,run_completed,1,0/1,
+hostile,pdf-one-page,3,refused,1,documents,DocumentTooComplex
+hostile,pdf-one-page,3,working_set_start,44.9063,MB,
+hostile,pdf-one-page,3,working_set_peak,81.1484,MB,
+hostile,pdf-one-page,3,helper_process_peak,932.0508,MB,sampled four times a second
+hostile,pdf-one-page,3,documents_indexed,20,documents,of 20 normal files and the large one
+hostile,pdf-one-page,3,passages,73,passages,
+hostile,pdf-one-page,3,store_size,0.7148,MB,
+hostile,pdf-one-page,3,other_processor_load_before,46.3,percent,

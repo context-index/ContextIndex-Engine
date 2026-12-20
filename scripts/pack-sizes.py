@@ -6,9 +6,16 @@
 dependencies (every platform; an application restores all of them but publishes only the files of its own platform) and the native files
 among them, and the whole closure: the package, the engine packages it needs and the third-party dependencies (what one `dotnet add package`
 restores). Needs the restore results of the solution (build it first).
-Usage: python3 scripts/pack-sizes.py <folder with .nupkg files> [--write]   (--write replaces the table between the markers in docs/PACKAGES.md)"""
+Usage: python3 scripts/pack-sizes.py <folder with .nupkg files> [--write]   (--write replaces the table between the markers in docs/PACKAGES.md)
+       python3 scripts/pack-sizes.py <folder with .nupkg files> --apps <rid>
+--apps publishes small throw-away applications for one platform from the packed packages (without the .NET runtime) and prints what the engine and
+its dependencies add to each: the size on disk and compressed in one zip file, which is close to their share of an installer."""
+import os
 import pathlib
+import subprocess
 import sys
+import tempfile
+import zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import engine_packages as engine  # noqa: E402
@@ -44,7 +51,55 @@ def table(folder):
     return "\n".join(rows)
 
 
+def publish(folder, packages, references, rid):
+    """The published files of an application with these packages, without the files of the application itself."""
+    (folder / "nuget.config").write_text(
+        '<configuration><packageSources><clear />'
+        f'<add key="local" value="{packages.as_posix()}" /><add key="nuget.org" value="https://api.nuget.org/v3/index.json" /></packageSources>'
+        '<packageSourceMapping><packageSource key="local"><package pattern="ContextIndex.Engine*" /></packageSource>'
+        '<packageSource key="nuget.org"><package pattern="*" /></packageSource></packageSourceMapping></configuration>\n', encoding="utf-8")
+    items = "".join(f'<PackageReference Include="{name}" Version="{version}" />' for name, version in references)
+    (folder / "SizeProbe.csproj").write_text(
+        '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework>'
+        f'<RuntimeIdentifier>{rid}</RuntimeIdentifier><SelfContained>false</SelfContained><DebugType>none</DebugType>'
+        # Not the packages folder of the user: a cached engine package of the same version would hide the packed one.
+        f'<RestorePackagesPath>{(folder / "packages").as_posix()}</RestorePackagesPath></PropertyGroup><ItemGroup>{items}</ItemGroup></Project>\n',
+        encoding="utf-8")
+    (folder / "Program.cs").write_text("return 0;\n", encoding="utf-8")
+    result = subprocess.run(["dotnet", "publish", "-c", "Release", "-o", "published", "-nodeReuse:false", "-m:1", "-v:q", "-nologo"], cwd=folder,
+                            capture_output=True, text=True, check=False, env={**os.environ, "DOTNET_CLI_USE_MSBUILD_SERVER": "0"})
+    if result.returncode != 0:
+        sys.exit(result.stdout + result.stderr)
+    return [file for file in sorted((folder / "published").rglob("*")) if file.is_file() and not file.name.startswith("SizeProbe")]
+
+
+def apps_table(folder, rid):
+    versions = {package.id: package.version for package in engine.read_packages(folder)}
+    onnx = engine.ElementTree.parse(engine.REPOSITORY / "Directory.Packages.props").find(".//PackageVersion[@Include='Microsoft.ML.OnnxRuntime']").get("Version")
+    minimal = [(name, versions[name]) for name in ("ContextIndex.Engine", "ContextIndex.Engine.Store.Sqlite")]
+    apps = [("Engine and SQLite store", minimal),
+            (f"the same with Embeddings.Onnx and Microsoft.ML.OnnxRuntime {onnx}",
+             [*minimal, ("ContextIndex.Engine.Embeddings.Onnx", versions["ContextIndex.Engine.Embeddings.Onnx"]), ("Microsoft.ML.OnnxRuntime", onnx)])]
+    rows = [f"| Application ({rid}) | Files | Engine assemblies | Other assemblies | Native files | Other files | Total | Total, zipped |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for title, references in apps:
+        with tempfile.TemporaryDirectory(prefix="ci-size-", ignore_cleanup_errors=True) as work:
+            files = publish(pathlib.Path(work), folder.resolve(), references, rid)
+            sizes = dict.fromkeys(("engine", "managed", "native", "other"), 0)
+            archive = pathlib.Path(work) / "all.zip"
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as target:
+                for file in files:
+                    native = engine.native_architectures(file.read_bytes()) is not None
+                    kind = "native" if native else "other" if file.suffix != ".dll" else "engine" if file.name.startswith("ContextIndex.") else "managed"
+                    sizes[kind] += file.stat().st_size
+                    target.write(file, file.name)
+            rows.append(f"| {title} | {len(files)} | {' | '.join(mebibytes(size) for size in (*sizes.values(), sum(sizes.values()), archive.stat().st_size))} |")
+    return "\n".join(rows)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[2] == "--apps":
+        print(apps_table(pathlib.Path(sys.argv[1]), sys.argv[3]))
+        sys.exit()
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     text = table(sys.argv[1])

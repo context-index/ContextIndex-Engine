@@ -71,7 +71,7 @@ library), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
 fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine) and
 `tests/ContextIndex.Engine.Hosting.Tests` (the engine in a generic host). The first three run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
-`benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`).
+`benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`) and everything in `PERFORMANCE.md`.
 
 ## Pack sizes
 
