@@ -130,6 +130,9 @@ ContextIndex.Engine.DocumentSection.FirstOrdinal.get -> int
 ContextIndex.Engine.DocumentSection.FirstOrdinal.init -> void
 ContextIndex.Engine.DocumentSection.HeadingPath.get -> System.Collections.Generic.IReadOnlyList<string!>!
 ContextIndex.Engine.DocumentSection.HeadingPath.init -> void
+ContextIndex.Engine.DocumentSection.Level.get -> int
+ContextIndex.Engine.DocumentSection.Lines.get -> ContextIndex.Engine.LineRange?
+ContextIndex.Engine.DocumentSection.Lines.init -> void
 ContextIndex.Engine.DocumentState
 ContextIndex.Engine.DocumentState.<Clone>$() -> ContextIndex.Engine.DocumentState!
 ContextIndex.Engine.DocumentState.AnalyzerFingerprint.get -> string?
@@ -1685,6 +1688,7 @@ static ContextIndex.Engine.Storage.GraphNode.operator !=(ContextIndex.Engine.Sto
 static ContextIndex.Engine.Storage.GraphNode.operator ==(ContextIndex.Engine.Storage.GraphNode? left, ContextIndex.Engine.Storage.GraphNode? right) -> bool
 static ContextIndex.Engine.Storage.ImportResult.operator !=(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
 static ContextIndex.Engine.Storage.ImportResult.operator ==(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
+static ContextIndex.Engine.Storage.IndexStoreBase.CollectSections(System.Collections.Generic.IEnumerable<(int Ordinal, System.Collections.Generic.IReadOnlyList<string!>? HeadingPath, ContextIndex.Engine.LineRange? Lines)>! chunks) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentSection!>!
 static ContextIndex.Engine.Storage.IndexStoreBase.NewInstanceId() -> string!
 static ContextIndex.Engine.Storage.IndexStoreBase.ValidateDocument(ContextIndex.Engine.IndexDocument! document, bool requireNoChunks) -> ContextIndex.Engine.EngineMessage?
 static ContextIndex.Engine.Storage.IndexStoreBase.ValidateNextChunk(int? previousOrdinal, ContextIndex.Engine.DocumentChunk? chunk) -> ContextIndex.Engine.EngineMessage?

@@ -173,11 +173,16 @@ public sealed partial class PostgreSqlIndexStore
     {
         await using var read = await OpenReadAsync(cancellationToken);
         await using var command = read.Connection.Command(
-            $"SELECT heading_path, min(ordinal) FROM {_t.Chunks} WHERE document_id = $1 AND heading_path IS NOT NULL " +
-            "GROUP BY heading_path ORDER BY min(ordinal)",
+            $"SELECT ordinal, heading_path, line_start, line_end FROM {_t.Chunks} WHERE document_id = $1 ORDER BY ordinal",
             documentId);
-        return await ReadListAsync(
-            command, static reader => new DocumentSection(ReadHeadings(reader, 0) ?? [], reader.GetInt32(1)), cancellationToken);
+        var chunks = await ReadListAsync(
+            command,
+            static reader => PostgreSqlFailures.Stored(reader, static reader => (
+                reader.GetInt32(0),
+                (IReadOnlyList<string>?)ReadHeadings(reader, 1),
+                reader.IsDBNull(2) || reader.IsDBNull(3) ? (LineRange?)null : new LineRange(reader.GetInt32(2), reader.GetInt32(3)))),
+            cancellationToken);
+        return CollectSections(chunks);
     }
 
     /// <inheritdoc/>

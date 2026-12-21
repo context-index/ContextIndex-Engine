@@ -146,6 +146,7 @@ ContextIndex.Engine.IndexEngine.Collections.get -> System.Collections.Generic.IR
 ContextIndex.Engine.IndexEngine.ConfirmRebuildAsync(string! collectionId, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.IndexEngine.DisposeAsync() -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.IndexEngine.GetStoredCollectionIdAsync(string! collectionId, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+ContextIndex.Engine.IndexEngine.ReadLinesAsync(string! collectionId, System.Guid sourceId, string! key, ContextIndex.Engine.LineRange lines, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.SourceLines?>
 ContextIndex.Engine.IndexEngine.RebuildAsync(string! collectionId, string? storeId = null, ContextIndex.Engine.Rebuilding.RebuildOptions? rebuild = null, System.IProgress<ContextIndex.Engine.Events.RebuildProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Rebuilding.RebuildResult!>
 ContextIndex.Engine.IndexEngine.RebuildRequired.get -> bool
 ContextIndex.Engine.IndexEngine.ResolvePassageAsync(ContextIndex.Engine.PassageRef! passage, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.PassageResolution!>
@@ -438,6 +439,19 @@ ContextIndex.Engine.Searching.QueryEmbedder.Equals(ContextIndex.Engine.Searching
 ContextIndex.Engine.Searching.QueryEmbedder.Model.get -> string!
 ContextIndex.Engine.Searching.QueryEmbedder.Model.init -> void
 ContextIndex.Engine.Searching.QueryEmbedder.QueryEmbedder(string! Model, System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<float>>>! EmbedAsync) -> void
+ContextIndex.Engine.SourceLines
+ContextIndex.Engine.SourceLines.<Clone>$() -> ContextIndex.Engine.SourceLines!
+ContextIndex.Engine.SourceLines.Deconstruct(out string! Text, out ContextIndex.Engine.LineRange? Lines, out bool Truncated) -> void
+ContextIndex.Engine.SourceLines.EndOfDocument.get -> bool
+ContextIndex.Engine.SourceLines.EndOfDocument.init -> void
+ContextIndex.Engine.SourceLines.Equals(ContextIndex.Engine.SourceLines? other) -> bool
+ContextIndex.Engine.SourceLines.Lines.get -> ContextIndex.Engine.LineRange?
+ContextIndex.Engine.SourceLines.Lines.init -> void
+ContextIndex.Engine.SourceLines.SourceLines(string! Text, ContextIndex.Engine.LineRange? Lines, bool Truncated) -> void
+ContextIndex.Engine.SourceLines.Text.get -> string!
+ContextIndex.Engine.SourceLines.Text.init -> void
+ContextIndex.Engine.SourceLines.Truncated.get -> bool
+ContextIndex.Engine.SourceLines.Truncated.init -> void
 ContextIndex.Engine.Stores.StoreLease
 ContextIndex.Engine.Stores.StoreLease.Dispose() -> void
 ContextIndex.Engine.Stores.StoreLease.Opened.get -> ContextIndex.Engine.Events.EngineStoreOpenResult!
@@ -678,6 +692,8 @@ abstract ContextIndex.Engine.Indexing.CollectionSource.<Clone>$() -> ContextInde
 const ContextIndex.Engine.Events.EngineFormat.Current = "contextindex-engine-format-1" -> string!
 const ContextIndex.Engine.Files.FileKinds.Unknown = "file" -> string!
 const ContextIndex.Engine.Files.ScanPolicy.DefaultMaxFileSizeBytes = 268435456 -> long
+const ContextIndex.Engine.SourceLines.MaxCharacters = 1048576 -> int
+const ContextIndex.Engine.SourceLines.MaxLines = 10000 -> int
 const ContextIndex.Engine.Text.ChunkerOptions.DefaultMaxCharacters = 2400 -> int
 const ContextIndex.Engine.Text.ChunkerOptions.DefaultTargetCharacters = 1200 -> int
 const ContextIndex.Engine.Text.ChunkerOptions.MinTargetCharacters = 200 -> int
@@ -764,6 +780,9 @@ override ContextIndex.Engine.Searching.HybridSearchOptions.ToString() -> string!
 override ContextIndex.Engine.Searching.QueryEmbedder.Equals(object? obj) -> bool
 override ContextIndex.Engine.Searching.QueryEmbedder.GetHashCode() -> int
 override ContextIndex.Engine.Searching.QueryEmbedder.ToString() -> string!
+override ContextIndex.Engine.SourceLines.Equals(object? obj) -> bool
+override ContextIndex.Engine.SourceLines.GetHashCode() -> int
+override ContextIndex.Engine.SourceLines.ToString() -> string!
 override ContextIndex.Engine.Stores.StoreRegistration.Equals(object? obj) -> bool
 override ContextIndex.Engine.Stores.StoreRegistration.GetHashCode() -> int
 override ContextIndex.Engine.Stores.StoreRegistration.ToString() -> string!
@@ -871,6 +890,8 @@ static ContextIndex.Engine.Searching.HybridSearchOptions.operator !=(ContextInde
 static ContextIndex.Engine.Searching.HybridSearchOptions.operator ==(ContextIndex.Engine.Searching.HybridSearchOptions? left, ContextIndex.Engine.Searching.HybridSearchOptions? right) -> bool
 static ContextIndex.Engine.Searching.QueryEmbedder.operator !=(ContextIndex.Engine.Searching.QueryEmbedder? left, ContextIndex.Engine.Searching.QueryEmbedder? right) -> bool
 static ContextIndex.Engine.Searching.QueryEmbedder.operator ==(ContextIndex.Engine.Searching.QueryEmbedder? left, ContextIndex.Engine.Searching.QueryEmbedder? right) -> bool
+static ContextIndex.Engine.SourceLines.operator !=(ContextIndex.Engine.SourceLines? left, ContextIndex.Engine.SourceLines? right) -> bool
+static ContextIndex.Engine.SourceLines.operator ==(ContextIndex.Engine.SourceLines? left, ContextIndex.Engine.SourceLines? right) -> bool
 static ContextIndex.Engine.Stores.StoreRegistration.operator !=(ContextIndex.Engine.Stores.StoreRegistration? left, ContextIndex.Engine.Stores.StoreRegistration? right) -> bool
 static ContextIndex.Engine.Stores.StoreRegistration.operator ==(ContextIndex.Engine.Stores.StoreRegistration? left, ContextIndex.Engine.Stores.StoreRegistration? right) -> bool
 static ContextIndex.Engine.Stores.StoreSearchFailure.operator !=(ContextIndex.Engine.Stores.StoreSearchFailure? left, ContextIndex.Engine.Stores.StoreSearchFailure? right) -> bool
