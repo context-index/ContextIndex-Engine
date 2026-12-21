@@ -7,6 +7,23 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
+## Unreleased
+
+New public API, no change of existing signatures, stored data or schema versions:
+
+- `IgnoreMatcher` (`ContextIndex.Engine.Files`) is public: the matcher of `.gitignore` patterns that the file connector uses, with its
+  semantics documented (last pattern wins, a negation does not bring back a path below an ignored folder, invalid patterns reported by line).
+- `PromptText.Neutralize` (`ContextIndex.Engine.Chat`) is public: the neutralisation the engine applies to every untrusted text of a prompt.
+- `SemanticVersion` (`ContextIndex.Engine.Abstractions`): strict SemVer 2.0.0 parsing and precedence with the pre-release order of the
+  specification; build metadata takes no part in order and equality.
+- `ChatModelRequest.TopP`, `TopK`, `MinP`, `RepeatPenalty` and `Thinking`, and `ChatModelInfo.SupportsReasoning`. `LlamaCppChatModel` passes
+  them to llama.cpp and refuses values it cannot honour (out of range; top-p, top-k or min-p with a temperature of 0; `Thinking = true` on a
+  model that cannot reason) with `ArgumentException`. Without them a generation is set up exactly as before.
+- `DocumentSection.Level` and `DocumentSection.Lines`: the depth of a section and the lines of its passages, including its subsections.
+  `IndexStoreBase.CollectSections` builds them for stores; the SQLite, PostgreSQL and in-memory stores use it.
+- `IndexEngine.ReadLinesAsync` reads lines a..b of an indexed document from its source (`SourceLines`, with `Truncated` and
+  `EndOfDocument`); a large document is read only up to the last asked line. At most 10,000 lines and 1,048,576 characters per read.
+
 ## 0.1.0-preview.1 (2026-12-21)
 
 First preview.

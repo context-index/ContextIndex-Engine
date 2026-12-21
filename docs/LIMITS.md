@@ -47,6 +47,10 @@ each other in a loop reach it too; PDFium draws 40 levels and leaves out deeper 
 every system (a file that goes deeper ends the helper and is refused with `DocumentReaderCrashed`; before, Linux and macOS read files with an
 8 MiB stack that ended the helper on Windows).
 
+`IndexEngine.ReadLinesAsync` reads at most `SourceLines.MaxLines` (10,000) lines and returns at most `SourceLines.MaxCharacters` (1,048,576)
+characters; a longer range is refused before anything is read, a longer text is cut and marked `Truncated`. A large document is read only up
+to the last asked line, so its memory stays within `MaxBufferedBytes` and that limit, whatever the length of a line.
+
 ## Web
 
 | Option | Default | Above it |
