@@ -41,6 +41,12 @@ public static class PdfHelper
     internal const int MaxPageTreeDepth = 1024;
 
     /// <summary>
+    /// Levels of form XObjects that a page draws inside each other. PDFium draws 40 and leaves out deeper forms; 100 levels are far below
+    /// the depth at which PdfPig would end the stack of the reader, and forms that draw each other in a loop reach the limit, too.
+    /// </summary>
+    internal const int MaxFormDepth = 100;
+
+    /// <summary>
     /// Reads a PDF file when the engine started this process for it. An app that uses <see cref="PdfHelperCommand.ThisApplication"/>
     /// calls it first in <c>Main</c> and returns when the result is true.
     /// </summary>
@@ -124,10 +130,15 @@ public static class PdfHelper
         {
             return new PdfText { Failure = PdfFailure.Pages };
         }
+        document.AddPageFactory<FormNesting, FormNesting.Factory>();
         var pages = new List<PdfPageText>();
         long characters = 0;
         for (var number = 1; number <= document.NumberOfPages; number++)
         {
+            if (document.GetPage<FormNesting>(number).Depth > MaxFormDepth)
+            {
+                return new PdfText { Failure = PdfFailure.FormDepth };
+            }
             var page = document.GetPage(number);
             var text = ContentOrderTextExtractor.GetText(
                 page, new ContentOrderTextExtractor.Options { ReplaceWhitespaceWithSpace = true, SeparateParagraphsWithDoubleNewline = true });
@@ -206,6 +217,7 @@ internal enum PdfFailure
     Pages,
     Characters,
     PageTreeDepth,
+    FormDepth,
 }
 
 /// <summary>A page with text.</summary>

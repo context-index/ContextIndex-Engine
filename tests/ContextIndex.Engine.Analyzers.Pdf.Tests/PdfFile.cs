@@ -68,6 +68,19 @@ internal static class PdfFile
         return OnePageFile(Stream("", Ascii("/X Do")), [.. forms]);
     }
 
+    /// <summary>Two forms that draw each other, each by a name in its own resources.</summary>
+    public static byte[] FormLoop() => OnePageFile(
+        Stream("", Ascii("/X Do")),
+        Stream("/Type/XObject/Subtype/Form/BBox[0 0 600 800]/Resources<</XObject<</Y 7 0 R>>>>", Ascii("/Y Do")),
+        Stream("/Type/XObject/Subtype/Form/BBox[0 0 600 800]/Resources<</XObject<</X 6 0 R>>>>", Ascii("/X Do")));
+
+    /// <summary>A form with <paramref name="text"/> that draws itself by the name its own resources give it.</summary>
+    public static byte[] FormThatDrawsItself(string text) => OnePageFile(
+        Stream("", Ascii("/X Do")),
+        Stream(
+            "/Type/XObject/Subtype/Form/BBox[0 0 600 800]/Resources<</Font<</F 5 0 R>>/XObject<</X 6 0 R>>>>",
+            Ascii($"BT /F 12 Tf 50 700 Td ({text}) Tj ET /X Do")));
+
     /// <summary>A page whose content is <paramref name="unit"/> again and again, compressed once or twice.</summary>
     public static byte[] Bomb(string unit, long size, bool twice = false)
     {

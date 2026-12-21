@@ -51,6 +51,10 @@ First preview.
 - PDF files are refused the same way on every system. The helper reads on a thread with a stack of 1.5 MiB; before, it read on the main
   thread, which has 8 MiB on Linux and macOS, and a page tree of 50,000 levels that ended the helper on Windows was read there. A page tree
   of more than 1,024 levels is now refused with `DocumentTooComplex` (limit `PageTreeDepth`) before the helper reads a page.
+- PDF pages that draw form XObjects more than 100 levels inside each other are refused with `DocumentTooComplex` (limit `FormDepth`) before
+  the page is read. PdfPig 0.1.16 draws a form inside a form with recursion and leaves out only a form that draws itself by its own name, so
+  20,000 nested forms, or two forms that draw each other, ended the stack of the helper (`DocumentReaderCrashed`). The helper now runs the
+  `Do` operators of the page first, with the same resources, and counts the levels.
 - `SqliteIndexStore` on macOS: an open while another connection wrote the file failed at once with `StoreFailure` ("being used by another
   process"). .NET takes a shared `flock` on every file it opens, and on macOS (and on Linux on NFS) that is the same lock as the exclusive
   `fcntl` lock of the SQLite writer. The read of the edition seal now waits for the writer, at most 30 seconds, as SQLite does.
