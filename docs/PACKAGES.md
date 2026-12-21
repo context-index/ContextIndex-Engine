@@ -85,16 +85,16 @@ with every version). "Package" is the compressed `.nupkg` of the engine package 
 |---|---|---|---|---|---|
 | `ContextIndex.Engine` | 284 KiB | none | 0 | 284 KiB | 583 KiB |
 | `ContextIndex.Engine.Abstractions` | 299 KiB | none | 0 | 299 KiB | 299 KiB |
-| `ContextIndex.Engine.Analyzers.Code` | 104 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.23 MiB |
+| `ContextIndex.Engine.Analyzers.Code` | 106 KiB | 69.56 MiB | 257 | 69.67 MiB | 70.24 MiB |
 | `ContextIndex.Engine.Analyzers.Documents` | 94 KiB | 3.60 MiB | 0 | 3.69 MiB | 4.26 MiB |
 | `ContextIndex.Engine.Analyzers.Pdf` | 93 KiB | 15.94 MiB | 0 | 16.03 MiB | 16.32 MiB |
 | `ContextIndex.Engine.Chat` | 133 KiB | none | 0 | 133 KiB | 716 KiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | 110 KiB | 5.96 MiB | 0 | 6.07 MiB | 6.77 MiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | 111 KiB | 5.96 MiB | 0 | 6.07 MiB | 6.77 MiB |
 | `ContextIndex.Engine.Embeddings.Onnx` | 130 KiB | 998 KiB | 0 | 1.10 MiB | 1.39 MiB |
 | `ContextIndex.Engine.Hosting` | 83 KiB | none | 0 | 83 KiB | 790 KiB |
 | `ContextIndex.Engine.Models` | 130 KiB | none | 0 | 130 KiB | 429 KiB |
 | `ContextIndex.Engine.Scheduling` | 124 KiB | none | 0 | 124 KiB | 707 KiB |
-| `ContextIndex.Engine.Starter` | 76 KiB | 116.25 MiB | 288 | 116.32 MiB | 117.56 MiB |
+| `ContextIndex.Engine.Starter` | 76 KiB | 116.25 MiB | 288 | 116.32 MiB | 117.57 MiB |
 | `ContextIndex.Engine.Store.PostgreSql` | 170 KiB | 629 KiB | 0 | 799 KiB | 1.07 MiB |
 | `ContextIndex.Engine.Store.Sqlite` | 189 KiB | 27.15 MiB | 31 | 27.34 MiB | 27.91 MiB |
 | `ContextIndex.Engine.Testing` | 198 KiB | 902 KiB | 0 | 1.07 MiB | 1.64 MiB |

@@ -25,12 +25,12 @@ names, so it would hide an error of that kind.
 
 ## Results
 
-Measured on 21 December 2026 at commit `8852b8b`, on an x64 computer. The container had 4 GB of memory and 4 processors; the models were on the
+Measured on 21 December 2026 at commit `e450d8a`, on an x64 computer. The container had 4 GB of memory and 4 processors; the models were on the
 disk of the Linux system.
 
 | System | What ran | Result |
 |---|---|---|
-| Linux x64: Ubuntu 26.04, glibc 2.43, .NET SDK 11.0.100 | all test projects in Debug, PostgreSQL 18 with pgvector 0.8.7, real models | 2,945 tests: 2,908 passed, 0 failed, 37 skipped |
+| Linux x64: Ubuntu 26.04, glibc 2.43, .NET SDK 11.0.100 | all test projects in Debug, PostgreSQL 18 with pgvector 0.8.7, real models | 2,954 tests: 2,917 passed, 0 failed, 37 skipped |
 | the same | all test projects at the same time (`--together`), as in CI | the same numbers, 0 failed |
 | the same | pack in Release, SBOM, `check-packages.py` | 16 packages without an error |
 | the same | `test-install.py`: every package installed into a new project, built and used | 16 packages installed and used |
@@ -40,21 +40,21 @@ disk of the Linux system.
 
 | Test project | Total | Passed | Failed | Skipped | Seconds |
 |---|---:|---:|---:|---:|---:|
-| `ContextIndex.Engine.Analyzers.Code.Tests` | 222 | 222 | 0 | 0 | 193.7 |
-| `ContextIndex.Engine.Analyzers.Documents.Tests` | 96 | 96 | 0 | 0 | 11.2 |
-| `ContextIndex.Engine.Analyzers.Pdf.Tests` | 73 | 68 | 0 | 5 | 30.9 |
-| `ContextIndex.Engine.Chat.LlamaCpp.Tests` | 179 | 178 | 0 | 1 | 95.5 |
+| `ContextIndex.Engine.Analyzers.Code.Tests` | 230 | 230 | 0 | 0 | 192.5 |
+| `ContextIndex.Engine.Analyzers.Documents.Tests` | 96 | 96 | 0 | 0 | 10.2 |
+| `ContextIndex.Engine.Analyzers.Pdf.Tests` | 73 | 68 | 0 | 5 | 29.8 |
+| `ContextIndex.Engine.Chat.LlamaCpp.Tests` | 180 | 179 | 0 | 1 | 95.0 |
 | `ContextIndex.Engine.Chat.Tests` | 125 | 125 | 0 | 0 | 0.5 |
-| `ContextIndex.Engine.Embeddings.Onnx.Tests` | 106 | 100 | 0 | 6 | 11.6 |
-| `ContextIndex.Engine.Hosting.Tests` | 45 | 45 | 0 | 0 | 1.3 |
+| `ContextIndex.Engine.Embeddings.Onnx.Tests` | 106 | 100 | 0 | 6 | 11.7 |
+| `ContextIndex.Engine.Hosting.Tests` | 45 | 45 | 0 | 0 | 1.1 |
 | `ContextIndex.Engine.Models.Tests` | 123 | 123 | 0 | 0 | 61.8 |
 | `ContextIndex.Engine.Samples.Tests` | 7 | 7 | 0 | 0 | 1.8 |
-| `ContextIndex.Engine.Scheduling.Tests` | 72 | 72 | 0 | 0 | 1.6 |
-| `ContextIndex.Engine.Store.PostgreSql.Tests` | 399 | 399 | 0 | 0 | 81.6 |
-| `ContextIndex.Engine.Store.Sqlite.Tests` | 512 | 512 | 0 | 0 | 96.0 |
-| `ContextIndex.Engine.Tests` | 747 | 735 | 0 | 12 | 43.0 |
-| `ContextIndex.Engine.WebSearch.Tests` | 239 | 226 | 0 | 13 | 14.1 |
-| **All** | 2,945 | 2,908 | 0 | 37 | 644.9 |
+| `ContextIndex.Engine.Scheduling.Tests` | 72 | 72 | 0 | 0 | 1.8 |
+| `ContextIndex.Engine.Store.PostgreSql.Tests` | 399 | 399 | 0 | 0 | 80.9 |
+| `ContextIndex.Engine.Store.Sqlite.Tests` | 512 | 512 | 0 | 0 | 105.9 |
+| `ContextIndex.Engine.Tests` | 747 | 735 | 0 | 12 | 41.1 |
+| `ContextIndex.Engine.WebSearch.Tests` | 239 | 226 | 0 | 13 | 13.5 |
+| **All** | 2,954 | 2,917 | 0 | 37 | 647.6 |
 
 Seconds are the run time of the project on its own, without the build. Most of the time of the chat tests is the real model on the processor,
 and most of the time of the code analyzer tests is the tests for long names and hostile input. `tests/ContextIndex.Engine.Embeddings.Onnx.BareApp`
