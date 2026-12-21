@@ -154,6 +154,11 @@ public static class EditionVerifier
         try
         {
             // Open until the end: on Windows nobody can write to, replace or delete the file during the check.
+            // No wait for a lock here, unlike EditionSeal.IsSealedAsync, which every open of a live store runs while others write. This
+            // open fails while another program has the file open for writing (Windows: FileShare.Read) or holds its write lock (Linux and
+            // macOS: the shared flock of .NET), and it should: a file that somebody writes cannot be verified. The engine itself never
+            // holds a lock on a sealed file (it opens editions as immutable), and SignAsync verifies its own temporary file after it
+            // closed its connections (no pooling). The failure is StoreFailure, never a wrong result.
             await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1);
             var header = new byte[HeaderLength];
             if (!EditionSeal.IsSealed(header.AsSpan(0, file.ReadAtLeast(header, HeaderLength, throwOnEndOfStream: false))))
