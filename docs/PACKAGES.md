@@ -20,20 +20,20 @@ it needs and all third-party packages for every platform); both come from the ta
 <!-- at-a-glance:begin -->
 | Package | What it is for | Needs | Your application provides | Native files it brings | Download (alone / closure) |
 |---|---|---|---|---|---|
-| `ContextIndex.Engine.Starter` | the easy start: one package that brings the six below it marked ★ | the six marked ★ | nothing | 288 (SQLite and TreeSitter, every platform) | 76 KiB / 117.56 MiB |
+| `ContextIndex.Engine.Starter` | the easy start: one package that brings the six below it marked ★ | the six marked ★ | nothing | 288 (SQLite and TreeSitter, every platform) | 76 KiB / 117.57 MiB |
 | `ContextIndex.Engine` ★ | the engine: folders into an index, passages, keyword, vector and hybrid search with citations | `Abstractions` | an index store (`Store.Sqlite`, `Store.PostgreSql`) and the analyzers for the file types you read | none | 284 KiB / 583 KiB |
 | `ContextIndex.Engine.Abstractions` | the contracts: document model, store base classes, search types, events, ports; write your own store or connector | none | nothing | none | 299 KiB / 299 KiB |
 | `ContextIndex.Engine.Store.Sqlite` ★ | the index in one SQLite file, no server | `Engine` | a file path | 31 (SQLite, every platform) | 189 KiB / 27.91 MiB |
 | `ContextIndex.Engine.Store.PostgreSql` | the index in a schema of a PostgreSQL database; several processes, one write lease | `Abstractions` | a PostgreSQL server with the `vector` extension (pgvector) | none | 170 KiB / 1.07 MiB |
 | `ContextIndex.Engine.Analyzers.Documents` ★ | Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | `Engine` | nothing | none | 94 KiB / 4.26 MiB |
-| `ContextIndex.Engine.Analyzers.Code` ★ | C#, TypeScript, Python, Java, Go, Rust and more, cut at their declarations | `Engine` | nothing | 257 (TreeSitter grammars, every platform; 63 to 71 MB per platform) | 104 KiB / 70.23 MiB |
+| `ContextIndex.Engine.Analyzers.Code` ★ | C#, TypeScript, Python, Java, Go, Rust and more, cut at their declarations | `Engine` | nothing | 257 (TreeSitter grammars, every platform; 63 to 71 MB per platform) | 106 KiB / 70.24 MiB |
 | `ContextIndex.Engine.Analyzers.Pdf` ★ | PDF into text with page numbers, read in a helper process | `Abstractions` | nothing on an installed .NET; a self-contained app calls `PdfHelper.RunIfRequested(args)` | none | 93 KiB / 16.32 MiB |
 | `ContextIndex.Engine.Hosting` ★ | the engine in a .NET generic host: opens and closes with the host, runs the scheduler | `Engine`, `Scheduling` | a host: `Microsoft.Extensions.Hosting` for `Host.CreateApplicationBuilder` (not brought by this package; a Worker Service has it) | none | 83 KiB / 790 KiB |
 | `ContextIndex.Engine.Scheduling` | when collections are synchronised: requests, file changes, rescans, retries, after a crash | `Engine` | a consent port (`RunConsent`); the default refuses every run the scheduler proposes | none | 124 KiB / 707 KiB |
 | `ContextIndex.Engine.Embeddings.Onnx` | search by meaning: local embeddings with ONNX Runtime | `Abstractions` | the native ONNX Runtime (`Microsoft.ML.OnnxRuntime`) and the model files | none | 130 KiB / 1.39 MiB |
 | `ContextIndex.Engine.Models` | installs and verifies model files (download or folder), pinned SHA-256 | `Abstractions` | the user's consent to a download; a models folder | none | 130 KiB / 429 KiB |
 | `ContextIndex.Engine.Chat` | answers from the index with citations; tools that run only after approval | `Engine` | a model behind `IChatModel`, an approval port | none | 133 KiB / 716 KiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 0.30.0 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 110 KiB / 6.77 MiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 0.30.0 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 111 KiB / 6.77 MiB |
 | `ContextIndex.Engine.WebSearch` | web search through SearXNG, reads the best pages, marks the text untrusted | `Abstractions` | a SearXNG instance with the `json` format enabled | none | 129 KiB / 4.01 MiB |
 | `ContextIndex.Engine.Testing` | contract tests for your own store or run journal, an in-memory store, a virtual clock | `Engine` | an xunit.v3 test runner | none | 198 KiB / 1.64 MiB |
 <!-- at-a-glance:end -->
