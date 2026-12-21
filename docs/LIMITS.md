@@ -39,7 +39,9 @@ bounded amount of time and memory. This page lists them with their defaults. MiB
 | `PdfAnalyzerOptions.MaxHelpers` | 2 | further documents wait |
 
 Fixed limits: the XML of an Office file may be nested 256 levels deep; a C# file may have 1,000 open brackets; a heredoc name in a Ruby
-file may have 255 characters (a longer one ended the process on Linux and macOS in the Ruby grammar of TreeSitter).
+file may have 255 characters (a longer one ended the process on Linux and macOS in the Ruby grammar of TreeSitter); the saved state of a
+TreeSitter scanner may have 1,024 bytes (limit `ScannerState`: a Python string inside 511 levels of indentation, or Ruby strings and heredocs
+open at the same time that need more, ended the process on Linux and macOS).
 
 ## Web
 
