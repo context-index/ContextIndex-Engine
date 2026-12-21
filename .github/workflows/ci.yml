@@ -56,31 +56,29 @@ jobs:
           set -u
           proj=tests/ContextIndex.Engine.Scheduling.Tests/ContextIndex.Engine.Scheduling.Tests.csproj
           loop() {
-            local label=$1 class=$2 pass=0 fail=0
+            local label=$1 pass=0 fail=0
             for i in $(seq 1 40); do
-              if dotnet test --project "$proj" -c Debug --no-build --filter-class "ContextIndex.Engine.Scheduling.Tests.$class" > "loop-$label-$i.log" 2>&1; then
+              if dotnet test --project "$proj" -c Debug --no-build --filter-class ContextIndex.Engine.Scheduling.Tests.ClockAndWatcherTests > "loop-$label-$i.log" 2>&1; then
                 pass=$((pass+1))
               else
                 fail=$((fail+1)); echo "--- $label run $i failed"; grep -E "failed|Assert|Collection" "loop-$label-$i.log" | head -8
               fi
             done
-            echo "LOOP $label $class: $pass passed, $fail failed (of 40 runs)"
+            echo "LOOP $label: $pass passed, $fail failed (of 40 runs of ClockAndWatcherTests)"
           }
           probe() {
             WATCHER_PROBE_OUT="$PWD/probe-$1.txt" WATCHER_PROBE_ITERATIONS=150 dotnet test --project "$proj" -c Debug --no-build --filter-method ContextIndex.Engine.Scheduling.Tests.WatcherProbe.Probe > "probe-$1.log" 2>&1 || cat "probe-$1.log"
             echo "PROBE $1: $(head -1 probe-$1.txt)"
           }
-          loop quiet-old WatcherProbeOld
-          loop quiet-new ClockAndWatcherTests
+          loop quiet
           probe quiet
           dotnet test --solution ContextIndex.Engine.slnx -c Debug --no-build > full-load.log 2>&1 &
           load=$!
           sleep 20
-          loop load-old WatcherProbeOld
-          loop load-new ClockAndWatcherTests
+          loop load
           probe load
           wait $load || true
-          for f in probe-quiet.txt probe-load.txt; do echo "===== $f"; head -150 "$f"; done
+          for f in probe-quiet.txt probe-load.txt; do echo "===== $f"; head -400 "$f"; done
 
   pack:
     name: pack and check the packages
