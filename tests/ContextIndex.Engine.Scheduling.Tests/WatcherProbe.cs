@@ -33,8 +33,6 @@ public sealed class WatcherProbe
 
             Directory.CreateDirectory(Path.Combine(folder.Path, "bin"));
             Note("mkdir bin");
-            Directory.CreateDirectory(Path.Combine(folder.Path, "sub"));
-            Note("mkdir sub");
             using var raw = new FileSystemWatcher(folder.Path)
             {
                 IncludeSubdirectories = true,
@@ -57,6 +55,9 @@ public sealed class WatcherProbe
                     signals.Add(signal);
                 });
             Note("product watching");
+            Directory.CreateDirectory(Path.Combine(folder.Path, "sub"));
+            Note("mkdir sub");
+            Note("took " + await Task.Run(() => signals.TryTake(out var signal, TimeSpan.FromSeconds(30)) ? signal : (ChangeSignal?)null));
             File.WriteAllText(Path.Combine(folder.Path, "bin", "a.md"), "ignored");
             Note("write bin/a.md");
             File.WriteAllText(Path.Combine(folder.Path, "sub", "index.db"), "ignored");
@@ -85,5 +86,28 @@ public sealed class WatcherProbe
             }
         }
         File.WriteAllLines(output, [$"{Environment.OSVersion} {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture} iterations {iterations} extra {extra}", .. report]);
+    }
+}
+
+/// <summary>TEMPORARY: the test before the change, to measure both in the same run.</summary>
+public sealed class WatcherProbeOld
+{
+    [Fact]
+    public async Task Old_silent_about_ignored_files()
+    {
+        using var folder = new TemporaryFolder();
+        Directory.CreateDirectory(Path.Combine(folder.Path, "bin"));
+        Directory.CreateDirectory(Path.Combine(folder.Path, "sub"));
+        var signals = new BlockingCollection<ChangeSignal>();
+        using var watch = new FileSystemChangeWatcher().Watch(
+            new WatchFolder(folder.Path) { Extensions = [".md"], IgnoredFolderNames = ["bin"] }, signals.Add);
+        File.WriteAllText(Path.Combine(folder.Path, "bin", "a.md"), "ignored");
+        File.WriteAllText(Path.Combine(folder.Path, "sub", "index.db"), "ignored");
+        foreach (var name in new[] { "first", "second" })
+        {
+            Directory.CreateDirectory(Path.Combine(folder.Path, name));
+            Assert.Equal(ChangeSignal.Changed, await Task.Run(() => signals.TryTake(out var signal, TimeSpan.FromSeconds(30)) ? signal : (ChangeSignal?)null));
+        }
+        Assert.Empty(signals);
     }
 }
