@@ -745,6 +745,48 @@ public abstract class RebuildTests<TFactory> : StoreTestBase<TFactory>
         }
     }
 
+    [Theory]
+    [InlineData("Search", false)]
+    [InlineData("Chunks", false)]
+    [InlineData("Search", true)]
+    [InlineData("Chunks", true)]
+    public async Task A_search_during_several_swaps_in_a_row_answers_from_the_version_in_use(string swapBefore, bool storeSet)
+    {
+        const int Swaps = 5;
+        SetDocuments("v0");
+        await using var writer = await OpenAsync(Factory.Create("main"));
+        AssertCompleted(await writer.SyncAsync(CollectionA, cancellationToken: Ct));
+        var calls = 0;
+        async Task SwapAsync(string name)
+        {
+            if (name == swapBefore && Interlocked.Increment(ref calls) is var call and <= Swaps)
+            {
+                // Each attempt finds the version it ranked replaced and deleted before it reads it, as on a busy computer.
+                SetDocuments("v" + call);
+                AssertSwapped(await writer.RebuildAsync(CollectionA, cancellationToken: Ct));
+            }
+        }
+        var query = new SearchQuery("common", [CollectionA]);
+        IReadOnlyList<SearchHit> hits;
+        if (storeSet)
+        {
+            var set = new StoreSet(new StoreSetOptions { IdleTimeout = Timeout.InfiniteTimeSpan });
+            set.Register(new StoreRegistration("one", _ => new FaultyStore(Factory.Create("main")) { Before = SwapAsync }));
+            await using var engine = await EngineBuilder.Create().UseStores(set).OpenAsync(Ct);
+            hits = [.. (await engine.SearchStoresAsync(query, cancellationToken: Ct)).Hits.Select(hit => hit.Hit)];
+        }
+        else
+        {
+            await using var store = new FaultyStore(Factory.Create("main")) { Before = SwapAsync };
+            await store.OpenAsync(cancellationToken: Ct);
+            using var searcher = new HybridSearcher(store);
+            hits = (await searcher.SearchAsync(query, Ct)).Hits;
+        }
+        Assert.Equal(Swaps + 1, calls);
+        Assert.Equal(5, hits.Count);
+        Assert.All(hits, hit => Assert.Equal("v" + Swaps, hit.Text.Split(' ')[1]));
+    }
+
     [Fact]
     public async Task Searches_never_see_anything_but_one_complete_version()
     {

@@ -228,7 +228,7 @@ collection fail with `StoreRebuildRequired` until then. With `RebuildPolicy.Auto
 | Case | Result |
 |---|---|
 | A search during the rebuild | answered from the old version; `SearchResult.State` is `Rebuilding` |
-| A search during the swap | runs again when the version it used was replaced, so it does not mix two versions |
+| A search during the swap | runs again in the version in use, as often as the version it used was replaced meanwhile, so it neither mixes two versions nor answers from a deleted one |
 | Cancelled, failed, or the process ends before the swap | the old version stays in use; the next `RebuildAsync` goes on with what is committed, and `RevertRebuildAsync` discards it |
 | The process ends after the swap | the new version is in use; the next run of the collection deletes the rest of the old one |
 | The old version cannot be deleted | the run is `Completed` with `CleanupException`; the next run tries again |

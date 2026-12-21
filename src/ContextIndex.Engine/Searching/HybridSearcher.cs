@@ -53,7 +53,8 @@ public sealed record HybridSearchOptions
 /// <item>A missing model or a failing embedder does not fail the search: the result has a warning, and a hybrid search uses
 /// keywords only.</item>
 /// <item>A collection that is being rebuilt is searched in its old version until the new one is complete. A search during which the
-/// version changes runs again, so it never mixes two versions.</item>
+/// version changes runs again in the version in use then, as often as that happens, so it never mixes two versions and never answers
+/// from one that was deleted under it.</item>
 /// <item>A passage that was deleted or no longer passes the filter when its text is read is left out; the next one moves up.</item>
 /// </list>
 /// </summary>
@@ -61,9 +62,6 @@ public sealed class HybridSearcher : IDisposable
 {
     /// <summary>Most candidates each ranking contributes.</summary>
     private const int MaxCandidates = 600;
-
-    /// <summary>How often a search may start because the version of a collection changed meanwhile.</summary>
-    internal const int MaxAttempts = 3;
 
     private readonly IndexStoreBase _store;
     private readonly HybridSearchOptions _options;
@@ -89,10 +87,10 @@ public sealed class HybridSearcher : IDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
         var started = _options.TimeProvider.GetTimestamp();
         var filter = FilterOf(query, query.CollectionIds);
-        for (var attempt = 1; ; attempt++)
+        while (true)
         {
             var (result, swapped) = await SearchOnceAsync(query, filter, cancellationToken);
-            if (!swapped || attempt == MaxAttempts)
+            if (!swapped)
             {
                 _options.Events?.Publish(new StageMeasured(
                     EngineStage.Search, _options.TimeProvider.GetElapsedTime(started), result.Hits.Count, MeasuredUnit.Results));
@@ -101,7 +99,10 @@ public sealed class HybridSearcher : IDisposable
         }
     }
 
-    /// <summary>Returns also whether passages are missing because another version of a collection came into use.</summary>
+    /// <summary>
+    /// Returns also whether passages are missing because another version of a collection came into use; then the search runs again, as
+    /// often as that happens (see the remarks of <c>RankAsync</c>).
+    /// </summary>
     private async ValueTask<(SearchResult Result, bool Swapped)> SearchOnceAsync(
         SearchQuery query, SearchFilter filter, CancellationToken cancellationToken)
     {
@@ -133,17 +134,26 @@ public sealed class HybridSearcher : IDisposable
     /// <summary>How many candidates each ranking contributes to a page.</summary>
     internal static int CandidatesOf(SearchQuery query) => Math.Min(MaxCandidates, (query.Offset + query.Limit) * 4 + 20);
 
-    /// <summary>The rankings of this store before they are fused. The query is valid.</summary>
+    /// <summary>
+    /// The rankings of this store before they are fused, all from versions that were still in use when the ranking ended. The query is
+    /// valid.
+    /// </summary>
+    /// <remarks>
+    /// A version that was replaced meanwhile may have been deleted under the search, and its ranking would be empty or short, so the
+    /// ranking runs again in the version in use now. There is no fixed number of attempts: on a busy computer several rebuilds can finish
+    /// during one search, and giving up after a few attempts answered from a deleted version as if it were complete. Each further
+    /// attempt follows a swap that happened during the previous one, so there are at most as many as swaps.
+    /// </remarks>
     internal async ValueTask<StoreRankings> RankAsync(
         SearchQuery query, SearchFilter filter, int candidates, Func<string, QueryEmbedder?> embedderFor, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; ; attempt++)
+        while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var scope = await CollectionScope.ReadAsync(_store, filter.CollectionIds, cancellationToken);
             ForgetReplacedVersions(scope);
             var rankings = await RankAsync(query, filter, scope, candidates, embedderFor, cancellationToken);
-            // A version that was replaced meanwhile may have been deleted under the search.
-            if (attempt == MaxAttempts || !await scope.HasMovedAsync(_store, cancellationToken))
+            if (!await scope.HasMovedAsync(_store, cancellationToken))
             {
                 return rankings;
             }
