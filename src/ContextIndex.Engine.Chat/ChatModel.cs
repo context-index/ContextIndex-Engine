@@ -54,6 +54,12 @@ public sealed record ChatModelInfo(int ContextTokens)
 
     /// <summary>Tokens the model adds to every offered tool, every call and every result, besides <see cref="MessageOverheadTokens"/>.</summary>
     public int ToolOverheadTokens { get; init; }
+
+    /// <summary>
+    /// The model was trained to reason before it answers, and its reasoning can be turned on and off with
+    /// <see cref="ChatModelRequest.Thinking"/>. The reasoning is never part of the answer.
+    /// </summary>
+    public bool SupportsReasoning { get; init; }
 }
 
 /// <summary>One generation.</summary>
@@ -66,8 +72,38 @@ public sealed record ChatModelRequest(IReadOnlyList<ChatMessage> Messages)
     /// <summary>The most tokens the model may generate.</summary>
     public int MaxOutputTokens { get; init; } = 1024;
 
-    /// <summary>The sampling temperature.</summary>
+    /// <summary>The sampling temperature; 0 or less: always the most likely token (greedy).</summary>
     public double Temperature { get; init; } = 0.2;
+
+    /// <summary>
+    /// Nucleus sampling: only the most likely tokens whose probabilities add up to this share are drawn from; above 0, at most 1 (1: off).
+    /// Null: the default of the model implementation. Needs a <see cref="Temperature"/> above 0.
+    /// </summary>
+    public double? TopP { get; init; }
+
+    /// <summary>
+    /// Only this many of the most likely tokens are drawn from; at least 1. Null: the default of the model implementation. Needs a
+    /// <see cref="Temperature"/> above 0.
+    /// </summary>
+    public int? TopK { get; init; }
+
+    /// <summary>
+    /// Only tokens at least this share as likely as the most likely one are drawn from; 0 (off) to 1. Null: the default of the model
+    /// implementation. Needs a <see cref="Temperature"/> above 0.
+    /// </summary>
+    public double? MinP { get; init; }
+
+    /// <summary>
+    /// Makes tokens that were generated or read recently less likely: 1 is off, above 1 repeats less, below 1 more; above 0. Null: the default
+    /// of the model implementation. Also applies with a <see cref="Temperature"/> of 0.
+    /// </summary>
+    public double? RepeatPenalty { get; init; }
+
+    /// <summary>
+    /// Whether a model with <see cref="ChatModelInfo.SupportsReasoning"/> reasons before it answers. Null: as the model does by default.
+    /// True with a model that cannot reason is refused; false with such a model changes nothing.
+    /// </summary>
+    public bool? Thinking { get; init; }
 }
 
 /// <summary>A part of the output of a model.</summary>
@@ -88,7 +124,9 @@ public sealed record ChatModelUsage(int PromptTokens, int OutputTokens) : ChatMo
 
 /// <summary>
 /// A chat model. An implementation applies the model's chat template, turns the model's own tool-call format into
-/// <see cref="ChatModelToolCall"/> and leaves reasoning out of the text. It must be safe to use from several turns at once.
+/// <see cref="ChatModelToolCall"/> and leaves reasoning out of the text. It must be safe to use from several turns at once. A setting of
+/// <see cref="ChatModelRequest"/> it cannot honour (a sampling parameter it does not have, <see cref="ChatModelRequest.Thinking"/> on a model
+/// that cannot reason) is refused with an <see cref="ArgumentException"/>, never silently ignored.
 /// </summary>
 public interface IChatModel
 {
