@@ -17,7 +17,7 @@ them: `ContextIndex.Engine.Models` to download a model and `ContextIndex.Engine.
 [ContextIndex](https://github.com/context-index/ContextIndex) and is made for other applications.
 
 > [!IMPORTANT]
-> **Status: preview.** The packages are not on nuget.org yet. The API and the index format still change between previews; an index of
+> **Status: preview.** The packages are on nuget.org as pre-releases. The API and the index format still change between previews; an index of
 > another format is rebuilt, never migrated.
 
 ## Packages
@@ -42,7 +42,7 @@ All packages have the same version. They target .NET 11; `Abstractions` also tar
 
 ## Install
 
-After the first preview is published, the easy start is one line: the engine, the SQLite store, the analyzers for documents, code and
+The easy start is one line: the engine, the SQLite store, the analyzers for documents, code and
 PDF files, and hosting (what it leaves out and why: [docs/PACKAGES.md](docs/PACKAGES.md#the-starter-package)):
 
 ```
