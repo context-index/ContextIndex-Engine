@@ -48,6 +48,12 @@ First preview.
   once with names of about 200 characters). On Linux and macOS the runtime then ended the host process (SIGABRT); on Windows the extra byte
   overwrote a pointer of the parser. Every grammar with an external scanner is now used through a copy of its language whose scanner saves
   into a larger buffer first; a grammar whose language layout is not known is not used.
+- PDF files are refused the same way on every system. The helper reads on a thread with a stack of 1.5 MiB; before, it read on the main
+  thread, which has 8 MiB on Linux and macOS, and a page tree of 50,000 levels that ended the helper on Windows was read there. A page tree
+  of more than 1,024 levels is now refused with `DocumentTooComplex` (limit `PageTreeDepth`) before the helper reads a page.
+- `SqliteIndexStore` on macOS: an open while another connection wrote the file failed at once with `StoreFailure` ("being used by another
+  process"). .NET takes a shared `flock` on every file it opens, and on macOS (and on Linux on NFS) that is the same lock as the exclusive
+  `fcntl` lock of the SQLite writer. The read of the edition seal now waits for the writer, at most 30 seconds, as SQLite does.
 - `scripts/test-linux.sh` builds and tests the engine on Linux in a container; results in `docs/CROSS-PLATFORM.md`. It tests only the projects
   in `tests/` with `IsTestProject` (`--list` shows them) and skips helper applications.
 - `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native

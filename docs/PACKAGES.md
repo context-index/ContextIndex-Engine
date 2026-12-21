@@ -390,6 +390,10 @@ package; the engine does not reference it.
 | `MaxTextCharacters` | 8 million | the helper; the app also limits the size of the answer | `DocumentTooComplex` |
 | `MaxHelpers` | 2 at the same time | the app | none: documents wait |
 
+The helper reads on a thread with a stack of 1.5 MiB on every system, so a file that PdfPig follows too deep ends the helper everywhere,
+not only where the main thread has a small stack (Windows: 1.5 MiB, Linux and macOS: 8 MiB). A page tree of more than 1,024 levels is
+refused before, with `DocumentTooComplex` (limit `PageTreeDepth`).
+
 A helper that crashes refuses its document with `DocumentReaderCrashed`. When the helper cannot be started at all, the code is
 `DocumentReaderUnavailable`. In both cases the indexed version stays, as for every refused document. A helper ends with its document, when the
 run is cancelled, and when the app ends. It costs about 0.6 seconds per document (measured on one Windows x64 PC, small files).
