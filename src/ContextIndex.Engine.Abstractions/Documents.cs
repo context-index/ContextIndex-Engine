@@ -204,7 +204,21 @@ public sealed record DocumentPage(IReadOnlyList<StoredDocument> Items, long? Nex
 /// <summary>A section (heading path) of a document and the ordinal of its first chunk.</summary>
 /// <param name="HeadingPath">The headings above the section, outermost first.</param>
 /// <param name="FirstOrdinal">The ordinal of the first chunk of the section.</param>
-public sealed record DocumentSection(IReadOnlyList<string> HeadingPath, int FirstOrdinal);
+public sealed record DocumentSection(IReadOnlyList<string> HeadingPath, int FirstOrdinal)
+{
+    /// <summary>
+    /// The depth of the section: 1 for a top section, 2 for one inside it, and so on (the number of headings in <see cref="HeadingPath"/>). It
+    /// counts nesting, not the markup: a <c>###</c> heading directly below a <c>#</c> heading has level 2.
+    /// </summary>
+    public int Level => HeadingPath.Count;
+
+    /// <summary>
+    /// The lines of the section with its subsections: from the first line of its first passage to the last line of the last passage before a
+    /// section outside it begins. Null when a passage of the section has no line range (<see cref="DocumentChunk.Lines"/>), for example for
+    /// documents whose text is not the text of the source, or when the store does not report it.
+    /// </summary>
+    public LineRange? Lines { get; init; }
+}
 
 /// <summary>A document the store did not write, and why.</summary>
 /// <param name="CollectionId">The collection, or null when the write named none.</param>

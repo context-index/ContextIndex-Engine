@@ -320,16 +320,8 @@ public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
     {
         lock (Storage.Gate)
         {
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            var sections = new List<DocumentSection>();
-            foreach (var chunk in Storage.Chunks.Values.Where(c => c.DocumentId == documentId).OrderBy(c => c.Ordinal))
-            {
-                if (chunk.HeadingPath is { } path && seen.Add(string.Join('\u0001', path)))
-                {
-                    sections.Add(new DocumentSection(path, chunk.Ordinal));
-                }
-            }
-            return ValueTask.FromResult<IReadOnlyList<DocumentSection>>(sections);
+            return ValueTask.FromResult(CollectSections(
+                [.. Storage.Chunks.Values.Where(c => c.DocumentId == documentId).OrderBy(c => c.Ordinal).Select(c => (c.Ordinal, c.HeadingPath, c.Lines))]));
         }
     }
 

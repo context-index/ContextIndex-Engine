@@ -14,10 +14,15 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// A local GGUF model as <see cref="IChatModel"/>, run by llama.cpp. The weights are loaded by the first answer, shared by all answers and
 /// released after a time without use; vocabulary and chat template stay open. Tools are supported for models whose chat template writes calls as
 /// JSON between <c>&lt;tool_call&gt;</c> and <c>&lt;/tool_call&gt;</c> (<see cref="ChatModelInfo.SupportsTools"/>); a grammar keeps a call to the
-/// offered names and their schemas.
+/// offered names and their schemas. Models whose chat template writes a reasoning block between <c>&lt;think&gt;</c> and <c>&lt;/think&gt;</c>
+/// (<see cref="ChatModelInfo.SupportsReasoning"/>) can answer without reasoning (<see cref="ChatModelRequest.Thinking"/> false): the prompt then
+/// ends with an empty block, as the templates of these models write it when reasoning is turned off.
 /// </summary>
 public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 {
+    private const string ReasoningStart = "<think>";
+    private const string ReasoningEnd = "</think>";
+
     private readonly LlamaCppModelOptions _options;
     private readonly ILlamaBackend _backend;
     private readonly ILlamaVocabulary _vocabulary;
@@ -80,6 +85,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     var info = new ChatModelInfo(trained > 0 ? Math.Min(trained, options.ContextTokens) : options.ContextTokens)
                     {
                         MessageOverheadTokens = MessageOverhead(vocabulary),
+                        SupportsReasoning = vocabulary.ChatTemplate?.Contains(ReasoningEnd, StringComparison.Ordinal) ?? false,
                     };
                     if (ToolPrompt.IsSupported(vocabulary))
                     {
@@ -108,11 +114,21 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// With <see cref="EngineMessageCodes.ChatPromptTooLong"/>, <see cref="EngineMessageCodes.ChatModelFailed"/> or one of the codes of
     /// <see cref="OpenAsync(LlamaCppModelOptions, CancellationToken)"/>.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The request offers tools to a model without <see cref="ChatModelInfo.SupportsTools"/>, asks a model without
+    /// <see cref="ChatModelInfo.SupportsReasoning"/> to reason, has a sampling value out of its range, or sets top-p, top-k or min-p with a
+    /// temperature of 0, where the most likely token is always taken and they could not have any effect.
+    /// </exception>
     public IAsyncEnumerable<ChatModelUpdate> GenerateAsync(ChatModelRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfLessThan(request.MaxOutputTokens, 1);
         ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        CheckSampling(request);
+        if (request.Thinking == true && !Info.SupportsReasoning)
+        {
+            throw new ArgumentException("The model cannot reason: Thinking must not be true.", nameof(request));
+        }
         var usesTools = request.Tools.Count > 0 || request.Messages.Any(message => message.Role == ChatRole.Tool || message.ToolCalls.Count > 0);
         if (usesTools && !Info.SupportsTools)
         {
@@ -171,6 +187,55 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         {
             _vocabulary.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Refuses sampling values the runtime cannot honour, so that none is silently ignored. A temperature of 0 always takes the most likely
+    /// token: top-p, top-k and min-p would have no effect, the repeat penalty still has one.
+    /// </summary>
+    private static void CheckSampling(ChatModelRequest request)
+    {
+        if (double.IsNaN(request.Temperature))
+        {
+            throw new ArgumentException("The temperature is not a number.", nameof(request));
+        }
+        if (request.TopP is { } topP && !(topP > 0 && topP <= 1))
+        {
+            throw new ArgumentException("TopP must be above 0 and at most 1.", nameof(request));
+        }
+        if (request.TopK is < 1)
+        {
+            throw new ArgumentException("TopK must be at least 1.", nameof(request));
+        }
+        if (request.MinP is { } minP && !(minP >= 0 && minP <= 1))
+        {
+            throw new ArgumentException("MinP must be from 0 to 1.", nameof(request));
+        }
+        if (request.RepeatPenalty is { } penalty && !(penalty > 0 && double.IsFinite(penalty)))
+        {
+            throw new ArgumentException("RepeatPenalty must be a finite number above 0.", nameof(request));
+        }
+        if (request.Temperature <= 0 && (request.TopP is not null || request.TopK is not null || request.MinP is not null))
+        {
+            throw new ArgumentException(
+                "TopP, TopK and MinP need a temperature above 0: with 0 the most likely token is always taken.", nameof(request));
+        }
+    }
+
+    /// <summary>
+    /// Turns reasoning off by ending the prompt with an empty reasoning block, as the chat templates of reasoning models do; some templates open
+    /// the block themselves. Null and true leave the prompt as the template wrote it.
+    /// </summary>
+    private string WithThinking(string prompt, bool? thinking)
+    {
+        if (thinking != false || !Info.SupportsReasoning)
+        {
+            return prompt;
+        }
+        var opened = prompt.TrimEnd();
+        return opened.EndsWith(ReasoningStart, StringComparison.Ordinal)
+            ? opened + "\n\n" + ReasoningEnd + "\n\n"
+            : prompt + ReasoningStart + "\n\n" + ReasoningEnd + "\n\n";
     }
 
     /// <summary>
@@ -242,8 +307,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             // Checked before the weights are loaded: a prompt that does not fit costs nothing.
             var (prompt, promptTokens) = WithVocabulary(vocabulary =>
             {
-                var rendered = vocabulary.Render(ToolPrompt.Render(
-                    [.. request.Messages.Select(WithoutControlTokens)], [.. request.Tools.Select(WithoutControlTokens)]));
+                var rendered = WithThinking(vocabulary.Render(ToolPrompt.Render(
+                    [.. request.Messages.Select(WithoutControlTokens)], [.. request.Tools.Select(WithoutControlTokens)])), request.Thinking);
                 return (rendered, vocabulary.Count(rendered, wholePrompt: true));
             });
             var maxTokens = Math.Min(request.MaxOutputTokens, Info.ContextTokens - promptTokens);
@@ -256,7 +321,10 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             var weights = await AcquireAsync(cancellationToken, token);
             try
             {
-                var settings = new GenerationSettings(promptTokens + maxTokens, _options.EffectiveThreads, request.Temperature);
+                var settings = new GenerationSettings(promptTokens + maxTokens, _options.EffectiveThreads, request.Temperature)
+                {
+                    TopP = request.TopP, TopK = request.TopK, MinP = request.MinP, RepeatPenalty = request.RepeatPenalty,
+                };
                 using var generation = await RunAsync(() => weights.Start(prompt, settings), cancellationToken, token);
                 var reader = new AnswerReader(_options.StopSequences, prompt, usesTools);
                 var constrained = false;

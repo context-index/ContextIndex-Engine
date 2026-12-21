@@ -21,11 +21,37 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
     /// <summary>The prompt is read in parts of this size.</summary>
     private const int BatchTokens = 512;
 
+    /// <summary>Only read: the values LLamaSharp uses when a request sets none. It never samples, so it holds no native memory.</summary>
+    private static readonly DefaultSamplingPipeline SamplerDefaults = new();
+
     public ILlamaVocabulary OpenVocabulary(LlamaCppModelOptions options) =>
         new Vocabulary(Load(options, vocabularyOnly: true, CancellationToken.None));
 
     public ILlamaWeights LoadWeights(LlamaCppModelOptions options, CancellationToken cancellationToken) =>
         new Weights(Load(options, vocabularyOnly: false, cancellationToken), options.GpuLayers > 0 && NativeApi.llama_supports_gpu_offload());
+
+    /// <summary>
+    /// The sampler of a generation. Without a sampling value the samplers are those of before: greedy for a temperature of 0, otherwise
+    /// LLamaSharp's default chain with its defaults. A value replaces only its own default. A repeat penalty with a temperature of 0 runs the same chain: llama.cpp's temperature sampler keeps only the most
+    /// likely token at 0, so the choice stays greedy, after the penalty.
+    /// </summary>
+    internal static ISamplingPipeline CreateSampler(GenerationSettings settings, Grammar? grammar)
+    {
+        if (settings.Temperature <= 0 && settings.RepeatPenalty is null)
+        {
+            return new GreedySamplingPipeline { Grammar = grammar };
+        }
+        return new DefaultSamplingPipeline
+        {
+            Temperature = (float)Math.Max(0, settings.Temperature),
+            Seed = (uint)Random.Shared.NextInt64(uint.MaxValue),
+            Grammar = grammar,
+            TopP = settings.TopP is { } topP ? (float)topP : SamplerDefaults.TopP,
+            TopK = settings.TopK ?? SamplerDefaults.TopK,
+            MinP = settings.MinP is { } minP ? (float)minP : SamplerDefaults.MinP,
+            RepeatPenalty = settings.RepeatPenalty is { } penalty ? (float)penalty : SamplerDefaults.RepeatPenalty,
+        };
+    }
 
     private static SafeLlamaModelHandle Load(LlamaCppModelOptions options, bool vocabularyOnly, CancellationToken cancellationToken)
     {
@@ -149,7 +175,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             _context = LlamaNative.Run(() => CreateContext(model, usesGpu, settings, _abort), EngineMessageCodes.ChatModelFailed);
             _decoder = new StreamingTokenDecoder(Encoding.UTF8, model);
             _settings = settings;
-            _sampler = CreateSampler(null);
+            _sampler = CreateSampler(settings, null);
         }
 
         /// <summary>llama.cpp asks it during a computation; not 0 ends the computation.</summary>
@@ -190,7 +216,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         {
             // A sampler reads its grammar from the beginning, so every call gets a new one.
             _constrained?.Dispose();
-            _constrained = grammar is null ? null : CreateSampler(new Grammar(grammar, "root"));
+            _constrained = grammar is null ? null : CreateSampler(_settings, new Grammar(grammar, "root"));
         }
 
         public void Dispose()
@@ -224,13 +250,6 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             }
             return context;
         }
-
-        private ISamplingPipeline CreateSampler(Grammar? grammar) => _settings.Temperature <= 0
-            ? new GreedySamplingPipeline { Grammar = grammar }
-            : new DefaultSamplingPipeline
-            {
-                Temperature = (float)_settings.Temperature, Seed = (uint)Random.Shared.NextInt64(uint.MaxValue), Grammar = grammar,
-            };
 
         private void Decode(ReadOnlySpan<LLamaToken> tokens)
         {

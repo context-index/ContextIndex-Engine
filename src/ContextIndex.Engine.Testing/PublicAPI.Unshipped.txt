@@ -109,6 +109,7 @@ ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Pending_and_vec
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Pending_chunks_carry_the_title_and_the_headings() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Read_only_stores_reject_every_write_and_still_read() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.RequiredStoreContractTests() -> void
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Sections_have_their_level_and_the_lines_of_their_passages() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Text_and_fields_round_trip_byte_exact() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.The_engine_vector_path_ranks_in_memory_for_any_store() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Update_revisions_changes_only_the_token() -> System.Threading.Tasks.Task!

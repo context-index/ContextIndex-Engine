@@ -969,6 +969,53 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// <summary>A new random <see cref="StoreInfo.InstanceId"/>: 32 lower-case hexadecimal digits.</summary>
     protected internal static string NewInstanceId() => Guid.NewGuid().ToString("N");
 
+    /// <summary>
+    /// The result of <see cref="GetSectionsAsync"/> from the chunks of a document: one section per distinct heading path in reading order, with
+    /// the ordinal of its first chunk, its level and its line range (<see cref="DocumentSection.Lines"/>). A section reaches to the last chunk
+    /// before a chunk outside it (a heading path that does not start with its own, or none); a heading path that comes again later adds no
+    /// second section and does not extend the first one.
+    /// </summary>
+    /// <param name="chunks">Ordinal, heading path and lines of every chunk of the document, ordered by ordinal.</param>
+    protected internal static IReadOnlyList<DocumentSection> CollectSections(
+        IEnumerable<(int Ordinal, IReadOnlyList<string>? HeadingPath, LineRange? Lines)> chunks)
+    {
+        ArgumentNullException.ThrowIfNull(chunks);
+        var sections = new List<SectionBuilder>();
+        var seen = new HashSet<IReadOnlyList<string>>(HeadingPathComparer.Instance);
+        var open = new List<SectionBuilder>();
+        foreach (var (ordinal, path, lines) in chunks)
+        {
+            open.RemoveAll(section => path is null || !StartsWith(path, section.Path));
+            if (path is not null && seen.Add(path))
+            {
+                var section = new SectionBuilder(path, ordinal);
+                sections.Add(section);
+                open.Add(section);
+            }
+            foreach (var section in open)
+            {
+                section.Add(lines);
+            }
+        }
+        return [.. sections.Select(section => section.Build())];
+    }
+
+    private static bool StartsWith(IReadOnlyList<string> path, IReadOnlyList<string> start)
+    {
+        if (start.Count > path.Count)
+        {
+            return false;
+        }
+        for (var i = 0; i < start.Count; i++)
+        {
+            if (!string.Equals(path[i], start[i], StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// <summary>Validates a document against the document rules; returns null when valid.</summary>
     protected internal static EngineMessage? ValidateDocument(IndexDocument document, bool requireNoChunks)
     {
@@ -1202,6 +1249,49 @@ public abstract class IndexStoreBase : IAsyncDisposable
             string[] unseen = Unseen is null ? [] : [.. Unseen];
             Unseen = null;
             return unseen;
+        }
+    }
+
+    private sealed class SectionBuilder(IReadOnlyList<string> path, int firstOrdinal)
+    {
+        private int? _start;
+        private int _end;
+        private bool _hasAllLines = true;
+
+        public IReadOnlyList<string> Path => path;
+
+        public void Add(LineRange? lines)
+        {
+            if (lines is not { } range)
+            {
+                _hasAllLines = false;
+                return;
+            }
+            _start ??= range.Start;
+            _end = Math.Max(_end, range.End);
+        }
+
+        public DocumentSection Build() => new(path, firstOrdinal)
+        {
+            Lines = _hasAllLines && _start is { } start ? new LineRange(start, Math.Max(start, _end)) : null,
+        };
+    }
+
+    private sealed class HeadingPathComparer : IEqualityComparer<IReadOnlyList<string>>
+    {
+        public static readonly HeadingPathComparer Instance = new();
+
+        public bool Equals(IReadOnlyList<string>? x, IReadOnlyList<string>? y) =>
+            ReferenceEquals(x, y) || (x is not null && y is not null && x.Count == y.Count && StartsWith(x, y));
+
+        public int GetHashCode(IReadOnlyList<string> obj)
+        {
+            var hash = new HashCode();
+            foreach (var heading in obj)
+            {
+                hash.Add(heading, StringComparer.Ordinal);
+            }
+            return hash.ToHashCode();
         }
     }
 }

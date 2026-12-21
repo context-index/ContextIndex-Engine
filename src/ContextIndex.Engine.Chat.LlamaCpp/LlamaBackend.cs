@@ -8,8 +8,20 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// <summary>A message for the chat template.</summary>
 internal readonly record struct TemplateMessage(string Role, string Content);
 
-/// <summary>What one generation needs. <paramref name="ContextTokens"/> has room for the prompt and the longest answer.</summary>
-internal sealed record GenerationSettings(int ContextTokens, int Threads, double Temperature);
+/// <summary>
+/// What one generation needs. <paramref name="ContextTokens"/> has room for the prompt and the longest answer. A sampling value that is null
+/// keeps the default of the runtime.
+/// </summary>
+internal sealed record GenerationSettings(int ContextTokens, int Threads, double Temperature)
+{
+    public double? TopP { get; init; }
+
+    public int? TopK { get; init; }
+
+    public double? MinP { get; init; }
+
+    public double? RepeatPenalty { get; init; }
+}
 
 /// <summary>
 /// The native runtime, as far as the adapter needs it. Every method blocks; the adapter calls it away from its caller's thread. Failures arrive as

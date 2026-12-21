@@ -9,6 +9,7 @@ using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Searching;
+using ContextIndex.Engine.Sources;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Stores;
 
@@ -260,6 +261,48 @@ public sealed class IndexEngine : IAsyncDisposable
         CollectionId.ThrowIfInvalid(collectionId);
         CheckStoreId(storeId);
         return WithStoreAsync(storeId, (store, _, token) => CollectionVersions.ResolveAsync(store, collectionId, token), cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads lines of an indexed document from its source, for example a section (<see cref="DocumentSection.Lines"/>) or the surroundings of a
+    /// passage (<see cref="DocumentChunk.Lines"/>). A large document is read only up to the last asked line. The source is read as it is now: when
+    /// the document changed after the last run, the lines may no longer be those of its passages. Only documents of the index are read, so a key
+    /// that the source selection or an ignore rule left out is never read.
+    /// </summary>
+    /// <param name="collectionId">A collection of <see cref="SetCollection"/>.</param>
+    /// <param name="sourceId">One of its sources (<see cref="CollectionSource.Id"/>).</param>
+    /// <param name="key">The key of the document in the source.</param>
+    /// <param name="lines">1-based, inclusive; at most <see cref="SourceLines.MaxLines"/> lines.</param>
+    /// <param name="storeId">Its store, with a <see cref="StoreSet"/>.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The lines, or null when the index has no such document.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The range starts before line 1, ends before it starts or is longer than <see cref="SourceLines.MaxLines"/>.</exception>
+    /// <exception cref="ArgumentException">The collection is not set, or it has no source with this id.</exception>
+    /// <exception cref="SourceReadException">
+    /// The source cannot read the document (any more), or its content is no text (<see cref="EngineMessageCodes.DocumentNotText"/>).
+    /// </exception>
+    public ValueTask<SourceLines?> ReadLinesAsync(
+        string collectionId, Guid sourceId, string key, LineRange lines, string? storeId = null, CancellationToken cancellationToken = default)
+    {
+        var collection = Find(collectionId, storeId);
+        DocumentKey.ThrowIfInvalid(key);
+        SourceLineReader.Check(lines);
+        var source = collection.Sources.FirstOrDefault(candidate => candidate.Id == sourceId)
+            ?? throw new ArgumentException("The collection has no source with this id.", nameof(sourceId));
+        var bufferBytes = _options.Indexing.MaxBufferedBytes;
+        return WithStoreAsync<SourceLines?>(
+            storeId,
+            async (store, _, token) =>
+            {
+                var storedId = await CollectionVersions.ResolveAsync(store, collectionId, token);
+                if (await store.FindDocumentAsync(storedId, sourceId, key, token) is not { } document)
+                {
+                    return null;
+                }
+                var entry = new SourceEntry(key, document.ChangeToken) { Kind = document.Kind };
+                return await SourceLineReader.ReadAsync(source.CreateConnector(), entry, lines, bufferBytes, token);
+            },
+            cancellationToken);
     }
 
     /// <summary>Searches the single store (<see cref="HybridSearcher"/>). With a <see cref="StoreSet"/> use <see cref="SearchStoresAsync"/>.</summary>

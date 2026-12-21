@@ -51,6 +51,16 @@ public sealed class RealModelTests
     }
 
     [Fact]
+    public async Task Sampling_values_reach_the_native_sampler()
+    {
+        await using var model = await LlamaCppChatModel.OpenAsync(Options, Model.Ct);
+        var greedy = (await model.AskAsync(Capital)).Text;
+        // Only the most likely token is left to draw from: the answer is the greedy one, also at a high temperature.
+        Assert.Equal(greedy, (await model.AskAsync(Capital with { Temperature = 1.5, TopK = 1 })).Text);
+        Assert.Contains("Paris", (await model.AskAsync(Capital with { Temperature = 0, RepeatPenalty = 1.1 })).Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task A_model_has_the_same_properties_every_time_it_is_opened()
     {
         var found = new HashSet<ChatModelInfo>();

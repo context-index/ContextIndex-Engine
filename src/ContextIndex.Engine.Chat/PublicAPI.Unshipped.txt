@@ -611,3 +611,17 @@ virtual ContextIndex.Engine.Chat.ChatEvent.PrintMembers(System.Text.StringBuilde
 virtual ContextIndex.Engine.Chat.ChatModelUpdate.EqualityContract.get -> System.Type!
 virtual ContextIndex.Engine.Chat.ChatModelUpdate.Equals(ContextIndex.Engine.Chat.ChatModelUpdate? other) -> bool
 virtual ContextIndex.Engine.Chat.ChatModelUpdate.PrintMembers(System.Text.StringBuilder! builder) -> bool
+ContextIndex.Engine.Chat.PromptText
+static ContextIndex.Engine.Chat.PromptText.Neutralize(string! text) -> string!
+ContextIndex.Engine.Chat.ChatModelInfo.SupportsReasoning.get -> bool
+ContextIndex.Engine.Chat.ChatModelInfo.SupportsReasoning.init -> void
+ContextIndex.Engine.Chat.ChatModelRequest.MinP.get -> double?
+ContextIndex.Engine.Chat.ChatModelRequest.MinP.init -> void
+ContextIndex.Engine.Chat.ChatModelRequest.RepeatPenalty.get -> double?
+ContextIndex.Engine.Chat.ChatModelRequest.RepeatPenalty.init -> void
+ContextIndex.Engine.Chat.ChatModelRequest.Thinking.get -> bool?
+ContextIndex.Engine.Chat.ChatModelRequest.Thinking.init -> void
+ContextIndex.Engine.Chat.ChatModelRequest.TopK.get -> int?
+ContextIndex.Engine.Chat.ChatModelRequest.TopK.init -> void
+ContextIndex.Engine.Chat.ChatModelRequest.TopP.get -> double?
+ContextIndex.Engine.Chat.ChatModelRequest.TopP.init -> void

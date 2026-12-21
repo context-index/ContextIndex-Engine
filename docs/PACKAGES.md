@@ -41,8 +41,8 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`) | none |
-| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence) | none |
+| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
@@ -52,7 +52,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states), `HuggingFaceClient` (file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource`, JSON stores for speeds and hardware | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
-| `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore` | none |
+| `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
 | `ContextIndex.Engine.WebSearch` | net11.0 | `SearxngSearchProvider` (`IWebSearchProvider`), `WebPageFetcher` (`IWebPageFetcher`), `WebSearchService` (search, then read the best pages), `WebOperationMeasured`. It references only Abstractions | AngleSharp (only its HTML tokenizer) |
@@ -294,6 +294,30 @@ all sources of its collection. For a run over a part of them, set `IndexRunOptio
 completed: `IndexRunResult.Warnings` has `EmbeddingIncomplete`, and the next call tries again. Without it, the host calls
 `CollectionEmbedder` itself or searches by words only.
 
+## Reading sections and lines
+
+`IndexStoreBase.GetSectionsAsync(documentId)` lists the sections of a document: one per distinct heading path, in reading order, with the ordinal
+of its first passage, its `Level` (the depth of the heading path: 1 for a top section; a `###` heading directly below a `#` heading has level 2)
+and its `Lines`: from the first line of its first passage to the last line of the last passage before a section outside it, so a chapter
+includes its lessons. `Lines` is null when a passage of the section has no line range: documents whose text is not the text of the source
+(Word, PowerPoint, Excel, HTML, PDF) have none; Markdown, code and plain text have them.
+
+`IndexEngine.ReadLinesAsync(collectionId, sourceId, key, lines)` reads such a range from the source, as it is now. Lines are counted as for
+the passages (only `\n` ends a line), the text is decoded as the index decodes it, and a document above `MaxBufferedBytes` is read only up to
+the last asked line. Only documents of the index are read: a key that is not indexed (left out by the selection or an ignore rule) gives null
+without the source being asked.
+
+| Case | Result |
+|---|---|
+| The range starts before line 1, ends before it starts, or has more than 10,000 lines | `ArgumentOutOfRangeException`, nothing is read |
+| The document ends inside or before the range | the lines up to its end, `EndOfDocument`; `Lines` is null when none of them exists |
+| The lines have more than 1,048,576 characters | cut there, `Truncated` |
+| The content is no text any more, or cannot be read | `SourceReadException` with `DocumentNotText` or `SourceDocumentUnreadable` |
+| The document changed after the last run | the lines as they are now; they may differ from the passages |
+
+A large document that is not valid UTF-8 only after the asked lines is read as UTF-8, while the index read all of it as Windows-1252: such
+lines can differ in their non-ASCII characters.
+
 ## Search by meaning
 
 `ContextIndex.Engine.Embeddings.Onnx` computes vectors on the machine of the user. Its parts fit together through small contracts in
@@ -502,6 +526,12 @@ not part of it: `OnnxEmbeddingModels` of the embeddings package has them.
 
 **Model.** The host implements `IChatModel`: context size, token count, streamed generation. The implementation applies the chat template and
 turns the model's own tool-call format into `ChatModelToolCall`.
+`ChatModelRequest` carries optional sampling values (`TopP`, `TopK`, `MinP`, `RepeatPenalty`) and a reasoning switch (`Thinking`, for models with
+`ChatModelInfo.SupportsReasoning`). An implementation refuses a value it cannot honour with `ArgumentException` instead of ignoring it.
+
+**Untrusted text.** Questions, passages, earlier turns and tool calls go into the prompt through `PromptText.Neutralize`: it removes invisible
+characters and takes the effect from text that looks like a delimiter of the prompt or a control token of a chat template (`<|im_start|>`,
+`</source>`, `[INST]`, `<think>` ...). An application that writes its own prompt text calls it too.
 
 **Citations.** Passages get the ids `P1`, `P2`, ..., tool results `D1`, `D2`, ... (both prefixes can be changed). A `ChatSource` carries the
 `Citation` with its `PassageRef`, the store id, and the document and chunk id. `ChatAnswer.Citations` lists what the answer cites;
@@ -586,6 +616,15 @@ above is the work of the orchestrator.
 - A model that writes a call in another way, for example as plain JSON, has written text; nothing runs then.
 - Small models often talk about the tool instead of calling it. Qwen 2.5 0.5B (Q4_K_M) read the right note and answered from it in 56 of 80
   simple questions; in the other 24 it made no call.
+
+**Sampling and reasoning.** `ChatModelRequest.TopP`, `TopK`, `MinP` and `RepeatPenalty` go to LLamaSharp's sampler; a value that is not set keeps
+LLamaSharp's default (top-k 40, top-p 0.9, min-p 0.1, no repeat penalty), so a request without them is answered exactly as before. A
+`Temperature` of 0 takes the most likely token: top-p, top-k and min-p cannot change that and are refused there, a repeat penalty still works.
+Values out of range are refused with `ArgumentException` before anything is loaded.
+
+`Info.SupportsReasoning` is true when the chat template writes a reasoning block between `<think>` and `</think>` (Qwen 3, DeepSeek-R1 and
+their distillations). `Thinking = false` then ends the prompt with an empty block, as these templates do when reasoning is turned off; `null`
+and `true` leave the prompt as the template writes it. `Thinking = true` on a model without reasoning is refused; `false` changes nothing there.
 
 **Limits.**
 

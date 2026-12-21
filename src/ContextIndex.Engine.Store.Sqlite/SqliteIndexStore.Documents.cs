@@ -259,21 +259,31 @@ public sealed partial class SqliteIndexStore
         await using var lease = await OpenReadAsync(cancellationToken);
         var connection = lease.Connection;
         await using var command = Command(connection,
-            "SELECT ordinal, heading_path FROM chunks WHERE document_id = @d AND heading_path IS NOT NULL ORDER BY ordinal;");
+            "SELECT ordinal, heading_path, line_start, line_end FROM chunks WHERE document_id = @d ORDER BY ordinal;");
         command.Parameters.AddWithValue("@d", documentId);
-        var sections = new List<DocumentSection>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var chunks = new List<(int Ordinal, IReadOnlyList<string>? HeadingPath, LineRange? Lines)>();
+        // Neighbouring passages mostly share their headings: each distinct text is read once.
+        var paths = new Dictionary<string, string[]>(StringComparer.Ordinal);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            var json = SqliteFailures.Stored(reader, static reader => reader.GetString(1));
-            if (seen.Add(json))
+            chunks.Add(SqliteFailures.Stored(reader, reader =>
             {
-                sections.Add(SqliteFailures.Stored(reader, static reader =>
-                    new DocumentSection(JsonSerializer.Deserialize<string[]>(reader.GetString(1), Json) ?? [], reader.GetInt32(0))));
-            }
+                string[]? path = null;
+                if (!reader.IsDBNull(1))
+                {
+                    var json = reader.GetString(1);
+                    if (!paths.TryGetValue(json, out path))
+                    {
+                        path = JsonSerializer.Deserialize<string[]>(json, Json) ?? [];
+                        paths[json] = path;
+                    }
+                }
+                LineRange? lines = reader.IsDBNull(2) || reader.IsDBNull(3) ? null : new LineRange(reader.GetInt32(2), reader.GetInt32(3));
+                return (reader.GetInt32(0), (IReadOnlyList<string>?)path, lines);
+            }));
         }
-        return sections;
+        return CollectSections(chunks);
     }
 
     /// <inheritdoc/>

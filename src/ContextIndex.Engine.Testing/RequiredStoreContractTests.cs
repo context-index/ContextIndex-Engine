@@ -160,6 +160,53 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
     }
 
     [Fact]
+    public async Task Sections_have_their_level_and_the_lines_of_their_passages()
+    {
+        var store = await OpenStoreAsync();
+        static DocumentChunk Chunk(int ordinal, int start, int end, params string[] path) =>
+            new(ordinal, $"passage {ordinal}") { Lines = new LineRange(start, end), HeadingPath = path };
+        await WriteAsync(store,
+            Doc("book.md", [], kind: DocumentKind.Markdown) with
+            {
+                Chunks =
+                [
+                    new DocumentChunk(0, "preface") { Lines = new LineRange(1, 2) },
+                    Chunk(1, 3, 5, "A"),
+                    Chunk(2, 6, 9, "A", "B"),
+                    Chunk(3, 10, 11, "A", "B", "C"),
+                    // Text of A after its subsection.
+                    Chunk(5, 12, 14, "A"),
+                    Chunk(6, 15, 20, "D"),
+                    // A heading path that comes again adds no section and extends none.
+                    Chunk(8, 21, 22, "A", "B"),
+                ],
+            },
+            Doc("slides.pptx", [], kind: DocumentKind.Presentation) with
+            {
+                Chunks =
+                [
+                    new DocumentChunk(0, "slide one") { HeadingPath = ["One"], Page = 1 },
+                    new DocumentChunk(1, "slide one, notes") { HeadingPath = ["One"], Lines = new LineRange(3, 4), Page = 1 },
+                    new DocumentChunk(2, "slide two") { HeadingPath = ["Two"], Page = 2 },
+                ],
+            });
+        var book = await store.FindDocumentAsync(CollectionA, SourceA, "book.md", Ct);
+        var sections = await store.GetSectionsAsync(book!.Id, Ct);
+        Assert.Equal(["A", "A/B", "A/B/C", "D"], sections.Select(section => string.Join('/', section.HeadingPath)));
+        Assert.Equal([1, 2, 3, 1], sections.Select(section => section.Level));
+        Assert.Equal([1, 2, 3, 6], sections.Select(section => section.FirstOrdinal));
+        Assert.Equal(
+            [new LineRange(3, 14), new LineRange(6, 11), new LineRange(10, 11), new LineRange(15, 20)],
+            sections.Select(section => section.Lines!.Value));
+
+        // Without lines there is no line range, also when only a part of a section has some.
+        var slides = await store.FindDocumentAsync(CollectionA, SourceA, "slides.pptx", Ct);
+        var slideSections = await store.GetSectionsAsync(slides!.Id, Ct);
+        Assert.Equal([("One", 1), ("Two", 1)], slideSections.Select(section => (section.HeadingPath[0], section.Level)));
+        Assert.All(slideSections, section => Assert.Null(section.Lines));
+    }
+
+    [Fact]
     public async Task Documents_without_lines_headings_pages_or_paths_work()
     {
         var store = await OpenStoreAsync();
