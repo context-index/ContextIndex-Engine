@@ -31,10 +31,14 @@ jobs:
       matrix:
         # One standard runner per supported platform (docs/PLATFORMS.md). GitHub offers all of them to private repositories too.
         os:
+          - windows-latest # win-x64
+          - windows-11-arm # win-arm64
+          - ubuntu-latest # linux-x64
+          - ubuntu-24.04-arm # linux-arm64
           - macos-latest # osx-arm64
           - macos-15-intel # osx-x64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,38 +51,7 @@ jobs:
       - name: Build
         run: dotnet build ContextIndex.Engine.slnx -c Debug --no-restore -m:2
       - name: Test
-        continue-on-error: true
         run: dotnet test --solution ContextIndex.Engine.slnx -c Debug --no-build
-      # TEMPORARY (engine-macos-watcher-flake): loops of the watcher test class and the raw-event probe, quiet and under load.
-      - name: Watcher loops
-        shell: bash
-        run: |
-          set -u
-          proj=tests/ContextIndex.Engine.Scheduling.Tests/ContextIndex.Engine.Scheduling.Tests.csproj
-          loop() {
-            local label=$1 pass=0 fail=0
-            for i in $(seq 1 40); do
-              if dotnet test --project "$proj" -c Debug --no-build --filter-class ContextIndex.Engine.Scheduling.Tests.ClockAndWatcherTests > "loop-$label-$i.log" 2>&1; then
-                pass=$((pass+1))
-              else
-                fail=$((fail+1)); echo "--- $label run $i failed"; grep -E "failed|Assert|Collection" "loop-$label-$i.log" | head -8
-              fi
-            done
-            echo "LOOP $label: $pass passed, $fail failed (of 40 runs of ClockAndWatcherTests)"
-          }
-          probe() {
-            WATCHER_PROBE_OUT="$PWD/probe-$1.txt" WATCHER_PROBE_ITERATIONS=150 dotnet test --project "$proj" -c Debug --no-build --filter-method ContextIndex.Engine.Scheduling.Tests.WatcherProbe.Probe > "probe-$1.log" 2>&1 || cat "probe-$1.log"
-            echo "PROBE $1: $(head -1 probe-$1.txt)"
-          }
-          loop quiet
-          probe quiet
-          dotnet test --solution ContextIndex.Engine.slnx -c Debug --no-build > full-load.log 2>&1 &
-          load=$!
-          sleep 20
-          loop load
-          probe load
-          wait $load || true
-          for f in probe-quiet.txt probe-load.txt; do echo "===== $f"; head -400 "$f"; done
 
   pack:
     name: pack and check the packages
