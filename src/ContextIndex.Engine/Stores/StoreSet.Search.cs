@@ -35,10 +35,11 @@ public sealed partial class StoreSet
         var stores = ResolveTargets(query, targets);
         var candidates = HybridSearcher.CandidatesOf(query);
         var embedders = new SharedEmbedders(_options.EmbedderFor, cancellationToken);
-        for (var attempt = 1; ; attempt++)
+        // Runs again as often as a version that was searched is replaced meanwhile, as HybridSearcher does.
+        while (true)
         {
             var (result, swapped) = await SearchOnceAsync(query, stores, candidates, embedders, cancellationToken);
-            if (!swapped || attempt == HybridSearcher.MaxAttempts)
+            if (!swapped)
             {
                 _options.Events?.Publish(new StageMeasured(
                     EngineStage.Search, _options.TimeProvider.GetElapsedTime(started), result.Hits.Count, MeasuredUnit.Results));

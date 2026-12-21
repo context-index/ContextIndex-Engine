@@ -54,6 +54,11 @@ First preview.
 - `SqliteIndexStore` on macOS: an open while another connection wrote the file failed at once with `StoreFailure` ("being used by another
   process"). .NET takes a shared `flock` on every file it opens, and on macOS (and on Linux on NFS) that is the same lock as the exclusive
   `fcntl` lock of the SQLite writer. The read of the edition seal now waits for the writer, at most 30 seconds, as SQLite does.
+- A search, a search over several stores and `ResolvePassageAsync` during rebuilds could answer with nothing (or `Missing`) and report
+  the index as current. A search runs again when the version it used was replaced and deleted under it, but it gave up after three
+  attempts and then returned what it had read from the deleted version. When three rebuilds finished during one search (a busy computer),
+  it found no passages. It now runs again as often as the version is replaced meanwhile; each further attempt follows a swap, so there
+  are never more attempts than swaps.
 - `scripts/test-linux.sh` builds and tests the engine on Linux in a container; results in `docs/CROSS-PLATFORM.md`. It tests only the projects
   in `tests/` with `IsTestProject` (`--list` shows them) and skips helper applications.
 - `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native

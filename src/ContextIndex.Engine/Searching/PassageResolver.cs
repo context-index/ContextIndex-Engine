@@ -16,8 +16,10 @@ internal static class PassageResolver
     public static async ValueTask<PassageResolution> ResolveAsync(
         IndexStoreBase store, PassageRef passage, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; ; attempt++)
+        // As a search: runs again as often as the version it looked in was replaced meanwhile (HybridSearcher.RankAsync).
+        while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var scope = await CollectionScope.ReadAsync(store, [passage.CollectionId], cancellationToken);
             var ordinal = await FindAsync(store, scope.StoredIds[passage.CollectionId], passage, cancellationToken);
             if (ordinal is { } found)
@@ -25,7 +27,7 @@ internal static class PassageResolver
                 return new PassageResolution(
                     found == passage.Ordinal ? PassageMatch.Exact : PassageMatch.Moved, passage with { Ordinal = found });
             }
-            if (attempt == HybridSearcher.MaxAttempts || !await scope.HasMovedAsync(store, cancellationToken))
+            if (!await scope.HasMovedAsync(store, cancellationToken))
             {
                 return new PassageResolution(PassageMatch.Missing, null);
             }
