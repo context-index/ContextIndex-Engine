@@ -16,6 +16,14 @@ namespace ContextIndex.Engine.Store.Sqlite.Tests;
 [RequiresNative("SQLite")]
 public sealed class SqliteRebuildTests : RebuildTests<SqliteStoreFactory>
 {
+    // TEMPORARY stress loop (removed before the branch is finished): the same guarantee over SQLite, for comparison.
+    public static TheoryData<int> StressRounds => [.. Enumerable.Range(1, 100)];
+
+    [Theory]
+    [MemberData(nameof(StressRounds))]
+    public Task Stress_searches_never_see_anything_but_one_complete_version(int round) =>
+        round > 0 ? Searches_never_see_anything_but_one_complete_version() : Task.CompletedTask;
+
     [Fact]
     public async Task A_built_index_can_be_sealed_and_shipped()
     {
