@@ -41,7 +41,9 @@ bounded amount of time and memory. This page lists them with their defaults. MiB
 Fixed limits: the XML of an Office file may be nested 256 levels deep; a C# file may have 1,000 open brackets; a heredoc name in a Ruby
 file may have 255 characters (a longer one ended the process on Linux and macOS in the Ruby grammar of TreeSitter); the saved state of a
 TreeSitter scanner may have 1,024 bytes (limit `ScannerState`: a Python string inside 511 levels of indentation, or Ruby strings and heredocs
-open at the same time that need more, ended the process on Linux and macOS).
+open at the same time that need more, ended the process on Linux and macOS); the page tree of a PDF file may have 1,024 levels (limit
+`PageTreeDepth`, as in PDFium), and the PDF helper reads with a stack of 1.5 MiB on every system (a file that goes deeper ends the helper
+and is refused with `DocumentReaderCrashed`; before, Linux and macOS read files with an 8 MiB stack that ended the helper on Windows).
 
 ## Web
 

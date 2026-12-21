@@ -56,6 +56,7 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
                 PdfFailure.Memory => throw TooComplex(nameof(options.MaxMemoryBytes), options.MaxMemoryBytes),
                 PdfFailure.Pages => throw TooComplex(nameof(options.MaxPages), options.MaxPages),
                 PdfFailure.Characters => throw TooComplex(nameof(options.MaxTextCharacters), options.MaxTextCharacters),
+                PdfFailure.PageTreeDepth => throw TooComplex("PageTreeDepth", PdfHelper.MaxPageTreeDepth),
                 _ => throw Refused(EngineMessageCodes.DocumentDamaged),
             },
         };

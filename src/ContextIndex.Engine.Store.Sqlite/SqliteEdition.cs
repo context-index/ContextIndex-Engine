@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
@@ -22,6 +23,11 @@ internal static class EditionSeal
     private const int HeaderLength = 100;
     private const int ApplicationIdOffset = 68;
 
+    /// <summary>The busy timeout of the store's connections.</summary>
+    internal static readonly TimeSpan LockWait = TimeSpan.FromSeconds(30);
+
+    private static readonly TimeSpan MaxPause = TimeSpan.FromMilliseconds(100);
+
     private static ReadOnlySpan<byte> Magic => "SQLite format 3\0"u8;
 
     public static bool IsSealed(ReadOnlySpan<byte> header) =>
@@ -29,21 +35,49 @@ internal static class EditionSeal
         && header.StartsWith(Magic)
         && BinaryPrimitives.ReadInt32BigEndian(header[ApplicationIdOffset..]) == ApplicationId;
 
+    /// <summary>
+    /// Reads the seal. While another connection writes, the header may be locked for a moment; the read then waits as long as SQLite
+    /// waits for a lock (<see cref="LockWait"/>).
+    /// </summary>
     public static async ValueTask<bool> IsSealedAsync(string path, CancellationToken cancellationToken)
     {
-        try
+        var waited = Stopwatch.StartNew();
+        var pause = TimeSpan.FromMilliseconds(5);
+        while (true)
         {
-            await using var file = new FileStream(
-                path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0, useAsync: true);
-            var header = new byte[HeaderLength];
-            var read = await file.ReadAtLeastAsync(header, HeaderLength, throwOnEndOfStream: false, cancellationToken);
-            return IsSealed(header.AsSpan(0, read));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            throw SqliteFailures.AccessFailed(exception);
+            try
+            {
+                await using var file = new FileStream(
+                    path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0, useAsync: true);
+                var header = new byte[HeaderLength];
+                var read = await file.ReadAtLeastAsync(header, HeaderLength, throwOnEndOfStream: false, cancellationToken);
+                return IsSealed(header.AsSpan(0, read));
+            }
+            catch (IOException exception) when (IsLockedByOther(exception) && waited.Elapsed < LockWait)
+            {
+                await Task.Delay(pause, cancellationToken);
+                pause = TimeSpan.FromTicks(Math.Min(pause.Ticks * 2, MaxPause.Ticks));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                throw SqliteFailures.AccessFailed(exception);
+            }
         }
     }
+
+    /// <summary>
+    /// Another process holds a lock that excludes this read. On Linux and macOS .NET takes a shared <c>flock</c> on every file it opens and
+    /// fails at once when the lock is not free (EWOULDBLOCK). On macOS, and on Linux on NFS, <c>flock</c> and the <c>fcntl</c> locks of
+    /// SQLite are the same locks, so a writer of the file excludes the read for as long as it holds its exclusive lock.
+    /// </summary>
+    private static bool IsLockedByOther(IOException exception) => exception.GetType() == typeof(IOException) && exception.HResult switch
+    {
+        // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+        unchecked((int)0x80070020) or unchecked((int)0x80070021) => OperatingSystem.IsWindows(),
+        11 => OperatingSystem.IsLinux(),
+        35 => OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD(),
+        _ => false,
+    };
 
     /// <summary>
     /// The connection string of a sealed file: opened as immutable, SQLite takes no locks and creates no side files, so the file may

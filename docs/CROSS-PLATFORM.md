@@ -96,6 +96,13 @@ ONNX Runtime or llama.cpp on ARM64.
 There was no error from upper and lower case, path separators, line endings or file locks. The container has no language set and runs in UTC, so
 other system languages and time zones were not tried.
 
+## What the first run on the six GitHub runners found
+
+| Finding | Kind | Solution |
+|---|---|---|
+| A PDF file with a page tree of 50,000 levels was refused on Windows (`DocumentReaderCrashed`: PdfPig numbers the pages with one recursive call per level and the stack of the helper ended) but read on Linux and macOS. The helper read on its main thread, whose stack is 1.5 MiB on Windows and 8 MiB on Linux and macOS | error in the engine, Linux and macOS | the helper reads on a thread with a stack of 1.5 MiB on every system; a page tree of more than 1,024 levels is refused with `DocumentTooComplex` (limit `PageTreeDepth`) |
+| On macOS an SQLite store failed to open (`StoreFailure`, "being used by another process") while builders started at the same time. .NET takes a shared `flock` on every file it opens and fails at once when it is not free; on macOS `flock` and the `fcntl` locks of SQLite are the same locks, so the exclusive lock of a writer excluded the read of the edition seal | error in the engine, macOS (and Linux on NFS) | the read of the seal waits for the writer, at most 30 seconds, as SQLite does |
+
 ## Not tested
 
 - **macOS**, on ARM64 and on Intel: nothing has run. The file connector has its own code for macOS.

@@ -83,6 +83,18 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Equal("Hello", (await AnalyzeAsync(PdfFile.Pages("Hello"))).Text);
     }
 
+    /// <summary>
+    /// A limit of the helper, so the same on every system. The stack of the main thread is not: Linux and macOS read 50 000 levels that
+    /// ended the helper on Windows.
+    /// </summary>
+    [Fact]
+    public async Task A_page_tree_deeper_than_its_limit_is_refused_on_every_system()
+    {
+        Assert.Equal("", (await AnalyzeAsync(PdfFile.PageTree(1_024))).Text);
+        var refusal = await RefusedAsync(PdfFile.PageTree(1_025));
+        Assert.Equal((EngineMessageCodes.DocumentTooComplex, "PageTreeDepth", "1024"), (refusal.Code, refusal.Args["Limit"], refusal.Args["Maximum"]));
+    }
+
     [Fact]
     public async Task Marked_contents_inside_each_other_do_no_harm()
     {

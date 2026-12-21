@@ -157,6 +157,33 @@ public sealed class SqliteIndexStoreTests : IAsyncDisposable
         Assert.Equal(1, await CountDocumentsAsync(path));
     }
 
+    /// <summary>
+    /// On macOS the exclusive lock of a writer also locks the file against the read of the seal, and the open failed at once with
+    /// StoreFailure. It waits for the writer, as SQLite does.
+    /// </summary>
+    [Fact]
+    public async Task A_store_opens_when_a_writer_of_its_file_has_finished()
+    {
+        var path = await CreateWithDocumentAsync("locked");
+        SqliteConnection.ClearAllPools();
+        await using var writer = new SqliteConnection($"Data Source={path};Pooling=False");
+        await writer.OpenAsync(Ct);
+        await using var command = writer.CreateCommand();
+        // Without a write-ahead log the transaction locks the whole file.
+        command.CommandText = "PRAGMA journal_mode = DELETE; BEGIN EXCLUSIVE;";
+        await command.ExecuteNonQueryAsync(Ct);
+
+        await using var store = new SqliteIndexStore(path);
+        // The methods of Microsoft.Data.Sqlite finish before they return, also the asynchronous ones.
+        var open = Task.Run(async () => await store.OpenAsync(cancellationToken: Ct), Ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
+        Assert.False(open.IsCompleted);
+        command.CommandText = "COMMIT;";
+        await command.ExecuteNonQueryAsync(Ct);
+        await open;
+        Assert.NotNull(await store.FindDocumentAsync("c", Source, "doc", Ct));
+    }
+
     [Fact]
     public async Task Read_only_and_NoUpgrades_never_create_a_file()
     {
