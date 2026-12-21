@@ -5,8 +5,7 @@
 # Packages
 
 All packages are named `ContextIndex.Engine.*` and share one version (lockstep, SemVer, `0.x` previews first). There are 16: 15 with code and
-the meta-package `ContextIndex.Engine.Starter`. No package is
-published yet.
+the meta-package `ContextIndex.Engine.Starter`. They are published on nuget.org as pre-releases.
 
 ## All 16 packages at a glance
 

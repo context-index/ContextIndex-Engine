@@ -7,7 +7,7 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
-## 0.1.0-preview.1 (not released yet)
+## 0.1.0-preview.1 (2026-12-21)
 
 First preview.
 
