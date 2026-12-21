@@ -15,7 +15,8 @@ namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
 [Collection(nameof(Robustness))]
 public sealed class GgufRobustnessTests
 {
-    private static byte[] Text(string text) => [.. BitConverter.GetBytes((ulong)text.Length), .. Encoding.UTF8.GetBytes(text)];
+    /// <summary>A text with its length in UTF-8 bytes, as GGUF stores it ("\u2581" is one character but 3 bytes).</summary>
+    private static byte[] Text(string text) => [.. BitConverter.GetBytes((ulong)Encoding.UTF8.GetByteCount(text)), .. Encoding.UTF8.GetBytes(text)];
 
     private static byte[] Header(ulong tensors, ulong values, params byte[][] content) =>
         [.. "GGUF"u8, .. BitConverter.GetBytes(3), .. BitConverter.GetBytes(tensors), .. BitConverter.GetBytes(values), .. content.SelectMany(bytes => bytes)];
@@ -48,6 +49,37 @@ public sealed class GgufRobustnessTests
             Number("tokenizer.ggml.bos_token_id", bos), Number("tokenizer.ggml.eos_token_id", 2), Number("tokenizer.ggml.unknown_token_id", 0),
             Texts("tokenizer.ggml.merges", "a a"),
             Value("tokenizer.chat_template", "{% for m in messages %}<|im_start|>{{m.role}}\n{{m.content}}<|im_end|>\n{% endfor %}"));
+    }
+
+    /// <summary>
+    /// The models with a vocabulary pass the check of the header, so that llama.cpp reads them in <see cref="Damaged_models_have_a_code"/>.
+    /// Those with lists that do not fit are refused by the check, each with its own reason. No native runtime is needed.
+    /// </summary>
+    [Fact]
+    public void The_models_with_a_vocabulary_reach_llama_cpp()
+    {
+        foreach (var model in new[] { "llama", "bert", "gpt2", "t5", "nonsense" })
+        {
+            using var stream = new MemoryStream(WithVocabulary(model), writable: false);
+            Assert.True(GgufHeader.Check(stream), model);
+        }
+        (string Reason, byte[] Bytes)[] refused =
+        [
+            ("a list of the vocabulary does not fit the tokens", WithVocabulary(scores: 1)),
+            ("a list of the vocabulary does not fit the tokens", WithVocabulary(types: 1)),
+            ("a list of the vocabulary does not fit the tokens", WithVocabulary(scoreType: 5)),
+            ("a list of the vocabulary does not fit the tokens", WithVocabulary(tokenType: 6)),
+            ("a special token is not in the vocabulary", WithVocabulary(bos: 5000)),
+        ];
+        foreach (var (reason, bytes) in refused)
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+
+            var exception = Assert.Throws<ChatFailureException>(() => GgufHeader.Check(stream));
+
+            Assert.Equal(EngineMessageCodes.ChatModelLoadFailed, exception.ErrorCode);
+            Assert.Contains(reason, exception.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
