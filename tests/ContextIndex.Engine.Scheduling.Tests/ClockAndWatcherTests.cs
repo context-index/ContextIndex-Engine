@@ -127,22 +127,27 @@ public sealed class ClockAndWatcherTests
     [Fact]
     public async Task The_real_watcher_is_silent_about_ignored_files()
     {
+        // macOS may still report what happened in the folder just before the watch started (FSEvents starts "now", but the events of the
+        // last moments can come after that). So before the watch only the ignored folder is made: its late event must be silent too.
         using var folder = new TemporaryFolder();
         Directory.CreateDirectory(Path.Combine(folder.Path, "bin"));
-        Directory.CreateDirectory(Path.Combine(folder.Path, "sub"));
         var signals = new BlockingCollection<ChangeSignal>();
         using var watch = new FileSystemChangeWatcher().Watch(
             new WatchFolder(folder.Path) { Extensions = [".md"], IgnoredFolderNames = ["bin"] }, signals.Add);
+        async Task ExpectOneFolderAsync(string name)
+        {
+            Directory.CreateDirectory(Path.Combine(folder.Path, name));
+            Assert.Equal(ChangeSignal.Changed, await Task.Run(() => signals.TryTake(out var signal, TimeSpan.FromSeconds(30)) ? signal : (ChangeSignal?)null));
+        }
+
+        await ExpectOneFolderAsync("sub");
         File.WriteAllText(Path.Combine(folder.Path, "bin", "a.md"), "ignored");
         File.WriteAllText(Path.Combine(folder.Path, "sub", "index.db"), "ignored");
 
         // Events come in order: when the ones of the two folders arrive, the ones before them were not reported. Creating a folder is one
         // event on every system; writing a file is one or more.
-        foreach (var name in new[] { "first", "second" })
-        {
-            Directory.CreateDirectory(Path.Combine(folder.Path, name));
-            Assert.Equal(ChangeSignal.Changed, await Task.Run(() => signals.TryTake(out var signal, TimeSpan.FromSeconds(30)) ? signal : (ChangeSignal?)null));
-        }
+        await ExpectOneFolderAsync("first");
+        await ExpectOneFolderAsync("second");
         Assert.Empty(signals);
     }
 
