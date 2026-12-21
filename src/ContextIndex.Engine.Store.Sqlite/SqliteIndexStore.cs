@@ -83,7 +83,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
                 ? SqliteOpenMode.ReadOnly
                 : exists ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadWriteCreate,
             Pooling = true,
-            DefaultTimeout = 30,
+            DefaultTimeout = (int)EditionSeal.LockWait.TotalSeconds,
         }.ToString();
 
         await using var connection = await OpenConnectionAsync(cancellationToken);

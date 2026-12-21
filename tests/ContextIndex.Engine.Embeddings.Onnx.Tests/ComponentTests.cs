@@ -196,6 +196,7 @@ public sealed class SemanticSearchTests : StoreTestBase<InMemoryStoreFactory>
         });
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task The_folder_of_a_model_comes_from_the_model_source()
     {
         using var files = new TestModel();
@@ -209,6 +210,7 @@ public sealed class SemanticSearchTests : StoreTestBase<InMemoryStoreFactory>
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_device_that_does_not_fit_the_stored_vectors_is_refused()
     {
         using var files = new TestModel();
@@ -240,6 +242,7 @@ public sealed class SemanticSearchTests : StoreTestBase<InMemoryStoreFactory>
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_small_difference_of_a_device_is_accepted()
     {
         using var files = new TestModel();
@@ -254,6 +257,7 @@ public sealed class SemanticSearchTests : StoreTestBase<InMemoryStoreFactory>
     }
 
     [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_read_only_store_is_compared_but_not_written()
     {
         using var files = new TestModel();

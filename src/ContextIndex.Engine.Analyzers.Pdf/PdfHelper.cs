@@ -9,8 +9,10 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using UglyToad.PdfPig.Exceptions;
+using UglyToad.PdfPig.Tokens;
 
 namespace ContextIndex.Engine.Analyzers.Pdf;
 
@@ -27,6 +29,18 @@ public static class PdfHelper
     internal static ReadOnlySpan<byte> Ready => "contextindex-pdf-1\n"u8;
 
     /// <summary>
+    /// The stack of the thread that reads the file, the same on every system. PdfPig follows some structures of a file with recursion, and
+    /// the stack of the main thread differs: 1.5 MiB on Windows, 8 MiB on Linux and macOS. A file that ended the helper on Windows was read
+    /// on Linux and macOS.
+    /// </summary>
+    internal const int ReaderStackBytes = 1536 * 1024;
+
+    /// <summary>
+    /// Levels of page tree nodes that the helper reads, as in PDFium. Far below the depth at which PdfPig would end the stack of the reader.
+    /// </summary>
+    internal const int MaxPageTreeDepth = 1024;
+
+    /// <summary>
     /// Reads a PDF file when the engine started this process for it. An app that uses <see cref="PdfHelperCommand.ThisApplication"/>
     /// calls it first in <c>Main</c> and returns when the result is true.
     /// </summary>
@@ -39,11 +53,18 @@ public static class PdfHelper
         {
             return false;
         }
+        var maxPages = int.Parse(pages, CultureInfo.InvariantCulture);
+        var maxCharacters = int.Parse(characters, CultureInfo.InvariantCulture);
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
         output.Write(Ready);
         output.Flush();
-        output.Write(Answer(input, int.Parse(pages, CultureInfo.InvariantCulture), int.Parse(characters, CultureInfo.InvariantCulture)));
+        // When the stack of the reader ends, the process ends; the analyzer refuses the file as DocumentReaderCrashed.
+        byte[] answer = [];
+        var reader = new Thread(() => answer = Answer(input, maxPages, maxCharacters), ReaderStackBytes) { Name = "PDF reader" };
+        reader.Start();
+        reader.Join();
+        output.Write(answer);
         output.Flush();
         return true;
     }
@@ -95,6 +116,10 @@ public static class PdfHelper
     private static PdfText Read(byte[] file, int maxPages, int maxCharacters)
     {
         using var document = PdfDocument.Open(file, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true, ClipPaths = false });
+        if (PageTreeDepth(document.Structure, MaxPageTreeDepth) > MaxPageTreeDepth)
+        {
+            return new PdfText { Failure = PdfFailure.PageTreeDepth };
+        }
         if (document.NumberOfPages > maxPages)
         {
             return new PdfText { Failure = PdfFailure.Pages };
@@ -120,6 +145,53 @@ public static class PdfHelper
         return new PdfText { Title = document.Information?.Title is { } title ? WellFormed(title) : null, Pages = pages };
     }
 
+    /// <summary>
+    /// The levels of page tree nodes, counted without recursion; at most <paramref name="limit"/> + 1. Every node is visited once, so a
+    /// node that is its own child or the child of many nodes costs nothing more.
+    /// </summary>
+    private static int PageTreeDepth(Structure structure, int limit)
+    {
+        var seen = new HashSet<IndirectReference>();
+        List<DictionaryToken> level = [];
+        if (structure.Catalog.CatalogDictionary.TryGet(NameToken.Pages, out var root) && Resolve(structure, root, seen) is DictionaryToken first)
+        {
+            level.Add(first);
+        }
+        var depth = 0;
+        while (level.Count > 0 && depth <= limit)
+        {
+            depth++;
+            List<DictionaryToken> next = [];
+            foreach (var node in level)
+            {
+                if ((node.TryGet(NameToken.Type, out var type) && NameToken.Page.Equals(type))
+                    || !node.TryGet(NameToken.Kids, out var kids) || Resolve(structure, kids, null) is not ArrayToken array)
+                {
+                    continue;
+                }
+                foreach (var kid in array.Data)
+                {
+                    if (Resolve(structure, kid, seen) is DictionaryToken child && child.ContainsKey(NameToken.Kids))
+                    {
+                        next.Add(child);
+                    }
+                }
+            }
+            level = next;
+        }
+        return depth;
+    }
+
+    /// <summary>The object behind a reference; null for a reference that was seen before or leads nowhere.</summary>
+    private static IToken? Resolve(Structure structure, IToken token, HashSet<IndirectReference>? seen)
+    {
+        if (token is not IndirectReferenceToken reference)
+        {
+            return token;
+        }
+        return seen?.Add(reference.Data) == false ? null : structure.TokenScanner.Get(reference.Data)?.Data;
+    }
+
     /// <summary>Half of a surrogate pair cannot be written as UTF-8.</summary>
     private static string WellFormed(string text) => Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text));
 }
@@ -133,6 +205,7 @@ internal enum PdfFailure
     Memory,
     Pages,
     Characters,
+    PageTreeDepth,
 }
 
 /// <summary>A page with text.</summary>
