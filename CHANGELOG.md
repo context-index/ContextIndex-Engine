@@ -63,7 +63,8 @@ First preview.
 - `ContextIndex.Engine.Chat.LlamaCpp`: local GGUF models through llama.cpp, loaded on demand and unloaded when idle. The application adds the
   native backend package. Models with the `<tool_call>` format (Qwen 2.5, Qwen 3, Granite 4.0) can ask for tools; a grammar keeps their calls to
   the offered names and argument types. The check of the GGUF header asks the file system for the length of the file once instead of once per
-  token, so that a model on a network folder opens in seconds instead of half an hour.
+  token, so that a model on a slow file system opens about 20 times faster (Qwen 2.5 0.5B from a Windows drive mounted into WSL: 2.3 s instead
+  of 47 s).
 - `ContextIndex.Engine.Scheduling`: runs after file changes, periodic rescans, priorities and limits, pausing on conditions of the host, retries,
   continuing after a crash.
 - `ContextIndex.Engine.WebSearch`: web search with a SearXNG instance of the host and a page fetcher that reaches only public addresses, with
