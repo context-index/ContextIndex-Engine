@@ -18,16 +18,25 @@ public sealed class ReaderViewTests
 
     private static readonly Guid SourceId = Guid.Parse("6f1c1a52-6d0e-4c43-9a37-1f6f0c5d2b10");
 
-    /// <summary>Nine lines with Windows line breaks; the final break starts no tenth line.</summary>
-    private const string Book =
-        "# Chapter 1\r\nIntro text.\r\n\r\n## Lesson 1\r\nFirst lesson.\r\n## Lesson 2\r\nSecond lesson.\r\n# Chapter 2\r\nThe end.\r\n";
+    /// <summary>
+    /// Eight lines with Windows line breaks; the final break starts no ninth line. Every section is longer than a passage, so that each heading
+    /// starts one.
+    /// </summary>
+    private static readonly string[] BookLines =
+        ["# Chapter 1", Words("intro"), "## Lesson 1", Words("first"), "## Lesson 2", Words("second"), "# Chapter 2", Words("end")];
+
+    private static readonly string Book = string.Concat(BookLines.Select(line => line + "\r\n"));
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static async Task<(IndexEngine Engine, Connector Connector)> IndexAsync(string key = "book.md", string text = Book)
+    private static string Words(string word) => string.Join(' ', Enumerable.Repeat(word, 1300 / (word.Length + 1)));
+
+    private static string LinesOf(int start, int end) => string.Join('\n', BookLines[(start - 1)..end]);
+
+    private static async Task<(IndexEngine Engine, Connector Connector)> IndexAsync()
     {
         var connector = new Connector();
-        connector.Set(key, () => SourceContent.FromText(text));
+        connector.Set("book.md", () => SourceContent.FromText(Book));
         var engine = await EngineBuilder.Create().UseStore(new InMemoryIndexStore()).OpenAsync(Ct);
         engine.SetCollection(new CollectionSpec(Collection, [ConnectorSource.Create(SourceId, connector) with { KeysArePaths = true }]));
         Assert.Equal(IndexRunState.Completed, (await engine.SyncAsync(Collection, cancellationToken: Ct)).Run.State);
@@ -46,15 +55,16 @@ public sealed class ReaderViewTests
             sections.Select(section => string.Join('/', section.HeadingPath)));
         Assert.Equal([1, 2, 2, 1], sections.Select(section => section.Level));
         Assert.Equal(
-            [new LineRange(1, 7), new LineRange(4, 5), new LineRange(6, 7), new LineRange(8, 9)],
+            [new LineRange(1, 6), new LineRange(3, 4), new LineRange(5, 6), new LineRange(7, 8)],
             sections.Select(section => section.Lines!.Value));
 
         var lesson = await engine.ReadLinesAsync(Collection, SourceId, "book.md", sections[1].Lines!.Value, cancellationToken: Ct);
-        Assert.Equal(new SourceLines("## Lesson 1\nFirst lesson.", new LineRange(4, 5), Truncated: false), lesson);
+        Assert.Equal(new SourceLines(LinesOf(3, 4), new LineRange(3, 4), Truncated: false), lesson);
+        Assert.StartsWith("## Lesson 1\nfirst first", lesson!.Text, StringComparison.Ordinal);
         var chapter = await engine.ReadLinesAsync(Collection, SourceId, "book.md", sections[0].Lines!.Value, cancellationToken: Ct);
-        Assert.Equal("# Chapter 1\nIntro text.\n\n## Lesson 1\nFirst lesson.\n## Lesson 2\nSecond lesson.", chapter!.Text);
+        Assert.Equal(LinesOf(1, 6), chapter!.Text);
         Assert.False(chapter.EndOfDocument);
-        Assert.Equal("", (await engine.ReadLinesAsync(Collection, SourceId, "book.md", new LineRange(3, 3), cancellationToken: Ct))!.Text);
+        Assert.Equal("## Lesson 2", (await engine.ReadLinesAsync(Collection, SourceId, "book.md", new LineRange(5, 5), cancellationToken: Ct))!.Text);
     }
 
     [Fact]
@@ -62,11 +72,11 @@ public sealed class ReaderViewTests
     {
         var (engine, _) = await IndexAsync();
         await using var disposing = engine;
-        var end = await engine.ReadLinesAsync(Collection, SourceId, "book.md", new LineRange(8, 20), cancellationToken: Ct);
-        Assert.Equal(new SourceLines("# Chapter 2\nThe end.", new LineRange(8, 9), Truncated: false) { EndOfDocument = true }, end);
-        var exact = await engine.ReadLinesAsync(Collection, SourceId, "book.md", new LineRange(9, 9), cancellationToken: Ct);
+        var end = await engine.ReadLinesAsync(Collection, SourceId, "book.md", new LineRange(7, 20), cancellationToken: Ct);
+        Assert.Equal(new SourceLines(LinesOf(7, 8), new LineRange(7, 8), Truncated: false) { EndOfDocument = true }, end);
+        var exact = await engine.ReadLinesAsync(Collection, SourceId, "book.md", new LineRange(8, 8), cancellationToken: Ct);
         Assert.False(exact!.EndOfDocument);
-        foreach (var beyond in new[] { new LineRange(10, 12), new LineRange(int.MaxValue - 5, int.MaxValue) })
+        foreach (var beyond in new[] { new LineRange(9, 12), new LineRange(int.MaxValue - 5, int.MaxValue) })
         {
             var nothing = await engine.ReadLinesAsync(Collection, SourceId, "book.md", beyond, cancellationToken: Ct);
             Assert.Equal(new SourceLines("", null, Truncated: false) { EndOfDocument = true }, nothing);
@@ -119,7 +129,7 @@ public sealed class ReaderViewTests
         var lines = await engine.ReadLinesAsync(Collection, SourceId, "book.md", new LineRange(10, 12), cancellationToken: Ct);
         Assert.Equal(new SourceLines("line 10\nline 11\nline 12", new LineRange(10, 12), Truncated: false), lines);
         // The buffer of the first look (1 MiB) and a little more, not the whole document.
-        Assert.InRange(read, 1, 2L * 1024 * 1024);
+        Assert.InRange(read, 1024 * 1024, 1024 * 1024 * 3 / 2);
         Assert.True(content.Length > 6 * 1024 * 1024);
     }
 
@@ -184,18 +194,12 @@ public sealed class ReaderViewTests
         }
     }
 
-    /// <summary>Counts the bytes a reader takes.</summary>
+    /// <summary>Counts the bytes a reader takes. The asynchronous reads of a memory stream call these two.</summary>
     private sealed class CountingStream(byte[] content, Action<int> counted) : MemoryStream(content, writable: false)
     {
         public override int Read(byte[] buffer, int offset, int count) => Counted(base.Read(buffer, offset, count));
 
         public override int Read(Span<byte> buffer) => Counted(base.Read(buffer));
-
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
-            Counted(await base.ReadAsync(buffer, cancellationToken));
-
-        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-            Counted(await base.ReadAsync(buffer, offset, count, cancellationToken));
 
         private int Counted(int read)
         {

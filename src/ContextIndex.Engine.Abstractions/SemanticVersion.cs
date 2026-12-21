@@ -82,11 +82,11 @@ public sealed class SemanticVersion : IComparable<SemanticVersion>, IEquatable<S
 
     /// <summary>Reads a version.</summary>
     /// <param name="text">For example <c>1.2.3</c>, <c>0.1.0-preview.1</c> or <c>2.0.0-rc.1+build.5</c>.</param>
-    /// <exception cref="FormatException">The text is not a semantic version.</exception>
+    /// <exception cref="ArgumentException">The text is not a semantic version (wrong use, as for every engine API; use <see cref="TryParse"/> for text from outside).</exception>
     public static SemanticVersion Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return TryParse(text, out var version) ? version : throw new FormatException("The text is not a semantic version.");
+        return TryParse(text, out var version) ? version : throw new ArgumentException("The text is not a semantic version.", nameof(text));
     }
 
     /// <summary>Reads a version; false when the text is null or not a semantic version.</summary>

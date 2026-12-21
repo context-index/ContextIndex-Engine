@@ -77,7 +77,7 @@ public sealed class SemanticVersionTests
     {
         Assert.False(SemanticVersion.TryParse(text, out var version));
         Assert.Null(version);
-        Assert.Throws<FormatException>(() => SemanticVersion.Parse(text));
+        Assert.Throws<ArgumentException>(() => SemanticVersion.Parse(text));
     }
 
     [Fact]
