@@ -258,6 +258,107 @@ public sealed class HostileCodeTests
         Assert.Equal(["1:class A", "2:f"], document.Headings.Select(heading => $"{heading.Level}:{heading.Title}"));
     }
 
+    /// <summary>
+    /// TreeSitter keeps the state of a scanner in 1,024 bytes. The scanners of Python and Ruby can write 1,025. Then the runtime ended the
+    /// process on Linux and macOS (SIGABRT), and on Windows the byte overwrote a pointer of the parser. Such a file is refused; one byte less
+    /// is read.
+    /// </summary>
+    [Theory]
+    [InlineData("python", "a string in 511 levels", "a string in 510 levels")]
+    [InlineData("python", "255 open strings in 384 levels", "255 open strings in 383 levels")]
+    [InlineData("ruby", "five heredocs of 1,025 bytes", "five heredocs of 1,024 bytes")]
+    [InlineData("ruby", "a heredoc behind 203 open strings", "a shorter heredoc behind 203 open strings")]
+    public async Task Scanner_states_that_do_not_fit_are_refused(string kind, string tooLarge, string fits)
+    {
+        Assert.Equal(ScannerStateLimit, await RefusedLimitAsync(kind, ScannerStateFile(tooLarge)));
+        Assert.Null(await RefusedLimitAsync(kind, ScannerStateFile(fits)));
+    }
+
+    /// <summary>Without an open string the state of Python ends at 1,024 bytes. A nested string first opens one string, which is odd.</summary>
+    [Theory]
+    [InlineData("511 levels", null)]
+    [InlineData("600 levels", null)]
+    [InlineData("a nested string in 511 levels", ScannerStateLimit)]
+    public async Task Python_scanner_states_without_an_open_string_fit(string shape, string? limit) =>
+        Assert.Equal(limit, await RefusedLimitAsync("python", ScannerStateFile(shape)));
+
+    /// <summary>
+    /// The other scanners keep their state within the buffer: PHP checks the room for every heredoc label, Rust keeps the number of <c>#</c>
+    /// of a raw string in one byte (it counts on from 0 after 255, so the string ends elsewhere, but nothing breaks), C++ allows 16 characters
+    /// for the delimiter of a raw string. The scanners of TypeScript and JavaScript keep no state, and Go, Java and C have none.
+    /// </summary>
+    [Fact]
+    public async Task Long_labels_and_delimiters_of_the_other_scanners_are_read()
+    {
+        foreach (var length in (int[])[254, 255, 256, 300, 1_000])
+        {
+            var label = new string('L', length);
+            Assert.True(await ReadsAsync("php", $"<?php\n$x = <<<{label}\na\n{label};\n"), $"heredoc {length}");
+            Assert.True(await ReadsAsync("php", $"<?php\n$x = <<<'{label}'\na\n{label};\n"), $"nowdoc {length}");
+        }
+        Assert.True(await ReadsAsync("php", "<?php\nf(" + string.Join(", ", Enumerable.Range(0, 300).Select(i => $"<<<H{i}")) + ");\n"));
+        Assert.True(await ReadsAsync("php", "<?php\nf(" + string.Join(", ", Enumerable.Range(0, 5).Select(i => "<<<" + new string((char)('A' + i), 60))) + ");\n"));
+        foreach (var count in (int[])[255, 256, 257, 1_000])
+        {
+            var hashes = new string('#', count);
+            Assert.True(await ReadsAsync("rust", $"fn f() {{ let x = r{hashes}\"a\"{hashes}; }}\n"), $"raw string {count}");
+        }
+        foreach (var length in (int[])[16, 17, 300])
+        {
+            var delimiter = new string('d', length);
+            Assert.True(await ReadsAsync("cpp", $"auto x = R\"{delimiter}(a){delimiter}\";\n"), $"raw string {length}");
+        }
+    }
+
+    private const string ScannerStateLimit = "ScannerState";
+
+    /// <summary>The limit of the refusal, or null when the file was read.</summary>
+    private static async Task<string?> RefusedLimitAsync(string kind, string text)
+    {
+        try
+        {
+            await AnalyzerTests.AnalyzeAsync(kind, text);
+            return null;
+        }
+        catch (SourceReadException exception)
+        {
+            Assert.Equal(EngineMessageCodes.DocumentTooComplex, ((IEngineMessageException)exception).ErrorCode);
+            Assert.Equal(kind, exception.EngineMessage.Args["Format"]);
+            return exception.EngineMessage.Args["Limit"];
+        }
+    }
+
+    /// <summary>
+    /// Files whose scanner state has a known size. Python: 1 byte, 1 for the number of open strings (at most 255 are kept), 1 per open string,
+    /// 2 per level of indentation, while fewer than 1,024 bytes are written. Ruby: 1 byte, 5 per open string, 1, 4 and the name per open heredoc.
+    /// </summary>
+    private static string ScannerStateFile(string shape) => shape switch
+    {
+        "a string in 511 levels" => PythonLevels(511, "x = \"s\""),
+        "a string in 510 levels" => PythonLevels(510, "x = \"s\""),
+        "a nested string in 511 levels" => PythonLevels(511, "x = f\"{\"s\"}\""),
+        "511 levels" => PythonLevels(511, "x = 1"),
+        "600 levels" => PythonLevels(600, "x = 1"),
+        "255 open strings in 384 levels" => PythonLevels(384, "x = " + string.Concat(Enumerable.Repeat("f\"{", 255))),
+        "255 open strings in 383 levels" => PythonLevels(383, "x = " + string.Concat(Enumerable.Repeat("f\"{", 255))),
+        "five heredocs of 1,025 bytes" => RubyHeredocsAtOnce(203),
+        "five heredocs of 1,024 bytes" => RubyHeredocsAtOnce(202),
+        "a heredoc behind 203 open strings" => "x = " + string.Concat(Enumerable.Repeat("\"#{", 203)) + "<<ABCD\n",
+        "a shorter heredoc behind 203 open strings" => "x = " + string.Concat(Enumerable.Repeat("\"#{", 203)) + "<<ABC\n",
+        _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+    };
+
+    /// <summary>Blocks in blocks, one space deeper each, and a line in the deepest.</summary>
+    private static string PythonLevels(int levels, string line) =>
+        string.Concat(Enumerable.Range(0, levels).Select(level => new string(' ', level) + "if 1:\n")) + new string(' ', levels) + line + "\n";
+
+    /// <summary>Five heredocs opened in one call: four names of 200 characters and one of <paramref name="last"/>.</summary>
+    private static string RubyHeredocsAtOnce(int last)
+    {
+        string[] names = [.. Enumerable.Range(0, 4).Select(i => new string((char)('A' + i), 200)), new string('E', last)];
+        return "f(" + string.Join(", ", names.Select(name => "<<" + name)) + ")\n" + string.Concat(names.Select(name => "x\n" + name + "\n"));
+    }
+
     [Fact]
     public async Task The_native_parser_is_stopped_when_it_needs_too_much_memory()
     {

@@ -42,6 +42,12 @@ First preview.
 - Ruby files with a heredoc name of more than 255 characters are refused with `DocumentTooComplex` (limit `HeredocName`) before TreeSitter
   reads them. On Linux and macOS such a name ended the host process: the Ruby grammar of TreeSitter.DotNet 1.3.0 keeps the length of the
   name in one byte and fails a C assertion (SIGABRT). The check takes every `<<` of the file in linear time, also in strings and comments.
+- Python and Ruby files whose scanner state does not fit into the 1,024 bytes that TreeSitter keeps for it are refused with
+  `DocumentTooComplex` (limit `ScannerState`). The scanners of TreeSitter.DotNet 1.3.0 can write 1,025 bytes: Python for a string inside
+  511 levels of indentation, Ruby for open strings and heredocs that fill the buffer up to 1,021 bytes (for example five heredocs opened at
+  once with names of about 200 characters). On Linux and macOS the runtime then ended the host process (SIGABRT); on Windows the extra byte
+  overwrote a pointer of the parser. Every grammar with an external scanner is now used through a copy of its language whose scanner saves
+  into a larger buffer first; a grammar whose language layout is not known is not used.
 - `scripts/test-linux.sh` builds and tests the engine on Linux in a container; results in `docs/CROSS-PLATFORM.md`. It tests only the projects
   in `tests/` with `IsTestProject` (`--list` shows them) and skips helper applications.
 - `docs/PLATFORMS.md`: operating systems and processors of every package. On Intel Macs `ContextIndex.Engine.Embeddings.Onnx` has no native

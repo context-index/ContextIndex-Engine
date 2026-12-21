@@ -16,11 +16,13 @@ internal sealed unsafe class Grammar
     private static readonly ConcurrentDictionary<string, Grammar?> Loaded = new(StringComparer.Ordinal);
 
     private readonly nint _language;
+    private readonly nint _serialize;
     private readonly string[] _types;
 
-    private Grammar(nint language)
+    private Grammar(nint language, nint serialize)
     {
         _language = language;
+        _serialize = serialize;
         _types = new string[NativeMethods.SymbolCount(language)];
         for (var i = 0; i < _types.Length; i++)
         {
@@ -57,18 +59,25 @@ internal sealed unsafe class Grammar
                     (nint)characters, (uint)text.Length * sizeof(char), Environment.WorkingSet + options.MaxParserMemoryBytes,
                     Stopwatch.GetTimestamp() + (long)(options.MaxParserTime.TotalSeconds * Stopwatch.Frequency), cancellationToken);
                 var handle = GCHandle.Alloc(run);
+                bool isStateTooLarge;
                 try
                 {
                     var payload = GCHandle.ToIntPtr(handle);
+                    ScannerStates.Begin(_serialize);
                     tree = NativeMethods.ParserParse(
                         parser, 0, new NativeMethods.Input { Payload = payload, Read = &ReadText, Encoding = NativeMethods.Utf16 },
                         new NativeMethods.ParseOptions { Payload = payload, Progress = &OnProgress });
                 }
                 finally
                 {
+                    isStateTooLarge = ScannerStates.End();
                     handle.Free();
                 }
                 cancellationToken.ThrowIfCancellationRequested();
+                if (isStateTooLarge)
+                {
+                    throw Refusals.TooComplex(kind, ScannerStates.LimitName, ScannerStates.BufferSize);
+                }
                 if (tree == 0)
                 {
                     throw run.IsLate
@@ -98,7 +107,7 @@ internal sealed unsafe class Grammar
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte OnProgress(NativeMethods.ParseState* state) =>
-        ((Run)GCHandle.FromIntPtr(state->Payload).Target!).MustStop() ? (byte)1 : (byte)0;
+        ScannerStates.IsTooLarge || ((Run)GCHandle.FromIntPtr(state->Payload).Target!).MustStop() ? (byte)1 : (byte)0;
 
     private static Grammar? Load(string name)
     {
@@ -113,7 +122,13 @@ internal sealed unsafe class Grammar
             var parser = NativeMethods.ParserNew();
             try
             {
-                return NativeMethods.ParserSetLanguage(parser, language) != 0 ? new Grammar(language) : null;
+                if (NativeMethods.ParserSetLanguage(parser, language) == 0)
+                {
+                    return null;
+                }
+                // A scanner whose saved state might not fit ends the process: without the guard the grammar is not used.
+                var guarded = ScannerStates.Guard(language, library, name, out var serialize);
+                return guarded != 0 && NativeMethods.ParserSetLanguage(parser, guarded) != 0 ? new Grammar(guarded, serialize) : null;
             }
             finally
             {
