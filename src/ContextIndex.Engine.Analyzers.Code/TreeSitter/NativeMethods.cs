@@ -132,4 +132,14 @@ internal static unsafe partial class NativeMethods
 
     [LibraryImport(Library, EntryPoint = "ts_language_symbol_name")]
     public static partial nint SymbolName(nint language, ushort symbol);
+
+    [LibraryImport(Library, EntryPoint = "ts_language_state_count")]
+    public static partial uint LanguageStateCount(nint language);
+
+    [LibraryImport(Library, EntryPoint = "ts_language_field_count")]
+    public static partial uint LanguageFieldCount(nint language);
+
+    /// <summary>The name of a language of ABI 15, otherwise zero.</summary>
+    [LibraryImport(Library, EntryPoint = "ts_language_name")]
+    public static partial nint LanguageName(nint language);
 }
