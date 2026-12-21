@@ -174,7 +174,8 @@ public sealed class SqliteIndexStoreTests : IAsyncDisposable
         await command.ExecuteNonQueryAsync(Ct);
 
         await using var store = new SqliteIndexStore(path);
-        var open = store.OpenAsync(cancellationToken: Ct).AsTask();
+        // The methods of Microsoft.Data.Sqlite finish before they return, also the asynchronous ones.
+        var open = Task.Run(async () => await store.OpenAsync(cancellationToken: Ct), Ct);
         await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
         Assert.False(open.IsCompleted);
         command.CommandText = "COMMIT;";
