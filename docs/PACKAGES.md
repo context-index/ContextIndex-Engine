@@ -392,7 +392,9 @@ package; the engine does not reference it.
 
 The helper reads on a thread with a stack of 1.5 MiB on every system, so a file that PdfPig follows too deep ends the helper everywhere,
 not only where the main thread has a small stack (Windows: 1.5 MiB, Linux and macOS: 8 MiB). A page tree of more than 1,024 levels is
-refused before, with `DocumentTooComplex` (limit `PageTreeDepth`).
+refused before, with `DocumentTooComplex` (limit `PageTreeDepth`). So is a page that draws form XObjects more than 100 levels inside each
+other, or forms that draw each other in a loop (limit `FormDepth`): before the helper reads a page, it runs only the `Do` operators of the
+page with the code of PdfPig and counts the levels. A page whose resources have no form is not read twice.
 
 A helper that crashes refuses its document with `DocumentReaderCrashed`. When the helper cannot be started at all, the code is
 `DocumentReaderUnavailable`. In both cases the indexed version stays, as for every refused document. A helper ends with its document, when the

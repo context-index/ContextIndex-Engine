@@ -54,14 +54,14 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("page tree with 50 000 levels", EngineMessageCodes.DocumentReaderCrashed)]
-    [InlineData("20 000 forms inside each other", EngineMessageCodes.DocumentReaderCrashed)]
-    [InlineData("forms that draw each other a billion times", EngineMessageCodes.DocumentTimeout)]
-    [InlineData("4 GB of spaces", EngineMessageCodes.DocumentTooComplex)]
-    [InlineData("600 MB of operators", EngineMessageCodes.DocumentTooComplex)]
-    [InlineData("8 GB of spaces compressed twice", EngineMessageCodes.DocumentTooComplex)]
-    [InlineData("5 million letters on a page", EngineMessageCodes.DocumentTooComplex)]
-    public async Task A_hostile_file_is_refused_and_the_next_one_is_read(string name, string code)
+    [InlineData("page tree with 50 000 levels", EngineMessageCodes.DocumentReaderCrashed, null)]
+    [InlineData("20 000 forms inside each other", EngineMessageCodes.DocumentTooComplex, "FormDepth")]
+    [InlineData("forms that draw each other a billion times", EngineMessageCodes.DocumentTimeout, null)]
+    [InlineData("4 GB of spaces", EngineMessageCodes.DocumentTooComplex, nameof(PdfAnalyzerOptions.MaxMemoryBytes))]
+    [InlineData("600 MB of operators", EngineMessageCodes.DocumentTooComplex, nameof(PdfAnalyzerOptions.MaxMemoryBytes))]
+    [InlineData("8 GB of spaces compressed twice", EngineMessageCodes.DocumentTooComplex, nameof(PdfAnalyzerOptions.MaxMemoryBytes))]
+    [InlineData("5 million letters on a page", EngineMessageCodes.DocumentTooComplex, nameof(PdfAnalyzerOptions.MaxMemoryBytes))]
+    public async Task A_hostile_file_is_refused_and_the_next_one_is_read(string name, string code, string? limit)
     {
         var bytes = name switch
         {
@@ -76,10 +76,7 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         var options = new PdfAnalyzerOptions { MaxReadTime = TimeSpan.FromSeconds(code == EngineMessageCodes.DocumentTimeout ? 5 : 60) };
         var refusal = await RefusedAsync(bytes, options);
         Assert.Equal(code, refusal.Code);
-        if (code == EngineMessageCodes.DocumentTooComplex)
-        {
-            Assert.Equal(nameof(options.MaxMemoryBytes), refusal.Args["Limit"]);
-        }
+        Assert.Equal(limit, refusal.Args.GetValueOrDefault("Limit"));
         Assert.Equal("Hello", (await AnalyzeAsync(PdfFile.Pages("Hello"))).Text);
     }
 
@@ -93,6 +90,27 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Equal("", (await AnalyzeAsync(PdfFile.PageTree(1_024))).Text);
         var refusal = await RefusedAsync(PdfFile.PageTree(1_025));
         Assert.Equal((EngineMessageCodes.DocumentTooComplex, "PageTreeDepth", "1024"), (refusal.Code, refusal.Args["Limit"], refusal.Args["Maximum"]));
+    }
+
+    /// <summary>
+    /// Forms inside each other: PdfPig draws them with recursion, so 20 000 levels ended the stack of the reader. Now the levels are
+    /// counted before a page is read.
+    /// </summary>
+    [Fact]
+    public async Task Forms_deeper_than_their_limit_are_refused_on_every_system()
+    {
+        Assert.Equal("", (await AnalyzeAsync(PdfFile.Forms(100, 1))).Text);
+        var refusal = await RefusedAsync(PdfFile.Forms(101, 1));
+        Assert.Equal((EngineMessageCodes.DocumentTooComplex, "FormDepth", "100"), (refusal.Code, refusal.Args["Limit"], refusal.Args["Maximum"]));
+    }
+
+    /// <summary>PdfPig leaves out only a form that draws itself by its own name; two forms that draw each other ended the reader.</summary>
+    [Fact]
+    public async Task Forms_that_draw_each_other_are_refused_and_a_form_that_draws_itself_is_read()
+    {
+        var refusal = await RefusedAsync(PdfFile.FormLoop());
+        Assert.Equal((EngineMessageCodes.DocumentTooComplex, "FormDepth"), (refusal.Code, refusal.Args["Limit"]));
+        Assert.Equal("Hello", (await AnalyzeAsync(PdfFile.FormThatDrawsItself("Hello"))).Text);
     }
 
     [Fact]
