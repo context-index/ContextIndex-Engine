@@ -97,6 +97,12 @@ ContextIndex.Engine.Files.FileSystemConnector.FileSystemConnector(ContextIndex.E
 ContextIndex.Engine.Files.FileSystemConnector.Id.get -> string!
 ContextIndex.Engine.Files.FileSystemConnector.ReadAsync(ContextIndex.Engine.Sources.SourceEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Sources.SourceContent!>
 ContextIndex.Engine.Files.FileSystemConnector.ScanAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Sources.SourceScan!>
+ContextIndex.Engine.Files.IgnoreMatcher
+ContextIndex.Engine.Files.IgnoreMatcher.Add(System.Collections.Generic.IEnumerable<string!>! patterns, string! baseFolder = "") -> System.Collections.Generic.IReadOnlyList<int>!
+ContextIndex.Engine.Files.IgnoreMatcher.AddFolderNames(System.Collections.Generic.IEnumerable<string!>! names) -> void
+ContextIndex.Engine.Files.IgnoreMatcher.Count.get -> int
+ContextIndex.Engine.Files.IgnoreMatcher.IgnoreMatcher(bool ignoreCase) -> void
+ContextIndex.Engine.Files.IgnoreMatcher.IsIgnored(string! path, bool isFolder = false) -> bool
 ContextIndex.Engine.Files.LinkMode
 ContextIndex.Engine.Files.LinkMode.Follow = 2 -> ContextIndex.Engine.Files.LinkMode
 ContextIndex.Engine.Files.LinkMode.Skip = 0 -> ContextIndex.Engine.Files.LinkMode

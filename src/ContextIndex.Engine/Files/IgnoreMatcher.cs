@@ -8,12 +8,26 @@ using System.Text;
 namespace ContextIndex.Engine.Files;
 
 /// <summary>
-/// Matches patterns in the syntax of <c>.gitignore</c> (negation, folder-only patterns, anchoring, <c>*</c>, <c>?</c>, <c>**</c>, character
-/// classes) against '/'-separated relative paths. Later patterns win. Invalid patterns are skipped and reported, they never fail a scan.
+/// Matches patterns in the syntax of <c>.gitignore</c> against '/'-separated relative paths: the matcher the file connector uses for
+/// <see cref="ScanPolicy.IgnoredFolderNames"/>, <see cref="ScanPolicy.IgnoreGlobs"/> and the <c>.gitignore</c> files of a folder.
+/// <para>Semantics, kept stable:</para>
+/// <list type="bullet">
+/// <item>Empty lines and lines starting with <c>#</c> are skipped; trailing spaces are removed unless escaped with <c>\</c>.</item>
+/// <item><c>!</c> in front negates a pattern; a pattern ending with <c>/</c> matches only folders.</item>
+/// <item>A pattern with a <c>/</c> at its beginning or in its middle is anchored at its base folder; one without matches the last name of a
+/// path at any depth.</item>
+/// <item><c>*</c> is any characters but '/', <c>?</c> one character but '/', <c>[a-z]</c>, <c>[!a-z]</c> and <c>[^a-z]</c> a set of
+/// characters, <c>**/</c> any folders (also none), <c>**</c> at the end everything below; <c>\</c> takes the meaning from the next character.</item>
+/// <item>The last pattern that matches wins. A path is ignored when it or a folder above it is ignored; as in git, a negation cannot bring back
+/// a path below an ignored folder.</item>
+/// <item>Invalid patterns (a set in the wrong order or empty, longer than 1,000 characters) are skipped and their line numbers returned; they
+/// never fail.</item>
+/// </list>
 /// The patterns are matched without regular expressions: a strange folder can bring thousands of them, and each one costs at most the
-/// length of the pattern times the length of the path. Not safe for use from several threads.
+/// length of the pattern times the length of the path. Not safe for use from several threads at once: use one matcher per thread.
 /// </summary>
-internal sealed class IgnoreMatcher(bool ignoreCase)
+/// <param name="ignoreCase">Compare without case, as the file system of Windows does.</param>
+public sealed class IgnoreMatcher(bool ignoreCase)
 {
     private const int MaxPatternLength = 1000;
 
@@ -25,9 +39,12 @@ internal sealed class IgnoreMatcher(bool ignoreCase)
 
     /// <summary>Adds patterns and returns the 1-based numbers of the invalid ones.</summary>
     /// <param name="patterns">The lines of an ignore file.</param>
-    /// <param name="baseFolder">The folder the patterns apply to ("" for the root).</param>
+    /// <param name="baseFolder">The folder the patterns apply to, '/'-separated without a '/' at its ends ("" for the root).</param>
+    /// <returns>The 1-based numbers of the invalid patterns; empty when all are valid.</returns>
     public IReadOnlyList<int> Add(IEnumerable<string> patterns, string baseFolder = "")
     {
+        ArgumentNullException.ThrowIfNull(patterns);
+        ArgumentNullException.ThrowIfNull(baseFolder);
         var invalid = new List<int>();
         var line = 0;
         foreach (var pattern in patterns)
@@ -35,7 +52,7 @@ internal sealed class IgnoreMatcher(bool ignoreCase)
             line++;
             try
             {
-                if (Parse(pattern, baseFolder) is { } rule)
+                if (pattern is not null && Parse(pattern, baseFolder) is { } rule)
                 {
                     _rules.Add(rule);
                 }
@@ -50,12 +67,19 @@ internal sealed class IgnoreMatcher(bool ignoreCase)
     }
 
     /// <summary>Adds folders that are ignored at any depth, by their exact name (no wildcards).</summary>
-    public void AddFolderNames(IEnumerable<string> names) =>
+    /// <param name="names">Folder names, for example <c>node_modules</c>.</param>
+    public void AddFolderNames(IEnumerable<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
         Add(names.Select(name => string.Concat(name.Select(c => char.IsLetterOrDigit(c) || char.IsSurrogate(c) ? c.ToString() : "\\" + c)) + "/"));
+    }
 
     /// <summary>True when the file or folder, or a folder above it, is ignored.</summary>
+    /// <param name="path">The path relative to the root, '/'-separated, for example <c>docs/a.md</c>.</param>
+    /// <param name="isFolder">The path names a folder: patterns that end with '/' apply to it.</param>
     public bool IsIgnored(string path, bool isFolder = false)
     {
+        ArgumentNullException.ThrowIfNull(path);
         if (_rules.Count == 0)
         {
             return false;

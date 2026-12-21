@@ -687,6 +687,17 @@ ContextIndex.Engine.SearchResult.State.get -> ContextIndex.Engine.IndexState
 ContextIndex.Engine.SearchResult.State.init -> void
 ContextIndex.Engine.SearchResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>!
 ContextIndex.Engine.SearchResult.Warnings.init -> void
+ContextIndex.Engine.SemanticVersion
+ContextIndex.Engine.SemanticVersion.BuildMetadata.get -> string!
+ContextIndex.Engine.SemanticVersion.CompareTo(ContextIndex.Engine.SemanticVersion? other) -> int
+ContextIndex.Engine.SemanticVersion.Equals(ContextIndex.Engine.SemanticVersion? other) -> bool
+ContextIndex.Engine.SemanticVersion.IsPreRelease.get -> bool
+ContextIndex.Engine.SemanticVersion.Major.get -> int
+ContextIndex.Engine.SemanticVersion.Minor.get -> int
+ContextIndex.Engine.SemanticVersion.Patch.get -> int
+ContextIndex.Engine.SemanticVersion.PreRelease.get -> string!
+ContextIndex.Engine.SemanticVersion.PreReleaseIdentifiers.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.SemanticVersion.SemanticVersion(int major, int minor, int patch, string? preRelease = null, string? buildMetadata = null) -> void
 ContextIndex.Engine.Sources.ISourceConnector
 ContextIndex.Engine.Sources.ISourceConnector.Id.get -> string!
 ContextIndex.Engine.Sources.ISourceConnector.ReadAsync(ContextIndex.Engine.Sources.SourceEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Sources.SourceContent!>
@@ -1422,6 +1433,9 @@ override ContextIndex.Engine.SearchQuery.ToString() -> string!
 override ContextIndex.Engine.SearchResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.SearchResult.GetHashCode() -> int
 override ContextIndex.Engine.SearchResult.ToString() -> string!
+override ContextIndex.Engine.SemanticVersion.Equals(object? obj) -> bool
+override ContextIndex.Engine.SemanticVersion.GetHashCode() -> int
+override ContextIndex.Engine.SemanticVersion.ToString() -> string!
 override ContextIndex.Engine.Sources.SkippedSourceEntry.Equals(object? obj) -> bool
 override ContextIndex.Engine.Sources.SkippedSourceEntry.GetHashCode() -> int
 override ContextIndex.Engine.Sources.SkippedSourceEntry.ToString() -> string!
@@ -1641,6 +1655,14 @@ static ContextIndex.Engine.SearchQuery.operator !=(ContextIndex.Engine.SearchQue
 static ContextIndex.Engine.SearchQuery.operator ==(ContextIndex.Engine.SearchQuery? left, ContextIndex.Engine.SearchQuery? right) -> bool
 static ContextIndex.Engine.SearchResult.operator !=(ContextIndex.Engine.SearchResult? left, ContextIndex.Engine.SearchResult? right) -> bool
 static ContextIndex.Engine.SearchResult.operator ==(ContextIndex.Engine.SearchResult? left, ContextIndex.Engine.SearchResult? right) -> bool
+static ContextIndex.Engine.SemanticVersion.Parse(string! text) -> ContextIndex.Engine.SemanticVersion!
+static ContextIndex.Engine.SemanticVersion.TryParse(string? text, out ContextIndex.Engine.SemanticVersion? version) -> bool
+static ContextIndex.Engine.SemanticVersion.operator !=(ContextIndex.Engine.SemanticVersion? left, ContextIndex.Engine.SemanticVersion? right) -> bool
+static ContextIndex.Engine.SemanticVersion.operator <(ContextIndex.Engine.SemanticVersion? left, ContextIndex.Engine.SemanticVersion? right) -> bool
+static ContextIndex.Engine.SemanticVersion.operator <=(ContextIndex.Engine.SemanticVersion? left, ContextIndex.Engine.SemanticVersion? right) -> bool
+static ContextIndex.Engine.SemanticVersion.operator ==(ContextIndex.Engine.SemanticVersion? left, ContextIndex.Engine.SemanticVersion? right) -> bool
+static ContextIndex.Engine.SemanticVersion.operator >(ContextIndex.Engine.SemanticVersion? left, ContextIndex.Engine.SemanticVersion? right) -> bool
+static ContextIndex.Engine.SemanticVersion.operator >=(ContextIndex.Engine.SemanticVersion? left, ContextIndex.Engine.SemanticVersion? right) -> bool
 static ContextIndex.Engine.Sources.SkippedSourceEntry.operator !=(ContextIndex.Engine.Sources.SkippedSourceEntry? left, ContextIndex.Engine.Sources.SkippedSourceEntry? right) -> bool
 static ContextIndex.Engine.Sources.SkippedSourceEntry.operator ==(ContextIndex.Engine.Sources.SkippedSourceEntry? left, ContextIndex.Engine.Sources.SkippedSourceEntry? right) -> bool
 static ContextIndex.Engine.Sources.SourceContent.FromStream(System.IO.Stream! stream) -> ContextIndex.Engine.Sources.SourceContent!

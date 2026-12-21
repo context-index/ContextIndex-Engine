@@ -611,3 +611,5 @@ virtual ContextIndex.Engine.Chat.ChatEvent.PrintMembers(System.Text.StringBuilde
 virtual ContextIndex.Engine.Chat.ChatModelUpdate.EqualityContract.get -> System.Type!
 virtual ContextIndex.Engine.Chat.ChatModelUpdate.Equals(ContextIndex.Engine.Chat.ChatModelUpdate? other) -> bool
 virtual ContextIndex.Engine.Chat.ChatModelUpdate.PrintMembers(System.Text.StringBuilder! builder) -> bool
+ContextIndex.Engine.Chat.PromptText
+static ContextIndex.Engine.Chat.PromptText.Neutralize(string! text) -> string!

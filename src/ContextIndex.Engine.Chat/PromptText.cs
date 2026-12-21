@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 namespace ContextIndex.Engine.Chat;
 
 /// <summary>Puts untrusted text into a prompt so that it stays data.</summary>
-internal static partial class PromptText
+public static partial class PromptText
 {
     private const string CutMark = "\n[cut]";
 
@@ -19,14 +19,28 @@ internal static partial class PromptText
     private const int MaxJoiners = 2;
 
     /// <summary>The unpredictable end of a source element: a text in it cannot close it.</summary>
-    public static string NewBoundary() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
+    internal static string NewBoundary() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
 
     /// <summary>
     /// Takes the effect from everything that looks like a delimiter of the prompt or a control token of a chat template, and removes
-    /// characters a reader does not see. Removing comes first: a control character inside a token must not hide it.
+    /// characters a reader does not see. Removing comes first: a control character inside a token must not hide it. The engine applies it to
+    /// every question, passage, earlier turn and tool call it puts into a prompt; apply it to any other untrusted text before it goes into one.
+    /// <para>What it does, kept stable (new tokens may be added to the list):</para>
+    /// <list type="bullet">
+    /// <item>Removes control characters (but line feed and tab), direction overrides and isolates, zero-width and other invisible format
+    /// characters, letters without a shape, variation selectors other than those of emoji, and tag characters; keeps at most two joiners or
+    /// direction marks in a row.</item>
+    /// <item>Replaces the <c>&lt;</c> that opens something like a role, template or tool token (<c>&lt;system&gt;</c>, <c>&lt;|im_start|&gt;</c>,
+    /// <c>&lt;/s&gt;</c>, <c>&lt;think&gt;</c>, <c>&lt;tool_call&gt;</c> ...) with <c>‹</c>, and the brackets of <c>[INST]</c>-like tokens with
+    /// <c>［</c> and <c>］</c>. Ordinary text, also <c>&lt;</c> in code, stays as it is.</item>
+    /// </list>
+    /// It does not escape anything for HTML, JSON or Markdown, and it does not shorten the text.
     /// </summary>
+    /// <param name="text">Any text.</param>
+    /// <returns>The text without the effect of delimiters and control tokens; the same text when it has none.</returns>
     public static string Neutralize(string text)
     {
+        ArgumentNullException.ThrowIfNull(text);
         var visible = new StringBuilder(text.Length);
         var joiners = 0;
         foreach (var rune in text.EnumerateRunes())
@@ -41,11 +55,11 @@ internal static partial class PromptText
     }
 
     /// <summary>The text as the value of an attribute of a source element.</summary>
-    public static string Attribute(string text) =>
+    internal static string Attribute(string text) =>
         Cut(Neutralize(text).ReplaceLineEndings(" ").Replace('"', '\'').Replace('<', '‹').Replace('>', '›'), 300);
 
     /// <summary>At most <paramref name="length"/> UTF-16 code units, without half a surrogate pair.</summary>
-    public static string Cut(string text, int length)
+    internal static string Cut(string text, int length)
     {
         if (text.Length <= length)
         {
@@ -55,7 +69,7 @@ internal static partial class PromptText
     }
 
     /// <summary>The longest beginning with at most <paramref name="tokens"/> tokens, marked when something is missing.</summary>
-    public static string CutToTokens(string text, int tokens, Func<string, int> count)
+    internal static string CutToTokens(string text, int tokens, Func<string, int> count)
     {
         // No tokenizer needs fewer tokens than one for 32 code units of ordinary text; this bounds the work for a huge text.
         var start = Cut(text, (int)Math.Min(int.MaxValue, Math.Max(0L, tokens) * 32));
