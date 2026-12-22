@@ -51,7 +51,7 @@ public sealed class HuggingFaceClientTests : ModelFixture
         await FailsAsync(EngineMessageCodes.ModelTransferInterrupted, async () => await InstallAsync());
         Assert.Equal(ModelState.Missing, await StateAsync());
         AssertNoLeftovers(exceptDownloads: true);
-        var partial = Assert.Single(Directory.GetFiles(Path.Combine(ModelsFolder, ".downloads", Id)));
+        var partial = Assert.Single(Directory.GetFiles(Path.Combine(ModelsFolder, ".engine-downloads", Id)));
         var kept = new FileInfo(partial).Length;
         Assert.InRange(kept, 1, 250_000);
 
@@ -82,7 +82,7 @@ public sealed class HuggingFaceClientTests : ModelFixture
         _server.CutAfter = 250_000;
         await FailsAsync(EngineMessageCodes.ModelTransferInterrupted, async () => await InstallAsync());
         _server.CutAfter = null;
-        var partial = Assert.Single(Directory.GetFiles(Path.Combine(ModelsFolder, ".downloads", Id)));
+        var partial = Assert.Single(Directory.GetFiles(Path.Combine(ModelsFolder, ".engine-downloads", Id)));
         File.WriteAllBytes(partial, new byte[new FileInfo(partial).Length]);
         await FailsAsync(EngineMessageCodes.ModelFileCorrupt, async () => await InstallAsync());
         await InstallAsync();
@@ -105,7 +105,7 @@ public sealed class HuggingFaceClientTests : ModelFixture
     {
         _server.CutAfter = 250_000;
         await FailsAsync(EngineMessageCodes.ModelTransferInterrupted, async () => await InstallAsync());
-        var partial = Assert.Single(Directory.GetFiles(Path.Combine(ModelsFolder, ".downloads", Id)));
+        var partial = Assert.Single(Directory.GetFiles(Path.Combine(ModelsFolder, ".engine-downloads", Id)));
         File.SetLastWriteTimeUtc(partial, DateTime.UtcNow.AddDays(-6));
         await OpenAsync();
         Assert.True(File.Exists(partial));

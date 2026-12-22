@@ -105,12 +105,12 @@ public sealed class ModelInstallerTests : ModelFixture
         // What is on the disk at this moment is what a killed process leaves.
         var disk = new TestDisk { BeforeMove = (_, _) => CopyFolder(ModelsFolder, afterCrash) };
         await InstallAsync(await OpenAsync(disk: disk));
-        Assert.True(File.Exists(Path.Combine(afterCrash, ".staging", Id, "model.json")));
+        Assert.True(File.Exists(Path.Combine(afterCrash, ".engine-staging", Id, "model.json")));
         Assert.False(Directory.Exists(Path.Combine(afterCrash, Id)));
 
         var installer = await OpenAsync(Options() with { ModelsFolder = afterCrash });
 
-        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(afterCrash, ".staging")));
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(afterCrash, ".engine-staging")));
         Assert.Equal(ModelState.Missing, (await installer.GetStatusAsync(Id, true, Ct)).State);
         await InstallAsync(installer);
         Assert.Equal(ModelState.Usable, (await installer.GetStatusAsync(Id, true, Ct)).State);
@@ -126,7 +126,7 @@ public sealed class ModelInstallerTests : ModelFixture
         {
             BeforeMove = (from, _) =>
             {
-                if (from.Contains(".staging", StringComparison.Ordinal))
+                if (from.Contains(".engine-staging", StringComparison.Ordinal))
                 {
                     CopyFolder(ModelsFolder, afterCrash);
                 }
@@ -154,7 +154,7 @@ public sealed class ModelInstallerTests : ModelFixture
         {
             BeforeMove = (from, _) =>
             {
-                if (from.Contains(".staging", StringComparison.Ordinal))
+                if (from.Contains(".engine-staging", StringComparison.Ordinal))
                 {
                     throw new UnauthorizedAccessException("in use");
                 }
@@ -243,7 +243,7 @@ public sealed class ModelInstallerTests : ModelFixture
                 async () => await (await OpenAsync()).InstallAsync(Id, source, cancellationToken: impatient.Token));
         }
         Assert.False(second.IsCompleted);
-        Assert.True(Directory.Exists(Path.Combine(ModelsFolder, ".staging", Id)));
+        Assert.True(Directory.Exists(Path.Combine(ModelsFolder, ".engine-staging", Id)));
 
         source.Continue.SetResult();
 
@@ -341,7 +341,7 @@ public sealed class ModelInstallerTests : ModelFixture
     {
         var outside = Directory.CreateDirectory(Path.Combine(Root, "outside")).FullName;
         Directory.CreateDirectory(ModelsFolder);
-        var link = Path.Combine(ModelsFolder, ".staging");
+        var link = Path.Combine(ModelsFolder, ".engine-staging");
         if (OperatingSystem.IsWindows())
         {
             // A junction needs no privilege, unlike a symbolic link.
