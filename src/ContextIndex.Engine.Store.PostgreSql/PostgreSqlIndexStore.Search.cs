@@ -59,11 +59,11 @@ public sealed partial class PostgreSqlIndexStore
         // ts_rank_cd with every weight 1 counts the occurrences of a word or phrase. The stem's occurrences include the exact ones.
         // The sum is ordered, so equal chunks get exactly equal scores.
         await using var command = read.Connection.Command(string.Empty, exact.ToArray(), stemmed.ToArray(), either.ToArray(), query.Limit);
-        // The rule of KeywordQuery.CommonTermLimit. A term in no chunk is not in "counted", so it is not counted as common.
-        const string Limit = "greatest(10, t.chunks / 10)";
-        var notCommon = query.LeaveOutCommonTerms
-            ? $"(f.n <= {Limit} OR (SELECT count(DISTINCT c.no) FROM counted c WHERE c.n > {Limit}) = cardinality($1)) AND "
-            : string.Empty;
+        // The rule of KeywordQuery.CommonTermLimit; a term in no chunk is not common. Neither subquery depends on the row, so each runs once.
+        var (common, notCommon) = query.LeaveOutCommonTerms
+            ? ($", common AS (SELECT DISTINCT c.no FROM counted c CROSS JOIN {_t.Corpus} t WHERE c.n > greatest(10, t.chunks / 10))",
+                "(f.no NOT IN (SELECT no FROM common) OR (SELECT count(*) FROM common) = cardinality($1)) AND ")
+            : (string.Empty, string.Empty);
         command.CommandText = $$"""
             WITH found AS (
                 SELECT t.no, c.id, c.document_id, c.word_count,
@@ -73,7 +73,7 @@ public sealed partial class PostgreSqlIndexStore
                 JOIN {{_t.Chunks}} c ON c.words @@ t.either::tsquery),
             counted AS (
                 SELECT no, id, document_id, word_count, exact + greatest(stem - exact, 0) / 2 AS frequency, count(*) OVER (PARTITION BY no) AS n
-                FROM found)
+                FROM found){{common}}
             SELECT f.id, f.document_id, d.source_id, d.doc_key, d.kind, sum(
                 CASE WHEN t.chunks - f.n > f.n THEN ln((t.chunks - f.n + 0.5::float8) / (f.n + 0.5::float8)) ELSE 1e-6::float8 END
                 * f.frequency * 2.2::float8
