@@ -46,7 +46,7 @@ internal sealed class HelperProcess : IAsyncDisposable
     private static readonly TimeSpan WatchInterval = TimeSpan.FromMilliseconds(50);
 
     private readonly Process _process;
-    private readonly WindowsJob? _job;
+    private readonly IDisposable? _job;
     private readonly CancellationTokenSource _watching = new();
     private readonly Task<bool> _watchdog;
     private readonly Task _errors;
@@ -82,7 +82,7 @@ internal sealed class HelperProcess : IAsyncDisposable
         catch (Exception exception) when (exception is Win32Exception or IOException or PlatformNotSupportedException)
         {
             process.Dispose();
-            job?.Dispose();
+            (job as IDisposable)?.Dispose();
             return (null, exception);
         }
         var helper = new HelperProcess(process, job, options.MaxMemoryBytes);
