@@ -389,6 +389,8 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Equal(0, analyzer.IdleHelpers);
         await ReadAsync(analyzer, file);
         Assert.Equal(2, analyzer.HelpersStarted);
+        // The clock stands still otherwise, and the last helper would stay until the tests end.
+        time.Advance(PdfAnalyzer.IdleTime);
     }
 
     [Fact]
