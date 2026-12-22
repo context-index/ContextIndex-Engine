@@ -17,6 +17,12 @@ No change of existing signatures, stored data or schema versions. No index rebui
   no usable model or no vectors work as before. Numbers: `docs/MEASUREMENTS.md`.
 - `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
   this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
+- Prompt composition in `ContextIndex.Engine.Chat`, without replacing `ChatOrchestrator`: `ChatOptions.PromptSections`
+  (`IPromptSectionProvider`, `FixedPromptSections`, `ChatPromptSection`) adds named sections of the host after the engine's rules in the system
+  message; `ChatOptions.ReplyLanguage` sets the language of every answer (`ChatTurnRequest.ReplyLanguage` still overrides it for a turn);
+  `ChatOptions.CitationFormatter` (`ChatCitationFormatter`) decides the attributes of a passage in the prompt and, through the new
+  `ChatOrchestrator.FormatAnswer`, how the citation marks of an answer are written. With the default options the prompt is byte for byte the
+  same as before. Order, budget and limits: `docs/PACKAGES.md`, "Chat".
 
 ## 0.1.0-preview.2 (2026-12-22)
 

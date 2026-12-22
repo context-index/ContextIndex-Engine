@@ -537,14 +537,38 @@ characters and takes the effect from text that looks like a delimiter of the pro
 `Citation` with its `PassageRef`, the store id, and the document and chunk id. `ChatAnswer.Citations` lists what the answer cites;
 `UnknownCitations` lists ids the model invented. The engine checks that a cited source exists, not that it supports the statement.
 
+**Prompt composition.** The prompt always has this order: the system message with the engine's base text (`ChatPromptProfile.Role` and
+`AnswerRules`, the language rule, the rules for sources and tools), then the host's sections; the earlier turns; the user message with the
+retrieved passages and the question; the tool calls of the turn. Three options change it without replacing `ChatOrchestrator`; with none of
+them set, the prompt is byte for byte the one of earlier versions (a test compares it with a prompt recorded before the options existed).
+
+- *Sections.* `ChatOptions.PromptSections` (an `IPromptSectionProvider`, or `FixedPromptSections` for the same list every turn) is asked once
+  per turn with the `ChatTurnRequest`. Each `ChatPromptSection` stands after the base text as `## <Name>` and its text, in the order returned:
+  a catalog of what the index holds, rules of the domain. A name has 1 to 64 ASCII letters, digits, spaces and `- _ . ( )`; two sections of a
+  turn with the same name (ignoring case) fail the turn with `InvalidOperationException`. Null entries and sections whose text is empty are left
+  out. The text is trusted like `Role`, but goes through `PromptText.Neutralize`, so names taken from foreign data cannot imitate a token of
+  the chat template. Exceptions of the provider end the turn as they are.
+- *Reply language.* `ChatOptions.ReplyLanguage` (an English name, for example `German`) makes every answer use that language, whatever the
+  language of the question; `ChatTurnRequest.ReplyLanguage` overrides it for one turn. Without both the model answers in the language of the
+  question, as before.
+- *Citations.* `ChatOptions.CitationFormatter` takes a subclass of `ChatCitationFormatter`. `PassageAttributes` gives the attributes of a
+  passage's element in the prompt after `id` and `type` (default: `document`, `title`, `section`); names are checked (1 to 32 lower-case
+  letters, digits and `-`, each once), values are neutralised, escaped and cut to 300 code units. `FormatMark` decides what
+  `ChatOrchestrator.FormatAnswer(answer)` writes in place of each citation mark (`[P1, D2]`), with the ids and the answer to look them up in;
+  the default keeps the mark, so `FormatAnswer` returns `ChatAnswer.Text`. The ids, the marks the model is asked for, the streamed text,
+  `ChatAnswer.Text` and the stored conversation do not change.
+
 **Token budget.** The context window minus `MaxOutputTokens` is the room for the prompt.
 
 | Part | When the room is short |
 |---|---|
-| Rules, question, tool definitions | always complete; otherwise the turn fails with `ChatPromptTooLong` |
+| Rules, host sections, question, tool definitions | always complete; otherwise the turn fails with `ChatPromptTooLong` |
 | Passages | in the order of the search; one that does not fit is left out (`OmittedSources`) |
 | Earlier turns | the newest are kept, the oldest go first (`OmittedTurns`). `HistoryShare` (30 %) is theirs; room the passages leave is added |
 | Tool results | cut to `MaxToolResultTokens`; earlier turns make room for them. A call whose result cannot fit does not run |
+
+The engine does not shorten a host section: a long one leaves less room for passages and earlier turns, and one that does not fit fails the
+turn with `ChatPromptTooLong` before the model is asked. A host that wants to cut its catalog counts with `IChatModel.CountTokens`.
 
 **Tool calls.** One call goes through these steps; whatever fails, the model gets a short note instead of a result.
 
@@ -565,7 +589,7 @@ a host that needs it wraps `IChatRetriever`.
 Errors of the search and the model arrive as `ChatFailureException` with `ChatRetrievalFailed` or `ChatModelFailed`.
 
 **Not included:** a model runtime (see "Local chat models"), the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
-can set `ReplyLanguage`).
+sets `ChatOptions.ReplyLanguage` or `ChatTurnRequest.ReplyLanguage`).
 
 ## Local chat models
 
