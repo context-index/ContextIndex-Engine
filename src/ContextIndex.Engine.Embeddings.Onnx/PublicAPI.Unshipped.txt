@@ -52,6 +52,8 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.BatchesPerDevice.get -> int
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.BatchesPerDevice.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Budget.get -> ContextIndex.Engine.Resources.IResourceBudget!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Budget.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceUse.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceUse.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!>!
