@@ -43,6 +43,13 @@ Changed:
   it fails with `ModelFolderHasOtherFiles` instead.
 - Its work folders are now `.engine-staging` and `.engine-downloads`. `.staging` and `.downloads` can belong to other applications, whose
   paused downloads it removed. Partial downloads of an earlier preview are not continued; delete those folders by hand if nothing else uses them.
+- Values encrypted at rest (`ContextIndex.Engine.Abstractions`): `ValueProtectingIndexStore` decorates any store (SQLite, PostgreSQL, in memory, your
+  own) and encrypts passage text, keyword text, titles, headings, attribute values, hashes and graph labels with an `IStoreValueCodec` of the
+  host; `AesGcmStoreValueCodec` is the engine's (AES-256-GCM). The keyword index holds keyed word tokens, so the store's full-text search keeps
+  working without plain text (whole words only, no stemming). Ids, keys, kinds, languages and vectors stay plain. A wrong key fails the open
+  with the new code `StoreKeyMismatch`, an unreadable value the read with `StoreValueUnreadable`. A new key: export and import into a new
+  store. Stores without the decorator are unchanged. Guarantees and limits: `docs/PACKAGES.md`, "Encrypting stored values"; cost on 10,000
+  passages: `docs/MEASUREMENTS.md`.
 
 ## 0.1.0-preview.2 (2026-12-22)
 

@@ -99,6 +99,19 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return info;
     }
 
+    /// <summary>
+    /// Marks a decorator open over an inner store that is already open (the reader of a held read snapshot), without calling
+    /// <see cref="OpenCoreAsync"/>.
+    /// </summary>
+    internal void MarkOpenOver(IndexStoreBase openInner)
+    {
+        if (openInner.OpenMode is not { } mode)
+        {
+            throw new InvalidOperationException("The inner index store is not open.");
+        }
+        Volatile.Write(ref _openMode, (int)mode);
+    }
+
     /// <summary>The engine format the content was built with, or null when none is stored.</summary>
     public ValueTask<string?> GetFormatFingerprintAsync(CancellationToken cancellationToken = default)
     {

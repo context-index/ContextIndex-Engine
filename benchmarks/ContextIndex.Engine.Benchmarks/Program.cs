@@ -2,6 +2,7 @@
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+using System.Globalization;
 using ContextIndex.Engine.Benchmarks;
 
 // See benchmarks/README.md.
@@ -19,6 +20,11 @@ switch (args)
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         await SearchQuality.RunAsync(models);
         return 0;
+    case ["value-protection", .. var scale]:
+        await ValueProtection.RunAsync(
+            scale.Length > 0 ? int.Parse(scale[0], CultureInfo.InvariantCulture) : 10_000,
+            scale.Length > 1 ? int.Parse(scale[1], CultureInfo.InvariantCulture) : 3);
+        return 0;
     case ["write-hostile", var folder, var variant]:
         HostileFiles.Write(folder, variant);
         return 0;
@@ -28,6 +34,6 @@ switch (args)
     default:
         Console.Error.WriteLine(
             "Usage: all [--only <areas>] [--work <folder>] [--results <folder>] [--repetitions <n>] [--max-count <n>] "
-            + "[--max-memory-load <percent>] | summary [<folder>] | search-quality <models folder> | [--large]");
+            + "[--max-memory-load <percent>] | summary [<folder>] | search-quality <models folder> | value-protection [<passages> [<repetitions>]] | [--large]");
         return 2;
 }
