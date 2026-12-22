@@ -28,6 +28,10 @@ bounded amount of time and memory. This page lists them with their defaults. MiB
 | `DocumentAnalyzerOptions.MaxTextCharacters` | 8,000,000 | refused |
 | `DocumentAnalyzerOptions.MaxHtmlBytes` | 32 MiB | refused |
 | `DocumentAnalyzerOptions.MaxMarkdownBytes` | 8 MiB | read as plain text |
+| `DocumentAnalyzerOptions.MaxImageBytes` | 64 MiB | refused before anything is read |
+| `DocumentAnalyzerOptions.MaxImageHeaderBytes` | 4 MiB | refused; no byte of a picture past this offset is read |
+| `DocumentAnalyzerOptions.MaxImageDimension` | 32,768 pixels | refused |
+| `DocumentAnalyzerOptions.MaxImagePixels` | 268,435,456 (16,384 x 16,384) | refused |
 | `CodeAnalyzerOptions.MaxFileBytes` | 2 MiB | read as plain text |
 | `CodeAnalyzerOptions.MaxParserMemoryBytes` | 512 MiB | refused; counts the growth of the whole process |
 | `CodeAnalyzerOptions.MaxParserTime` | 30 seconds | refused; counts only the native parser |
