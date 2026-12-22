@@ -61,6 +61,10 @@ public sealed class IndexRunnerTests
             [
                 new StageMeasured(EngineStage.Embed, TimeSpan.FromSeconds(3), 30, MeasuredUnit.Chunks) { RunId = outcome.Run.Id },
                 new StageMeasured(EngineStage.Write, TimeSpan.FromSeconds(3), 3, MeasuredUnit.Documents) { RunId = outcome.Run.Id },
+                new IndexRunFinished(outcome.Run.Id, IndexRunState.Failed, TimeSpan.FromSeconds(7))
+                {
+                    ReasonCode = nameof(InvalidOperationException),
+                },
             ],
             events.Events);
         Assert.Equal(2, outcome.Run.Stages.Count);

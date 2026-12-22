@@ -308,6 +308,20 @@ ContextIndex.Engine.Events.IndexReset.PreviousInstanceId.get -> string?
 ContextIndex.Engine.Events.IndexReset.PreviousInstanceId.init -> void
 ContextIndex.Engine.Events.IndexReset.SchemaVersion.get -> int
 ContextIndex.Engine.Events.IndexReset.SchemaVersion.init -> void
+ContextIndex.Engine.Events.IndexRunFinished
+ContextIndex.Engine.Events.IndexRunFinished.Counts.get -> ContextIndex.Engine.Runs.RunCounts!
+ContextIndex.Engine.Events.IndexRunFinished.Counts.init -> void
+ContextIndex.Engine.Events.IndexRunFinished.Deconstruct(out System.Guid RunId, out ContextIndex.Engine.Runs.IndexRunState State, out System.TimeSpan Duration) -> void
+ContextIndex.Engine.Events.IndexRunFinished.Duration.get -> System.TimeSpan
+ContextIndex.Engine.Events.IndexRunFinished.Duration.init -> void
+ContextIndex.Engine.Events.IndexRunFinished.Equals(ContextIndex.Engine.Events.IndexRunFinished? other) -> bool
+ContextIndex.Engine.Events.IndexRunFinished.IndexRunFinished(System.Guid RunId, ContextIndex.Engine.Runs.IndexRunState State, System.TimeSpan Duration) -> void
+ContextIndex.Engine.Events.IndexRunFinished.ReasonCode.get -> string?
+ContextIndex.Engine.Events.IndexRunFinished.ReasonCode.init -> void
+ContextIndex.Engine.Events.IndexRunFinished.RunId.get -> System.Guid
+ContextIndex.Engine.Events.IndexRunFinished.RunId.init -> void
+ContextIndex.Engine.Events.IndexRunFinished.State.get -> ContextIndex.Engine.Runs.IndexRunState
+ContextIndex.Engine.Events.IndexRunFinished.State.init -> void
 ContextIndex.Engine.Events.IndexSwapped
 ContextIndex.Engine.Events.IndexSwapped.CollectionId.get -> string!
 ContextIndex.Engine.Events.IndexSwapped.CollectionId.init -> void
@@ -332,6 +346,41 @@ ContextIndex.Engine.Events.MeasuredUnit
 ContextIndex.Engine.Events.MeasuredUnit.Chunks = 1 -> ContextIndex.Engine.Events.MeasuredUnit
 ContextIndex.Engine.Events.MeasuredUnit.Documents = 0 -> ContextIndex.Engine.Events.MeasuredUnit
 ContextIndex.Engine.Events.MeasuredUnit.Results = 2 -> ContextIndex.Engine.Events.MeasuredUnit
+ContextIndex.Engine.Events.ModelKind
+ContextIndex.Engine.Events.ModelKind.Chat = 1 -> ContextIndex.Engine.Events.ModelKind
+ContextIndex.Engine.Events.ModelKind.Embedding = 0 -> ContextIndex.Engine.Events.ModelKind
+ContextIndex.Engine.Events.ModelLoadMeasured
+ContextIndex.Engine.Events.ModelLoadMeasured.Deconstruct(out ContextIndex.Engine.Events.ModelKind Kind, out ContextIndex.Engine.Events.ModelLoadOutcome Outcome, out System.TimeSpan Duration) -> void
+ContextIndex.Engine.Events.ModelLoadMeasured.Devices.get -> int
+ContextIndex.Engine.Events.ModelLoadMeasured.Devices.init -> void
+ContextIndex.Engine.Events.ModelLoadMeasured.Duration.get -> System.TimeSpan
+ContextIndex.Engine.Events.ModelLoadMeasured.Duration.init -> void
+ContextIndex.Engine.Events.ModelLoadMeasured.Equals(ContextIndex.Engine.Events.ModelLoadMeasured? other) -> bool
+ContextIndex.Engine.Events.ModelLoadMeasured.ErrorCode.get -> string?
+ContextIndex.Engine.Events.ModelLoadMeasured.ErrorCode.init -> void
+ContextIndex.Engine.Events.ModelLoadMeasured.Kind.get -> ContextIndex.Engine.Events.ModelKind
+ContextIndex.Engine.Events.ModelLoadMeasured.Kind.init -> void
+ContextIndex.Engine.Events.ModelLoadMeasured.ModelLoadMeasured(ContextIndex.Engine.Events.ModelKind Kind, ContextIndex.Engine.Events.ModelLoadOutcome Outcome, System.TimeSpan Duration) -> void
+ContextIndex.Engine.Events.ModelLoadMeasured.Outcome.get -> ContextIndex.Engine.Events.ModelLoadOutcome
+ContextIndex.Engine.Events.ModelLoadMeasured.Outcome.init -> void
+ContextIndex.Engine.Events.ModelLoadMeasured.UsesGpu.get -> bool
+ContextIndex.Engine.Events.ModelLoadMeasured.UsesGpu.init -> void
+ContextIndex.Engine.Events.ModelLoadOutcome
+ContextIndex.Engine.Events.ModelLoadOutcome.Cancelled = 2 -> ContextIndex.Engine.Events.ModelLoadOutcome
+ContextIndex.Engine.Events.ModelLoadOutcome.Failed = 1 -> ContextIndex.Engine.Events.ModelLoadOutcome
+ContextIndex.Engine.Events.ModelLoadOutcome.Loaded = 0 -> ContextIndex.Engine.Events.ModelLoadOutcome
+ContextIndex.Engine.Events.ModelUnloadReason
+ContextIndex.Engine.Events.ModelUnloadReason.Disposed = 2 -> ContextIndex.Engine.Events.ModelUnloadReason
+ContextIndex.Engine.Events.ModelUnloadReason.Idle = 0 -> ContextIndex.Engine.Events.ModelUnloadReason
+ContextIndex.Engine.Events.ModelUnloadReason.Requested = 1 -> ContextIndex.Engine.Events.ModelUnloadReason
+ContextIndex.Engine.Events.ModelUnloaded
+ContextIndex.Engine.Events.ModelUnloaded.Deconstruct(out ContextIndex.Engine.Events.ModelKind Kind, out ContextIndex.Engine.Events.ModelUnloadReason Reason) -> void
+ContextIndex.Engine.Events.ModelUnloaded.Equals(ContextIndex.Engine.Events.ModelUnloaded? other) -> bool
+ContextIndex.Engine.Events.ModelUnloaded.Kind.get -> ContextIndex.Engine.Events.ModelKind
+ContextIndex.Engine.Events.ModelUnloaded.Kind.init -> void
+ContextIndex.Engine.Events.ModelUnloaded.ModelUnloaded(ContextIndex.Engine.Events.ModelKind Kind, ContextIndex.Engine.Events.ModelUnloadReason Reason) -> void
+ContextIndex.Engine.Events.ModelUnloaded.Reason.get -> ContextIndex.Engine.Events.ModelUnloadReason
+ContextIndex.Engine.Events.ModelUnloaded.Reason.init -> void
 ContextIndex.Engine.Events.RebuildPhase
 ContextIndex.Engine.Events.RebuildPhase.Cleanup = 3 -> ContextIndex.Engine.Events.RebuildPhase
 ContextIndex.Engine.Events.RebuildPhase.Documents = 0 -> ContextIndex.Engine.Events.RebuildPhase
@@ -1365,6 +1414,10 @@ override ContextIndex.Engine.Events.IndexReset.<Clone>$() -> ContextIndex.Engine
 override ContextIndex.Engine.Events.IndexReset.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.IndexReset.GetHashCode() -> int
 override ContextIndex.Engine.Events.IndexReset.ToString() -> string!
+override ContextIndex.Engine.Events.IndexRunFinished.<Clone>$() -> ContextIndex.Engine.Events.IndexRunFinished!
+override ContextIndex.Engine.Events.IndexRunFinished.Equals(object? obj) -> bool
+override ContextIndex.Engine.Events.IndexRunFinished.GetHashCode() -> int
+override ContextIndex.Engine.Events.IndexRunFinished.ToString() -> string!
 override ContextIndex.Engine.Events.IndexSwapped.<Clone>$() -> ContextIndex.Engine.Events.IndexSwapped!
 override ContextIndex.Engine.Events.IndexSwapped.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.IndexSwapped.GetHashCode() -> int
@@ -1373,6 +1426,14 @@ override ContextIndex.Engine.Events.IndexingElsewhere.<Clone>$() -> ContextIndex
 override ContextIndex.Engine.Events.IndexingElsewhere.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.IndexingElsewhere.GetHashCode() -> int
 override ContextIndex.Engine.Events.IndexingElsewhere.ToString() -> string!
+override ContextIndex.Engine.Events.ModelLoadMeasured.<Clone>$() -> ContextIndex.Engine.Events.ModelLoadMeasured!
+override ContextIndex.Engine.Events.ModelLoadMeasured.Equals(object? obj) -> bool
+override ContextIndex.Engine.Events.ModelLoadMeasured.GetHashCode() -> int
+override ContextIndex.Engine.Events.ModelLoadMeasured.ToString() -> string!
+override ContextIndex.Engine.Events.ModelUnloaded.<Clone>$() -> ContextIndex.Engine.Events.ModelUnloaded!
+override ContextIndex.Engine.Events.ModelUnloaded.Equals(object? obj) -> bool
+override ContextIndex.Engine.Events.ModelUnloaded.GetHashCode() -> int
+override ContextIndex.Engine.Events.ModelUnloaded.ToString() -> string!
 override ContextIndex.Engine.Events.RebuildProgress.<Clone>$() -> ContextIndex.Engine.Events.RebuildProgress!
 override ContextIndex.Engine.Events.RebuildProgress.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.RebuildProgress.GetHashCode() -> int
@@ -1553,8 +1614,11 @@ override ContextIndex.Engine.VectorQuery.Equals(object? obj) -> bool
 override ContextIndex.Engine.VectorQuery.GetHashCode() -> int
 override ContextIndex.Engine.VectorQuery.ToString() -> string!
 override sealed ContextIndex.Engine.Events.IndexReset.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+override sealed ContextIndex.Engine.Events.IndexRunFinished.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.IndexSwapped.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.IndexingElsewhere.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+override sealed ContextIndex.Engine.Events.ModelLoadMeasured.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+override sealed ContextIndex.Engine.Events.ModelUnloaded.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.RebuildProgress.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.RebuildRequired.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.StageMeasured.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
@@ -1611,10 +1675,16 @@ static ContextIndex.Engine.Events.EngineEvent.operator !=(ContextIndex.Engine.Ev
 static ContextIndex.Engine.Events.EngineEvent.operator ==(ContextIndex.Engine.Events.EngineEvent? left, ContextIndex.Engine.Events.EngineEvent? right) -> bool
 static ContextIndex.Engine.Events.IndexReset.operator !=(ContextIndex.Engine.Events.IndexReset? left, ContextIndex.Engine.Events.IndexReset? right) -> bool
 static ContextIndex.Engine.Events.IndexReset.operator ==(ContextIndex.Engine.Events.IndexReset? left, ContextIndex.Engine.Events.IndexReset? right) -> bool
+static ContextIndex.Engine.Events.IndexRunFinished.operator !=(ContextIndex.Engine.Events.IndexRunFinished? left, ContextIndex.Engine.Events.IndexRunFinished? right) -> bool
+static ContextIndex.Engine.Events.IndexRunFinished.operator ==(ContextIndex.Engine.Events.IndexRunFinished? left, ContextIndex.Engine.Events.IndexRunFinished? right) -> bool
 static ContextIndex.Engine.Events.IndexSwapped.operator !=(ContextIndex.Engine.Events.IndexSwapped? left, ContextIndex.Engine.Events.IndexSwapped? right) -> bool
 static ContextIndex.Engine.Events.IndexSwapped.operator ==(ContextIndex.Engine.Events.IndexSwapped? left, ContextIndex.Engine.Events.IndexSwapped? right) -> bool
 static ContextIndex.Engine.Events.IndexingElsewhere.operator !=(ContextIndex.Engine.Events.IndexingElsewhere? left, ContextIndex.Engine.Events.IndexingElsewhere? right) -> bool
 static ContextIndex.Engine.Events.IndexingElsewhere.operator ==(ContextIndex.Engine.Events.IndexingElsewhere? left, ContextIndex.Engine.Events.IndexingElsewhere? right) -> bool
+static ContextIndex.Engine.Events.ModelLoadMeasured.operator !=(ContextIndex.Engine.Events.ModelLoadMeasured? left, ContextIndex.Engine.Events.ModelLoadMeasured? right) -> bool
+static ContextIndex.Engine.Events.ModelLoadMeasured.operator ==(ContextIndex.Engine.Events.ModelLoadMeasured? left, ContextIndex.Engine.Events.ModelLoadMeasured? right) -> bool
+static ContextIndex.Engine.Events.ModelUnloaded.operator !=(ContextIndex.Engine.Events.ModelUnloaded? left, ContextIndex.Engine.Events.ModelUnloaded? right) -> bool
+static ContextIndex.Engine.Events.ModelUnloaded.operator ==(ContextIndex.Engine.Events.ModelUnloaded? left, ContextIndex.Engine.Events.ModelUnloaded? right) -> bool
 static ContextIndex.Engine.Events.RebuildProgress.operator !=(ContextIndex.Engine.Events.RebuildProgress? left, ContextIndex.Engine.Events.RebuildProgress? right) -> bool
 static ContextIndex.Engine.Events.RebuildProgress.operator ==(ContextIndex.Engine.Events.RebuildProgress? left, ContextIndex.Engine.Events.RebuildProgress? right) -> bool
 static ContextIndex.Engine.Events.RebuildRequired.operator !=(ContextIndex.Engine.Events.RebuildRequired? left, ContextIndex.Engine.Events.RebuildRequired? right) -> bool
