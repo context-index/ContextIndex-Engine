@@ -6,7 +6,7 @@
 
 The contracts of ContextIndex Engine, without third-party dependencies. Reference this package to write:
 
-- an index store (`IndexStoreBase`, or `DelegatingIndexStore` to decorate one),
+- an index store (`IndexStoreBase`, or `DelegatingIndexStore` to decorate one; `ValueProtectingIndexStore` encrypts the values of any store),
 - a source connector (`ISourceConnector`) for documents that are not files,
 - a host port (`IRunJournal`, `IWriteLease`, `IEngineEventSink`).
 

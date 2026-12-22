@@ -34,7 +34,8 @@ await using var engine = await EngineBuilder.Create()
 - A user who owns the schema of the index, or may create it. Give every index a schema of its own.
 - More than one connection in the pool: every open read snapshot and every write lease holds one.
 
-The schema contains the text of the indexed documents. Access to it is controlled by the server's own rights; the engine does not encrypt it.
+The schema contains the text of the indexed documents. Access to it is controlled by the server's own rights; the engine does not encrypt it
+unless the store is wrapped in `ValueProtectingIndexStore` (`docs/PACKAGES.md`, "Encrypting stored values").
 
 How words, languages and vectors are searched: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#postgresql-store).
 

@@ -41,7 +41,7 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence) | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence) | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
@@ -938,6 +938,52 @@ longer than 2,046 bytes are not in the keyword index.
 
 **Tests.** Set `CONTEXTINDEX_TEST_POSTGRES` to a connection string whose user may create databases and extensions. A run creates one database with a
 random name and drops it at the end. Without the variable, or when the server does not answer, these tests are skipped.
+
+## Encrypting stored values
+
+`ValueProtectingIndexStore` (`ContextIndex.Engine.Abstractions`) decorates any store, the SQLite, PostgreSQL and in-memory ones or one of
+your own, so that the values it keeps are encrypted at rest. The stores are not changed: without the decorator they write exactly what they
+wrote before. The host owns the key and gives the cipher as an `IStoreValueCodec`; `AesGcmStoreValueCodec` is the engine's (AES-256-GCM,
+HMAC-SHA-256, three keys derived from one 32-byte key with HKDF). The engine never stores, logs or derives the host's key.
+
+```csharp
+using var codec = new AesGcmStoreValueCodec(dataKey);   // 32 bytes from the host's own key store
+await using var engine = await EngineBuilder.Create()
+    .UseStore(new ValueProtectingIndexStore(new SqliteIndexStore(path), codec))
+    .OpenAsync(ct);
+```
+
+**What is encrypted and what stays plain.**
+
+| Value | In the store | Why |
+|---|---|---|
+| passage text, its keyword text (`SearchText`), document attribute values, graph node labels | encrypted, a new random nonce per write | nothing in the store reads them |
+| content hash of a document, hash of a passage, title, every heading of the heading path | encrypted deterministically: equal values give equal cipher texts | the store compares them: an unchanged document keeps its passages and vectors, sections are grouped by heading, deduplication copies a vector by hash, heading path and title |
+| keyword index | one keyed token per word (24 letters a to p), in the order of the words; query terms become the same tokens | the store's own full-text index and ranking work unchanged, without plain text |
+| collection, source and store ids, document keys, kinds, languages, change tokens, analyzer fingerprints, attribute names, ordinals, lines, pages, meta values, graph node ids and kinds | plain | the store filters, joins, orders, sweeps or finds by them |
+| vectors | plain | the store and the engine rank them; an encrypted vector cannot be compared |
+
+So a file or a schema shows which documents exist (their keys), their sizes and how many passages they have, which passages share a heading or a
+hash, and how often each keyword token is used, but not the words. Choose document keys that are not secret themselves (for example an id
+instead of a name). Vectors are plain numbers: an attacker with the same embedding model can test guesses against them. Use whole-disk or
+database encryption as well when that matters.
+
+**Search.** Keyword search finds whole words (letters, digits and marks; any case), ranks them as the store does without the decorator, and
+never sends a word of the query to the store. The store's stemming and language rules no longer apply: PostgreSQL finds *Häuser* only for
+*Häuser*, not for *Haus*. Vector search, hybrid search, filters and read snapshots work as without the decorator; the reader of a held
+snapshot decrypts too. The test projects run the contract tests of `ContextIndex.Engine.Testing` through the decorator over all three stores
+(`Protected…ContractTests`); use the same pattern for a decorator of your own.
+
+**Keys.** The first writable open stores a check value in meta (`ValueProtectingIndexStore.KeyCheckMetaKey`). Opening with another key fails
+with `StoreKeyMismatch`; a value that cannot be decrypted (written without the decorator, with another key, or damaged) fails the read with
+`StoreValueUnreadable`. Neither message contains a value. To move to a new key, or to protect a store that was written without the
+decorator, export the collections from the old store and import them into a new protected one (feature `Transfer`: SQLite and PostgreSQL),
+or index them from their sources into a new protected store (`IndexBuilder`, or a sync with the new store); then replace the old store. Vectors
+move with an export; an index from the sources computes them again. `RebuildAsync` does not change the key: it rebuilds inside the same store.
+
+**Cost.** Writing 10,000 passages took 2.1 times as long, reading all of them back 2.4 times; a keyword search took about as long (median
+2.1 ms plain, 2.4 ms protected) and found the same passages in the same order; the SQLite file was 1.75 times as large, mostly because of the
+keyword tokens and the Base64 cipher texts (`docs/MEASUREMENTS.md`, "Value protection").
 
 ## Requirements of library hosts
 

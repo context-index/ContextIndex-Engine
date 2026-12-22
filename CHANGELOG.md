@@ -17,6 +17,13 @@ No change of existing signatures, stored data or schema versions. No index rebui
   no usable model or no vectors work as before. Numbers: `docs/MEASUREMENTS.md`.
 - `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
   this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
+- Values encrypted at rest (`ContextIndex.Engine.Abstractions`): `ValueProtectingIndexStore` decorates any store (SQLite, PostgreSQL, in memory, your
+  own) and encrypts passage text, keyword text, titles, headings, attribute values, hashes and graph labels with an `IStoreValueCodec` of the
+  host; `AesGcmStoreValueCodec` is the engine's (AES-256-GCM). The keyword index holds keyed word tokens, so the store's full-text search keeps
+  working without plain text (whole words only, no stemming). Ids, keys, kinds, languages and vectors stay plain. A wrong key fails the open
+  with the new code `StoreKeyMismatch`, an unreadable value the read with `StoreValueUnreadable`. A new key: export and import into a new
+  store. Stores without the decorator are unchanged. Guarantees and limits: `docs/PACKAGES.md`, "Encrypting stored values"; cost on 10,000
+  passages: `docs/MEASUREMENTS.md`.
 
 ## 0.1.0-preview.2 (2026-12-22)
 

@@ -79,3 +79,29 @@ Machine (2026-12-20): 32 GB RAM, Windows 11, .NET 11.0.1, x64, files on a slow d
 | 5,309 MiB | Release | 28.5 | 16.9 | 0.2 |
 
 Sealing, signing and the check before the file appears took 1,083 s for the large file: the index is copied, compacted and read twice.
+
+## Value protection
+
+How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- value-protection 10000 3` on 2026-12-22. The same
+1,000 generated documents of 10 passages each (about 1,300 characters per passage, a title, one attribute, a heading) are written to a new
+SQLite file in writes of 50 documents, once with `SqliteIndexStore` alone and once through `ValueProtectingIndexStore` with
+`AesGcmStoreValueCodec`. Then every pending passage is read in pages of 500 and gets a 384-dimension vector, every passage is read back, and
+200 keyword searches of two words each (after 20 that are not counted, common words left out) are timed one after the other. Median of three
+runs, smallest and largest in brackets.
+
+Machine (2026-12-22): AMD Ryzen AI 9 365 (20 logical CPUs), 32 GB RAM, Windows 11 (10.0.26300), .NET 11.0.1, x64, Release build, other work
+running on the machine at the same time.
+
+| 10,000 passages | Plain | Protected | Protected / plain |
+|---|---:|---:|---:|
+| write (ms) | 2,226 (2,052-2,491) | 4,764 (4,754-5,011) | 2.14 |
+| pending pages read and vectors stored (ms) | 3,601 (3,558-3,677) | 3,893 (3,786-3,898) | 1.08 |
+| every passage read back (ms) | 139 (136-170) | 334 (312-358) | 2.41 |
+| keyword search p50 (ms) | 2.14 (2.11-2.20) | 2.40 (1.94-2.53) | 1.12 |
+| keyword search p95 (ms) | 20.4 (19.3-22.2) | 16.8 (15.5-17.3) | 0.82 |
+| keyword hits of the 200 searches | 3,362 | 3,362 | same ids in the same order |
+| file with its log (MB) | 99.9 | 175.2 | 1.75 |
+
+The extra time is the encryption of every value and the keyed token of every word on write, and the decryption on read. A keyword search costs
+about the same, because the store ranks the tokens as it ranks words; the lower p95 with protection is within the noise of this machine. The
+file is larger because a cipher text is Base64 with 29 bytes of nonce and tag, and a token has 24 letters where a word has about 6.
