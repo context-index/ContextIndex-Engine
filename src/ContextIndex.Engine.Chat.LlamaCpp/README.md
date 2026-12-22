@@ -45,6 +45,9 @@ Models whose chat template writes tool calls as JSON between `<tool_call>` marks
 application: `model.Info.SupportsTools`. A grammar keeps their calls to the offered names and argument types, and `ChatOrchestrator` runs none without
 your approval.
 
+A vision model reads images when `ProjectorPath` names its `mmproj` file: `model.Info.SupportsImages`. Images go with the question as
+`ChatTurnRequest.Attachments` (`ChatImage.FromBytes` or `FromStreamAsync`); the projector is loaded by the first image, not with the model.
+
 Which backends exist for which platform, graphics processors, error codes and limits:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md), section "Local chat models".
 

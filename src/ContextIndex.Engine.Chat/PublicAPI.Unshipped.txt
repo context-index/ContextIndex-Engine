@@ -1,4 +1,29 @@
 #nullable enable
+ContextIndex.Engine.Chat.ChatAttachment
+ContextIndex.Engine.Chat.ChatAttachment.Name.get -> string?
+ContextIndex.Engine.Chat.ChatImage
+ContextIndex.Engine.Chat.ChatImage.Data.get -> System.ReadOnlyMemory<byte>
+ContextIndex.Engine.Chat.ChatImage.Height.get -> int
+ContextIndex.Engine.Chat.ChatImage.MediaType.get -> string!
+ContextIndex.Engine.Chat.ChatImage.Width.get -> int
+ContextIndex.Engine.Chat.ChatImageLimits
+ContextIndex.Engine.Chat.ChatImageLimits.<Clone>$() -> ContextIndex.Engine.Chat.ChatImageLimits!
+ContextIndex.Engine.Chat.ChatImageLimits.ChatImageLimits() -> void
+ContextIndex.Engine.Chat.ChatImageLimits.Equals(ContextIndex.Engine.Chat.ChatImageLimits? other) -> bool
+ContextIndex.Engine.Chat.ChatImageLimits.MaxBytes.get -> int
+ContextIndex.Engine.Chat.ChatImageLimits.MaxBytes.init -> void
+ContextIndex.Engine.Chat.ChatImageLimits.MaxPixels.get -> long
+ContextIndex.Engine.Chat.ChatImageLimits.MaxPixels.init -> void
+ContextIndex.Engine.Chat.ChatLimits.MaxImages.get -> int
+ContextIndex.Engine.Chat.ChatLimits.MaxImages.init -> void
+ContextIndex.Engine.Chat.ChatMessage.Attachments.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatAttachment!>!
+ContextIndex.Engine.Chat.ChatMessage.Attachments.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo.ImageTokens.get -> int
+ContextIndex.Engine.Chat.ChatModelInfo.ImageTokens.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo.SupportsImages.get -> bool
+ContextIndex.Engine.Chat.ChatModelInfo.SupportsImages.init -> void
+ContextIndex.Engine.Chat.ChatTurnRequest.Attachments.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatAttachment!>!
+ContextIndex.Engine.Chat.ChatTurnRequest.Attachments.init -> void
 abstract ContextIndex.Engine.Chat.ChatEvent.<Clone>$() -> ContextIndex.Engine.Chat.ChatEvent!
 abstract ContextIndex.Engine.Chat.ChatModelUpdate.<Clone>$() -> ContextIndex.Engine.Chat.ChatModelUpdate!
 ContextIndex.Engine.Chat.ChatAnswer
@@ -441,12 +466,22 @@ ContextIndex.Engine.Chat.ToolEffect.ReadExternal = 1 -> ContextIndex.Engine.Chat
 ContextIndex.Engine.Chat.ToolEffect.ReadIndex = 0 -> ContextIndex.Engine.Chat.ToolEffect
 ContextIndex.Engine.Chat.ToolEffect.RunQuery = 2 -> ContextIndex.Engine.Chat.ToolEffect
 ContextIndex.Engine.Chat.ToolEffect.Write = 4 -> ContextIndex.Engine.Chat.ToolEffect
+const ContextIndex.Engine.Chat.ChatAttachment.MaxNameLength = 255 -> int
+const ContextIndex.Engine.Chat.ChatImage.Bmp = "image/bmp" -> string!
+const ContextIndex.Engine.Chat.ChatImage.Gif = "image/gif" -> string!
+const ContextIndex.Engine.Chat.ChatImage.Jpeg = "image/jpeg" -> string!
+const ContextIndex.Engine.Chat.ChatImage.Png = "image/png" -> string!
+const ContextIndex.Engine.Chat.ChatImageLimits.DefaultMaxBytes = 20971520 -> int
+const ContextIndex.Engine.Chat.ChatImageLimits.DefaultMaxPixels = 50000000 -> long
 override ContextIndex.Engine.Chat.ChatAnswer.Equals(object? obj) -> bool
 override ContextIndex.Engine.Chat.ChatAnswer.GetHashCode() -> int
 override ContextIndex.Engine.Chat.ChatAnswer.ToString() -> string!
 override ContextIndex.Engine.Chat.ChatEvent.Equals(object? obj) -> bool
 override ContextIndex.Engine.Chat.ChatEvent.GetHashCode() -> int
 override ContextIndex.Engine.Chat.ChatEvent.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatImageLimits.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatImageLimits.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatImageLimits.ToString() -> string!
 override ContextIndex.Engine.Chat.ChatLimits.Equals(object? obj) -> bool
 override ContextIndex.Engine.Chat.ChatLimits.GetHashCode() -> int
 override ContextIndex.Engine.Chat.ChatLimits.ToString() -> string!
@@ -548,6 +583,11 @@ static ContextIndex.Engine.Chat.ChatAnswer.operator !=(ContextIndex.Engine.Chat.
 static ContextIndex.Engine.Chat.ChatAnswer.operator ==(ContextIndex.Engine.Chat.ChatAnswer? left, ContextIndex.Engine.Chat.ChatAnswer? right) -> bool
 static ContextIndex.Engine.Chat.ChatEvent.operator !=(ContextIndex.Engine.Chat.ChatEvent? left, ContextIndex.Engine.Chat.ChatEvent? right) -> bool
 static ContextIndex.Engine.Chat.ChatEvent.operator ==(ContextIndex.Engine.Chat.ChatEvent? left, ContextIndex.Engine.Chat.ChatEvent? right) -> bool
+static ContextIndex.Engine.Chat.ChatImage.FromBytes(System.ReadOnlySpan<byte> data, string! mediaType, string? name = null, ContextIndex.Engine.Chat.ChatImageLimits? limits = null) -> ContextIndex.Engine.Chat.ChatImage!
+static ContextIndex.Engine.Chat.ChatImage.FromStreamAsync(System.IO.Stream! stream, string! mediaType, string? name = null, ContextIndex.Engine.Chat.ChatImageLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.ChatImage!>!
+static ContextIndex.Engine.Chat.ChatImage.MediaTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static ContextIndex.Engine.Chat.ChatImageLimits.operator !=(ContextIndex.Engine.Chat.ChatImageLimits? left, ContextIndex.Engine.Chat.ChatImageLimits? right) -> bool
+static ContextIndex.Engine.Chat.ChatImageLimits.operator ==(ContextIndex.Engine.Chat.ChatImageLimits? left, ContextIndex.Engine.Chat.ChatImageLimits? right) -> bool
 static ContextIndex.Engine.Chat.ChatLimits.operator !=(ContextIndex.Engine.Chat.ChatLimits? left, ContextIndex.Engine.Chat.ChatLimits? right) -> bool
 static ContextIndex.Engine.Chat.ChatLimits.operator ==(ContextIndex.Engine.Chat.ChatLimits? left, ContextIndex.Engine.Chat.ChatLimits? right) -> bool
 static ContextIndex.Engine.Chat.ChatMessage.operator !=(ContextIndex.Engine.Chat.ChatMessage? left, ContextIndex.Engine.Chat.ChatMessage? right) -> bool

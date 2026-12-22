@@ -38,6 +38,9 @@ public sealed record ChatLimits
 
     /// <summary>How long a tool, the result filter and the audit may take, each.</summary>
     public TimeSpan ToolTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>The most images of one question (<see cref="ChatTurnRequest.Attachments"/>); 0: none.</summary>
+    public int MaxImages { get; init; } = 4;
 }
 
 /// <summary>

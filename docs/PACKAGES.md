@@ -53,7 +53,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource`, JSON stores for speeds and hardware | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
-| `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
+| `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
 | `ContextIndex.Engine.WebSearch` | net11.0 | `SearxngSearchProvider` (`IWebSearchProvider`), `WebPageFetcher` (`IWebPageFetcher`), `WebSearchService` (search, then read the best pages), `WebOperationMeasured`. It references only Abstractions | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`, `RecordingEventSink`), a virtual clock (`VirtualTimeProvider`), the event checks (`EngineEventContract`, `ContentScanningEventSink`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
@@ -66,8 +66,9 @@ a server, see below), `tests/ContextIndex.Engine.Analyzers.Documents.Tests`,
 (inference with a tiny generated model; it starts `tests/ContextIndex.Engine.Embeddings.Onnx.BareApp`, an application without the native
 library), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
 `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` (the llama.cpp adapter with a fake runtime; with a real model when
-`CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model; it starts `tests/ContextIndex.Engine.Chat.LlamaCpp.BareApp`, an application
-without the native library), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
+`CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model, and with a vision model when `CONTEXTINDEX_ENGINE_TEST_VISION_GGUF` and
+`CONTEXTINDEX_ENGINE_TEST_VISION_MMPROJ` name one and its projector; it starts `tests/ContextIndex.Engine.Chat.LlamaCpp.BareApp`, an
+application without the native library), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
 fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine),
 `tests/ContextIndex.Engine.Hosting.Tests` (the engine in a generic host) and `tests/ContextIndex.Engine.NoHost.Tests` (every other package
 without one). The first three run the contract suites of
@@ -750,6 +751,7 @@ them set, the prompt is byte for byte the one of earlier versions (a test compar
 | Part | When the room is short |
 |---|---|
 | Rules, host sections, question, tool definitions | always complete; otherwise the turn fails with `ChatPromptTooLong` |
+| Images of the question | always complete, `ChatModelInfo.ImageTokens` each; otherwise the turn fails with `ChatPromptTooLong` |
 | Passages | in the order of the search; one that does not fit is left out (`OmittedSources`) |
 | Earlier turns | the newest are kept, the oldest go first (`OmittedTurns`). `HistoryShare` (30 %) is theirs; room the passages leave is added |
 | Tool results | cut to `MaxToolResultTokens`; earlier turns make room for them. A call whose result cannot fit does not run |
@@ -771,6 +773,21 @@ delimiters and invisible characters in them lose their effect, as in earlier tur
 treat the elements as data. None of this guarantees that a model ignores an instruction in a document: the approval is the protection, and
 `ToolCallProposal.AfterUntrustedText` tells the host when the model had read foreign text. The engine does not look for secrets in passages;
 a host that needs it wraps `IChatRetriever`.
+
+**Images.** `ChatTurnRequest.Attachments` carries images for the question, for a model with `ChatModelInfo.SupportsImages`. The question
+message of every generation of the turn has them in `ChatMessage.Attachments`, unchanged; earlier turns and the stored conversation are
+text. A `ChatImage` is made with `ChatImage.FromBytes` or `FromStreamAsync`: PNG, JPEG, GIF (first frame) or BMP, its media type must match
+the start of the file, and `ChatImageLimits` bounds the bytes (20 MiB) and the pixels the header states (50 million), so that a small file
+that claims a huge picture never reaches a decoder. Its bytes are a copy; its `Name` is for the host and never goes into the prompt.
+
+| Code | When |
+|---|---|
+| `ChatImageUnsupported` | the model cannot read images (`SupportsImages` is false), or not this one; found out before the search |
+| `ChatTooManyImages` | more than `ChatLimits.MaxImages` (4) images |
+| `ChatImageInvalid` | the media type is none of the four, does not match the file, or the header is damaged |
+| `ChatImageTooLarge` | more bytes or pixels than `ChatImageLimits` allows |
+
+A turn without images gives the model exactly the requests it got before images existed, also with a model that reads them.
 
 **Ending.** A cancelled turn throws `OperationCanceledException` and passes on nothing more. Only finished turns are stored in the conversation.
 Errors of the search and the model arrive as `ChatFailureException` with `ChatRetrievalFailed` or `ChatModelFailed`.
@@ -862,8 +879,29 @@ Values out of range are refused with `ArgumentException` before anything is load
 their distillations). `Thinking = false` then ends the prompt with an empty block, as these templates do when reasoning is turned off; `null`
 and `true` leave the prompt as the template writes it. `Thinking = true` on a model without reasoning is refused; `false` changes nothing there.
 
+**Images.** `ProjectorPath` names the image projector of a vision model, its `mmproj` GGUF file; then `Info.SupportsImages` is true and
+`Info.ImageTokens` is `ImageTokens` (1024), the room the orchestrator keeps per image. Nothing of the projector is loaded by `OpenAsync` or
+by answers to text: the first image loads it with llama.cpp's multimodal library, it stays with the weights and goes with them. The image
+takes its place before the text of its message; the exact number of its tokens is known once the projector has read it, and
+`ChatModelUsage.PromptTokens` reports it (SmolVLM-256M: 64 tokens for one image). A request with images for a model without projector, or
+with an image on a message that is not the user's, is refused with `ArgumentException`.
+
+An image the model cannot take is a failure of the image, not of the model or its graphics processor: the weights stay loaded, `Status`
+does not change, and answers to text go on.
+
+| Code | Meaning |
+|---|---|
+| `ChatProjectorNotFound` | the projector file does not exist |
+| `ChatProjectorLoadFailed` | the file is no GGUF file of the architecture `clip` (checked before llama.cpp sees it), or llama.cpp cannot load it for this model; the next image tries again |
+| `ChatImageUnsupported` | the projector reads no images (sound only), or it cannot encode this image |
+| `ChatImageInvalid` | llama.cpp cannot decode the picture data, for example of a damaged file |
+| `ChatModelOutOfMemory` | not enough memory to encode the image |
+
 **Limits.**
 
+- Images: the path of a projector with letters other than ASCII is passed on by LLamaSharp as it is; whether llama.cpp opens it on Windows is
+  not tested. A model whose projector needs all tokens of an image in one batch (non-causal attention) can take images of at most 512 tokens.
+  Tested with SmolVLM-256M-Instruct (Q8_0) on the processor only.
 - Tool calls in other formats are not read (Llama, Mistral, Gemma, Phi, models that write calls as XML). Such models get no tools.
 - A reasoning block is left out of the answer when it is written as `<think>...</think>` at the beginning. Other formats appear as text.
 - Only chat templates llama.cpp recognises work; it does not run the template program of a model.

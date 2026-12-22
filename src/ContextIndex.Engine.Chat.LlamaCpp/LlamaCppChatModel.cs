@@ -87,6 +87,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     {
                         MessageOverheadTokens = MessageOverhead(vocabulary),
                         SupportsReasoning = vocabulary.ChatTemplate?.Contains(ReasoningEnd, StringComparison.Ordinal) ?? false,
+                        SupportsImages = options.ProjectorPath is not null,
+                        ImageTokens = options.ProjectorPath is null ? 0 : options.ImageTokens,
                     };
                     if (ToolPrompt.IsSupported(vocabulary))
                     {
@@ -135,6 +137,11 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         {
             throw new ArgumentException("The model does not support tools.", nameof(request));
         }
+        var images = ImagePrompt.Images(request);
+        if (images.Count > 0 && !Info.SupportsImages)
+        {
+            throw new ArgumentException("The model reads no images: it has no projector.", nameof(request));
+        }
         string? grammar = null;
         try
         {
@@ -144,7 +151,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         {
             throw new ArgumentException("The schema of a tool is not valid JSON.", nameof(request), exception);
         }
-        return GenerateCoreAsync(request, usesTools, grammar, cancellationToken);
+        return GenerateCoreAsync(request, usesTools, grammar, images, cancellationToken);
     }
 
     /// <summary>Releases the memory of the weights now, unless an answer is being generated. The next answer loads them again.</summary>
@@ -302,7 +309,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         WithoutControlTokens(tool.Name), WithoutControlTokens(tool.Description), WithoutControlTokens(tool.ParametersSchema));
 
     private async IAsyncEnumerable<ChatModelUpdate> GenerateCoreAsync(
-        ChatModelRequest request, bool usesTools, string? grammar, [EnumeratorCancellation] CancellationToken cancellationToken)
+        ChatModelRequest request, bool usesTools, string? grammar, IReadOnlyList<ChatImage> images,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposing.Token);
         var token = linked.Token;
@@ -312,8 +320,11 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             // Checked before the weights are loaded: a prompt that does not fit costs nothing.
             var (prompt, promptTokens) = WithVocabulary(vocabulary =>
             {
+                // With images every text is also kept from being taken for the mark of an image; without, the prompt is as before.
+                var marked = images.Count > 0;
                 var rendered = WithThinking(vocabulary.Render(ToolPrompt.Render(
-                    [.. request.Messages.Select(WithoutControlTokens)], [.. request.Tools.Select(WithoutControlTokens)])), request.Thinking);
+                    [.. request.Messages.Select(WithoutControlTokens).Select(message => marked ? ImagePrompt.Mark(message) : message)],
+                    [.. request.Tools.Select(WithoutControlTokens).Select(tool => marked ? ImagePrompt.Neutralize(tool) : tool)])), request.Thinking);
                 return (rendered, vocabulary.Count(rendered, wholePrompt: true));
             });
             var maxTokens = Math.Min(request.MaxOutputTokens, Info.ContextTokens - promptTokens);
@@ -326,11 +337,24 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             var weights = await AcquireAsync(cancellationToken, token);
             try
             {
+                // The images are counted once the projector has read them; a failure leaves the weights loaded and usable for text.
+                using var imagePrompt = images.Count == 0 ? null : await RunAsync(() => Vision(weights).Prepare(prompt, images, token), cancellationToken, token);
+                if (imagePrompt is not null)
+                {
+                    promptTokens = imagePrompt.Tokens;
+                    maxTokens = Math.Min(request.MaxOutputTokens, Info.ContextTokens - promptTokens);
+                    if (maxTokens <= 0)
+                    {
+                        throw new ChatFailureException(EngineMessage.Create(
+                            EngineMessageCodes.ChatPromptTooLong, ("Tokens", promptTokens), ("MaxTokens", Info.ContextTokens - 1)));
+                    }
+                }
                 var settings = new GenerationSettings(promptTokens + maxTokens, _options.EffectiveThreads, request.Temperature)
                 {
                     TopP = request.TopP, TopK = request.TopK, MinP = request.MinP, RepeatPenalty = request.RepeatPenalty,
                 };
-                using var generation = await RunAsync(() => weights.Start(prompt, settings), cancellationToken, token);
+                using var generation = await RunAsync(
+                    () => imagePrompt is null ? weights.Start(prompt, settings) : Vision(weights).Start(imagePrompt, settings), cancellationToken, token);
                 var reader = new AnswerReader(_options.StopSequences, prompt, usesTools);
                 var constrained = false;
                 var outputTokens = 0;
@@ -369,6 +393,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             _slots.Release();
         }
     }
+
+    private static ILlamaVisionWeights Vision(ILlamaWeights weights) =>
+        weights as ILlamaVisionWeights ?? throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatImageUnsupported));
 
     private T WithVocabulary<T>(Func<ILlamaVocabulary, T> use)
     {

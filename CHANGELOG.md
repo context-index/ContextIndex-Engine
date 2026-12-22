@@ -15,6 +15,13 @@ No change of existing signatures, stored data or schema versions. No index rebui
   Each passage that had only such words was moved above the passages found by their meaning, so hybrid search was worse than semantic search,
   most of all when the answer is in another language. Queries with no other words, keyword search, and hybrid searches in which passages have
   no usable model or no vectors work as before. Numbers: `docs/MEASUREMENTS.md`.
+- Images for vision models (`ContextIndex.Engine.Chat`, `.Chat.LlamaCpp`): `ChatImage` (PNG, JPEG, GIF, BMP from bytes or a stream; the media
+  type is checked against the file's start, bytes and pixels against `ChatImageLimits`), `ChatMessage.Attachments`,
+  `ChatTurnRequest.Attachments`, `ChatModelInfo.SupportsImages` and `ImageTokens`, `ChatLimits.MaxImages`. `LlamaCppModelOptions.ProjectorPath`
+  names the `mmproj` file of a vision model; it is loaded by the first image and released with the weights. An image the model cannot take
+  fails with `ChatImageUnsupported` or `ChatImageInvalid`, never with a code of the model or its graphics processor; the model stays loaded
+  for text. New codes `ChatImageUnsupported`, `ChatImageInvalid`, `ChatImageTooLarge`, `ChatTooManyImages`, `ChatProjectorNotFound`,
+  `ChatProjectorLoadFailed`. A turn without images gives the model the same requests as before.
 - `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
   this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
 - Stable ids of graphics adapters, to be stored in settings: `GpuAdapter` (`ContextIndex.Engine.Abstractions`),

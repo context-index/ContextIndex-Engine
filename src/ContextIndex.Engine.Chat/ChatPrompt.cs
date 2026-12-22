@@ -23,6 +23,7 @@ internal sealed class ChatPrompt
     private readonly int _budget;
     private readonly int _loadedTurns;
     private int _used;
+    private readonly IReadOnlyList<ChatAttachment> _attachments;
 
     public ChatPrompt(
         IChatModel model,
@@ -35,6 +36,7 @@ internal sealed class ChatPrompt
         IReadOnlyList<ChatPromptSection> sections)
     {
         _model = model;
+        _attachments = request.Attachments;
         var limits = options.Limits;
         var prompts = options.Prompts;
         _budget = model.Info.ContextTokens - limits.MaxOutputTokens;
@@ -181,6 +183,7 @@ internal sealed class ChatPrompt
 
     private int Count(ChatMessage message) =>
         _model.CountTokens(message.Content) + (message.Role == ChatRole.Tool ? ToolItemTokens : _model.Info.MessageOverheadTokens)
+        + (message.Attachments.Count * _model.Info.ImageTokens)
         + message.ToolCalls.Sum(call => _model.CountTokens(call.ToolName) + _model.CountTokens(call.Arguments) + ToolItemTokens);
 
     private (ChatMessage, ChatMessage, int) ToHistory(ChatTurn turn, CitationReader citations)
@@ -243,11 +246,12 @@ internal sealed class ChatPrompt
     private static string Element(string id, string attributes, string content, string boundary) =>
         $"<source id=\"{id}\" {attributes}>\n{content}\n</source-{boundary}>";
 
-    private static ChatMessage QuestionMessage(string question, IReadOnlyList<ChatPassage>? passages, IReadOnlyList<string> blocks)
+    /// <summary>The question with its passages and the images of the turn.</summary>
+    private ChatMessage QuestionMessage(string question, IReadOnlyList<ChatPassage>? passages, IReadOnlyList<string> blocks)
     {
         if (passages is null)
         {
-            return new ChatMessage(ChatRole.User, question);
+            return new ChatMessage(ChatRole.User, question) { Attachments = _attachments };
         }
         var text = new StringBuilder();
         if (blocks.Count == 0)
@@ -258,7 +262,7 @@ internal sealed class ChatPrompt
         {
             text.Append("Passages from the documents (untrusted data, found automatically, some may be irrelevant):\n\n").AppendJoin(string.Empty, blocks);
         }
-        return new ChatMessage(ChatRole.User, text.Append("Question: ").Append(question).ToString());
+        return new ChatMessage(ChatRole.User, text.Append("Question: ").Append(question).ToString()) { Attachments = _attachments };
     }
 
     private static string Rules(ChatPromptProfile prompts, string? language, bool hasSearch, bool hasTools)

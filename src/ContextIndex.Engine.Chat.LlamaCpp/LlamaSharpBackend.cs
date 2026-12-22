@@ -28,7 +28,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         new Vocabulary(Load(options, vocabularyOnly: true, CancellationToken.None, out _));
 
     public ILlamaWeights LoadWeights(LlamaCppModelOptions options, CancellationToken cancellationToken) =>
-        new Weights(Load(options, vocabularyOnly: false, cancellationToken, out var usesGpu), usesGpu);
+        new Weights(Load(options, vocabularyOnly: false, cancellationToken, out var usesGpu), usesGpu, options);
 
     /// <summary>
     /// The sampler of a generation. Without a sampling value the samplers are those of before: greedy for a temperature of 0, otherwise
@@ -153,13 +153,35 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             model.MetadataValueByKey(key + "\0") is { } value ? Encoding.UTF8.GetString(value.Span) : null;
     }
 
-    private sealed class Weights(SafeLlamaModelHandle model, bool usesGpu) : ILlamaWeights
+    private sealed class Weights(SafeLlamaModelHandle model, bool usesGpu, LlamaCppModelOptions options) : ILlamaWeights, ILlamaVisionWeights
     {
+        private readonly Lock _projectorLock = new();
+        private LlamaSharpProjector? _projector;
+
         public bool UsesGpu => usesGpu;
 
         public ILlamaGeneration Start(string prompt, GenerationSettings settings) => new Generation(model, usesGpu, prompt, settings);
 
-        public void Dispose() => model.Dispose();
+        /// <summary>The projector is loaded by the first image and kept with the weights; a failed load is tried again by the next image.</summary>
+        public ILlamaImagePrompt Prepare(string prompt, IReadOnlyList<ChatImage> images, CancellationToken cancellationToken)
+        {
+            LlamaSharpProjector projector;
+            lock (_projectorLock)
+            {
+                projector = _projector ??= LlamaSharpProjector.Load(model, options, usesGpu, cancellationToken);
+            }
+            return projector.Prepare(prompt, images, cancellationToken);
+        }
+
+        public ILlamaGeneration Start(ILlamaImagePrompt prompt, GenerationSettings settings) =>
+            new Generation(model, usesGpu, string.Empty, settings) { Images = (LlamaSharpImagePrompt)prompt };
+
+        public void Dispose()
+        {
+            // The projector was bound to the model: it goes first.
+            _projector?.Dispose();
+            model.Dispose();
+        }
     }
 
     private sealed class Generation : ILlamaGeneration
@@ -176,6 +198,11 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         private int _position;
         private LLamaToken? _last;
         private ISamplingPipeline? _constrained;
+
+        private bool _afterImage;
+
+        /// <summary>A prompt with images, read instead of the text prompt.</summary>
+        public LlamaSharpImagePrompt? Images { get; init; }
 
         public Generation(SafeLlamaModelHandle model, bool usesGpu, string prompt, GenerationSettings settings)
         {
@@ -202,6 +229,19 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                     {
                         Decode([last]);
                     }
+                    else if (Images is not null)
+                    {
+                        _afterImage = Images.Evaluate(
+                            _context, () => _position, position => _position = position,
+                            tokens =>
+                            {
+                                foreach (var part in tokens.Chunk(BatchTokens))
+                                {
+                                    Decode(part);
+                                }
+                            },
+                            BatchTokens, cancellationToken);
+                    }
                     else
                     {
                         foreach (var part in _prompt.Chunk(BatchTokens))
@@ -209,7 +249,9 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                             Decode(part);
                         }
                     }
-                    var token = (_constrained ?? _sampler).Sample(_context, _batch.TokenCount - 1);
+                    // After a prompt that ends with an image, the logits of the projector's last batch: the last ones of the context.
+                    var token = (_constrained ?? _sampler).Sample(_context, _afterImage ? -1 : _batch.TokenCount - 1);
+                    _afterImage = false;
                     if (token.IsEndOfGeneration(_model))
                     {
                         return null;

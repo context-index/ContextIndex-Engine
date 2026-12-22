@@ -25,11 +25,15 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuLayers.get -> int
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuLayers.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.IdleUnloadDelay.get -> System.TimeSpan
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.IdleUnloadDelay.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ImageTokens.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ImageTokens.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.LlamaCppModelOptions(string! ModelPath) -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.MaxParallelGenerations.get -> int
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.MaxParallelGenerations.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ModelPath.get -> string!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ModelPath.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ProjectorPath.get -> string?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ProjectorPath.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.StopSequences.get -> System.Collections.Generic.IReadOnlyList<string!>!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.StopSequences.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Threads.get -> int
