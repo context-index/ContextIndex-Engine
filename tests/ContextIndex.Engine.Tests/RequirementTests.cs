@@ -47,7 +47,8 @@ public sealed class WriteMeasurementTests
         }
 
         var run = await RunAsync("a", "b", "c", "d", "e");
-        var measured = Assert.IsType<StageMeasured>(Assert.Single(events.Events));
+        var measured = Assert.Single(events.OfType<StageMeasured>());
+        Assert.Equal(run.Id, Assert.IsType<IndexRunFinished>(events.Events[^1]).RunId);
         Assert.Equal((EngineStage.Write, 5L, MeasuredUnit.Documents, run.Id), (measured.Stage, measured.Count, measured.Unit, measured.RunId!.Value));
         Assert.True(measured.Duration > TimeSpan.Zero);
 

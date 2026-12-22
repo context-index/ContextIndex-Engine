@@ -24,6 +24,9 @@
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Chat\ContextIndex.Engine.Chat.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Chat.LlamaCpp\ContextIndex.Engine.Chat.LlamaCpp.csproj" />
+    <!-- Built with the tests, but not part of them: NativeFolderTests starts it from its own output folder. -->
+    <ProjectReference Include="..\ContextIndex.Engine.Chat.LlamaCpp.BareApp\ContextIndex.Engine.Chat.LlamaCpp.BareApp.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The closure reader of the repository's own architecture tests (not part of the Testing package). -->

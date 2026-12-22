@@ -23,6 +23,9 @@ dotnet add package LLamaSharp.Backend.Cpu --version 0.30.0
 On Linux the backend also needs the OpenMP runtime of the system, which the .NET container images do not have
 (`apt-get install libgomp1` on Debian and Ubuntu). Without it `OpenAsync` fails with `ChatRuntimeMissing`.
 
+Native files that are not next to your application, for example a Vulkan build in its data folder, are found after
+`LlamaCppNativeLibrary.UseFolders(folder)`, called before the first model is opened.
+
 <!-- snippet: params IndexEngine engine -->
 ```csharp
 using ContextIndex.Engine;
@@ -41,6 +44,9 @@ The first answer loads the model; after ten minutes without use its memory is re
 Models whose chat template writes tool calls as JSON between `<tool_call>` marks (Qwen 2.5, Qwen 3, Granite 4.0) can ask for the tools of your
 application: `model.Info.SupportsTools`. A grammar keeps their calls to the offered names and argument types, and `ChatOrchestrator` runs none without
 your approval.
+
+A vision model reads images when `ProjectorPath` names its `mmproj` file: `model.Info.SupportsImages`. Images go with the question as
+`ChatTurnRequest.Attachments` (`ChatImage.FromBytes` or `FromStreamAsync`); the projector is loaded by the first image, not with the model.
 
 Which backends exist for which platform, graphics processors, error codes and limits:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md), section "Local chat models".

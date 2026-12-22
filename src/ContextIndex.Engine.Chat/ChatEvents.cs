@@ -23,11 +23,22 @@ public sealed record ChatTurnRequest(string Question)
     /// <summary>The text to search for instead of the question, for example a follow-up question completed by the host.</summary>
     public string? SearchText { get; init; }
 
-    /// <summary>The English name of the language to answer in, for example <c>German</c>; null: the language of the question.</summary>
+    /// <summary>
+    /// The English name of the language to answer in, for example <c>German</c>; null: <see cref="ChatOptions.ReplyLanguage"/>, and without
+    /// that the language of the question.
+    /// </summary>
     public string? ReplyLanguage { get; init; }
 
     /// <summary>The model may ask for the registered tools.</summary>
     public bool AllowTools { get; init; } = true;
+
+    /// <summary>
+    /// Images for the question, for a model with <see cref="ChatModelInfo.SupportsImages"/>; empty: none. Only the question of this turn carries
+    /// them: earlier turns of a conversation are text. A model that cannot read images fails the turn with
+    /// <see cref="EngineMessageCodes.ChatImageUnsupported"/>, more than <see cref="ChatLimits.MaxImages"/> with
+    /// <see cref="EngineMessageCodes.ChatTooManyImages"/>.
+    /// </summary>
+    public IReadOnlyList<ChatAttachment> Attachments { get; init; } = [];
 }
 
 /// <summary>What happens during a turn, in order. The last event of a finished turn is <see cref="ChatTurnCompleted"/>.</summary>

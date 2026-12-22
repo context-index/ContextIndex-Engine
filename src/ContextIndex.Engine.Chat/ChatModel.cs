@@ -37,6 +37,12 @@ public sealed record ChatMessage(ChatRole Role, string Content)
 
     /// <summary>The call a <see cref="ChatRole.Tool"/> message answers.</summary>
     public string? ToolCallId { get; init; }
+
+    /// <summary>
+    /// Files for the model with a <see cref="ChatRole.User"/> message, for example a <see cref="ChatImage"/>; empty: none. A model without
+    /// <see cref="ChatModelInfo.SupportsImages"/> refuses a message with an image.
+    /// </summary>
+    public IReadOnlyList<ChatAttachment> Attachments { get; init; } = [];
 }
 
 /// <summary>What the engine needs to know about a model.</summary>
@@ -60,6 +66,15 @@ public sealed record ChatModelInfo(int ContextTokens)
     /// <see cref="ChatModelRequest.Thinking"/>. The reasoning is never part of the answer.
     /// </summary>
     public bool SupportsReasoning { get; init; }
+
+    /// <summary>The model reads the images of <see cref="ChatMessage.Attachments"/>. Without it, a message with an image is refused.</summary>
+    public bool SupportsImages { get; init; }
+
+    /// <summary>
+    /// Tokens one image takes in the prompt, as an estimate that should rather be too high; the engine keeps this room for every image. A model
+    /// whose images take a different number of tokens reports the exact count in <see cref="ChatModelUsage"/>.
+    /// </summary>
+    public int ImageTokens { get; init; }
 }
 
 /// <summary>One generation.</summary>
@@ -126,7 +141,10 @@ public sealed record ChatModelUsage(int PromptTokens, int OutputTokens) : ChatMo
 /// A chat model. An implementation applies the model's chat template, turns the model's own tool-call format into
 /// <see cref="ChatModelToolCall"/> and leaves reasoning out of the text. It must be safe to use from several turns at once. A setting of
 /// <see cref="ChatModelRequest"/> it cannot honour (a sampling parameter it does not have, <see cref="ChatModelRequest.Thinking"/> on a model
-/// that cannot reason) is refused with an <see cref="ArgumentException"/>, never silently ignored.
+/// that cannot reason, an image for a model without <see cref="ChatModelInfo.SupportsImages"/>) is refused with an
+/// <see cref="ArgumentException"/>, never silently ignored. An image the model cannot read although it reads images fails with
+/// <see cref="EngineMessageCodes.ChatImageUnsupported"/> or <see cref="EngineMessageCodes.ChatImageInvalid"/>, never with a code of the
+/// model or its device.
 /// </summary>
 public interface IChatModel
 {

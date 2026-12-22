@@ -53,11 +53,15 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.BatchesPerDevice.get -> int
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.BatchesPerDevice.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Budget.get -> ContextIndex.Engine.Resources.IResourceBudget!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Budget.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceUse.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceUse.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!>!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Devices.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Equals(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Events.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.HardwareProfiles.get -> ContextIndex.Engine.Embeddings.IHardwareProfileStore?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.HardwareProfiles.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxBatchTokens.get -> int
@@ -96,6 +100,8 @@ override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.ToString() -> 
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cpu.get -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cuda(int deviceIndex = 0) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMl(int deviceIndex = 0) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
+static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMlAdapter(string! adapterId) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
+static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMlAdapters() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.operator !=(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.operator ==(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModels.All.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel!>!

@@ -145,6 +145,13 @@ public static class EngineMessageCodes
     public const string StoreSealed = "StoreSealed";
     /// <summary>The data is not a sealed edition of an index store.</summary>
     public const string StoreNotSealed = "StoreNotSealed";
+    /// <summary>The values of the index store were protected with another key (<see cref="Storage.ValueProtectingIndexStore"/>).</summary>
+    public const string StoreKeyMismatch = "StoreKeyMismatch";
+    /// <summary>
+    /// A stored value cannot be read through <see cref="Storage.ValueProtectingIndexStore"/>: it was written without protection, with another
+    /// key, or it is damaged.
+    /// </summary>
+    public const string StoreValueUnreadable = "StoreValueUnreadable";
     /// <summary>A file with the name of the new edition already exists.</summary>
     public const string EditionExists = "EditionExists";
     /// <summary>The edition is larger than the limit for reading from a stream.</summary>
@@ -199,6 +206,8 @@ public static class EngineMessageCodes
     public const string EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable";
     /// <summary>The device computes other vectors than the ones the index was built with, so it is not used.</summary>
     public const string EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch";
+    /// <summary>The graphics adapter with the chosen id is not present, or its driver does not offer it.</summary>
+    public const string GpuAdapterMissing = "GpuAdapterMissing";
     /// <summary>The embedding model could not process a text.</summary>
     public const string EmbeddingTextFailed = "EmbeddingTextFailed";
     /// <summary>Passages could not be embedded; they stay pending and the next run tries them again.</summary>
@@ -223,6 +232,10 @@ public static class EngineMessageCodes
     public const string ChatModelOutOfMemory = "ChatModelOutOfMemory";
     /// <summary>The native runtime of the chat model is not installed or cannot be loaded.</summary>
     public const string ChatRuntimeMissing = "ChatRuntimeMissing";
+    /// <summary>A folder the application named for the native runtime of the chat model cannot be used.</summary>
+    public const string ChatNativeFolderInvalid = "ChatNativeFolderInvalid";
+    /// <summary>The folders for the native runtime of the chat model were named after this process had loaded it, or had tried to.</summary>
+    public const string ChatNativeFolderTooLate = "ChatNativeFolderTooLate";
     /// <summary>The chat model has no chat template, or one its runtime does not know.</summary>
     public const string ChatTemplateUnsupported = "ChatTemplateUnsupported";
     /// <summary>No graphics processor is available to the chat model; it runs on the processor.</summary>
@@ -231,6 +244,18 @@ public static class EngineMessageCodes
     public const string ChatToolLimitReached = "ChatToolLimitReached";
     /// <summary>The audit of a tool call failed.</summary>
     public const string ChatToolAuditFailed = "ChatToolAuditFailed";
+    /// <summary>The chat model cannot read images, or not this one.</summary>
+    public const string ChatImageUnsupported = "ChatImageUnsupported";
+    /// <summary>An image is not a PNG, JPEG, GIF or BMP file of its stated media type, or it is damaged.</summary>
+    public const string ChatImageInvalid = "ChatImageInvalid";
+    /// <summary>An image has more bytes or pixels than allowed.</summary>
+    public const string ChatImageTooLarge = "ChatImageTooLarge";
+    /// <summary>A question has more images than allowed.</summary>
+    public const string ChatTooManyImages = "ChatTooManyImages";
+    /// <summary>The image projector file of the chat model does not exist.</summary>
+    public const string ChatProjectorNotFound = "ChatProjectorNotFound";
+    /// <summary>The image projector of the chat model cannot be loaded: the file is damaged, of another kind or does not fit the model.</summary>
+    public const string ChatProjectorLoadFailed = "ChatProjectorLoadFailed";
     /// <summary>The web address may not be requested: scheme, port, sign-in data or length.</summary>
     public const string WebUrlNotAllowed = "WebUrlNotAllowed";
     /// <summary>The web address leads to this computer, a private network or another address that is not public.</summary>
@@ -308,6 +333,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreRebuildRequired] = "The index store was built by another engine format and must be rebuilt first.",
         [EngineMessageCodes.StoreSealed] = "The index store is a sealed edition and opens only read-only.",
         [EngineMessageCodes.StoreNotSealed] = "The data is not a sealed edition of an index store.",
+        [EngineMessageCodes.StoreKeyMismatch] = "The values of the index store were protected with another key.",
+        [EngineMessageCodes.StoreValueUnreadable] = "A stored value cannot be read: it was written without protection or with another key, or it is damaged.",
         [EngineMessageCodes.EditionExists] = "A file with the name of the new edition already exists.",
         [EngineMessageCodes.EditionTooLarge] = "The edition is larger than the limit of {MaxBytes} bytes for reading from a stream.",
         [EngineMessageCodes.StoreIdInUse] = "Another writable store has the same store id; give the copy a new one.",
@@ -335,6 +362,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.EmbeddingRuntimeTooOld] =
             "The native ONNX Runtime {Native} is too old for its managed part {Managed}; the application has to ship {Managed} or newer.",
         [EngineMessageCodes.EmbeddingDeviceUnavailable] = "No chosen device can run the embedding model ({Error}).",
+        [EngineMessageCodes.GpuAdapterMissing] = "The chosen graphics adapter is not available.",
         [EngineMessageCodes.EmbeddingDeviceMismatch] = "The device {Device} computes other vectors than the ones the index was built with (cosine {Cosine}).",
         [EngineMessageCodes.EmbeddingTextFailed] = "The embedding model could not process a text ({Error}).",
         [EngineMessageCodes.EmbeddingIncomplete] = "Not all passages could be embedded ({Error}); they stay pending and the next run tries them again.",
@@ -349,10 +377,18 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatModelLoadFailed] = "The chat model cannot be loaded ({Error}).",
         [EngineMessageCodes.ChatModelOutOfMemory] = "There is not enough memory for the chat model or its context window.",
         [EngineMessageCodes.ChatRuntimeMissing] = "The native runtime of the chat model is not installed or cannot be loaded.",
+        [EngineMessageCodes.ChatNativeFolderInvalid] = "A folder for the native runtime of the chat model cannot be used: {Reason}.",
+        [EngineMessageCodes.ChatNativeFolderTooLate] = "The folders for the native runtime of the chat model cannot change any more; restart the application.",
         [EngineMessageCodes.ChatTemplateUnsupported] = "The chat model has no chat template that its runtime knows.",
         [EngineMessageCodes.ChatGpuUnavailable] = "No graphics processor is available to the chat model; it runs on the processor.",
         [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",
         [EngineMessageCodes.ChatToolAuditFailed] = "The audit of a tool call failed ({Error}).",
+        [EngineMessageCodes.ChatImageUnsupported] = "The chat model cannot read this image.",
+        [EngineMessageCodes.ChatImageInvalid] = "The image is not a PNG, JPEG, GIF or BMP file of the stated type, or it is damaged.",
+        [EngineMessageCodes.ChatImageTooLarge] = "The image is too large: at most {MaxBytes} bytes and {MaxPixels} pixels are allowed.",
+        [EngineMessageCodes.ChatTooManyImages] = "A question can have at most {MaxImages} images.",
+        [EngineMessageCodes.ChatProjectorNotFound] = "The image projector file of the chat model does not exist.",
+        [EngineMessageCodes.ChatProjectorLoadFailed] = "The image projector of the chat model cannot be loaded ({Error}).",
         [EngineMessageCodes.WebUrlNotAllowed] = "The web address is not allowed: {Reason}.",
         [EngineMessageCodes.WebAddressBlocked] = "The web address does not lead to a public internet address.",
         [EngineMessageCodes.WebTooManyRedirects] = "The web server redirected more than {MaxRedirects} times.",

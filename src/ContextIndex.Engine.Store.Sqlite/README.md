@@ -22,7 +22,8 @@ await using var engine = await EngineBuilder.Create()
     .OpenAsync();
 ```
 
-The file contains the text of the indexed documents and is not encrypted.
+The file contains the text of the indexed documents and is not encrypted. To encrypt the values it keeps, wrap the store in
+`ValueProtectingIndexStore` (`docs/PACKAGES.md`, "Encrypting stored values").
 
 An index can be published as one signed file. `SealSignedAsync` signs it with the publisher's key, and `EditionVerifier` shows the reader who published
 it and whether it was changed:

@@ -39,7 +39,7 @@ public sealed class GgufRobustnessTests
         [.. Text(name), .. BitConverter.GetBytes(9), .. BitConverter.GetBytes(8), .. BitConverter.GetBytes((ulong)values.Length), .. values.SelectMany(Text)];
 
     /// <summary>A model with a small vocabulary that llama.cpp opens, without weights. The lists may have a wrong number of items.</summary>
-    private static byte[] WithVocabulary(string model = "llama", int scores = 262, int types = 262, uint bos = 1, int scoreType = 6, int tokenType = 5)
+    internal static byte[] WithVocabulary(string model = "llama", int scores = 262, int types = 262, uint bos = 1, int scoreType = 6, int tokenType = 5)
     {
         string[] tokens = ["<unk>", "<s>", "</s>", .. Enumerable.Range(0, 256).Select(i => $"<0x{i:X2}>"), "\u2581", "a", "\u2581a"];
         return Header(

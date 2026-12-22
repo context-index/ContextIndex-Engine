@@ -77,6 +77,12 @@ public sealed record SyncOptions
 
     /// <summary>Called after every commit.</summary>
     internal Func<SyncCommit, CancellationToken, ValueTask>? Committed { get; init; }
+
+    /// <summary>Waited for before every item; when it does not complete at once, the batch is committed first.</summary>
+    internal Func<CancellationToken, ValueTask>? Pause { get; init; }
+
+    /// <summary>A batch is written when its passages reach this many characters, so that its memory does not depend on the batch size.</summary>
+    internal long MaxBatchCharacters { get; init; } = SourceSynchronizer.MaxBatchCharacters;
 }
 
 /// <summary>What has been committed so far. <paramref name="LastKey"/> is the last key all of whose predecessors are done.</summary>
@@ -115,8 +121,8 @@ public sealed record SyncResult(
 /// </summary>
 public static class SourceSynchronizer
 {
-    /// <summary>A batch is written when its passages reach this size, so that its memory does not depend on the batch size.</summary>
-    private const long MaxBatchCharacters = 4_000_000;
+    /// <summary>The default of <see cref="SyncOptions.MaxBatchCharacters"/>.</summary>
+    internal const long MaxBatchCharacters = 4_000_000;
 
     /// <summary>Brings the documents of one source in the store up to date.</summary>
     public static async ValueTask<SyncResult> SyncAsync(
@@ -134,6 +140,7 @@ public static class SourceSynchronizer
         CollectionId.ThrowIfInvalid(collectionId);
         options ??= new SyncOptions();
         ArgumentOutOfRangeException.ThrowIfLessThan(options.BatchSize, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxBatchCharacters, 1, nameof(options));
 
         var states = await store.GetDocumentStatesAsync(collectionId, sourceId, cancellationToken);
         var stored = new Dictionary<string, DocumentState>(states.Count, StringComparer.Ordinal);
@@ -341,11 +348,21 @@ public static class SourceSynchronizer
         }
         await foreach (var item in items.WithCancellation(cancellationToken))
         {
+            if (options.Pause is { } pause)
+            {
+                var waiting = pause(cancellationToken);
+                if (!waiting.IsCompleted)
+                {
+                    // A pause can be long: it holds no unwritten documents, and cancelling it loses none of the documents read.
+                    await FlushAsync();
+                }
+                await waiting;
+            }
             await ProcessAsync(item);
             processed++;
             pending++;
             lastKey = offered.Contains(item.Key) ? item.Key : lastKey;
-            if (pending >= options.BatchSize || batchCharacters >= MaxBatchCharacters)
+            if (pending >= options.BatchSize || batchCharacters >= options.MaxBatchCharacters)
             {
                 await FlushAsync();
             }

@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Analysis;
+using ContextIndex.Engine.Events;
 
 namespace ContextIndex.Engine.Analyzers.Pdf;
 
@@ -51,6 +52,9 @@ public sealed record PdfAnalyzerOptions
     /// self-contained nor a single file. Such apps use <see cref="PdfHelperCommand.ThisApplication"/>.
     /// </summary>
     public PdfHelperCommand? Helper { get; init; }
+
+    /// <summary>Receives a <see cref="PdfHelperStarted"/> and a <see cref="PdfHelperEnded"/> for every helper process. Null: none.</summary>
+    public IEngineEventSink? Events { get; init; }
 }
 
 /// <summary>The analyzer of this package: PDF.</summary>

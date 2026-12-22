@@ -38,6 +38,16 @@ public sealed record ChunkerOptions
     /// </summary>
     public bool SplitLongLines { get; init; }
 
+    /// <summary>
+    /// Whether the index pipeline cuts JSON, JSON Lines, CSV and TSV documents (kinds <c>json</c>, <c>jsonc</c>, <c>jsonl</c>,
+    /// <c>ndjson</c>, <c>csv</c>, <c>tsv</c>) between their records with <see cref="StructuredTextChunker"/>, so a passage holds whole rows
+    /// or values and names its columns or JSON path. It applies to documents without an analyzer that are held in memory (up to
+    /// <c>IndexPipelineOptions.MaxBufferedBytes</c>); larger documents and documents that are not of their format are cut by
+    /// <see cref="StreamingTextChunker"/> as before. False (default): every text is cut as before. <see cref="TextChunker"/> and
+    /// <see cref="StreamingTextChunker"/> ignore it.
+    /// </summary>
+    public bool StructuredRecords { get; init; }
+
     internal int EffectiveTarget => Math.Max(MinTargetCharacters, TargetCharacters);
 
     internal int EffectiveMax => Math.Max(EffectiveTarget, MaxCharacters);

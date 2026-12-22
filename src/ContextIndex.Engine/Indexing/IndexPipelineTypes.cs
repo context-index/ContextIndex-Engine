@@ -5,6 +5,7 @@
 
 using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Resources;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Sources;
 
@@ -38,6 +39,15 @@ public sealed record IndexPipelineOptions
 
     /// <summary>Events, clock and journal timeout of the runs.</summary>
     public IndexRunnerOptions Runner { get; init; } = new();
+
+    /// <summary>
+    /// Limits and pauses the runs (<see cref="WorkKind.Indexing"/>). A run waits before every source and every document while indexing is
+    /// paused; the documents read before are committed first. <see cref="ResourceLimits.MaxMemoryBytes"/> lowers the size at which a
+    /// batch is written: its passages hold at most that many bytes (2 per character) instead of 8,000,000. A run reads one document at a
+    /// time and uses no GPU, so the other limits change nothing. The limits are read at the start of every source. Default: nothing is
+    /// limited or paused.
+    /// </summary>
+    public IResourceBudget Budget { get; init; } = UnlimitedResourceBudget.Instance;
 }
 
 /// <summary>Options of one run.</summary>

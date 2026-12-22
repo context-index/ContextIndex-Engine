@@ -7,6 +7,7 @@ using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using ContextIndex.Engine.Events;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
@@ -86,6 +87,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     {
                         MessageOverheadTokens = MessageOverhead(vocabulary),
                         SupportsReasoning = vocabulary.ChatTemplate?.Contains(ReasoningEnd, StringComparison.Ordinal) ?? false,
+                        SupportsImages = options.ProjectorPath is not null,
+                        ImageTokens = options.ProjectorPath is null ? 0 : options.ImageTokens,
                     };
                     if (ToolPrompt.IsSupported(vocabulary))
                     {
@@ -134,6 +137,11 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         {
             throw new ArgumentException("The model does not support tools.", nameof(request));
         }
+        var images = ImagePrompt.Images(request);
+        if (images.Count > 0 && !Info.SupportsImages)
+        {
+            throw new ArgumentException("The model reads no images: it has no projector.", nameof(request));
+        }
         string? grammar = null;
         try
         {
@@ -143,13 +151,16 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         {
             throw new ArgumentException("The schema of a tool is not valid JSON.", nameof(request), exception);
         }
-        return GenerateCoreAsync(request, usesTools, grammar, cancellationToken);
+        return GenerateCoreAsync(request, usesTools, grammar, images, cancellationToken);
     }
 
     /// <summary>Releases the memory of the weights now, unless an answer is being generated. The next answer loads them again.</summary>
     /// <returns>Whether the weights are out of memory.</returns>
-    public async Task<bool> UnloadAsync(CancellationToken cancellationToken = default)
+    public Task<bool> UnloadAsync(CancellationToken cancellationToken = default) => UnloadAsync(ModelUnloadReason.Requested, cancellationToken);
+
+    private async Task<bool> UnloadAsync(ModelUnloadReason reason, CancellationToken cancellationToken)
     {
+        var unloaded = false;
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -157,12 +168,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             {
                 return false;
             }
-            Unload();
+            unloaded = Unload();
             return true;
         }
         finally
         {
             _gate.Release();
+            PublishUnloaded(unloaded, reason);
         }
     }
 
@@ -182,7 +194,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             await _slots.WaitAsync();
         }
         await _idleTimer.DisposeAsync();
-        await UnloadAsync();
+        await UnloadAsync(ModelUnloadReason.Disposed, CancellationToken.None);
         lock (_vocabularyLock)
         {
             _vocabulary.Dispose();
@@ -297,7 +309,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         WithoutControlTokens(tool.Name), WithoutControlTokens(tool.Description), WithoutControlTokens(tool.ParametersSchema));
 
     private async IAsyncEnumerable<ChatModelUpdate> GenerateCoreAsync(
-        ChatModelRequest request, bool usesTools, string? grammar, [EnumeratorCancellation] CancellationToken cancellationToken)
+        ChatModelRequest request, bool usesTools, string? grammar, IReadOnlyList<ChatImage> images,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposing.Token);
         var token = linked.Token;
@@ -307,8 +320,11 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             // Checked before the weights are loaded: a prompt that does not fit costs nothing.
             var (prompt, promptTokens) = WithVocabulary(vocabulary =>
             {
+                // With images every text is also kept from being taken for the mark of an image; without, the prompt is as before.
+                var marked = images.Count > 0;
                 var rendered = WithThinking(vocabulary.Render(ToolPrompt.Render(
-                    [.. request.Messages.Select(WithoutControlTokens)], [.. request.Tools.Select(WithoutControlTokens)])), request.Thinking);
+                    [.. request.Messages.Select(WithoutControlTokens).Select(message => marked ? ImagePrompt.Mark(message) : message)],
+                    [.. request.Tools.Select(WithoutControlTokens).Select(tool => marked ? ImagePrompt.Neutralize(tool) : tool)])), request.Thinking);
                 return (rendered, vocabulary.Count(rendered, wholePrompt: true));
             });
             var maxTokens = Math.Min(request.MaxOutputTokens, Info.ContextTokens - promptTokens);
@@ -321,11 +337,24 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             var weights = await AcquireAsync(cancellationToken, token);
             try
             {
+                // The images are counted once the projector has read them; a failure leaves the weights loaded and usable for text.
+                using var imagePrompt = images.Count == 0 ? null : await RunAsync(() => Vision(weights).Prepare(prompt, images, token), cancellationToken, token);
+                if (imagePrompt is not null)
+                {
+                    promptTokens = imagePrompt.Tokens;
+                    maxTokens = Math.Min(request.MaxOutputTokens, Info.ContextTokens - promptTokens);
+                    if (maxTokens <= 0)
+                    {
+                        throw new ChatFailureException(EngineMessage.Create(
+                            EngineMessageCodes.ChatPromptTooLong, ("Tokens", promptTokens), ("MaxTokens", Info.ContextTokens - 1)));
+                    }
+                }
                 var settings = new GenerationSettings(promptTokens + maxTokens, _options.EffectiveThreads, request.Temperature)
                 {
                     TopP = request.TopP, TopK = request.TopK, MinP = request.MinP, RepeatPenalty = request.RepeatPenalty,
                 };
-                using var generation = await RunAsync(() => weights.Start(prompt, settings), cancellationToken, token);
+                using var generation = await RunAsync(
+                    () => imagePrompt is null ? weights.Start(prompt, settings) : Vision(weights).Start(imagePrompt, settings), cancellationToken, token);
                 var reader = new AnswerReader(_options.StopSequences, prompt, usesTools);
                 var constrained = false;
                 var outputTokens = 0;
@@ -365,6 +394,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         }
     }
 
+    private static ILlamaVisionWeights Vision(ILlamaWeights weights) =>
+        weights as ILlamaVisionWeights ?? throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatImageUnsupported));
+
     private T WithVocabulary<T>(Func<ILlamaVocabulary, T> use)
     {
         lock (_vocabularyLock)
@@ -377,16 +409,34 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private async Task<ILlamaWeights> AcquireAsync(CancellationToken caller, CancellationToken token)
     {
         await UnlessDisposedAsync(_gate.WaitAsync(token), caller);
+        ModelLoadMeasured? measured = null;
         try
         {
             if (_weights is null)
             {
                 var started = _options.TimeProvider.GetTimestamp();
-                _weights = await RunAsync(() => _backend.LoadWeights(_options, token), caller, token);
+                try
+                {
+                    _weights = await RunAsync(() => _backend.LoadWeights(_options, token), caller, token);
+                }
+                catch (Exception exception)
+                {
+                    var duration = _options.TimeProvider.GetElapsedTime(started);
+                    measured = exception is OperationCanceledException
+                        ? new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Cancelled, duration)
+                        : new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Failed, duration)
+                        {
+                            ErrorCode = exception is IEngineMessageException engine ? engine.ErrorCode : exception.GetType().Name,
+                        };
+                    throw;
+                }
                 _status = new LlamaCppModelStatus(true, _weights.UsesGpu, _options.TimeProvider.GetElapsedTime(started))
                 {
-                    Warning = _options.GpuLayers > 0 && !_weights.UsesGpu ? new EngineMessage(EngineMessageCodes.ChatGpuUnavailable) : null,
+                    Warning = _options.GpuLayers > 0 && !_weights.UsesGpu
+                        ? new EngineMessage(_options.GpuId is null ? EngineMessageCodes.ChatGpuUnavailable : EngineMessageCodes.GpuAdapterMissing)
+                        : null,
                 };
+                measured = new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Loaded, _status.LoadTime) { Devices = 1, UsesGpu = _weights.UsesGpu };
             }
             _users++;
             return _weights;
@@ -394,11 +444,16 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         finally
         {
             _gate.Release();
+            if (measured is not null)
+            {
+                _options.Events?.Publish(measured);
+            }
         }
     }
 
     private async Task ReleaseAsync()
     {
+        var unloaded = false;
         await _gate.WaitAsync();
         try
         {
@@ -409,7 +464,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             }
             if (_options.IdleUnloadDelay == TimeSpan.Zero)
             {
-                Unload();
+                unloaded = Unload();
             }
             else
             {
@@ -419,31 +474,45 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         finally
         {
             _gate.Release();
+            PublishUnloaded(unloaded, ModelUnloadReason.Idle);
         }
     }
 
     private async Task UnloadIdleAsync()
     {
+        var unloaded = false;
         await _gate.WaitAsync();
         try
         {
             // An answer may have ended after this timer fired: it started the timer again.
             if (_users == 0 && _options.TimeProvider.GetElapsedTime(_lastUse) >= _options.IdleUnloadDelay)
             {
-                Unload();
+                unloaded = Unload();
             }
         }
         finally
         {
             _gate.Release();
+            PublishUnloaded(unloaded, ModelUnloadReason.Idle);
         }
     }
 
-    private void Unload()
+    /// <summary>Returns whether weights were in memory.</summary>
+    private bool Unload()
     {
+        var loaded = _weights is not null;
         _weights?.Dispose();
         _weights = null;
         _status = _status with { IsLoaded = false, UsesGpu = false };
+        return loaded;
+    }
+
+    private void PublishUnloaded(bool unloaded, ModelUnloadReason reason)
+    {
+        if (unloaded)
+        {
+            _options.Events?.Publish(new ModelUnloaded(ModelKind.Chat, reason));
+        }
     }
 
     /// <summary>Runs blocking native work on another thread and waits for its end also after a cancellation, so nothing runs on unnoticed.</summary>

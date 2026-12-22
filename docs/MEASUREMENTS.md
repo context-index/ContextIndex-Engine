@@ -51,6 +51,26 @@ of one of four languages are no longer common in a mixed index, and most of the 
 constant of the rank fusion (5 to 20), fewer candidates, less weight for keywords, leaving out keyword hits far below the best one, and a
 fixed list of stop words.
 
+## Structured records (JSON, JSON Lines, CSV)
+
+How measured: `SqliteStructuredChunkingQualityTests` (in `tests/ContextIndex.Engine.Store.Sqlite.Tests`) on 2026-12-22, Debug build, default
+sizes (target 1,200, maximum 2,400 characters). Three invented documents: `store.json` (pretty-printed, 400 customers and 300 orders with
+1 to 6 items each, 700 records), `customers.csv` (5,000 rows, every 7th with a quoted comma, every 50th with a line break inside quotes) and
+`events.jsonl` (3,000 records). Each document is indexed into SQLite by the pipeline, once with the default chunking and once with
+`ChunkerOptions.StructuredRecords`. A query is a record's unique invented name and a field (`Jokaloka city`, `Cekaloka balance`). It is
+answered when the first keyword hit holds the whole record. "Cut" counts records that a passage boundary splits, from the chunkers alone.
+
+| Document | Records | Cut before / after | Queries | Answered before / after | Passages before / after | Passages with columns or path before / after |
+|---|---:|---:|---:|---:|---:|---:|
+| `store.json` | 700 | 91 / 0 | 101 | 87 / 101 | 95 / 156 | 0 / 156 |
+| `customers.csv` | 5,000 | 4 / 0 | 152 | 148 / 152 | 254 / 254 | 254 / 254 |
+| `events.jsonl` | 3,000 | 0 / 0 | 50 | 50 / 50 | 95 / 180 | 0 / 0 |
+
+Before, pretty-printed JSON is plain text without paragraphs: a passage ends at the line break before the maximum, so one record in eight
+was cut, and no passage said which array it came from. CSV passages already named their columns, but a row with a line break inside quotes
+could be cut there. JSON Lines records are lines and were never cut; the structured passages are smaller because they are filled up to the
+target, not up to the maximum.
+
 ## Deployment size of the SQLite store closure
 
 How measured: `ClosureTests.The_win_x64_deployment_size_of_the_sqlite_store_closure_is_measured` sums the engine assemblies of the
@@ -79,3 +99,29 @@ Machine (2026-12-20): 32 GB RAM, Windows 11, .NET 11.0.1, x64, files on a slow d
 | 5,309 MiB | Release | 28.5 | 16.9 | 0.2 |
 
 Sealing, signing and the check before the file appears took 1,083 s for the large file: the index is copied, compacted and read twice.
+
+## Value protection
+
+How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- value-protection 10000 3` on 2026-12-22. The same
+1,000 generated documents of 10 passages each (about 1,300 characters per passage, a title, one attribute, a heading) are written to a new
+SQLite file in writes of 50 documents, once with `SqliteIndexStore` alone and once through `ValueProtectingIndexStore` with
+`AesGcmStoreValueCodec`. Then every pending passage is read in pages of 500 and gets a 384-dimension vector, every passage is read back, and
+200 keyword searches of two words each (after 20 that are not counted, common words left out) are timed one after the other. Median of three
+runs, smallest and largest in brackets.
+
+Machine (2026-12-22): AMD Ryzen AI 9 365 (20 logical CPUs), 32 GB RAM, Windows 11 (10.0.26300), .NET 11.0.1, x64, Release build, other work
+running on the machine at the same time.
+
+| 10,000 passages | Plain | Protected | Protected / plain |
+|---|---:|---:|---:|
+| write (ms) | 2,226 (2,052-2,491) | 4,764 (4,754-5,011) | 2.14 |
+| pending pages read and vectors stored (ms) | 3,601 (3,558-3,677) | 3,893 (3,786-3,898) | 1.08 |
+| every passage read back (ms) | 139 (136-170) | 334 (312-358) | 2.41 |
+| keyword search p50 (ms) | 2.14 (2.11-2.20) | 2.40 (1.94-2.53) | 1.12 |
+| keyword search p95 (ms) | 20.4 (19.3-22.2) | 16.8 (15.5-17.3) | 0.82 |
+| keyword hits of the 200 searches | 3,362 | 3,362 | same ids in the same order |
+| file with its log (MB) | 99.9 | 175.2 | 1.75 |
+
+The extra time is the encryption of every value and the keyed token of every word on write, and the decryption on read. A keyword search costs
+about the same, because the store ranks the tokens as it ranks words; the lower p95 with protection is within the noise of this machine. The
+file is larger because a cipher text is Base64 with 29 bytes of nonce and tag, and a token has 24 letters where a word has about 6.

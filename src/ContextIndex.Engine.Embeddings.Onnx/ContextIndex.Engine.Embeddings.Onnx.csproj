@@ -9,10 +9,15 @@
     <Title>ContextIndex Local embeddings (ONNX Runtime)</Title>
     <PackageTags>$(PackageTags);onnx;onnxruntime;local-ai</PackageTags>
     <Description>Local embeddings for ContextIndex Engine with ONNX Runtime: tokenizers, pooling, batching within a memory budget and device selection. The application adds the native ONNX Runtime package.</Description>
+    <!-- The calls into DXGI (Shared/Hardware). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>ContextIndex.Engine.Embeddings.Onnx</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Hardware\*.cs" LinkBase="Hardware" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" />

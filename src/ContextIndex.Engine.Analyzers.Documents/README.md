@@ -24,6 +24,9 @@ await using var engine = await EngineBuilder.Create()
     .OpenAsync();
 ```
 
+`ImageAttachmentAnalyzer` reads the headers of PNG, JPEG, GIF, WebP and BMP pictures (format, width, height, size; no pixel decoding,
+no text recognition); `DocumentAnalyzerOptions.ReadImages` adds it to `DocumentAnalyzers.Create`.
+
 Every limit is an option (`DocumentAnalyzerOptions`). A document that is damaged, protected by a password or above a limit is reported
 and left out; the run goes on. The package is managed code without native files. PDF is read by the package
 `ContextIndex.Engine.Analyzers.Pdf`.

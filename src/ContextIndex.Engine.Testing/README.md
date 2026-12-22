@@ -26,7 +26,7 @@ other tests; otherwise the memory of those tests counts too.
 dotnet add package ContextIndex.Engine.Testing --prerelease
 ```
 
-It also contains run-journal contract tests, an in-memory store, fakes and `VirtualTimeProvider`, a clock the test moves. The package brings the xunit.v3 libraries but no test runner.
+It also contains run-journal contract tests, an in-memory store, fakes and `VirtualTimeProvider`, a clock the test moves. For hosts that pass engine events on: `ContentScanningEventSink` looks for marker texts in every event it receives, and `EngineEventContract.FindViolations` checks that an event type can carry no free text. The package brings the xunit.v3 libraries but no test runner.
 
 ## What it needs
 

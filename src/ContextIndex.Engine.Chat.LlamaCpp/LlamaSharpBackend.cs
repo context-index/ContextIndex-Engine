@@ -25,10 +25,10 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
     private static readonly DefaultSamplingPipeline SamplerDefaults = new();
 
     public ILlamaVocabulary OpenVocabulary(LlamaCppModelOptions options) =>
-        new Vocabulary(Load(options, vocabularyOnly: true, CancellationToken.None));
+        new Vocabulary(Load(options, vocabularyOnly: true, CancellationToken.None, out _));
 
     public ILlamaWeights LoadWeights(LlamaCppModelOptions options, CancellationToken cancellationToken) =>
-        new Weights(Load(options, vocabularyOnly: false, cancellationToken), options.GpuLayers > 0 && NativeApi.llama_supports_gpu_offload());
+        new Weights(Load(options, vocabularyOnly: false, cancellationToken, out var usesGpu), usesGpu, options);
 
     /// <summary>
     /// The sampler of a generation. Without a sampling value the samplers are those of before: greedy for a temperature of 0, otherwise
@@ -53,7 +53,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         };
     }
 
-    private static SafeLlamaModelHandle Load(LlamaCppModelOptions options, bool vocabularyOnly, CancellationToken cancellationToken)
+    private static SafeLlamaModelHandle Load(LlamaCppModelOptions options, bool vocabularyOnly, CancellationToken cancellationToken, out bool usesGpu)
     {
         if (!File.Exists(options.ModelPath))
         {
@@ -62,14 +62,24 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         // Before llama.cpp sees the file: some damage makes it end the process instead of reporting a failure.
         LlamaNative.Run(() => GgufHeader.Check(options.ModelPath), EngineMessageCodes.ChatModelLoadFailed, cancellationToken);
         LlamaNative.EnsureLoaded(options.GpuLayers > 0, options.ConfigureNativeLibrary);
+        usesGpu = !vocabularyOnly && options.GpuLayers > 0 && NativeApi.llama_supports_gpu_offload();
+        var device = usesGpu && options.GpuId is { } id
+            ? LlamaNative.Run(() => LlamaCppGpus.DeviceName(id), EngineMessageCodes.ChatModelLoadFailed, cancellationToken)
+            : null;
+        usesGpu &= options.GpuId is null || device is not null;
         var parameters = new ModelParams(options.ModelPath)
         {
             VocabOnly = vocabularyOnly,
-            GpuLayerCount = vocabularyOnly ? 0 : options.GpuLayers,
+            GpuLayerCount = usesGpu ? options.GpuLayers : 0,
             // Without it llama.cpp shares the layers out to every graphics processor, also to a slow integrated one.
             SplitMode = GPUSplitMode.None,
-            MainGpu = options.GpuIndex,
+            // -1: none at all. Without it llama.cpp keeps its buffers in memory of the first one, also for a model on the processor.
+            MainGpu = options.GpuId is null ? options.GpuIndex : usesGpu ? 0 : -1,
         };
+        if (device is not null)
+        {
+            parameters.Devices.Add(device);
+        }
         return LlamaNative.Run(
             () =>
             {
@@ -143,13 +153,35 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             model.MetadataValueByKey(key + "\0") is { } value ? Encoding.UTF8.GetString(value.Span) : null;
     }
 
-    private sealed class Weights(SafeLlamaModelHandle model, bool usesGpu) : ILlamaWeights
+    private sealed class Weights(SafeLlamaModelHandle model, bool usesGpu, LlamaCppModelOptions options) : ILlamaWeights, ILlamaVisionWeights
     {
+        private readonly Lock _projectorLock = new();
+        private LlamaSharpProjector? _projector;
+
         public bool UsesGpu => usesGpu;
 
         public ILlamaGeneration Start(string prompt, GenerationSettings settings) => new Generation(model, usesGpu, prompt, settings);
 
-        public void Dispose() => model.Dispose();
+        /// <summary>The projector is loaded by the first image and kept with the weights; a failed load is tried again by the next image.</summary>
+        public ILlamaImagePrompt Prepare(string prompt, IReadOnlyList<ChatImage> images, CancellationToken cancellationToken)
+        {
+            LlamaSharpProjector projector;
+            lock (_projectorLock)
+            {
+                projector = _projector ??= LlamaSharpProjector.Load(model, options, usesGpu, cancellationToken);
+            }
+            return projector.Prepare(prompt, images, cancellationToken);
+        }
+
+        public ILlamaGeneration Start(ILlamaImagePrompt prompt, GenerationSettings settings) =>
+            new Generation(model, usesGpu, string.Empty, settings) { Images = (LlamaSharpImagePrompt)prompt };
+
+        public void Dispose()
+        {
+            // The projector was bound to the model: it goes first.
+            _projector?.Dispose();
+            model.Dispose();
+        }
     }
 
     private sealed class Generation : ILlamaGeneration
@@ -166,6 +198,11 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         private int _position;
         private LLamaToken? _last;
         private ISamplingPipeline? _constrained;
+
+        private bool _afterImage;
+
+        /// <summary>A prompt with images, read instead of the text prompt.</summary>
+        public LlamaSharpImagePrompt? Images { get; init; }
 
         public Generation(SafeLlamaModelHandle model, bool usesGpu, string prompt, GenerationSettings settings)
         {
@@ -192,6 +229,19 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                     {
                         Decode([last]);
                     }
+                    else if (Images is not null)
+                    {
+                        _afterImage = Images.Evaluate(
+                            _context, () => _position, position => _position = position,
+                            tokens =>
+                            {
+                                foreach (var part in tokens.Chunk(BatchTokens))
+                                {
+                                    Decode(part);
+                                }
+                            },
+                            BatchTokens, cancellationToken);
+                    }
                     else
                     {
                         foreach (var part in _prompt.Chunk(BatchTokens))
@@ -199,7 +249,9 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                             Decode(part);
                         }
                     }
-                    var token = (_constrained ?? _sampler).Sample(_context, _batch.TokenCount - 1);
+                    // After a prompt that ends with an image, the logits of the projector's last batch: the last ones of the context.
+                    var token = (_constrained ?? _sampler).Sample(_context, _afterImage ? -1 : _batch.TokenCount - 1);
+                    _afterImage = false;
                     if (token.IsEndOfGeneration(_model))
                     {
                         return null;

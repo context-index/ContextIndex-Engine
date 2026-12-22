@@ -78,6 +78,7 @@ internal sealed class CollectionRebuilder(
                     {
                         // Equal text has equal vectors only within one engine format.
                         ReuseStoredVectors = IndexPipeline.IsCurrent(versions),
+                        Budget = options.Budget,
                         PageStored = result =>
                         {
                             measured.Count = result.Embedded;

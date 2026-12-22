@@ -15,8 +15,20 @@ No change of existing signatures, stored data or schema versions. No index rebui
   Each passage that had only such words was moved above the passages found by their meaning, so hybrid search was worse than semantic search,
   most of all when the answer is in another language. Queries with no other words, keyword search, and hybrid searches in which passages have
   no usable model or no vectors work as before. Numbers: `docs/MEASUREMENTS.md`.
+- Images for vision models (`ContextIndex.Engine.Chat`, `.Chat.LlamaCpp`): `ChatImage` (PNG, JPEG, GIF, BMP from bytes or a stream; the media
+  type is checked against the file's start, bytes and pixels against `ChatImageLimits`), `ChatMessage.Attachments`,
+  `ChatTurnRequest.Attachments`, `ChatModelInfo.SupportsImages` and `ImageTokens`, `ChatLimits.MaxImages`. `LlamaCppModelOptions.ProjectorPath`
+  names the `mmproj` file of a vision model; it is loaded by the first image and released with the weights. An image the model cannot take
+  fails with `ChatImageUnsupported` or `ChatImageInvalid`, never with a code of the model or its graphics processor; the model stays loaded
+  for text. New codes `ChatImageUnsupported`, `ChatImageInvalid`, `ChatImageTooLarge`, `ChatTooManyImages`, `ChatProjectorNotFound`,
+  `ChatProjectorLoadFailed`. A turn without images gives the model the same requests as before.
 - `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
   this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
+- Stable ids of graphics adapters, to be stored in settings: `GpuAdapter` (`ContextIndex.Engine.Abstractions`),
+  `ExecutionProviders.DirectMlAdapters()` and `DirectMlAdapter(id)` (`ContextIndex.Engine.Embeddings.Onnx`), `LlamaCppGpus.List()` and
+  `LlamaCppModelOptions.GpuId` (`ContextIndex.Engine.Chat.LlamaCpp`). The id of a card stays the same after a restart, a driver update and a
+  change of the order. A card that is gone is reported with the new code `GpuAdapterMissing`; no other GPU takes its place. The guarantees and
+  their limits: `docs/PACKAGES.md`, "Choosing a graphics adapter". Devices chosen by index work as before.
 - `EngineMessageCodes.EmbeddingRuntimeTooOld`: the native ONNX Runtime of the application is older than its managed part needs. The message
   names both versions. Before, a native library below 1.22 with the managed part 1.24.4 could end the process with an access violation, and an old
   library with the managed part 1.32.0 was reported as `EmbeddingRuntimeMissing`. Native libraries below 1.23 are now always refused. A native
@@ -31,6 +43,60 @@ New public API, no change of existing signatures. No index rebuild is required.
   implementation, and `ModelInstaller` implements the port.
 - `ModelInstallerOptions.Application` and `ConfirmReplaceAsync`: files another application put in the place of a model are replaced only after
   a confirmation. New codes: `ModelFolderHasOtherFiles`, `ModelInUse`.
+- Every package except `Hosting` (and `Starter`, which brings it) works without a generic host and without a service container. This was so
+  before; now tests check the project files and the compiled assemblies, and create the main objects of each package. `docs/PACKAGES.md`,
+  "Without a host or a container".
+- `docs/proposals/RUNTIME-RESIDENCY-INVENTORY.md`: what `Chat.LlamaCpp` and `Embeddings.Onnx` offer for shared residency, placement, load
+  progress, a marker of a GPU start and a self-test, what is missing, and a small API for each missing part. No code changed.
+- `LlamaCppNativeLibrary.UseFolders` (`ContextIndex.Engine.Chat.LlamaCpp`): native llama.cpp files in folders of their own, for example a
+  Vulkan build the application downloads into its data folder. A folder that does not exist or has no complete build is refused
+  (`ChatNativeFolderInvalid`), and so is a call after the native library was loaded (`ChatNativeFolderTooLate`). Without the call everything
+  works as before.
+- Values encrypted at rest (`ContextIndex.Engine.Abstractions`): `ValueProtectingIndexStore` decorates any store (SQLite, PostgreSQL, in memory, your
+  own) and encrypts passage text, keyword text, titles, headings, attribute values, hashes and graph labels with an `IStoreValueCodec` of the
+  host; `AesGcmStoreValueCodec` is the engine's (AES-256-GCM). The keyword index holds keyed word tokens, so the store's full-text search keeps
+  working without plain text (whole words only, no stemming). Ids, keys, kinds, languages and vectors stay plain. A wrong key fails the open
+  with the new code `StoreKeyMismatch`, an unreadable value the read with `StoreValueUnreadable`. A new key: export and import into a new
+  store. Stores without the decorator are unchanged. Guarantees and limits: `docs/PACKAGES.md`, "Encrypting stored values"; cost on 10,000
+  passages: `docs/MEASUREMENTS.md`.
+- `StructuredTextChunker` and `StructuredFormat` (`ContextIndex.Engine.Text`): passages of JSON, JSON Lines, CSV and TSV that never end inside a
+  row, an array element or an object member up to the maximum size, with the columns or the JSON path in `HeadingPath`. Larger records are cut
+  between their members, single long values safely; input that is not of the format is cut like text, without an error.
+  `ChunkerOptions.StructuredRecords` (off by default) lets the index pipeline use it for documents of these kinds; with it off, nothing
+  changes and existing indexes are not read again. On invented documents with SQLite, the first keyword hit held the whole asked record for
+  101 of 101 queries instead of 87 on nested JSON, and 152 of 152 instead of 148 on a CSV table of 5,000 rows (`docs/MEASUREMENTS.md`).
+- `IEngineEventSink` is documented as the only outbound seam of the engine, with a guarantee that no event carries content (no text, title,
+  key, path, file name, query, prompt, answer, address or exception message): `docs/PACKAGES.md`, "Observing the engine: the event sink".
+- New events (`ContextIndex.Engine.Abstractions`): `IndexRunFinished` once per index run after its `StageMeasured` events (run id, state,
+  wall time, `RunCounts`, reason code); `ModelLoadMeasured` and `ModelUnloaded` with `ModelKind`, `ModelLoadOutcome` and
+  `ModelUnloadReason`. A sink that expects only `StageMeasured` from a run now also receives `IndexRunFinished`.
+- `OnnxEmbeddingOptions.Events` and `LlamaCppModelOptions.Events`: one `ModelLoadMeasured` per load of the model (outcome, duration, devices,
+  GPU or not, error code) and one `ModelUnloaded` when it leaves the memory (idle, requested, disposed).
+- `PdfAnalyzerOptions.Events`: `PdfHelperStarted` and `PdfHelperEnded` (`PdfHelperEnd`: done, idle, crashed, timeout, too much memory or
+  output, cancelled, failed, not started; documents read; lifetime) for every PDF helper process.
+- `EngineEventContract` and `ContentScanningEventSink` (`ContextIndex.Engine.Testing`): the shape check of every event type (text only in
+  the listed properties, `EngineEventContract.TextProperties`) and a sink that looks for marker texts in every event, for a host's own tests.
+  The engine's tests run both over whole index runs with their error paths on the in-memory, SQLite and PostgreSQL stores.
+- Without a sink nothing changes: every `Events` option stays null by default.
+- `ImageAttachmentAnalyzer` (`ContextIndex.Engine.Analyzers.Documents`): the format, width, height and size of PNG, JPEG, GIF, WebP and BMP
+  pictures from their headers, without decoding pixels and without text recognition (`Read` gives an `ImageHeaderResult` with an
+  `ImageInfo` or an `EngineMessage`: `DocumentDamaged`, `DocumentFormatUnsupported`, `DocumentTooLarge`, `DocumentTooComplex`). New limits
+  `DocumentAnalyzerOptions.MaxImageBytes` (64 MiB), `MaxImageHeaderBytes` (4 MiB), `MaxImageDimension` (32,768) and `MaxImagePixels`
+  (16,384 x 16,384). A 50 MiB file costs a few kilobytes of reading. `DocumentAnalyzers.Default` is unchanged: pictures are indexed only
+  with the new `DocumentAnalyzerOptions.ReadImages`.
+- Prompt composition in `ContextIndex.Engine.Chat`, without replacing `ChatOrchestrator`: `ChatOptions.PromptSections`
+  (`IPromptSectionProvider`, `FixedPromptSections`, `ChatPromptSection`) adds named sections of the host after the engine's rules in the system
+  message; `ChatOptions.ReplyLanguage` sets the language of every answer (`ChatTurnRequest.ReplyLanguage` still overrides it for a turn);
+  `ChatOptions.CitationFormatter` (`ChatCitationFormatter`) decides the attributes of a passage in the prompt and, through the new
+  `ChatOrchestrator.FormatAnswer`, how the citation marks of an answer are written. With the default options the prompt is byte for byte the
+  same as before. Order, budget and limits: `docs/PACKAGES.md`, "Chat".
+- Resource budget (`ContextIndex.Engine.Abstractions`, namespace `ContextIndex.Engine.Resources`): the port `IResourceBudget` with limits per
+  kind of work (`WorkKind`, `ResourceLimits`: threads, memory, GPU, background), a pause signal, `ResourceBudget` for the host to set and
+  `UnlimitedResourceBudget`, the default, with which nothing changes. `IndexPipelineOptions.Budget`, `EngineBuilder.UseResourceBudget` and
+  `CollectionEmbedderOptions.Budget`: index runs wait before every source and document while indexing is paused (after committing what they
+  read), the embedder before every page, and a memory limit makes batches smaller. `OnnxEmbeddingOptions.Budget`: at most `MaxThreads`
+  inferences at once, a memory limit within `MemoryBudgetBytes`, the processor only without the GPU, a lower thread priority for background
+  passages, and a pause before every inference of passages; queries are never paused. `docs/proposals/RESOURCE-BUDGET.md`.
 
 Changed:
 

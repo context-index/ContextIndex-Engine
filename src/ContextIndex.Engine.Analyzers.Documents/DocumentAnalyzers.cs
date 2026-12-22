@@ -33,9 +33,34 @@ public sealed record DocumentAnalyzerOptions
 
     /// <summary>Cells with a value in a workbook, and different texts in it.</summary>
     public int MaxCells { get; init; } = 2_000_000;
+
+    /// <summary>
+    /// <see cref="DocumentAnalyzers.Create"/> also returns the <see cref="ImageAttachmentAnalyzer"/>, so that pictures are indexed with a
+    /// line that names their format and dimensions. Off by default: without it the engine refuses pictures as
+    /// <see cref="EngineMessageCodes.DocumentFormatUnsupported"/>, as before.
+    /// </summary>
+    public bool ReadImages { get; init; }
+
+    /// <summary>The largest picture file. Its size is checked before anything is read.</summary>
+    public long MaxImageBytes { get; init; } = 64L * 1024 * 1024;
+
+    /// <summary>
+    /// How far into a picture its dimensions may lie, in bytes; at least 64. Only JPEG needs more than 30: its frame header follows the
+    /// metadata segments, which are skipped without reading them. No byte past this offset is read.
+    /// </summary>
+    public int MaxImageHeaderBytes { get; init; } = 4 * 1024 * 1024;
+
+    /// <summary>The largest width or height of a picture, in pixels.</summary>
+    public int MaxImageDimension { get; init; } = 32_768;
+
+    /// <summary>The largest number of pixels of a picture (width times height): 16,384 x 16,384 by default.</summary>
+    public long MaxImagePixels { get; init; } = 16_384L * 16_384;
 }
 
-/// <summary>The analyzers of this package: Word, PowerPoint, Excel, HTML and Markdown.</summary>
+/// <summary>
+/// The analyzers of this package: Word, PowerPoint, Excel, HTML and Markdown, and pictures when
+/// <see cref="DocumentAnalyzerOptions.ReadImages"/> is set.
+/// </summary>
 public static class DocumentAnalyzers
 {
     /// <summary>All analyzers with the default limits.</summary>
@@ -61,6 +86,10 @@ public static class DocumentAnalyzers
             new WordAnalyzer(options), new PowerPointAnalyzer(options), new ExcelAnalyzer(options), new HtmlAnalyzer(options),
             new MarkdownAnalyzer(options),
         ];
+        if (options.ReadImages)
+        {
+            analyzers = [.. analyzers, new ImageAttachmentAnalyzer(options)];
+        }
         return [.. analyzers.Select(analyzer => new DamageReportingAnalyzer(analyzer))];
     }
 }

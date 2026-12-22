@@ -38,6 +38,40 @@ internal static class GgufHeader
     /// <exception cref="ChatFailureException">The content is no GGUF file with a vocabulary that llama.cpp can open.</exception>
     internal static bool Check(Stream stream)
     {
+        CheckVocabulary(Read(stream));
+        return true;
+    }
+
+    /// <summary>Checks the header of an image projector (<c>mmproj</c>) file: a GGUF file of the architecture <c>clip</c>.</summary>
+    /// <exception cref="ChatFailureException">With <see cref="EngineMessageCodes.ChatProjectorLoadFailed"/>.</exception>
+    public static bool CheckProjector(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024);
+        return CheckProjector(stream);
+    }
+
+    /// <summary>Checks the header of an image projector that starts at the position of <paramref name="stream"/>.</summary>
+    /// <exception cref="ChatFailureException">With <see cref="EngineMessageCodes.ChatProjectorLoadFailed"/>.</exception>
+    internal static bool CheckProjector(Stream stream)
+    {
+        Dictionary<string, Value> values;
+        try
+        {
+            values = Read(stream);
+        }
+        catch (ChatFailureException failure) when (failure.ErrorCode == EngineMessageCodes.ChatModelLoadFailed)
+        {
+            throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatProjectorLoadFailed, failure.EngineMessage.Args), failure);
+        }
+        if (values.GetValueOrDefault("general.architecture") is not { Type: Kind.Text, Text: "clip" })
+        {
+            throw new ChatFailureException(EngineMessage.Create(EngineMessageCodes.ChatProjectorLoadFailed, ("Error", "it is no image projector")));
+        }
+        return true;
+    }
+
+    private static Dictionary<string, Value> Read(Stream stream)
+    {
         var reader = new Reader(stream);
         if (reader.UInt32() != 0x46554747)
         {
@@ -67,8 +101,7 @@ internal static class GgufHeader
             // The dimensions, the type and the offset: llama.cpp checks them itself.
             reader.Skip((dimensions * sizeof(ulong)) + sizeof(uint) + sizeof(ulong));
         }
-        CheckVocabulary(values);
-        return true;
+        return values;
     }
 
     private static ChatFailureException Invalid(string reason) =>

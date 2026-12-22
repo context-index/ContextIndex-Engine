@@ -5,6 +5,7 @@
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Rebuilding;
+using ContextIndex.Engine.Resources;
 using ContextIndex.Engine.Searching;
 using ContextIndex.Engine.Storage;
 
@@ -24,6 +25,12 @@ public sealed record CollectionEmbedderOptions
 
     /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// Pauses the run (<see cref="WorkKind.Embedding"/>): it waits before every page while embedding is paused. Its limits are the
+    /// provider's business: give the provider the same budget. Default: nothing is paused.
+    /// </summary>
+    public IResourceBudget Budget { get; init; } = UnlimitedResourceBudget.Instance;
 
     /// <summary>Whether equal passages share their vectors. Off when the stored vectors come from another engine format.</summary>
     internal bool ReuseStoredVectors { get; init; } = true;
@@ -72,6 +79,7 @@ public sealed class CollectionEmbedder
         _store = store;
         _provider = provider;
         _options = options ?? new CollectionEmbedderOptions();
+        ArgumentNullException.ThrowIfNull(_options.Budget, nameof(options));
     }
 
     internal static void ThrowIfOtherFormat(IEmbeddingProvider provider)
@@ -112,6 +120,7 @@ public sealed class CollectionEmbedder
             long? cursor = null;
             do
             {
+                await _options.Budget.WaitAsync(WorkKind.Embedding, cancellationToken);
                 var page = await _store.GetPendingEmbeddingsPageAsync(
                     collectionId, space.Id, cursor, Math.Clamp(_provider.PreferredBatchSize, 1, MaxPageSize), cancellationToken);
                 cursor = page.NextCursor;

@@ -59,6 +59,13 @@ Passages and tool results are marked as untrusted data for the model. That makes
 but no prompt can rule it out. The approval is the protection: show the user the tool and its arguments, and be careful when
 `ToolCallProposal.AfterUntrustedText` is set.
 
+## Prompt
+
+The prompt follows a fixed order: the engine's rules, your sections, earlier turns, the passages with the question. `ChatOptions.PromptSections`
+adds sections of your application (a catalog, rules of your domain), `ChatOptions.ReplyLanguage` fixes the language of the answers, and a
+`ChatCitationFormatter` decides how passages are named in the prompt and how `ChatOrchestrator.FormatAnswer` writes the citations of an answer.
+Without them the prompt stays as it is. Details: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#chat).
+
 ## What it needs
 
 - A model behind `IChatModel`: write the adapter, or use `ContextIndex.Engine.Chat.LlamaCpp` for a local GGUF file. The package contains no model and no model runtime.

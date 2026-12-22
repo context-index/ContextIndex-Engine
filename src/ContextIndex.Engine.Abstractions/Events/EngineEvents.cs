@@ -8,9 +8,18 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Events;
 
 /// <summary>
-/// Host port that receives engine events (optional; default: none). <see cref="Publish"/> is called synchronously on
-/// the engine's thread and must not block or throw; events carry no document keys or texts.
+/// Host port that receives engine events (optional; default: none, which costs nothing and changes nothing). <see cref="Publish"/> is
+/// called synchronously on the engine's thread and must not block or throw.
 /// </summary>
+/// <remarks>
+/// It is the only seam through which the engine reports what it does (indexing, searches, model loads, helper processes, errors, counts).
+/// No event carries content: no document text, title, key or path, no query, prompt or answer, no address, file or folder name and no
+/// exception message. An event has only numbers, durations, times, flags, enum values, ids the engine made (<see cref="Guid"/>s and
+/// <see cref="StoreInfo.InstanceId"/>), stable codes of the engine (<see cref="EngineMessageCodes"/>, the type name of an exception, the
+/// name of a port, <c>EngineFormat.Current</c>), and ids the host chose itself and gave to the engine, returned as given: a collection
+/// id, a model id, a lease holder, a condition name. A host that must not let its own names leave the machine gives opaque ids, or maps
+/// them in its sink. <c>EngineEventContract</c> and <c>ContentScanningEventSink</c> of <c>ContextIndex.Engine.Testing</c> check this.
+/// </remarks>
 public interface IEngineEventSink
 {
     /// <summary>Receives an event.</summary>

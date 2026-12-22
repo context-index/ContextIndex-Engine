@@ -38,6 +38,9 @@ public sealed record ChatLimits
 
     /// <summary>How long a tool, the result filter and the audit may take, each.</summary>
     public TimeSpan ToolTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>The most images of one question (<see cref="ChatTurnRequest.Attachments"/>); 0: none.</summary>
+    public int MaxImages { get; init; } = 4;
 }
 
 /// <summary>
@@ -88,6 +91,18 @@ public sealed record ChatOptions
 
     /// <summary>The texts of the prompt.</summary>
     public ChatPromptProfile Prompts { get; init; } = new();
+
+    /// <summary>The host's sections of the system prompt, after the engine's rules; null: none.</summary>
+    public IPromptSectionProvider? PromptSections { get; init; }
+
+    /// <summary>
+    /// The English name of the language of every answer, for example <c>German</c>, whatever the language of the question;
+    /// <see cref="ChatTurnRequest.ReplyLanguage"/> overrides it. Null: the language of the question.
+    /// </summary>
+    public string? ReplyLanguage { get; init; }
+
+    /// <summary>How passages appear as citations in the prompt and in <see cref="ChatOrchestrator.FormatAnswer"/>.</summary>
+    public ChatCitationFormatter CitationFormatter { get; init; } = ChatCitationFormatter.Default;
 
     /// <summary>The clock of timeouts and measurements.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;

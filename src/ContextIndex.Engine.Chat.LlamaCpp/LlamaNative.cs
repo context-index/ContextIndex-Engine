@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using LLama.Exceptions;
@@ -13,8 +14,9 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// <summary>The native library of this process, and the translation of its failures.</summary>
 internal static partial class LlamaNative
 {
-    private static readonly Lock Setup = new();
+    internal static readonly Lock Setup = new();
     private static bool _loaded;
+    private static bool _configured;
 
     // llama.cpp reports why a load failed only in its log, on the thread that asked for the load.
     [ThreadStatic]
@@ -37,16 +39,80 @@ internal static partial class LlamaNative
                 if (configure && !NativeLibraryConfig.LLama.LibraryHasLoaded)
                 {
                     LoadVulkanLoaderFromSystemFolder();
-                    NativeLibraryConfig.All.WithLogCallback(Log).WithCuda(gpu).WithVulkan(gpu).WithAutoFallback(true);
+                    NativeLibraryConfig.All.WithLogCallback(Log).WithCuda(gpu).WithVulkan(gpu).WithAutoFallback(true)
+                        .WithSearchDirectories(LlamaCppNativeLibrary.Folders);
+                    _configured = true;
+                }
+                else if (configure && !_configured && LlamaCppNativeLibrary.Folders.Count > 0)
+                {
+                    // The application used LLamaSharp before, which then did not look into the folders.
+                    throw LlamaCppNativeLibrary.TooLate();
                 }
                 _ = NativeApi.llama_max_devices();
                 _loaded = true;
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not ChatFailureException)
             {
                 throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatRuntimeMissing), exception);
             }
         }
+    }
+
+    /// <summary>The devices of the loaded library. LLamaSharp knows only their names; the rest is asked from the library itself.</summary>
+    public static IReadOnlyList<LlamaDevice> Devices()
+    {
+        if (BaseLibrary() is not { } library || !NativeLibrary.TryGetExport(library, "ggml_backend_dev_get_props", out var function))
+        {
+            return [];
+        }
+        var devices = new List<LlamaDevice>();
+        for (nuint index = 0; index < NativeApi.ggml_backend_dev_count(); index++)
+        {
+            devices.Add(Describe(function, NativeApi.ggml_backend_dev_get(index)));
+        }
+        return devices;
+    }
+
+    private static unsafe LlamaDevice Describe(IntPtr function, IntPtr device)
+    {
+        DeviceProperties properties = default;
+        ((delegate* unmanaged[Cdecl]<IntPtr, DeviceProperties*, void>)function)(device, &properties);
+        return new LlamaDevice(
+            Marshal.PtrToStringUTF8(properties.Name) ?? "", Marshal.PtrToStringUTF8(properties.Description) ?? "", (LlamaDeviceKind)properties.Kind,
+            Marshal.PtrToStringUTF8(properties.PciAddress), (long)properties.TotalMemory);
+    }
+
+    /// <summary>LLamaSharp loaded it from a folder it chose; opening the same file again gives the same library.</summary>
+    private static IntPtr? BaseLibrary()
+    {
+        foreach (var file in OperatingSystem.IsMacOS() ? MacLibraries() : Libraries())
+        {
+            if (Path.GetFileName(file).Contains("ggml-base", StringComparison.OrdinalIgnoreCase) && NativeLibrary.TryLoad(file, out var library))
+            {
+                return library;
+            }
+        }
+        return null;
+    }
+
+    private static List<string> Libraries()
+    {
+        using var process = Process.GetCurrentProcess();
+        return [.. process.Modules.Cast<ProcessModule>().Select(module => module.FileName)];
+    }
+
+    /// <summary>.NET does not list the libraries of a process on macOS; the loader of the system does.</summary>
+    private static List<string> MacLibraries()
+    {
+        var files = new List<string>();
+        for (uint index = 0; index < MacImageCount(); index++)
+        {
+            if (Marshal.PtrToStringUTF8(MacImageName(index)) is { } file)
+            {
+                files.Add(file);
+            }
+        }
+        return files;
     }
 
     /// <summary>Runs a native call and translates its failure.</summary>
@@ -122,6 +188,25 @@ internal static partial class LlamaNative
             NativeLibrary.TryLoad(Path.Combine(Environment.SystemDirectory, "vulkan-1.dll"), out _);
         }
     }
+
+    /// <summary>ggml_backend_dev_props of the llama.cpp version that LLamaSharp 0.30.0 contains. A new version needs a look at ggml-backend.h.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DeviceProperties
+    {
+        public IntPtr Name;
+        public IntPtr Description;
+        public nuint FreeMemory;
+        public nuint TotalMemory;
+        public int Kind;
+        public IntPtr PciAddress;
+        public int Capabilities;
+    }
+
+    [LibraryImport("/usr/lib/libSystem.dylib", EntryPoint = "_dyld_image_count")]
+    private static partial uint MacImageCount();
+
+    [LibraryImport("/usr/lib/libSystem.dylib", EntryPoint = "_dyld_get_image_name")]
+    private static partial IntPtr MacImageName(uint index);
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

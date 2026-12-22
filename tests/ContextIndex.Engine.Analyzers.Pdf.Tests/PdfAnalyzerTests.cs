@@ -323,7 +323,7 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
     }
 
     /// <summary>The fake helper, which breaks the protocol when a file asks for it.</summary>
-    private static PdfHelperCommand FakeHelper
+    internal static PdfHelperCommand FakeHelper
     {
         get
         {
@@ -375,9 +375,12 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Equal((2, 0), (analyzer.HelpersStarted, analyzer.IdleHelpers));
 
         analyzer = Analyzer(OneReusedHelper);
-        analyzer.IdleTime = TimeSpan.FromMilliseconds(300);
+        var time = new ManualTime();
+        analyzer.TimeProvider = time;
         await ReadAsync(analyzer, file);
+        time.Advance(PdfAnalyzer.IdleTime - TimeSpan.FromTicks(1));
         Assert.Equal(1, analyzer.IdleHelpers);
+        time.Advance(TimeSpan.FromTicks(1));
         var watch = Stopwatch.StartNew();
         while (analyzer.IdleHelpers > 0 && watch.Elapsed < TimeSpan.FromSeconds(30))
         {
@@ -386,6 +389,8 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Equal(0, analyzer.IdleHelpers);
         await ReadAsync(analyzer, file);
         Assert.Equal(2, analyzer.HelpersStarted);
+        // The clock stands still otherwise, and the last helper would stay until the tests end.
+        time.Advance(PdfAnalyzer.IdleTime);
     }
 
     [Fact]

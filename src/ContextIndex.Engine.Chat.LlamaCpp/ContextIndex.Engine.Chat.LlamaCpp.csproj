@@ -13,6 +13,9 @@
     <RootNamespace>ContextIndex.Engine.Chat.LlamaCpp</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\Hardware\*.cs" LinkBase="Hardware" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="LLamaSharp" />
   </ItemGroup>
   <ItemGroup>

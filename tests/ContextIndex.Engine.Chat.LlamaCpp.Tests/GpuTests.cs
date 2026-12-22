@@ -1,0 +1,89 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using ContextIndex.Engine.Hardware;
+
+namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
+
+/// <summary>The graphics processors of llama.cpp and their ids, with made-up device lists.</summary>
+public sealed class GpuTests
+{
+    private static readonly GpuAdapter[] Hardware =
+    [
+        new("", "NVIDIA card") { VendorId = 0x10DE, DeviceId = 0x2C59, SubsystemId = 0x39C81043, PciAddress = "0000:64:00.0", DriverVersion = "32.0.0.1" },
+        new("", "AMD card") { VendorId = 0x1002, DeviceId = 0x150E, SubsystemId = 0x39C81043, PciAddress = "0000:65:00.0" },
+    ];
+
+    private static readonly LlamaDevice Cpu = new("CPU", "Some processor", LlamaDeviceKind.Processor, null, 0);
+    private static readonly LlamaDevice Nvidia = new("Vulkan0", "NVIDIA card (Vulkan)", LlamaDeviceKind.Gpu, "0000:64:00.0", 16);
+    private static readonly LlamaDevice Amd = new("Vulkan1", "AMD card (Vulkan)", LlamaDeviceKind.IntegratedGpu, "0000:65:00.0", 32);
+
+    [Fact]
+    public void A_card_has_the_id_it_has_for_other_packages()
+    {
+        var expected = GpuIdentity.WithIds(Hardware.Select((adapter, index) => new DetectedGpu(adapter, index))).Select(gpu => gpu.Adapter.Id);
+        var adapters = LlamaCppGpus.List([Nvidia, Amd, Cpu], Hardware).Select(gpu => gpu.Adapter).ToList();
+        Assert.Equal(expected, adapters.Select(adapter => adapter.Id));
+        Assert.Equal((0x10DEu, "32.0.0.1", 16L), (adapters[0].VendorId, adapters[0].DriverVersion, adapters[0].MemoryBytes));
+    }
+
+    [Fact]
+    public void An_id_leads_to_the_device_at_its_current_place()
+    {
+        var id = LlamaCppGpus.List([Nvidia, Amd, Cpu], Hardware)[0].Adapter.Id;
+        LlamaDevice[] reordered = [Cpu, Amd with { Name = "Vulkan0" }, Nvidia with { Name = "Vulkan1" }];
+        Assert.Equal("Vulkan1", LlamaCppGpus.DeviceName(reordered, Hardware, id));
+        Assert.Null(LlamaCppGpus.DeviceName([Cpu, Amd], Hardware, id));
+    }
+
+    /// <summary>Measured: the Vulkan driver of an integrated AMD card does not report its address.</summary>
+    [Fact]
+    public void A_card_without_an_address_is_found_by_its_name_when_the_name_is_clear()
+    {
+        var expected = LlamaCppGpus.List([Nvidia, Amd], Hardware)[1].Adapter;
+        var silent = Amd with { PciAddress = null, Description = "AMD card" };
+        Assert.Equal(expected with { Name = "AMD card" }, LlamaCppGpus.List([Nvidia, silent], Hardware)[1].Adapter);
+
+        // Two cards of that name: which one it is would be a guess.
+        GpuAdapter[] twins = [.. Hardware, Hardware[1] with { PciAddress = "0000:66:00.0" }];
+        Assert.Null(LlamaCppGpus.List([Nvidia, silent], twins)[1].Adapter.PciAddress);
+        // The address of the other one is known, so only one is left.
+        Assert.Equal(expected.Id, LlamaCppGpus.List([Amd with { PciAddress = "0000:66:00.0" }, silent], twins)[1].Adapter.Id);
+    }
+
+    [Fact]
+    public void A_card_that_two_backends_offer_is_listed_once() =>
+        Assert.Single(LlamaCppGpus.List([Nvidia with { Name = "CUDA0" }, Nvidia], Hardware));
+
+    [Fact]
+    public void Devices_the_system_says_nothing_about_still_get_different_ids()
+    {
+        LlamaDevice metal = new("MTL0", "Apple M4", LlamaDeviceKind.Gpu, null, 16);
+        var ids = LlamaCppGpus.List([metal, metal with { Name = "MTL1" }, Nvidia], []).Select(gpu => gpu.Adapter.Id).ToList();
+        Assert.Equal(3, ids.Distinct().Count());
+    }
+
+    /// <summary>The properties are read from the native library by the layout of the pinned llama.cpp version.</summary>
+    [Fact]
+    public void The_devices_of_the_native_library_can_be_read()
+    {
+        LlamaNative.EnsureLoaded(gpu: true, configure: true);
+        var devices = LlamaNative.Devices();
+        Assert.Contains(devices, device => device is { Name: "CPU", Kind: LlamaDeviceKind.Processor, MemoryBytes: > 0 });
+        Assert.All(devices, device => Assert.True(Enum.IsDefined(device.Kind)));
+        Assert.All(LlamaCppGpus.List(), adapter => Assert.Matches("^gpu-[0-9a-f]{20}$", adapter.Id));
+    }
+
+    [Fact]
+    public async Task A_missing_chosen_card_is_reported_and_the_model_runs_on_the_processor()
+    {
+        var backend = new FakeBackend();
+        await using var model = await backend.OpenAsync(
+            Model.Options with { GpuLayers = LlamaCppModelOptions.AllGpuLayers, GpuId = "gpu-00000000000000000000" });
+        await model.AskAsync();
+        Assert.False(model.Status.UsesGpu);
+        Assert.Equal(EngineMessageCodes.GpuAdapterMissing, model.Status.Warning?.Code);
+    }
+}
