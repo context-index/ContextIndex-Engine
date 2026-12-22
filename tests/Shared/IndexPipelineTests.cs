@@ -286,7 +286,7 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
             Assert.Equal(expected.Order(), (await HitsAsync(word)).Select(hit => hit.ChunkId).Order());
         }
         // The title still finds every passage of its document.
-        Assert.Equal(passages.Count, (await HitsAsync("notes")).Count);
+        Assert.Equal(passages.Count, (await HitsAsync("Notes")).Count);
     }
 
     [Fact]
