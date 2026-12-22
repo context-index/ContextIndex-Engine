@@ -89,7 +89,14 @@ public sealed record ModelManifest
 }
 
 /// <summary>What <c>model.json</c> in the folder of an installed model contains.</summary>
-internal sealed record InstalledModel(ModelManifest Model, bool LicenceAccepted);
+internal sealed record InstalledModel(ModelManifest Model, bool LicenceAccepted)
+{
+    /// <summary>The application that installed the files (<see cref="ModelInstallerOptions.Application"/>).</summary>
+    public string? InstalledBy { get; init; }
+
+    /// <summary>The files were already there and complete; no installer put them there.</summary>
+    public bool Found { get; init; }
+}
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

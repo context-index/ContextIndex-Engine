@@ -6,6 +6,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace ContextIndex.Engine.Embeddings.Onnx;
 
@@ -141,9 +142,15 @@ public static class OnnxEmbeddingModels
     };
 }
 
-/// <summary>Models in one folder each below a root folder: <c>&lt;root&gt;/&lt;model id&gt;/</c>.</summary>
+/// <summary>
+/// Models in one folder each below a root folder: <c>&lt;root&gt;/&lt;model id&gt;/</c>. Other applications may use the root at the same time:
+/// <see cref="OpenModelAsync"/> compares the files with the checksums in the <c>model.json</c> of the installer before every load, and keeps
+/// them unchanged while the model is loaded. A folder without that record has no known checksums; its files are only kept unchanged.
+/// </summary>
 public sealed class FolderModelSource : IEmbeddingModelSource
 {
+    private const string RecordFile = "model.json";
+
     private readonly string _root;
 
     /// <summary>Creates a source over a root folder, which need not exist yet.</summary>
@@ -158,12 +165,104 @@ public sealed class FolderModelSource : IEmbeddingModelSource
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
         cancellationToken.ThrowIfCancellationRequested();
-        // Only plain names: an id can never lead out of the root folder.
-        if (!modelId.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') || modelId.StartsWith('.') || modelId.EndsWith('.'))
+        if (!IsPlainName(modelId))
         {
             return ValueTask.FromResult<string?>(null);
         }
         var folder = Path.Combine(_root, modelId);
         return ValueTask.FromResult(Directory.Exists(folder) ? folder : null);
     }
+
+    /// <summary>Opens the model for loading; reads all its files to compare the checksums.</summary>
+    /// <exception cref="EmbeddingException">
+    /// A file is missing, changed or not readable (<see cref="EngineMessageCodes.EmbeddingModelInvalid"/>). Installing the model again repairs it.
+    /// </exception>
+    public async ValueTask<ModelFolderLease?> OpenModelAsync(string modelId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
+        if (!IsPlainName(modelId))
+        {
+            return null;
+        }
+        var use = await ModelFolderUse.BeginAsync(_root, modelId, cancellationToken);
+        var opened = false;
+        try
+        {
+            if (await FindModelFolderAsync(modelId, cancellationToken) is not { } folder)
+            {
+                return null;
+            }
+            var files = await ReadRecordAsync(Path.Combine(folder, RecordFile), cancellationToken);
+            if (files is null)
+            {
+                foreach (var file in Directory.EnumerateFiles(folder))
+                {
+                    use.TryAdd(file);
+                }
+            }
+            else
+            {
+                foreach (var (path, sha256, size) in files)
+                {
+                    if (!await use.AddAsync(Path.Combine(folder, path), sha256, size, cancellationToken))
+                    {
+                        throw Invalid("checksum");
+                    }
+                }
+            }
+            opened = true;
+            return new ModelFolderLease(folder, files?.Select(file => file.Path).ToHashSet(StringComparer.Ordinal), use);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw Invalid("not readable", exception);
+        }
+        finally
+        {
+            if (!opened)
+            {
+                use.Dispose();
+            }
+        }
+    }
+
+    // Only plain names: an id can never lead out of the root folder.
+    private static bool IsPlainName(string id) =>
+        id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') && !id.StartsWith('.') && !id.EndsWith('.');
+
+    /// <summary>The files the installer recorded; null when there is no record or it is the file of another application.</summary>
+    private static async ValueTask<IReadOnlyList<(string Path, string Sha256, long Size)>?> ReadRecordAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+        try
+        {
+            using var record = JsonDocument.Parse(await File.ReadAllBytesAsync(path, cancellationToken));
+            if (record.RootElement.ValueKind != JsonValueKind.Object || !record.RootElement.TryGetProperty("model", out var model))
+            {
+                return null;
+            }
+            var files = new List<(string, string, long)>();
+            foreach (var file in model.GetProperty("files").EnumerateArray())
+            {
+                var name = file.GetProperty("path").GetString() ?? "";
+                // Every part is a plain name, so no file is outside the folder of the model.
+                if (name.Split('/').Any(part => part is "" or "." or ".." || part.AsSpan().ContainsAny('\\', ':')))
+                {
+                    throw Invalid("record");
+                }
+                files.Add((name, file.GetProperty("sha256").GetString() ?? "", file.GetProperty("sizeBytes").GetInt64()));
+            }
+            return files;
+        }
+        catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            throw Invalid("record", exception);
+        }
+    }
+
+    private static EmbeddingException Invalid(string reason, Exception? innerException = null) =>
+        new(EngineMessage.Create(EngineMessageCodes.EmbeddingModelInvalid, ("Reason", reason)), innerException);
 }

@@ -79,12 +79,17 @@ ContextIndex.Engine.Models.ModelInstaller.GetSearchModelStatusAsync(bool verifyC
 ContextIndex.Engine.Models.ModelInstaller.GetStatusAsync(string! modelId, bool verifyContent = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelStatus!>
 ContextIndex.Engine.Models.ModelInstaller.InstallAsync(string! modelId, ContextIndex.Engine.Models.IModelSource! source, System.IProgress<ContextIndex.Engine.Models.ModelInstallProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult!>
 ContextIndex.Engine.Models.ModelInstaller.InstallFromDirectoryAsync(string! folder, ContextIndex.Engine.Models.ModelManifest! manifest, System.IProgress<ContextIndex.Engine.Models.ModelInstallProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult!>
+ContextIndex.Engine.Models.ModelInstaller.OpenModelAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.ModelFolderLease?>
 ContextIndex.Engine.Models.ModelInstallerOptions
 ContextIndex.Engine.Models.ModelInstallerOptions.<Clone>$() -> ContextIndex.Engine.Models.ModelInstallerOptions!
 ContextIndex.Engine.Models.ModelInstallerOptions.AcceptLicenceAsync.get -> System.Func<ContextIndex.Engine.Models.ModelManifest!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>?
 ContextIndex.Engine.Models.ModelInstallerOptions.AcceptLicenceAsync.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.Application.get -> string?
+ContextIndex.Engine.Models.ModelInstallerOptions.Application.init -> void
 ContextIndex.Engine.Models.ModelInstallerOptions.Catalog.get -> ContextIndex.Engine.Models.IModelCatalog!
 ContextIndex.Engine.Models.ModelInstallerOptions.Catalog.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.ConfirmReplaceAsync.get -> System.Func<ContextIndex.Engine.Models.ModelReplacement!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>?
+ContextIndex.Engine.Models.ModelInstallerOptions.ConfirmReplaceAsync.init -> void
 ContextIndex.Engine.Models.ModelInstallerOptions.Equals(ContextIndex.Engine.Models.ModelInstallerOptions? other) -> bool
 ContextIndex.Engine.Models.ModelInstallerOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
 ContextIndex.Engine.Models.ModelInstallerOptions.Events.init -> void
@@ -179,6 +184,17 @@ ContextIndex.Engine.Models.ModelManifest.Repository.init -> void
 ContextIndex.Engine.Models.ModelManifest.Revision.get -> string?
 ContextIndex.Engine.Models.ModelManifest.Revision.init -> void
 ContextIndex.Engine.Models.ModelManifest.TotalBytes.get -> long
+ContextIndex.Engine.Models.ModelReplacement
+ContextIndex.Engine.Models.ModelReplacement.<Clone>$() -> ContextIndex.Engine.Models.ModelReplacement!
+ContextIndex.Engine.Models.ModelReplacement.Deconstruct(out ContextIndex.Engine.Models.ModelManifest! Model, out System.Collections.Generic.IReadOnlyList<string!>! Files, out string? InstalledBy) -> void
+ContextIndex.Engine.Models.ModelReplacement.Equals(ContextIndex.Engine.Models.ModelReplacement? other) -> bool
+ContextIndex.Engine.Models.ModelReplacement.Files.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.ModelReplacement.Files.init -> void
+ContextIndex.Engine.Models.ModelReplacement.InstalledBy.get -> string?
+ContextIndex.Engine.Models.ModelReplacement.InstalledBy.init -> void
+ContextIndex.Engine.Models.ModelReplacement.Model.get -> ContextIndex.Engine.Models.ModelManifest!
+ContextIndex.Engine.Models.ModelReplacement.Model.init -> void
+ContextIndex.Engine.Models.ModelReplacement.ModelReplacement(ContextIndex.Engine.Models.ModelManifest! Model, System.Collections.Generic.IReadOnlyList<string!>! Files, string? InstalledBy) -> void
 ContextIndex.Engine.Models.ModelState
 ContextIndex.Engine.Models.ModelState.Corrupt = 2 -> ContextIndex.Engine.Models.ModelState
 ContextIndex.Engine.Models.ModelState.Incompatible = 3 -> ContextIndex.Engine.Models.ModelState
@@ -229,6 +245,9 @@ override ContextIndex.Engine.Models.ModelLicence.ToString() -> string!
 override ContextIndex.Engine.Models.ModelManifest.Equals(object? obj) -> bool
 override ContextIndex.Engine.Models.ModelManifest.GetHashCode() -> int
 override ContextIndex.Engine.Models.ModelManifest.ToString() -> string!
+override ContextIndex.Engine.Models.ModelReplacement.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelReplacement.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelReplacement.ToString() -> string!
 override ContextIndex.Engine.Models.ModelStatus.Equals(object? obj) -> bool
 override ContextIndex.Engine.Models.ModelStatus.GetHashCode() -> int
 override ContextIndex.Engine.Models.ModelStatus.ToString() -> string!
@@ -256,5 +275,7 @@ static ContextIndex.Engine.Models.ModelLicence.operator ==(ContextIndex.Engine.M
 static ContextIndex.Engine.Models.ModelManifest.operator !=(ContextIndex.Engine.Models.ModelManifest? left, ContextIndex.Engine.Models.ModelManifest? right) -> bool
 static ContextIndex.Engine.Models.ModelManifest.operator ==(ContextIndex.Engine.Models.ModelManifest? left, ContextIndex.Engine.Models.ModelManifest? right) -> bool
 static ContextIndex.Engine.Models.ModelManifest.Parse(System.ReadOnlySpan<byte> utf8Json) -> ContextIndex.Engine.Models.ModelManifest!
+static ContextIndex.Engine.Models.ModelReplacement.operator !=(ContextIndex.Engine.Models.ModelReplacement? left, ContextIndex.Engine.Models.ModelReplacement? right) -> bool
+static ContextIndex.Engine.Models.ModelReplacement.operator ==(ContextIndex.Engine.Models.ModelReplacement? left, ContextIndex.Engine.Models.ModelReplacement? right) -> bool
 static ContextIndex.Engine.Models.ModelStatus.operator !=(ContextIndex.Engine.Models.ModelStatus? left, ContextIndex.Engine.Models.ModelStatus? right) -> bool
 static ContextIndex.Engine.Models.ModelStatus.operator ==(ContextIndex.Engine.Models.ModelStatus? left, ContextIndex.Engine.Models.ModelStatus? right) -> bool
