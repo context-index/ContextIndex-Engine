@@ -374,7 +374,7 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowG
 |---|---|---|---|---|---|
 | `IndexPipeline` and rebuilds (`IndexPipelineOptions.Budget`, `EngineBuilder.UseResourceBudget`) | before every source and every document; the documents read so far are committed first | met already: one document at a time | a batch is written when its passages hold this many bytes (default 8,000,000) | uses no GPU | no change |
 | `CollectionEmbedder` (`CollectionEmbedderOptions.Budget`; the engine passes its own) | before every page | met already: one call at a time | the provider's | the provider's | the provider's |
-| `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | at most this many inferences at the same time | the estimated working memory stays within it too | the processor only; a model loaded with a GPU is loaded again at the next call | passages at a thread priority below normal |
+| `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time | the estimated working memory stays within it too | the processor only; a model loaded with a GPU is loaded again at the next call | passages at a thread priority below normal |
 | `LlamaCppChatModel` | not yet | not yet | not yet | not yet | not yet |
 
 The limits are read at the start of every source and every call, so a change counts from the next one. A paused index run stays `Running` in

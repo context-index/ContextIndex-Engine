@@ -72,9 +72,10 @@ public sealed record OnnxEmbeddingOptions
     /// <summary>
     /// Limits and pauses the provider (<see cref="WorkKind.Embedding"/>); the limits are read at every call.
     /// <list type="bullet">
-    /// <item><see cref="ResourceLimits.MaxThreads"/>: at most this many inferences at the same time, and as many threads for the tokenizer.</item>
-    /// <item><see cref="ResourceLimits.MaxMemoryBytes"/>: the estimated working memory stays within it as well as within
-    /// <see cref="MemoryBudgetBytes"/>.</item>
+    /// <item><see cref="ResourceLimits.MaxThreads"/>: a call runs at most this many inferences at the same time, and as many threads for the
+    /// tokenizer.</item>
+    /// <item><see cref="ResourceLimits.MaxMemoryBytes"/>: an inference of the call starts only while the estimated working memory of all
+    /// inferences stays within it as well as within <see cref="MemoryBudgetBytes"/>.</item>
     /// <item><see cref="ResourceLimits.AllowGpu"/> false: only the processor works, also when <see cref="Devices"/> does not name it; every
     /// device but <see cref="ExecutionProviders.Cpu"/> (id <c>cpu</c>) counts as a GPU. A model loaded with a GPU is loaded again at the
     /// next call, and again when the GPU is allowed again.</item>
