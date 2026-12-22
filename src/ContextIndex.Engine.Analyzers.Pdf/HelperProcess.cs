@@ -7,7 +7,10 @@ using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading.Channels;
+using ContextIndex.Engine.Sources;
 
 namespace ContextIndex.Engine.Analyzers.Pdf;
 
@@ -34,12 +37,15 @@ internal sealed record HelperAnswer(HelperOutcome Outcome, PdfText? Text = null,
 /// <summary>
 /// One helper process; it reads one document at a time. Its memory is limited three times: by the heap limit of .NET in the helper, which
 /// then answers itself; on Windows by a job object for the whole process; everywhere by a watchdog. After any answer but one that
-/// <see cref="HelperAnswer.KeepsHelper"/>, and after an exception, the process must be disposed, which ends it.
+/// <see cref="HelperAnswer.KeepsHelper"/>, when it is not <see cref="IsClean"/>, and after an exception, the process must be disposed,
+/// which ends it.
 /// </summary>
 internal sealed class HelperProcess : IAsyncDisposable
 {
     /// <summary>What the process needs beside the .NET heap: the runtime, compiled code and stacks.</summary>
     private const long RuntimeBytes = 128L * 1024 * 1024;
+
+    private const int HeaderBytes = PdfHelper.HeaderBytes;
 
     private static readonly TimeSpan StartTime = TimeSpan.FromSeconds(30);
 
@@ -47,16 +53,28 @@ internal sealed class HelperProcess : IAsyncDisposable
 
     private readonly Process _process;
     private readonly IDisposable? _job;
+    private readonly long _maxAnswerBytes;
     private readonly CancellationTokenSource _watching = new();
     private readonly Task<bool> _watchdog;
     private readonly Task _errors;
     private readonly long _started = Stopwatch.GetTimestamp();
 
-    private HelperProcess(Process process, WindowsJob? job, long maxMemoryBytes)
+    /// <summary>The answers the helper wrote: the number of the request and the text; null text: longer than allowed.</summary>
+    private readonly Channel<(long Request, byte[]? Text)> _answers = Channel.CreateUnbounded<(long, byte[]?)>(
+        new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+
+    private Task _receiving = Task.CompletedTask;
+
+    /// <summary>Bytes the helper wrote after it was ready, and bytes of the answers taken from <see cref="_answers"/>.</summary>
+    private long _received, _taken;
+
+    private HelperProcess(Process process, WindowsJob? job, PdfAnalyzerOptions options)
     {
         _process = process;
         _job = job;
-        _watchdog = WatchMemoryAsync(process, maxMemoryBytes, _watching.Token);
+        // At most six bytes for a character (\u0000), and the names and numbers of the pages.
+        _maxAnswerBytes = Math.Min((6L * options.MaxTextCharacters) + (64L * options.MaxPages) + 65_536, Array.MaxLength);
+        _watchdog = WatchMemoryAsync(process, options.MaxMemoryBytes, _watching.Token);
         // A crash writes its stack there. Nobody reads it, but the pipe must not fill up.
         _errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None);
     }
@@ -66,7 +84,11 @@ internal sealed class HelperProcess : IAsyncDisposable
 
     public TimeSpan Age => Stopwatch.GetElapsedTime(_started);
 
-    public bool HasExited => _process.HasExited;
+    /// <summary>
+    /// The process runs and wrote nothing but the answers that were taken. Only such a helper may get the next document: anything else it
+    /// wrote would be taken for the answer of the next one.
+    /// </summary>
+    public bool IsClean => !_process.HasExited && Interlocked.Read(ref _received) == _taken;
 
     /// <summary>Starts a helper and waits until it is ready. Null when it does not start or is no helper; the cause, when there is one.</summary>
     public static async Task<(HelperProcess? Helper, Exception? Cause)> StartAsync(
@@ -85,7 +107,7 @@ internal sealed class HelperProcess : IAsyncDisposable
             (job as IDisposable)?.Dispose();
             return (null, exception);
         }
-        var helper = new HelperProcess(process, job, options.MaxMemoryBytes);
+        var helper = new HelperProcess(process, job, options);
         var ready = false;
         try
         {
@@ -107,21 +129,51 @@ internal sealed class HelperProcess : IAsyncDisposable
                 await helper.DisposeAsync();
             }
         }
-        return (ready ? helper : null, null);
+        if (!ready)
+        {
+            return (null, null);
+        }
+        helper._receiving = helper.ReceiveAsync(process.StandardOutput.BaseStream);
+        return (helper, null);
     }
 
-    /// <summary>Reads one document.</summary>
+    /// <summary>
+    /// Reads one document. Throws <see cref="SourceReadException"/> with <see cref="EngineMessageCodes.SourceDocumentChanged"/> when the
+    /// stream has more or fewer bytes than its length.
+    /// </summary>
     public async Task<HelperAnswer> ReadAsync(Stream document, PdfAnalyzerOptions options, CancellationToken cancellationToken)
     {
         Documents++;
+        var request = BinaryPrimitives.ReadInt64LittleEndian(RandomNumberGenerator.GetBytes(sizeof(long)));
         using var time = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         time.CancelAfter(options.MaxReadTime);
         try
         {
-            await SendAsync(document, _process.StandardInput.BaseStream, time.Token);
-            // At most six bytes for a character (\u0000), and the names and numbers of the pages.
-            var limit = Math.Min((6L * options.MaxTextCharacters) + (64L * options.MaxPages) + 65_536, Array.MaxLength);
-            return await ReceiveAsync(limit, time.Token);
+            await SendAsync(request, document, _process.StandardInput.BaseStream, time.Token);
+            (long Request, byte[]? Text) answer;
+            try
+            {
+                answer = await _answers.Reader.ReadAsync(time.Token);
+            }
+            catch (ChannelClosedException)
+            {
+                // The process has ended; how it ended says why.
+                await _process.WaitForExitAsync(time.Token);
+                return new HelperAnswer(await _watchdog ? HelperOutcome.TooMuchMemory : HelperOutcome.Crashed);
+            }
+            if (answer.Text is null)
+            {
+                return new HelperAnswer(HelperOutcome.TooMuchOutput);
+            }
+            _taken += HeaderBytes + answer.Text.Length;
+            // A helper answers what it was asked, once; any other answer is not to be trusted.
+            if (answer.Request != request)
+            {
+                return new HelperAnswer(HelperOutcome.Crashed);
+            }
+            return PdfText.Parse(new MemoryStream(answer.Text)) is { } text
+                ? new HelperAnswer(HelperOutcome.Answered, text)
+                : new HelperAnswer(HelperOutcome.Crashed);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -140,6 +192,7 @@ internal sealed class HelperProcess : IAsyncDisposable
         await _process.WaitForExitAsync(CancellationToken.None);
         await _watching.CancelAsync();
         await _watchdog;
+        await _receiving;
         await _errors.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         _process.Dispose();
         _job?.Dispose();
@@ -179,18 +232,27 @@ internal sealed class HelperProcess : IAsyncDisposable
         return start.AsSpan(0, length).SequenceEqual(PdfHelper.Ready);
     }
 
-    /// <summary>Sends the length and the file.</summary>
-    private static async Task SendAsync(Stream document, Stream input, CancellationToken cancellationToken)
+    /// <summary>
+    /// Sends the number of the request, the length and exactly that many bytes. A stream that ends before or goes on after its length has
+    /// changed while it was read; the helper then waits for bytes or holds a file that is not the document, so it must end.
+    /// </summary>
+    private static async Task SendAsync(long request, Stream document, Stream input, CancellationToken cancellationToken)
     {
+        var remaining = checked((int)document.Length);
         var buffer = new byte[1 << 16];
-        BinaryPrimitives.WriteInt32LittleEndian(buffer, checked((int)document.Length));
-        var length = sizeof(int);
-        while (length > 0)
+        BinaryPrimitives.WriteInt64LittleEndian(buffer, request);
+        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(sizeof(long)), remaining);
+        var count = HeaderBytes;
+        while (true)
         {
             try
             {
-                await input.WriteAsync(buffer.AsMemory(0, length), cancellationToken);
-                await input.FlushAsync(cancellationToken);
+                await input.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
+                if (remaining == 0)
+                {
+                    await input.FlushAsync(cancellationToken);
+                    break;
+                }
             }
             catch (IOException)
             {
@@ -198,32 +260,61 @@ internal sealed class HelperProcess : IAsyncDisposable
                 return;
             }
             // Outside: an error of the source is not one of the helper.
-            length = await document.ReadAsync(buffer, cancellationToken);
+            count = await document.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, remaining)), cancellationToken);
+            if (count == 0)
+            {
+                throw Changed();
+            }
+            remaining -= count;
+        }
+        if (await document.ReadAsync(buffer.AsMemory(0, 1), cancellationToken) > 0)
+        {
+            throw Changed();
         }
     }
 
-    /// <summary>The answer: its length, then the text. Without a whole answer the process has ended, and how it ended says why.</summary>
-    private async Task<HelperAnswer> ReceiveAsync(long limit, CancellationToken cancellationToken)
+    private static SourceReadException Changed() => new(new EngineMessage(EngineMessageCodes.SourceDocumentChanged));
+
+    /// <summary>
+    /// Reads everything the helper writes, as answers, until its output ends. It also reads while the helper waits for a document, so that
+    /// <see cref="IsClean"/> sees any byte it writes unasked.
+    /// </summary>
+    private async Task ReceiveAsync(Stream output)
     {
-        var output = _process.StandardOutput.BaseStream;
-        var length = new byte[sizeof(int)];
-        if (await output.ReadAtLeastAsync(length, length.Length, throwOnEndOfStream: false, cancellationToken) == length.Length)
+        var header = new byte[HeaderBytes];
+        try
         {
-            var size = BinaryPrimitives.ReadInt32LittleEndian(length);
-            if (size < 0 || size > limit)
+            while (await output.ReadAsync(header.AsMemory(0, 1)) == 1)
             {
-                return new HelperAnswer(HelperOutcome.TooMuchOutput);
-            }
-            var answer = new byte[size];
-            if (await output.ReadAtLeastAsync(answer, size, throwOnEndOfStream: false, cancellationToken) == size)
-            {
-                return PdfText.Parse(new MemoryStream(answer)) is { } text
-                    ? new HelperAnswer(HelperOutcome.Answered, text)
-                    : new HelperAnswer(HelperOutcome.Crashed);
+                Interlocked.Increment(ref _received);
+                if (await output.ReadAtLeastAsync(header.AsMemory(1), HeaderBytes - 1, throwOnEndOfStream: false) < HeaderBytes - 1)
+                {
+                    break;
+                }
+                Interlocked.Add(ref _received, HeaderBytes - 1);
+                var size = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(sizeof(long)));
+                if (size < 0 || size > _maxAnswerBytes)
+                {
+                    _answers.Writer.TryWrite((0, null));
+                    break;
+                }
+                var text = new byte[size];
+                if (await output.ReadAtLeastAsync(text, size, throwOnEndOfStream: false) < size)
+                {
+                    break;
+                }
+                Interlocked.Add(ref _received, size);
+                _answers.Writer.TryWrite((BinaryPrimitives.ReadInt64LittleEndian(header), text));
             }
         }
-        await _process.WaitForExitAsync(cancellationToken);
-        return new HelperAnswer(await _watchdog ? HelperOutcome.TooMuchMemory : HelperOutcome.Crashed);
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            // The process has ended.
+        }
+        finally
+        {
+            _answers.Writer.TryComplete();
+        }
     }
 
     /// <summary>Ends the process when it uses more memory than allowed. True when it did.</summary>

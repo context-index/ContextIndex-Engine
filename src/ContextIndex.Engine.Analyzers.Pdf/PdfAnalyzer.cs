@@ -87,7 +87,8 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
     }
 
     /// <summary>
-    /// Reads the document in a helper that waits, or in a new one. A helper reads the next document only when it answered this one itself and
+    /// Reads the document in a helper that waits, or in a new one. A helper reads the next document only when it answered this one itself,
+    /// wrote nothing else (<see cref="HelperProcess.IsClean"/>) and
     /// is within <see cref="PdfAnalyzerOptions.MaxDocumentsPerHelper"/> and <see cref="PdfAnalyzerOptions.MaxHelperLifetime"/>; any other end
     /// ends the process, so a crash, a timeout or too much memory costs only this document.
     /// </summary>
@@ -113,7 +114,8 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
             await process.DisposeAsync();
             throw;
         }
-        if (answer.KeepsHelper && process.Documents < options.MaxDocumentsPerHelper && process.Age < options.MaxHelperLifetime)
+        if (answer.KeepsHelper && process.IsClean
+            && process.Documents < options.MaxDocumentsPerHelper && process.Age < options.MaxHelperLifetime)
         {
             var documents = process.Documents;
             lock (_idle)
@@ -143,7 +145,7 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
                 process = _idle[^1];
                 _idle.RemoveAt(_idle.Count - 1);
             }
-            if (!process.HasExited && process.Age < options.MaxHelperLifetime)
+            if (process.IsClean && process.Age < options.MaxHelperLifetime)
             {
                 return process;
             }

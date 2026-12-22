@@ -265,6 +265,99 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Equal(helpers, analyzer.HelpersStarted);
     }
 
+    /// <summary>A stream whose length is not what it gives: <paramref name="length"/>, or the bytes when it is null.</summary>
+    private sealed class ChangingStream(byte[] bytes, long? length = null, byte[]? growth = null) : MemoryStream(bytes.Length)
+    {
+        private bool _grown;
+
+        public override long Length => length ?? base.Length;
+
+        public static ChangingStream Of(byte[] bytes, long? length = null, byte[]? growth = null)
+        {
+            var stream = new ChangingStream(bytes, length, growth);
+            stream.Write(bytes);
+            stream.Position = 0;
+            return stream;
+        }
+
+        /// <summary>Grows by <c>growth</c> once the first 2 KB were read, as a file that is written while it is read.</summary>
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (growth is not null && !_grown && Position > 2048)
+            {
+                _grown = true;
+                var position = Position;
+                Seek(0, SeekOrigin.End);
+                Write(growth);
+                Position = position;
+            }
+            return await base.ReadAsync(buffer, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// The helper gets exactly the bytes it was told; a stream that gives fewer or more changed while it was read. Only this document fails,
+    /// and its helper ends: it would take the rest for the next document.
+    /// </summary>
+    [Theory]
+    [InlineData("shorter than its length")]
+    [InlineData("longer than its length")]
+    [InlineData("grows while it is sent")]
+    public async Task A_document_that_changes_while_it_is_sent_ends_its_helper(string name)
+    {
+        var bytes = PdfFile.Pages(new string('x', 3_000), "Second page");
+        var analyzer = Analyzer(OneReusedHelper);
+        Assert.Equal("Before", (await ReadAsync(analyzer, PdfFile.Pages("Before"))).Text);
+        await using (var content = SourceContent.FromStream(name switch
+        {
+            "shorter than its length" => ChangingStream.Of(bytes, bytes.Length + 100),
+            "longer than its length" => ChangingStream.Of(bytes, bytes.Length - 100),
+            _ => ChangingStream.Of(bytes, growth: PdfFile.Pages("Appended")),
+        }))
+        {
+            var refusal = await Assert.ThrowsAsync<SourceReadException>(() => analyzer.AnalyzeAsync(DocumentKind.Pdf, content, Ct).AsTask());
+            Assert.Equal(EngineMessageCodes.SourceDocumentChanged, refusal.EngineMessage.Code);
+        }
+        Assert.Equal("After", (await ReadAsync(analyzer, PdfFile.Pages("After"))).Text);
+        Assert.Equal(2, analyzer.HelpersStarted);
+    }
+
+    /// <summary>The fake helper, which breaks the protocol when a file asks for it.</summary>
+    private static PdfHelperCommand FakeHelper
+    {
+        get
+        {
+            const string App = "ContextIndex.Engine.Analyzers.Pdf.FakeHelper";
+            var folder = Path.Combine(
+                PackageClosure.RepositoryRoot(), "tests", App,
+                Path.GetRelativePath(Path.Combine(PackageClosure.RepositoryRoot(), "tests", typeof(PdfAnalyzerTests).Assembly.GetName().Name!), AppContext.BaseDirectory));
+            return new PdfHelperCommand(PdfHelperCommand.DotnetHost().FileName, ["exec", Path.Combine(folder, App + ".dll")]);
+        }
+    }
+
+    /// <summary>
+    /// An answer to another request, or bytes nobody asked for, mean that the helper is not the one it was: the answer is refused, the helper
+    /// ends and the next document gets a new one.
+    /// </summary>
+    [Fact]
+    public async Task A_helper_that_answers_another_request_or_writes_unasked_ends()
+    {
+        var analyzer = Analyzer(OneReusedHelper with { Helper = FakeHelper });
+        var before = PdfFile.Pages("Before");
+        Assert.Equal($"fake {before.Length}", (await ReadAsync(analyzer, before)).Text);
+        var refusal = await Assert.ThrowsAsync<SourceReadException>(() => ReadAsync(analyzer, PdfFile.Pages("WRONG-REQUEST")));
+        Assert.Equal(EngineMessageCodes.DocumentReaderCrashed, refusal.EngineMessage.Code);
+        var after = PdfFile.Pages("After");
+        Assert.Equal($"fake {after.Length}", (await ReadAsync(analyzer, after)).Text);
+        Assert.Equal(2, analyzer.HelpersStarted);
+
+        var unasked = PdfFile.Pages("UNASKED");
+        Assert.Equal($"fake {unasked.Length}", (await ReadAsync(analyzer, unasked)).Text);
+        await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+        Assert.Equal($"fake {after.Length}", (await ReadAsync(analyzer, after)).Text);
+        Assert.Equal(3, analyzer.HelpersStarted);
+    }
+
     [Fact]
     public async Task A_helper_ends_after_its_documents_its_lifetime_or_a_time_without_work()
     {

@@ -30,6 +30,12 @@ public static class PdfHelper
     internal static ReadOnlySpan<byte> Ready => "contextindex-pdf-2\n"u8;
 
     /// <summary>
+    /// Before every file and every answer: the number of the request (8 bytes), which the answer repeats, and the length (4 bytes), both
+    /// little-endian.
+    /// </summary>
+    internal const int HeaderBytes = sizeof(long) + sizeof(int);
+
+    /// <summary>
     /// The stack of the thread that reads the file, the same on every system. PdfPig follows some structures of a file with recursion, and
     /// the stack of the main thread differs: 1.5 MiB on Windows, 8 MiB on Linux and macOS. A file that ended the helper on Windows was read
     /// on Linux and macOS.
@@ -70,14 +76,15 @@ public static class PdfHelper
         using var output = Console.OpenStandardOutput();
         output.Write(Ready);
         output.Flush();
-        using var files = new BlockingCollection<byte[]?>();
+        using var files = new BlockingCollection<(long Request, byte[]? File)>();
         new Thread(() => Receive(input, files)) { IsBackground = true }.Start();
-        var length = new byte[sizeof(int)];
-        foreach (var file in files.GetConsumingEnumerable())
+        var header = new byte[HeaderBytes];
+        foreach (var (request, file) in files.GetConsumingEnumerable())
         {
             var answer = Answer(file, maxPages, maxCharacters);
-            BinaryPrimitives.WriteInt32LittleEndian(length, answer.Length);
-            output.Write(length);
+            BinaryPrimitives.WriteInt64LittleEndian(header, request);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(sizeof(long)), answer.Length);
+            output.Write(header);
             output.Write(answer);
             output.Flush();
             // The next file starts with the memory of an empty helper: the analyzer limits the memory of the whole process.
@@ -97,30 +104,31 @@ public static class PdfHelper
     }
 
     /// <summary>
-    /// Takes the files from the input: the length, then the bytes. It goes on reading while a file is read, so that the helper ends as soon
-    /// as the input ends: the app is done with it, or gone. The helper must not go on alone.
+    /// Takes the files from the input: the number of the request, the length, then the bytes. It goes on reading while a file is read, so
+    /// that the helper ends as soon as the input ends: the app is done with it, or gone. The helper must not go on alone.
     /// </summary>
-    private static void Receive(Stream input, BlockingCollection<byte[]?> files)
+    private static void Receive(Stream input, BlockingCollection<(long Request, byte[]? File)> files)
     {
         try
         {
-            var length = new byte[sizeof(int)];
-            while (input.ReadAtLeast(length, length.Length, throwOnEndOfStream: false) == length.Length)
+            var header = new byte[HeaderBytes];
+            while (input.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) == header.Length)
             {
+                var request = BinaryPrimitives.ReadInt64LittleEndian(header);
                 byte[] file;
                 try
                 {
-                    file = new byte[BinaryPrimitives.ReadInt32LittleEndian(length)];
+                    file = new byte[BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(sizeof(long)))];
                 }
                 catch (OutOfMemoryException)
                 {
                     // Null: larger than the memory of the helper. The rest of the input belongs to it, so it is the last file.
-                    files.Add(null);
+                    files.Add((request, null));
                     input.CopyTo(Stream.Null);
                     break;
                 }
                 input.ReadExactly(file);
-                files.Add(file);
+                files.Add((request, file));
             }
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException or EndOfStreamException or OverflowException)
