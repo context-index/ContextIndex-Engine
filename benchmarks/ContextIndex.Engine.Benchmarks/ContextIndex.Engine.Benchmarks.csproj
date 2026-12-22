@@ -11,6 +11,11 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The native part for search-quality, as a host adds it. It needs a newer managed part than the package asks for. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" VersionOverride="1.32.0" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\ContextIndex.Engine\ContextIndex.Engine.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Store.Sqlite\ContextIndex.Engine.Store.Sqlite.csproj" />
@@ -18,5 +23,6 @@
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Code\ContextIndex.Engine.Analyzers.Code.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Documents\ContextIndex.Engine.Analyzers.Documents.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Pdf\ContextIndex.Engine.Analyzers.Pdf.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Embeddings.Onnx\ContextIndex.Engine.Embeddings.Onnx.csproj" />
   </ItemGroup>
 </Project>
