@@ -4,6 +4,10 @@ ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.<Clone>$() -> ContextIndex.
 ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.Equals(ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions? other) -> bool
 ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.Helper.get -> ContextIndex.Engine.Analyzers.Pdf.PdfHelperCommand?
 ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.Helper.init -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxDocumentsPerHelper.get -> int
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxDocumentsPerHelper.init -> void
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxHelperLifetime.get -> System.TimeSpan
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxHelperLifetime.init -> void
 ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxHelpers.get -> int
 ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxHelpers.init -> void
 ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MaxMemoryBytes.get -> long

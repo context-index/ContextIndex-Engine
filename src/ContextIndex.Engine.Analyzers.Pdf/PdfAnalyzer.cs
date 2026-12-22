@@ -18,6 +18,29 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
 
     private readonly SemaphoreSlim _helpers = new(options.MaxHelpers);
 
+    /// <summary>Helpers that wait for the next document; they end after <see cref="IdleTime"/>.</summary>
+    private readonly List<HelperProcess> _idle = [];
+
+    private int _started;
+
+    /// <summary>How long a helper that may read more documents waits for the next one.</summary>
+    internal TimeSpan IdleTime { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Helper processes started so far.</summary>
+    internal int HelpersStarted => Volatile.Read(ref _started);
+
+    /// <summary>Helpers that wait for a document now.</summary>
+    internal int IdleHelpers
+    {
+        get
+        {
+            lock (_idle)
+            {
+                return _idle.Count;
+            }
+        }
+    }
+
     public string Id => "pdf";
 
     public string Version => "1";
@@ -34,7 +57,7 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
         await _helpers.WaitAsync(cancellationToken);
         try
         {
-            answer = await HelperProcess.ReadAsync(helper, options, stream, cancellationToken);
+            answer = await ReadAsync(stream, cancellationToken);
         }
         finally
         {
@@ -61,6 +84,85 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
                 _ => throw Refused(EngineMessageCodes.DocumentDamaged),
             },
         };
+    }
+
+    /// <summary>
+    /// Reads the document in a helper that waits, or in a new one. A helper reads the next document only when it answered this one itself and
+    /// is within <see cref="PdfAnalyzerOptions.MaxDocumentsPerHelper"/> and <see cref="PdfAnalyzerOptions.MaxHelperLifetime"/>; any other end
+    /// ends the process, so a crash, a timeout or too much memory costs only this document.
+    /// </summary>
+    private async Task<HelperAnswer> ReadAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        var process = await TakeIdleAsync();
+        if (process is null)
+        {
+            (process, var cause) = await HelperProcess.StartAsync(helper, options, cancellationToken);
+            if (process is null)
+            {
+                return new HelperAnswer(HelperOutcome.Unavailable, Cause: cause);
+            }
+            Interlocked.Increment(ref _started);
+        }
+        HelperAnswer answer;
+        try
+        {
+            answer = await process.ReadAsync(stream, options, cancellationToken);
+        }
+        catch
+        {
+            await process.DisposeAsync();
+            throw;
+        }
+        if (answer.KeepsHelper && process.Documents < options.MaxDocumentsPerHelper && process.Age < options.MaxHelperLifetime)
+        {
+            var documents = process.Documents;
+            lock (_idle)
+            {
+                _idle.Add(process);
+            }
+            _ = EndWhenIdleAsync(process, documents);
+        }
+        else
+        {
+            await process.DisposeAsync();
+        }
+        return answer;
+    }
+
+    private async Task<HelperProcess?> TakeIdleAsync()
+    {
+        while (true)
+        {
+            HelperProcess process;
+            lock (_idle)
+            {
+                if (_idle.Count == 0)
+                {
+                    return null;
+                }
+                process = _idle[^1];
+                _idle.RemoveAt(_idle.Count - 1);
+            }
+            if (!process.HasExited && process.Age < options.MaxHelperLifetime)
+            {
+                return process;
+            }
+            await process.DisposeAsync();
+        }
+    }
+
+    /// <summary>Ends a helper that got no new document in <see cref="IdleTime"/>.</summary>
+    private async Task EndWhenIdleAsync(HelperProcess process, int documents)
+    {
+        await Task.Delay(IdleTime, CancellationToken.None);
+        lock (_idle)
+        {
+            if (process.Documents != documents || !_idle.Remove(process))
+            {
+                return;
+            }
+        }
+        await process.DisposeAsync();
     }
 
     /// <summary>PDF readers accept other bytes before the signature.</summary>

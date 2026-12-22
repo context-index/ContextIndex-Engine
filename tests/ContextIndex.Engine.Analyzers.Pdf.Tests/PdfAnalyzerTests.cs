@@ -201,10 +201,106 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         }
     }
 
+    private static PdfAnalyzer Analyzer(PdfAnalyzerOptions options) => (PdfAnalyzer)Assert.Single(PdfAnalyzers.Create(options));
+
+    private static async Task<AnalyzedDocument> ReadAsync(IDocumentAnalyzer analyzer, byte[] bytes)
+    {
+        await using var content = SourceContent.FromStream(new MemoryStream(bytes));
+        return await analyzer.AnalyzeAsync(DocumentKind.Pdf, content, Ct);
+    }
+
+    private static readonly PdfAnalyzerOptions OneReusedHelper = new() { MaxHelpers = 1, MaxDocumentsPerHelper = 100 };
+
+    [Fact]
+    public async Task A_helper_that_reads_several_documents_gives_what_one_helper_for_each_gives()
+    {
+        byte[][] files =
+        [
+            PdfFile.Pages("First page", "", "Third page"), PdfFile.Pages(""), PdfFile.MarkedContents(1_000),
+            PdfFile.Glyphs([["\u0628", "\u0627"]], rightToLeft: true), PdfFile.FormThatDrawsItself("Hello"),
+            .. Enumerable.Range(0, 10).Select(i => PdfFile.Pages($"Page {i}", $"Second page {i}")),
+        ];
+        var reused = Analyzer(OneReusedHelper);
+        var once = Analyzer(new PdfAnalyzerOptions());
+        foreach (var file in files)
+        {
+            var expected = await ReadAsync(once, file);
+            var actual = await ReadAsync(reused, file);
+            Assert.Equal((expected.Text, expected.Title), (actual.Text, actual.Title));
+            Assert.Equal(expected.Pages, actual.Pages);
+        }
+        Assert.Equal((1, files.Length), (reused.HelpersStarted, once.HelpersStarted));
+        // In parallel the order of the answers stays that of the documents.
+        var parallel = Analyzer(new PdfAnalyzerOptions { MaxHelpers = 3, MaxDocumentsPerHelper = 100 });
+        var texts = await Task.WhenAll(files.Select(async file => (await ReadAsync(parallel, file)).Text));
+        Assert.Equal(await Task.WhenAll(files.Select(async file => (await ReadAsync(once, file)).Text)), texts);
+        Assert.InRange(parallel.HelpersStarted, 1, 3);
+    }
+
+    /// <summary>A helper that crashes, hangs or runs out of memory ends; the next document gets a new one. A refusal of its own keeps it.</summary>
+    [Theory]
+    [InlineData("page tree with 50 000 levels", EngineMessageCodes.DocumentReaderCrashed, 2)]
+    [InlineData("forms that draw each other a billion times", EngineMessageCodes.DocumentTimeout, 2)]
+    [InlineData("5 million letters on a page", EngineMessageCodes.DocumentTooComplex, 2)]
+    [InlineData("20 000 forms inside each other", EngineMessageCodes.DocumentTooComplex, 1)]
+    [InlineData("needs a password", EngineMessageCodes.DocumentEncrypted, 1)]
+    [InlineData("damaged", EngineMessageCodes.DocumentDamaged, 1)]
+    public async Task With_reused_helpers_a_hostile_file_ends_only_its_own_helper(string name, string code, int helpers)
+    {
+        var bytes = name switch
+        {
+            "page tree with 50 000 levels" => PdfFile.PageTree(50_000),
+            "forms that draw each other a billion times" => PdfFile.Forms(10, 10),
+            "5 million letters on a page" => PdfFile.Letters(5_000_000),
+            "20 000 forms inside each other" => PdfFile.Forms(20_000, 1),
+            "needs a password" => PdfFile.Encrypted(),
+            _ => "%PDF-1.7 and nothing else"u8.ToArray(),
+        };
+        var analyzer = Analyzer(OneReusedHelper with { MaxReadTime = TimeSpan.FromSeconds(code == EngineMessageCodes.DocumentTimeout ? 5 : 60) });
+        Assert.Equal("Before", (await ReadAsync(analyzer, PdfFile.Pages("Before"))).Text);
+        var refusal = await Assert.ThrowsAsync<SourceReadException>(() => ReadAsync(analyzer, bytes));
+        output.WriteLine($"{name}: {refusal.EngineMessage}");
+        Assert.Equal(code, refusal.EngineMessage.Code);
+        Assert.Equal("After", (await ReadAsync(analyzer, PdfFile.Pages("After"))).Text);
+        Assert.Equal(helpers, analyzer.HelpersStarted);
+    }
+
+    [Fact]
+    public async Task A_helper_ends_after_its_documents_its_lifetime_or_a_time_without_work()
+    {
+        var file = PdfFile.Pages("x");
+        var analyzer = Analyzer(OneReusedHelper with { MaxDocumentsPerHelper = 3 });
+        for (var i = 0; i < 7; i++)
+        {
+            await ReadAsync(analyzer, file);
+        }
+        Assert.Equal(3, analyzer.HelpersStarted);
+
+        analyzer = Analyzer(OneReusedHelper with { MaxHelperLifetime = TimeSpan.FromTicks(1) });
+        await ReadAsync(analyzer, file);
+        await ReadAsync(analyzer, file);
+        Assert.Equal((2, 0), (analyzer.HelpersStarted, analyzer.IdleHelpers));
+
+        analyzer = Analyzer(OneReusedHelper);
+        analyzer.IdleTime = TimeSpan.FromMilliseconds(300);
+        await ReadAsync(analyzer, file);
+        Assert.Equal(1, analyzer.IdleHelpers);
+        var watch = Stopwatch.StartNew();
+        while (analyzer.IdleHelpers > 0 && watch.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            await Task.Delay(50, Ct);
+        }
+        Assert.Equal(0, analyzer.IdleHelpers);
+        await ReadAsync(analyzer, file);
+        Assert.Equal(2, analyzer.HelpersStarted);
+    }
+
     [Fact]
     public void Wrong_limits_are_rejected()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxPages = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxDocumentsPerHelper = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxHelperLifetime = TimeSpan.Zero }));
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxReadTime = TimeSpan.Zero }));
         Assert.Throws<ArgumentOutOfRangeException>(
             () => PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxMemoryBytes = PdfAnalyzerOptions.MinMemoryBytes - 1 }));
