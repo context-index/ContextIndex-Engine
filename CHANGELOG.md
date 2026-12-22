@@ -7,6 +7,15 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
+## Unreleased
+
+- `EngineMessageCodes.EmbeddingRuntimeTooOld`: the native ONNX Runtime of the application is older than its managed part needs. The message
+  names both versions. Before, a native library below 1.22 with the managed part 1.24.4 could end the process with an access violation, and an old
+  library with the managed part 1.32.0 was reported as `EmbeddingRuntimeMissing`. Native libraries below 1.23 are now always refused. A native
+  library newer than the managed part works; the tested combinations are in `docs/PACKAGES.md`.
+- `ContextIndex.Engine.Embeddings.Onnx` switches the telemetry of ONNX Runtime off directly before every session. Before, the second attempt to
+  open a model (without the later graph optimisations) relied on the switch of the first one.
+
 ## 0.1.0-preview.2 (2026-12-22)
 
 New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.

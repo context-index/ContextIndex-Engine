@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using ContextIndex.Engine.Testing;
 
@@ -41,35 +42,56 @@ public sealed class BareAppTests
         Assert.Equal([EngineMessageCodes.EmbeddingRuntimeMissing], output);
     }
 
-    /// <summary>A library that no dependency file names, as after copying files by hand: it is preferred to the one of Windows.</summary>
+    /// <summary>
+    /// A library that no dependency file names, as after copying files by hand: it is used, and on Windows preferred to the one of Windows.
+    /// It is newer than the managed part of the application (1.32.0 and 1.24.4), which is supported.
+    /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     [RequiresNative(NativeRuntimeTests.Package)]
-    public async Task A_library_in_the_folder_of_the_application_is_used(bool inRuntimes)
+    public async Task A_newer_library_in_the_folder_of_the_application_is_used(bool inRuntimes)
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "The guard is for Windows only.");
-        var folder = Directory.CreateTempSubdirectory("ci-engine-bare-app-").FullName;
-        try
+        var (exitCode, output, errors, library) = await RunWithAsync(TestsLibrary, inRuntimes);
+        Assert.True(exitCode == 0, $"Exit code 0x{exitCode:X8}: {errors}");
+        Assert.Equal("embedded", output[0]);
+        if (OperatingSystem.IsWindows())
         {
-            foreach (var file in Directory.GetFiles(AppFolder))
-            {
-                File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
-            }
-            var runtime = "win-" + RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
-            var target = inRuntimes ? Path.Combine(folder, "runtimes", runtime, "native") : folder;
-            Directory.CreateDirectory(target);
-            var library = Path.Combine(target, "onnxruntime.dll");
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "runtimes", runtime, "native", "onnxruntime.dll"), library);
+            Assert.Equal([library], output[1..]);
+        }
+    }
 
-            var (exitCode, output, errors) = await RunAsync(folder);
-            Assert.True(exitCode == 0, $"Exit code 0x{exitCode:X8}: {errors}");
-            Assert.Equal(["embedded", library], output);
-        }
-        finally
-        {
-            Directory.Delete(folder, true);
-        }
+    [Fact]
+    public async Task A_library_of_the_same_version_is_used()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The DirectML package is for Windows only.");
+        var (exitCode, output, errors, _) = await RunWithAsync(DirectMlLibrary);
+        Assert.True(exitCode == 0, $"Exit code 0x{exitCode:X8}: {errors}");
+        Assert.Equal("embedded", output[0]);
+    }
+
+    /// <summary>The managed part notices it by itself, but its error does not say which version is wrong.</summary>
+    [Fact]
+    public async Task A_library_older_than_a_newer_managed_part_is_refused_with_both_versions()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The DirectML package is for Windows only.");
+        var (exitCode, output, errors, _) = await RunWithAsync(DirectMlLibrary, managed: typeof(Microsoft.ML.OnnxRuntime.OrtEnv).Assembly.Location);
+        Assert.True(exitCode == 0, $"Exit code 0x{exitCode:X8}: {errors}");
+        Assert.Equal([EngineMessageCodes.EmbeddingRuntimeTooOld, "Managed=1.32.0", "Native=1.24.4"], output[..3]);
+    }
+
+    /// <summary>Without the check, the managed part 1.24.4 ends the process with an access violation.</summary>
+    [Fact]
+    public async Task A_library_older_than_the_lowest_version_is_refused_and_does_not_end_the_process()
+    {
+        var old = Path.Combine(Environment.SystemDirectory, "onnxruntime.dll");
+        Assert.SkipUnless(OperatingSystem.IsWindows() && File.Exists(old), "Only a Windows with its own onnxruntime.dll has an old one to test with.");
+        var version = FileVersionInfo.GetVersionInfo(old);
+        Assert.SkipUnless(version.FileMajorPart == 1 && version.FileMinorPart < OnnxNativeLibrary.Lowest.Minor, "The onnxruntime.dll of this Windows is not old.");
+        var (exitCode, output, errors, _) = await RunWithAsync(old);
+        Assert.True(exitCode == 0, $"Exit code 0x{exitCode:X8}: {errors}");
+        Assert.Equal([EngineMessageCodes.EmbeddingRuntimeTooOld, "Managed=1.24.4"], output[..2]);
+        Assert.StartsWith($"Native=1.{version.FileMinorPart}.", output[2], StringComparison.Ordinal);
     }
 
     /// <summary>The rule itself, on every Windows: also one without its own onnxruntime.dll.</summary>
@@ -79,6 +101,47 @@ public sealed class BareAppTests
         Assert.SkipUnless(OperatingSystem.IsWindows(), "The guard is for Windows only.");
         Assert.True(OnnxNativeLibrary.IsPartOfWindows(NativeLibrary.Load(Path.Combine(Environment.SystemDirectory, "version.dll"))));
         Assert.False(OnnxNativeLibrary.IsPartOfWindows(NativeLibrary.GetMainProgramHandle()));
+    }
+
+    private static string Platform => (OperatingSystem.IsWindows() ? "win-" : OperatingSystem.IsMacOS() ? "osx-" : "linux-")
+        + RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+
+    private static string LibraryName => OperatingSystem.IsWindows() ? "onnxruntime.dll" : OperatingSystem.IsMacOS() ? "libonnxruntime.dylib" : "libonnxruntime.so";
+
+    /// <summary>The native library of the tests, 1.32.0.</summary>
+    private static string TestsLibrary => Path.Combine(AppContext.BaseDirectory, "runtimes", Platform, "native", LibraryName);
+
+    /// <summary>The native library of the DirectML package 1.24.4, which has no newer version.</summary>
+    private static string DirectMlLibrary => Path.Combine(
+        typeof(BareAppTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(data => data.Key == "DirectMlPackage").Value!,
+        "runtimes", Platform, "native", LibraryName);
+
+    /// <summary>Runs a copy of the application with a native library in its folder and, when given, another managed part.</summary>
+    private static async Task<(int ExitCode, string[] Output, string Errors, string Library)> RunWithAsync(
+        string native, bool inRuntimes = false, string? managed = null)
+    {
+        var folder = Directory.CreateTempSubdirectory("ci-engine-bare-app-").FullName;
+        try
+        {
+            foreach (var file in Directory.GetFiles(AppFolder))
+            {
+                File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+            }
+            if (managed is not null)
+            {
+                File.Copy(managed, Path.Combine(folder, Path.GetFileName(managed)), true);
+            }
+            var target = inRuntimes ? Path.Combine(folder, "runtimes", Platform, "native") : folder;
+            Directory.CreateDirectory(target);
+            var library = Path.Combine(target, LibraryName);
+            File.Copy(native, library);
+            var (exitCode, output, errors) = await RunAsync(folder);
+            return (exitCode, output, errors, library);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
     }
 
     private static async Task<(int ExitCode, string[] Output, string Errors)> RunAsync(string folder)
