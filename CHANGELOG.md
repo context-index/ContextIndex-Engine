@@ -17,6 +17,13 @@ No change of existing signatures, stored data or schema versions. No index rebui
   no usable model or no vectors work as before. Numbers: `docs/MEASUREMENTS.md`.
 - `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
   this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
+- Resource budget (`ContextIndex.Engine.Abstractions`, namespace `ContextIndex.Engine.Resources`): the port `IResourceBudget` with limits per
+  kind of work (`WorkKind`, `ResourceLimits`: threads, memory, GPU, background), a pause signal, `ResourceBudget` for the host to set and
+  `UnlimitedResourceBudget`, the default, with which nothing changes. `IndexPipelineOptions.Budget`, `EngineBuilder.UseResourceBudget` and
+  `CollectionEmbedderOptions.Budget`: index runs wait before every source and document while indexing is paused (after committing what they
+  read), the embedder before every page, and a memory limit makes batches smaller. `OnnxEmbeddingOptions.Budget`: at most `MaxThreads`
+  inferences at once, a memory limit within `MemoryBudgetBytes`, the processor only without the GPU, a lower thread priority for background
+  passages, and a pause before every inference of passages; queries are never paused. `docs/proposals/RESOURCE-BUDGET.md`.
 
 ## 0.1.0-preview.2 (2026-12-22)
 

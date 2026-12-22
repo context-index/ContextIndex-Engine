@@ -8,7 +8,7 @@ The contracts of ContextIndex Engine, without third-party dependencies. Referenc
 
 - an index store (`IndexStoreBase`, or `DelegatingIndexStore` to decorate one),
 - a source connector (`ISourceConnector`) for documents that are not files,
-- a host port (`IRunJournal`, `IWriteLease`, `IEngineEventSink`).
+- a host port (`IRunJournal`, `IWriteLease`, `IEngineEventSink`, `IResourceBudget`).
 
 Applications that only index and search reference `ContextIndex.Engine`.
 
