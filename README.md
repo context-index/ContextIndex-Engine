@@ -139,6 +139,7 @@ dotnet test --solution ContextIndex.Engine.slnx
 - [Packages and how to use them](docs/PACKAGES.md), with all packages in one table
 - [Platforms and native libraries](docs/PLATFORMS.md)
 - [Read snapshots](docs/proposals/READ-SNAPSHOT.md)
+- [Model runtime: what exists and what is missing](docs/proposals/RUNTIME-RESIDENCY-INVENTORY.md)
 - [Performance](docs/PERFORMANCE.md)
 - [Measurements](docs/MEASUREMENTS.md)
 - [Changelog](CHANGELOG.md)

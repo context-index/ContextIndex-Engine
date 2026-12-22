@@ -68,8 +68,9 @@ library), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
 `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` (the llama.cpp adapter with a fake runtime; with a real model when
 `CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model; it starts `tests/ContextIndex.Engine.Chat.LlamaCpp.BareApp`, an application
 without the native library), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
-fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine) and
-`tests/ContextIndex.Engine.Hosting.Tests` (the engine in a generic host). The first three run the contract suites of
+fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine),
+`tests/ContextIndex.Engine.Hosting.Tests` (the engine in a generic host) and `tests/ContextIndex.Engine.NoHost.Tests` (every other package
+without one). The first three run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
 `benchmarks/ContextIndex.Engine.Benchmarks` measures the in-memory vector path (results in `MEASUREMENTS.md`) and everything in `PERFORMANCE.md`.
 
@@ -173,7 +174,7 @@ checks that. The public API of every package is frozen and compared at every rel
 
 | Package | Content |
 |---|---|
-| `ContextIndex.Engine.Models` (rest) | model runtime core: devices, placement, residency; chat models |
+| `ContextIndex.Engine.Models` (rest) | model runtime core: devices, placement, residency; chat models. What the packages have today: [inventory](proposals/RUNTIME-RESIDENCY-INVENTORY.md) |
 
 ## Opening an index, synchronising and searching
 
@@ -845,6 +846,38 @@ for each run, and `RunConditionsChanged`, `WatchingChanged` and `SchedulerPortFa
 
 **Time.** All delays use elapsed time, so changing the date or time of day has no effect. `VirtualTimeProvider` of the Testing package replaces
 the clock in tests.
+
+## Without a host or a container
+
+`ContextIndex.Engine.Hosting` is optional. Every other package with code works in an application without a generic host and without a service
+container: its objects are made with `new` or a static factory, take their ports through options, and are disposed by the application.
+`Starter` has no code; it brings `Hosting` with it, so an application that does not want it references the packages it needs one by one.
+
+| Package | Made with | Third-party packages (the direct ones) |
+|---|---|---|
+| `Abstractions` | contracts: the application derives from them or implements them | none |
+| `Engine` | `EngineBuilder.Create()...OpenAsync()` | none |
+| `Store.Sqlite` | `new SqliteIndexStore(path)` | Microsoft.Data.Sqlite, Dapper |
+| `Store.PostgreSql` | `new PostgreSqlIndexStore(dataSource)` | Npgsql |
+| `Analyzers.Documents` | `DocumentAnalyzers.Create()` | AngleSharp |
+| `Analyzers.Code` | `CodeAnalyzers.Create()` | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet |
+| `Analyzers.Pdf` | `PdfAnalyzers.Create()` | PdfPig |
+| `Models` | `ModelInstaller.OpenAsync(options)`, `new HuggingFaceClient(http)` | none |
+| `Embeddings.Onnx` | `new OnnxEmbeddingProvider(model, source)` | Microsoft.ML.OnnxRuntime.Managed |
+| `Chat` | `new ChatOrchestrator(model, options)` | none |
+| `Chat.LlamaCpp` | `LlamaCppChatModel.OpenAsync(options)` | LLamaSharp |
+| `Scheduling` | `new RunScheduler(new EngineRunExecutor(engine))`, then `RunAsync(ct)` | none |
+| `WebSearch` | `new SearxngSearchProvider(options)`, `new WebPageFetcher(options)`, `new WebSearchService(provider, fetcher)` | AngleSharp |
+| `Testing` | `new InMemoryIndexStore()` | xunit.v3.assert, xunit.v3.extensibility.core |
+
+None of them depends on `Microsoft.Extensions.Hosting`, directly or through another package, and none names a type of the host or the container.
+Two third-party libraries refer to abstractions of `Microsoft.Extensions`: `Npgsql` to those of dependency injection and logging, `LLamaSharp` to
+those of logging and AI. They need no host and no container. All but `Microsoft.Extensions.AI.Abstractions`, a package that comes with LLamaSharp,
+are part of .NET 11.
+
+`tests/ContextIndex.Engine.NoHost.Tests` keeps it so. It reads the project files and the compiled assemblies (the abstractions of the host are part
+of .NET 11, so a package could use them without a reference), and creates the objects of the table; for `Embeddings.Onnx` and
+`Chat.LlamaCpp` only up to the message that the model is missing.
 
 ## Running in a generic host
 
