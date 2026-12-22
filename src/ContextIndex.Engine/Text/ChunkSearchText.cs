@@ -25,7 +25,8 @@ public static partial class ChunkSearchText
     /// <param name="path">A '/'-separated path, or null for documents that have none.</param>
     /// <param name="overlap">
     /// Also index the last words of the previous chunk, for chunks that are exact slices (<see cref="StreamingTextChunker"/>): a phrase
-    /// across the boundary is then found.
+    /// across the boundary is then found. A search for one of those words then also returns this chunk, whose text does not contain it,
+    /// so the engine's own pipeline does not use it.
     /// </param>
     public static IEnumerable<DocumentChunk> Apply(
         IEnumerable<DocumentChunk> chunks, string? title, string? path = null, bool overlap = false)

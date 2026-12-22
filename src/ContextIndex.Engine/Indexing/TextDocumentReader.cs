@@ -46,6 +46,10 @@ internal sealed class TextDocumentReader(
     private readonly int _bufferBytes = options.MaxBufferedBytes;
 
     /// <summary>Everything that decides whether and how a text is cut; the number grows when the code changes its output.</summary>
+    /// <remarks>
+    /// It did not grow when the end of the previous passage left the search text: the passages are the same, and a new number reads every
+    /// document again and drops its vectors. A rebuild (<see cref="IndexEngine.RebuildAsync"/>) renews the search text and reuses them.
+    /// </remarks>
     public string TextFingerprint { get; } = FormattableString.Invariant(
         $"engine-text:1:{source.Chunking.EffectiveTarget}:{source.Chunking.EffectiveMax}:{source.Chunking.LineNumbers}:{source.Chunking.SplitLongLines}:{source.HasPathKeys}:{source.SkipsGeneratedFiles}");
 
@@ -326,8 +330,12 @@ internal sealed class TextDocumentReader(
         }
     }
 
+    /// <summary>
+    /// A passage is found by its own words, its headings, the title and the path, never by the words of the passage before it: a hit is
+    /// cited with its page and lines, and the word has to be there.
+    /// </summary>
     private IEnumerable<DocumentChunk> Passages(IEnumerable<DocumentChunk> chunks, string? title, SourceEntry entry) =>
-        ChunkSearchText.Apply(WithoutFinalBreaks(chunks), title, _keysArePaths ? entry.Key : null, overlap: true);
+        ChunkSearchText.Apply(WithoutFinalBreaks(chunks), title, _keysArePaths ? entry.Key : null);
 
     /// <summary>
     /// The chunker returns exact slices, and a store joins the passages of a document with a line break

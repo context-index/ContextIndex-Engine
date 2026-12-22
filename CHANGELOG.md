@@ -30,6 +30,13 @@ New public API, no change of existing signatures, stored data or schema versions
   document. A stream that gives more or fewer bytes than its length is refused with `SourceDocumentChanged`. The protocol between the
   analyzer and its helper changed; the helper and the analyzer are always the same assembly.
 
+Fixed:
+
+- A keyword search no longer returns the passage after the one with the word. The engine added the last words (about 200 characters) of the
+  previous passage to the search text of every passage, so a hit could be cited with the wrong page or slide. Title, headings and path are
+  still searched. The index format is unchanged. Documents that are already indexed keep their old search text until they change or
+  `IndexEngine.RebuildAsync` rebuilds the collection, which reuses the stored vectors.
+
 ## 0.1.0-preview.1 (2026-12-21)
 
 First preview.
