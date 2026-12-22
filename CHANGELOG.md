@@ -22,6 +22,27 @@ No change of existing signatures, stored data or schema versions. No index rebui
   `LlamaCppModelOptions.GpuId` (`ContextIndex.Engine.Chat.LlamaCpp`). The id of a card stays the same after a restart, a driver update and a
   change of the order. A card that is gone is reported with the new code `GpuAdapterMissing`; no other GPU takes its place. The guarantees and
   their limits: `docs/PACKAGES.md`, "Choosing a graphics adapter". Devices chosen by index work as before.
+- `EngineMessageCodes.EmbeddingRuntimeTooOld`: the native ONNX Runtime of the application is older than its managed part needs. The message
+  names both versions. Before, a native library below 1.22 with the managed part 1.24.4 could end the process with an access violation, and an old
+  library with the managed part 1.32.0 was reported as `EmbeddingRuntimeMissing`. Native libraries below 1.23 are now always refused. A native
+  library newer than the managed part works; the tested combinations are in `docs/PACKAGES.md`.
+- `ContextIndex.Engine.Embeddings.Onnx` switches the telemetry of ONNX Runtime off directly before every session. Before, the second attempt to
+  open a model (without the later graph optimisations) relied on the switch of the first one.
+New public API, no change of existing signatures. No index rebuild is required.
+
+- A models folder can be shared by several applications (`docs/PACKAGES.md`, "Installing models"). `ModelInstaller.OpenModelAsync` and
+  `FolderModelSource.OpenModelAsync` compare the checksums and keep the files unchanged until the `ModelFolderLease` is disposed;
+  `OnnxEmbeddingProvider` does so at every load, which reads the model once more. `IEmbeddingModelSource.OpenModelAsync` has a default
+  implementation, and `ModelInstaller` implements the port.
+- `ModelInstallerOptions.Application` and `ConfirmReplaceAsync`: files another application put in the place of a model are replaced only after
+  a confirmation. New codes: `ModelFolderHasOtherFiles`, `ModelInUse`.
+
+Changed:
+
+- The installer no longer deletes files it did not install, a `model.json` of another application, or a model that appeared during a download;
+  it fails with `ModelFolderHasOtherFiles` instead.
+- Its work folders are now `.engine-staging` and `.engine-downloads`. `.staging` and `.downloads` can belong to other applications, whose
+  paused downloads it removed. Partial downloads of an earlier preview are not continued; delete those folders by hand if nothing else uses them.
 
 ## 0.1.0-preview.2 (2026-12-22)
 

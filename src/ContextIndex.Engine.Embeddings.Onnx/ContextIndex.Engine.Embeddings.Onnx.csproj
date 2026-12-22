@@ -23,6 +23,10 @@
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The locks of a shared models folder: the installer and the loader need the same ones, and neither package references the other. -->
+    <Compile Include="..\Shared\ModelFolderUse.cs" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="ContextIndex.Engine.Embeddings.Onnx.Tests" />
   </ItemGroup>
 </Project>
