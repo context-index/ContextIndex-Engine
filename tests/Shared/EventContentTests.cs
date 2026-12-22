@@ -18,7 +18,7 @@ namespace ContextIndex.Engine.Testing;
 /// The event sink receives no content: a whole index run over folders and files named by a marker, with the marker in texts, titles,
 /// queries and error messages, also when documents are refused, skipped or fail, when the embedder throws and when a run fails.
 /// </summary>
-public abstract class EventContentTests<TFactory> : StoreTestBase<TFactory>, IDisposable
+public abstract class EventContentTests<TFactory> : StoreTestBase<TFactory>
     where TFactory : IStoreFactory, new()
 {
     /// <summary>In every name, text and message of these tests. Not a hexadecimal digit, so no Guid contains it.</summary>
@@ -26,18 +26,21 @@ public abstract class EventContentTests<TFactory> : StoreTestBase<TFactory>, IDi
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ci-events-" + Guid.NewGuid().ToString("N"), Marker + "folder");
 
-    public void Dispose()
-    {
-        var parent = Path.GetDirectoryName(_root)!;
-        if (Directory.Exists(parent))
-        {
-            Directory.Delete(parent, recursive: true);
-        }
-        GC.SuppressFinalize(this);
-    }
-
     [Fact]
     public async Task A_whole_run_with_its_errors_and_searches_sends_no_content_to_the_sink()
+    {
+        // The base class is disposed asynchronously only, so the folder is removed here.
+        try
+        {
+            await RunAndCheckAsync();
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(_root)!, recursive: true);
+        }
+    }
+
+    private async Task RunAndCheckAsync()
     {
         Write($"{Marker}file-one.md", $"# {Marker}title\n\nThe cat sleeps on {Marker}text one.\n");
         Write($"sub {Marker}/{Marker}file-two.txt", $"An invoice for {Marker}text two.\n");

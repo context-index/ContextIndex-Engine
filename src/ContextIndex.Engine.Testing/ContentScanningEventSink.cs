@@ -61,6 +61,7 @@ public sealed class ContentScanningEventSink : IEngineEventSink
         }
     }
 
+    /// <inheritdoc/>
     public void Publish(EngineEvent engineEvent)
     {
         ArgumentNullException.ThrowIfNull(engineEvent);
