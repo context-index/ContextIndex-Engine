@@ -61,6 +61,88 @@ public abstract class HybridSearchTests<TFactory> : StoreTestBase<TFactory>
         Assert.False(result.HasMore);
     }
 
+    /// <summary>Forty passages with "the", "and" and "of", one about the question without any of its words, and one with a name.</summary>
+    private async Task<IndexStoreBase> OpenStoreWithCommonWordsAsync(bool embed = true)
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, [.. Enumerable.Range(0, 40).Select(i => Doc($"filler{i}", $"the and of the f{i}"))]);
+        await WriteAsync(store, Doc("meaning", "obst"), Doc("name", "the kelvano"));
+        if (embed)
+        {
+            var cosines = Enumerable.Range(0, 40).ToDictionary(i => $"the and of the f{i}", i => 0.8 - i / 100.0);
+            await EmbedAsync(store, new(cosines) { ["obst"] = 0.9, ["the kelvano"] = 0.1 });
+        }
+        return store;
+    }
+
+    [Fact]
+    public async Task Passages_with_only_common_words_of_the_query_do_not_push_down_the_one_found_by_its_meaning()
+    {
+        var store = await OpenStoreWithCommonWordsAsync();
+        using var searcher = Searcher(store);
+
+        // No passage has "harvest" or "apples": nothing is left for the keyword search, and the order is that of the meaning.
+        var result = await searcher.SearchAsync(new SearchQuery("the harvest of apples", [CollectionA]), Ct);
+        Assert.Equal((string[])["meaning", "filler0", "filler1"], Keys(result)[..3]);
+        Assert.Equal(SearchMode.Hybrid, result.ModeUsed);
+        Assert.All(result.Hits, hit => Assert.Equal(SearchMode.Semantic, hit.MatchedBy));
+
+        // A rare word still counts, however far away its meaning is.
+        var named = await searcher.SearchAsync(new SearchQuery("the kelvano", [CollectionA]), Ct);
+        Assert.Equal((string[])["name", "meaning"], Keys(named)[..2]);
+        Assert.Equal(SearchMode.Hybrid, named.Hits[0].MatchedBy);
+    }
+
+    [Fact]
+    public async Task Common_words_are_searched_when_the_query_has_no_others_and_in_keyword_mode()
+    {
+        var store = await OpenStoreWithCommonWordsAsync();
+        using var searcher = Searcher(store);
+
+        var common = await searcher.SearchAsync(new SearchQuery("of the", [CollectionA]) { Limit = 50 }, Ct);
+        Assert.Equal(41, common.Hits.Count(hit => hit.KeywordScore is not null));
+        var keyword = await searcher.SearchAsync(new SearchQuery("the harvest of apples", [CollectionA], SearchMode.Keyword) { Limit = 50 }, Ct);
+        Assert.Equal(41, keyword.Hits.Count);
+    }
+
+    [Theory]
+    [InlineData("no model")]
+    [InlineData("failing model")]
+    [InlineData("no vectors")]
+    public async Task Common_words_are_searched_when_passages_cannot_be_found_by_their_meaning(string reason)
+    {
+        var store = await OpenStoreWithCommonWordsAsync(embed: false);
+        using var searcher = Searcher(store, new HybridSearchOptions
+        {
+            EmbedderFor = _ => reason switch
+            {
+                "no model" => null,
+                "failing model" => new QueryEmbedder(Model, static (_, _) => throw new InvalidOperationException()),
+                _ => Embedder(),
+            },
+        });
+
+        var result = await searcher.SearchAsync(new SearchQuery("the harvest of apples", [CollectionA]) { Limit = 50 }, Ct);
+        Assert.Equal(41, result.Hits.Count);
+    }
+
+    [Fact]
+    public async Task A_term_is_common_in_more_than_ten_passages_and_a_tenth_of_them()
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, [.. Enumerable.Range(0, 120).Select(i => Doc($"d{i}", i < 12 ? "twelve all" : i < 25 ? "thirteen all" : "all"))]);
+        var query = new KeywordQuery("q", ["twelve", "thirteen", "all"], new SearchFilter([CollectionA])) { Limit = 200 };
+
+        async Task<int> CountAsync(params string[] terms) =>
+            (await store.KeywordSearchAsync(query with { Terms = terms, LeaveOutCommonTerms = true }, Ct)).Count;
+        Assert.Equal(120, (await store.KeywordSearchAsync(query, Ct)).Count);
+        Assert.Equal(12, await CountAsync("twelve", "thirteen", "all"));
+        Assert.Equal(0, await CountAsync("missing", "all"));
+        Assert.Equal(120, await CountAsync("thirteen", "all"));
+        Assert.Equal(0, await CountAsync());
+        Assert.Equal([10L, 10L, 12L], new[] { 0L, 109L, 120L }.Select(KeywordQuery.CommonTermLimit));
+    }
+
     [Fact]
     public async Task Keyword_and_semantic_mode_use_one_search()
     {

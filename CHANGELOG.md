@@ -7,6 +7,17 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
+## Unreleased
+
+No change of existing signatures, stored data or schema versions. No index rebuild is required.
+
+- A hybrid search leaves out words of the query that are in more than a tenth of the passages (and in more than 10), such as "the" or "of".
+  Each passage that had only such words was moved above the passages found by their meaning, so hybrid search was worse than semantic search,
+  most of all when the answer is in another language. Queries with no other words, keyword search, and hybrid searches in which passages have
+  no usable model or no vectors work as before. Numbers: `docs/MEASUREMENTS.md`.
+- `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
+  this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
+
 ## 0.1.0-preview.2 (2026-12-22)
 
 New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
