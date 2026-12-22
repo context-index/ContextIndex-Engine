@@ -323,7 +323,7 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
     }
 
     /// <summary>The fake helper, which breaks the protocol when a file asks for it.</summary>
-    private static PdfHelperCommand FakeHelper
+    internal static PdfHelperCommand FakeHelper
     {
         get
         {
