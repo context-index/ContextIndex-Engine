@@ -21,6 +21,8 @@ public sealed class ModelInstaller : IEmbeddingModelSource
     private const int BufferSize = 128 * 1024;
     private static readonly TimeSpan LockRetry = TimeSpan.FromMilliseconds(100);
 
+    private static readonly StringComparer FileNames = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
     private readonly ModelInstallerOptions _options;
     private readonly ModelDisk _disk;
     private readonly string _root;
@@ -217,6 +219,7 @@ public sealed class ModelInstaller : IEmbeddingModelSource
             EnsureNoLink(target);
         }
 
+        var before = ListFiles(target);
         var record = await ReadRecordAsync(model.Id, cancellationToken);
         var intact = await FindIntactFilesAsync(run, target, cancellationToken);
         var accepted = IsAccepted(model, record);
@@ -231,7 +234,7 @@ public sealed class ModelInstaller : IEmbeddingModelSource
         {
             throw new ModelException(new EngineMessage(EngineMessageCodes.ModelLicenceNotAccepted));
         }
-        var others = FindOtherFiles(model, record, intact, complete);
+        var others = FindOtherFiles(before, model, record, intact, complete);
         if (others.Count > 0 && !(_options.ConfirmReplaceAsync is { } confirm
             && await confirm(new ModelReplacement(model, [.. others.Select(file => file.Path)], record?.InstalledBy), cancellationToken)))
         {
@@ -266,8 +269,7 @@ public sealed class ModelInstaller : IEmbeddingModelSource
             }
             else
             {
-                await ActivateAsync(
-                    model.Id, staging, target, () => others.SequenceEqual(FindOtherFiles(model, record, intact, complete)), cancellationToken);
+                await ActivateAsync(model.Id, staging, target, before, cancellationToken);
             }
         }
         catch when (downloads is not null)
@@ -288,29 +290,23 @@ public sealed class ModelInstaller : IEmbeddingModelSource
     /// The files that would be lost and that this application did not install: they need a confirmation. Files that are carried over are not
     /// lost. A changed file the record lists is a damaged one when the record pins the same content as before.
     /// </summary>
-    private List<OtherFile> FindOtherFiles(ModelManifest model, InstalledModel? record, HashSet<ModelFile> intact, bool complete)
+    private List<OtherFile> FindOtherFiles(
+        List<OtherFile> files, ModelManifest model, InstalledModel? record, HashSet<ModelFile> intact, bool complete)
     {
-        var folder = new DirectoryInfo(FolderOf(model.Id));
-        if (!folder.Exists)
-        {
-            return [];
-        }
-        var known = new HashSet<string>(intact.Select(file => file.Path), StringComparer.OrdinalIgnoreCase);
+        var known = new HashSet<string>(intact.Select(file => file.Path), FileNames);
         if (record is not null && (ManifestRules.SameFiles(model, record.Model) || (!record.Found && record.InstalledBy == _options.Application)))
         {
             known.UnionWith(record.Model.Files.Select(file => file.Path));
         }
-        if (record is not null || !IsFileOfAnotherApplication(Path.Combine(folder.FullName, ManifestRules.RecordFileName)))
+        if (record is not null || !IsFileOfAnotherApplication(Path.Combine(FolderOf(model.Id), ManifestRules.RecordFileName)))
         {
             known.Add(ManifestRules.RecordFileName);
         }
-        return
-        [
-            .. ModelDisk.ListFiles(folder)
-                .Where(file => !known.Contains(file.Path) && (!complete || file.Path.Equals(ManifestRules.RecordFileName, StringComparison.OrdinalIgnoreCase)))
-                .OrderBy(file => file.Path, StringComparer.Ordinal),
-        ];
+        return [.. files.Where(file => !known.Contains(file.Path) && (!complete || FileNames.Equals(file.Path, ManifestRules.RecordFileName)))];
     }
+
+    private static List<OtherFile> ListFiles(string folder) =>
+        Directory.Exists(folder) ? [.. ModelDisk.ListFiles(new DirectoryInfo(folder)).OrderBy(file => file.Path, StringComparer.Ordinal)] : [];
 
     /// <summary>A <c>model.json</c> that is valid JSON but not a record. A damaged record is not valid JSON or has parts of one.</summary>
     private static bool IsFileOfAnotherApplication(string path)
@@ -501,12 +497,12 @@ public sealed class ModelInstaller : IEmbeddingModelSource
         }
     }
 
-    // isAsConfirmed: the files of other applications are still the ones that may be replaced. The transfer can take hours.
-    private async ValueTask ActivateAsync(string id, string staging, string target, Func<bool> isAsConfirmed, CancellationToken cancellationToken)
+    // before: the files that were there when it was decided what may be replaced. The transfer can take hours.
+    private async ValueTask ActivateAsync(string id, string staging, string target, List<OtherFile> before, CancellationToken cancellationToken)
     {
         var replaced = Path.Combine(Replaced, id);
         using var alone = await WaitUntilUnusedAsync(id, cancellationToken);
-        if (!isAsConfirmed())
+        if (!before.SequenceEqual(ListFiles(target)))
         {
             throw HasOtherFiles();
         }
