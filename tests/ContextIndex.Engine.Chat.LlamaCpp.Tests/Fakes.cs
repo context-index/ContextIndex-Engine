@@ -15,6 +15,8 @@ internal sealed class FakeBackend : ILlamaBackend
     private int _liveWeights;
     private int _liveGenerations;
     private int _mostGenerations;
+    private int _projectorLoads;
+    private int _liveProjectors;
 
     /// <summary>The tokens of every answer.</summary>
     public IReadOnlyList<string> Answer { get; set; } = ["Hello", " ", "world"];
@@ -59,6 +61,22 @@ internal sealed class FakeBackend : ILlamaBackend
 
     public GenerationSettings? Settings { get; private set; }
 
+    /// <summary>Runs when the projector is loaded, by the first image of loaded weights.</summary>
+    public Action OnProjectorLoad { get; set; } = () => { };
+
+    /// <summary>Runs for every prompt with images, after the projector was loaded.</summary>
+    public Action<IReadOnlyList<ChatImage>> OnPrepare { get; set; } = _ => { };
+
+    /// <summary>The tokens of one image.</summary>
+    public int TokensPerImage { get; set; } = 50;
+
+    public int ProjectorLoads => _projectorLoads;
+
+    public int LiveProjectors => _liveProjectors;
+
+    /// <summary>The images of every prompt with images.</summary>
+    public List<IReadOnlyList<ChatImage>> PreparedImages { get; } = [];
+
     public ILlamaVocabulary OpenVocabulary(LlamaCppModelOptions options)
     {
         VocabularyOpen = true;
@@ -91,9 +109,31 @@ internal sealed class FakeBackend : ILlamaBackend
         public void Dispose() => backend.VocabularyOpen = false;
     }
 
-    private sealed class Weights(FakeBackend backend, bool usesGpu) : ILlamaWeights
+    private sealed class Weights(FakeBackend backend, bool usesGpu) : ILlamaWeights, ILlamaVisionWeights
     {
+        private bool _projector;
+
         public bool UsesGpu => usesGpu;
+
+        public ILlamaImagePrompt Prepare(string prompt, IReadOnlyList<ChatImage> images, CancellationToken cancellationToken)
+        {
+            lock (this)
+            {
+                if (!_projector)
+                {
+                    Interlocked.Increment(ref backend._projectorLoads);
+                    backend.OnProjectorLoad();
+                    _projector = true;
+                    Interlocked.Increment(ref backend._liveProjectors);
+                }
+            }
+            backend.OnPrepare(images);
+            backend.PreparedImages.Add(images);
+            var words = prompt.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length + 1;
+            return new ImagePromptOf(prompt, words + (images.Count * backend.TokensPerImage));
+        }
+
+        public ILlamaGeneration Start(ILlamaImagePrompt prompt, GenerationSettings settings) => Start(((ImagePromptOf)prompt).Prompt, settings);
 
         public ILlamaGeneration Start(string prompt, GenerationSettings settings)
         {
@@ -105,7 +145,14 @@ internal sealed class FakeBackend : ILlamaBackend
             return new Generation(backend, backend.Rounds.Count > 0 ? backend.Rounds.Dequeue() : backend.Answer);
         }
 
-        public void Dispose() => Interlocked.Decrement(ref backend._liveWeights);
+        public void Dispose()
+        {
+            if (_projector)
+            {
+                Interlocked.Decrement(ref backend._liveProjectors);
+            }
+            Interlocked.Decrement(ref backend._liveWeights);
+        }
 
         private static void InterlockedMax(ref int target, int value)
         {
@@ -113,6 +160,13 @@ internal sealed class FakeBackend : ILlamaBackend
             while ((seen = Volatile.Read(ref target)) < value && Interlocked.CompareExchange(ref target, value, seen) != seen)
             {
             }
+        }
+    }
+
+    private sealed record ImagePromptOf(string Prompt, int Tokens) : ILlamaImagePrompt
+    {
+        public void Dispose()
+        {
         }
     }
 
