@@ -17,6 +17,11 @@ No change of existing signatures, stored data or schema versions. No index rebui
   no usable model or no vectors work as before. Numbers: `docs/MEASUREMENTS.md`.
 - `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
   this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
+- Every package except `Hosting` (and `Starter`, which brings it) works without a generic host and without a service container. This was so
+  before; now tests check the project files and the compiled assemblies, and create the main objects of each package. `docs/PACKAGES.md`,
+  "Without a host or a container".
+- `docs/proposals/RUNTIME-RESIDENCY-INVENTORY.md`: what `Chat.LlamaCpp` and `Embeddings.Onnx` offer for shared residency, placement, load
+  progress, a marker of a GPU start and a self-test, what is missing, and a small API for each missing part. No code changed.
 
 ## 0.1.0-preview.2 (2026-12-22)
 

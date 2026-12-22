@@ -1,0 +1,40 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An application that has no generic host and no service container: it references every package except Hosting and Starter. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>ContextIndex.Engine.NoHost.Tests</RootNamespace>
+    <!-- xUnit1051: tests pass TestContext.Current.CancellationToken where it matters; not every call needs it. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Code\ContextIndex.Engine.Analyzers.Code.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Documents\ContextIndex.Engine.Analyzers.Documents.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Pdf\ContextIndex.Engine.Analyzers.Pdf.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Chat\ContextIndex.Engine.Chat.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Chat.LlamaCpp\ContextIndex.Engine.Chat.LlamaCpp.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Embeddings.Onnx\ContextIndex.Engine.Embeddings.Onnx.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Models\ContextIndex.Engine.Models.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Scheduling\ContextIndex.Engine.Scheduling.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Store.PostgreSql\ContextIndex.Engine.Store.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Store.Sqlite\ContextIndex.Engine.Store.Sqlite.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.WebSearch\ContextIndex.Engine.WebSearch.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\PackageClosure.cs" LinkBase="Shared" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>
