@@ -35,6 +35,18 @@ public sealed record PdfAnalyzerOptions
     public int MaxHelpers { get; init; } = 2;
 
     /// <summary>
+    /// Documents that one helper process reads, one after the other, before it ends. 1: a new process for every document. More save the
+    /// start of a process for every document, which costs much more than reading a short one. Every limit still holds for each document;
+    /// a helper that crashes, is ended for time or memory, or runs out of memory ends, and the next document gets a new one. A helper that
+    /// waits 30 seconds without a document ends, too. Documents read by the same helper share its process: use 1 when a file that took over
+    /// the reader must not be able to see or change the text of later files.
+    /// </summary>
+    public int MaxDocumentsPerHelper { get; init; } = 1;
+
+    /// <summary>A helper process that reads several documents gets no new one after this time; it then ends.</summary>
+    public TimeSpan MaxHelperLifetime { get; init; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
     /// How the helper process is started. Null: with the .NET host the app itself runs on, which needs an app that is neither
     /// self-contained nor a single file. Such apps use <see cref="PdfHelperCommand.ThisApplication"/>.
     /// </summary>
@@ -59,6 +71,8 @@ public static class PdfAnalyzers
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxMemoryBytes, PdfAnalyzerOptions.MinMemoryBytes, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.MaxReadTime, TimeSpan.Zero, nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxHelpers, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxDocumentsPerHelper, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.MaxHelperLifetime, TimeSpan.Zero, nameof(options));
         return [new PdfAnalyzer(options, options.Helper ?? PdfHelperCommand.DotnetHost())];
     }
 }

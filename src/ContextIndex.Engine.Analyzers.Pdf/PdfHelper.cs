@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -17,16 +18,22 @@ using UglyToad.PdfPig.Tokens;
 namespace ContextIndex.Engine.Analyzers.Pdf;
 
 /// <summary>
-/// The helper process: reads one PDF file from its standard input and writes the text to its standard output. It opens no file and no
-/// connection.
+/// The helper process: reads PDF files from its standard input, one after the other, and writes the text of each to its standard output.
+/// It opens no file and no connection, and ends when its input ends.
 /// </summary>
 public static class PdfHelper
 {
     /// <summary>The first argument of a helper process; the limits follow.</summary>
     internal const string Argument = "--contextindex-pdf-helper";
 
-    /// <summary>What the helper writes before it takes the file: from then on a failure belongs to the file.</summary>
-    internal static ReadOnlySpan<byte> Ready => "contextindex-pdf-1\n"u8;
+    /// <summary>What the helper writes before it takes a file: from then on a failure belongs to the file.</summary>
+    internal static ReadOnlySpan<byte> Ready => "contextindex-pdf-2\n"u8;
+
+    /// <summary>
+    /// Before every file and every answer: the number of the request (8 bytes), which the answer repeats, and the length (4 bytes), both
+    /// little-endian.
+    /// </summary>
+    internal const int HeaderBytes = sizeof(long) + sizeof(int);
 
     /// <summary>
     /// The stack of the thread that reads the file, the same on every system. PdfPig follows some structures of a file with recursion, and
@@ -46,8 +53,11 @@ public static class PdfHelper
     /// </summary>
     internal const int MaxFormDepth = 100;
 
+    /// <summary>The library may catch the exception itself and go on with a part of the content.</summary>
+    private static volatile bool s_outOfMemory;
+
     /// <summary>
-    /// Reads a PDF file when the engine started this process for it. An app that uses <see cref="PdfHelperCommand.ThisApplication"/>
+    /// Reads PDF files when the engine started this process for them. An app that uses <see cref="PdfHelperCommand.ThisApplication"/>
     /// calls it first in <c>Main</c> and returns when the result is true.
     /// </summary>
     /// <param name="args">The arguments of <c>Main</c>.</param>
@@ -61,34 +71,79 @@ public static class PdfHelper
         }
         var maxPages = int.Parse(pages, CultureInfo.InvariantCulture);
         var maxCharacters = int.Parse(characters, CultureInfo.InvariantCulture);
+        AppDomain.CurrentDomain.FirstChanceException += (_, e) => s_outOfMemory |= e.Exception is OutOfMemoryException;
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
         output.Write(Ready);
         output.Flush();
-        // When the stack of the reader ends, the process ends; the analyzer refuses the file as DocumentReaderCrashed.
-        byte[] answer = [];
-        var reader = new Thread(() => answer = Answer(input, maxPages, maxCharacters), ReaderStackBytes) { Name = "PDF reader" };
-        reader.Start();
-        reader.Join();
-        output.Write(answer);
-        output.Flush();
+        using var files = new BlockingCollection<(long Request, byte[]? File)>();
+        new Thread(() => Receive(input, files)) { IsBackground = true }.Start();
+        var header = new byte[HeaderBytes];
+        foreach (var (request, file) in files.GetConsumingEnumerable())
+        {
+            var answer = Answer(file, maxPages, maxCharacters);
+            BinaryPrimitives.WriteInt64LittleEndian(header, request);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(sizeof(long)), answer.Length);
+            output.Write(header);
+            output.Write(answer);
+            output.Flush();
+            // The next file starts with the memory of an empty helper: the analyzer limits the memory of the whole process.
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        }
         return true;
     }
 
-    private static byte[] Answer(Stream input, int maxPages, int maxCharacters)
+    /// <summary>When the stack of the reader ends, the process ends; the analyzer refuses the file as DocumentReaderCrashed.</summary>
+    private static byte[] Answer(byte[]? file, int maxPages, int maxCharacters)
     {
-        // The library may catch the exception itself and go on with a part of the content.
-        var outOfMemory = false;
-        AppDomain.CurrentDomain.FirstChanceException += (_, e) => outOfMemory |= e.Exception is OutOfMemoryException;
+        byte[] answer = [];
+        var reader = new Thread(() => answer = Read(file, maxPages, maxCharacters), ReaderStackBytes) { Name = "PDF reader" };
+        reader.Start();
+        reader.Join();
+        return answer;
+    }
+
+    /// <summary>
+    /// Takes the files from the input: the number of the request, the length, then the bytes. It goes on reading while a file is read, so
+    /// that the helper ends as soon as the input ends: the app is done with it, or gone. The helper must not go on alone.
+    /// </summary>
+    private static void Receive(Stream input, BlockingCollection<(long Request, byte[]? File)> files)
+    {
+        try
+        {
+            var header = new byte[HeaderBytes];
+            while (input.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) == header.Length)
+            {
+                var request = BinaryPrimitives.ReadInt64LittleEndian(header);
+                byte[] file;
+                try
+                {
+                    file = new byte[BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(sizeof(long)))];
+                }
+                catch (OutOfMemoryException)
+                {
+                    // Null: larger than the memory of the helper. The rest of the input belongs to it, so it is the last file.
+                    files.Add((request, null));
+                    input.CopyTo(Stream.Null);
+                    break;
+                }
+                input.ReadExactly(file);
+                files.Add((request, file));
+            }
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException or EndOfStreamException or OverflowException)
+        {
+        }
+        Environment.Exit(2);
+    }
+
+    private static byte[] Read(byte[]? file, int maxPages, int maxCharacters)
+    {
+        s_outOfMemory = false;
         PdfText result;
         try
         {
-            var length = new byte[sizeof(int)];
-            input.ReadExactly(length);
-            var file = new byte[BinaryPrimitives.ReadInt32LittleEndian(length)];
-            input.ReadExactly(file);
-            EndWithTheApp(input);
-            result = Read(file, maxPages, maxCharacters);
+            result = file is null ? new PdfText { Failure = PdfFailure.Memory } : ReadText(file, maxPages, maxCharacters);
         }
         catch (PdfDocumentEncryptedException)
         {
@@ -98,28 +153,12 @@ public static class PdfHelper
         {
             result = new PdfText { Failure = PdfFailure.Damaged };
         }
-        return JsonSerializer.SerializeToUtf8Bytes(outOfMemory ? new PdfText { Failure = PdfFailure.Memory } : result, PdfText.Json);
+        return JsonSerializer.SerializeToUtf8Bytes(s_outOfMemory ? new PdfText { Failure = PdfFailure.Memory } : result, PdfText.Json);
     }
-
-    /// <summary>The analyzer keeps the input open while it waits. When the app dies, the helper must not go on alone.</summary>
-    private static void EndWithTheApp(Stream input) => new Thread(() =>
-    {
-        try
-        {
-            while (input.ReadByte() >= 0)
-            {
-            }
-        }
-        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
-        {
-        }
-        Environment.Exit(2);
-    })
-    { IsBackground = true }.Start();
 
     // Not UseActualText: the library gives the text to the first glyph, often a dot or a vowel mark beside the letter, and words fall apart.
     // RightToLeftText reads it from the marked content.
-    private static PdfText Read(byte[] file, int maxPages, int maxCharacters)
+    private static PdfText ReadText(byte[] file, int maxPages, int maxCharacters)
     {
         using var document = PdfDocument.Open(file, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true, ClipPaths = false });
         if (PageTreeDepth(document.Structure, MaxPageTreeDepth) > MaxPageTreeDepth)

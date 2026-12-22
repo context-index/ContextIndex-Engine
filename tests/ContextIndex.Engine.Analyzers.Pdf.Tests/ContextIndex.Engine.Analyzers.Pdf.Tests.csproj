@@ -19,6 +19,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Pdf\ContextIndex.Engine.Analyzers.Pdf.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
+    <!-- Built with the tests, but not part of them: the tests start it from its own output folder. -->
+    <ProjectReference Include="..\ContextIndex.Engine.Analyzers.Pdf.FakeHelper\ContextIndex.Engine.Analyzers.Pdf.FakeHelper.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
   <ItemGroup>
     <None Include="ArabicCorpus\*.txt;ArabicCorpus\*.pdf" CopyToOutputDirectory="PreserveNewest" />
