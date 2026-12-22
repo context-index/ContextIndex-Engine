@@ -7,6 +7,7 @@ using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using ContextIndex.Engine.Events;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
@@ -148,8 +149,11 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 
     /// <summary>Releases the memory of the weights now, unless an answer is being generated. The next answer loads them again.</summary>
     /// <returns>Whether the weights are out of memory.</returns>
-    public async Task<bool> UnloadAsync(CancellationToken cancellationToken = default)
+    public Task<bool> UnloadAsync(CancellationToken cancellationToken = default) => UnloadAsync(ModelUnloadReason.Requested, cancellationToken);
+
+    private async Task<bool> UnloadAsync(ModelUnloadReason reason, CancellationToken cancellationToken)
     {
+        var unloaded = false;
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -157,12 +161,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             {
                 return false;
             }
-            Unload();
+            unloaded = Unload();
             return true;
         }
         finally
         {
             _gate.Release();
+            PublishUnloaded(unloaded, reason);
         }
     }
 
@@ -182,7 +187,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             await _slots.WaitAsync();
         }
         await _idleTimer.DisposeAsync();
-        await UnloadAsync();
+        await UnloadAsync(ModelUnloadReason.Disposed, CancellationToken.None);
         lock (_vocabularyLock)
         {
             _vocabulary.Dispose();
@@ -377,16 +382,32 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private async Task<ILlamaWeights> AcquireAsync(CancellationToken caller, CancellationToken token)
     {
         await UnlessDisposedAsync(_gate.WaitAsync(token), caller);
+        ModelLoadMeasured? measured = null;
         try
         {
             if (_weights is null)
             {
                 var started = _options.TimeProvider.GetTimestamp();
-                _weights = await RunAsync(() => _backend.LoadWeights(_options, token), caller, token);
+                try
+                {
+                    _weights = await RunAsync(() => _backend.LoadWeights(_options, token), caller, token);
+                }
+                catch (Exception exception)
+                {
+                    var duration = _options.TimeProvider.GetElapsedTime(started);
+                    measured = exception is OperationCanceledException
+                        ? new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Cancelled, duration)
+                        : new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Failed, duration)
+                        {
+                            ErrorCode = exception is IEngineMessageException engine ? engine.ErrorCode : exception.GetType().Name,
+                        };
+                    throw;
+                }
                 _status = new LlamaCppModelStatus(true, _weights.UsesGpu, _options.TimeProvider.GetElapsedTime(started))
                 {
                     Warning = _options.GpuLayers > 0 && !_weights.UsesGpu ? new EngineMessage(EngineMessageCodes.ChatGpuUnavailable) : null,
                 };
+                measured = new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Loaded, _status.LoadTime) { Devices = 1, UsesGpu = _weights.UsesGpu };
             }
             _users++;
             return _weights;
@@ -394,11 +415,16 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         finally
         {
             _gate.Release();
+            if (measured is not null)
+            {
+                _options.Events?.Publish(measured);
+            }
         }
     }
 
     private async Task ReleaseAsync()
     {
+        var unloaded = false;
         await _gate.WaitAsync();
         try
         {
@@ -409,7 +435,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             }
             if (_options.IdleUnloadDelay == TimeSpan.Zero)
             {
-                Unload();
+                unloaded = Unload();
             }
             else
             {
@@ -419,31 +445,45 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         finally
         {
             _gate.Release();
+            PublishUnloaded(unloaded, ModelUnloadReason.Idle);
         }
     }
 
     private async Task UnloadIdleAsync()
     {
+        var unloaded = false;
         await _gate.WaitAsync();
         try
         {
             // An answer may have ended after this timer fired: it started the timer again.
             if (_users == 0 && _options.TimeProvider.GetElapsedTime(_lastUse) >= _options.IdleUnloadDelay)
             {
-                Unload();
+                unloaded = Unload();
             }
         }
         finally
         {
             _gate.Release();
+            PublishUnloaded(unloaded, ModelUnloadReason.Idle);
         }
     }
 
-    private void Unload()
+    /// <summary>Returns whether weights were in memory.</summary>
+    private bool Unload()
     {
+        var loaded = _weights is not null;
         _weights?.Dispose();
         _weights = null;
         _status = _status with { IsLoaded = false, UsesGpu = false };
+        return loaded;
+    }
+
+    private void PublishUnloaded(bool unloaded, ModelUnloadReason reason)
+    {
+        if (unloaded)
+        {
+            _options.Events?.Publish(new ModelUnloaded(ModelKind.Chat, reason));
+        }
     }
 
     /// <summary>Runs blocking native work on another thread and waits for its end also after a cancellation, so nothing runs on unnoticed.</summary>

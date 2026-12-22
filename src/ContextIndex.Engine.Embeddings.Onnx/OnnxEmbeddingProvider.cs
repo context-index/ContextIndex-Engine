@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 using System.Text.Json;
 using ContextIndex.Engine.Embeddings.Onnx.Tokenizers;
+using ContextIndex.Engine.Events;
 using Microsoft.ML.OnnxRuntime;
 
 namespace ContextIndex.Engine.Embeddings.Onnx;
@@ -64,6 +65,12 @@ public sealed record OnnxEmbeddingOptions
     /// an index store.
     /// </summary>
     public IProbeVectorStore? ProbeVectors { get; init; }
+
+    /// <summary>
+    /// Receives one <see cref="ModelLoadMeasured"/> per load and one <see cref="ModelUnloaded"/> when the model leaves the memory
+    /// (<see cref="ModelKind.Embedding"/>). Null: none.
+    /// </summary>
+    public IEngineEventSink? Events { get; init; }
 
     /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
@@ -180,10 +187,13 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     /// </summary>
     public bool Unload()
     {
+        bool detached;
         lock (_gate)
         {
-            return Detach();
+            detached = Detach();
         }
+        PublishUnloaded(detached, ModelUnloadReason.Requested);
+        return detached;
     }
 
     /// <inheritdoc/>
@@ -220,11 +230,13 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     /// <summary>Unloads the model. Calls that are still running finish.</summary>
     public async ValueTask DisposeAsync()
     {
+        bool detached;
         lock (_gate)
         {
             _disposed = true;
-            Detach();
+            detached = Detach();
         }
+        PublishUnloaded(detached, ModelUnloadReason.Disposed);
         if (_idleTimer is not null)
         {
             await _idleTimer.DisposeAsync();
@@ -271,7 +283,17 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             {
                 return loadedMeanwhile;
             }
-            var loaded = await Task.Run(() => LoadModelAsync(cancellationToken), cancellationToken);
+            var started = _options.TimeProvider.GetTimestamp();
+            LoadedModel loaded;
+            try
+            {
+                loaded = await Task.Run(() => LoadModelAsync(cancellationToken), cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                PublishLoad(started, null, exception);
+                throw;
+            }
             lock (_gate)
             {
                 if (_disposed)
@@ -280,12 +302,44 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                     throw new ObjectDisposedException(nameof(OnnxEmbeddingProvider));
                 }
                 loaded.Users = 1;
-                return _loaded = loaded;
+                _loaded = loaded;
             }
+            PublishLoad(started, loaded, null);
+            return loaded;
         }
         finally
         {
             _loading.Release();
+        }
+    }
+
+    private void PublishLoad(long started, LoadedModel? loaded, Exception? failure)
+    {
+        if (_options.Events is not { } events)
+        {
+            return;
+        }
+        var duration = _options.TimeProvider.GetElapsedTime(started);
+        events.Publish(failure switch
+        {
+            null => new ModelLoadMeasured(ModelKind.Embedding, ModelLoadOutcome.Loaded, duration)
+            {
+                Devices = loaded!.Devices.Count,
+                UsesGpu = loaded.Devices.Any(device => !string.Equals(device.Module.DeviceId, ExecutionProviders.Cpu.DeviceId, StringComparison.Ordinal)),
+            },
+            OperationCanceledException => new ModelLoadMeasured(ModelKind.Embedding, ModelLoadOutcome.Cancelled, duration),
+            _ => new ModelLoadMeasured(ModelKind.Embedding, ModelLoadOutcome.Failed, duration)
+            {
+                ErrorCode = failure is IEngineMessageException engine ? engine.ErrorCode : failure.GetType().Name,
+            },
+        });
+    }
+
+    private void PublishUnloaded(bool detached, ModelUnloadReason reason)
+    {
+        if (detached)
+        {
+            _options.Events?.Publish(new ModelUnloaded(ModelKind.Embedding, reason));
         }
     }
 
@@ -324,6 +378,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     private void UnloadIdle(TimeSpan idle)
     {
+        var detached = false;
         lock (_gate)
         {
             if (_disposed || _loaded is not { Users: 0 })
@@ -333,13 +388,14 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             var remaining = idle - _options.TimeProvider.GetElapsedTime(_lastUsed);
             if (remaining <= TimeSpan.Zero)
             {
-                Detach();
+                detached = Detach();
             }
             else
             {
                 _idleTimer!.Change(remaining, Timeout.InfiniteTimeSpan);
             }
         }
+        PublishUnloaded(detached, ModelUnloadReason.Idle);
     }
 
     /// <summary>Call under the lock.</summary>

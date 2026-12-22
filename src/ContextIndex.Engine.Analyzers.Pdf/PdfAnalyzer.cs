@@ -3,9 +3,11 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using ContextIndex.Engine.Analysis;
+using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Sources;
 using ContextIndex.Engine.Text;
 
@@ -97,24 +99,28 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
         var process = await TakeIdleAsync();
         if (process is null)
         {
+            var starting = Stopwatch.GetTimestamp();
             (process, var cause) = await HelperProcess.StartAsync(helper, options, cancellationToken);
             if (process is null)
             {
+                options.Events?.Publish(new PdfHelperEnded(PdfHelperEnd.NotStarted, 0, Stopwatch.GetElapsedTime(starting)));
                 return new HelperAnswer(HelperOutcome.Unavailable, Cause: cause);
             }
             Interlocked.Increment(ref _started);
+            options.Events?.Publish(new PdfHelperStarted(Stopwatch.GetElapsedTime(starting)));
         }
         HelperAnswer answer;
         try
         {
             answer = await process.ReadAsync(stream, options, cancellationToken);
         }
-        catch
+        catch (Exception exception)
         {
-            await process.DisposeAsync();
+            await EndAsync(process, exception is OperationCanceledException ? PdfHelperEnd.Cancelled : PdfHelperEnd.Failed);
             throw;
         }
-        if (answer.KeepsHelper && process.IsClean
+        var clean = process.IsClean;
+        if (answer.KeepsHelper && clean
             && process.Documents < options.MaxDocumentsPerHelper && process.Age < options.MaxHelperLifetime)
         {
             var documents = process.Documents;
@@ -126,9 +132,23 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
         }
         else
         {
-            await process.DisposeAsync();
+            await EndAsync(process, answer switch
+            {
+                { Outcome: HelperOutcome.Timeout } => PdfHelperEnd.Timeout,
+                { Outcome: HelperOutcome.TooMuchMemory } or { Text.Failure: PdfFailure.Memory } => PdfHelperEnd.TooMuchMemory,
+                { Outcome: HelperOutcome.TooMuchOutput } => PdfHelperEnd.TooMuchOutput,
+                { Outcome: HelperOutcome.Answered } when clean => PdfHelperEnd.Done,
+                _ => PdfHelperEnd.Crashed,
+            });
         }
         return answer;
+    }
+
+    /// <summary>Ends a helper and reports why.</summary>
+    private async ValueTask EndAsync(HelperProcess process, PdfHelperEnd reason)
+    {
+        await process.DisposeAsync();
+        options.Events?.Publish(new PdfHelperEnded(reason, process.Documents, process.Age));
     }
 
     private async Task<HelperProcess?> TakeIdleAsync()
@@ -145,11 +165,12 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
                 process = _idle[^1];
                 _idle.RemoveAt(_idle.Count - 1);
             }
-            if (process.IsClean && process.Age < options.MaxHelperLifetime)
+            var clean = process.IsClean;
+            if (clean && process.Age < options.MaxHelperLifetime)
             {
                 return process;
             }
-            await process.DisposeAsync();
+            await EndAsync(process, clean ? PdfHelperEnd.Done : PdfHelperEnd.Crashed);
         }
     }
 
@@ -164,7 +185,7 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
                 return;
             }
         }
-        await process.DisposeAsync();
+        await EndAsync(process, PdfHelperEnd.Idle);
     }
 
     /// <summary>PDF readers accept other bytes before the signature.</summary>
