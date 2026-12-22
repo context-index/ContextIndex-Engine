@@ -59,9 +59,12 @@ internal sealed class HelperProcess : IAsyncDisposable
     private readonly Task _errors;
     private readonly long _started = Stopwatch.GetTimestamp();
 
-    /// <summary>The answers the helper wrote: the number of the request and the text; null text: longer than allowed.</summary>
-    private readonly Channel<(long Request, byte[]? Text)> _answers = Channel.CreateUnbounded<(long, byte[]?)>(
-        new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+    /// <summary>
+    /// The answers the helper wrote: the number of the request and the text; null text: longer than allowed. One at a time: a helper that
+    /// writes answers nobody takes waits, and its memory is not the host's.
+    /// </summary>
+    private readonly Channel<(long Request, byte[]? Text)> _answers = Channel.CreateBounded<(long, byte[]?)>(
+        new BoundedChannelOptions(1) { SingleReader = true, SingleWriter = true });
 
     private Task _receiving = Task.CompletedTask;
 
@@ -192,6 +195,8 @@ internal sealed class HelperProcess : IAsyncDisposable
         await _process.WaitForExitAsync(CancellationToken.None);
         await _watching.CancelAsync();
         await _watchdog;
+        // A receiver that waits to hand over an answer nobody takes stops with the channel.
+        _answers.Writer.TryComplete();
         await _receiving;
         await _errors.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         _process.Dispose();
@@ -295,7 +300,7 @@ internal sealed class HelperProcess : IAsyncDisposable
                 var size = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(sizeof(long)));
                 if (size < 0 || size > _maxAnswerBytes)
                 {
-                    _answers.Writer.TryWrite((0, null));
+                    await _answers.Writer.WriteAsync((0, null));
                     break;
                 }
                 var text = new byte[size];
@@ -304,10 +309,10 @@ internal sealed class HelperProcess : IAsyncDisposable
                     break;
                 }
                 Interlocked.Add(ref _received, size);
-                _answers.Writer.TryWrite((BinaryPrimitives.ReadInt64LittleEndian(header), text));
+                await _answers.Writer.WriteAsync((BinaryPrimitives.ReadInt64LittleEndian(header), text));
             }
         }
-        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException or ChannelClosedException)
         {
             // The process has ended.
         }
