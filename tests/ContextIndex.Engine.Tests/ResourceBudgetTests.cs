@@ -88,6 +88,18 @@ public sealed class ResourceBudgetTests : StoreTestBase<InMemoryStoreFactory>
     private static async Task<string[]> KeysAsync(IndexStoreBase store) =>
         [.. (await store.GetDocumentStatesAsync(CollectionA, SourceA, Ct)).Select(state => state.Key).Order(StringComparer.Ordinal)];
 
+    /// <summary>The batch is committed right after the wait has started, on the run's thread.</summary>
+    private static async Task<string[]> KeysWhenAsync(IndexStoreBase store, int count)
+    {
+        var until = DateTime.UtcNow.AddSeconds(30);
+        string[] keys;
+        while ((keys = await KeysAsync(store)).Length < count && DateTime.UtcNow < until)
+        {
+            await Task.Delay(10, Ct);
+        }
+        return keys;
+    }
+
     private async Task<(IndexStoreBase Store, EngineStoreOpenResult Opened)> OpenAsync(IndexStoreBase? store = null)
     {
         store ??= CreateStore();
@@ -179,14 +191,15 @@ public sealed class ResourceBudgetTests : StoreTestBase<InMemoryStoreFactory>
         var run = pipeline.RunAsync(CollectionA, [ConnectorSource.Create(SourceA, connector)], cancellationToken: Ct).AsTask();
         await recording.Waiting.WaitAsync(TimeSpan.FromSeconds(30), Ct);
         // Within one batch of 64: without the pause nothing would be written yet.
-        Assert.Equal(["d00.txt", "d01.txt", "d02.txt", "d03.txt"], await KeysAsync(open.Store));
+        Assert.Equal(["d00.txt", "d01.txt", "d02.txt", "d03.txt"], await KeysWhenAsync(open.Store, 4));
         Assert.False(run.IsCompleted);
+        Assert.Equal(4, connector.TakeReads().Length);
 
         budget.Resume(WorkKind.Indexing);
         var result = await run.WaitAsync(TimeSpan.FromSeconds(30), Ct);
         Assert.Equal(IndexRunState.Completed, result.Run.State);
         Assert.Equal(Documents, (await KeysAsync(open.Store)).Length);
-        Assert.Equal(Documents, connector.TakeReads().Length);
+        Assert.Equal(Documents - 4, connector.TakeReads().Length);
     }
 
     [Fact]
@@ -210,6 +223,13 @@ public sealed class ResourceBudgetTests : StoreTestBase<InMemoryStoreFactory>
 
         var run = pipeline.RunAsync(CollectionA, [ConnectorSource.Create(SourceA, connector)], cancellationToken: cancel.Token).AsTask();
         await recording.Waiting.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        Assert.Equal(4, (await KeysWhenAsync(open.Store, 4)).Length);
+        // The checkpoint is written after the batch.
+        var until = DateTime.UtcNow.AddSeconds(30);
+        while (await open.Store.GetMetaAsync($"engine.run.{SourceA:D}.checkpoint", Ct) is null && DateTime.UtcNow < until)
+        {
+            await Task.Delay(10, Ct);
+        }
         await cancel.CancelAsync();
         var cancelled = await run.WaitAsync(TimeSpan.FromSeconds(30), Ct);
         Assert.Equal(IndexRunState.Cancelled, cancelled.Run.State);
@@ -255,7 +275,9 @@ public sealed class ResourceBudgetTests : StoreTestBase<InMemoryStoreFactory>
         var limited = await RunAsync(new ResourceLimits { MaxMemoryBytes = 200 }, "limited");
 
         Assert.Equal(1, unlimited.Upserts);
-        Assert.Equal(unlimited, others);
+        Assert.Equal(unlimited.Upserts, others.Upserts);
+        Assert.Equal(unlimited.Keys, others.Keys);
+        Assert.Equal(Documents, limited.Keys.Length);
         Assert.Equal(unlimited.Keys, limited.Keys);
         Assert.InRange(limited.Upserts, 4, Documents);
     }

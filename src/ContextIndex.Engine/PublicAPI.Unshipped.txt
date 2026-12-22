@@ -17,6 +17,8 @@ ContextIndex.Engine.Embeddings.CollectionEmbedderOptions
 ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.<Clone>$() -> ContextIndex.Engine.Embeddings.CollectionEmbedderOptions!
 ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.AllowSpaceChange.get -> bool
 ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.AllowSpaceChange.init -> void
+ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.Budget.get -> ContextIndex.Engine.Resources.IResourceBudget!
+ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.Budget.init -> void
 ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.CollectionEmbedderOptions() -> void
 ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.Equals(ContextIndex.Engine.Embeddings.CollectionEmbedderOptions? other) -> bool
 ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
@@ -49,6 +51,7 @@ ContextIndex.Engine.EngineBuilder.AddAnalyzers(System.Collections.Generic.IEnume
 ContextIndex.Engine.EngineBuilder.OpenAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.IndexEngine!>
 ContextIndex.Engine.EngineBuilder.UseEmbeddings(ContextIndex.Engine.Embeddings.IEmbeddingProvider! provider, bool allowSpaceChange = false) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseEvents(ContextIndex.Engine.Events.IEngineEventSink! events) -> ContextIndex.Engine.EngineBuilder!
+ContextIndex.Engine.EngineBuilder.UseResourceBudget(ContextIndex.Engine.Resources.IResourceBudget! budget) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseRunJournal(ContextIndex.Engine.Runs.IRunJournal! journal) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseStore(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.Storage.StoreOpenMode mode = ContextIndex.Engine.Storage.StoreOpenMode.ReadWrite) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseStores(ContextIndex.Engine.Stores.StoreSet! stores) -> ContextIndex.Engine.EngineBuilder!
@@ -199,6 +202,8 @@ ContextIndex.Engine.Indexing.IndexPipelineOptions.Analyzers.get -> System.Collec
 ContextIndex.Engine.Indexing.IndexPipelineOptions.Analyzers.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.BatchSize.get -> int
 ContextIndex.Engine.Indexing.IndexPipelineOptions.BatchSize.init -> void
+ContextIndex.Engine.Indexing.IndexPipelineOptions.Budget.get -> ContextIndex.Engine.Resources.IResourceBudget!
+ContextIndex.Engine.Indexing.IndexPipelineOptions.Budget.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.Equals(ContextIndex.Engine.Indexing.IndexPipelineOptions? other) -> bool
 ContextIndex.Engine.Indexing.IndexPipelineOptions.IndexPipelineOptions() -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.MaxAnalysisTime.get -> System.TimeSpan

@@ -8,6 +8,7 @@ using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Rebuilding;
+using ContextIndex.Engine.Resources;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Searching;
 using ContextIndex.Engine.Storage;
@@ -44,6 +45,7 @@ public sealed class EngineBuilder
     private IRunJournal _journal = new InMemoryRunJournal();
     private IWriteLease? _writeLease;
     private IEngineEventSink? _events;
+    private IResourceBudget? _budget;
     private readonly List<IDocumentAnalyzer> _analyzers = [];
     private IEmbeddingProvider? _embeddings;
     private bool _allowSpaceChange;
@@ -110,6 +112,17 @@ public sealed class EngineBuilder
     }
 
     /// <summary>
+    /// Replaces <see cref="IndexPipelineOptions.Budget"/>: limits and pauses the index runs, and pauses the embedding after them and in a
+    /// rebuild. An embedding provider gets its limits through its own options; give it the same budget.
+    /// </summary>
+    public EngineBuilder UseResourceBudget(IResourceBudget budget)
+    {
+        ArgumentNullException.ThrowIfNull(budget);
+        _budget = budget;
+        return this;
+    }
+
+    /// <summary>
     /// Turns on search by meaning; without it the engine searches by words only.
     /// <list type="bullet">
     /// <item><see cref="IndexEngine.SyncAsync"/> gives the pending passages their vectors after a completed run. When that fails, the run
@@ -147,6 +160,7 @@ public sealed class EngineBuilder
             {
                 Analyzers = [.. _options.Indexing.Analyzers, .. _analyzers],
                 WriteLease = _writeLease ?? _options.Indexing.WriteLease,
+                Budget = _budget ?? _options.Indexing.Budget,
                 Runner = _options.Indexing.Runner with { Events = _events ?? _options.Indexing.Runner.Events },
             },
             Search = _options.Search with { Events = _events ?? _options.Search.Events },
