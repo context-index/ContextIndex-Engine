@@ -36,7 +36,10 @@ public enum StructuredFormat
 /// surrogate pair). As with <see cref="StreamingTextChunker"/>, chunks are exact, contiguous slices: their concatenation is the text.
 /// The result depends only on the text, the format and the sizes.
 /// </summary>
-/// <remarks>The whole text is held in memory, with a few bytes per JSON value; the index pipeline uses it only for texts it holds anyway.</remarks>
+/// <remarks>
+/// Works on the whole text in memory; the positions of every JSON value are kept while it runs. The index pipeline uses it only for texts it
+/// holds in memory anyway (up to <c>IndexPipelineOptions.MaxBufferedBytes</c>).
+/// </remarks>
 public static class StructuredTextChunker
 {
     private const int MaxNameLength = 80;

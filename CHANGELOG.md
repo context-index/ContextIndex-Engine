@@ -18,6 +18,13 @@ No change of existing signatures, stored data or schema versions. No index rebui
 - `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
   this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
 
+- `StructuredTextChunker` and `StructuredFormat` (`ContextIndex.Engine.Text`): passages of JSON, JSON Lines, CSV and TSV that never end inside a
+  row, an array element or an object member up to the maximum size, with the columns or the JSON path in `HeadingPath`. Larger records are cut
+  between their members, single long values safely; input that is not of the format is cut like text, without an error.
+  `ChunkerOptions.StructuredRecords` (off by default) lets the index pipeline use it for documents of these kinds; with it off, nothing
+  changes and existing indexes are not read again. On invented documents with SQLite, the first keyword hit held the whole asked record for
+  101 of 101 queries instead of 87 on nested JSON, and 152 of 152 instead of 148 on a CSV table of 5,000 rows (`docs/MEASUREMENTS.md`).
+
 ## 0.1.0-preview.2 (2026-12-22)
 
 New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.

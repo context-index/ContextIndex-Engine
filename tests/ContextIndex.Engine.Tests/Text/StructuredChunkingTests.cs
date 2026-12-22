@@ -222,6 +222,26 @@ public sealed class StructuredChunkingTests
         }
     }
 
+    [Fact]
+    public void A_document_of_the_buffer_size_costs_linear_time_and_bounded_memory()
+    {
+        // The largest text the pipeline gives the chunker by default (1 MiB), as values that are as small as possible.
+        var flat = "[" + string.Join(',', Enumerable.Range(0, 150_000)) + "]";
+        var rows = "a,b\n" + string.Concat(Enumerable.Repeat("1,2\n", 250_000));
+        foreach (var (text, format) in new[] { (flat, StructuredFormat.Json), (rows, StructuredFormat.Csv) })
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert.True(StructuredTextChunker.TryChunk(text, format, null, out var chunks));
+            watch.Stop();
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            TestContext.Current.SendDiagnosticMessage($"{format}: {text.Length:N0} characters, {chunks.Count:N0} passages, {watch.ElapsedMilliseconds} ms, {allocated / 1_000_000} MB allocated");
+            Assert.Equal(text, string.Concat(chunks.Select(chunk => chunk.Text)));
+            Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+            Assert.InRange(allocated, 0, 200L * text.Length);
+        }
+    }
+
     [Theory]
     [InlineData("data.json", StructuredFormat.Json)]
     [InlineData("conf/settings.JSONC", StructuredFormat.Json)]

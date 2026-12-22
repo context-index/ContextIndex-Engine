@@ -51,6 +51,26 @@ of one of four languages are no longer common in a mixed index, and most of the 
 constant of the rank fusion (5 to 20), fewer candidates, less weight for keywords, leaving out keyword hits far below the best one, and a
 fixed list of stop words.
 
+## Structured records (JSON, JSON Lines, CSV)
+
+How measured: `SqliteStructuredChunkingQualityTests` (in `tests/ContextIndex.Engine.Store.Sqlite.Tests`) on 2026-12-22, Debug build, default
+sizes (target 1,200, maximum 2,400 characters). Three invented documents: `store.json` (pretty-printed, 400 customers and 300 orders with
+1 to 6 items each, 700 records), `customers.csv` (5,000 rows, every 7th with a quoted comma, every 50th with a line break inside quotes) and
+`events.jsonl` (3,000 records). Each document is indexed into SQLite by the pipeline, once with the default chunking and once with
+`ChunkerOptions.StructuredRecords`. A query is a record's unique invented name and a field (`Jokaloka city`, `Cekaloka balance`). It is
+answered when the first keyword hit holds the whole record. "Cut" counts records that a passage boundary splits, from the chunkers alone.
+
+| Document | Records | Cut before / after | Queries | Answered before / after | Passages before / after | Passages with columns or path before / after |
+|---|---:|---:|---:|---:|---:|---:|
+| `store.json` | 700 | 91 / 0 | 101 | 87 / 101 | 95 / 156 | 0 / 156 |
+| `customers.csv` | 5,000 | 4 / 0 | 152 | 148 / 152 | 254 / 254 | 254 / 254 |
+| `events.jsonl` | 3,000 | 0 / 0 | 50 | 50 / 50 | 95 / 180 | 0 / 0 |
+
+Before, pretty-printed JSON is plain text without paragraphs: a passage ends at the line break before the maximum, so one record in eight
+was cut, and no passage said which array it came from. CSV passages already named their columns, but a row with a line break inside quotes
+could be cut there. JSON Lines records are lines and were never cut; the structured passages are smaller because they are filled up to the
+target, not up to the maximum.
+
 ## Deployment size of the SQLite store closure
 
 How measured: `ClosureTests.The_win_x64_deployment_size_of_the_sqlite_store_closure_is_measured` sums the engine assemblies of the
