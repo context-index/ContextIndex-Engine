@@ -35,7 +35,7 @@ public sealed class ChatOrchestrator
         var limits = _options.Limits;
         if (limits.MaxOutputTokens <= 0 || limits.MaxHistoryTurns < 0 || limits.HistoryShare is not (>= 0 and <= 1) || limits.MaxToolRounds < 0
             || limits.MaxToolCallsPerRound <= 0 || limits.MaxToolResultTokens <= 0 || limits.MaxToolArgumentLength <= 0
-            || limits.ApprovalTimeout <= TimeSpan.Zero || limits.ToolTimeout <= TimeSpan.Zero)
+            || limits.ApprovalTimeout <= TimeSpan.Zero || limits.ToolTimeout <= TimeSpan.Zero || limits.MaxImages < 0)
         {
             throw new ArgumentException("A limit is out of range.", nameof(options));
         }
@@ -58,6 +58,10 @@ public sealed class ChatOrchestrator
         if (string.IsNullOrWhiteSpace(request.Question))
         {
             throw new ArgumentException("The question is empty.", nameof(request));
+        }
+        if (request.Attachments is null || request.Attachments.Any(attachment => attachment is null))
+        {
+            throw new ArgumentException("An attachment is missing.", nameof(request));
         }
         if (request.Search is not null && _options.Retriever is null)
         {
@@ -115,6 +119,18 @@ public sealed class ChatOrchestrator
         cancellationToken.ThrowIfCancellationRequested();
         var limits = _options.Limits;
         var warnings = new List<EngineMessage>();
+        if (request.Attachments.Count > 0)
+        {
+            // Before the search: a turn the model cannot answer costs nothing.
+            if (!_model.Info.SupportsImages)
+            {
+                throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatImageUnsupported));
+            }
+            if (request.Attachments.Count > limits.MaxImages)
+            {
+                throw new ChatFailureException(EngineMessage.Create(EngineMessageCodes.ChatTooManyImages, ("MaxImages", limits.MaxImages)));
+            }
+        }
         IReadOnlyList<ChatTurn> history = request.ConversationId is { } conversationId && limits.MaxHistoryTurns > 0
             ? await _options.Conversations!.LoadAsync(conversationId, limits.MaxHistoryTurns, cancellationToken)
             : [];

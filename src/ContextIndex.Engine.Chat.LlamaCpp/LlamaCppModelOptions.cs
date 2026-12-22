@@ -53,6 +53,20 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// <summary>The clock.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
+    /// <summary>
+    /// The image projector of a vision model (its <c>mmproj</c> GGUF file); null: the model reads no images. It is loaded by the first image,
+    /// not with the model, kept with the weights and released with them. A missing or unsuitable file fails only the turns with images
+    /// (<see cref="EngineMessageCodes.ChatProjectorNotFound"/>, <see cref="EngineMessageCodes.ChatProjectorLoadFailed"/>); answers to text
+    /// stay as they are.
+    /// </summary>
+    public string? ProjectorPath { get; init; }
+
+    /// <summary>
+    /// The tokens one image is expected to take at most (<see cref="ChatModelInfo.ImageTokens"/>), so that a prompt keeps room for its images.
+    /// The model counts them exactly before it answers and refuses a prompt that does not fit.
+    /// </summary>
+    public int ImageTokens { get; init; } = 1024;
+
     internal int EffectiveThreads =>
         Threads > 0 ? Threads : Math.Clamp(Environment.ProcessorCount > 4 ? Environment.ProcessorCount / 2 : Environment.ProcessorCount, 1, 32);
 
@@ -75,6 +89,7 @@ public sealed record LlamaCppModelOptions(string ModelPath)
         {
             throw new ArgumentOutOfRangeException(nameof(IdleUnloadDelay));
         }
+        ProjectorFile.Validate(this);
     }
 }
 

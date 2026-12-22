@@ -225,6 +225,18 @@ public static class EngineMessageCodes
     public const string ChatToolLimitReached = "ChatToolLimitReached";
     /// <summary>The audit of a tool call failed.</summary>
     public const string ChatToolAuditFailed = "ChatToolAuditFailed";
+    /// <summary>The chat model cannot read images, or not this one.</summary>
+    public const string ChatImageUnsupported = "ChatImageUnsupported";
+    /// <summary>An image is not a PNG, JPEG, GIF or BMP file of its stated media type, or it is damaged.</summary>
+    public const string ChatImageInvalid = "ChatImageInvalid";
+    /// <summary>An image has more bytes or pixels than allowed.</summary>
+    public const string ChatImageTooLarge = "ChatImageTooLarge";
+    /// <summary>A question has more images than allowed.</summary>
+    public const string ChatTooManyImages = "ChatTooManyImages";
+    /// <summary>The image projector file of the chat model does not exist.</summary>
+    public const string ChatProjectorNotFound = "ChatProjectorNotFound";
+    /// <summary>The image projector of the chat model cannot be loaded: the file is damaged, of another kind or does not fit the model.</summary>
+    public const string ChatProjectorLoadFailed = "ChatProjectorLoadFailed";
     /// <summary>The web address may not be requested: scheme, port, sign-in data or length.</summary>
     public const string WebUrlNotAllowed = "WebUrlNotAllowed";
     /// <summary>The web address leads to this computer, a private network or another address that is not public.</summary>
@@ -343,6 +355,12 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatGpuUnavailable] = "No graphics processor is available to the chat model; it runs on the processor.",
         [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",
         [EngineMessageCodes.ChatToolAuditFailed] = "The audit of a tool call failed ({Error}).",
+        [EngineMessageCodes.ChatImageUnsupported] = "The chat model cannot read this image.",
+        [EngineMessageCodes.ChatImageInvalid] = "The image is not a PNG, JPEG, GIF or BMP file of the stated type, or it is damaged.",
+        [EngineMessageCodes.ChatImageTooLarge] = "The image is too large: at most {MaxBytes} bytes and {MaxPixels} pixels are allowed.",
+        [EngineMessageCodes.ChatTooManyImages] = "A question can have at most {MaxImages} images.",
+        [EngineMessageCodes.ChatProjectorNotFound] = "The image projector file of the chat model does not exist.",
+        [EngineMessageCodes.ChatProjectorLoadFailed] = "The image projector of the chat model cannot be loaded ({Error}).",
         [EngineMessageCodes.WebUrlNotAllowed] = "The web address is not allowed: {Reason}.",
         [EngineMessageCodes.WebAddressBlocked] = "The web address does not lead to a public internet address.",
         [EngineMessageCodes.WebTooManyRedirects] = "The web server redirected more than {MaxRedirects} times.",

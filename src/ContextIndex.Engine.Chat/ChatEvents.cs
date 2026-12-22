@@ -28,6 +28,14 @@ public sealed record ChatTurnRequest(string Question)
 
     /// <summary>The model may ask for the registered tools.</summary>
     public bool AllowTools { get; init; } = true;
+
+    /// <summary>
+    /// Images for the question, for a model with <see cref="ChatModelInfo.SupportsImages"/>; empty: none. Only the question of this turn carries
+    /// them: earlier turns of a conversation are text. A model that cannot read images fails the turn with
+    /// <see cref="EngineMessageCodes.ChatImageUnsupported"/>, more than <see cref="ChatLimits.MaxImages"/> with
+    /// <see cref="EngineMessageCodes.ChatTooManyImages"/>.
+    /// </summary>
+    public IReadOnlyList<ChatAttachment> Attachments { get; init; } = [];
 }
 
 /// <summary>What happens during a turn, in order. The last event of a finished turn is <see cref="ChatTurnCompleted"/>.</summary>
