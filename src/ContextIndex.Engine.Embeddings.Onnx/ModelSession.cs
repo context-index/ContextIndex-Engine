@@ -166,6 +166,9 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
     /// <summary>The model is disposed when its last user leaves; guarded by the provider.</summary>
     public bool Retired { get; set; }
 
+    /// <summary>Loaded without the GPUs of the devices, because the resource budget did not allow them.</summary>
+    public bool WithoutGpu { get; init; }
+
     public async ValueTask<PooledDevice> RentAsync(CancellationToken cancellationToken)
     {
         await _available.WaitAsync(cancellationToken);

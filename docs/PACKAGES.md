@@ -41,7 +41,7 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence) | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence) | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
@@ -444,6 +444,35 @@ not carried over. An application with ids of its own can find the card by `Vendo
 CUDA devices of ONNX Runtime (`Cuda(index)`) have no stable id yet.
 
 The id is the same on every start of the machine. It contains no serial number, but it can recognise a machine: keep it local.
+
+## Resource budget
+
+`IResourceBudget` (`ContextIndex.Engine.Resources`, in `Abstractions`) tells the engine how much of the computer a kind of work
+(`WorkKind.Indexing`, `Embedding`, `Chat`) may use, that it is background work, and when it has to wait, for example while the computer runs on
+battery or the user is working. The engine never reads the battery or the user's activity: the host does, and pauses and resumes the work.
+`ResourceBudget` is a budget the host sets (`SetLimits`, `Pause`, `Resume`); without one, `UnlimitedResourceBudget` changes nothing. Design and
+measurements: [proposals/RESOURCE-BUDGET.md](proposals/RESOURCE-BUDGET.md).
+
+```csharp
+var budget = new ResourceBudget();
+var provider = new OnnxEmbeddingProvider(model, source, new OnnxEmbeddingOptions { Budget = budget });
+await using var engine = await EngineBuilder.Create().UseStore(store).UseEmbeddings(provider).UseResourceBudget(budget).OpenAsync();
+
+budget.Pause(WorkKind.Indexing);                 // on battery
+budget.Pause(WorkKind.Embedding);
+budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowGpu = false, Background = true });
+```
+
+| Who | Pause | `MaxThreads` | `MaxMemoryBytes` | `AllowGpu = false` | `Background` |
+|---|---|---|---|---|---|
+| `IndexPipeline` and rebuilds (`IndexPipelineOptions.Budget`, `EngineBuilder.UseResourceBudget`) | before every source and every document; the documents read so far are committed first | met already: one document at a time | a batch is written when its passages hold this many bytes (default 8,000,000) | uses no GPU | no change |
+| `CollectionEmbedder` (`CollectionEmbedderOptions.Budget`; the engine passes its own) | before every page | met already: one call at a time | the provider's | the provider's | the provider's |
+| `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time | the estimated working memory stays within it too | the processor only; a model loaded with a GPU is loaded again at the next call | passages at a thread priority below normal |
+| `LlamaCppChatModel` | not yet | not yet | not yet | not yet | not yet |
+
+The limits are read at the start of every source and every call, so a change counts from the next one. A paused index run stays `Running` in
+the journal and keeps its write lease. Cancelling it while it waits ends it `Cancelled`, and the next run goes on after the committed
+documents.
 
 ## Document analyzers
 

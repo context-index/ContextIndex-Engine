@@ -165,6 +165,7 @@ public sealed class IndexEngine : IAsyncDisposable
                 Events = _options.Indexing.Runner.Events,
                 TimeProvider = _options.Indexing.Runner.TimeProvider,
                 AllowSpaceChange = _allowSpaceChange,
+                Budget = _options.Indexing.Budget,
             });
             // On the thread pool: a local model may work synchronously.
             var embedded = await Task.Run(() => embedder.RunAsync(collectionId, result.Run.Id, cancellationToken), cancellationToken);

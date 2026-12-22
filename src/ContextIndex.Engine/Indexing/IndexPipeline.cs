@@ -8,6 +8,7 @@ using System.Runtime.ExceptionServices;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Files;
 using ContextIndex.Engine.Rebuilding;
+using ContextIndex.Engine.Resources;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Sources;
 using ContextIndex.Engine.Storage;
@@ -53,6 +54,7 @@ public sealed class IndexPipeline
         ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MaxBufferedBytes, Array.MaxLength / 2, nameof(options));
         ArgumentNullException.ThrowIfNull(options.WriteLease, nameof(options));
         ArgumentNullException.ThrowIfNull(options.Analyzers, nameof(options));
+        ArgumentNullException.ThrowIfNull(options.Budget, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.MaxAnalysisTime, TimeSpan.Zero, nameof(options));
         _store = store;
         _opened = opened;
@@ -201,6 +203,7 @@ public sealed class IndexPipeline
         foreach (var source in sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            await _options.Budget.WaitAsync(WorkKind.Indexing, cancellationToken);
             try
             {
                 reports.Sources.Add(await SyncSourceAsync(collectionId, source, run, progress, context, cancellationToken));
@@ -253,6 +256,7 @@ public sealed class IndexPipeline
         IndexRunContext context,
         CancellationToken cancellationToken)
     {
+        var limits = _options.Budget.GetLimits(WorkKind.Indexing);
         var connector = source.CreateConnector();
         var scan = await connector.ScanAsync(cancellationToken);
         // The contract asks for this order, and the checkpoint depends on it: a connector that breaks it must not lose documents.
@@ -287,6 +291,10 @@ public sealed class IndexPipeline
                 // They still exist. A link the policy no longer follows does not count: its documents are to go.
                 KeepKeys = scan.Skipped.Where(skipped => skipped.Reason != SourceSkipReason.Link).Select(skipped => skipped.Key),
                 ResumeAfterKey = resumes ? checkpoint!.Key : null,
+                Pause = token => _options.Budget.WaitAsync(WorkKind.Indexing, token),
+                MaxBatchCharacters = limits.MaxMemoryBytes is { } bytes
+                    ? Math.Clamp(bytes / sizeof(char), 1, SourceSynchronizer.MaxBatchCharacters)
+                    : SourceSynchronizer.MaxBatchCharacters,
                 Committed = async (commit, token) =>
                 {
                     context.Counts = Add(before, commit.Result);

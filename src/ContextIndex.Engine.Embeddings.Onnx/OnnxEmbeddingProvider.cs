@@ -8,6 +8,7 @@ using System.Runtime.Intrinsics.X86;
 using System.Text.Json;
 using ContextIndex.Engine.Embeddings.Onnx.Tokenizers;
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Resources;
 using Microsoft.ML.OnnxRuntime;
 
 namespace ContextIndex.Engine.Embeddings.Onnx;
@@ -75,6 +76,24 @@ public sealed record OnnxEmbeddingOptions
     /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
+    /// <summary>
+    /// Limits and pauses the provider (<see cref="WorkKind.Embedding"/>); the limits are read at every call.
+    /// <list type="bullet">
+    /// <item><see cref="ResourceLimits.MaxThreads"/>: a call runs at most this many inferences at the same time, and as many threads for the
+    /// tokenizer.</item>
+    /// <item><see cref="ResourceLimits.MaxMemoryBytes"/>: an inference of the call starts only while the estimated working memory of all
+    /// inferences stays within it as well as within <see cref="MemoryBudgetBytes"/>.</item>
+    /// <item><see cref="ResourceLimits.AllowGpu"/> false: only the processor works, also when <see cref="Devices"/> does not name it; every
+    /// device but <see cref="ExecutionProviders.Cpu"/> (id <c>cpu</c>) counts as a GPU. A model loaded with a GPU is loaded again at the
+    /// next call, and again when the GPU is allowed again.</item>
+    /// <item><see cref="ResourceLimits.Background"/>: passages are computed at a thread priority below normal, where the operating system
+    /// allows it.</item>
+    /// <item>While embedding is paused, a call for passages waits before its next inference. Queries never wait.</item>
+    /// </list>
+    /// Default: nothing is limited or paused.
+    /// </summary>
+    public IResourceBudget Budget { get; init; } = UnlimitedResourceBudget.Instance;
+
     /// <summary>Opens the model on a device; replaced in tests.</summary>
     internal Func<IExecutionProviderModule, string, InferenceSession> OpenSession { get; init; } = OnnxEmbeddingProvider.OpenSession;
 }
@@ -118,6 +137,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     private readonly SemaphoreSlim _loading = new(1, 1);
     private readonly Lock _gate = new();
     private readonly ITimer? _idleTimer;
+    private readonly bool _hasGpu;
     private LoadedModel? _loaded;
     private IReadOnlyList<EmbeddingDeviceStatus> _devices = [];
     private long _lastUsed;
@@ -136,10 +156,12 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.BatchesPerDevice, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MaxBatchTokens, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MemoryBudgetBytes, 1, nameof(options));
+        ArgumentNullException.ThrowIfNull(_options.Budget, nameof(options));
         if (_options.Devices.Count == 0)
         {
             throw new ArgumentException("At least one device is needed.", nameof(options));
         }
+        _hasGpu = _options.Devices.Any(device => !IsProcessor(device));
         Space = model.Space;
         Memory = new MemoryGate(_options.MemoryBudgetBytes);
         if (_options.UnloadAfter is { } idle)
@@ -179,7 +201,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     internal MemoryGate Memory { get; }
 
     /// <summary>Loads the model now, for example before the first search.</summary>
-    public async Task LoadAsync(CancellationToken cancellationToken = default) => Release(await AcquireAsync(cancellationToken));
+    public async Task LoadAsync(CancellationToken cancellationToken = default) =>
+        Release(await AcquireAsync(WithoutGpu(_options.Budget.GetLimits(WorkKind.Embedding)), cancellationToken));
 
     /// <summary>
     /// Removes the model from the memory; the next call loads it again. A model in use leaves when its last call ends. Returns false when
@@ -210,11 +233,12 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         {
             return [];
         }
-        var loaded = await AcquireAsync(cancellationToken);
+        var limits = _options.Budget.GetLimits(WorkKind.Embedding);
+        var loaded = await AcquireAsync(WithoutGpu(limits), cancellationToken);
         try
         {
             var started = _options.TimeProvider.GetTimestamp();
-            var results = await Task.Run(() => EmbedAllAsync(loaded, inputs, purpose, cancellationToken), cancellationToken);
+            var results = await Task.Run(() => EmbedAllAsync(loaded, inputs, purpose, limits, cancellationToken), cancellationToken);
             if (purpose == EmbeddingPurpose.Passage)
             {
                 await RecordSpeedAsync(loaded, results, _options.TimeProvider.GetElapsedTime(started));
@@ -271,16 +295,26 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
     }
 
-    private async ValueTask<LoadedModel> AcquireAsync(CancellationToken cancellationToken)
+    private static bool IsProcessor(IExecutionProviderModule device) =>
+        string.Equals(device.DeviceId, ExecutionProviders.Cpu.DeviceId, StringComparison.Ordinal);
+
+    /// <summary>Whether the budget keeps the model off a GPU that the devices name.</summary>
+    private bool WithoutGpu(ResourceLimits limits) => !limits.AllowGpu && _hasGpu;
+
+    /// <summary>The devices without a GPU; the processor when they name none.</summary>
+    private IReadOnlyList<IExecutionProviderModule> ProcessorOnly() =>
+        _options.Devices.Where(IsProcessor).ToArray() is { Length: > 0 } processors ? processors : [ExecutionProviders.Cpu];
+
+    private async ValueTask<LoadedModel> AcquireAsync(bool withoutGpu, CancellationToken cancellationToken)
     {
-        if (TryUse() is { } ready)
+        if (TryUse(withoutGpu) is { } ready)
         {
             return ready;
         }
         await _loading.WaitAsync(cancellationToken);
         try
         {
-            if (TryUse() is { } loadedMeanwhile)
+            if (TryUse(withoutGpu) is { } loadedMeanwhile)
             {
                 return loadedMeanwhile;
             }
@@ -288,7 +322,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             LoadedModel loaded;
             try
             {
-                loaded = await Task.Run(() => LoadModelAsync(cancellationToken), cancellationToken);
+                loaded = await Task.Run(() => LoadModelAsync(withoutGpu, cancellationToken), cancellationToken);
             }
             catch (Exception exception)
             {
@@ -344,11 +378,16 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
     }
 
-    private LoadedModel? TryUse()
+    /// <summary>The loaded model, when it was loaded for the same devices; another one is unloaded when its last call ends.</summary>
+    private LoadedModel? TryUse(bool withoutGpu)
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_loaded is not null && _loaded.WithoutGpu != withoutGpu)
+            {
+                Detach();
+            }
             if (_loaded is not null)
             {
                 _loaded.Users++;
@@ -415,7 +454,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         return true;
     }
 
-    private async Task<LoadedModel> LoadModelAsync(CancellationToken cancellationToken)
+    private async Task<LoadedModel> LoadModelAsync(bool withoutGpu, CancellationToken cancellationToken)
     {
         // Held until every device has the model in its memory: the files stay the ones that were checked.
         using var lease = await _source.OpenModelAsync(_model.Id, cancellationToken)
@@ -440,7 +479,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         var stored = _options.ProbeVectors is { } probeStore ? await probeStore.ReadAsync(ProbeKey, cancellationToken) : null;
         try
         {
-            foreach (var module in _options.Devices)
+            foreach (var module in withoutGpu ? ProcessorOnly() : _options.Devices)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 InferenceSession? opened = null;
@@ -503,7 +542,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             {
                 await SaveProbesAsync(reference![StoredProbes]);
             }
-            return new LoadedModel(tokenizer, devices);
+            return new LoadedModel(tokenizer, devices) { WithoutGpu = withoutGpu };
         }
         catch
         {
@@ -572,12 +611,18 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     }).Min();
 
     private async Task<IReadOnlyList<EmbeddingResult>> EmbedAllAsync(
-        LoadedModel loaded, IReadOnlyList<string> inputs, EmbeddingPurpose purpose, CancellationToken cancellationToken)
+        LoadedModel loaded, IReadOnlyList<string> inputs, EmbeddingPurpose purpose, ResourceLimits limits, CancellationToken cancellationToken)
     {
         var results = new EmbeddingResult[inputs.Count];
         var encoded = new int[]?[inputs.Count];
         var prefix = purpose == EmbeddingPurpose.Query ? _model.QueryPrefix : _model.PassagePrefix;
-        var parallel = new ParallelOptions { MaxDegreeOfParallelism = _options.Parallelism, CancellationToken = cancellationToken };
+        var maxThreads = limits.MaxThreads ?? int.MaxValue;
+        var call = new CallBudget(
+            Math.Min(loaded.Slots, maxThreads),
+            Math.Min(Memory.Budget, limits.MaxMemoryBytes ?? long.MaxValue),
+            Background: purpose == EmbeddingPurpose.Passage && limits.Background,
+            Pauses: purpose == EmbeddingPurpose.Passage);
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Min(_options.Parallelism, maxThreads), CancellationToken = cancellationToken };
         Parallel.For(0, inputs.Count, parallel, i =>
         {
             try
@@ -595,24 +640,36 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         var work = new WorkList(
             [.. Enumerable.Range(0, inputs.Count).Where(i => encoded[i] is not null).OrderByDescending(i => encoded[i]!.Length)]);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        await Task.WhenAll(Enumerable.Range(0, Math.Min(loaded.Slots, work.Count))
-            .Select(_ => Task.Run(() => WorkAsync(loaded, work, encoded, results, stop), CancellationToken.None)));
+        await Task.WhenAll(Enumerable.Range(0, Math.Min(call.Workers, work.Count))
+            .Select(_ => Task.Run(() => WorkAsync(loaded, work, encoded, results, call, stop), CancellationToken.None)));
         return results;
     }
 
-    private async Task WorkAsync(LoadedModel loaded, WorkList work, int[]?[] encoded, EmbeddingResult[] results, CancellationTokenSource stop)
+    /// <summary>What the budget allows one call.</summary>
+    /// <param name="Workers">Inferences at the same time.</param>
+    /// <param name="MemoryLimit">Estimated working memory of the call.</param>
+    /// <param name="Background">Inferences at a lower thread priority.</param>
+    /// <param name="Pauses">The call waits before every inference while embedding is paused.</param>
+    private sealed record CallBudget(int Workers, long MemoryLimit, bool Background, bool Pauses);
+
+    private async Task WorkAsync(
+        LoadedModel loaded, WorkList work, int[]?[] encoded, EmbeddingResult[] results, CallBudget call, CancellationTokenSource stop)
     {
         try
         {
             while (work.HasMore)
             {
+                if (call.Pauses)
+                {
+                    await _options.Budget.WaitAsync(WorkKind.Embedding, stop.Token);
+                }
                 var device = await loaded.RentAsync(stop.Token);
                 try
                 {
-                    var texts = work.Take(next => CountFor(device, next, encoded));
+                    var texts = work.Take(next => CountFor(device, next, encoded, call.MemoryLimit));
                     if (texts.Length > 0)
                     {
-                        await RunAsync(device, texts, encoded, results, stop.Token);
+                        await RunAsync(device, texts, encoded, results, call, stop.Token);
                     }
                 }
                 finally
@@ -629,7 +686,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     }
 
     /// <summary>How many of the next texts (longest first) go into one inference.</summary>
-    private int CountFor(PooledDevice device, ReadOnlySpan<int> next, int[]?[] encoded)
+    private int CountFor(PooledDevice device, ReadOnlySpan<int> next, int[]?[] encoded, long memoryLimit)
     {
         if (!device.PadsBatches)
         {
@@ -637,22 +694,22 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
         var length = Padded(encoded[next[0]]!.Length);
         var byTokens = _options.MaxBatchTokens / length;
-        var byMemory = Memory.Budget / MemoryGate.Estimate(1, length, _model.ModelDimensions);
+        var byMemory = memoryLimit / MemoryGate.Estimate(1, length, _model.ModelDimensions);
         return (int)Math.Clamp(Math.Min(byTokens, byMemory), 1, next.Length);
     }
 
     private async Task RunAsync(
-        PooledDevice device, int[] texts, int[]?[] encoded, EmbeddingResult[] results, CancellationToken cancellationToken)
+        PooledDevice device, int[] texts, int[]?[] encoded, EmbeddingResult[] results, CallBudget call, CancellationToken cancellationToken)
     {
         int[][] ids = [.. texts.Select(text => encoded[text]!)];
         var length = ids.Length == 1 ? ids[0].Length : Padded(ids[0].Length);
         float[]?[]? vectors = null;
         Exception? failure = null;
-        using (await Memory.EnterAsync(MemoryGate.Estimate(ids.Length, length, _model.ModelDimensions), cancellationToken))
+        using (await Memory.EnterAsync(MemoryGate.Estimate(ids.Length, length, _model.ModelDimensions), call.MemoryLimit, cancellationToken))
         {
             try
             {
-                vectors = device.Session.Run(ids, length, cancellationToken);
+                vectors = call.Background ? RunInBackground(device, ids, length, cancellationToken) : device.Session.Run(ids, length, cancellationToken);
             }
             catch (Exception exception) when (exception is OnnxRuntimeException or InvalidDataException)
             {
@@ -663,7 +720,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         {
             foreach (var text in texts)
             {
-                await RunAsync(device, [text], encoded, results, cancellationToken);
+                await RunAsync(device, [text], encoded, results, call, cancellationToken);
             }
             return;
         }
@@ -672,6 +729,34 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             results[texts[i]] = failure is not null ? Failed(failure)
                 : vectors![i] is { } vector ? EmbeddingResult.Success(vector, ids[i].Length)
                 : EmbeddingResult.Failure(EngineMessage.Create(EngineMessageCodes.EmbeddingTextFailed, ("Error", "VectorNotUsable")));
+        }
+    }
+
+    /// <summary>One inference at a thread priority below normal; the thread of the pool gets its priority back afterwards.</summary>
+    private static float[]?[] RunInBackground(PooledDevice device, int[][] ids, int length, CancellationToken cancellationToken)
+    {
+        var thread = Thread.CurrentThread;
+        var priority = thread.Priority;
+        SetPriority(thread, ThreadPriority.BelowNormal);
+        try
+        {
+            return device.Session.Run(ids, length, cancellationToken);
+        }
+        finally
+        {
+            SetPriority(thread, priority);
+        }
+    }
+
+    private static void SetPriority(Thread thread, ThreadPriority priority)
+    {
+        try
+        {
+            thread.Priority = priority;
+        }
+        catch (Exception exception) when (exception is ThreadStateException or PlatformNotSupportedException)
+        {
+            // The operating system keeps the priority; the inference runs as it would without the flag.
         }
     }
 

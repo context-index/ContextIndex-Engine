@@ -91,6 +91,13 @@ Changed:
   `ChatOptions.CitationFormatter` (`ChatCitationFormatter`) decides the attributes of a passage in the prompt and, through the new
   `ChatOrchestrator.FormatAnswer`, how the citation marks of an answer are written. With the default options the prompt is byte for byte the
   same as before. Order, budget and limits: `docs/PACKAGES.md`, "Chat".
+- Resource budget (`ContextIndex.Engine.Abstractions`, namespace `ContextIndex.Engine.Resources`): the port `IResourceBudget` with limits per
+  kind of work (`WorkKind`, `ResourceLimits`: threads, memory, GPU, background), a pause signal, `ResourceBudget` for the host to set and
+  `UnlimitedResourceBudget`, the default, with which nothing changes. `IndexPipelineOptions.Budget`, `EngineBuilder.UseResourceBudget` and
+  `CollectionEmbedderOptions.Budget`: index runs wait before every source and document while indexing is paused (after committing what they
+  read), the embedder before every page, and a memory limit makes batches smaller. `OnnxEmbeddingOptions.Budget`: at most `MaxThreads`
+  inferences at once, a memory limit within `MemoryBudgetBytes`, the processor only without the GPU, a lower thread priority for background
+  passages, and a pause before every inference of passages; queries are never paused. `docs/proposals/RESOURCE-BUDGET.md`.
 
 ## 0.1.0-preview.2 (2026-12-22)
 
