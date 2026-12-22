@@ -28,20 +28,27 @@ public sealed class RealVisionTests
     }
 
     private static ChatModelRequest Ask(string question, params ChatImage[] images) =>
-        new([new ChatMessage(ChatRole.User, question) { Attachments = images }]) { MaxOutputTokens = 16, Temperature = 0 };
+        new([new ChatMessage(ChatRole.User, question) { Attachments = images }]) { MaxOutputTokens = 24, Temperature = 0 };
 
     [Fact]
     public async Task A_vision_model_reads_an_image_and_still_answers_text()
     {
         await using var model = await LlamaCppChatModel.OpenAsync(Options, Model.Ct);
         Assert.True(model.Info.SupportsImages);
-        var image = ChatImage.FromBytes(Png.Solid(64, 255, 0, 0), ChatImage.Png, "red.png");
+        const string Question = "What is the dominant color of this picture?";
+        var red = ChatImage.FromBytes(Png.Solid(256, 255, 0, 0), ChatImage.Png, "red.png");
+        var blue = ChatImage.FromBytes(Png.Solid(256, 0, 0, 255), ChatImage.Png, "blue.png");
 
-        var (text, usage) = await model.AskAsync(Ask("What color is this image? Answer with one word.", image));
-        var (plain, plainUsage) = await model.AskAsync(Ask("What color is this image? Answer with one word."));
+        var (text, usage) = await model.AskAsync(Ask(Question, red));
+        var (other, _) = await model.AskAsync(Ask(Question, blue));
+        var (plain, plainUsage) = await model.AskAsync(Ask(Question));
+        var (capital, _) = await model.AskAsync(Ask("What is the capital of France?"));
 
-        TestContext.Current.TestOutputHelper?.WriteLine($"'{text}', {usage}; without the image '{plain}', {plainUsage}; {model.Status}");
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"'{text}', {usage}; blue '{other}'; without the image '{plain}', {plainUsage}; '{capital}'; {model.Status}");
         Assert.Contains("red", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("blue", other, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Paris", capital, StringComparison.Ordinal);
         Assert.True(usage!.PromptTokens > plainUsage!.PromptTokens + 10, "The image adds tokens to the prompt.");
         Assert.InRange(usage.PromptTokens - plainUsage.PromptTokens, 1, model.Info.ImageTokens);
         Assert.True(model.Status.IsLoaded);

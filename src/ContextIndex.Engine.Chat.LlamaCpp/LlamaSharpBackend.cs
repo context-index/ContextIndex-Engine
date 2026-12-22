@@ -189,6 +189,8 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         private LLamaToken? _last;
         private ISamplingPipeline? _constrained;
 
+        private bool _afterImage;
+
         /// <summary>A prompt with images, read instead of the text prompt.</summary>
         public LlamaSharpImagePrompt? Images { get; init; }
 
@@ -219,7 +221,16 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                     }
                     else if (Images is not null)
                     {
-                        Images.Evaluate(_context, ref _position, BatchTokens, cancellationToken);
+                        _afterImage = Images.Evaluate(
+                            _context, () => _position, position => _position = position,
+                            tokens =>
+                            {
+                                foreach (var part in tokens.Chunk(BatchTokens))
+                                {
+                                    Decode(part);
+                                }
+                            },
+                            BatchTokens, cancellationToken);
                     }
                     else
                     {
@@ -228,8 +239,9 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                             Decode(part);
                         }
                     }
-                    // After the images the logits of the projector's last batch: the last ones of the context.
-                    var token = (_constrained ?? _sampler).Sample(_context, _last is null && Images is not null ? -1 : _batch.TokenCount - 1);
+                    // After a prompt that ends with an image, the logits of the projector's last batch: the last ones of the context.
+                    var token = (_constrained ?? _sampler).Sample(_context, _afterImage ? -1 : _batch.TokenCount - 1);
+                    _afterImage = false;
                     if (token.IsEndOfGeneration(_model))
                     {
                         return null;

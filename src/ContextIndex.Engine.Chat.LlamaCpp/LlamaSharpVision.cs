@@ -26,7 +26,18 @@ internal sealed class LlamaSharpProjector : IDisposable
     private readonly SafeMtmdModelHandle _handle;
     private readonly Lock _gate = new();
 
-    private LlamaSharpProjector(SafeMtmdModelHandle handle) => _handle = handle;
+    private LlamaSharpProjector(SafeMtmdModelHandle handle)
+    {
+        _handle = handle;
+        Terminator = ReadTerminator(handle);
+    }
+
+    /// <summary>
+    /// The token LLamaSharp 0.30.0 adds to the end of every text it hands to the multimodal library: it passes the zero that ends the string
+    /// as part of the text, and the zero byte becomes a token (measured: a text-only prompt was answered by repeating it, as after the end of
+    /// a turn). It is learnt from an empty text, so that a version without the fault adds nothing and nothing is removed. Null: none.
+    /// </summary>
+    internal int? Terminator { get; }
 
     /// <summary>Checks and loads the projector of <see cref="LlamaCppModelOptions.ProjectorPath"/> for the weights.</summary>
     public static LlamaSharpProjector Load(SafeLlamaModelHandle model, LlamaCppModelOptions options, bool usesGpu, CancellationToken cancellationToken)
@@ -103,24 +114,69 @@ internal sealed class LlamaSharpProjector : IDisposable
 
     public void Dispose() => _handle.Dispose();
 
-    /// <summary>Reads the chunks into the context: the images are encoded, then everything is decoded.</summary>
-    internal void Evaluate(SafeMtmdInputChunks chunks, SafeLLamaContextHandle context, ref int position, int batchTokens, CancellationToken cancellationToken)
+    private static int? ReadTerminator(SafeMtmdModelHandle handle)
     {
-        var past = position;
-        _ = Native(
-            () =>
+        if (handle.Tokenize(string.Empty, false, false, ReadOnlySpan<SafeMtmdEmbed>.Empty, out var chunks) != 0 || chunks is null)
+        {
+            return null;
+        }
+        using (chunks)
+        {
+            var only = chunks.Enumerate().ToList();
+            if (only is [{ Type: SafeMtmdInputChunk.SafeMtmdInputChunkType.Text } chunk] && chunk.GetTextTokensSpan() is [var token])
             {
-                lock (_gate)
+                return (int)token;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Reads the chunks into the context in their order. The text is decoded by the generation itself, as a prompt without images is: the
+    /// helper of llama.cpp that reads the text as well left the logits of another position with LLamaSharp 0.30.0 (measured: a text-only
+    /// prompt was answered by repeating it). Only an image goes through the projector: it is encoded and its embeddings are decoded.
+    /// </summary>
+    /// <returns>Whether the last chunk was an image, whose logits are the last ones of the context.</returns>
+    internal bool Evaluate(
+        SafeMtmdInputChunks chunks, SafeLLamaContextHandle context, Func<int> position, Action<int> moveTo, Action<LLamaToken[]> decodeText,
+        int batchTokens, CancellationToken cancellationToken)
+    {
+        var count = (long)chunks.Size;
+        var index = 0L;
+        var lastIsImage = false;
+        foreach (var chunk in chunks.Enumerate())
+        {
+            var last = ++index == count;
+            if (chunk.Type == SafeMtmdInputChunk.SafeMtmdInputChunkType.Text)
+            {
+                LLamaToken[] tokens = [.. chunk.GetTextTokensSpan()];
+                if (last && tokens.Length > 0 && (int)tokens[^1] == Terminator)
                 {
-                    // Not 0 when an image cannot be encoded, or the text around it cannot be read; a lack of memory is reported as such.
-                    return _handle.EvaluateChunks(chunks, context, ref past, 0, batchTokens, true) == 0
-                        ? true
-                        : throw new InvalidOperationException("The projector failed.");
+                    tokens = tokens[..^1];
                 }
-            },
-            EngineMessageCodes.ChatImageUnsupported,
-            cancellationToken);
-        position = past;
+                decodeText(tokens);
+                lastIsImage = false;
+                continue;
+            }
+            var past = position();
+            var pointer = chunk.NativePtr;
+            _ = Native(
+                () =>
+                {
+                    lock (_gate)
+                    {
+                        // Not 0 when the image cannot be encoded or its embeddings cannot be read; a lack of memory is reported as such.
+                        return _handle.EvaluateChunk(pointer, context, ref past, 0, batchTokens, last) == 0
+                            ? true
+                            : throw new InvalidOperationException("The projector failed.");
+                    }
+                },
+                EngineMessageCodes.ChatImageUnsupported,
+                cancellationToken);
+            moveTo(past);
+            lastIsImage = true;
+        }
+        return lastIsImage;
     }
 
     /// <summary>A native call whose failure is a fault of the image, not of the model or its device: its message carries no arguments.</summary>
@@ -140,10 +196,14 @@ internal sealed class LlamaSharpProjector : IDisposable
 /// <summary>A prompt with images, read into chunks by the projector.</summary>
 internal sealed class LlamaSharpImagePrompt(LlamaSharpProjector projector, SafeMtmdInputChunks chunks) : ILlamaImagePrompt
 {
+    /// <summary>Counted with the <see cref="LlamaSharpProjector.Terminator"/>, which is not read: at most one token too many.</summary>
     public int Tokens { get; } = checked((int)chunks.CountTokens());
 
-    public void Evaluate(SafeLLamaContextHandle context, ref int position, int batchTokens, CancellationToken cancellationToken) =>
-        projector.Evaluate(chunks, context, ref position, batchTokens, cancellationToken);
+    /// <inheritdoc cref="LlamaSharpProjector.Evaluate"/>
+    public bool Evaluate(
+        SafeLLamaContextHandle context, Func<int> position, Action<int> moveTo, Action<LLamaToken[]> decodeText, int batchTokens,
+        CancellationToken cancellationToken) =>
+        projector.Evaluate(chunks, context, position, moveTo, decodeText, batchTokens, cancellationToken);
 
     public void Dispose() => chunks.Dispose();
 }
