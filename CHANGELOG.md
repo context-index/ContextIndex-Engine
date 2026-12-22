@@ -43,6 +43,10 @@ Changed:
   it fails with `ModelFolderHasOtherFiles` instead.
 - Its work folders are now `.engine-staging` and `.engine-downloads`. `.staging` and `.downloads` can belong to other applications, whose
   paused downloads it removed. Partial downloads of an earlier preview are not continued; delete those folders by hand if nothing else uses them.
+- `LlamaCppNativeLibrary.UseFolders` (`ContextIndex.Engine.Chat.LlamaCpp`): native llama.cpp files in folders of their own, for example a
+  Vulkan build the application downloads into its data folder. A folder that does not exist or has no complete build is refused
+  (`ChatNativeFolderInvalid`), and so is a call after the native library was loaded (`ChatNativeFolderTooLate`). Without the call everything
+  works as before.
 - Values encrypted at rest (`ContextIndex.Engine.Abstractions`): `ValueProtectingIndexStore` decorates any store (SQLite, PostgreSQL, in memory, your
   own) and encrypts passage text, keyword text, titles, headings, attribute values, hashes and graph labels with an `IStoreValueCodec` of the
   host; `AesGcmStoreValueCodec` is the engine's (AES-256-GCM). The keyword index holds keyed word tokens, so the store's full-text search keeps

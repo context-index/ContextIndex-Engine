@@ -66,7 +66,8 @@ a server, see below), `tests/ContextIndex.Engine.Analyzers.Documents.Tests`,
 (inference with a tiny generated model; it starts `tests/ContextIndex.Engine.Embeddings.Onnx.BareApp`, an application without the native
 library), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
 `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` (the llama.cpp adapter with a fake runtime; with a real model when
-`CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
+`CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model; it starts `tests/ContextIndex.Engine.Chat.LlamaCpp.BareApp`, an application
+without the native library), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
 fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine) and
 `tests/ContextIndex.Engine.Hosting.Tests` (the engine in a generic host). The first three run the contract suites of
 `ContextIndex.Engine.Testing`: a store's test project derives one class per suite with its `IStoreFactory`.
@@ -702,6 +703,28 @@ the unpacked native files of one platform.
 The CPU package is needed beside the Vulkan and CUDA packages: they take their processor part from it. By default a backend package copies the
 files of all its platforms into the output folder. On ARM64 under Windows and Linux a model runs on the processor only.
 
+**Native files in another folder.** An application can keep a backend outside its own folder, for example a Vulkan build that a user downloads
+later. Before the first model is opened:
+
+```csharp
+LlamaCppNativeLibrary.UseFolders(@"C:\ProgramData\MyApp\packs\vulkan");
+await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(path) { GpuLayers = LlamaCppModelOptions.AllGpuLayers });
+```
+
+- The folder is laid out like the output folder of an application with the backend package: `runtimes/<platform>/native/<build>/`. In the
+  NuGet package these files are below `LLamaSharpRuntimes/<platform>/native/<build>/`. The platform is `win-x64`, `linux-x64`,
+  `linux-musl-x64`, `osx-arm64` and so on; the build is `vulkan`, `cuda12`, `cuda13`, `noavx`, `avx`, `avx2` or `avx512`. ARM64 and macOS have
+  no folder for the build.
+- Each build needs `llama`, `ggml` and `ggml-base`, a Vulkan or CUDA build also `ggml-vulkan` or `ggml-cuda`. `ggml-base` is always loaded from
+  the folder of the chosen build.
+- Several folders are searched in their order, all of them before the folder of the application. What they do not have is taken from the
+  application: a Vulkan pack still needs the files of `LLamaSharp.Backend.Cpu` there or in one of the folders.
+- The folders say where to look, not what to take: a Vulkan or CUDA build is used only when the first model asks for `GpuLayers`.
+- The call counts for the whole process, also for `NativeLibraryConfig.Mtmd` of LLamaSharp. The last call before the first model wins; without
+  folders it takes back an earlier one. A pack installed later is used after a restart.
+- The files run as code in the process. The engine checks that they are there, not what is in them and not their version: verify a download
+  (for example with SHA-256) before you name its folder, and let no other user write there.
+
 **Residency.** `OpenAsync` checks the file, the runtime and the chat template and reads the vocabulary, so that tokens can be counted. The
 first answer loads the weights. Answers share them; each has its own context, only as large as its prompt and longest answer need.
 `IdleUnloadDelay` after the last answer, or with `UnloadAsync`, the weights are released. `Status` says whether the model is loaded.
@@ -717,6 +740,8 @@ graphics processor, later ones get none from Vulkan or CUDA either. `GpuIndex` c
 | `ChatModelLoadFailed` | the file is damaged, not readable or of an architecture this llama.cpp does not know |
 | `ChatModelOutOfMemory` | not enough memory for the weights or the context: a smaller model, a smaller `ContextTokens` or fewer `GpuLayers` can help |
 | `ChatRuntimeMissing` | no backend package for this platform, or its files cannot be loaded; on Linux often because the system package `libgomp1` is missing. The process must be restarted after installing one |
+| `ChatNativeFolderInvalid` | a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform (`Reason`; the folder is not named). The folders of an earlier call stay |
+| `ChatNativeFolderTooLate` | `UseFolders` was called with other folders after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` and the first model |
 | `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise |
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
 | `ChatModelFailed` | the generation failed |
@@ -756,8 +781,8 @@ and `true` leave the prompt as the template writes it. `Thinking = true` on a mo
 - `MaxParallelGenerations` lets answers take turns token by token: LLamaSharp computes one step at a time in the whole process.
 - A context that does not fit into graphics memory is reported. A lack of memory during a generation could end the process inside the driver or
   llama.cpp; this is not tested.
-- The native log is not shown. An application that wants it, or its own folder for the native files, configures `NativeLibraryConfig` of LLamaSharp
-  and sets `ConfigureNativeLibrary = false`.
+- The native log is not shown. An application that wants it configures `NativeLibraryConfig` of LLamaSharp and sets
+  `ConfigureNativeLibrary = false`; `UseFolders` then has no effect.
 
 ## Scheduling index runs
 

@@ -23,6 +23,9 @@ dotnet add package LLamaSharp.Backend.Cpu --version 0.30.0
 On Linux the backend also needs the OpenMP runtime of the system, which the .NET container images do not have
 (`apt-get install libgomp1` on Debian and Ubuntu). Without it `OpenAsync` fails with `ChatRuntimeMissing`.
 
+Native files that are not next to your application, for example a Vulkan build in its data folder, are found after
+`LlamaCppNativeLibrary.UseFolders(folder)`, called before the first model is opened.
+
 <!-- snippet: params IndexEngine engine -->
 ```csharp
 using ContextIndex.Engine;
