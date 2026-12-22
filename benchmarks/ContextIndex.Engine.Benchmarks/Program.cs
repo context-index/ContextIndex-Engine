@@ -15,6 +15,10 @@ switch (args)
     case ["case", var name, var work, .. var arguments]:
         await Cases.RunAsync(name, work, arguments);
         return 0;
+    case ["search-quality", var models]:
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        await SearchQuality.RunAsync(models);
+        return 0;
     case ["write-hostile", var folder, var variant]:
         HostileFiles.Write(folder, variant);
         return 0;
@@ -24,6 +28,6 @@ switch (args)
     default:
         Console.Error.WriteLine(
             "Usage: all [--only <areas>] [--work <folder>] [--results <folder>] [--repetitions <n>] [--max-count <n>] "
-            + "[--max-memory-load <percent>] | summary [<folder>] | [--large]");
+            + "[--max-memory-load <percent>] | summary [<folder>] | search-quality <models folder> | [--large]");
         return 2;
 }

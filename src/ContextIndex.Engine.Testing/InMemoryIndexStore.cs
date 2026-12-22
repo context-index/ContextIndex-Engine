@@ -343,6 +343,13 @@ public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
         var terms = query.Terms.Where(t => !string.IsNullOrWhiteSpace(t)).ToHashSet(StringComparer.Ordinal);
         lock (Storage.Gate)
         {
+            if (query.LeaveOutCommonTerms)
+            {
+                var passages = Storage.Chunks.Values.Select(c => Tokenize(c.SearchText ?? c.Text).ToHashSet(StringComparer.Ordinal)).ToList();
+                var limit = KeywordQuery.CommonTermLimit(passages.Count);
+                var rare = terms.Where(term => passages.Count(words => words.Contains(term)) <= limit).ToHashSet(StringComparer.Ordinal);
+                terms = rare.Count == 0 ? terms : rare;
+            }
             var hits = new List<KeywordHit>();
             foreach (var chunk in Storage.Chunks.Values)
             {

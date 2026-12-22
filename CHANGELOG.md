@@ -9,6 +9,14 @@ All packages share one version. A change of the index format is listed under "In
 
 ## Unreleased
 
+No change of existing signatures, stored data or schema versions. No index rebuild is required.
+
+- A hybrid search leaves out words of the query that are in more than a tenth of the passages (and in more than 10), such as "the" or "of".
+  Each passage that had only such words was moved above the passages found by their meaning, so hybrid search was worse than semantic search,
+  most of all when the answer is in another language. Queries with no other words, keyword search, and hybrid searches in which passages have
+  no usable model or no vectors work as before. Numbers: `docs/MEASUREMENTS.md`.
+- `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
+  this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
 - `EngineMessageCodes.EmbeddingRuntimeTooOld`: the native ONNX Runtime of the application is older than its managed part needs. The message
   names both versions. Before, a native library below 1.22 with the managed part 1.24.4 could end the process with an access violation, and an old
   library with the managed part 1.32.0 was reported as `EmbeddingRuntimeMissing`. Native libraries below 1.23 are now always refused. A native
