@@ -1,0 +1,122 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.InteropServices;
+using ContextIndex.Engine.Testing;
+using Microsoft.ML.OnnxRuntime;
+
+namespace ContextIndex.Engine.Embeddings.Onnx.Tests;
+
+/// <summary>
+/// The telemetry of ONNX Runtime is off before every session. ONNX Runtime does not tell whether its events are on, so the code of the
+/// package is read instead: a new place that creates a session without the switch fails here.
+/// </summary>
+public sealed class OnnxTelemetryTests
+{
+    private static readonly IReadOnlyDictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static).Select(field => (OpCode)field.GetValue(null)!).ToDictionary(code => code.Value);
+
+    [Fact]
+    public void Nothing_runs_between_the_switch_and_the_creation_of_a_session()
+    {
+        var creations = 0;
+        foreach (var calls in PackageMethods().Select(Calls))
+        {
+            for (var i = 0; i < calls.Count; i++)
+            {
+                if (calls[i] is ConstructorInfo constructor && constructor.DeclaringType == typeof(InferenceSession))
+                {
+                    creations++;
+                    Assert.Equal(nameof(OnnxTelemetry.DisableEvents), i == 0 ? null : calls[i - 1].Name);
+                }
+            }
+        }
+        Assert.Equal(1, creations);
+    }
+
+    [Fact]
+    public void The_environment_is_created_only_by_the_switch()
+    {
+        var users = PackageMethods()
+            .Where(method => Calls(method).Any(call => call.DeclaringType == typeof(OrtEnv) && call.IsStatic && call.Name.Contains("Instance", StringComparison.Ordinal)))
+            .Select(method => method.Name);
+        Assert.Equal([nameof(OnnxTelemetry.DisableEvents)], users);
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task The_variables_are_set_for_native_code_after_a_model_was_loaded()
+    {
+        using var files = new TestModel();
+        await using var provider = new OnnxEmbeddingProvider(TestModel.Definition, files.Source);
+        await provider.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("1", NativeVariable(OnnxTelemetry.Variable));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal("1", NativeVariable(OnnxTelemetry.WindowsVariable));
+        }
+    }
+
+    private static IEnumerable<MethodBase> PackageMethods()
+    {
+        const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        return typeof(OnnxEmbeddingProvider).Assembly.GetTypes()
+            .SelectMany(type => type.GetMethods(all).Concat<MethodBase>(type.GetConstructors(all)))
+            .Where(method => method.GetMethodBody() is not null);
+    }
+
+    /// <summary>The methods and constructors a method calls, in the order of its code.</summary>
+    private static List<MethodBase> Calls(MethodBase method)
+    {
+        var code = method.GetMethodBody()!.GetILAsByteArray()!;
+        Type[]? ofType = method.DeclaringType!.IsGenericType ? method.DeclaringType.GetGenericArguments() : null;
+        Type[]? ofMethod = method.IsGenericMethod ? method.GetGenericArguments() : null;
+        var calls = new List<MethodBase>();
+        for (var at = 0; at < code.Length;)
+        {
+            var value = code[at] == 0xFE ? (short)(0xFE00 | code[at + 1]) : code[at];
+            var operation = OpCodesByValue[value];
+            at += operation.Size;
+            switch (operation.OperandType)
+            {
+                case OperandType.InlineMethod:
+                    calls.Add(method.Module.ResolveMethod(BitConverter.ToInt32(code, at), ofType, ofMethod)!);
+                    at += 4;
+                    break;
+                case OperandType.InlineSwitch:
+                    at += 4 + 4 * BitConverter.ToInt32(code, at);
+                    break;
+                case OperandType.InlineNone:
+                    break;
+                case OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar:
+                    at += 1;
+                    break;
+                case OperandType.InlineVar:
+                    at += 2;
+                    break;
+                case OperandType.InlineI8 or OperandType.InlineR:
+                    at += 8;
+                    break;
+                default:
+                    at += 4;
+                    break;
+            }
+        }
+        return calls;
+    }
+
+    private static string? NativeVariable(string name) => OperatingSystem.IsWindows()
+        ? Marshal.PtrToStringUni(WindowsGetEnv(name))
+        : Marshal.PtrToStringUTF8(UnixGetEnv(name));
+
+    [DllImport("ucrtbase.dll", EntryPoint = "_wgetenv", CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern IntPtr WindowsGetEnv(string name);
+
+    [DllImport("libc", EntryPoint = "getenv")]
+    private static extern IntPtr UnixGetEnv([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+}

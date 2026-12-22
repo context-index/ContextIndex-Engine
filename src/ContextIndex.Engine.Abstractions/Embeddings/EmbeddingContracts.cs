@@ -176,6 +176,30 @@ public interface IEmbeddingModelSource
 {
     /// <summary>The folder with the verified files of the model, or null when it is not installed.</summary>
     ValueTask<string?> FindModelFolderAsync(string modelId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Opens the model for loading, or returns null when it is not installed. Dispose the result when the model is loaded. A source over a
+    /// folder that others can write compares the checksums here and keeps the files unchanged until then. Default: the folder of
+    /// <see cref="FindModelFolderAsync"/>, neither checked nor held.
+    /// </summary>
+    async ValueTask<ModelFolderLease?> OpenModelAsync(string modelId, CancellationToken cancellationToken = default) =>
+        await FindModelFolderAsync(modelId, cancellationToken) is { } folder ? new ModelFolderLease(folder) : null;
+}
+
+/// <summary>The folder of a model while it is loaded (<see cref="IEmbeddingModelSource.OpenModelAsync"/>).</summary>
+/// <param name="folder">The folder with the files.</param>
+/// <param name="checkedFiles">The files whose checksum was compared, relative with <c>/</c>; null when none is known.</param>
+/// <param name="hold">What keeps the files unchanged; disposed with the lease.</param>
+public sealed class ModelFolderLease(string folder, IReadOnlyCollection<string>? checkedFiles = null, IDisposable? hold = null) : IDisposable
+{
+    /// <summary>The folder with the files.</summary>
+    public string Folder { get; } = folder;
+
+    /// <summary>The files whose checksum was compared; null when the source knows no checksums. Load no other file then.</summary>
+    public IReadOnlyCollection<string>? CheckedFiles { get; } = checkedFiles;
+
+    /// <summary>Lets the files go. Afterwards an installer may replace them.</summary>
+    public void Dispose() => hold?.Dispose();
 }
 
 /// <summary>An embedding model cannot be used, or an index has vectors of another model.</summary>
