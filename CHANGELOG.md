@@ -23,6 +23,12 @@ New public API, no change of existing signatures, stored data or schema versions
   `IndexStoreBase.CollectSections` builds them for stores; the SQLite, PostgreSQL and in-memory stores use it.
 - `IndexEngine.ReadLinesAsync` reads lines a..b of an indexed document from its source (`SourceLines`, with `Truncated` and
   `EndOfDocument`); a large document is read only up to the last asked line. At most 10,000 lines and 1,048,576 characters per read.
+- `PdfAnalyzerOptions.MaxDocumentsPerHelper` (default 1: a new helper process for every document, as before) and
+  `PdfAnalyzerOptions.MaxHelperLifetime` (5 minutes): a PDF helper process may read several documents one after the other, which saves the
+  start of a process and of the reader for every file (200 files of 5 pages on 4 cores: 49 s with 2 helpers before, 3.6 s with 100 documents
+  per helper). A crash, a timeout, too much memory, an answer to another request or unasked output ends the helper and refuses only its
+  document. A stream that gives more or fewer bytes than its length is refused with `SourceDocumentChanged`. The protocol between the
+  analyzer and its helper changed; the helper and the analyzer are always the same assembly.
 
 ## 0.1.0-preview.1 (2026-12-21)
 

@@ -25,7 +25,7 @@ await using var engine = await EngineBuilder.Create()
 
 ## The helper process
 
-A damaged or hostile PDF file can end the process that reads it. Every file is therefore read in its own short-lived helper process with
+A damaged or hostile PDF file can end the process that reads it. Every file is therefore read in a helper process (by default one for each file) with
 limits for memory, time, pages and text (`PdfAnalyzerOptions`). When a file exceeds a limit or crashes the helper, only this file is
 reported; the app and the rest of the run go on.
 
@@ -46,6 +46,23 @@ if (PdfHelper.RunIfRequested(args))
 PdfAnalyzers.Create(new PdfAnalyzerOptions { Helper = PdfHelperCommand.ThisApplication });
 ```
 
+### Many short files
+
+Starting a helper costs much more than reading a short file: on a 4-core test machine about 100 ms to start the process and .NET, about
+375 ms for the first file (loading and compiling the reader), then about 25 ms for each further file of 5 pages. With
+`MaxDocumentsPerHelper` a helper reads several files one after the other:
+
+```csharp
+using ContextIndex.Engine.Analyzers.Pdf;
+
+var analyzers = PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxDocumentsPerHelper = 100, MaxHelpers = 4 });
+```
+
+Every limit still holds for each file. A helper that crashes, takes too long, uses too much memory or writes anything but the answer it was
+asked for ends, and only that file is refused; the next file gets a new helper. A helper also ends after `MaxHelperLifetime` (5 minutes)
+and after 30 seconds without work. Files read by the same helper share its process: keep the default of 1 when a file that could take over
+the reader must not see or change the text of later files.
+
 ## Limits of the format
 
 Scanned pages without a text layer have no text; text recognition is not included. Headings are not recognised. Arabic, Hebrew and Persian
@@ -56,7 +73,7 @@ incomplete. The package is managed code without native files.
 ## What it needs
 
 - `ContextIndex.Engine` to use it with, and a store package.
-- No native file, no model, no network access. It starts a helper process for every file; on an installed .NET runtime that needs nothing, a self-contained or single-file application calls `PdfHelper.RunIfRequested(args)` first (see above).
+- No native file, no model, no network access. It starts helper processes; on an installed .NET runtime that needs nothing, a self-contained or single-file application calls `PdfHelper.RunIfRequested(args)` first (see above).
 
 ## Related packages
 

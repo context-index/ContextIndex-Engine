@@ -118,18 +118,20 @@ public sealed class PdfThroughputTests(ITestOutputHelper output)
             await output.ReadExactlyAsync(ready, Ct);
             var readyAt = watch.Elapsed;
             var input = process.StandardInput.BaseStream;
-            var length = new byte[sizeof(int)];
+            var header = new byte[PdfHelper.HeaderBytes];
             var documents = new List<TimeSpan>();
             for (var i = 0; i < 20; i++)
             {
                 var before = watch.Elapsed;
                 var file = files[(round * 20) + i];
-                BinaryPrimitives.WriteInt32LittleEndian(length, file.Length);
-                await input.WriteAsync(length, Ct);
+                BinaryPrimitives.WriteInt64LittleEndian(header, i);
+                BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(sizeof(long)), file.Length);
+                await input.WriteAsync(header, Ct);
                 await input.WriteAsync(file, Ct);
                 await input.FlushAsync(Ct);
-                await output.ReadExactlyAsync(length, Ct);
-                var answer = new byte[BinaryPrimitives.ReadInt32LittleEndian(length)];
+                await output.ReadExactlyAsync(header, Ct);
+                Assert.Equal(i, BinaryPrimitives.ReadInt64LittleEndian(header));
+                var answer = new byte[BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(sizeof(long)))];
                 await output.ReadExactlyAsync(answer, Ct);
                 documents.Add(watch.Elapsed - before);
                 Assert.Equal(5, PdfText.Parse(new MemoryStream(answer))!.Pages.Count);
