@@ -102,9 +102,9 @@ public static class EngineEventContract
             {
                 violations.Add($"{name}: {reason}");
             }
-            else if (IsRecordOfValues(property.PropertyType) && depth < MaxDepth)
+            else if (Underlying(property.PropertyType) is var inner && IsRecordOfValues(inner) && depth < MaxDepth)
             {
-                Check(Underlying(property.PropertyType), violations, depth + 1);
+                Check(inner, violations, depth + 1);
             }
         }
     }

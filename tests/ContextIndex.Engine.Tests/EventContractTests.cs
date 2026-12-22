@@ -33,6 +33,7 @@ public sealed class EventContractTests
                 "LeakyEvent.Hits: the type Object can carry content",
                 "LeakyEvent.Lines: text that is not listed in EngineEventContract.TextProperties",
                 "LeakyEvent.Text: text that is not listed in EngineEventContract.TextProperties",
+                "LeakyPart.Name: text that is not listed in EngineEventContract.TextProperties",
             ],
             EngineEventContract.FindViolations(typeof(LeakyEvent).Assembly).Order(StringComparer.Ordinal));
     }
@@ -79,4 +80,10 @@ public sealed record LeakyEvent(string Text, Exception Cause) : EngineEvent
     public object? Hits { get; init; }
 
     public int Count { get; init; }
+
+    /// <summary>A record inside an event is checked as well, also when it is nullable.</summary>
+    public LeakyPart? Part { get; init; }
 }
+
+/// <summary>A record struct with free text, inside <see cref="LeakyEvent"/>.</summary>
+public readonly record struct LeakyPart(string Name, long Size);
