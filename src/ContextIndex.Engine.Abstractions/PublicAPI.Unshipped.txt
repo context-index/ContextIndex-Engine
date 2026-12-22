@@ -769,6 +769,12 @@ ContextIndex.Engine.Sources.SourceSkipReason
 ContextIndex.Engine.Sources.SourceSkipReason.CloudPlaceholder = 1 -> ContextIndex.Engine.Sources.SourceSkipReason
 ContextIndex.Engine.Sources.SourceSkipReason.Link = 2 -> ContextIndex.Engine.Sources.SourceSkipReason
 ContextIndex.Engine.Sources.SourceSkipReason.TooLarge = 0 -> ContextIndex.Engine.Sources.SourceSkipReason
+ContextIndex.Engine.Storage.AesGcmStoreValueCodec
+ContextIndex.Engine.Storage.AesGcmStoreValueCodec.AesGcmStoreValueCodec(System.ReadOnlySpan<byte> key) -> void
+ContextIndex.Engine.Storage.AesGcmStoreValueCodec.Dispose() -> void
+ContextIndex.Engine.Storage.AesGcmStoreValueCodec.KeywordToken(System.ReadOnlySpan<byte> word) -> byte[]!
+ContextIndex.Engine.Storage.AesGcmStoreValueCodec.Protect(System.ReadOnlySpan<byte> value, bool deterministic) -> byte[]!
+ContextIndex.Engine.Storage.AesGcmStoreValueCodec.Unprotect(System.ReadOnlySpan<byte> protectedValue) -> byte[]!
 ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Storage.CapabilityLevel.Emulated = 2 -> ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Storage.CapabilityLevel.Native = 3 -> ContextIndex.Engine.Storage.CapabilityLevel
@@ -837,6 +843,10 @@ ContextIndex.Engine.Storage.IStoreExportWriter
 ContextIndex.Engine.Storage.IStoreExportWriter.WriteAsync(ContextIndex.Engine.Storage.ExportedDocument! document, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Storage.IStoreImportReader
 ContextIndex.Engine.Storage.IStoreImportReader.ReadAsync(System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.Storage.ExportedDocument!>!
+ContextIndex.Engine.Storage.IStoreValueCodec
+ContextIndex.Engine.Storage.IStoreValueCodec.KeywordToken(System.ReadOnlySpan<byte> word) -> byte[]!
+ContextIndex.Engine.Storage.IStoreValueCodec.Protect(System.ReadOnlySpan<byte> value, bool deterministic) -> byte[]!
+ContextIndex.Engine.Storage.IStoreValueCodec.Unprotect(System.ReadOnlySpan<byte> protectedValue) -> byte[]!
 ContextIndex.Engine.Storage.ImportResult
 ContextIndex.Engine.Storage.ImportResult.<Clone>$() -> ContextIndex.Engine.Storage.ImportResult!
 ContextIndex.Engine.Storage.ImportResult.CollectionIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -1001,6 +1011,8 @@ ContextIndex.Engine.Storage.SweepRun.RunId.get -> long
 ContextIndex.Engine.Storage.SweepRun.SourceId.get -> System.Guid
 ContextIndex.Engine.Storage.SweepRun.StoreState.get -> object?
 ContextIndex.Engine.Storage.SweepRun.SweepRun(string! collectionId, System.Guid sourceId, long runId, object? storeState = null) -> void
+ContextIndex.Engine.Storage.ValueProtectingIndexStore
+ContextIndex.Engine.Storage.ValueProtectingIndexStore.ValueProtectingIndexStore(ContextIndex.Engine.Storage.IndexStoreBase! inner, ContextIndex.Engine.Storage.IStoreValueCodec! codec, bool leaveInnerOpen = false) -> void
 ContextIndex.Engine.StoreFailureException
 ContextIndex.Engine.StoreFailureException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
 ContextIndex.Engine.StoreFailureException.ErrorCode.get -> string!
@@ -1275,6 +1287,7 @@ const ContextIndex.Engine.EngineMessageCodes.StoreFailed = "StoreFailed" -> stri
 const ContextIndex.Engine.EngineMessageCodes.StoreFeatureNotSupported = "StoreFeatureNotSupported" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreFull = "StoreFull" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreIdInUse = "StoreIdInUse" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreKeyMismatch = "StoreKeyMismatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreNotOpen = "StoreNotOpen" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreNotRegistered = "StoreNotRegistered" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreNotSealed = "StoreNotSealed" -> string!
@@ -1285,6 +1298,7 @@ const ContextIndex.Engine.EngineMessageCodes.StoreSchemaNewer = "StoreSchemaNewe
 const ContextIndex.Engine.EngineMessageCodes.StoreSchemaOutdated = "StoreSchemaOutdated" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreSealed = "StoreSealed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreSetBusy = "StoreSetBusy" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreValueUnreadable = "StoreValueUnreadable" -> string!
 const ContextIndex.Engine.EngineMessageCodes.TemporaryFolderMissing = "TemporaryFolderMissing" -> string!
 const ContextIndex.Engine.EngineMessageCodes.VectorSpaceMismatch = "VectorSpaceMismatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.WebAddressBlocked = "WebAddressBlocked" -> string!
@@ -1302,11 +1316,13 @@ const ContextIndex.Engine.EngineMessageCodes.WebUrlNotAllowed = "WebUrlNotAllowe
 const ContextIndex.Engine.Runs.RunListQuery.MaxLimit = 10000 -> int
 const ContextIndex.Engine.SearchQuery.MaxTextLength = 1000 -> int
 const ContextIndex.Engine.SearchQuery.MaxWindow = 500 -> int
+const ContextIndex.Engine.Storage.AesGcmStoreValueCodec.KeySize = 32 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.GenerationMetaKeyPrefix = "engine.generation." -> string!
 const ContextIndex.Engine.Storage.IndexStoreBase.InstanceIdMetaKey = "engine.instance_id" -> string!
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxListLimit = 10000 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxSearchLimit = 1000 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.SweepSpillThreshold = 100000 -> int
+const ContextIndex.Engine.Storage.ValueProtectingIndexStore.KeyCheckMetaKey = "engine.value_protection.check" -> string!
 override ContextIndex.Engine.Analysis.AnalyzedDocument.Equals(object? obj) -> bool
 override ContextIndex.Engine.Analysis.AnalyzedDocument.GetHashCode() -> int
 override ContextIndex.Engine.Analysis.AnalyzedDocument.ToString() -> string!

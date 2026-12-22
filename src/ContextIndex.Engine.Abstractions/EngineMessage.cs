@@ -145,6 +145,13 @@ public static class EngineMessageCodes
     public const string StoreSealed = "StoreSealed";
     /// <summary>The data is not a sealed edition of an index store.</summary>
     public const string StoreNotSealed = "StoreNotSealed";
+    /// <summary>The values of the index store were protected with another key (<see cref="Storage.ValueProtectingIndexStore"/>).</summary>
+    public const string StoreKeyMismatch = "StoreKeyMismatch";
+    /// <summary>
+    /// A stored value cannot be read through <see cref="Storage.ValueProtectingIndexStore"/>: it was written without protection, with another
+    /// key, or it is damaged.
+    /// </summary>
+    public const string StoreValueUnreadable = "StoreValueUnreadable";
     /// <summary>A file with the name of the new edition already exists.</summary>
     public const string EditionExists = "EditionExists";
     /// <summary>The edition is larger than the limit for reading from a stream.</summary>
@@ -302,6 +309,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreRebuildRequired] = "The index store was built by another engine format and must be rebuilt first.",
         [EngineMessageCodes.StoreSealed] = "The index store is a sealed edition and opens only read-only.",
         [EngineMessageCodes.StoreNotSealed] = "The data is not a sealed edition of an index store.",
+        [EngineMessageCodes.StoreKeyMismatch] = "The values of the index store were protected with another key.",
+        [EngineMessageCodes.StoreValueUnreadable] = "A stored value cannot be read: it was written without protection or with another key, or it is damaged.",
         [EngineMessageCodes.EditionExists] = "A file with the name of the new edition already exists.",
         [EngineMessageCodes.EditionTooLarge] = "The edition is larger than the limit of {MaxBytes} bytes for reading from a stream.",
         [EngineMessageCodes.StoreIdInUse] = "Another writable store has the same store id; give the copy a new one.",
