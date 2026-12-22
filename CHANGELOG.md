@@ -43,13 +43,6 @@ New public API, no change of existing signatures. No index rebuild is required.
   implementation, and `ModelInstaller` implements the port.
 - `ModelInstallerOptions.Application` and `ConfirmReplaceAsync`: files another application put in the place of a model are replaced only after
   a confirmation. New codes: `ModelFolderHasOtherFiles`, `ModelInUse`.
-
-Changed:
-
-- The installer no longer deletes files it did not install, a `model.json` of another application, or a model that appeared during a download;
-  it fails with `ModelFolderHasOtherFiles` instead.
-- Its work folders are now `.engine-staging` and `.engine-downloads`. `.staging` and `.downloads` can belong to other applications, whose
-  paused downloads it removed. Partial downloads of an earlier preview are not continued; delete those folders by hand if nothing else uses them.
 - Every package except `Hosting` (and `Starter`, which brings it) works without a generic host and without a service container. This was so
   before; now tests check the project files and the compiled assemblies, and create the main objects of each package. `docs/PACKAGES.md`,
   "Without a host or a container".
@@ -66,7 +59,6 @@ Changed:
   with the new code `StoreKeyMismatch`, an unreadable value the read with `StoreValueUnreadable`. A new key: export and import into a new
   store. Stores without the decorator are unchanged. Guarantees and limits: `docs/PACKAGES.md`, "Encrypting stored values"; cost on 10,000
   passages: `docs/MEASUREMENTS.md`.
-
 - `StructuredTextChunker` and `StructuredFormat` (`ContextIndex.Engine.Text`): passages of JSON, JSON Lines, CSV and TSV that never end inside a
   row, an array element or an object member up to the maximum size, with the columns or the JSON path in `HeadingPath`. Larger records are cut
   between their members, single long values safely; input that is not of the format is cut like text, without an error.
@@ -105,6 +97,13 @@ Changed:
   read), the embedder before every page, and a memory limit makes batches smaller. `OnnxEmbeddingOptions.Budget`: at most `MaxThreads`
   inferences at once, a memory limit within `MemoryBudgetBytes`, the processor only without the GPU, a lower thread priority for background
   passages, and a pause before every inference of passages; queries are never paused. `docs/proposals/RESOURCE-BUDGET.md`.
+
+Changed:
+
+- The installer no longer deletes files it did not install, a `model.json` of another application, or a model that appeared during a download;
+  it fails with `ModelFolderHasOtherFiles` instead.
+- Its work folders are now `.engine-staging` and `.engine-downloads`. `.staging` and `.downloads` can belong to other applications, whose
+  paused downloads it removed. Partial downloads of an earlier preview are not continued; delete those folders by hand if nothing else uses them.
 
 ## 0.1.0-preview.2 (2026-12-22)
 
