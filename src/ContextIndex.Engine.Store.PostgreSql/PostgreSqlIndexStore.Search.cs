@@ -59,6 +59,11 @@ public sealed partial class PostgreSqlIndexStore
         // ts_rank_cd with every weight 1 counts the occurrences of a word or phrase. The stem's occurrences include the exact ones.
         // The sum is ordered, so equal chunks get exactly equal scores.
         await using var command = read.Connection.Command(string.Empty, exact.ToArray(), stemmed.ToArray(), either.ToArray(), query.Limit);
+        // The rule of KeywordQuery.CommonTermLimit. A term in no chunk is not in "counted", so it is not counted as common.
+        const string Limit = "greatest(10, t.chunks / 10)";
+        var notCommon = query.LeaveOutCommonTerms
+            ? $"(f.n <= {Limit} OR (SELECT count(DISTINCT c.no) FROM counted c WHERE c.n > {Limit}) = cardinality($1)) AND "
+            : string.Empty;
         command.CommandText = $$"""
             WITH found AS (
                 SELECT t.no, c.id, c.document_id, c.word_count,
@@ -75,7 +80,7 @@ public sealed partial class PostgreSqlIndexStore
                 / (f.frequency + 1.2::float8 * (0.25::float8 + 0.75::float8 * f.word_count * t.chunks / greatest(t.words, 1)))
                 ORDER BY f.no) AS score
             FROM counted f CROSS JOIN {{_t.Corpus}} t JOIN {{_t.Documents}} d ON d.id = f.document_id
-            WHERE {{Filter(command, query.Filter)}}
+            WHERE {{notCommon}}{{Filter(command, query.Filter)}}
             GROUP BY f.id, f.document_id, d.source_id, d.doc_key, d.kind
             ORDER BY score DESC, f.id LIMIT $4
             """;

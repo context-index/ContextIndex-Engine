@@ -48,6 +48,8 @@ public sealed record HybridSearchOptions
 /// <list type="bullet">
 /// <item>Both searches run at the same time and are fused by rank (reciprocal rank fusion). Collections with different embedding
 /// models are ranked per model, because their vector scores are not comparable.</item>
+/// <item>A hybrid search leaves out words that are in more than a tenth of the passages (<see cref="KeywordQuery.LeaveOutCommonTerms"/>),
+/// unless the query has no others or some passages can be found by keywords only.</item>
 /// <item>Vectors are ranked by the store when <see cref="StoreFeature.VectorSearch"/> is callable, otherwise in memory
 /// (<see cref="InMemoryVectorIndex"/>).</item>
 /// <item>A missing model or a failing embedder does not fail the search: the result has a warning, and a hybrid search uses
@@ -168,15 +170,23 @@ public sealed class HybridSearcher : IDisposable
         Func<string, QueryEmbedder?> embedderFor,
         CancellationToken cancellationToken)
     {
+        // A passage with only common words of the query would be moved above one that is found by its meaning alone.
+        var withoutCommon = query.Mode == SearchMode.Hybrid && filter.CollectionIds.All(collectionId => embedderFor(collectionId) is not null);
         // Each search starts on its own thread-pool task: stores and local models may work synchronously.
         var keywordTask = query.Mode == SearchMode.Semantic
             ? Task.FromResult<IReadOnlyList<KeywordHit>>([])
-            : Task.Run(() => KeywordSearchAsync(query, scope.Apply(filter), candidates, cancellationToken), cancellationToken);
+            : Task.Run(() => KeywordSearchAsync(query, scope.Apply(filter), candidates, withoutCommon, cancellationToken), cancellationToken);
         var semanticTask = query.Mode == SearchMode.Keyword
             ? Task.FromResult(StoreRankings.None)
             : Task.Run(() => SemanticSearchAsync(query.Text, filter, scope, candidates, embedderFor, cancellationToken), cancellationToken);
         await Task.WhenAll(keywordTask, semanticTask);
-        return await semanticTask with { Keyword = await keywordTask, Scope = scope };
+        var (keyword, semantic) = (await keywordTask, await semanticTask);
+        if (withoutCommon && (semantic.Warnings.Count > 0 || semantic.Vectors.Any(ranking => ranking.Hits.Count == 0)))
+        {
+            // Some passages cannot be found by meaning (a failing model, no vectors yet): every word counts for them.
+            keyword = await KeywordSearchAsync(query, scope.Apply(filter), candidates, withoutCommon: false, cancellationToken);
+        }
+        return semantic with { Keyword = keyword, Scope = scope };
     }
 
     /// <summary>Releases the in-memory vector indexes.</summary>
@@ -226,9 +236,14 @@ public sealed class HybridSearcher : IDisposable
     }
 
     private async Task<IReadOnlyList<KeywordHit>> KeywordSearchAsync(
-        SearchQuery query, SearchFilter filter, int limit, CancellationToken cancellationToken) =>
+        SearchQuery query, SearchFilter filter, int limit, bool withoutCommon, CancellationToken cancellationToken) =>
         await _store.KeywordSearchAsync(
-            new KeywordQuery(query.Text, _options.KeywordTerms(query.Text), filter) { Language = query.TextLanguage, Limit = limit },
+            new KeywordQuery(query.Text, _options.KeywordTerms(query.Text), filter)
+            {
+                Language = query.TextLanguage,
+                Limit = limit,
+                LeaveOutCommonTerms = withoutCommon,
+            },
             cancellationToken);
 
     private async Task<StoreRankings> SemanticSearchAsync(
