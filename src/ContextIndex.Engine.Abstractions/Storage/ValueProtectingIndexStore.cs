@@ -89,7 +89,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
                 ? _codec.Unprotect(Convert.FromBase64String(check[Prefix.Length..]))
                 : [];
         }
-        catch (Exception exception) when (exception is CryptographicException or FormatException)
+        catch (Exception exception) when (exception is CryptographicException or FormatException or ArgumentException)
         {
             throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreKeyMismatch));
         }
@@ -382,7 +382,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         {
             return _codec.Unprotect(Convert.FromBase64String(stored[Prefix.Length..]));
         }
-        catch (Exception exception) when (exception is CryptographicException or FormatException)
+        catch (Exception exception) when (exception is CryptographicException or FormatException or ArgumentException)
         {
             throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreValueUnreadable));
         }

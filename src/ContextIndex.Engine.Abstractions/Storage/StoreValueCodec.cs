@@ -25,8 +25,8 @@ public interface IStoreValueCodec
     byte[] Protect(ReadOnlySpan<byte> value, bool deterministic);
 
     /// <summary>
-    /// Decrypts a value of <see cref="Protect"/>. Throws <see cref="CryptographicException"/> when the value was protected with another key,
-    /// was changed or is not a protected value.
+    /// Decrypts a value of <see cref="Protect"/>. Throws <see cref="CryptographicException"/> when the value was protected with another key
+    /// or was changed, and <see cref="ArgumentException"/> when it is not a protected value at all.
     /// </summary>
     /// <param name="protectedValue">A result of <see cref="Protect"/>.</param>
     byte[] Unprotect(ReadOnlySpan<byte> protectedValue);
@@ -63,18 +63,18 @@ public sealed class AesGcmStoreValueCodec : IStoreValueCodec, IDisposable
     /// <summary>Creates the codec. The key is copied (derived); the caller may clear its own copy afterwards.</summary>
     /// <param name="key">32 random bytes.</param>
     /// <exception cref="ArgumentException">The key does not have <see cref="KeySize"/> bytes.</exception>
-    /// <exception cref="PlatformNotSupportedException">The platform has no AES-GCM.</exception>
+    /// <exception cref="PlatformNotSupportedException">The platform has no AES-GCM (thrown by .NET).</exception>
     public AesGcmStoreValueCodec(ReadOnlySpan<byte> key)
     {
         if (key.Length != KeySize)
         {
             throw new ArgumentException("The key must have 32 bytes.", nameof(key));
         }
-        if (!AesGcm.IsSupported)
-        {
-            throw new PlatformNotSupportedException("AES-GCM is not available on this platform.");
-        }
         _encryptionKey = Derive(key, "encryption");
+        // Fails here, not at the first value, on a platform without AES-GCM.
+        using (new AesGcm(_encryptionKey, TagSize))
+        {
+        }
         _nonceKey = Derive(key, "nonce");
         _keywordKey = Derive(key, "keyword");
     }
@@ -107,7 +107,7 @@ public sealed class AesGcmStoreValueCodec : IStoreValueCodec, IDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (protectedValue.Length < Overhead || protectedValue[0] != FormatVersion)
         {
-            throw new CryptographicException("The value is not a protected value of this format.");
+            throw new ArgumentException("The value is not a protected value of this format.", nameof(protectedValue));
         }
         var length = protectedValue.Length - Overhead;
         var output = new byte[length];

@@ -152,7 +152,7 @@ public sealed class ValueProtectingIndexStoreTests : StoreTestBase<ProtectedStor
         Assert.ThrowsAny<CryptographicException>(() => other.Unprotect(protectedValue));
         protectedValue[^1] ^= 1;
         Assert.ThrowsAny<CryptographicException>(() => codec.Unprotect(protectedValue));
-        Assert.ThrowsAny<CryptographicException>(() => codec.Unprotect([1, 2, 3]));
+        Assert.Throws<ArgumentException>(() => codec.Unprotect([1, 2, 3]));
         Assert.Equal(codec.KeywordToken("word"u8), codec.KeywordToken("word"u8));
         Assert.NotEqual(codec.KeywordToken("word"u8), other.KeywordToken("word"u8));
         Assert.True(codec.KeywordToken("word"u8).Length >= 12);
