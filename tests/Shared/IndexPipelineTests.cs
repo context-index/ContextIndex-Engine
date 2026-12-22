@@ -263,7 +263,7 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
         {
             passages.AddRange(await ChunksAsync(open.Store, $"notes{document}.md"));
         }
-        Assert.InRange(passages.Count, Documents * Parts, 100);
+        Assert.Equal(Documents * Parts, passages.Count);
 
         using var searcher = new HybridSearcher(open.Store);
         async Task<IReadOnlyList<SearchHit>> HitsAsync(string word) => (await searcher.SearchAsync(
@@ -275,8 +275,7 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
             {
                 var hit = Assert.Single(await HitsAsync(Own(document, part)));
                 Assert.Contains(Own(document, part), hit.Text, StringComparison.Ordinal);
-                Assert.Equal($"notes{document}.md", hit.Citation.Passage.DocumentKey);
-                Assert.Equal($"Part {part}", hit.Citation.HeadingPath![^1]);
+                Assert.Equal(($"notes{document}.md", part), (hit.Citation.Passage.DocumentKey, hit.Citation.Passage.Ordinal));
             }
         }
         // A word of two neighbours finds both of them.
@@ -286,8 +285,8 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
             var expected = passages.Where(passage => passage.Text.Contains(word, StringComparison.Ordinal)).Select(passage => passage.Id);
             Assert.Equal(expected.Order(), (await HitsAsync(word)).Select(hit => hit.ChunkId).Order());
         }
-        // The headings of a passage are a part of what it is about.
-        Assert.Equal(Documents, (await HitsAsync("11")).Count);
+        // The title still finds every passage of its document.
+        Assert.Equal(passages.Count, (await HitsAsync("notes")).Count);
     }
 
     [Fact]
