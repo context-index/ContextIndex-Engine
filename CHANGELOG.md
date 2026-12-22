@@ -33,6 +33,13 @@ New public API, no change of existing signatures, stored data or schema versions
   `RequiredStoreContractTests.Sections_have_their_level_and_the_lines_of_their_passages`. A store of your own that derives the suite must
   report `DocumentSection.Level` and `DocumentSection.Lines`; `IndexStoreBase.CollectSections` builds both from the stored passages.
 
+Fixed:
+
+- A keyword search no longer returns the passage after the one with the word. The engine added the last words (about 200 characters) of the
+  previous passage to the search text of every passage, so a hit could be cited with the wrong page or slide. Title, headings and path are
+  still searched. The index format is unchanged. Documents that are already indexed keep their old search text until they change or
+  `IndexEngine.RebuildAsync` rebuilds the collection, which reuses the stored vectors.
+
 ## 0.1.0-preview.1 (2026-12-21)
 
 First preview.

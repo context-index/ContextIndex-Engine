@@ -231,6 +231,64 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
         Assert.Equal("gamma", await TextOfAsync(open.Store, "a"));
     }
 
+    /// <summary>
+    /// Invented lecture notes: every passage ends with a word that no other passage has, and shares its other words with some of them.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_keyword_finds_the_passages_that_hold_it_and_not_the_ones_after_them(bool streamed)
+    {
+        string[] shared = ["lantern", "harbour", "meadow", "copper", "violin", "glacier", "orchard", "saddle", "pebble", "compass", "مكتبة", "قافلة"];
+        string[] fillers = ["the", "of", "with", "between", "during", "every"];
+        const int Documents = 3, Parts = 12;
+        static string Own(int document, int part) => part == 5 ? "مخطوطة" + (char)('ا' + document) : $"zq{(char)('a' + document)}{(char)('a' + part)}only";
+        var random = new Random(7);
+        for (var document = 0; document < Documents; document++)
+        {
+            var text = new StringBuilder($"# Notes {document}\n\n");
+            for (var part = 0; part < Parts; part++)
+            {
+                var words = Enumerable.Range(0, 30).Select(i => i % 5 == 0 ? shared[random.Next(shared.Length)] : fillers[random.Next(fillers.Length)]);
+                text.Append($"## Part {part}\n\n{string.Join(' ', words)} {Own(document, part)}.\n\n");
+            }
+            _connector.SetBytes($"notes{document}.md", Encoding.UTF8.GetBytes(text.ToString()));
+        }
+        var open = await OpenAsync();
+        var source = Source(paths: true) with { Chunking = new ChunkerOptions { TargetCharacters = 200, MaxCharacters = 400 } };
+        var options = streamed ? new IndexPipelineOptions { MaxBufferedBytes = 1000 } : new IndexPipelineOptions();
+        Assert.Equal(Documents, Completed(await Pipeline(open, options).RunAsync(CollectionA, [source], cancellationToken: Ct)).Reindexed);
+        var passages = new List<StoredChunk>();
+        for (var document = 0; document < Documents; document++)
+        {
+            passages.AddRange(await ChunksAsync(open.Store, $"notes{document}.md"));
+        }
+        Assert.Equal(Documents * Parts, passages.Count);
+
+        using var searcher = new HybridSearcher(open.Store);
+        async Task<IReadOnlyList<SearchHit>> HitsAsync(string word) => (await searcher.SearchAsync(
+            new SearchQuery(word, [CollectionA], SearchMode.Keyword) { GroupByDocument = false, Limit = 100 }, Ct)).Hits;
+
+        for (var document = 0; document < Documents; document++)
+        {
+            for (var part = 0; part < Parts; part++)
+            {
+                var hit = Assert.Single(await HitsAsync(Own(document, part)));
+                Assert.Contains(Own(document, part), hit.Text, StringComparison.Ordinal);
+                Assert.Equal(($"notes{document}.md", part), (hit.Citation.Passage.DocumentKey, hit.Citation.Passage.Ordinal));
+            }
+        }
+        // A word of two neighbours finds both of them.
+        Assert.All(shared, word => Assert.Contains(word, string.Join(' ', passages.Select(passage => passage.Text)), StringComparison.Ordinal));
+        foreach (var word in shared)
+        {
+            var expected = passages.Where(passage => passage.Text.Contains(word, StringComparison.Ordinal)).Select(passage => passage.Id);
+            Assert.Equal(expected.Order(), (await HitsAsync(word)).Select(hit => hit.ChunkId).Order());
+        }
+        // The title still finds every passage of its document.
+        Assert.Equal(passages.Count, (await HitsAsync("Notes")).Count);
+    }
+
     [Fact]
     public async Task Another_chunk_size_cuts_every_document_again()
     {
