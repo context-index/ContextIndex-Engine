@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Security.Cryptography;
 using ContextIndex.Engine.Testing;
 using Microsoft.ML.OnnxRuntime;
 
@@ -134,6 +135,58 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
         Assert.Equal("VectorNotUsable", results[3].Error!.Args["Error"]);
         Assert.True(results[1].Vector.IsEmpty);
         Assert.DoesNotContain(TestModel.FailingWord, results[1].Error!.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Writes the record of the installer for the files that are in the folder now.</summary>
+    private void WriteRecord(params string[] names)
+    {
+        var files = names.Select(name =>
+        {
+            var content = File.ReadAllBytes(Path.Combine(_files.Folder, name));
+            return $$"""{"path":"{{name}}","sha256":"{{Convert.ToHexStringLower(SHA256.HashData(content))}}","sizeBytes":{{content.Length}}}""";
+        });
+        File.WriteAllText(
+            Path.Combine(_files.Folder, "model.json"),
+            "{\"model\":{\"id\":\"" + TestModel.Id + "\",\"files\":[" + string.Join(',', files) + "]},\"licenceAccepted\":false}");
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_model_file_with_another_checksum_than_its_record_is_not_loaded()
+    {
+        WriteRecord("model.onnx", "tokenizer.json");
+        await using (var provider = Provider())
+        {
+            AssertVector(TestModel.Expected("red"), (await EmbedAsync(provider, "red"))[0]);
+        }
+        // Same size, other weights: another application replaced the file.
+        _files.WriteGraph("model.onnx", TestGraph.Plain, seed: 2);
+        await using var changed = Provider();
+        var exception = await Assert.ThrowsAsync<EmbeddingException>(() => changed.LoadAsync(Ct));
+        Assert.Equal(EngineMessageCodes.EmbeddingModelInvalid, exception.ErrorCode);
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task The_files_of_a_model_cannot_be_changed_while_it_is_loaded()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses it to programs that do not take part in the locks.");
+        Exception? write = null, move = null;
+        await using var provider = Provider(new OnnxEmbeddingOptions
+        {
+            OpenSession = (module, path) =>
+            {
+                var session = OnnxEmbeddingProvider.OpenSession(module, path);
+                write = Record.Exception(() => File.AppendAllText(path, "x"));
+                move = Record.Exception(() => Directory.Move(_files.Folder, _files.Folder + "-old"));
+                return session;
+            },
+        });
+        await provider.LoadAsync(Ct);
+        Assert.IsAssignableFrom<IOException>(write);
+        Assert.NotNull(move);
+        // Afterwards the files are free again.
+        File.Delete(Path.Combine(_files.Folder, "model.onnx"));
     }
 
     [Fact]

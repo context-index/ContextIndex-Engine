@@ -91,7 +91,7 @@ public abstract class ModelFixture : IDisposable
 
     protected void AssertNoLeftovers(bool exceptDownloads = false)
     {
-        foreach (var folder in exceptDownloads ? [".staging", ".replaced"] : new[] { ".staging", ".replaced", ".downloads" })
+        foreach (var folder in exceptDownloads ? [".engine-staging", ".replaced"] : new[] { ".engine-staging", ".replaced", ".engine-downloads" })
         {
             var path = Path.Combine(ModelsFolder, folder);
             Assert.True(!Directory.Exists(path) || Directory.GetFileSystemEntries(path).Length == 0, folder + " is not empty.");

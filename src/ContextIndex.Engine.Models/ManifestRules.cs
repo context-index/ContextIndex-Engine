@@ -30,6 +30,9 @@ internal static partial class ManifestRules
     public static bool IsValidRepository(string? repository) =>
         repository is not null && Repository().IsMatch(repository) && !repository.Contains("..", StringComparison.Ordinal);
 
+    /// <summary>A short plain name: it is written into a file that other applications read.</summary>
+    public static bool IsValidApplication(string name) => Application().IsMatch(name);
+
     public static bool IsCommit(string? revision) => revision is not null && Commit().IsMatch(revision);
 
     public static bool IsSha256(string? value) => value is not null && Sha256().IsMatch(value);
@@ -103,6 +106,9 @@ internal static partial class ManifestRules
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}\z")]
     private static partial Regex Repository();
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}\z")]
+    private static partial Regex Application();
 
     [GeneratedRegex(@"^[0-9a-f]{40}\z")]
     private static partial Regex Commit();
