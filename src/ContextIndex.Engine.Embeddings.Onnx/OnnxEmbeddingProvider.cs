@@ -233,6 +233,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     internal static InferenceSession OpenSession(IExecutionProviderModule module, string modelPath)
     {
+        // Before the options: they are the first use of ONNX Runtime. Every session switches the events off again.
         OnnxTelemetry.DisableEvents();
         for (var level = GraphOptimizationLevel.ORT_ENABLE_ALL; ; level = GraphOptimizationLevel.ORT_ENABLE_BASIC)
         {
@@ -249,7 +250,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             module.Configure(options);
             try
             {
-                return new InferenceSession(modelPath, options);
+                return OnnxTelemetry.CreateSession(modelPath, options);
             }
             catch (OnnxRuntimeException) when (level == GraphOptimizationLevel.ORT_ENABLE_ALL)
             {
@@ -483,9 +484,17 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
     }
 
+    /// <summary>The version of the managed part of ONNX Runtime, in the three numbers of its package.</summary>
+    private static Version ManagedVersion { get; } =
+        typeof(InferenceSession).Assembly.GetName().Version is { } version ? new Version(version.Major, version.Minor, version.Build) : new Version(0, 0);
+
     /// <summary>Why no device works, from the first failure (that of the preferred device).</summary>
     private static EmbeddingException Unusable(Exception failure) => failure switch
     {
+        // A library was found, but the managed part of ONNX Runtime did not start with it.
+        TypeInitializationException when OnnxNativeLibrary.Found is { } native && native < ManagedVersion =>
+            new EmbeddingException(
+                EngineMessage.Create(EngineMessageCodes.EmbeddingRuntimeTooOld, ("Native", native), ("Managed", ManagedVersion)), failure),
         DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or TypeInitializationException =>
             new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingRuntimeMissing), failure),
         InvalidDataException => new EmbeddingException(

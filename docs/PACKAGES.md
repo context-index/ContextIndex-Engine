@@ -350,7 +350,25 @@ working memory of the inferences that run at the same time. It works with an est
 weights of the model.
 
 **Native library.** The package depends on `Microsoft.ML.OnnxRuntime.Managed` only, version 1.24.4 or newer. The host adds the native
-package of the same version. The `onnxruntime.dll` of Windows itself is not used ([PLATFORMS.md](PLATFORMS.md), "When a file is missing").
+package of the same or a newer version. The `onnxruntime.dll` of Windows itself is not used ([PLATFORMS.md](PLATFORMS.md), "When a file is
+missing"). A build of the host's own works too when it keeps the file name of the package.
+
+The managed part reads the function table of the native library. The table only grows, so a newer library fits and an older one may not.
+Tested on Windows x64 and, without DirectML and native 1.24.4, on Linux x64, with one small model. "GPU" is a session on a DirectML device:
+
+| Native library | Managed 1.24.4 | Managed 1.32.0 |
+|---|---|---|
+| `Microsoft.ML.OnnxRuntime` 1.32.0 | works | works |
+| `Microsoft.ML.OnnxRuntime` 1.24.4 | works | `EmbeddingRuntimeTooOld` |
+| `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4 (the newest one) | works, also on the GPU | `EmbeddingRuntimeTooOld` |
+| 1.23.0 (DirectML), 1.23.2 | works on the processor; not supported | `EmbeddingRuntimeTooOld` |
+| below 1.23 | `EmbeddingRuntimeTooOld` | `EmbeddingRuntimeTooOld` |
+
+So an application with the DirectML package keeps the managed part at 1.24.4. The check does not run when the application registers its own
+resolver for ONNX Runtime or uses ONNX Runtime before the engine does; a library below 1.23 can then end the process.
+
+**Telemetry.** The package switches the telemetry of ONNX Runtime off before it creates a session, every time, also for the second attempt
+after a failed one. The DirectML build 1.24.4 still writes its start-up event to the event tracing of Windows (see the README of the package).
 
 ## Document analyzers
 

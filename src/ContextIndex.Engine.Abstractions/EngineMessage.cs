@@ -193,6 +193,8 @@ public static class EngineMessageCodes
     public const string EmbeddingModelInvalid = "EmbeddingModelInvalid";
     /// <summary>The native inference runtime is missing or does not fit; the application has to ship it.</summary>
     public const string EmbeddingRuntimeMissing = "EmbeddingRuntimeMissing";
+    /// <summary>The native inference runtime of the application is older than its managed part needs.</summary>
+    public const string EmbeddingRuntimeTooOld = "EmbeddingRuntimeTooOld";
     /// <summary>No chosen device can run the embedding model.</summary>
     public const string EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable";
     /// <summary>The device computes other vectors than the ones the index was built with, so it is not used.</summary>
@@ -330,6 +332,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.EmbeddingModelMissing] = "The embedding model is not installed.",
         [EngineMessageCodes.EmbeddingModelInvalid] = "The files of the embedding model cannot be used ({Reason}).",
         [EngineMessageCodes.EmbeddingRuntimeMissing] = "The native inference runtime is missing or does not fit; the application has to ship it.",
+        [EngineMessageCodes.EmbeddingRuntimeTooOld] =
+            "The native ONNX Runtime {Native} is too old for its managed part {Managed}; the application has to ship {Managed} or newer.",
         [EngineMessageCodes.EmbeddingDeviceUnavailable] = "No chosen device can run the embedding model ({Error}).",
         [EngineMessageCodes.EmbeddingDeviceMismatch] = "The device {Device} computes other vectors than the ones the index was built with (cosine {Cosine}).",
         [EngineMessageCodes.EmbeddingTextFailed] = "The embedding model could not process a text ({Error}).",
