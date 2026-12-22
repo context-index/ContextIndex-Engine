@@ -146,7 +146,7 @@ the most common documents, so the Starter keeps it. An application that wants le
 dependency group of `net11.0` and keeps `NU5128` from appearing; no symbol package; no package validation (nothing to compare);
 `CentralPackageTransitivePinningEnabled=false`, because a pinned transitive package would otherwise be listed as a direct dependency (AngleSharp,
 Dapper, PdfPig and the others) beside the six. The dependencies are the project references, so the nuspec gets the range every package gets
-for a project reference of the same version: that version or higher (`0.1.0-preview.1` as a minimum). `check-packages.py` compares them with
+for a project reference of the same version: that version or higher (`0.1.0-preview.2` as a minimum). `check-packages.py` compares them with
 the project references and fails on an assembly, a native file or a symbol package in a meta-package.
 
 **Icon.** Every package has its own icon, `docs/brand/icons/<package id>.png` (the Starter: `docs/brand/icons/ContextIndex.Engine.Starter.png`),

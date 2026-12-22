@@ -7,9 +7,9 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
-## Unreleased
+## 0.1.0-preview.2 (2026-12-22)
 
-New public API, no change of existing signatures, stored data or schema versions:
+New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
 
 - `IgnoreMatcher` (`ContextIndex.Engine.Files`) is public: the matcher of `.gitignore` patterns that the file connector uses, with its
   semantics documented (last pattern wins, a negation does not bring back a path below an ignored folder, invalid patterns reported by line).
@@ -29,6 +29,9 @@ New public API, no change of existing signatures, stored data or schema versions
   per helper). A crash, a timeout, too much memory, an answer to another request or unasked output ends the helper and refuses only its
   document. A stream that gives more or fewer bytes than its length is refused with `SourceDocumentChanged`. The protocol between the
   analyzer and its helper changed; the helper and the analyzer are always the same assembly.
+- `ContextIndex.Engine.Testing`: the required store contract has a new test,
+  `RequiredStoreContractTests.Sections_have_their_level_and_the_lines_of_their_passages`. A store of your own that derives the suite must
+  report `DocumentSection.Level` and `DocumentSection.Lines`; `IndexStoreBase.CollectSections` builds both from the stored passages.
 
 ## 0.1.0-preview.1 (2026-12-21)
 
