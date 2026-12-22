@@ -14,6 +14,8 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ContextTokens.get -> int
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ContextTokens.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Deconstruct(out string! ModelPath) -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Events.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuIndex.get -> int
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuIndex.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuLayers.get -> int
