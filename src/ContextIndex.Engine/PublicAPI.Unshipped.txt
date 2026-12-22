@@ -943,3 +943,16 @@ virtual ContextIndex.Engine.Indexing.CollectionSource.Equals(ContextIndex.Engine
 virtual ContextIndex.Engine.Indexing.CollectionSource.PrintMembers(System.Text.StringBuilder! builder) -> bool
 ~override ContextIndex.Engine.Text.LineBoundary.Equals(object obj) -> bool
 ~override ContextIndex.Engine.Text.LineBoundary.ToString() -> string
+ContextIndex.Engine.Text.ChunkerOptions.StructuredRecords.get -> bool
+ContextIndex.Engine.Text.ChunkerOptions.StructuredRecords.init -> void
+ContextIndex.Engine.Text.StructuredFormat
+ContextIndex.Engine.Text.StructuredFormat.Csv = 3 -> ContextIndex.Engine.Text.StructuredFormat
+ContextIndex.Engine.Text.StructuredFormat.Json = 1 -> ContextIndex.Engine.Text.StructuredFormat
+ContextIndex.Engine.Text.StructuredFormat.JsonLines = 2 -> ContextIndex.Engine.Text.StructuredFormat
+ContextIndex.Engine.Text.StructuredFormat.None = 0 -> ContextIndex.Engine.Text.StructuredFormat
+ContextIndex.Engine.Text.StructuredFormat.Tsv = 4 -> ContextIndex.Engine.Text.StructuredFormat
+ContextIndex.Engine.Text.StructuredTextChunker
+static ContextIndex.Engine.Text.StructuredTextChunker.Chunk(string! text, ContextIndex.Engine.Text.StructuredFormat format, ContextIndex.Engine.Text.ChunkerOptions? options = null) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentChunk!>!
+static ContextIndex.Engine.Text.StructuredTextChunker.FormatOfFileName(string! fileName) -> ContextIndex.Engine.Text.StructuredFormat
+static ContextIndex.Engine.Text.StructuredTextChunker.FormatOfKind(string? kind) -> ContextIndex.Engine.Text.StructuredFormat
+static ContextIndex.Engine.Text.StructuredTextChunker.TryChunk(string! text, ContextIndex.Engine.Text.StructuredFormat format, ContextIndex.Engine.Text.ChunkerOptions? options, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentChunk!>? chunks) -> bool

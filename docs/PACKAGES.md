@@ -42,7 +42,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence) | none |
-| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document) | none |
+| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
@@ -278,6 +278,33 @@ counts as rebuilt when all collections set in the engine are.
 | Cancelled | the run ends `Cancelled`; committed documents stay, nothing is removed |
 | Another run writes to the collection | the run ends `Cancelled` with `IndexingElsewhere`, also as an event |
 | The store is read-only or has another engine format | the run ends `Failed` with `StoreReadOnly` or `StoreRebuildRequired` |
+
+**Structured records.** JSON, JSON Lines, CSV and TSV are cut like text by default: a passage can end inside a row or an object, and only
+CSV passages name their columns. With `ChunkerOptions.StructuredRecords` (off by default), the pipeline cuts documents of the kinds `json`,
+`jsonc`, `jsonl`, `ndjson`, `csv` and `tsv` with `StructuredTextChunker`:
+
+```csharp
+var source = FileSource.Create(sourceId, folder, ScanPolicy.Documents)
+    with { Chunking = ChunkerOptions.Default with { StructuredRecords = true } };
+```
+
+- A passage never ends inside a row, an array element or an object member that fits into `MaxCharacters`. Records are merged up to
+  `TargetCharacters`. A larger record is cut between its members (the path names it, for example `orders > [17] > items`), and a single
+  value above the maximum is cut between sentences, words or characters, never inside a surrogate pair.
+- `HeadingPath` says what the passage is part of: `columns: ` and the header row for CSV and TSV; for JSON, the member names and array indices
+  that all its records share (`store > customers`). Search text and embeddings include it. JSON Lines records stand alone and have no path,
+  unless one record is larger than a passage.
+- Passages are exact slices of the text, as from `StreamingTextChunker`: the store gives back the same document.
+- Comments and trailing commas (JSONC) are accepted. A `.json` file with one value per line is read as JSON Lines. A text that is not of its
+  format (a syntax error, a quote that is never closed, nesting deeper than 128 levels) is cut like text, without an error.
+- Only documents without an analyzer and up to `MaxBufferedBytes` (1 MiB) are affected; larger ones are streamed and cut like text. The
+  chunker works on the whole text in memory; the worst case measured, a flat JSON array of 150,000 numbers (1 MiB), allocated 46 MB and
+  took 0.2 s (Debug build), a CSV text of the same size 14 MB.
+- Turning the option on or off changes the text fingerprint of the source, so the next run reads and writes every document of the source
+  again. With the option off the fingerprint is the one of earlier versions: existing indexes are not read again.
+
+`StructuredTextChunker.Chunk(text, format, options)` and `TryChunk` can also be called directly, for example for rows a host exports from a
+database as CSV or JSON Lines. `FormatOfKind` and `FormatOfFileName` select the format. Measured effect: `docs/MEASUREMENTS.md`.
 
 **Resuming.** The next run continues after an interrupted one. Documents with change tokens need nothing for that. For the others the store's
 meta keeps the last committed key (`engine.run.<source>.checkpoint`) until a run finishes. A resumed run does not read the documents

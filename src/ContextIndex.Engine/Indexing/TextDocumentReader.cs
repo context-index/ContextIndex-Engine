@@ -51,7 +51,9 @@ internal sealed class TextDocumentReader(
     /// document again and drops its vectors. A rebuild (<see cref="IndexEngine.RebuildAsync"/>) renews the search text and reuses them.
     /// </remarks>
     public string TextFingerprint { get; } = FormattableString.Invariant(
-        $"engine-text:1:{source.Chunking.EffectiveTarget}:{source.Chunking.EffectiveMax}:{source.Chunking.LineNumbers}:{source.Chunking.SplitLongLines}:{source.HasPathKeys}:{source.SkipsGeneratedFiles}");
+        $"engine-text:1:{source.Chunking.EffectiveTarget}:{source.Chunking.EffectiveMax}:{source.Chunking.LineNumbers}:{source.Chunking.SplitLongLines}:{source.HasPathKeys}:{source.SkipsGeneratedFiles}")
+        // Unchanged without structured records, so existing indexes are not read again.
+        + (source.Chunking.StructuredRecords ? ":records:1" : "");
 
     /// <summary>The fingerprint of one document: a new version of an analyzer only concerns the documents of its kinds.</summary>
     public string FingerprintOf(SourceEntry entry) => analyzers.Find(KindOf(entry, null)) is { } found
@@ -259,6 +261,17 @@ internal sealed class TextDocumentReader(
     private ExtractedDocument Chunk(SourceEntry entry, string text, CancellationToken cancellationToken)
     {
         using var measured = run.Measure(EngineStage.Chunk);
+        var format = _chunking.StructuredRecords ? StructuredTextChunker.FormatOfKind(KindOf(entry, null)) : StructuredFormat.None;
+        if (format != StructuredFormat.None && StructuredTextChunker.TryChunk(text, format, _chunking, out var records))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            measured.Count = records.Count;
+            return new ExtractedDocument(
+                KindOf(entry, FirstLineOf(text)), "", records.All(IsBlank) ? [] : [.. Passages(records, null, entry)])
+            {
+                ContentHash = ContentHash.Compute(text),
+            };
+        }
         var classifier = ClassifierOf(entry);
         var chunker = new StreamingTextChunker(classifier, _chunking);
         var chunks = chunker.Read(new StringReader(text), cancellationToken).ToList();
