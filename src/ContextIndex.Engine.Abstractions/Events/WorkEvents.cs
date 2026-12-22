@@ -77,7 +77,7 @@ public enum ModelUnloadReason
     /// <summary>It was not used for the idle time of its options.</summary>
     Idle,
 
-    /// <summary>The host asked for it.</summary>
+    /// <summary>The host asked for it, or changed the limits of the resource budget so that the model needs other devices.</summary>
     Requested,
 
     /// <summary>Its owner was disposed.</summary>

@@ -381,19 +381,24 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     /// <summary>The loaded model, when it was loaded for the same devices; another one is unloaded when its last call ends.</summary>
     private LoadedModel? TryUse(bool withoutGpu)
     {
+        var detached = false;
+        LoadedModel? usable;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_loaded is not null && _loaded.WithoutGpu != withoutGpu)
             {
-                Detach();
+                detached = Detach();
             }
             if (_loaded is not null)
             {
                 _loaded.Users++;
             }
-            return _loaded;
+            usable = _loaded;
         }
+        // The host changed the limits of the budget: it asked for the other devices.
+        PublishUnloaded(detached, ModelUnloadReason.Requested);
+        return usable;
     }
 
     private void Release(LoadedModel loaded)

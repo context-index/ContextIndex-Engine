@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Resources;
 using ContextIndex.Engine.Testing;
 using Microsoft.ML.OnnxRuntime;
@@ -161,6 +162,24 @@ public sealed class ResourceBudgetTests : IDisposable
         budget.SetLimits(WorkKind.Embedding, new ResourceLimits { AllowGpu = false });
         AssertVectors(texts, await processor.EmbedAsync(texts, EmbeddingPurpose.Passage, Ct));
         Assert.Same(first, processor.Devices);
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_model_the_budget_moves_to_other_devices_reports_its_unload()
+    {
+        var budget = new ResourceBudget();
+        var sink = new ContentScanningEventSink(_files.Root);
+        await using var provider = Provider(new OnnxEmbeddingOptions { Devices = [new OtherDevice()], Budget = budget, Events = sink });
+        await provider.LoadAsync(Ct);
+        budget.SetLimits(WorkKind.Embedding, new ResourceLimits { AllowGpu = false });
+        await provider.LoadAsync(Ct);
+
+        Assert.Equal(3, sink.Events.Count);
+        Assert.True(Assert.IsType<ModelLoadMeasured>(sink.Events[0]).UsesGpu);
+        Assert.Equal(ModelUnloadReason.Requested, Assert.IsType<ModelUnloaded>(sink.Events[1]).Reason);
+        Assert.False(Assert.IsType<ModelLoadMeasured>(sink.Events[2]).UsesGpu);
+        Assert.Empty(sink.Findings);
     }
 
     [Fact]
