@@ -340,6 +340,7 @@ public sealed class ImageAttachmentAnalyzer : IDocumentAnalyzer
     private static (long Width, long Height) Jpeg(ref Header header, CancellationToken cancellationToken)
     {
         Span<byte> bytes = stackalloc byte[9];
+        Span<byte> fill = stackalloc byte[64];
         long offset = 2;
         while (true)
         {
@@ -351,8 +352,20 @@ public sealed class ImageAttachmentAnalyzer : IDocumentAnalyzer
             var marker = bytes[1];
             if (marker == 0xFF)
             {
-                // A fill byte before a marker.
-                offset++;
+                // Fill bytes before a marker, any number of them: skipped to the last one, a long run up to 64 at a time.
+                var run = bytes[1..4].IndexOfAnyExcept((byte)0xFF);
+                if (run > 0)
+                {
+                    offset += run;
+                    continue;
+                }
+                var step = (int)Math.Min(fill.Length, header.End - offset - 1);
+                if (!header.TryRead(offset + 1, fill[..step]))
+                {
+                    return default;
+                }
+                var other = fill[..step].IndexOfAnyExcept((byte)0xFF);
+                offset += other < 0 ? step : other;
                 continue;
             }
             if (marker is 0x01 or (>= 0xD0 and <= 0xD7))
@@ -389,6 +402,9 @@ public sealed class ImageAttachmentAnalyzer : IDocumentAnalyzer
 
         /// <summary>A read was refused because it went past the limit (and not past the end of the file).</summary>
         public bool BeyondLimit { get; private set; }
+
+        /// <summary>The end of what may be read, from the start of the picture: the end of the stream or the limit.</summary>
+        public readonly long End => Math.Min(size, maxBytes);
 
         /// <summary>False when the bytes are past the end of the file or past the limit.</summary>
         public bool TryRead(long offset, scoped Span<byte> target)

@@ -381,6 +381,29 @@ public sealed class ImageAttachmentAnalyzerTests
     }
 
     [Fact]
+    public void Runs_of_fill_bytes_are_skipped_in_steps()
+    {
+        static byte[] WithFill(int count, byte[] jpeg) => [0xFF, 0xD8, .. Enumerable.Repeat((byte)0xFF, count), .. jpeg[2..]];
+        var jpeg = Images.Jpeg(30, 20);
+        foreach (var count in new[] { 1, 63, 64, 65, 1000 })
+        {
+            Assert.Equal((30, 20), (Valid(WithFill(count, jpeg)).Width, Valid(WithFill(count, jpeg)).Height));
+        }
+
+        // A file of fill bytes: a few reads, then the end of the file or the limit.
+        var options = new DocumentAnalyzerOptions { MaxImageHeaderBytes = 100_000 };
+        var stream = new CountingStream(new MemoryStream([0xFF, 0xD8, .. Enumerable.Repeat((byte)0xFF, 1_000_000)]));
+        var problem = new ImageAttachmentAnalyzer(options).Read(stream, Ct).Problem!;
+        Assert.Equal(("MaxImageHeaderBytes", "jpeg"), (problem.Args["Limit"], problem.Args["Format"]));
+        Assert.InRange(stream.Reads, 1, 4_000); // one byte at a time would be 100,000 reads
+        Assert.Equal(EngineMessageCodes.DocumentDamaged, Refused([0xFF, 0xD8, .. Enumerable.Repeat((byte)0xFF, 5000)]).Code);
+
+        // A marker right before the limit is still found: the steps stop at the limit.
+        var near = WithFill(99_980, jpeg);
+        Assert.Equal(30, Valid(near, new DocumentAnalyzerOptions { MaxImageHeaderBytes = 100_000 }).Width);
+    }
+
+    [Fact]
     public void Wrong_limits_are_rejected()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new ImageAttachmentAnalyzer(new DocumentAnalyzerOptions { MaxImageBytes = 0 }));

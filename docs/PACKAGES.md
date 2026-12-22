@@ -425,7 +425,7 @@ else
 PNG, GIF, WebP and BMP have their dimensions in the first 30 bytes; the reader reads 32. A JPEG's frame header follows its metadata segments
 (Exif, ICC profiles, XMP): the reader reads the four bytes at the start of each segment and seeks over the rest. Measured with 50 MiB files
 (`ImageAttachmentAnalyzerTests`): a PNG costs 32 bytes of reading; a JPEG whose frame header lies behind 800 segments of 64 KiB costs
-3,249 bytes in 804 reads. Either way about 4 KiB is allocated (the buffer of the `FileStream`), whatever the size of the file.
+3,245 bytes in 803 reads. Either way about 4 KiB is allocated (the buffer of the `FileStream`), whatever the size of the file.
 
 ## PDF
 
