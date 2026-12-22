@@ -45,6 +45,7 @@
     <Project Path="tests/ContextIndex.Engine.Embeddings.Onnx.BareApp/ContextIndex.Engine.Embeddings.Onnx.BareApp.csproj" />
     <Project Path="tests/ContextIndex.Engine.Embeddings.Onnx.Tests/ContextIndex.Engine.Embeddings.Onnx.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Chat.Tests/ContextIndex.Engine.Chat.Tests.csproj" />
+    <Project Path="tests/ContextIndex.Engine.Chat.LlamaCpp.BareApp/ContextIndex.Engine.Chat.LlamaCpp.BareApp.csproj" />
     <Project Path="tests/ContextIndex.Engine.Chat.LlamaCpp.Tests/ContextIndex.Engine.Chat.LlamaCpp.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Hosting.Tests/ContextIndex.Engine.Hosting.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Scheduling.Tests/ContextIndex.Engine.Scheduling.Tests.csproj" />

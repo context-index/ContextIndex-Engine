@@ -13,8 +13,9 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// <summary>The native library of this process, and the translation of its failures.</summary>
 internal static partial class LlamaNative
 {
-    private static readonly Lock Setup = new();
+    internal static readonly Lock Setup = new();
     private static bool _loaded;
+    private static bool _configured;
 
     // llama.cpp reports why a load failed only in its log, on the thread that asked for the load.
     [ThreadStatic]
@@ -37,12 +38,19 @@ internal static partial class LlamaNative
                 if (configure && !NativeLibraryConfig.LLama.LibraryHasLoaded)
                 {
                     LoadVulkanLoaderFromSystemFolder();
-                    NativeLibraryConfig.All.WithLogCallback(Log).WithCuda(gpu).WithVulkan(gpu).WithAutoFallback(true);
+                    NativeLibraryConfig.All.WithLogCallback(Log).WithCuda(gpu).WithVulkan(gpu).WithAutoFallback(true)
+                        .WithSearchDirectories(LlamaCppNativeLibrary.Folders);
+                    _configured = true;
+                }
+                else if (configure && !_configured && LlamaCppNativeLibrary.Folders.Count > 0)
+                {
+                    // The application used LLamaSharp before, which then did not look into the folders.
+                    throw LlamaCppNativeLibrary.TooLate();
                 }
                 _ = NativeApi.llama_max_devices();
                 _loaded = true;
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not ChatFailureException)
             {
                 throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatRuntimeMissing), exception);
             }

@@ -56,3 +56,5 @@ static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.operator !=(Contex
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.UseFolders(params System.Collections.Generic.IReadOnlyList<string!>! folders) -> void

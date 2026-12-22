@@ -217,6 +217,10 @@ public static class EngineMessageCodes
     public const string ChatModelOutOfMemory = "ChatModelOutOfMemory";
     /// <summary>The native runtime of the chat model is not installed or cannot be loaded.</summary>
     public const string ChatRuntimeMissing = "ChatRuntimeMissing";
+    /// <summary>A folder the application named for the native runtime of the chat model cannot be used.</summary>
+    public const string ChatNativeFolderInvalid = "ChatNativeFolderInvalid";
+    /// <summary>The folders for the native runtime of the chat model were named after this process had loaded it, or had tried to.</summary>
+    public const string ChatNativeFolderTooLate = "ChatNativeFolderTooLate";
     /// <summary>The chat model has no chat template, or one its runtime does not know.</summary>
     public const string ChatTemplateUnsupported = "ChatTemplateUnsupported";
     /// <summary>No graphics processor is available to the chat model; it runs on the processor.</summary>
@@ -339,6 +343,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatModelLoadFailed] = "The chat model cannot be loaded ({Error}).",
         [EngineMessageCodes.ChatModelOutOfMemory] = "There is not enough memory for the chat model or its context window.",
         [EngineMessageCodes.ChatRuntimeMissing] = "The native runtime of the chat model is not installed or cannot be loaded.",
+        [EngineMessageCodes.ChatNativeFolderInvalid] = "A folder for the native runtime of the chat model cannot be used: {Reason}.",
+        [EngineMessageCodes.ChatNativeFolderTooLate] = "The folders for the native runtime of the chat model cannot change any more; restart the application.",
         [EngineMessageCodes.ChatTemplateUnsupported] = "The chat model has no chat template that its runtime knows.",
         [EngineMessageCodes.ChatGpuUnavailable] = "No graphics processor is available to the chat model; it runs on the processor.",
         [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",

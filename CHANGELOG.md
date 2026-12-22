@@ -17,6 +17,10 @@ No change of existing signatures, stored data or schema versions. No index rebui
   no usable model or no vectors work as before. Numbers: `docs/MEASUREMENTS.md`.
 - `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
   this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
+- `LlamaCppNativeLibrary.UseFolders` (`ContextIndex.Engine.Chat.LlamaCpp`): native llama.cpp files in folders of their own, for example a
+  Vulkan build the application downloads into its data folder. A folder that does not exist or has no complete build is refused
+  (`ChatNativeFolderInvalid`), and so is a call after the native library was loaded (`ChatNativeFolderTooLate`). Without the call everything
+  works as before.
 
 ## 0.1.0-preview.2 (2026-12-22)
 
