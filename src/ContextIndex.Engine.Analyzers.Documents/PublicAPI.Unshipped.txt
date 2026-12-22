@@ -25,3 +25,50 @@ static ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.operator 
 static ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.operator ==(ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions? left, ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions? right) -> bool
 static ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzers.Create(ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions? options = null) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>!
 static ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzers.Default.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>!
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxImageBytes.get -> long
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxImageBytes.init -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxImageDimension.get -> int
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxImageDimension.init -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxImageHeaderBytes.get -> int
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxImageHeaderBytes.init -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxImagePixels.get -> long
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.MaxImagePixels.init -> void
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.ReadImages.get -> bool
+ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions.ReadImages.init -> void
+ContextIndex.Engine.Analyzers.Documents.ImageAttachmentAnalyzer
+ContextIndex.Engine.Analyzers.Documents.ImageAttachmentAnalyzer.AnalyzeAsync(string! kind, ContextIndex.Engine.Sources.SourceContent! content, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Analysis.AnalyzedDocument!>
+ContextIndex.Engine.Analyzers.Documents.ImageAttachmentAnalyzer.Formats.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.AnalyzerFormat!>!
+ContextIndex.Engine.Analyzers.Documents.ImageAttachmentAnalyzer.Id.get -> string!
+ContextIndex.Engine.Analyzers.Documents.ImageAttachmentAnalyzer.ImageAttachmentAnalyzer(ContextIndex.Engine.Analyzers.Documents.DocumentAnalyzerOptions? options = null) -> void
+ContextIndex.Engine.Analyzers.Documents.ImageAttachmentAnalyzer.Read(System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> ContextIndex.Engine.Analyzers.Documents.ImageHeaderResult!
+ContextIndex.Engine.Analyzers.Documents.ImageAttachmentAnalyzer.Version.get -> string!
+ContextIndex.Engine.Analyzers.Documents.ImageFormat
+ContextIndex.Engine.Analyzers.Documents.ImageFormat.Bmp = 4 -> ContextIndex.Engine.Analyzers.Documents.ImageFormat
+ContextIndex.Engine.Analyzers.Documents.ImageFormat.Gif = 2 -> ContextIndex.Engine.Analyzers.Documents.ImageFormat
+ContextIndex.Engine.Analyzers.Documents.ImageFormat.Jpeg = 1 -> ContextIndex.Engine.Analyzers.Documents.ImageFormat
+ContextIndex.Engine.Analyzers.Documents.ImageFormat.Png = 0 -> ContextIndex.Engine.Analyzers.Documents.ImageFormat
+ContextIndex.Engine.Analyzers.Documents.ImageFormat.WebP = 3 -> ContextIndex.Engine.Analyzers.Documents.ImageFormat
+ContextIndex.Engine.Analyzers.Documents.ImageHeaderResult
+ContextIndex.Engine.Analyzers.Documents.ImageHeaderResult.Image.get -> ContextIndex.Engine.Analyzers.Documents.ImageInfo?
+ContextIndex.Engine.Analyzers.Documents.ImageHeaderResult.IsReadable.get -> bool
+ContextIndex.Engine.Analyzers.Documents.ImageHeaderResult.Problem.get -> ContextIndex.Engine.EngineMessage?
+ContextIndex.Engine.Analyzers.Documents.ImageInfo
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.<Clone>$() -> ContextIndex.Engine.Analyzers.Documents.ImageInfo!
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.ByteSize.get -> long
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.ByteSize.init -> void
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.Deconstruct(out ContextIndex.Engine.Analyzers.Documents.ImageFormat Format, out int Width, out int Height, out long ByteSize) -> void
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.Equals(ContextIndex.Engine.Analyzers.Documents.ImageInfo? other) -> bool
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.Format.get -> ContextIndex.Engine.Analyzers.Documents.ImageFormat
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.Format.init -> void
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.Height.get -> int
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.Height.init -> void
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.ImageInfo(ContextIndex.Engine.Analyzers.Documents.ImageFormat Format, int Width, int Height, long ByteSize) -> void
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.MediaType.get -> string!
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.Width.get -> int
+ContextIndex.Engine.Analyzers.Documents.ImageInfo.Width.init -> void
+const ContextIndex.Engine.Analyzers.Documents.ImageAttachmentAnalyzer.Kind = "image" -> string!
+override ContextIndex.Engine.Analyzers.Documents.ImageInfo.Equals(object? obj) -> bool
+override ContextIndex.Engine.Analyzers.Documents.ImageInfo.GetHashCode() -> int
+override ContextIndex.Engine.Analyzers.Documents.ImageInfo.ToString() -> string!
+static ContextIndex.Engine.Analyzers.Documents.ImageInfo.operator !=(ContextIndex.Engine.Analyzers.Documents.ImageInfo? left, ContextIndex.Engine.Analyzers.Documents.ImageInfo? right) -> bool
+static ContextIndex.Engine.Analyzers.Documents.ImageInfo.operator ==(ContextIndex.Engine.Analyzers.Documents.ImageInfo? left, ContextIndex.Engine.Analyzers.Documents.ImageInfo? right) -> bool

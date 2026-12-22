@@ -24,7 +24,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Abstractions` | the contracts: document model, store base classes, search types, events, ports; write your own store or connector | none | nothing | none | 310 KiB / 310 KiB |
 | `ContextIndex.Engine.Store.Sqlite` ★ | the index in one SQLite file, no server | `Engine` | a file path | 31 (SQLite, every platform) | 190 KiB / 27.92 MiB |
 | `ContextIndex.Engine.Store.PostgreSql` | the index in a schema of a PostgreSQL database; several processes, one write lease | `Abstractions` | a PostgreSQL server with the `vector` extension (pgvector) | none | 170 KiB / 1.08 MiB |
-| `ContextIndex.Engine.Analyzers.Documents` ★ | Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | `Engine` | nothing | none | 94 KiB / 4.27 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` ★ | Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; the headers of pictures (format and dimensions) | `Engine` | nothing | none | 94 KiB / 4.27 MiB |
 | `ContextIndex.Engine.Analyzers.Code` ★ | C#, TypeScript, Python, Java, Go, Rust and more, cut at their declarations | `Engine` | nothing | 257 (TreeSitter grammars, every platform; 63 to 71 MB per platform) | 106 KiB / 70.25 MiB |
 | `ContextIndex.Engine.Analyzers.Pdf` ★ | PDF into text with page numbers, read in a helper process | `Abstractions` | nothing on an installed .NET; a self-contained app calls `PdfHelper.RunIfRequested(args)` | none | 104 KiB / 16.34 MiB |
 | `ContextIndex.Engine.Hosting` ★ | the engine in a .NET generic host: opens and closes with the host, runs the scheduler | `Engine`, `Scheduling` | a host: `Microsoft.Extensions.Hosting` for `Host.CreateApplicationBuilder` (not brought by this package; a Worker Service has it) | none | 83 KiB / 807 KiB |
@@ -47,7 +47,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Store.PostgreSql` | net11.0 | `PostgreSqlIndexStore`: the index in a schema of a PostgreSQL database, every feature native; `PostgreSqlRunJournal`; `PostgreSqlWriteLease`: one run per collection across processes. No other package refers to it | Npgsql (the server needs the pgvector extension) |
-| `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages | AngleSharp (only its HTML tokenizer) |
+| `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; `ImageAttachmentAnalyzer`: format, width, height and size of PNG, JPEG, GIF, WebP and BMP pictures from their headers | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (file lists and downloads) | none |
@@ -481,6 +481,44 @@ Plain text, source code and configuration files need no analyzer. PDF has its ow
 Office files are read as a stream of XML without DTDs; HTML as a stream of tokens. No tree is built, so deep nesting costs no stack. Of the
 documents above 16 MiB, one is analyzed at a time in the process. The analyzers run in the host's process: the time limit ends an analyzer
 that checks its cancellation token, as those of this package do, but cannot stop foreign code that does not.
+
+**Pictures** (`ImageAttachmentAnalyzer`). PNG, JPEG, GIF, WebP and BMP: only the header is read, for the format, the width, the height and
+the size of the file. Pixel data is never decoded and there is no text recognition. The format comes from the content, not from the name: a
+JPEG named `photo.png` is a JPEG, a text named `notes.png` is refused. A host that attaches pictures to a question calls `Read` on a seekable
+stream and gets an `ImageHeaderResult`: `Image` (`ImageInfo` with `Format`, `Width`, `Height`, `ByteSize` and `MediaType`) or `Problem`, an
+`EngineMessage`. No exception for a bad picture; a failure of the stream itself stays an `IOException`.
+
+```csharp
+var images = new ImageAttachmentAnalyzer();
+await using var file = File.OpenRead(path);
+var result = images.Read(file);
+if (result.IsReadable)
+{
+    Console.WriteLine($"{result.Image.MediaType} {result.Image.Width} x {result.Image.Height}");
+}
+else
+{
+    Console.WriteLine(result.Problem.Code); // for example DocumentDamaged, with Format "png"
+}
+```
+
+`DocumentAnalyzers.Default` does not contain it, so the engine still refuses pictures as `DocumentFormatUnsupported`. With
+`DocumentAnalyzerOptions.ReadImages`, `DocumentAnalyzers.Create` adds it for the kind `image` (the kind of `.png`, `.jpg`, `.jpeg`, `.gif`,
+`.webp` and `.bmp` files): a picture is then indexed as one line such as `PNG image, 640 x 480 pixels`.
+
+| Problem | Code |
+|---|---|
+| empty file, cut or damaged header, a width or height of 0 | `DocumentDamaged` with `Format` (`image` for an empty file, else `png`, `jpeg`, `gif`, `webp` or `bmp`) |
+| another format (TIFF, HEIC, SVG, text, a RIFF file that is no WebP) | `DocumentFormatUnsupported` |
+| `MaxImageBytes` (64 MiB), checked before anything is read | `DocumentTooLarge` with `LimitBytes` |
+| `MaxImageHeaderBytes` (4 MiB): how far into the file the dimensions may lie; no byte past it is read | `DocumentTooComplex`, `Limit` `MaxImageHeaderBytes` |
+| `MaxImageDimension` (32,768 pixels of width or height) | `DocumentTooComplex`, `Limit` `MaxImageDimension` |
+| `MaxImagePixels` (16,384 x 16,384) | `DocumentTooComplex`, `Limit` `MaxImagePixels` |
+
+PNG, GIF, WebP and BMP have their dimensions in the first 30 bytes; the reader reads 32. A JPEG's frame header follows its metadata segments
+(Exif, ICC profiles, XMP): the reader reads the four bytes at the start of each segment and seeks over the rest. Measured with 50 MiB files
+(`ImageAttachmentAnalyzerTests`): a PNG costs 32 bytes of reading; a JPEG whose frame header lies behind 800 segments of 64 KiB costs
+3,245 bytes in 803 reads. Either way about 4 KiB is allocated (the buffer of the `FileStream`), whatever the size of the file.
 
 ## PDF
 

@@ -79,6 +79,12 @@ Changed:
   the listed properties, `EngineEventContract.TextProperties`) and a sink that looks for marker texts in every event, for a host's own tests.
   The engine's tests run both over whole index runs with their error paths on the in-memory, SQLite and PostgreSQL stores.
 - Without a sink nothing changes: every `Events` option stays null by default.
+- `ImageAttachmentAnalyzer` (`ContextIndex.Engine.Analyzers.Documents`): the format, width, height and size of PNG, JPEG, GIF, WebP and BMP
+  pictures from their headers, without decoding pixels and without text recognition (`Read` gives an `ImageHeaderResult` with an
+  `ImageInfo` or an `EngineMessage`: `DocumentDamaged`, `DocumentFormatUnsupported`, `DocumentTooLarge`, `DocumentTooComplex`). New limits
+  `DocumentAnalyzerOptions.MaxImageBytes` (64 MiB), `MaxImageHeaderBytes` (4 MiB), `MaxImageDimension` (32,768) and `MaxImagePixels`
+  (16,384 x 16,384). A 50 MiB file costs a few kilobytes of reading. `DocumentAnalyzers.Default` is unchanged: pictures are indexed only
+  with the new `DocumentAnalyzerOptions.ReadImages`.
 
 ## 0.1.0-preview.2 (2026-12-22)
 
