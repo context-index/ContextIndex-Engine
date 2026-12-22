@@ -309,15 +309,19 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(
         KeywordQuery query, CancellationToken cancellationToken)
     {
-        var match = BuildMatch(query.Terms);
-        if (match is null)
+        var phrases = BuildPhrases(query.Terms);
+        if (phrases.Count == 0)
         {
             return [];
         }
         await using var lease = await OpenReadAsync(cancellationToken);
         var connection = lease.Connection;
+        if (query.LeaveOutCommonTerms)
+        {
+            phrases = await WithoutCommonAsync(connection, phrases, cancellationToken);
+        }
         await using var command = Command(connection, string.Empty);
-        command.Parameters.AddWithValue("@q", match);
+        command.Parameters.AddWithValue("@q", string.Join(" OR ", phrases));
         command.Parameters.AddWithValue("@n", query.Limit);
         var sql = new StringBuilder(
             "SELECT c.id, c.document_id, d.source_id, d.doc_key, d.kind, bm25(chunks_fts) AS score " +
@@ -355,19 +359,39 @@ public sealed partial class SqliteIndexStore
     /// </summary>
     private const int MaxWordsPerTerm = 64;
 
-    /// <summary>FTS5 query: every non-empty term as a quoted phrase, joined with OR; null when there is no term.</summary>
-    private static string? BuildMatch(IReadOnlyList<string> terms)
+    /// <summary>The phrases that are not common (<see cref="KeywordQuery.LeaveOutCommonTerms"/>), or all when every one is.</summary>
+    private static async Task<IReadOnlyList<string>> WithoutCommonAsync(
+        SqliteConnection connection, IReadOnlyList<string> phrases, CancellationToken cancellationToken)
     {
-        var phrases = terms
+        await using var count = Command(connection, "SELECT count(*) FROM chunks;");
+        var limit = KeywordQuery.CommonTermLimit((long)(await count.ExecuteScalarAsync(cancellationToken))!);
+        // Counts no further than needed: a common word is in most passages.
+        count.CommandText = "SELECT count(*) FROM (SELECT 1 FROM chunks_fts WHERE chunks_fts MATCH @q LIMIT @n);";
+        var phrase = count.Parameters.Add("@q", SqliteType.Text);
+        count.Parameters.AddWithValue("@n", limit + 1);
+        var rare = new List<string>();
+        foreach (var candidate in phrases)
+        {
+            phrase.Value = candidate;
+            if ((long)(await count.ExecuteScalarAsync(cancellationToken))! <= limit)
+            {
+                rare.Add(candidate);
+            }
+        }
+        return rare.Count == 0 ? phrases : rare;
+    }
+
+    /// <summary>The terms of an FTS5 query: every term with a word as a quoted phrase.</summary>
+    private static IReadOnlyList<string> BuildPhrases(IReadOnlyList<string> terms) =>
+    [
+        .. terms
             .Where(term => !string.IsNullOrWhiteSpace(term))
             // FTS5 would end the query at a NUL character; it separates words like a space.
             .Select(term => FirstWords(term).Replace('\0', ' '))
-            .Where(term => !string.IsNullOrWhiteSpace(term))
+            .Where(term => term.EnumerateRunes().Any(rune => IsWordCharacter(Rune.GetUnicodeCategory(rune))))
             .Select(term => "\"" + term.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"")
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        return phrases.Length == 0 ? null : string.Join(" OR ", phrases);
-    }
+            .Distinct(StringComparer.Ordinal),
+    ];
 
     /// <summary>The beginning of a term up to <see cref="MaxWordsPerTerm"/>; a word is never cut.</summary>
     private static string FirstWords(string term)

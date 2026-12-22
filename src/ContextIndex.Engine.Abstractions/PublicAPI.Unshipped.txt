@@ -451,6 +451,8 @@ ContextIndex.Engine.KeywordQuery.Filter.init -> void
 ContextIndex.Engine.KeywordQuery.KeywordQuery(string! OriginalText, System.Collections.Generic.IReadOnlyList<string!>! Terms, ContextIndex.Engine.SearchFilter! Filter) -> void
 ContextIndex.Engine.KeywordQuery.Language.get -> string?
 ContextIndex.Engine.KeywordQuery.Language.init -> void
+ContextIndex.Engine.KeywordQuery.LeaveOutCommonTerms.get -> bool
+ContextIndex.Engine.KeywordQuery.LeaveOutCommonTerms.init -> void
 ContextIndex.Engine.KeywordQuery.Limit.get -> int
 ContextIndex.Engine.KeywordQuery.Limit.init -> void
 ContextIndex.Engine.KeywordQuery.OriginalText.get -> string!
@@ -1633,6 +1635,7 @@ static ContextIndex.Engine.IndexDocument.operator !=(ContextIndex.Engine.IndexDo
 static ContextIndex.Engine.IndexDocument.operator ==(ContextIndex.Engine.IndexDocument? left, ContextIndex.Engine.IndexDocument? right) -> bool
 static ContextIndex.Engine.KeywordHit.operator !=(ContextIndex.Engine.KeywordHit? left, ContextIndex.Engine.KeywordHit? right) -> bool
 static ContextIndex.Engine.KeywordHit.operator ==(ContextIndex.Engine.KeywordHit? left, ContextIndex.Engine.KeywordHit? right) -> bool
+static ContextIndex.Engine.KeywordQuery.CommonTermLimit(long passages) -> long
 static ContextIndex.Engine.KeywordQuery.operator !=(ContextIndex.Engine.KeywordQuery? left, ContextIndex.Engine.KeywordQuery? right) -> bool
 static ContextIndex.Engine.KeywordQuery.operator ==(ContextIndex.Engine.KeywordQuery? left, ContextIndex.Engine.KeywordQuery? right) -> bool
 static ContextIndex.Engine.LineRange.operator !=(ContextIndex.Engine.LineRange left, ContextIndex.Engine.LineRange right) -> bool

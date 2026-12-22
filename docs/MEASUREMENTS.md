@@ -31,6 +31,26 @@ build, other work running on the machine at the same time.
 The first row also pays the JIT compilation of the search path. Index memory follows from the layout: about one
 byte per dimension per chunk plus a fixed part per vector.
 
+## Right passages of keyword, semantic and hybrid search
+
+How measured: `search-quality` of the benchmarks (`benchmarks/README.md`) on 2026-12-22 with SQLite and `multilingual-e5-small` (int8), before
+and after hybrid search left out common words. All texts are invented; the numbers compare the modes and say nothing about real books.
+A slot is one right passage: a query with four right passages has four, and counts those among its first four hits. In brackets: the mean of
+1 / rank of the first right hit.
+
+| Set | Slots | Keyword | Semantic | Hybrid before | Hybrid now |
+|---|---:|---:|---:|---:|---:|
+| `cross-small`: 2 facts in 4 languages, 9 queries | 36 | 9 (1.000) | 22 (0.944) | 18 (1.000) | 22 (1.000) |
+| `cross`: 5 facts in 4 languages, 40 queries | 160 | 27 (0.527) | 80 (0.930) | 49 (0.694) | 80 (0.947) |
+| `cross-held-out`: 5 other facts, 40 queries | 160 | 16 (0.297) | 74 (0.787) | 35 (0.538) | 75 (0.828) |
+| `mono`: question and answer in one language, 80 queries | 80 | 27 (0.402) | 58 (0.781) | 38 (0.542) | 60 (0.800) |
+| `lookup`: by name or error code, 192 queries | 192 | 192 (1.000) | 163 (0.900) | 192 (1.000) | 192 (1.000) |
+
+The limit of a tenth was chosen with `cross`. 5 % and 15 % give the same numbers there and in `cross-held-out`; from 20 % on, the common words
+of one of four languages are no longer common in a mixed index, and most of the gain is lost. Tried with the same rankings and worse: another
+constant of the rank fusion (5 to 20), fewer candidates, less weight for keywords, leaving out keyword hits far below the best one, and a
+fixed list of stop words.
+
 ## Deployment size of the SQLite store closure
 
 How measured: `ClosureTests.The_win_x64_deployment_size_of_the_sqlite_store_closure_is_measured` sums the engine assemblies of the

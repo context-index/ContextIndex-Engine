@@ -53,8 +53,26 @@ MB is 1,048,576 bytes. `other_processor_load_before` is how busy the processors 
 The indexes of `search` and `sizes` get their vectors from the store directly, because the engine's own way is slow on large indexes
 (`embed` and `rebuild` measure it).
 
-All data is generated from fixed seeds. No model is used: vectors are computed from the hash of a passage, so the time of an embedding model
+All data is generated from fixed seeds. No model is used except for the search quality: vectors are computed from the hash of a passage, so the time of an embedding model
 is in no number. `random` vectors are independent directions, `clustered` ones form 200 groups.
+
+## Search quality
+
+```
+dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- search-quality <models folder>
+```
+
+prints how many right passages keyword, semantic and hybrid search find with the model `multilingual-e5-small`, which must be in the folder.
+It takes about 20 seconds. The texts (`SearchQualityCorpus.cs`) are invented, in English, German, Turkish and Arabic, with filler that
+consists mostly of the common words of a language. Results: `docs/MEASUREMENTS.md`.
+
+| Set | What is asked |
+|---|---|
+| `cross-small`, `cross`, `cross-held-out` | facts that are there in all four languages, asked in one: four right passages per query |
+| `mono` | the same facts in one language only: one right passage |
+| `lookup` | data sheets that differ in a name and numbers, asked by name or error code: one right passage |
+
+A setting is chosen with `cross` and checked with `cross-held-out`, which has other facts.
 
 ## Package sizes
 
