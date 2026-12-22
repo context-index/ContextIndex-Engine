@@ -85,6 +85,12 @@ Changed:
   `DocumentAnalyzerOptions.MaxImageBytes` (64 MiB), `MaxImageHeaderBytes` (4 MiB), `MaxImageDimension` (32,768) and `MaxImagePixels`
   (16,384 x 16,384). A 50 MiB file costs a few kilobytes of reading. `DocumentAnalyzers.Default` is unchanged: pictures are indexed only
   with the new `DocumentAnalyzerOptions.ReadImages`.
+- Prompt composition in `ContextIndex.Engine.Chat`, without replacing `ChatOrchestrator`: `ChatOptions.PromptSections`
+  (`IPromptSectionProvider`, `FixedPromptSections`, `ChatPromptSection`) adds named sections of the host after the engine's rules in the system
+  message; `ChatOptions.ReplyLanguage` sets the language of every answer (`ChatTurnRequest.ReplyLanguage` still overrides it for a turn);
+  `ChatOptions.CitationFormatter` (`ChatCitationFormatter`) decides the attributes of a passage in the prompt and, through the new
+  `ChatOrchestrator.FormatAnswer`, how the citation marks of an answer are written. With the default options the prompt is byte for byte the
+  same as before. Order, budget and limits: `docs/PACKAGES.md`, "Chat".
 
 ## 0.1.0-preview.2 (2026-12-22)
 

@@ -9,8 +9,9 @@ using System.Text;
 namespace ContextIndex.Engine.Chat;
 
 /// <summary>
-/// The prompt of a turn within the token budget: rules, earlier turns, the question with its passages, then the tool calls so far. The rules
-/// and the question are always complete. Passages are chosen once; when tool results need room later, the oldest turns go.
+/// The prompt of a turn within the token budget: rules and the host's sections, earlier turns, the question with its passages, then the tool
+/// calls so far. The rules, the sections and the question are always complete. Passages are chosen once; when tool results need room later,
+/// the oldest turns go.
 /// </summary>
 internal sealed class ChatPrompt
 {
@@ -30,14 +31,16 @@ internal sealed class ChatPrompt
         ChatTurnRequest request,
         IReadOnlyList<ChatPassage>? passages,
         IReadOnlyList<ChatTurn> history,
-        IReadOnlyList<ChatToolDefinition> tools)
+        IReadOnlyList<ChatToolDefinition> tools,
+        IReadOnlyList<ChatPromptSection> sections)
     {
         _model = model;
         var limits = options.Limits;
         var prompts = options.Prompts;
         _budget = model.Info.ContextTokens - limits.MaxOutputTokens;
         _loadedTurns = history.Count;
-        _system = new ChatMessage(ChatRole.System, Rules(prompts, request, passages is not null, tools.Count > 0));
+        var language = request.ReplyLanguage ?? options.ReplyLanguage;
+        _system = new ChatMessage(ChatRole.System, Rules(prompts, language, passages is not null, tools.Count > 0) + Sections(sections));
         var toolTokens = tools.Sum(tool =>
             model.CountTokens(tool.Name) + model.CountTokens(tool.Description) + model.CountTokens(tool.ParametersSchema) + ToolItemTokens)
             + (tools.Count > 0 ? model.Info.ToolPromptTokens : 0);
@@ -68,7 +71,7 @@ internal sealed class ChatPrompt
         foreach (var passage in passages ?? [])
         {
             var source = ToSource(passage, prompts.PassageIdPrefix + (sources.Count + 1).ToString(CultureInfo.InvariantCulture));
-            var block = Block(source, boundary);
+            var block = Block(source, boundary, options.CitationFormatter);
             var tokens = model.CountTokens(block);
             if (tokens <= room)
             {
@@ -195,18 +198,46 @@ internal sealed class ChatPrompt
         ChunkId = passage.Hit.ChunkId,
     };
 
-    private static string Block(ChatSource source, string boundary)
+    private static string Block(ChatSource source, string boundary, ChatCitationFormatter formatter)
     {
-        var attributes = $"type=\"passage\" document=\"{PromptText.Attribute(source.Citation.Location)}\"";
-        if (!string.IsNullOrWhiteSpace(source.Citation.Title))
+        var attributes = new StringBuilder("type=\"passage\"");
+        var names = new HashSet<string>(StringComparer.Ordinal) { "id", "type" };
+        foreach (var (name, value) in formatter.PassageAttributes(source) ?? [])
         {
-            attributes += $" title=\"{PromptText.Attribute(source.Citation.Title)}\"";
+            if (!IsAttributeName(name) || !names.Add(name))
+            {
+                throw new InvalidOperationException("The citation formatter gave an attribute name that is invalid or repeated.");
+            }
+            attributes.Append(' ').Append(name).Append("=\"").Append(PromptText.Attribute(value ?? string.Empty)).Append('"');
         }
-        if (source.Citation.HeadingPath is { Count: > 0 } headings)
+        return Element(source.Id, attributes.ToString(), PromptText.Neutralize(source.Text).Trim(), boundary) + "\n\n";
+    }
+
+    private static bool IsAttributeName(string? name) =>
+        name is { Length: > 0 and <= 32 } && char.IsAsciiLetterLower(name[0]) && name.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
+
+    /// <summary>The host's sections, each under its name; nothing for none.</summary>
+    private static string Sections(IReadOnlyList<ChatPromptSection> sections)
+    {
+        var text = new StringBuilder();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var section in sections)
         {
-            attributes += $" section=\"{PromptText.Attribute(string.Join(" / ", headings))}\"";
+            if (section is null)
+            {
+                continue;
+            }
+            if (!names.Add(section.Name))
+            {
+                throw new InvalidOperationException("Two prompt sections of a turn have the same name.");
+            }
+            var content = PromptText.Neutralize(section.Text).Trim();
+            if (content.Length > 0)
+            {
+                text.Append("\n\n## ").Append(section.Name).Append('\n').Append(content);
+            }
         }
-        return Element(source.Id, attributes, PromptText.Neutralize(source.Text).Trim(), boundary) + "\n\n";
+        return text.ToString();
     }
 
     private static string Element(string id, string attributes, string content, string boundary) =>
@@ -230,10 +261,10 @@ internal sealed class ChatPrompt
         return new ChatMessage(ChatRole.User, text.Append("Question: ").Append(question).ToString());
     }
 
-    private static string Rules(ChatPromptProfile prompts, ChatTurnRequest request, bool hasSearch, bool hasTools)
+    private static string Rules(ChatPromptProfile prompts, string? language, bool hasSearch, bool hasTools)
     {
         var text = new StringBuilder(prompts.Role.Trim()).Append("\n\n").Append(prompts.AnswerRules.Trim()).Append('\n');
-        text.Append(request.ReplyLanguage is { } language
+        text.Append(language is not null
             ? $"- Write the whole answer in {language}.\n"
             : "- Answer in the language of the user's question.\n");
         if (hasSearch || hasTools)

@@ -23,7 +23,10 @@ public sealed record ChatTurnRequest(string Question)
     /// <summary>The text to search for instead of the question, for example a follow-up question completed by the host.</summary>
     public string? SearchText { get; init; }
 
-    /// <summary>The English name of the language to answer in, for example <c>German</c>; null: the language of the question.</summary>
+    /// <summary>
+    /// The English name of the language to answer in, for example <c>German</c>; null: <see cref="ChatOptions.ReplyLanguage"/>, and without
+    /// that the language of the question.
+    /// </summary>
     public string? ReplyLanguage { get; init; }
 
     /// <summary>The model may ask for the registered tools.</summary>

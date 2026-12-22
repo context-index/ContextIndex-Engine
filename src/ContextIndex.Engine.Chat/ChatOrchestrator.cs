@@ -44,7 +44,26 @@ public sealed class ChatOrchestrator
         {
             throw new ArgumentException("The id prefixes have 1 to 4 upper-case letters and differ.", nameof(options));
         }
+        if (_options.ReplyLanguage is { } language && !IsLanguage(language))
+        {
+            throw new ArgumentException("The reply language is not an English language name.", nameof(options));
+        }
+        if (_options.CitationFormatter is null)
+        {
+            throw new ArgumentException("The citation formatter is missing.", nameof(options));
+        }
         _citations = new CitationReader(prompts);
+    }
+
+    /// <summary>
+    /// The text of an answer of this orchestrator with every citation mark replaced by <see cref="ChatCitationFormatter.FormatMark"/> of
+    /// <see cref="ChatOptions.CitationFormatter"/>. With the default formatter it is <see cref="ChatAnswer.Text"/>. The answer itself, what is
+    /// streamed and what is stored in the conversation keep the marks of the model.
+    /// </summary>
+    public string FormatAnswer(ChatAnswer answer)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+        return _citations.Replace(answer.Text, (mark, ids) => _options.CitationFormatter.FormatMark(mark, ids, answer));
     }
 
     /// <summary>
@@ -68,8 +87,7 @@ public sealed class ChatOrchestrator
             throw new ArgumentException("A conversation needs a conversation store.", nameof(request));
         }
         // The name goes into the rules of the prompt.
-        if (request.ReplyLanguage is { } language
-            && (language.Length is 0 or > 50 || !language.All(c => char.IsAsciiLetter(c) || c is ' ' or '-' or '(' or ')')))
+        if (request.ReplyLanguage is { } language && !IsLanguage(language))
         {
             throw new ArgumentException("The reply language is not an English language name.", nameof(request));
         }
@@ -77,6 +95,9 @@ public sealed class ChatOrchestrator
     }
 
     private static bool IsPrefix(string prefix) => prefix.Length is > 0 and <= 4 && prefix.All(char.IsAsciiLetterUpper);
+
+    private static bool IsLanguage(string language) =>
+        language.Length is > 0 and <= 50 && language.All(c => char.IsAsciiLetter(c) || c is ' ' or '-' or '(' or ')');
 
     private async IAsyncEnumerable<ChatEvent> MeasureAsync(
         ChatTurnRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -122,7 +143,10 @@ public sealed class ChatOrchestrator
         warnings.AddRange(retrieved?.Warnings ?? []);
         IReadOnlyList<ChatToolDefinition> tools =
             request.AllowTools && _model.Info.SupportsTools && limits.MaxToolRounds > 0 ? [.. _options.Tools?.Definitions ?? []] : [];
-        var prompt = new ChatPrompt(_model, _options, _citations, request, retrieved?.Passages, history, tools);
+        IReadOnlyList<ChatPromptSection> sections = _options.PromptSections is { } provider
+            ? await provider.GetSectionsAsync(request, cancellationToken) ?? []
+            : [];
+        var prompt = new ChatPrompt(_model, _options, _citations, request, retrieved?.Passages, history, tools, sections);
         if (retrieved is not null)
         {
             yield return new ChatSourcesFound(prompt.Sources, retrieved.Warnings);

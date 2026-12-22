@@ -29,6 +29,10 @@ internal sealed class CitationReader
             .Distinct(StringComparer.Ordinal),
     ];
 
+    /// <summary>The answer with every mark replaced; the function gets the mark and its ids as <see cref="Read"/> gives them.</summary>
+    public string Replace(string answer, Func<string, IReadOnlyList<string>, string> format) =>
+        _mark.Replace(answer, mark => format(mark.Value, Read(mark.Value)));
+
     /// <summary>An earlier answer without its marks: the ids mean other sources now.</summary>
     public string Remove(string answer) => _mark.Replace(answer, string.Empty);
 }
