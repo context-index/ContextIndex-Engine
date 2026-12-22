@@ -212,6 +212,7 @@ ContextIndex.Engine.Embeddings.HardwareProfile.RuntimeVersion.get -> string!
 ContextIndex.Engine.Embeddings.HardwareProfile.RuntimeVersion.init -> void
 ContextIndex.Engine.Embeddings.IEmbeddingModelSource
 ContextIndex.Engine.Embeddings.IEmbeddingModelSource.FindModelFolderAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+ContextIndex.Engine.Embeddings.IEmbeddingModelSource.OpenModelAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.ModelFolderLease?>
 ContextIndex.Engine.Embeddings.IEmbeddingProvider
 ContextIndex.Engine.Embeddings.IEmbeddingProvider.EmbedAsync(System.Collections.Generic.IReadOnlyList<string!>! inputs, ContextIndex.Engine.Embeddings.EmbeddingPurpose purpose, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingResult!>!>
 ContextIndex.Engine.Embeddings.IEmbeddingProvider.MaxInputTokens.get -> int
@@ -226,6 +227,11 @@ ContextIndex.Engine.Embeddings.IProbeVectorStore.SaveAsync(string! key, System.C
 ContextIndex.Engine.Embeddings.ISpeedSampleStore
 ContextIndex.Engine.Embeddings.ISpeedSampleStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.SpeedMeasurement!>!>
 ContextIndex.Engine.Embeddings.ISpeedSampleStore.RecordAsync(ContextIndex.Engine.Embeddings.SpeedSample! sample, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Embeddings.ModelFolderLease
+ContextIndex.Engine.Embeddings.ModelFolderLease.CheckedFiles.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
+ContextIndex.Engine.Embeddings.ModelFolderLease.Dispose() -> void
+ContextIndex.Engine.Embeddings.ModelFolderLease.Folder.get -> string!
+ContextIndex.Engine.Embeddings.ModelFolderLease.ModelFolderLease(string! folder, System.Collections.Generic.IReadOnlyCollection<string!>? checkedFiles = null, System.IDisposable? hold = null) -> void
 ContextIndex.Engine.Embeddings.SpeedMeasurement
 ContextIndex.Engine.Embeddings.SpeedMeasurement.<Clone>$() -> ContextIndex.Engine.Embeddings.SpeedMeasurement!
 ContextIndex.Engine.Embeddings.SpeedMeasurement.Chunks.get -> double
@@ -1265,6 +1271,7 @@ const ContextIndex.Engine.EngineMessageCodes.EmbeddingIncomplete = "EmbeddingInc
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingModelInvalid = "EmbeddingModelInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingModelMissing = "EmbeddingModelMissing" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingRuntimeMissing = "EmbeddingRuntimeMissing" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingRuntimeTooOld = "EmbeddingRuntimeTooOld" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingTextFailed = "EmbeddingTextFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.IgnoreFileUnreadable = "IgnoreFileUnreadable" -> string!
 const ContextIndex.Engine.EngineMessageCodes.IgnorePatternInvalid = "IgnorePatternInvalid" -> string!
@@ -1280,7 +1287,9 @@ const ContextIndex.Engine.EngineMessageCodes.ModelDownloadHostRefused = "ModelDo
 const ContextIndex.Engine.EngineMessageCodes.ModelFileCorrupt = "ModelFileCorrupt" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelFileMissing = "ModelFileMissing" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelFolderAccessFailed = "ModelFolderAccessFailed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.ModelFolderHasOtherFiles = "ModelFolderHasOtherFiles" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelFormatUnsupported = "ModelFormatUnsupported" -> string!
+const ContextIndex.Engine.EngineMessageCodes.ModelInUse = "ModelInUse" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelLicenceNotAccepted = "ModelLicenceNotAccepted" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelManifestInvalid = "ModelManifestInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelTransferInterrupted = "ModelTransferInterrupted" -> string!

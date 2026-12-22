@@ -83,8 +83,12 @@ internal class ModelDisk
         ? exception.HResult is unchecked((int)0x80070027) or unchecked((int)0x80070070)
         : exception.HResult is 28 or 122 or 69;
 
-    // ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION; EAGAIN (Linux, macOS).
-    public static bool IsLocked(IOException exception) => OperatingSystem.IsWindows()
-        ? exception.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021)
-        : exception.HResult is 11 or 35;
+    /// <summary>All files below a folder. A link counts as a file: it is not followed.</summary>
+    public static IEnumerable<OtherFile> ListFiles(DirectoryInfo folder, string prefix = "") =>
+        folder.EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }).SelectMany(entry =>
+            entry is DirectoryInfo { LinkTarget: null } inner ? ListFiles(inner, prefix + inner.Name + "/")
+            : [new OtherFile(prefix + entry.Name, (entry as FileInfo)?.Length ?? 0, entry.LastWriteTimeUtc)]);
 }
+
+/// <summary>A file as it was when it was listed.</summary>
+internal sealed record OtherFile(string Path, long SizeBytes, DateTime Written);
