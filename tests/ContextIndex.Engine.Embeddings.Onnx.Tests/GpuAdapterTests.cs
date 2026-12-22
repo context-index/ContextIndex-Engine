@@ -5,7 +5,6 @@
 
 using ContextIndex.Engine.Hardware;
 using ContextIndex.Engine.Testing;
-using Microsoft.ML.OnnxRuntime;
 
 namespace ContextIndex.Engine.Embeddings.Onnx.Tests;
 
@@ -14,6 +13,9 @@ public sealed class GpuAdapterTests
 {
     private static readonly GpuAdapter Nvidia = Card("NVIDIA card", 0x10DE, 0x2C59, "0000:64:00.0");
     private static readonly GpuAdapter Amd = Card("AMD card", 0x1002, 0x150E, "0000:65:00.0");
+
+    /// <summary>The made-up adapters do not use them, and real ones need the native library, which not every platform has.</summary>
+    private const Microsoft.ML.OnnxRuntime.SessionOptions NoOptions = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -101,10 +103,9 @@ public sealed class GpuAdapterTests
         Assert.Equal("directml:" + id, module.DeviceId);
         Assert.True(module.UsesBatches);
 
-        using var options = new SessionOptions();
-        module.Configure(options);
+        module.Configure(NoOptions);
         adapters = [Amd, Nvidia];
-        module.Configure(options);
+        module.Configure(NoOptions);
         Assert.Equal([0, 1], used);
     }
 
@@ -112,8 +113,7 @@ public sealed class GpuAdapterTests
     public void An_id_without_an_adapter_is_reported_as_missing_and_no_other_adapter_is_used()
     {
         var module = ExecutionProviders.DirectMlAdapter(Ids(Nvidia)[0], () => Detected(Amd), (_, _) => Assert.Fail("Another adapter was used."));
-        using var options = new SessionOptions();
-        Assert.Equal(EngineMessageCodes.GpuAdapterMissing, Assert.Throws<EmbeddingException>(() => module.Configure(options)).ErrorCode);
+        Assert.Equal(EngineMessageCodes.GpuAdapterMissing, Assert.Throws<EmbeddingException>(() => module.Configure(NoOptions)).ErrorCode);
     }
 
     [Fact]
