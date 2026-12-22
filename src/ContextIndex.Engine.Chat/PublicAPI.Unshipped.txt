@@ -625,3 +625,24 @@ ContextIndex.Engine.Chat.ChatModelRequest.TopK.get -> int?
 ContextIndex.Engine.Chat.ChatModelRequest.TopK.init -> void
 ContextIndex.Engine.Chat.ChatModelRequest.TopP.get -> double?
 ContextIndex.Engine.Chat.ChatModelRequest.TopP.init -> void
+ContextIndex.Engine.Chat.ChatCitationFormatter
+ContextIndex.Engine.Chat.ChatCitationFormatter.ChatCitationFormatter() -> void
+ContextIndex.Engine.Chat.ChatOptions.CitationFormatter.get -> ContextIndex.Engine.Chat.ChatCitationFormatter!
+ContextIndex.Engine.Chat.ChatOptions.CitationFormatter.init -> void
+ContextIndex.Engine.Chat.ChatOptions.PromptSections.get -> ContextIndex.Engine.Chat.IPromptSectionProvider?
+ContextIndex.Engine.Chat.ChatOptions.PromptSections.init -> void
+ContextIndex.Engine.Chat.ChatOptions.ReplyLanguage.get -> string?
+ContextIndex.Engine.Chat.ChatOptions.ReplyLanguage.init -> void
+ContextIndex.Engine.Chat.ChatOrchestrator.FormatAnswer(ContextIndex.Engine.Chat.ChatAnswer! answer) -> string!
+ContextIndex.Engine.Chat.ChatPromptSection
+ContextIndex.Engine.Chat.ChatPromptSection.ChatPromptSection(string! name, string! text) -> void
+ContextIndex.Engine.Chat.ChatPromptSection.Name.get -> string!
+ContextIndex.Engine.Chat.ChatPromptSection.Text.get -> string!
+ContextIndex.Engine.Chat.FixedPromptSections
+ContextIndex.Engine.Chat.FixedPromptSections.FixedPromptSections(params System.Collections.Generic.IEnumerable<ContextIndex.Engine.Chat.ChatPromptSection!>! sections) -> void
+ContextIndex.Engine.Chat.FixedPromptSections.GetSectionsAsync(ContextIndex.Engine.Chat.ChatTurnRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatPromptSection!>!>
+ContextIndex.Engine.Chat.IPromptSectionProvider
+ContextIndex.Engine.Chat.IPromptSectionProvider.GetSectionsAsync(ContextIndex.Engine.Chat.ChatTurnRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatPromptSection!>!>
+static ContextIndex.Engine.Chat.ChatCitationFormatter.Default.get -> ContextIndex.Engine.Chat.ChatCitationFormatter!
+virtual ContextIndex.Engine.Chat.ChatCitationFormatter.FormatMark(string! mark, System.Collections.Generic.IReadOnlyList<string!>! ids, ContextIndex.Engine.Chat.ChatAnswer! answer) -> string!
+virtual ContextIndex.Engine.Chat.ChatCitationFormatter.PassageAttributes(ContextIndex.Engine.Chat.ChatSource! source) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>!
