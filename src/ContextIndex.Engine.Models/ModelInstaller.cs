@@ -501,7 +501,7 @@ public sealed class ModelInstaller : IEmbeddingModelSource
         }
     }
 
-    /// <param name="isAsConfirmed">The files of other applications are still the ones that may be replaced; the transfer can take hours.</param>
+    // isAsConfirmed: the files of other applications are still the ones that may be replaced. The transfer can take hours.
     private async ValueTask ActivateAsync(string id, string staging, string target, Func<bool> isAsConfirmed, CancellationToken cancellationToken)
     {
         var replaced = Path.Combine(Replaced, id);
