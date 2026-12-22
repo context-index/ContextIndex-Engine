@@ -77,16 +77,34 @@ internal static partial class LlamaNative
     /// <summary>LLamaSharp loaded it from a folder it chose; opening the same file again gives the same library.</summary>
     private static IntPtr? BaseLibrary()
     {
-        using var process = Process.GetCurrentProcess();
-        foreach (ProcessModule module in process.Modules)
+        foreach (var file in OperatingSystem.IsMacOS() ? MacLibraries() : Libraries())
         {
-            if (Path.GetFileName(module.FileName).Contains("ggml-base", StringComparison.OrdinalIgnoreCase)
-                && NativeLibrary.TryLoad(module.FileName, out var library))
+            if (Path.GetFileName(file).Contains("ggml-base", StringComparison.OrdinalIgnoreCase) && NativeLibrary.TryLoad(file, out var library))
             {
                 return library;
             }
         }
         return null;
+    }
+
+    private static List<string> Libraries()
+    {
+        using var process = Process.GetCurrentProcess();
+        return [.. process.Modules.Cast<ProcessModule>().Select(module => module.FileName)];
+    }
+
+    /// <summary>.NET does not list the libraries of a process on macOS; the loader of the system does.</summary>
+    private static List<string> MacLibraries()
+    {
+        var files = new List<string>();
+        for (uint index = 0; index < MacImageCount(); index++)
+        {
+            if (Marshal.PtrToStringUTF8(MacImageName(index)) is { } file)
+            {
+                files.Add(file);
+            }
+        }
+        return files;
     }
 
     /// <summary>Runs a native call and translates its failure.</summary>
@@ -175,6 +193,12 @@ internal static partial class LlamaNative
         public IntPtr PciAddress;
         public int Capabilities;
     }
+
+    [LibraryImport("/usr/lib/libSystem.dylib", EntryPoint = "_dyld_image_count")]
+    private static partial uint MacImageCount();
+
+    [LibraryImport("/usr/lib/libSystem.dylib", EntryPoint = "_dyld_get_image_name")]
+    private static partial IntPtr MacImageName(uint index);
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
