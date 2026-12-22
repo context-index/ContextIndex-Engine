@@ -47,7 +47,7 @@ internal static class ValueProtection
                 finally
                 {
                     SqliteConnection.ClearAllPools();
-                    Directory.Delete(folder, recursive: true);
+                    await DeleteAsync(folder);
                 }
             }
         }
@@ -138,6 +138,23 @@ internal static class ValueProtection
         var bytes = new[] { path, path + "-wal" }.Where(File.Exists).Sum(file => new FileInfo(file).Length);
         results.Add(("file_mb", bytes / 1_048_576.0));
         return results;
+    }
+
+    /// <summary>Deletes the work folder; Windows may still hold a file of a closed connection for a moment.</summary>
+    private static async Task DeleteAsync(string folder)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 10)
+            {
+                await Task.Delay(200);
+            }
+        }
     }
 
     private static IndexStoreBase Open(string path, IStoreValueCodec? codec)
