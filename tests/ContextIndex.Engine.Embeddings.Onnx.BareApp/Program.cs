@@ -8,7 +8,7 @@ using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Embeddings.Onnx;
 using ContextIndex.Engine.Embeddings.Onnx.Tests;
 
-// Embeds one word and prints the result or the error code, then every ONNX Runtime library that is in the process.
+// Embeds one word and prints the result or the error code with its values, then every ONNX Runtime library that is in the process.
 using var model = new TestModel();
 await using var provider = new OnnxEmbeddingProvider(TestModel.Definition, model.Source);
 try
@@ -19,6 +19,10 @@ try
 catch (EmbeddingException exception)
 {
     Console.WriteLine(exception.ErrorCode);
+    foreach (var (name, value) in exception.EngineMessage.Args.OrderBy(arg => arg.Key, StringComparer.Ordinal))
+    {
+        Console.WriteLine($"{name}={value}");
+    }
 }
 using var process = Process.GetCurrentProcess();
 foreach (ProcessModule library in process.Modules)

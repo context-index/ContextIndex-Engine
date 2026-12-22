@@ -13,6 +13,19 @@ public sealed record ModelInstallerOptions
     /// <summary>The folder of the installed models. The installer writes nowhere else.</summary>
     public required string ModelsFolder { get; init; }
 
+    /// <summary>
+    /// The name of the host in the record of a model it installs: 1 to 64 letters, digits, spaces, <c>.</c>, <c>_</c> and <c>-</c>. Set it when
+    /// other applications use the folder too, so that one does not take the version another one installed for its own. Default: none.
+    /// </summary>
+    public string? Application { get; init; }
+
+    /// <summary>
+    /// Asks the user whether files this application did not install may be deleted, because a model takes their place. It is called before
+    /// anything is transferred. If the files change until then, the installation fails. Default: none, then nothing of others is replaced
+    /// (<see cref="EngineMessageCodes.ModelFolderHasOtherFiles"/>).
+    /// </summary>
+    public Func<ModelReplacement, CancellationToken, ValueTask<bool>>? ConfirmReplaceAsync { get; init; }
+
     /// <summary>The models that can be installed by id.</summary>
     public IModelCatalog Catalog { get; init; } = ModelCatalog.BuiltIn;
 
@@ -42,7 +55,16 @@ public sealed record ModelInstallerOptions
 
     /// <summary>The clock.</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>How long an installation waits for applications that use the model; replaced in tests.</summary>
+    internal TimeSpan InUseTimeout { get; init; } = TimeSpan.FromSeconds(30);
 }
+
+/// <summary>What an installation would delete (<see cref="ModelInstallerOptions.ConfirmReplaceAsync"/>).</summary>
+/// <param name="Model">The model that is installed.</param>
+/// <param name="Files">The files in its folder that would be deleted, relative with <c>/</c>.</param>
+/// <param name="InstalledBy">The application that installed the model there; null when it is not known.</param>
+public sealed record ModelReplacement(ModelManifest Model, IReadOnlyList<string> Files, string? InstalledBy);
 
 /// <summary>Whether a model can be used.</summary>
 public enum ModelState

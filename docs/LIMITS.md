@@ -71,7 +71,7 @@ to the last asked line, so its memory stays within `MaxBufferedBytes` and that l
 | `ModelInstallerOptions.StallTimeout` | 1 minute without a byte | the transfer has failed |
 | `ModelInstallerOptions.FreeSpaceReserveBytes` | 512 MiB | the model is not installed |
 
-Fixed limits: an answer of the model server has at most 8 MiB, a file list at most 50 pages, a manifest at most 1,000 files. A pattern in a
+Fixed limits: an installation waits at most 30 seconds for applications that use the model (`ModelInUse`); an answer of the model server has at most 8 MiB, a file list at most 50 pages, a manifest at most 1,000 files. A pattern in a
 `tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
 
 ## Stores

@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Models\ContextIndex.Engine.Models.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine.Models.OtherApp\ContextIndex.Engine.Models.OtherApp.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
   <ItemGroup>
     <!-- The closure reader and the error code tests of the repository (not part of the Testing package). -->
