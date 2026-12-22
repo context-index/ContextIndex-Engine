@@ -11,7 +11,7 @@ namespace ContextIndex.Engine.Runs;
 /// <summary>Options of <see cref="IndexRunner"/>.</summary>
 public sealed record IndexRunnerOptions
 {
-    /// <summary>Receives one <see cref="StageMeasured"/> per measured stage when a run ends.</summary>
+    /// <summary>Receives one <see cref="StageMeasured"/> per measured stage when a run ends, then one <see cref="IndexRunFinished"/>.</summary>
     public IEngineEventSink? Events { get; init; }
 
     /// <summary>The clock; replaced in tests.</summary>
@@ -125,6 +125,11 @@ public sealed class IndexRunner
         {
             _options.Events?.Publish(new StageMeasured(stage.Stage, stage.Duration, stage.Count, stage.Unit) { RunId = run.Id });
         }
+        _options.Events?.Publish(new IndexRunFinished(run.Id, run.State, run.Duration ?? TimeSpan.Zero)
+        {
+            Counts = run.Counts,
+            ReasonCode = run.ReasonCode,
+        });
         return new IndexRunOutcome(run, failure, journalFailure);
     }
 

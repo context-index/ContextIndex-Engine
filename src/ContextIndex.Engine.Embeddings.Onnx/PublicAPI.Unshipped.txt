@@ -58,6 +58,8 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceUse.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!>!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Devices.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Equals(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Events.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.HardwareProfiles.get -> ContextIndex.Engine.Embeddings.IHardwareProfileStore?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.HardwareProfiles.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxBatchTokens.get -> int

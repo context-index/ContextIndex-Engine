@@ -41,7 +41,7 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port, search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence) | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal` and `IWriteLease` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence) | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
@@ -56,7 +56,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
 | `ContextIndex.Engine.WebSearch` | net11.0 | `SearxngSearchProvider` (`IWebSearchProvider`), `WebPageFetcher` (`IWebPageFetcher`), `WebSearchService` (search, then read the best pages), `WebOperationMeasured`. It references only Abstractions | AngleSharp (only its HTML tokenizer) |
-| `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`), a virtual clock (`VirtualTimeProvider`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
+| `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`, `RecordingEventSink`), a virtual clock (`VirtualTimeProvider`), the event checks (`EngineEventContract`, `ContentScanningEventSink`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
 closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Store.PostgreSql.Tests` (PostgreSQL store; needs
@@ -1161,6 +1161,54 @@ move with an export; an index from the sources computes them again. `RebuildAsyn
 **Cost.** Writing 10,000 passages took 2.1 times as long, reading all of them back 2.4 times; a keyword search took about as long (median
 2.1 ms plain, 2.4 ms protected) and found the same passages in the same order; the SQLite file was 1.75 times as large, mostly because of the
 keyword tokens and the Base64 cipher texts (`docs/MEASUREMENTS.md`, "Value protection").
+
+
+## Observing the engine: the event sink
+
+`IEngineEventSink` (`ContextIndex.Engine.Abstractions`) is the only seam through which the engine reports what it does: index runs and their
+stages, searches, model loads, PDF helper processes, rebuilds, scheduled runs, chat turns, web operations, errors and counts. It has one
+method, `Publish(EngineEvent)`, called on the engine's thread; it must not block or throw. Without a sink (the default everywhere) nothing is
+published, nothing is measured for it and nothing else changes.
+
+**No content, guaranteed.** No event carries document text, a title, a document key, a path, a file or folder name, a query, a prompt, an
+answer, an address or an exception message. An event holds only numbers, durations, times, flags, enum values, `Guid`s, and text of three
+kinds, each listed by name in `EngineEventContract.TextProperties` (package `Testing`):
+
+| Kind | Properties | What they hold |
+|---|---|---|
+| engine code | `ErrorCode`, `ReasonCode`, `SchedulerPortFailed.Port`, `RebuildRequired.EngineFormat` | a constant of `EngineMessageCodes`, the type name of an exception, the name of a port interface, `EngineFormat.Current` |
+| engine id | `InstanceId`, `PreviousInstanceId`, `CollectionRef.StoreId` | `StoreInfo.InstanceId`: 32 random hexadecimal digits |
+| host id | `CollectionId`, `IndexingElsewhere.Holder`, `ModelInstallFinished.ModelId`, `RunConditionsChanged.Blocking` | an id or name the host gave to the engine, returned as given |
+
+The engine never fills a host id from content. A host that must not let its own names leave the machine (a database name used as a collection
+id, a computer name as lease holder) gives the engine opaque ids, or maps them in its sink.
+
+**Two checks prove it** (package `Testing`, usable in a host's own tests):
+
+- `EngineEventContract.FindViolations(assemblies)` checks the shape of every public event type: a text property that is not listed, or a
+  property of type `object`, `Exception` or any other type that can hold content, is reported. Every package with events runs it in its tests,
+  so a new event with free text fails the build of the tests.
+- `ContentScanningEventSink(markers)` looks for marker texts in every event it receives, in each text, in nested records and lists and in
+  `ToString()`. `EventContentTests` runs a whole index run over a folder and files named by a marker, with the marker in texts, titles,
+  queries and error messages, with refused, skipped and unreadable documents, a failing embedder and a failed run, over the in-memory, SQLite
+  and PostgreSQL stores: the sink sees every run, stage and search and never the marker. The PDF, embedding and chat model tests do the same
+  for their events.
+
+**Where to give a sink, and what arrives.**
+
+| Where | Events |
+|---|---|
+| `EngineBuilder.UseEvents`, `IndexBuilder.UseEvents`, `IndexRunnerOptions.Events` | `StageMeasured` per stage of a run, then one `IndexRunFinished` (run id, state, wall time, `RunCounts`, reason code); `StageMeasured` per search; `RebuildRequired`, `IndexReset`, `StoreFeatureUnavailable`, `IndexingElsewhere`, `RebuildProgress`, `IndexSwapped` |
+| `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, disposed) |
+| `LlamaCppModelOptions.Events` | the same two for the weights of a chat model (`ModelKind.Chat`) |
+| `PdfAnalyzerOptions.Events` | `PdfHelperStarted` (time until ready) and `PdfHelperEnded` (reason, documents read, lifetime) for every helper process |
+| `ModelInstallerOptions.Events` | `ModelInstallFinished` |
+| `ChatOptions.Events` | `ChatTurnMeasured` |
+| `SchedulerOptions.Events` | `RunQueued`, `RunStarted`, `RunProgressed`, `RunEnded`, `RunConditionsChanged`, `WatchingChanged`, `SchedulerPortFailed` |
+| `WebPageFetcher` and `SearxngSearchProvider` options | `WebOperationMeasured` |
+
+There is no separate meter interface: `StageMeasured`, `IndexRunFinished`, `ModelLoadMeasured`, `PdfHelperEnded`, `ChatTurnMeasured` and
+`WebOperationMeasured` are the timings, and a host that counts usage reads them from its sink. One sink object may be given everywhere.
 
 ## Requirements of library hosts
 

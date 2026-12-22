@@ -3,6 +3,8 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Events;
+
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
 /// <summary>How a local model is loaded and run.</summary>
@@ -58,6 +60,12 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// For native files in a folder of their own, <see cref="LlamaCppNativeLibrary.UseFolders"/> is enough.
     /// </summary>
     public bool ConfigureNativeLibrary { get; init; } = true;
+
+    /// <summary>
+    /// Receives one <see cref="ModelLoadMeasured"/> per load of the weights and one <see cref="ModelUnloaded"/> when they leave the memory
+    /// (<see cref="ModelKind.Chat"/>). Null: none.
+    /// </summary>
+    public IEngineEventSink? Events { get; init; }
 
     /// <summary>The clock.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;

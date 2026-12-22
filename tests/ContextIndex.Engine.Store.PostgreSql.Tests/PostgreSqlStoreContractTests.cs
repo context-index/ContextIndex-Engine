@@ -102,6 +102,9 @@ public sealed class PostgreSqlHybridSearchTests : HybridSearchTests<PostgreSqlSt
 /// <summary>The facade over PostgreSQL schemas.</summary>
 public sealed class PostgreSqlIndexEngineTests : IndexEngineTests<PostgreSqlStoreFactory>;
 
+/// <summary>The event sink receives no content over PostgreSQL schemas.</summary>
+public sealed class PostgreSqlEventContentTests : EventContentTests<PostgreSqlStoreFactory>;
+
 /// <summary>Index runs over PostgreSQL schemas.</summary>
 public sealed class PostgreSqlIndexPipelineTests : IndexPipelineTests<PostgreSqlStoreFactory>;
 

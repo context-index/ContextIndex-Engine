@@ -66,6 +66,19 @@ Changed:
   `ChunkerOptions.StructuredRecords` (off by default) lets the index pipeline use it for documents of these kinds; with it off, nothing
   changes and existing indexes are not read again. On invented documents with SQLite, the first keyword hit held the whole asked record for
   101 of 101 queries instead of 87 on nested JSON, and 152 of 152 instead of 148 on a CSV table of 5,000 rows (`docs/MEASUREMENTS.md`).
+- `IEngineEventSink` is documented as the only outbound seam of the engine, with a guarantee that no event carries content (no text, title,
+  key, path, file name, query, prompt, answer, address or exception message): `docs/PACKAGES.md`, "Observing the engine: the event sink".
+- New events (`ContextIndex.Engine.Abstractions`): `IndexRunFinished` once per index run after its `StageMeasured` events (run id, state,
+  wall time, `RunCounts`, reason code); `ModelLoadMeasured` and `ModelUnloaded` with `ModelKind`, `ModelLoadOutcome` and
+  `ModelUnloadReason`. A sink that expects only `StageMeasured` from a run now also receives `IndexRunFinished`.
+- `OnnxEmbeddingOptions.Events` and `LlamaCppModelOptions.Events`: one `ModelLoadMeasured` per load of the model (outcome, duration, devices,
+  GPU or not, error code) and one `ModelUnloaded` when it leaves the memory (idle, requested, disposed).
+- `PdfAnalyzerOptions.Events`: `PdfHelperStarted` and `PdfHelperEnded` (`PdfHelperEnd`: done, idle, crashed, timeout, too much memory or
+  output, cancelled, failed, not started; documents read; lifetime) for every PDF helper process.
+- `EngineEventContract` and `ContentScanningEventSink` (`ContextIndex.Engine.Testing`): the shape check of every event type (text only in
+  the listed properties, `EngineEventContract.TextProperties`) and a sink that looks for marker texts in every event, for a host's own tests.
+  The engine's tests run both over whole index runs with their error paths on the in-memory, SQLite and PostgreSQL stores.
+- Without a sink nothing changes: every `Events` option stays null by default.
 
 ## 0.1.0-preview.2 (2026-12-22)
 

@@ -2,6 +2,16 @@
 ContextIndex.Engine.Testing.CallCountingIndexStore
 ContextIndex.Engine.Testing.CallCountingIndexStore.CallCountingIndexStore(ContextIndex.Engine.Storage.IndexStoreBase! inner, bool leaveInnerOpen = false) -> void
 ContextIndex.Engine.Testing.CallCountingIndexStore.CallsOf(string! memberName) -> int
+ContextIndex.Engine.Testing.ContentScanningEventSink
+ContextIndex.Engine.Testing.ContentScanningEventSink.ContentScanningEventSink(params System.Collections.Generic.IEnumerable<string!>! markers) -> void
+ContextIndex.Engine.Testing.ContentScanningEventSink.Events.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Events.EngineEvent!>!
+ContextIndex.Engine.Testing.ContentScanningEventSink.Findings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Testing.ContentScanningEventSink.Publish(ContextIndex.Engine.Events.EngineEvent! engineEvent) -> void
+ContextIndex.Engine.Testing.EngineEventContract
+ContextIndex.Engine.Testing.EventTextKind
+ContextIndex.Engine.Testing.EventTextKind.EngineCode = 0 -> ContextIndex.Engine.Testing.EventTextKind
+ContextIndex.Engine.Testing.EventTextKind.EngineId = 1 -> ContextIndex.Engine.Testing.EventTextKind
+ContextIndex.Engine.Testing.EventTextKind.HostId = 2 -> ContextIndex.Engine.Testing.EventTextKind
 ContextIndex.Engine.Testing.FaultyRunJournal
 ContextIndex.Engine.Testing.FaultyRunJournal.BeforeFinish.get -> System.Func<int, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
 ContextIndex.Engine.Testing.FaultyRunJournal.BeforeFinish.init -> void
@@ -195,6 +205,9 @@ override ContextIndex.Engine.Testing.VirtualTimeProvider.GetTimestamp() -> long
 override ContextIndex.Engine.Testing.VirtualTimeProvider.GetUtcNow() -> System.DateTimeOffset
 override ContextIndex.Engine.Testing.VirtualTimeProvider.LocalTimeZone.get -> System.TimeZoneInfo!
 override ContextIndex.Engine.Testing.VirtualTimeProvider.TimestampFrequency.get -> long
+static ContextIndex.Engine.Testing.EngineEventContract.EventTypes(params System.Collections.Generic.IEnumerable<System.Reflection.Assembly!>! assemblies) -> System.Collections.Generic.IReadOnlyList<System.Type!>!
+static ContextIndex.Engine.Testing.EngineEventContract.FindViolations(params System.Collections.Generic.IEnumerable<System.Reflection.Assembly!>! assemblies) -> System.Collections.Generic.IReadOnlyList<string!>!
+static ContextIndex.Engine.Testing.EngineEventContract.TextProperties.get -> System.Collections.Generic.IReadOnlyDictionary<string!, ContextIndex.Engine.Testing.EventTextKind>!
 static ContextIndex.Engine.Testing.KeyVectors.InvalidNames.get -> Xunit.TheoryData<string!>!
 static ContextIndex.Engine.Testing.KeyVectors.ValidNames.get -> Xunit.TheoryData<string!>!
 static ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.Stages() -> Xunit.TheoryData<ContextIndex.Engine.Events.EngineStage?>!
