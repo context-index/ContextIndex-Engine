@@ -24,8 +24,16 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// </summary>
     public int GpuLayers { get; init; }
 
-    /// <summary>The graphics processor to use when there are several, counted from 0 in the order of llama.cpp. The model is never split.</summary>
+    /// <summary>The graphics processor to use when there are several, counted from 0 in the order of llama.cpp. The model is never split.
+    /// The order can change; to store a choice, use <see cref="GpuId"/>.</summary>
     public int GpuIndex { get; init; }
+
+    /// <summary>
+    /// The graphics processor to use, by its <see cref="GpuAdapter.Id"/> from <see cref="LlamaCppGpus.List(bool)"/>, instead of
+    /// <see cref="GpuIndex"/>. It is looked for at every load of the model. When it is not there, the model runs on the processor, never on
+    /// another graphics processor, and <see cref="LlamaCppModelStatus.Warning"/> says so. Without <see cref="GpuLayers"/> it has no effect.
+    /// </summary>
+    public string? GpuId { get; init; }
 
     /// <summary>The threads of a generation; 0: half of the logical processors, or all of them up to four.</summary>
     public int Threads { get; init; }
@@ -84,6 +92,7 @@ public sealed record LlamaCppModelOptions(string ModelPath)
 /// <param name="LoadTime">How long the last load took.</param>
 public sealed record LlamaCppModelStatus(bool IsLoaded, bool UsesGpu, TimeSpan LoadTime)
 {
-    /// <summary><see cref="EngineMessageCodes.ChatGpuUnavailable"/> when a graphics processor was asked for and none is available.</summary>
+    /// <summary><see cref="EngineMessageCodes.ChatGpuUnavailable"/> when a graphics processor was asked for and none is available;
+    /// <see cref="EngineMessageCodes.GpuAdapterMissing"/> when the one of <see cref="LlamaCppModelOptions.GpuId"/> is not.</summary>
     public EngineMessage? Warning { get; init; }
 }

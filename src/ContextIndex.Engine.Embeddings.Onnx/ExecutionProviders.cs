@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
+using ContextIndex.Engine.Hardware;
 using Microsoft.ML.OnnxRuntime;
 
 namespace ContextIndex.Engine.Embeddings.Onnx;
@@ -14,7 +15,7 @@ namespace ContextIndex.Engine.Embeddings.Onnx;
 /// </summary>
 public interface IExecutionProviderModule
 {
-    /// <summary>A stable id, for example <c>cpu</c> or <c>directml:0</c>.</summary>
+    /// <summary>The device, for example <c>cpu</c>, <c>directml:0</c> or <c>directml:gpu-…</c>. Measured speeds are kept under it.</summary>
     string DeviceId { get; }
 
     /// <summary>
@@ -32,18 +33,45 @@ public static class ExecutionProviders
     /// <summary>The processor. It works with every native ONNX Runtime package.</summary>
     public static IExecutionProviderModule Cpu { get; } = new Module("cpu", false, static _ => { });
 
-    /// <summary>A GPU through DirectML; needs <c>Microsoft.ML.OnnxRuntime.DirectML</c> and Windows.</summary>
-    public static IExecutionProviderModule DirectMl(int deviceIndex = 0) => new Module(Id("directml", deviceIndex), true, options =>
+    /// <summary>
+    /// A GPU through DirectML; needs <c>Microsoft.ML.OnnxRuntime.DirectML</c> and Windows. The index is a place in the current order of the
+    /// adapters: it can mean another card later. To store a choice, use <see cref="DirectMlAdapter(string)"/>.
+    /// </summary>
+    public static IExecutionProviderModule DirectMl(int deviceIndex = 0) =>
+        new Module(Id("directml", deviceIndex), true, options => AppendDirectMl(options, deviceIndex));
+
+    /// <summary>
+    /// The GPU with this id (<see cref="GpuAdapter.Id"/>) through DirectML. It is looked for whenever the model is loaded. When it is not
+    /// there, the device fails with <see cref="EngineMessageCodes.GpuAdapterMissing"/> and the next one is tried, never another GPU in its place.
+    /// </summary>
+    /// <param name="adapterId">An id of <see cref="DirectMlAdapters"/>, possibly stored in an earlier run.</param>
+    public static IExecutionProviderModule DirectMlAdapter(string adapterId) => DirectMlAdapter(adapterId, DxgiAdapters.List, AppendDirectMl);
+
+    /// <summary>The GPUs DirectML can use, in their current order; empty on other systems than Windows. Software adapters are left out.</summary>
+    public static IReadOnlyList<GpuAdapter> DirectMlAdapters() => [.. DxgiAdapters.List().Select(gpu => gpu.Adapter)];
+
+    /// <summary>An NVIDIA GPU through CUDA; needs <c>Microsoft.ML.OnnxRuntime.Gpu.*</c> and the CUDA libraries.</summary>
+    public static IExecutionProviderModule Cuda(int deviceIndex = 0) =>
+        new Module(Id("cuda", deviceIndex), true, options => options.AppendExecutionProvider_CUDA(deviceIndex));
+
+    internal static IExecutionProviderModule DirectMlAdapter(string adapterId, Func<IReadOnlyList<DetectedGpu>> list, Action<SessionOptions, int> append)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(adapterId);
+        return new Module("directml:" + adapterId, true, options =>
+        {
+            var gpu = list().FirstOrDefault(gpu => gpu.Adapter.Id == adapterId)
+                ?? throw new EmbeddingException(new EngineMessage(EngineMessageCodes.GpuAdapterMissing));
+            append(options, gpu.Index);
+        });
+    }
+
+    private static void AppendDirectMl(SessionOptions options, int deviceIndex)
     {
         // DirectML supports neither memory patterns nor parallel execution.
         options.EnableMemoryPattern = false;
         options.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
         options.AppendExecutionProvider_DML(deviceIndex);
-    });
-
-    /// <summary>An NVIDIA GPU through CUDA; needs <c>Microsoft.ML.OnnxRuntime.Gpu.*</c> and the CUDA libraries.</summary>
-    public static IExecutionProviderModule Cuda(int deviceIndex = 0) =>
-        new Module(Id("cuda", deviceIndex), true, options => options.AppendExecutionProvider_CUDA(deviceIndex));
+    }
 
     private static string Id(string name, int deviceIndex)
     {

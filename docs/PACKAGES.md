@@ -352,6 +352,52 @@ weights of the model.
 **Native library.** The package depends on `Microsoft.ML.OnnxRuntime.Managed` only, version 1.24.4 or newer. The host adds the native
 package of the same version. The `onnxruntime.dll` of Windows itself is not used ([PLATFORMS.md](PLATFORMS.md), "When a file is missing").
 
+## Choosing a graphics adapter
+
+An index such as `DirectMl(1)` is a place in the current order of the adapters. That order changes: with a restart, with a card that is
+switched off, and for one program alone with the graphics setting of Windows ("power saving" puts the integrated GPU first). To store the choice
+of a user, store the `Id` of a `GpuAdapter`:
+
+```csharp
+IReadOnlyList<GpuAdapter> adapters = ExecutionProviders.DirectMlAdapters();
+string stored = adapters[0].Id;
+
+// In a later run:
+var options = new OnnxEmbeddingOptions { Devices = [ExecutionProviders.DirectMlAdapter(stored), ExecutionProviders.Cpu] };
+GpuAdapter? current = ExecutionProviders.DirectMlAdapters().FirstOrDefault(adapter => adapter.Id == stored); // null: it is gone
+```
+
+`LlamaCppGpus.List()` and `LlamaCppModelOptions.GpuId` do the same for local chat models. The packages give a card the same id where the last
+column of the second table says so.
+
+| What happens | The id |
+|---|---|
+| restart, driver update, another name from the driver, another order, another card switched off | stays |
+| two identical cards, each with a PCI address | differ; when one is removed, the other keeps its own |
+| two identical cards without a PCI address | are numbered in the order of the system: they can change places, and when the first is removed, the second gets its id |
+| the card moves to another slot, or new hardware or a firmware setting changes the numbers of the PCI buses | changes: the stored id is missing, the user chooses again |
+| another card in the same slot | differs |
+
+The id is `gpu-` and 20 hexadecimal digits of a SHA-256 hash of these values, and nothing else goes into it. In particular not the LUID, which
+Windows assigns anew at every start.
+
+| Value | DirectML | llama.cpp on Windows | llama.cpp on Linux | llama.cpp on macOS |
+|---|---|---|---|---|
+| vendor, model, board | DXGI | DXGI, by the PCI address | `/sys/bus/pci`, by the PCI address | not known |
+| PCI address | graphics kernel of Windows | the backend, otherwise DXGI when exactly one card has that name | the backend | none |
+| without all of them | does not happen | the name and a number; a new name from the driver changes the id | as on Windows | as on Windows |
+| same id as DirectML | | yes, except in the last case | | |
+
+**A missing card** is never replaced by another GPU. For embeddings the device is `Failed` with the error `GpuAdapterMissing` in
+`OnnxEmbeddingProvider.Devices`, and the next device is tried; without one, loading fails with that code. A chat model runs on the processor, and
+`Status.Warning` carries `GpuAdapterMissing`.
+
+Measured speeds and hardware profiles are kept under the device id `directml:<id>`, so they stay with the card. Those kept under `directml:0` are
+not carried over. An application with ids of its own can find the card by `VendorId`, `DeviceId`, `PciAddress` and `Name` and store the new id.
+CUDA devices of ONNX Runtime (`Cuda(index)`) have no stable id yet.
+
+The id is the same on every start of the machine. It contains no serial number, but it can recognise a machine: keep it local.
+
 ## Document analyzers
 
 ```csharp
@@ -590,7 +636,8 @@ first answer loads the weights. Answers share them; each has its own context, on
 
 **Graphics processor.** `GpuLayers` sets how many layers run there (`AllGpuLayers`: all). If none is available, the model runs on the processor and
 `Status.Warning` carries `ChatGpuUnavailable`. The native library is chosen once per process, by the first model: if that one asks for no
-graphics processor, later ones get none from Vulkan or CUDA either.
+graphics processor, later ones get none from Vulkan or CUDA either. `GpuIndex` counts in the current order of llama.cpp; to store a choice, use
+`GpuId` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)).
 
 | Code | Meaning |
 |---|---|

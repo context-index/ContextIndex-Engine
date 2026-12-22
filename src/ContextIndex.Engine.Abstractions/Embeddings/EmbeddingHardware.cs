@@ -69,7 +69,8 @@ public sealed record EmbeddingDeviceStatus(string DeviceId, EmbeddingDeviceState
 {
     /// <summary>
     /// The type of the error for <see cref="EmbeddingDeviceState.Failed"/>, or <see cref="EngineMessageCodes.EmbeddingDeviceMismatch"/> for
-    /// a device that does not fit the stored probe vectors. Never a message: it could contain a path.
+    /// a device that does not fit the stored probe vectors, or <see cref="EngineMessageCodes.GpuAdapterMissing"/> for a graphics adapter that is
+    /// not present. Never a message: it could contain a path.
     /// </summary>
     public string? Error { get; init; }
 

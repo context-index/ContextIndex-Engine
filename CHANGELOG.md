@@ -17,6 +17,11 @@ No change of existing signatures, stored data or schema versions. No index rebui
   no usable model or no vectors work as before. Numbers: `docs/MEASUREMENTS.md`.
 - `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
   this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
+- Stable ids of graphics adapters, to be stored in settings: `GpuAdapter` (`ContextIndex.Engine.Abstractions`),
+  `ExecutionProviders.DirectMlAdapters()` and `DirectMlAdapter(id)` (`ContextIndex.Engine.Embeddings.Onnx`), `LlamaCppGpus.List()` and
+  `LlamaCppModelOptions.GpuId` (`ContextIndex.Engine.Chat.LlamaCpp`). The id of a card stays the same after a restart, a driver update and a
+  change of the order. A card that is gone is reported with the new code `GpuAdapterMissing`; no other GPU takes its place. The guarantees and
+  their limits: `docs/PACKAGES.md`, "Choosing a graphics adapter". Devices chosen by index work as before.
 
 ## 0.1.0-preview.2 (2026-12-22)
 

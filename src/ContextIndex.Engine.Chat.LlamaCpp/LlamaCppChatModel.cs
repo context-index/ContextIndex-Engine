@@ -385,7 +385,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 _weights = await RunAsync(() => _backend.LoadWeights(_options, token), caller, token);
                 _status = new LlamaCppModelStatus(true, _weights.UsesGpu, _options.TimeProvider.GetElapsedTime(started))
                 {
-                    Warning = _options.GpuLayers > 0 && !_weights.UsesGpu ? new EngineMessage(EngineMessageCodes.ChatGpuUnavailable) : null,
+                    Warning = _options.GpuLayers > 0 && !_weights.UsesGpu
+                        ? new EngineMessage(_options.GpuId is null ? EngineMessageCodes.ChatGpuUnavailable : EngineMessageCodes.GpuAdapterMissing)
+                        : null,
                 };
             }
             _users++;

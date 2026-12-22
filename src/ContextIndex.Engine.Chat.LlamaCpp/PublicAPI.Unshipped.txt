@@ -6,6 +6,7 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.GenerateAsync(ContextIndex.E
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.Info.get -> ContextIndex.Engine.Chat.ChatModelInfo!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.Status.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.UnloadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ConfigureNativeLibrary.get -> bool
@@ -14,6 +15,8 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ContextTokens.get -> int
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ContextTokens.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Deconstruct(out string! ModelPath) -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuId.get -> string?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuId.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuIndex.get -> int
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuIndex.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuLayers.get -> int
@@ -52,6 +55,7 @@ override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.Equals(object? ob
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.GetHashCode() -> int
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.ToString() -> string!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.OpenAsync(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel!>!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.List(bool configureNativeLibrary = true) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus? right) -> bool

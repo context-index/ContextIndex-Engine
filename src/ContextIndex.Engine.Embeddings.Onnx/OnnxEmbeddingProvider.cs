@@ -420,7 +420,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                         throw;
                     }
                     failure ??= exception;
-                    statuses.Add(new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Failed) { Error = exception.GetType().Name });
+                    statuses.Add(new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Failed)
+                    {
+                        Error = exception is EmbeddingException known ? known.ErrorCode : exception.GetType().Name,
+                    });
                     continue;
                 }
                 if (_options.DeviceUse == EmbeddingDeviceUse.First)
@@ -481,6 +484,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     /// <summary>Why no device works, from the first failure (that of the preferred device).</summary>
     private static EmbeddingException Unusable(Exception failure) => failure switch
     {
+        EmbeddingException known => known,
         DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or TypeInitializationException =>
             new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingRuntimeMissing), failure),
         InvalidDataException => new EmbeddingException(

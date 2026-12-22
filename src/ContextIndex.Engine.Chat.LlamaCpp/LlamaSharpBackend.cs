@@ -25,10 +25,10 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
     private static readonly DefaultSamplingPipeline SamplerDefaults = new();
 
     public ILlamaVocabulary OpenVocabulary(LlamaCppModelOptions options) =>
-        new Vocabulary(Load(options, vocabularyOnly: true, CancellationToken.None));
+        new Vocabulary(Load(options, vocabularyOnly: true, CancellationToken.None, out _));
 
     public ILlamaWeights LoadWeights(LlamaCppModelOptions options, CancellationToken cancellationToken) =>
-        new Weights(Load(options, vocabularyOnly: false, cancellationToken), options.GpuLayers > 0 && NativeApi.llama_supports_gpu_offload());
+        new Weights(Load(options, vocabularyOnly: false, cancellationToken, out var usesGpu), usesGpu);
 
     /// <summary>
     /// The sampler of a generation. Without a sampling value the samplers are those of before: greedy for a temperature of 0, otherwise
@@ -53,7 +53,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         };
     }
 
-    private static SafeLlamaModelHandle Load(LlamaCppModelOptions options, bool vocabularyOnly, CancellationToken cancellationToken)
+    private static SafeLlamaModelHandle Load(LlamaCppModelOptions options, bool vocabularyOnly, CancellationToken cancellationToken, out bool usesGpu)
     {
         if (!File.Exists(options.ModelPath))
         {
@@ -62,14 +62,24 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         // Before llama.cpp sees the file: some damage makes it end the process instead of reporting a failure.
         LlamaNative.Run(() => GgufHeader.Check(options.ModelPath), EngineMessageCodes.ChatModelLoadFailed, cancellationToken);
         LlamaNative.EnsureLoaded(options.GpuLayers > 0, options.ConfigureNativeLibrary);
+        usesGpu = !vocabularyOnly && options.GpuLayers > 0 && NativeApi.llama_supports_gpu_offload();
+        var device = usesGpu && options.GpuId is { } id
+            ? LlamaNative.Run(() => LlamaCppGpus.DeviceName(id), EngineMessageCodes.ChatModelLoadFailed, cancellationToken)
+            : null;
+        usesGpu &= options.GpuId is null || device is not null;
         var parameters = new ModelParams(options.ModelPath)
         {
             VocabOnly = vocabularyOnly,
-            GpuLayerCount = vocabularyOnly ? 0 : options.GpuLayers,
+            GpuLayerCount = usesGpu ? options.GpuLayers : 0,
             // Without it llama.cpp shares the layers out to every graphics processor, also to a slow integrated one.
             SplitMode = GPUSplitMode.None,
-            MainGpu = options.GpuIndex,
+            // -1: none at all. Without it llama.cpp keeps its buffers in memory of the first one, also for a model on the processor.
+            MainGpu = options.GpuId is null ? options.GpuIndex : usesGpu ? 0 : -1,
         };
+        if (device is not null)
+        {
+            parameters.Devices.Add(device);
+        }
         return LlamaNative.Run(
             () =>
             {

@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using LLama.Exceptions;
@@ -47,6 +48,45 @@ internal static partial class LlamaNative
                 throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatRuntimeMissing), exception);
             }
         }
+    }
+
+    /// <summary>The devices of the loaded library. LLamaSharp knows only their names; the rest is asked from the library itself.</summary>
+    public static IReadOnlyList<LlamaDevice> Devices()
+    {
+        if (BaseLibrary() is not { } library || !NativeLibrary.TryGetExport(library, "ggml_backend_dev_get_props", out var function))
+        {
+            return [];
+        }
+        var devices = new List<LlamaDevice>();
+        for (nuint index = 0; index < NativeApi.ggml_backend_dev_count(); index++)
+        {
+            devices.Add(Describe(function, NativeApi.ggml_backend_dev_get(index)));
+        }
+        return devices;
+    }
+
+    private static unsafe LlamaDevice Describe(IntPtr function, IntPtr device)
+    {
+        DeviceProperties properties = default;
+        ((delegate* unmanaged[Cdecl]<IntPtr, DeviceProperties*, void>)function)(device, &properties);
+        return new LlamaDevice(
+            Marshal.PtrToStringUTF8(properties.Name) ?? "", Marshal.PtrToStringUTF8(properties.Description) ?? "", (LlamaDeviceKind)properties.Kind,
+            Marshal.PtrToStringUTF8(properties.PciAddress), (long)properties.TotalMemory);
+    }
+
+    /// <summary>LLamaSharp loaded it from a folder it chose; opening the same file again gives the same library.</summary>
+    private static IntPtr? BaseLibrary()
+    {
+        using var process = Process.GetCurrentProcess();
+        foreach (ProcessModule module in process.Modules)
+        {
+            if (Path.GetFileName(module.FileName).Contains("ggml-base", StringComparison.OrdinalIgnoreCase)
+                && NativeLibrary.TryLoad(module.FileName, out var library))
+            {
+                return library;
+            }
+        }
+        return null;
     }
 
     /// <summary>Runs a native call and translates its failure.</summary>
@@ -121,6 +161,19 @@ internal static partial class LlamaNative
         {
             NativeLibrary.TryLoad(Path.Combine(Environment.SystemDirectory, "vulkan-1.dll"), out _);
         }
+    }
+
+    /// <summary>ggml_backend_dev_props of the llama.cpp version that LLamaSharp 0.30.0 contains. A new version needs a look at ggml-backend.h.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DeviceProperties
+    {
+        public IntPtr Name;
+        public IntPtr Description;
+        public nuint FreeMemory;
+        public nuint TotalMemory;
+        public int Kind;
+        public IntPtr PciAddress;
+        public int Capabilities;
     }
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
