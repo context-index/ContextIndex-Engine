@@ -375,9 +375,12 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Equal((2, 0), (analyzer.HelpersStarted, analyzer.IdleHelpers));
 
         analyzer = Analyzer(OneReusedHelper);
-        analyzer.IdleTime = TimeSpan.FromMilliseconds(300);
+        var time = new ManualTime();
+        analyzer.TimeProvider = time;
         await ReadAsync(analyzer, file);
+        time.Advance(PdfAnalyzer.IdleTime - TimeSpan.FromTicks(1));
         Assert.Equal(1, analyzer.IdleHelpers);
+        time.Advance(TimeSpan.FromTicks(1));
         var watch = Stopwatch.StartNew();
         while (analyzer.IdleHelpers > 0 && watch.Elapsed < TimeSpan.FromSeconds(30))
         {

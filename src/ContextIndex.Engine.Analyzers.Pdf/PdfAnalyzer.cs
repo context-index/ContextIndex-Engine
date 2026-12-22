@@ -26,12 +26,15 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
     private int _started;
 
     /// <summary>How long a helper that may read more documents waits for the next one.</summary>
-    internal TimeSpan IdleTime { get; set; } = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan IdleTime = TimeSpan.FromSeconds(30);
+
+    /// <summary>The clock of <see cref="IdleTime"/>; replaced in tests.</summary>
+    internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 
     /// <summary>Helper processes started so far.</summary>
     internal int HelpersStarted => Volatile.Read(ref _started);
 
-    /// <summary>Helpers that wait for a document now.</summary>
+    /// <summary>Helpers that wait for a document now. One that waited too long leaves before its process has ended and is reported.</summary>
     internal int IdleHelpers
     {
         get
@@ -177,7 +180,7 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
     /// <summary>Ends a helper that got no new document in <see cref="IdleTime"/>.</summary>
     private async Task EndWhenIdleAsync(HelperProcess process, int documents)
     {
-        await Task.Delay(IdleTime, CancellationToken.None);
+        await Task.Delay(IdleTime, TimeProvider, CancellationToken.None);
         lock (_idle)
         {
             if (process.Documents != documents || !_idle.Remove(process))

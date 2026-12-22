@@ -42,16 +42,23 @@ public sealed class PdfEventTests
         {
             MaxHelpers = 1, MaxDocumentsPerHelper = 2, Events = sink,
         }));
-        analyzer.IdleTime = TimeSpan.FromMilliseconds(200);
+        // No helper waits too long before the test says so, however slow the machine is.
+        var time = new ManualTime();
+        analyzer.TimeProvider = time;
         for (var i = 0; i < 3; i++)
         {
             Assert.Contains(Marker, (await ReadAsync(analyzer, PdfFile.Pages($"{Marker} page {i}"))).Text, StringComparison.Ordinal);
         }
+        time.Advance(PdfAnalyzer.IdleTime - TimeSpan.FromTicks(1));
+        Assert.Equal((1, 3), (analyzer.IdleHelpers, sink.Events.Count));
+        time.Advance(TimeSpan.FromTicks(1));
+        // The event follows the end of the process, which is later than the helper leaves IdleHelpers.
         var watch = Stopwatch.StartNew();
-        while (analyzer.IdleHelpers > 0 && watch.Elapsed < TimeSpan.FromSeconds(30))
+        while (sink.Events.Count < 4 && watch.Elapsed < TimeSpan.FromMinutes(1))
         {
-            await Task.Delay(50, Ct);
+            await Task.Delay(20, Ct);
         }
+        Assert.Equal(0, analyzer.IdleHelpers);
 
         var events = sink.Events;
         Assert.Equal(
