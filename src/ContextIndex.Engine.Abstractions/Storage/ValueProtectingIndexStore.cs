@@ -240,7 +240,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
 
     /// <summary>
     /// Forwards. The reader of a held snapshot (the inner store's own) is wrapped in a decorator with the same codec, so reads inside the
-    /// snapshot are decrypted too.
+    /// snapshot are decrypted too; disposing the snapshot closes the wrapper, then ends the inner snapshot.
     /// </summary>
     protected internal override async ValueTask<ReadSnapshot> BeginReadSnapshotCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
@@ -251,7 +251,11 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         }
         var reader = new ValueProtectingIndexStore(snapshot.Reader, _codec, leaveInnerOpen: true);
         reader.MarkOpenOver(snapshot.Reader);
-        return snapshot.WithReader(reader);
+        return new ReadSnapshot(snapshot.CollectionId, snapshot.Generation, reader, snapshot.IsCurrentAsync, async () =>
+        {
+            await reader.DisposeAsync();
+            await snapshot.DisposeAsync();
+        });
     }
 
     // ---------------------------------------------------------------- documents and passages
