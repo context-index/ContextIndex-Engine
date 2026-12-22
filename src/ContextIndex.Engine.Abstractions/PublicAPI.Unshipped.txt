@@ -522,6 +522,36 @@ ContextIndex.Engine.RebuildException
 ContextIndex.Engine.RebuildException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
 ContextIndex.Engine.RebuildException.ErrorCode.get -> string!
 ContextIndex.Engine.RebuildException.RebuildException(ContextIndex.Engine.EngineMessage! message) -> void
+ContextIndex.Engine.Resources.IResourceBudget
+ContextIndex.Engine.Resources.IResourceBudget.GetLimits(ContextIndex.Engine.Resources.WorkKind kind) -> ContextIndex.Engine.Resources.ResourceLimits!
+ContextIndex.Engine.Resources.IResourceBudget.WaitAsync(ContextIndex.Engine.Resources.WorkKind kind, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Resources.ResourceBudget
+ContextIndex.Engine.Resources.ResourceBudget.GetLimits(ContextIndex.Engine.Resources.WorkKind kind) -> ContextIndex.Engine.Resources.ResourceLimits!
+ContextIndex.Engine.Resources.ResourceBudget.IsPaused(ContextIndex.Engine.Resources.WorkKind kind) -> bool
+ContextIndex.Engine.Resources.ResourceBudget.Pause(ContextIndex.Engine.Resources.WorkKind kind) -> void
+ContextIndex.Engine.Resources.ResourceBudget.ResourceBudget() -> void
+ContextIndex.Engine.Resources.ResourceBudget.Resume(ContextIndex.Engine.Resources.WorkKind kind) -> void
+ContextIndex.Engine.Resources.ResourceBudget.SetLimits(ContextIndex.Engine.Resources.WorkKind kind, ContextIndex.Engine.Resources.ResourceLimits! limits) -> void
+ContextIndex.Engine.Resources.ResourceBudget.WaitAsync(ContextIndex.Engine.Resources.WorkKind kind, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Resources.ResourceLimits
+ContextIndex.Engine.Resources.ResourceLimits.<Clone>$() -> ContextIndex.Engine.Resources.ResourceLimits!
+ContextIndex.Engine.Resources.ResourceLimits.AllowGpu.get -> bool
+ContextIndex.Engine.Resources.ResourceLimits.AllowGpu.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.Background.get -> bool
+ContextIndex.Engine.Resources.ResourceLimits.Background.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.Equals(ContextIndex.Engine.Resources.ResourceLimits? other) -> bool
+ContextIndex.Engine.Resources.ResourceLimits.MaxMemoryBytes.get -> long?
+ContextIndex.Engine.Resources.ResourceLimits.MaxMemoryBytes.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.MaxThreads.get -> int?
+ContextIndex.Engine.Resources.ResourceLimits.MaxThreads.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.ResourceLimits() -> void
+ContextIndex.Engine.Resources.UnlimitedResourceBudget
+ContextIndex.Engine.Resources.UnlimitedResourceBudget.GetLimits(ContextIndex.Engine.Resources.WorkKind kind) -> ContextIndex.Engine.Resources.ResourceLimits!
+ContextIndex.Engine.Resources.UnlimitedResourceBudget.WaitAsync(ContextIndex.Engine.Resources.WorkKind kind, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Resources.WorkKind
+ContextIndex.Engine.Resources.WorkKind.Chat = 2 -> ContextIndex.Engine.Resources.WorkKind
+ContextIndex.Engine.Resources.WorkKind.Embedding = 1 -> ContextIndex.Engine.Resources.WorkKind
+ContextIndex.Engine.Resources.WorkKind.Indexing = 0 -> ContextIndex.Engine.Resources.WorkKind
 ContextIndex.Engine.RevisionUpdate
 ContextIndex.Engine.RevisionUpdate.<Clone>$() -> ContextIndex.Engine.RevisionUpdate!
 ContextIndex.Engine.RevisionUpdate.ChangeToken.get -> string?
@@ -1411,6 +1441,9 @@ override ContextIndex.Engine.PendingChunk.ToString() -> string!
 override ContextIndex.Engine.PendingChunkPage.Equals(object? obj) -> bool
 override ContextIndex.Engine.PendingChunkPage.GetHashCode() -> int
 override ContextIndex.Engine.PendingChunkPage.ToString() -> string!
+override ContextIndex.Engine.Resources.ResourceLimits.Equals(object? obj) -> bool
+override ContextIndex.Engine.Resources.ResourceLimits.GetHashCode() -> int
+override ContextIndex.Engine.Resources.ResourceLimits.ToString() -> string!
 override ContextIndex.Engine.RevisionUpdate.Equals(object? obj) -> bool
 override ContextIndex.Engine.RevisionUpdate.GetHashCode() -> int
 override ContextIndex.Engine.RevisionUpdate.ToString() -> string!
@@ -1640,6 +1673,10 @@ static ContextIndex.Engine.PendingChunk.operator !=(ContextIndex.Engine.PendingC
 static ContextIndex.Engine.PendingChunk.operator ==(ContextIndex.Engine.PendingChunk? left, ContextIndex.Engine.PendingChunk? right) -> bool
 static ContextIndex.Engine.PendingChunkPage.operator !=(ContextIndex.Engine.PendingChunkPage? left, ContextIndex.Engine.PendingChunkPage? right) -> bool
 static ContextIndex.Engine.PendingChunkPage.operator ==(ContextIndex.Engine.PendingChunkPage? left, ContextIndex.Engine.PendingChunkPage? right) -> bool
+static ContextIndex.Engine.Resources.ResourceLimits.None.get -> ContextIndex.Engine.Resources.ResourceLimits!
+static ContextIndex.Engine.Resources.ResourceLimits.operator !=(ContextIndex.Engine.Resources.ResourceLimits? left, ContextIndex.Engine.Resources.ResourceLimits? right) -> bool
+static ContextIndex.Engine.Resources.ResourceLimits.operator ==(ContextIndex.Engine.Resources.ResourceLimits? left, ContextIndex.Engine.Resources.ResourceLimits? right) -> bool
+static ContextIndex.Engine.Resources.UnlimitedResourceBudget.Instance.get -> ContextIndex.Engine.Resources.UnlimitedResourceBudget!
 static ContextIndex.Engine.RevisionUpdate.operator !=(ContextIndex.Engine.RevisionUpdate? left, ContextIndex.Engine.RevisionUpdate? right) -> bool
 static ContextIndex.Engine.RevisionUpdate.operator ==(ContextIndex.Engine.RevisionUpdate? left, ContextIndex.Engine.RevisionUpdate? right) -> bool
 static ContextIndex.Engine.Runs.IndexRun.operator !=(ContextIndex.Engine.Runs.IndexRun? left, ContextIndex.Engine.Runs.IndexRun? right) -> bool
