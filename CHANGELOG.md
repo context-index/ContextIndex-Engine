@@ -17,6 +17,12 @@ No change of existing signatures, stored data or schema versions. No index rebui
   no usable model or no vectors work as before. Numbers: `docs/MEASUREMENTS.md`.
 - `KeywordQuery.LeaveOutCommonTerms` and `KeywordQuery.CommonTermLimit` (`ContextIndex.Engine.Abstractions`): how the engine asks a store for
   this. The SQLite, PostgreSQL and in-memory stores support it. A store of your own that ignores it stays correct and ranks as before.
+- `EngineMessageCodes.EmbeddingRuntimeTooOld`: the native ONNX Runtime of the application is older than its managed part needs. The message
+  names both versions. Before, a native library below 1.22 with the managed part 1.24.4 could end the process with an access violation, and an old
+  library with the managed part 1.32.0 was reported as `EmbeddingRuntimeMissing`. Native libraries below 1.23 are now always refused. A native
+  library newer than the managed part works; the tested combinations are in `docs/PACKAGES.md`.
+- `ContextIndex.Engine.Embeddings.Onnx` switches the telemetry of ONNX Runtime off directly before every session. Before, the second attempt to
+  open a model (without the later graph optimisations) relied on the switch of the first one.
 
 ## 0.1.0-preview.2 (2026-12-22)
 
