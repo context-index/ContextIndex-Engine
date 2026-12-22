@@ -133,6 +133,36 @@ public sealed class SharedFolderTests : ModelFixture
     }
 
     [Fact]
+    public async Task A_file_of_the_model_that_another_application_changes_during_the_download_stays()
+    {
+        CopyFolder(SourceFolder, Installed);
+        File.Delete(Path.Combine(Installed, "data", "tokenizer.json"));
+        var weights = Path.Combine(Installed, "model.onnx");
+        var progress = new Progress(value =>
+        {
+            if (value.Step == ModelInstallStep.Transferring && value.DoneBytes == value.TotalBytes)
+            {
+                File.WriteAllText(weights, "another version");
+            }
+        });
+        var installer = await OpenAsync();
+        await FailsAsync(OtherFiles, () => installer.InstallFromDirectoryAsync(SourceFolder, Model, progress, Ct));
+        Assert.Equal("another version", File.ReadAllText(weights));
+    }
+
+    [Fact]
+    public async Task A_name_that_differs_only_in_case_is_another_file_on_Linux()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The file systems of Windows and macOS usually ignore the case.");
+        await InstallAsync(await OpenAsync());
+        var other = Path.Combine(Installed, "Model.onnx");
+        File.WriteAllText(other, "mine");
+        File.WriteAllText(Path.Combine(Installed, "model.onnx"), "damaged");
+        await FailsAsync(OtherFiles, async () => await InstallAsync(await OpenAsync()));
+        Assert.Equal("mine", File.ReadAllText(other));
+    }
+
+    [Fact]
     public async Task An_application_updates_its_own_version_but_not_that_of_another()
     {
         await InstallAsync(await OpenAsync(OptionsOf("One")));
