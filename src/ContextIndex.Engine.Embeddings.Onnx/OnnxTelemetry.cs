@@ -10,7 +10,7 @@ namespace ContextIndex.Engine.Embeddings.Onnx;
 
 /// <summary>
 /// ONNX Runtime's official builds collect telemetry by default. The engine sends nothing anywhere, so it switches it off before it
-/// creates its first session, for .NET, for the native C runtime (which keeps its own copy of the environment) and
+/// creates a session, every time, for .NET, for the native C runtime (which keeps its own copy of the environment) and
 /// for child processes. The switch differs per platform and build:
 /// <list type="bullet">
 /// <item>Linux and macOS: telemetry is uploaded over HTTPS by the process; <c>ORT_DISABLE_TELEMETRY=1</c> is the documented switch.</item>
@@ -49,6 +49,13 @@ internal static class OnnxTelemetry
         var env = OrtEnv.Instance();
         env.DisableTelemetryEvents();
         return env;
+    }
+
+    /// <summary>The only place of the package that creates a session: the events are switched off directly before it.</summary>
+    internal static InferenceSession CreateSession(string modelPath, SessionOptions options)
+    {
+        DisableEvents();
+        return new InferenceSession(modelPath, options);
     }
 
     private static void Set(string name)

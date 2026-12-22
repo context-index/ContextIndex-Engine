@@ -6,6 +6,7 @@ ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.FindModelFolderAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.FolderModelSource(string! root) -> void
+ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.OpenModelAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.ModelFolderLease?>
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.Configure(Microsoft.ML.OnnxRuntime.SessionOptions! options) -> void
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.DeviceId.get -> string!

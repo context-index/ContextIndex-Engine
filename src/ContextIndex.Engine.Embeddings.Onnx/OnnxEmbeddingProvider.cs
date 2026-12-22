@@ -245,6 +245,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     internal static InferenceSession OpenSession(IExecutionProviderModule module, string modelPath)
     {
+        // Before the options: they are the first use of ONNX Runtime. Every session switches the events off again.
         OnnxTelemetry.DisableEvents();
         for (var level = GraphOptimizationLevel.ORT_ENABLE_ALL; ; level = GraphOptimizationLevel.ORT_ENABLE_BASIC)
         {
@@ -261,7 +262,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             module.Configure(options);
             try
             {
-                return new InferenceSession(modelPath, options);
+                return OnnxTelemetry.CreateSession(modelPath, options);
             }
             catch (OnnxRuntimeException) when (level == GraphOptimizationLevel.ORT_ENABLE_ALL)
             {
@@ -416,13 +417,18 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     private async Task<LoadedModel> LoadModelAsync(CancellationToken cancellationToken)
     {
-        var folder = await _source.FindModelFolderAsync(_model.Id, cancellationToken)
+        // Held until every device has the model in its memory: the files stay the ones that were checked.
+        using var lease = await _source.OpenModelAsync(_model.Id, cancellationToken)
             ?? throw new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingModelMissing));
-        var modelPath = Path.Combine(folder, _model.ModelFile);
-        var tokenizerPath = Path.Combine(folder, _model.TokenizerFile);
+        var modelPath = Path.Combine(lease.Folder, _model.ModelFile);
+        var tokenizerPath = Path.Combine(lease.Folder, _model.TokenizerFile);
         if (!File.Exists(modelPath) || !File.Exists(tokenizerPath))
         {
             throw new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingModelMissing));
+        }
+        if (lease.CheckedFiles is { } known && !(known.Contains(_model.ModelFile) && known.Contains(_model.TokenizerFile)))
+        {
+            throw new EmbeddingException(EngineMessage.Create(EngineMessageCodes.EmbeddingModelInvalid, ("Reason", "checksum")));
         }
         var (tokenizer, probes) = LoadTokenizer(tokenizerPath);
 
@@ -534,9 +540,17 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
     }
 
+    /// <summary>The version of the managed part of ONNX Runtime, in the three numbers of its package.</summary>
+    private static Version ManagedVersion { get; } =
+        typeof(InferenceSession).Assembly.GetName().Version is { } version ? new Version(version.Major, version.Minor, version.Build) : new Version(0, 0);
+
     /// <summary>Why no device works, from the first failure (that of the preferred device).</summary>
     private static EmbeddingException Unusable(Exception failure) => failure switch
     {
+        // A library was found, but the managed part of ONNX Runtime did not start with it.
+        TypeInitializationException when OnnxNativeLibrary.Found is { } native && native < ManagedVersion =>
+            new EmbeddingException(
+                EngineMessage.Create(EngineMessageCodes.EmbeddingRuntimeTooOld, ("Native", native), ("Managed", ManagedVersion)), failure),
         DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or TypeInitializationException =>
             new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingRuntimeMissing), failure),
         InvalidDataException => new EmbeddingException(

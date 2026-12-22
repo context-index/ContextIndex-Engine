@@ -36,7 +36,12 @@ The package contains the managed part of ONNX Runtime only. **Your application a
 `Microsoft.ML.OnnxRuntime` (processor; Windows, Linux and macOS) or `Microsoft.ML.OnnxRuntime.DirectML` (GPU on Windows). Without one, the
 first call fails with `EmbeddingRuntimeMissing`.
 
-Before the first session the package switches off the telemetry of ONNX Runtime with the environment variables `ORT_DISABLE_TELEMETRY` and,
+The native package must have the version of `Microsoft.ML.OnnxRuntime.Managed` in your application, or a newer one. The lowest managed version
+is 1.24.4. A native library that is too old fails with `EmbeddingRuntimeTooOld`, which names both versions. A build of your own, for example one
+without telemetry, works like the packages when it keeps the file name (`onnxruntime.dll`, `libonnxruntime.so`, `libonnxruntime.dylib`).
+Tested combinations: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
+
+Before every session the package switches off the telemetry of ONNX Runtime with the environment variables `ORT_DISABLE_TELEMETRY` and,
 on Windows, `ORT_RUNNING_UNIT_TESTS`. They apply to the whole process. The DirectML build 1.24.4 ignores both; there only its events after
 the start are switched off.
 
