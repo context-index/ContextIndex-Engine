@@ -21,7 +21,7 @@
   <!-- The newest DirectML package has an older native library than the one above: only its files are used, for the tests of version skew. -->
   <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
     <PackageDownload Include="Microsoft.ML.OnnxRuntime.DirectML" Version="[1.24.4]" />
-    <AssemblyMetadata Include="DirectMlPackage" Value="$(NuGetPackageRoot)microsoft.ml.onnxruntime.directml/1.24.4" />
+    <AssemblyMetadata Include="DirectMlPackage" Value="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.ml.onnxruntime.directml/1.24.4" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Embeddings.Onnx\ContextIndex.Engine.Embeddings.Onnx.csproj" />

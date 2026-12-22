@@ -88,6 +88,9 @@ public sealed class BareAppTests
         Assert.SkipUnless(OperatingSystem.IsWindows() && File.Exists(old), "Only a Windows with its own onnxruntime.dll has an old one to test with.");
         var version = FileVersionInfo.GetVersionInfo(old);
         Assert.SkipUnless(version.FileMajorPart == 1 && version.FileMinorPart < OnnxNativeLibrary.Lowest.Minor, "The onnxruntime.dll of this Windows is not old.");
+        // The one of Windows 10 (1.0) does not have the function the managed part starts with: an ordinary error, no access violation.
+        Assert.SkipUnless(
+            (await File.ReadAllBytesAsync(old, Ct)).AsSpan().IndexOf("OrtGetApiBase"u8) >= 0, "The onnxruntime.dll of this Windows has no C API.");
         var (exitCode, output, errors, _) = await RunWithAsync(old);
         Assert.True(exitCode == 0, $"Exit code 0x{exitCode:X8}: {errors}");
         Assert.Equal([EngineMessageCodes.EmbeddingRuntimeTooOld, "Managed=1.24.4"], output[..2]);
