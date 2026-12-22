@@ -10,18 +10,21 @@ using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Searching;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
+using ContextIndex.Engine.Tests.Text;
 using ContextIndex.Engine.Text;
 using static ContextIndex.Engine.Tests.Text.StructuredSamples;
 
-namespace ContextIndex.Engine.Tests.Text;
+namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>
 /// What structured records change for search, on invented documents: a nested JSON store, a CSV table of 5,000 rows and an event log in
-/// JSON Lines, indexed by the pipeline with the default chunking and with <see cref="ChunkerOptions.StructuredRecords"/>. A query names one
+/// JSON Lines, indexed by the pipeline into SQLite (full-text search with BM25) with the default chunking and with
+/// <see cref="ChunkerOptions.StructuredRecords"/>. A query names one
 /// record by its unique name and a field; it is answered when the first keyword hit holds the whole record. The numbers are written to the
 /// test output (<c>docs/MEASUREMENTS.md</c>).
 /// </summary>
-public sealed class StructuredChunkingQualityTests
+[RequiresNative("SQLite")]
+public sealed class SqliteStructuredChunkingQualityTests
 {
     private const string Collection = "structured";
     private static readonly Guid SourceId = Guid.Parse("6b1d7c32-3f0e-4a57-9a37-2f6b5d0c9e11");
@@ -61,8 +64,27 @@ public sealed class StructuredChunkingQualityTests
             queries.Add(("events.jsonl", Name("Ev", i) + " amount", events[i]));
         }
 
-        var before = await MeasureAsync(ChunkerOptions.Default, documents, queries);
-        var after = await MeasureAsync(ChunkerOptions.Default with { StructuredRecords = true }, documents, queries);
+        // How many records a passage boundary cuts, by the chunkers alone.
+        var spans = new Dictionary<string, List<(int Start, int End)>>
+        {
+            ["store.json"] = [.. ElementSpans(json, "customers"), .. ElementSpans(json, "orders")],
+            ["customers.csv"] = SpansOf(csv, rows),
+            ["events.jsonl"] = SpansOf(lines, events),
+        };
+        foreach (var (key, text) in documents)
+        {
+            var streamed = new StreamingTextChunker(LineClassifiers.ForFileName(key)).Read(new StringReader(text)).ToList();
+            var structured = StructuredTextChunker.Chunk(text, StructuredTextChunker.FormatOfFileName(key));
+            var cutBefore = CutSpans(streamed, spans[key], ChunkerOptions.DefaultMaxCharacters);
+            var cutAfter = CutSpans(structured, spans[key], ChunkerOptions.DefaultMaxCharacters);
+            TestContext.Current.SendDiagnosticMessage(string.Create(
+                CultureInfo.InvariantCulture, $"{key}: {spans[key].Count} records, cut {cutBefore} before, {cutAfter} after"));
+            Assert.Equal(0, cutAfter);
+        }
+
+        await using var factory = new SqliteStoreFactory();
+        var before = await MeasureAsync(factory.Create("before"), ChunkerOptions.Default, documents, queries);
+        var after = await MeasureAsync(factory.Create("after"), ChunkerOptions.Default with { StructuredRecords = true }, documents, queries);
 
         foreach (var document in documents.Select(document => document.Key))
         {
@@ -81,9 +103,9 @@ public sealed class StructuredChunkingQualityTests
     }
 
     private static async Task<Measurement> MeasureAsync(
-        ChunkerOptions chunking, (string Key, string Text)[] documents, List<(string Document, string Query, string Record)> queries)
+        IndexStoreBase created, ChunkerOptions chunking, (string Key, string Text)[] documents, List<(string Document, string Query, string Record)> queries)
     {
-        await using var store = new InMemoryIndexStore();
+        await using var store = created;
         var opened = await EngineStoreOpener.OpenAsync(store, cancellationToken: Ct);
         var connector = new ScriptedConnector();
         foreach (var (key, text) in documents)

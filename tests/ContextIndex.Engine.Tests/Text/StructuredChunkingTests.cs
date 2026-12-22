@@ -23,7 +23,7 @@ public sealed class StructuredChunkingTests
         { Csv(300).Text.Replace(',', '\t'), StructuredFormat.Tsv },
         { NestedJson(300, 200), StructuredFormat.Json },
         { JsonLines(2000).Text, StructuredFormat.JsonLines },
-        { JsonLines(50).Text, StructuredFormat.Json },
+        { JsonLines(300).Text, StructuredFormat.Json },
     };
 
     [Theory]
