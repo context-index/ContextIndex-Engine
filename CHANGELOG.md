@@ -7,7 +7,7 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
-## Unreleased
+## 0.1.0-preview.3 (2026-12-22)
 
 No change of existing signatures, stored data or schema versions. No index rebuild is required.
 
