@@ -17,6 +17,10 @@ New public API, no change of existing signatures, stored data or schema versions
   the equality and the JSON of `ResourceLimits` include the new member. `docs/PACKAGES.md`, "Resource budget".
 - `EmbeddingDeviceMeasurement` is now in `ContextIndex.Engine.Abstractions`, so that other packages can use it. Its name and namespace stay, and
   `ContextIndex.Engine.Embeddings.Onnx` forwards it: applications need no change and need not be compiled again.
+- The DirectML library (`ContextIndex.Engine.Embeddings.Onnx`): `DirectMlLibrary.Current` says which `DirectML.dll` a GPU on Windows uses and
+  whether it is new enough, `Load` takes another one from a path, and `ExtractAsync` takes the library and its licence out of the NuGet package
+  that the application has fetched. The package itself downloads nothing. A DirectML device with a library that is too old now fails with
+  `EmbeddingDirectMlTooOld` instead of a general error; `EmbeddingDirectMlInUse` asks for a restart. `docs/PACKAGES.md`, "The DirectML library".
 - `ContextIndex.Engine.Models`: two calls of `HuggingFaceClient` for a model that is not installed yet. `GetRepositoryAsync` says which commit a
   branch points to, which licence the repository states and whether its files need an account; `ReadFileAsync` reads a small file such as
   `config.json` up to a limit. Both use the `HttpClient`, the access token and the allowed hosts of the application. `docs/PACKAGES.md`,

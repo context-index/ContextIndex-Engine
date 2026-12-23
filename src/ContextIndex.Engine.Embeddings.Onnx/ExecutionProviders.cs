@@ -56,7 +56,8 @@ public static class ExecutionProviders
 
     /// <summary>
     /// A GPU through DirectML; needs <c>Microsoft.ML.OnnxRuntime.DirectML</c> and Windows. The index is a place in the current order of the
-    /// adapters: it can mean another card later. To store a choice, use <see cref="DirectMlAdapter(string)"/>.
+    /// adapters: it can mean another card later. To store a choice, use <see cref="DirectMlAdapter(string)"/>. A <c>DirectML.dll</c> that is too
+    /// old fails with <see cref="EngineMessageCodes.EmbeddingDirectMlTooOld"/> (<see cref="DirectMlLibrary"/>).
     /// </summary>
     public static IExecutionProviderModule DirectMl(int deviceIndex = 0) =>
         new Module(Id("directml", deviceIndex), new(EmbeddingDeviceKind.Gpu), true, options => AppendDirectMl(options, deviceIndex));
@@ -150,10 +151,14 @@ public static class ExecutionProviders
 
     private static void AppendDirectMl(SessionOptions options, int deviceIndex)
     {
+        // Before ONNX Runtime loads it: afterwards the application would have to restart to use a newer one.
+        DirectMlLibrary.RefuseTooOld();
         // DirectML supports neither memory patterns nor parallel execution.
         options.EnableMemoryPattern = false;
         options.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
         options.AppendExecutionProvider_DML(deviceIndex);
+        // The library that is loaded now, also when it came from a place that was not looked at before.
+        DirectMlLibrary.RefuseTooOld();
     }
 
     private static string Id(string name, int deviceIndex)

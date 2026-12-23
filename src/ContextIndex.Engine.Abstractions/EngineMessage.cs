@@ -208,6 +208,10 @@ public static class EngineMessageCodes
     public const string EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch";
     /// <summary>The device stopped working after the model was loaded, for example because its driver was reset or the card was removed.</summary>
     public const string EmbeddingDeviceLost = "EmbeddingDeviceLost";
+    /// <summary>The DirectML library of the computer or the application is too old; the application can bring a newer one.</summary>
+    public const string EmbeddingDirectMlTooOld = "EmbeddingDirectMlTooOld";
+    /// <summary>The process uses another DirectML library already; the application has to restart to use a different one.</summary>
+    public const string EmbeddingDirectMlInUse = "EmbeddingDirectMlInUse";
     /// <summary>The graphics adapter with the chosen id is not present, or its driver does not offer it.</summary>
     public const string GpuAdapterMissing = "GpuAdapterMissing";
     /// <summary>The embedding model could not process a text.</summary>
@@ -367,6 +371,9 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.GpuAdapterMissing] = "The chosen graphics adapter is not available.",
         [EngineMessageCodes.EmbeddingDeviceMismatch] = "The device {Device} computes other vectors than the ones the index was built with (cosine {Cosine}).",
         [EngineMessageCodes.EmbeddingDeviceLost] = "The device that computes the vectors stopped working.",
+        [EngineMessageCodes.EmbeddingDirectMlTooOld] = "The DirectML library {Version} is too old; the version {Lowest} or a newer one is needed.",
+        [EngineMessageCodes.EmbeddingDirectMlInUse] =
+            "Another DirectML library is in use already; the application has to restart before it can use a different one.",
         [EngineMessageCodes.EmbeddingTextFailed] = "The embedding model could not process a text ({Error}).",
         [EngineMessageCodes.EmbeddingIncomplete] = "Not all passages could be embedded ({Error}); they stay pending and the next run tries them again.",
         [EngineMessageCodes.VectorSpaceMismatch] = "The collection has vectors of another embedding model ({Stored} instead of {Requested}).",
