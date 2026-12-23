@@ -1344,6 +1344,19 @@ not fit beside a running one, only that second answer fails.
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
 | `ChatModelFailed` | the generation failed |
 
+**Tests of an application.** `LlamaCppTestRuntime` opens a real `LlamaCppChatModel` without a native library, a model file or a graphics processor. The test
+says which GPUs there are and what the model writes; device choice, fallback, idle unloading, events and tool calls are the production code.
+
+```csharp
+var card = new GpuAdapter("gpu-1", "Test card") { Kind = GpuKind.Discrete };
+var runtime = new LlamaCppTestRuntime { Gpus = [card], Answer = _ => ["It", " works."] };
+await using var model = await runtime.OpenAsync(new LlamaCppModelOptions("none.gguf")
+{
+    GpuLayers = LlamaCppModelOptions.AllGpuLayers, GpuFallback = LlamaCppGpuFallback.Processor,
+});
+runtime.LoseGpu(card.Id);   // the next answer runs on the processor, and model.Status.Warning says so
+```
+
 **Tools.** `Info.SupportsTools` says whether the model can ask for tools; the orchestrator offers none to other models. It is true when the chat
 template in the file writes a call as JSON between `<tool_call>` and `</tool_call>` and the model has a token of its own for the beginning: Qwen 2.5,
 Qwen 3 and Granite 4.0 do. The adapter only reads and writes the format. Approval, limits, audit and everything else in "Tool calls"

@@ -103,3 +103,24 @@ static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.ChooseGpuBuild(Sy
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.GpuBuilds() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild!>!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.LoadedGpuBuild.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild?
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.ListInstalled() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.LlamaCppTestRuntime() -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.Gpus.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.Gpus.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.ModelLayers.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.ModelLayers.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.TrainedContextTokens.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.TrainedContextTokens.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.SupportsTools.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.SupportsTools.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.SupportsReasoning.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.SupportsReasoning.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.Answer.get -> System.Func<string!, System.Collections.Generic.IEnumerable<string!>!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.Answer.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.Load.get -> System.Action<ContextIndex.Engine.GpuAdapter?, System.Threading.CancellationToken>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.Load.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.Loads.get -> System.Collections.Generic.IReadOnlyList<string?>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.Prompts.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.LoseGpu(string! gpuId, string! code = "ChatModelFailed") -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.RestoreGpu(string! gpuId) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.OpenAsync(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel!>!
