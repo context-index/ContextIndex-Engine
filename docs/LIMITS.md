@@ -72,6 +72,8 @@ complete answer. Lengths are UTF-16 code units (`FactRules`).
 | `IndexPipelineOptions.MaxFactsPerDocument` | 50,000 for each producer in an index run | `FactsTooMany` |
 | `IndexPipelineOptions.MaxAnalysisTime` | 2 minutes for each extractor and document | `FactsTimeout`; asked again by the next run |
 | `IndexPipelineOptions.MaxBufferedBytes` | a larger document is streamed and gets no facts | `FactsTextTooLarge` |
+| `SectionFactExtractor`: a number | 9 digits in each part, 16 parts | the heading counts as unnumbered |
+| `SectionFactExtractor`: a title | 1,024 | the section has no name |
 | `FactWalk.Start` | 1,000 things | `ArgumentException` |
 | `FactWalk.MaxDepth` | 1; at most 8 | `ArgumentOutOfRangeException` |
 | `FactWalk.MaxRelations` | 1,000; at most 10,000 | the walk ends with `FactGraph.IsTruncated` |

@@ -42,7 +42,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)) | none |
-| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync` (see [Facts](#facts)) | none |
+| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
@@ -1655,7 +1655,7 @@ is no longer configured stay until their document changes; `DeleteFactSetsAsync`
 | Code | When | The next run |
 |---|---|---|
 | `FactsFailed`, `FactsTimeout` | the extractor threw, or took longer than `IndexPipelineOptions.MaxAnalysisTime` | asks again |
-| `FactInvalid`, `FactsTooMany` | a rule of `FactRules` is broken, a kind begins with `engine.`, or there are more than `IndexPipelineOptions.MaxFactsPerDocument` facts | does not ask again until the document or the version changes |
+| `FactInvalid`, `FactsTooMany` | a rule of `FactRules` is broken, a kind begins with `engine.` (allowed only for `SectionFactExtractor`), or there are more than `IndexPipelineOptions.MaxFactsPerDocument` facts | does not ask again until the document or the version changes |
 | `FactsTextTooLarge` | the document is above `MaxBufferedBytes` and never complete in memory, or too large for its analyzer | the same |
 
 A store without the feature, or one that may not create the tables, is indexed without facts, and `StoreFeatureUnavailable` says so once.
@@ -1675,8 +1675,39 @@ foreach (var document in pending.Items)
 }
 ```
 
-`RebuildAsync` makes the facts of extractors and analyzers again, but does not copy those of the application yet: after a rebuild they are pending, and
-so are the links it has set.
+**In a rebuild** (`RebuildAsync`) extractors and analyzers make their facts again. What the application added is copied before the new version comes into
+use, for every document whose content is the same:
+
+| | In the new version |
+|---|---|
+| sets of the application, with links, attributes and problems | copied. `DocumentFact.PassageOrdinal` is found again from the lines; without lines it is null, because passages may have moved |
+| links it set on relations of an extractor or analyzer | kept while the version of that producer is the same |
+| sets of a document whose content changed | pending. `RebuildResult.PendingFactSets` counts them; they do not stop the rebuild |
+| facts of a document that is gone | gone |
+
+The copy reads the old version like an export, vectors included, but only when there is something to copy. A store without `StoreFeature.Transfer` copies
+nothing, and all sets are pending. The ids of facts are new after a rebuild. `RevertRebuildAsync` brings the old version back with its facts.
+
+**Numbered sections.** "Section 4.2" is how people refer to a part of a contract or a manual. `SectionFactExtractor` makes one fact for every heading
+that begins with a number. It is off until you add it, and needs an analyzer that finds headings (`Analyzers.Documents`):
+
+```csharp
+await using var engine = await EngineBuilder.Create()
+    .UseStore(new SqliteIndexStore(path))
+    .AddAnalyzers(DocumentAnalyzers.Create())
+    .AddFactExtractors([new SectionFactExtractor()])
+    .OpenAsync(ct);
+// ... "4.2" in all contracts:
+var sections = await engine.FindFactsAsync(
+    new FactQuery(new SearchFilter(["contracts"])) { Kinds = [SectionFactExtractor.SectionKind], Keys = ["4.2"] }, cancellationToken: ct);
+```
+
+- The key is the number as written without a final dot (`4.2`, `A.1`, `§ 12`), the name the title without it, the parent the section around it. The lines
+  go to the next heading of the same or a higher level, and the attribute `level` is the level of the heading.
+- `SectionFactOptions.IncludeUnnumbered` adds headings without a number, with the key `line:<n>`. Changing it reads the documents once more.
+- `Section 4.2`, `A. Scope` and `IV. Results` count as unnumbered, and so does a number in Markdown emphasis (`**4.2** Scope`). Numbers that Word computes
+  from a list style are not in the text the analyzer reads.
+- Only this extractor may use the kind `engine.section`.
 
 **A set belongs to a producer and a document.** `ReplaceFactSetsAsync` replaces the set of that producer and leaves those of others alone. Write in
 batches of documents: every write is one transaction and raises the generation of the collection. A set is refused as a whole, and the older one

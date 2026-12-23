@@ -388,3 +388,6 @@ public sealed class PostgreSqlFactRunTests : FactRunTests<PostgreSqlStoreFactory
 
 /// <summary>Queries, walks and links over PostgreSQL schemas.</summary>
 public sealed class PostgreSqlFactGraphTests : FactGraphTests<PostgreSqlStoreFactory>;
+
+/// <summary>The facts of the application in a rebuild over PostgreSQL schemas.</summary>
+public sealed class PostgreSqlFactRebuildTests : FactRebuildTests<PostgreSqlStoreFactory>;

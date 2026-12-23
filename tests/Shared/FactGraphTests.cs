@@ -476,10 +476,11 @@ public abstract class FactGraphTests<TFactory> : StoreTestBase<TFactory>
         Assert.Equal("b/goods/1:0:100 a/bread:1:100 a/soup:1:100", string.Join(' ',
             (await WalkAsync(engine, From(CollectionB, "goods/1"))).Split(' ').OrderBy(node => node[0] == 'a').ThenBy(node => node, StringComparer.Ordinal)));
 
-        // Until the rebuild copies them, links of the application are open again in a rebuilt collection.
+        // The rebuilt collection has new facts of the extractor, with the links that were decided. Only a changed document is open again.
+        _first.Set("a", "uses soup salt\nuses soup pepper\nuses soup leek");
         await RebuildAsync(engine, CollectionA);
-        Assert.Equal(4, (await FindAsync(engine, work)).Length);
-        Assert.Equal(4, await LinkAsync());
+        Assert.Equal(["a/soup>salt", "a/soup>pepper", "a/soup>leek"], await FindAsync(engine, work));
+        Assert.Equal(3, await LinkAsync());
         Assert.Equal(2, (await FindAsync(engine, new FactQuery(Both) { Targets = ["goods/1"] })).Length);
     }
 

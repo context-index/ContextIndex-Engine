@@ -88,6 +88,18 @@ ContextIndex.Engine.Events.EngineStoreOpenResult.Info.init -> void
 ContextIndex.Engine.Events.EngineStoreOpenResult.RebuildRequired.get -> bool
 ContextIndex.Engine.Events.EngineStoreOpenResult.RebuildRequired.init -> void
 ContextIndex.Engine.Events.EngineStoreOpener
+ContextIndex.Engine.Facts.SectionFactExtractor
+ContextIndex.Engine.Facts.SectionFactExtractor.ExtractAsync(ContextIndex.Engine.Facts.FactDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.DocumentFact!>!>
+ContextIndex.Engine.Facts.SectionFactExtractor.Id.get -> string!
+ContextIndex.Engine.Facts.SectionFactExtractor.Reads(string! kind) -> bool
+ContextIndex.Engine.Facts.SectionFactExtractor.SectionFactExtractor(ContextIndex.Engine.Facts.SectionFactOptions? options = null) -> void
+ContextIndex.Engine.Facts.SectionFactExtractor.Version.get -> string!
+ContextIndex.Engine.Facts.SectionFactOptions
+ContextIndex.Engine.Facts.SectionFactOptions.<Clone>$() -> ContextIndex.Engine.Facts.SectionFactOptions!
+ContextIndex.Engine.Facts.SectionFactOptions.Equals(ContextIndex.Engine.Facts.SectionFactOptions? other) -> bool
+ContextIndex.Engine.Facts.SectionFactOptions.IncludeUnnumbered.get -> bool
+ContextIndex.Engine.Facts.SectionFactOptions.IncludeUnnumbered.init -> void
+ContextIndex.Engine.Facts.SectionFactOptions.SectionFactOptions() -> void
 ContextIndex.Engine.Files.CloudPlaceholderMode
 ContextIndex.Engine.Files.CloudPlaceholderMode.Index = 0 -> ContextIndex.Engine.Files.CloudPlaceholderMode
 ContextIndex.Engine.Files.CloudPlaceholderMode.Skip = 1 -> ContextIndex.Engine.Files.CloudPlaceholderMode
@@ -380,6 +392,8 @@ ContextIndex.Engine.Rebuilding.RebuildResult.Embeddings.init -> void
 ContextIndex.Engine.Rebuilding.RebuildResult.Equals(ContextIndex.Engine.Rebuilding.RebuildResult? other) -> bool
 ContextIndex.Engine.Rebuilding.RebuildResult.IsSwapped.get -> bool
 ContextIndex.Engine.Rebuilding.RebuildResult.IsSwapped.init -> void
+ContextIndex.Engine.Rebuilding.RebuildResult.PendingFactSets.get -> long
+ContextIndex.Engine.Rebuilding.RebuildResult.PendingFactSets.init -> void
 ContextIndex.Engine.Rebuilding.RebuildResult.RebuildResult(ContextIndex.Engine.Indexing.IndexRunResult! Run) -> void
 ContextIndex.Engine.Rebuilding.RebuildResult.Run.get -> ContextIndex.Engine.Indexing.IndexRunResult!
 ContextIndex.Engine.Rebuilding.RebuildResult.Run.init -> void
@@ -707,6 +721,7 @@ ContextIndex.Engine.Vectors.VectorMemoryBudget.UnloadAll() -> int
 ContextIndex.Engine.Vectors.VectorMemoryBudget.VectorMemoryBudget(long maxBytes) -> void
 abstract ContextIndex.Engine.Indexing.CollectionSource.<Clone>$() -> ContextIndex.Engine.Indexing.CollectionSource!
 const ContextIndex.Engine.Events.EngineFormat.Current = "contextindex-engine-format-1" -> string!
+const ContextIndex.Engine.Facts.SectionFactExtractor.SectionKind = "engine.section" -> string!
 const ContextIndex.Engine.Files.FileKinds.Unknown = "file" -> string!
 const ContextIndex.Engine.Files.ScanPolicy.DefaultMaxFileSizeBytes = 268435456 -> long
 const ContextIndex.Engine.SourceLines.MaxCharacters = 1048576 -> int
@@ -732,6 +747,9 @@ override ContextIndex.Engine.Events.EngineStoreOpenOptions.ToString() -> string!
 override ContextIndex.Engine.Events.EngineStoreOpenResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.EngineStoreOpenResult.GetHashCode() -> int
 override ContextIndex.Engine.Events.EngineStoreOpenResult.ToString() -> string!
+override ContextIndex.Engine.Facts.SectionFactOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.SectionFactOptions.GetHashCode() -> int
+override ContextIndex.Engine.Facts.SectionFactOptions.ToString() -> string!
 override ContextIndex.Engine.Files.FileSource.<Clone>$() -> ContextIndex.Engine.Files.FileSource!
 override ContextIndex.Engine.Files.FileSource.Equals(object? obj) -> bool
 override ContextIndex.Engine.Files.FileSource.GetHashCode() -> int
@@ -854,6 +872,8 @@ static ContextIndex.Engine.Events.EngineStoreOpenOptions.operator ==(ContextInde
 static ContextIndex.Engine.Events.EngineStoreOpenResult.operator !=(ContextIndex.Engine.Events.EngineStoreOpenResult? left, ContextIndex.Engine.Events.EngineStoreOpenResult? right) -> bool
 static ContextIndex.Engine.Events.EngineStoreOpenResult.operator ==(ContextIndex.Engine.Events.EngineStoreOpenResult? left, ContextIndex.Engine.Events.EngineStoreOpenResult? right) -> bool
 static ContextIndex.Engine.Events.EngineStoreOpener.OpenAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.Events.EngineStoreOpenOptions? options = null, ContextIndex.Engine.Events.IEngineEventSink? events = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Events.EngineStoreOpenResult!>
+static ContextIndex.Engine.Facts.SectionFactOptions.operator !=(ContextIndex.Engine.Facts.SectionFactOptions? left, ContextIndex.Engine.Facts.SectionFactOptions? right) -> bool
+static ContextIndex.Engine.Facts.SectionFactOptions.operator ==(ContextIndex.Engine.Facts.SectionFactOptions? left, ContextIndex.Engine.Facts.SectionFactOptions? right) -> bool
 static ContextIndex.Engine.Files.FileKinds.ForPath(string! path, string? firstLine = null) -> string!
 static ContextIndex.Engine.Files.FileSource.Create(System.Guid id, string! rootPath, ContextIndex.Engine.Files.ScanPolicy! policy) -> ContextIndex.Engine.Files.FileSource!
 static ContextIndex.Engine.Files.FileSource.ThrowIfOverlapping(System.Collections.Generic.IEnumerable<ContextIndex.Engine.Files.FileSource!>! sources) -> void
