@@ -49,11 +49,30 @@ public sealed record OnnxEmbeddingModel
     /// <summary>The name of the tokenizer file (Hugging Face <c>tokenizer.json</c>) in the folder of the model.</summary>
     public string TokenizerFile { get; init; } = "tokenizer.json";
 
-    /// <summary>The space of the vectors. The passage prefix and the token limit are part of it, because they change the vectors.</summary>
+    /// <summary>
+    /// Separates vectors that must not meet those of the same model, for example the ones of a device that computes other vectors: a
+    /// definition with a variant has a <see cref="Space"/> of its own. Letters, digits, <c>.</c>, <c>-</c> and <c>_</c> (ASCII), at most 64.
+    /// Null: the space without a variant.
+    /// </summary>
+    public string? SpaceVariant { get; init; }
+
+    /// <summary>
+    /// The space of the vectors. The passage prefix and the token limit are part of it, because they change the vectors, and so is the
+    /// <see cref="SpaceVariant"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">A name or the <see cref="SpaceVariant"/> is not valid.</exception>
     public VectorSpace Space => new(
         Id, Revision, CutDimensions ?? ModelDimensions, Pooling, Normalization,
         string.Create(CultureInfo.InvariantCulture,
-            $"t{MaxInputTokens}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(PassagePrefix)))[..8]}"));
+            $"t{MaxInputTokens}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(PassagePrefix)))[..8]}{VariantSuffix()}"));
+
+    /// <summary>What the variant adds to the id. Nothing without one: applications have stored that id.</summary>
+    private string VariantSuffix() => SpaceVariant switch
+    {
+        null => "",
+        { Length: > 0 and <= 64 } variant when variant.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') => $"-{variant}",
+        _ => throw new ArgumentException("A space variant has 1 to 64 letters, digits, '.', '-' or '_'."),
+    };
 
     internal void Validate()
     {
@@ -145,19 +164,31 @@ public static class OnnxEmbeddingModels
 /// <summary>
 /// Models in one folder each below a root folder: <c>&lt;root&gt;/&lt;model id&gt;/</c>. Other applications may use the root at the same time:
 /// <see cref="OpenModelAsync"/> compares the files with the checksums in the <c>model.json</c> of the installer before every load, and keeps
-/// them unchanged while the model is loaded. A folder without that record has no known checksums; its files are only kept unchanged.
+/// them unchanged while the model is loaded. A folder without that record has no known checksums; its files are only kept unchanged. The
+/// record of another installer comes from <see cref="IModelFileRecords"/>.
 /// </summary>
 public sealed class FolderModelSource : IEmbeddingModelSource
 {
     private const string RecordFile = "model.json";
 
     private readonly string _root;
+    private readonly IModelFileRecords? _records;
 
     /// <summary>Creates a source over a root folder, which need not exist yet.</summary>
     public FolderModelSource(string root)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         _root = Path.GetFullPath(root);
+    }
+
+    /// <summary>
+    /// Creates a source over a root folder whose models another installer recorded. A model without a record there is checked against its
+    /// <c>model.json</c>, as with the other constructor.
+    /// </summary>
+    public FolderModelSource(string root, IModelFileRecords records) : this(root)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        _records = records;
     }
 
     /// <inheritdoc/>
@@ -175,7 +206,8 @@ public sealed class FolderModelSource : IEmbeddingModelSource
 
     /// <summary>Opens the model for loading; reads all its files to compare the checksums.</summary>
     /// <exception cref="EmbeddingException">
-    /// A file is missing, changed or not readable (<see cref="EngineMessageCodes.EmbeddingModelInvalid"/>). Installing the model again repairs it.
+    /// A file is missing, changed or not readable, or the record has a path outside the folder, no SHA-256 or no size
+    /// (<see cref="EngineMessageCodes.EmbeddingModelInvalid"/>). Installing the model again repairs it.
     /// </exception>
     public async ValueTask<ModelFolderLease?> OpenModelAsync(string modelId, CancellationToken cancellationToken = default)
     {
@@ -192,7 +224,7 @@ public sealed class FolderModelSource : IEmbeddingModelSource
             {
                 return null;
             }
-            var files = await ReadRecordAsync(Path.Combine(folder, RecordFile), cancellationToken);
+            var files = await ReadRecordAsync(modelId, folder, cancellationToken);
             if (files is null)
             {
                 foreach (var file in Directory.EnumerateFiles(folder))
@@ -202,9 +234,9 @@ public sealed class FolderModelSource : IEmbeddingModelSource
             }
             else
             {
-                foreach (var (path, sha256, size) in files)
+                foreach (var (path, sha256, sizeBytes) in files)
                 {
-                    if (!await use.AddAsync(Path.Combine(folder, path), sha256, size, cancellationToken))
+                    if (!await use.AddAsync(Path.Combine(folder, path), sha256, sizeBytes, cancellationToken))
                     {
                         throw Invalid("checksum");
                     }
@@ -230,8 +262,27 @@ public sealed class FolderModelSource : IEmbeddingModelSource
     private static bool IsPlainName(string id) =>
         id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') && !id.StartsWith('.') && !id.EndsWith('.');
 
-    /// <summary>The files the installer recorded; null when there is no record or it is the file of another application.</summary>
-    private static async ValueTask<IReadOnlyList<(string Path, string Sha256, long Size)>?> ReadRecordAsync(string path, CancellationToken cancellationToken)
+    /// <summary>The recorded files, all of them valid; null when nobody recorded the model.</summary>
+    private async ValueTask<IReadOnlyList<ModelFileRecord>?> ReadRecordAsync(string modelId, string folder, CancellationToken cancellationToken)
+    {
+        var files = (_records is null ? null : await _records.ReadAsync(modelId, folder, cancellationToken))
+            ?? await ReadInstallerRecordAsync(Path.Combine(folder, RecordFile), cancellationToken);
+        // A copy: what is checked here is what is opened, whatever the application does with its list.
+        ModelFileRecord[]? copy = files is null ? null : [.. files];
+        return copy is null || copy.All(IsValid) ? copy : throw Invalid("record");
+    }
+
+    private static bool IsValid(ModelFileRecord? file) =>
+        file is { Path: not null, Sha256.Length: 64, SizeBytes: >= 0 }
+        && file.Sha256.All(char.IsAsciiHexDigit)
+        && file.Path.Split('/').All(IsPlainPart);
+
+    // No "..", no drive, no absolute path: no file is outside the folder of the model. Windows drops a dot or a space at the end of a name.
+    private static bool IsPlainPart(string part) =>
+        part.Length > 0 && part[^1] is not ('.' or ' ') && !part.Any(c => c is '\\' or ':' || char.IsControl(c));
+
+    /// <summary>The files in a <c>model.json</c>; null when there is none or it is the file of another application.</summary>
+    private static async ValueTask<IReadOnlyList<ModelFileRecord>?> ReadInstallerRecordAsync(string path, CancellationToken cancellationToken)
     {
         if (!File.Exists(path))
         {
@@ -244,18 +295,8 @@ public sealed class FolderModelSource : IEmbeddingModelSource
             {
                 return null;
             }
-            var files = new List<(string, string, long)>();
-            foreach (var file in model.GetProperty("files").EnumerateArray())
-            {
-                var name = file.GetProperty("path").GetString() ?? "";
-                // Every part is a plain name, so no file is outside the folder of the model.
-                if (name.Split('/').Any(part => part is "" or "." or ".." || part.AsSpan().ContainsAny('\\', ':')))
-                {
-                    throw Invalid("record");
-                }
-                files.Add((name, file.GetProperty("sha256").GetString() ?? "", file.GetProperty("sizeBytes").GetInt64()));
-            }
-            return files;
+            return [.. model.GetProperty("files").EnumerateArray().Select(file => new ModelFileRecord(
+                file.GetProperty("path").GetString() ?? "", file.GetProperty("sha256").GetString() ?? "", file.GetProperty("sizeBytes").GetInt64()))];
         }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {

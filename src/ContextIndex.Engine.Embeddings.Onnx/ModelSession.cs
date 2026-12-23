@@ -164,6 +164,9 @@ internal sealed record PooledDevice(IExecutionProviderModule Module, ModelSessio
     /// <summary>The sessions of the slots after the first one, when every slot has its own; empty when all slots share <see cref="Session"/>.</summary>
     public IReadOnlyList<ModelSession> MoreSessions { get; init; } = [];
 
+    /// <summary>Its vectors differ from the stored ones, and its results say so.</summary>
+    public bool Deviates { get; init; }
+
     /// <summary>The device as one of its slots uses it.</summary>
     public PooledDevice ForSlot(int slot) => slot == 0 || MoreSessions.Count == 0 ? this : this with { Session = MoreSessions[slot - 1] };
 
@@ -198,6 +201,9 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
 
     /// <summary>Loaded without the GPUs of the devices, because the resource budget did not allow them.</summary>
     public bool WithoutGpu { get; init; }
+
+    /// <summary>Why the device may not compute passages; null when it may.</summary>
+    public EngineMessage? PassagesRefused { get; init; }
 
     public async ValueTask<PooledDevice> RentAsync(CancellationToken cancellationToken)
     {

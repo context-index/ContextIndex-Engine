@@ -53,6 +53,23 @@ public static class ExecutionProviders
     /// <param name="adapterId">An id of <see cref="DirectMlAdapters"/>, possibly stored in an earlier run.</param>
     public static IExecutionProviderModule DirectMlAdapter(string adapterId) => DirectMlAdapter(adapterId, DxgiAdapters.List, AppendDirectMl);
 
+    /// <summary>
+    /// The GPU the application picks, through DirectML, under a name of the application. For applications that have stored ids in a format of
+    /// their own: they compute them from the values of the adapters and return the one that fits. The package never reads the name.
+    /// </summary>
+    /// <param name="hostId">
+    /// Any name for the device. It appears as <c>directml:</c> and the name in statuses, measured speeds and hardware profiles, so it should
+    /// stand for one card only; a plain number would share the measurements of <see cref="DirectMl(int)"/>.
+    /// </param>
+    /// <param name="pick">
+    /// Gets the adapters that are there now (<see cref="DirectMlAdapters"/>) and returns one of them. It is asked whenever the model is
+    /// loaded, possibly twice, and on a thread of the thread pool. When it returns null, or an adapter whose <see cref="GpuAdapter.Id"/> is
+    /// not in the list, the device fails with <see cref="EngineMessageCodes.GpuAdapterMissing"/> and the next one is tried, never another GPU
+    /// in its place. When it throws, the device fails and the next one is tried.
+    /// </param>
+    public static IExecutionProviderModule DirectMlAdapter(string hostId, Func<IReadOnlyList<GpuAdapter>, GpuAdapter?> pick) =>
+        DirectMlAdapter(hostId, pick, DxgiAdapters.List, AppendDirectMl);
+
     /// <summary>The GPUs DirectML can use, in their current order; empty on other systems than Windows. Software adapters are left out.</summary>
     public static IReadOnlyList<GpuAdapter> DirectMlAdapters() => [.. DxgiAdapters.List().Select(gpu => gpu.Adapter)];
 
@@ -63,12 +80,44 @@ public static class ExecutionProviders
     internal static IExecutionProviderModule DirectMlAdapter(string adapterId, Func<IReadOnlyList<DetectedGpu>> list, Action<SessionOptions, int> append)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(adapterId);
-        return new Module("directml:" + adapterId, true, options =>
+        return Adapter(adapterId, _ => adapterId, list, append);
+    }
+
+    internal static IExecutionProviderModule DirectMlAdapter(
+        string hostId, Func<IReadOnlyList<GpuAdapter>, GpuAdapter?> pick, Func<IReadOnlyList<DetectedGpu>> list, Action<SessionOptions, int> append)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hostId);
+        ArgumentNullException.ThrowIfNull(pick);
+        return Adapter(hostId, gpus => Pick(pick, [.. gpus.Select(gpu => gpu.Adapter)])?.Id, list, append);
+    }
+
+    /// <param name="name">The name of the device after <c>directml:</c>.</param>
+    /// <param name="find">The <see cref="GpuAdapter.Id"/> to use from the list, or null.</param>
+    /// <param name="list">The adapters that are there now.</param>
+    /// <param name="append">Adds the adapter at a place of the list to the options.</param>
+    private static Module Adapter(
+        string name, Func<IReadOnlyList<DetectedGpu>, string?> find, Func<IReadOnlyList<DetectedGpu>> list, Action<SessionOptions, int> append) =>
+        new("directml:" + name, true, options =>
         {
-            var gpu = list().FirstOrDefault(gpu => gpu.Adapter.Id == adapterId)
+            // One list for the choice and for the place: the order can be another one a moment later.
+            var gpus = list();
+            var id = find(gpus);
+            var gpu = gpus.FirstOrDefault(gpu => gpu.Adapter.Id == id)
                 ?? throw new EmbeddingException(new EngineMessage(EngineMessageCodes.GpuAdapterMissing));
             append(options, gpu.Index);
         });
+
+    private static GpuAdapter? Pick(Func<IReadOnlyList<GpuAdapter>, GpuAdapter?> pick, IReadOnlyList<GpuAdapter> adapters)
+    {
+        try
+        {
+            return pick(adapters);
+        }
+        catch (OperationCanceledException exception)
+        {
+            // For example a timeout of the application. Passed on, it would look as if the caller had cancelled the load.
+            throw new InvalidOperationException("The choice of the graphics adapter was cancelled.", exception);
+        }
     }
 
     private static void AppendDirectMl(SessionOptions options, int deviceIndex)

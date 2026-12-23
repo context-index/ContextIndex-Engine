@@ -9,7 +9,7 @@ All packages share one version. A change of the index format is listed under "In
 
 ## Unreleased
 
-No index rebuild is required.
+New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
 
 - `ContextIndex.Engine.Embeddings.Onnx`: `OnnxEmbeddingSession`, one model on one device for an application that forms its own batches. It gives
   the vectors and the error codes of the provider, is safe with several threads and can be disposed during calls. `EmbeddingProbes` has the
@@ -25,6 +25,23 @@ No index rebuild is required.
 - `ContextIndex.Engine.Embeddings.Onnx`: no change of the vectors. New tests pin what applications have stored: tokens and vectors of four
   kinds of tokenizers against data written by the ContextIndex code they came from, the space ids of the built-in models, and the limit of
   0.99 for a device that does not fit the stored vectors.
+- The check of a device against the stored vectors is open to the application: `OnnxEmbeddingOptions.DeviceVectors` takes an
+  `IDeviceVectorPolicy` (`ContextIndex.Engine.Abstractions`). `DeviceVectorPolicies` has `RefuseBelow`, `QueriesOnlyBelow` and
+  `UseAndMarkBelow`. The default refuses a device below 0.99, as before. `EmbeddingDeviceStatus.StoredCosine` and `Decision` say what was
+  found; `EmbeddingResult.DeviceId` and `Deviates` say which device computed a text and whether it deviates.
+- `OnnxEmbeddingModel.SpaceVariant` gives the vectors of one model a space of their own. Without it every `VectorSpace.Id` stays the same.
+- `ToString()`, the equality and the JSON of `EmbeddingDeviceStatus` and `EmbeddingResult` include the new members.
+- Graphics adapters under ids of the application (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.DirectMlAdapter(hostId, pick)`.
+  An application that has stored ids in a format of its own picks the adapter itself at every load; the engine never reads the id. A card
+  that is missing is reported with `GpuAdapterMissing` as before, and no other GPU takes its place.
+- `GpuAdapter.AdapterLuid` and `GpuAdapter.SharedMemoryBytes` (`ContextIndex.Engine.Abstractions`), filled on Windows by
+  `ExecutionProviders.DirectMlAdapters()` and `LlamaCppGpus.List()`. The ids of adapters do not change. `ToString()` and the equality of the
+  record include the new values: compare cards by `Id`.
+- Records of another installer (`ContextIndex.Engine.Embeddings.Onnx`): `FolderModelSource(root, IModelFileRecords)` takes the paths, checksums
+  and sizes (`ModelFileRecord`) of a model from your application instead of the `model.json` of the engine's installer. The model gets the same
+  treatment: compared before every load, held while it is loaded, under the lock of the shared folder. A null falls back to `model.json`. A
+  record with a path outside the folder of the model, no SHA-256 or no size fails with `EmbeddingModelInvalid`; the same now holds for each
+  entry of a `model.json` before any file is opened. Nothing is downloaded.
 
 ## 0.1.0-preview.3 (2026-12-22)
 

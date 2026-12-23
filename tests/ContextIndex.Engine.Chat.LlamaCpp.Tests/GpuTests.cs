@@ -30,6 +30,16 @@ public sealed class GpuTests
     }
 
     [Fact]
+    public void The_values_only_the_system_knows_are_passed_on()
+    {
+        GpuAdapter[] hardware = [Hardware[0] with { AdapterLuid = 0x1_0000_0002, SharedMemoryBytes = 8 }, Hardware[1]];
+        var adapters = LlamaCppGpus.List([Nvidia, Amd, Cpu], hardware).Select(gpu => gpu.Adapter).ToList();
+        Assert.Equal((0x1_0000_0002L, 8L), (adapters[0].AdapterLuid, adapters[0].SharedMemoryBytes));
+        Assert.Equal((null, 0L), (adapters[1].AdapterLuid, adapters[1].SharedMemoryBytes));
+        Assert.Equal(LlamaCppGpus.List([Nvidia], Hardware)[0].Adapter.Id, adapters[0].Id);
+    }
+
+    [Fact]
     public void An_id_leads_to_the_device_at_its_current_place()
     {
         var id = LlamaCppGpus.List([Nvidia, Amd, Cpu], Hardware)[0].Adapter.Id;

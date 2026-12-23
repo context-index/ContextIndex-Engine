@@ -106,7 +106,7 @@ the start are switched off.
 ## What it needs
 
 - The native ONNX Runtime, added by your application (`Microsoft.ML.OnnxRuntime`, or `.DirectML` for a GPU on Windows).
-- The files of a model, for example `multilingual-e5-small` (`model.onnx` and `tokenizer.json`) in a folder you provide. `ContextIndex.Engine.Models` can download and verify them.
+- The files of a model, for example `multilingual-e5-small` (`model.onnx` and `tokenizer.json`) in a folder you provide. `ContextIndex.Engine.Models` can download and verify them. If your application installs models itself, pass its checksums with `IModelFileRecords`; they are compared before every load.
 - `ContextIndex.Engine` to use it with, and a store package.
 
 ## Related packages
