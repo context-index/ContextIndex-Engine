@@ -50,6 +50,12 @@ public sealed record OnnxEmbeddingModel
     public string TokenizerFile { get; init; } = "tokenizer.json";
 
     /// <summary>
+    /// Which ids the tokenizer gives where a correction has changed them. It is not part of the <see cref="Space"/>: the engine cannot tell vectors
+    /// of both kinds apart. Set <see cref="EmbeddingTokenizerIds.Preview4"/> to keep the vectors of an affected model, or embed the passages again.
+    /// </summary>
+    public EmbeddingTokenizerIds TokenizerIds { get; init; } = EmbeddingTokenizerIds.Reference;
+
+    /// <summary>
     /// Separates vectors that must not meet those of the same model, for example the ones of a device that computes other vectors: a
     /// definition with a variant has a <see cref="Space"/> of its own. Letters, digits, <c>.</c>, <c>-</c> and <c>_</c> (ASCII), at most 64.
     /// Null: the space without a variant.
@@ -78,6 +84,10 @@ public sealed record OnnxEmbeddingModel
     {
         _ = Space;
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxInputTokens, 8);
+        if (!Enum.IsDefined(TokenizerIds))
+        {
+            throw new ArgumentException("The choice of the token ids is not known.");
+        }
         if (CutDimensions is { } cut && !ShorterDimensions.Contains(cut))
         {
             throw new ArgumentException("The model was not trained for the chosen vector length.");

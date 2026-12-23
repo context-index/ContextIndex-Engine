@@ -57,7 +57,8 @@ Set `OnnxEmbeddingOptions.ProbeVectors`, so that the other device is compared wi
 An application that runs a model itself can use parts alone. The first two need no native library and load no model.
 
 - `EmbeddingTokenizer.Load` reads the `tokenizer.json` of a model (WordPiece, BPE, Unigram). The result turns text into token ids, or counts
-  the tokens of a text.
+  the tokens of a text. For vectors made with 0.1.0-preview.4 or older, see
+  [Token ids of older versions](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
 - `VectorPooling` turns the token states of a model into one vector, in the same way as the provider.
 - `OnnxEmbeddingSession` is one model on one device: token ids in, finished vectors out. The application forms the batches.
 
@@ -92,7 +93,7 @@ IEmbeddingTokenizer tokenizer;
 // The files are checked and stay unchanged until the lease is disposed; the session does not need them afterwards.
 using (var folder = await source.OpenModelAsync(model.Id) ?? throw new FileNotFoundException("The model is not installed."))
 {
-    tokenizer = EmbeddingTokenizer.Load(Path.Combine(folder.Folder, model.TokenizerFile));
+    tokenizer = EmbeddingTokenizer.Load(Path.Combine(folder.Folder, model.TokenizerFile), model.TokenizerIds);
     session = await OnnxEmbeddingSession.OpenAsync(model, folder, ExecutionProviders.Cpu, tokenizer);
 }
 using (session)
