@@ -9,7 +9,7 @@ All packages share one version. A change of the index format is listed under "In
 
 ## Unreleased
 
-No index rebuild is required.
+New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
 
 - `ContextIndex.Engine.Embeddings.Onnx`: the tokenizers and the pooling are public, for an application that runs a model itself.
   `EmbeddingTokenizer.Load` reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`; `VectorPooling` has `Pool`, `Finish` and
@@ -24,6 +24,12 @@ No index rebuild is required.
   found; `EmbeddingResult.DeviceId` and `Deviates` say which device computed a text and whether it deviates.
 - `OnnxEmbeddingModel.SpaceVariant` gives the vectors of one model a space of their own. Without it every `VectorSpace.Id` stays the same.
 - `ToString()`, the equality and the JSON of `EmbeddingDeviceStatus` and `EmbeddingResult` include the new members.
+- Graphics adapters under ids of the application (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.DirectMlAdapter(hostId, pick)`.
+  An application that has stored ids in a format of its own picks the adapter itself at every load; the engine never reads the id. A card
+  that is missing is reported with `GpuAdapterMissing` as before, and no other GPU takes its place.
+- `GpuAdapter.AdapterLuid` and `GpuAdapter.SharedMemoryBytes` (`ContextIndex.Engine.Abstractions`), filled on Windows by
+  `ExecutionProviders.DirectMlAdapters()` and `LlamaCppGpus.List()`. The ids of adapters do not change. `ToString()` and the equality of the
+  record include the new values: compare cards by `Id`.
 
 ## 0.1.0-preview.3 (2026-12-22)
 
