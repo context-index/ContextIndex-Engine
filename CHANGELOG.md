@@ -78,6 +78,22 @@ New public API, no change of existing signatures, stored data or schema versions
 - For a decorator of your own: `DelegatingIndexStore` passes facts on unchanged. A decorator that changes or encrypts values has to override the
   new members too. `ValueProtectingIndexStore` does.
 - `ContextIndex.Engine.Testing`: `FactStoreContractTests` checks a store with the feature.
+- Speed estimates (`ContextIndex.Engine`): `EmbeddingSpeedEstimator.Estimate` says how many passages per second a model computes on a device,
+  also before it ran there, and `EmbeddingSpeedEstimate.TimeFor` how long a number of passages takes. `SpeedConfidence` tells a measured value
+  from one that was corrected by other measurements and from a rough one. It opens no device and no file, and nothing in the engine decides
+  by it. `docs/PACKAGES.md`, "Search by meaning".
+- Provider libraries (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.Provider` makes a device of an `OnnxProviderTarget`, for example an
+  NPU, with a library and settings of the application. `OnnxProviderLibraries` loads such a library by its full path and lists its devices; two devices
+  that fit are never guessed between. The package contains and downloads no library and has no tested values for any NPU. The telemetry switches are
+  set before a library is loaded. `OnnxProviderLibraries.CheckTelemetry` and the new event `EmbeddingLibraryChecked` say whether the library reads
+  them: a library can have telemetry that the engine cannot switch off. New error code `EmbeddingProviderLibraryFailed`. `docs/PACKAGES.md`,
+  "Provider libraries".
+- Several devices for one index run, first part. `ContextIndex.Engine.Abstractions` has the contracts of a device pool (`IEmbeddingExecutor`,
+  `IEmbeddingPool`, `IEmbeddingPoolSource`) and of its scheduler (`IEmbeddingScheduler`). `ContextIndex.Engine` has `EmbeddingDispatcher`, which gives
+  batches of passages to free devices, moves the batch of a lost device to another one and returns every passage exactly once with bounded memory,
+  and the schedulers `EmbeddingSchedulers.AllDevices` and `Only`. New events: `EmbeddingDeviceMeasured` and `EmbeddingSchedulerIssue`; new code:
+  `EmbeddingSchedulerFailed`. A pool is never the default. `OnnxEmbeddingProvider` and `CollectionEmbedder` do not use one yet; until then it is
+  for devices of an application. `docs/PACKAGES.md`, "Several devices".
 - Models of your own (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingModelReader.ReadAsync` reads the definition of an embedding model from its own
   files: vector length, pooling, prefixes, token limit and weight files. Each `EmbeddingModelFinding` says whether a value was read or assumed, or why
   the model cannot work. A model with assumed values is usable. The files are read as data within limits; nothing is run or downloaded.

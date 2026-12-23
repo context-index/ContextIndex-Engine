@@ -236,6 +236,11 @@ Before every session the package switches off the telemetry of ONNX Runtime with
 on Windows, `ORT_RUNNING_UNIT_TESTS`. They apply to the whole process. The DirectML build 1.24.4 ignores both; there only its events after
 the start are switched off.
 
+An NPU or another device behind a provider library of its vendor is an `OnnxProviderTarget` for `ExecutionProviders.Provider`. Your application brings
+the library and its settings. Such a library can have telemetry of its own: `OnnxProviderLibraries.CheckTelemetry(path)` says whether the switches above
+reach it, before anything is loaded, and the provider reports the same as the event `EmbeddingLibraryChecked`:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#provider-libraries).
+
 ## What it needs
 
 - The native ONNX Runtime, added by your application (`Microsoft.ML.OnnxRuntime`, or `.DirectML` for a GPU on Windows).

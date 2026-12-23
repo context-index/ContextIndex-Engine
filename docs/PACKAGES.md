@@ -42,7 +42,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)) | none |
-| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync` (see [Facts](#facts)) | none |
+| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync` (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
@@ -491,6 +491,31 @@ texts, the tokens and the duration. `Measure` does not look at the vectors: comp
 decides and stores nothing here: both records can be written as JSON to a store of the application. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#measuring-a-device) of the package.
 
+**How long will it take?** `EmbeddingSpeedEstimator.Estimate` (in `Engine`) gives the passages per second of a model on a device, also for a model
+that is not installed yet. It opens no device and no file:
+
+```csharp
+var cost = new EmbeddingModelCost(EmbeddingPrecision.Int8) { Parameters = 118_000_000 };          // or WeightBytes, the size of the files
+var device = new EmbeddingDeviceInfo(EmbeddingDeviceKind.Gpu) { VendorId = 0x10DE, MemoryBytes = 16L << 30 };
+var measured = await speeds.ReadAsync();                                                          // ISpeedSampleStore
+var estimate = EmbeddingSpeedEstimator.Estimate(model.Id, cost, "directml:0", device, threads: 1, measured, costOf: id => CostOf(id));
+if (estimate is not null)
+{
+    Show(estimate.TimeFor(pendingPassages), estimate.Confidence);
+}
+```
+
+| `SpeedConfidence` | Where the value comes from |
+|---|---|
+| `Measured` | the model computed at least 200 passages on this device; on the processor with the same number of threads |
+| `Adjusted` | the rough value, corrected by what other models measured on this device, or this model with other threads. `costOf` gives the cost of the other models. The correction stays between 0.25 and 4 |
+| `Rough` | the size and precision of the model, the threads and instruction set of the processor, or the vendor and memory of the GPU |
+
+The constants behind a rough value come from one reference computer, so it can be wrong by a factor. Do not show it like a measurement. They can
+change in any version. Set `SharesSystemMemory` for an integrated GPU: without it, it counts as a card and the value is far too high. A GPU of
+unknown vendor or memory gets a cautious value. The result is null without a measurement for an NPU, for a device of another computer, and for a
+model whose `Parameters` and `WeightBytes` are both unknown. Time for reading files and writing the index is not included.
+
 **A graph file per device.** Some devices need another form of the same graph, for example because they have no kernel for an operator and would
 copy the values to the processor and back in every layer. `OnnxEmbeddingOptions.Graphs`, or the argument `graphs` of
 `OnnxEmbeddingSession.OpenAsync`, takes an `IModelGraphSource` of the application:
@@ -532,7 +557,64 @@ resolver for ONNX Runtime or uses ONNX Runtime before the engine does; a library
 The DirectML build also needs a `DirectML.dll` that is new enough: "The DirectML library" below.
 
 **Telemetry.** The package switches the telemetry of ONNX Runtime off before it creates a session, every time, also for the second attempt
-after a failed one. The DirectML build 1.24.4 still writes its start-up event to the event tracing of Windows (see the README of the package).
+after a failed one. The DirectML build 1.24.4 still writes its start-up event to the event tracing of Windows (see the README of the package). A
+provider library can have telemetry of its own: "Provider libraries" below.
+
+## Several devices
+
+An index run can use the processor, GPUs and NPUs at the same time. `EmbeddingDispatcher` (in `Engine`) forms batches, gives each one to a free
+device and returns the vectors as they finish, so a fast device never waits for a slow one. The contracts are in `Abstractions`.
+
+**A pool is never the default.** Nothing in the engine uses one unless the application gives it a scheduler. In this version the dispatcher works
+with devices of the application only: `OnnxEmbeddingProvider` does not open a pool yet, and `CollectionEmbedder` has no option for one. A weak
+device can also make a run slower than the best one alone: measure it.
+
+| Part | Job |
+|---|---|
+| `IEmbeddingPoolSource` | lists the devices and opens some of them as a pool |
+| `IEmbeddingPool` | the devices that work now. Others can join during a run (`WaitForChangeAsync`) |
+| `IEmbeddingExecutor` | one device with the whole model: turns passages into vectors, up to `MaxConcurrentBatches` calls at the same time |
+| `IEmbeddingScheduler` | `PlanAsync` chooses the devices before a run; `Route` can choose the device of each batch or hold it; `Completed` tells it what a batch took |
+| `EmbeddingSchedulers` (in `Engine`) | `AllDevices`: every device that can run the model. `Only(ids)`: a selection. With both, a free device takes the next batch |
+| `EmbeddingDispatcher` (in `Engine`) | one run: `RunAsync` takes `EmbeddingWork` and returns `EmbeddedWork` in batches |
+
+```csharp
+var plan = await scheduler.PlanAsync(new EmbeddingPoolRequest(modelId, pending, await source.ListPoolDevicesAsync()));
+if (plan is { Devices.Count: > 0 })
+{
+    await using var pool = await source.OpenPoolAsync(plan.Devices);
+    var dispatcher = new EmbeddingDispatcher(pool, scheduler, plan);
+    await foreach (var batch in dispatcher.RunAsync(passages, cancellationToken))
+    {
+        await StoreAsync(batch); // one caller: the store needs no lock
+    }
+}
+```
+
+**What a run promises**
+
+- Each work item comes back exactly once, in the order in which the batches finish, not in the order of the work. `EmbeddingWork.Id` tells which
+  one it is.
+- A text that fails comes back with its error and is not tried on another device.
+- A device that throws gets no more work in this run, and its batch goes to another device: `EmbeddingDeviceLost` for a device that stopped working,
+  any other exception for one that failed. When no device is left and none will join, the finished results come first and then an
+  `EmbeddingException`.
+- Memory is bounded: at most `MaxWaitingBatches` (4) batches of texts and vectors besides those that run. When the caller stores slowly, reading
+  stops. Each device holds a copy of the model; that is not part of it.
+- When the source of the work is slow, a batch that is not full starts after 100 milliseconds.
+- Cancelling, or leaving the loop, cancels the running batches and waits for the devices. A device that ignores its token holds up the end. What the
+  caller stored stays, and the rest is still pending.
+
+**The plan.** `BatchTexts` (default 32, at most 1,000) is the size of the batches, and `MaxBatchTexts` a smaller one for single devices. With
+`RepeatLastBatches`, a free device also computes the last batches of a slower one at the end of a run; the first result counts, the other attempt is
+cancelled.
+
+**A scheduler of your own** cannot damage an index: it only names devices. When it throws, or names a device that is unknown or busy, the free device
+with the fewest batches gets the batch, and one `EmbeddingSchedulerIssue` per run and kind of mistake says so. `EmbeddingRoute.Hold` keeps a batch for a
+busy device, for at most 2 seconds. The engine sets no time limit for the scheduler: `Route` and `Completed` have to return at once.
+
+**An executor of your own** finds out itself whether a text or the device is to blame, for example with a short text that is known to work. It returns
+an error for the text and throws for the device. All devices of a pool must compute the same vectors; the pool checks that before it lists a device.
 
 ## Choosing a graphics adapter
 
@@ -646,6 +728,75 @@ rights of the process, and does not compare the checksum again.
 
 The minimum belongs to this version of ONNX Runtime. A model with fewer kinds of operators can work with an older library, but the engine refuses it all the same.
 
+## Provider libraries
+
+ONNX Runtime 1.24.4 and newer can load further providers from a library of their own
+([documentation](https://onnxruntime.ai/docs/execution-providers/plugin-ep-libraries/usage.html)). NPU providers of the vendors and WebGPU come this
+way. **The application brings the library, its settings and its licence**: the package contains none, downloads none and has no tested values for any
+NPU. The device is data, an `OnnxProviderTarget`:
+
+```csharp
+// The names and options are those of the documentation of the vendor. They are an example, not a recommendation.
+var npu = new OnnxProviderTarget("npu:0", "QNNExecutionProvider")
+{
+    Kind = EmbeddingDeviceKind.Npu,
+    LibraryPath = libraryPath,                                           // a full path
+    ProviderOptions = new Dictionary<string, string> { ["backend_type"] = "htp" },
+};
+if (OnnxProviderLibraries.CheckTelemetry(libraryPath) == EmbeddingLibraryTelemetry.NotSwitchedOff)
+{
+    // Tell the user, or leave the library out. Nothing has been loaded yet.
+}
+var options = new OnnxEmbeddingOptions { Devices = [ExecutionProviders.Provider(npu), ExecutionProviders.Cpu] };
+```
+
+| Member | Job |
+|---|---|
+| `ExecutionProviders.Provider(target, pick)` | the device for a provider or a session. It loads the library when a model is loaded on it for the first time |
+| `OnnxProviderLibraries.Register(name, path)` | loads a library earlier, for example to show its devices |
+| `OnnxProviderLibraries.Devices()` | the devices of all providers: provider, kind, vendor, model, name and what the vendor says about them |
+| `OnnxProviderLibraries.CheckTelemetry(path)` | what the file says about telemetry of its own; loads nothing |
+
+- **Only by full path**, so nothing comes from the working directory. The library runs with all rights of the process: keep it where only the
+  application can write.
+- **Once per process, and never unloaded.** The same name and path again does nothing, and one file with two names is loaded once. Another path under a
+  used name fails: restart the application to change a library.
+- **No guess between two devices.** Exactly one device has to fit `ProviderName`, `Kind`, `VendorId` and `HardwareId`. With several, `pick` gets them
+  and returns one; without it the device fails with `EmbeddingDeviceUnavailable` (`ambiguous`), and with `missing` when none fits.
+- **`Kind`** also decides which limit of the [resource budget](#resource-budget) applies. Without a kind, the device counts as a GPU.
+- **Defaults are the safe ones**: one text per inference, one inference at a time, one session. `UsesBatches` and `AllowsConcurrentRuns` allow more.
+- **Without `LibraryPath`** the provider is one the application has registered, or a part of ONNX Runtime, for example `CoreML`.
+- Options are passed on unread and appear in no message, event or `ToString()`.
+- `EmbeddingProviderLibraryFailed` has a reason: `missing` (no such file), `name` (the name belongs to another file) or `load` (ONNX Runtime did not
+  accept it; the inner exception says why and can contain the path).
+- Like every device, it has to give the vectors of the index, or it is refused ("Search by meaning").
+
+**Telemetry of a library.** A provider library can have telemetry of its own, which `OrtEnv.DisableTelemetryEvents` does not reach. Before it loads one, the
+package sets `ORT_DISABLE_TELEMETRY` and, on Windows, `ORT_RUNNING_UNIT_TESTS` for the process. Whether the library reads them is looked up in its
+file, and `OnnxEmbeddingProvider` publishes the result as `EmbeddingLibraryChecked` before it loads the library and opens a session. Before an
+`OnnxEmbeddingSession` or `Register`, call `CheckTelemetry` yourself: they have no event sink.
+
+| `EmbeddingLibraryTelemetry` | Meaning |
+|---|---|
+| `NotFound` | no sign of telemetry that the engine knows. Not a proof |
+| `SwitchedOff` | the file has telemetry and reads the switches |
+| `NotSwitchedOff` | the file has signs of telemetry and reads no switch the engine knows. The engine reports it and does not refuse the library: that is a decision of the application |
+
+What was found:
+
+| Library | Telemetry | Result |
+|---|---|---|
+| WebGPU, `Microsoft.ML.OnnxRuntime.EP.WebGpu` 0.6.0, Windows and Linux files | uploads to a Microsoft server over HTTPS; on Windows also events for the event tracing. It reads both variables | `SwitchedOff` |
+| QNN on Windows, from the source of ONNX Runtime 1.32.0; the file was not examined | registers a provider of its own for the event tracing and reads neither variable | `NotSwitchedOff` expected |
+| other providers | not examined | call `CheckTelemetry` |
+
+The check reads one file. It does not see libraries that this one loads in turn, compressed code, or a library that another part of the process has loaded
+before the switches were set.
+
+**Tested** by hand on Windows 10 (19045) with an Intel HD Graphics 530, WebGPU 0.6.0 and ONNX Runtime 1.24.4 and 1.32.0, with one very small model: the
+library loads, its device is listed with the `AdapterLuid` of DXGI, every operator runs on the GPU, and the vectors are those of the processor. The process
+had no network connection four seconds after the load; its traffic was not recorded. The library writes a line to the console of the program, which the
+engine cannot stop. **No NPU and no other provider library has been tested.** The automatic tests use made-up libraries only.
 ## Models of your own
 
 `OnnxEmbeddingModels` has seven definitions. For any other embedding model in ONNX form, `EmbeddingModelReader` reads the definition from the files of the model:
@@ -732,6 +883,7 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowG
 |---|---|---|---|---|---|
 | `IndexPipeline` and rebuilds (`IndexPipelineOptions.Budget`, `EngineBuilder.UseResourceBudget`) | before every source and every document; the documents read so far are committed first | met already: one document at a time | a batch is written when its passages hold this many bytes (default 8,000,000) | uses neither | no change |
 | `CollectionEmbedder` (`CollectionEmbedderOptions.Budget`; the engine passes its own) | before every page | met already: one call at a time | the provider's | the provider's | the provider's |
+| `EmbeddingDispatcher` (`EmbeddingDispatcherOptions.Budget`) | before every batch; the running ones go on | at most this many batches at the same time, on all devices together | the pool's | the pool's: it closes the devices of that kind | the pool's |
 | `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time | the estimated working memory stays within it too | the devices of that kind are left out; without another one the processor works. The model is loaded again at the next call when its devices change | passages at a thread priority below normal |
 | `LlamaCppChatModel` | not yet | not yet | not yet | not yet | not yet |
 
@@ -1765,9 +1917,9 @@ kinds, each listed by name in `EngineEventContract.TextProperties` (package `Tes
 
 | Kind | Properties | What they hold |
 |---|---|---|
-| engine code | `ErrorCode`, `ReasonCode`, `SchedulerPortFailed.Port`, `RebuildRequired.EngineFormat` | a constant of `EngineMessageCodes`, the type name of an exception, the name of a port interface, `EngineFormat.Current` |
+| engine code | `ErrorCode` (also of `EmbeddingSchedulerIssue`), `ReasonCode`, `SchedulerPortFailed.Port`, `RebuildRequired.EngineFormat` | a constant of `EngineMessageCodes`, the type name of an exception, the name of a port interface, `EngineFormat.Current` |
 | engine id | `InstanceId`, `PreviousInstanceId`, `CollectionRef.StoreId` | `StoreInfo.InstanceId`: 32 random hexadecimal digits |
-| host id | `CollectionId`, `IndexingElsewhere.Holder`, `ModelInstallFinished.ModelId`, `RunConditionsChanged.Blocking` | an id or name the host gave to the engine, returned as given |
+| host id | `CollectionId`, `IndexingElsewhere.Holder`, `ModelInstallFinished.ModelId`, `EmbeddingDeviceMeasured.DeviceId`, `RunConditionsChanged.Blocking` | an id or name the host gave to the engine, returned as given |
 
 The engine never fills a host id from content. A host that must not let its own names leave the machine (a database name used as a collection
 id, a computer name as lease holder) gives the engine opaque ids, or maps them in its sink.
@@ -1789,7 +1941,9 @@ id, a computer name as lease holder) gives the engine opaque ids, or maps them i
 |---|---|
 | `SqliteIndexStore.Events`, `PostgreSqlIndexStore.Events` | `FactSetsDiscarded` (why the stored facts of a collection were dropped) |
 | `EngineBuilder.UseEvents`, `IndexBuilder.UseEvents`, `IndexRunnerOptions.Events` | `StageMeasured` per stage of a run, then one `IndexRunFinished` (run id, state, wall time, `RunCounts`, reason code); `StageMeasured` per search; `RebuildRequired`, `IndexReset`, `StoreFeatureUnavailable`, `IndexingElsewhere`, `RebuildProgress`, `IndexSwapped` |
+| `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed); `EmbeddingLibraryChecked` before a provider library is loaded for a device (kind of the device, telemetry of the library) |
 | `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed) |
+| `EmbeddingDispatcherOptions.Events` | `EmbeddingDeviceMeasured` per device and run (passages, tokens, busy time, state) and `EmbeddingSchedulerIssue` |
 | `LlamaCppModelOptions.Events` | the same two for the weights of a chat model (`ModelKind.Chat`) |
 | `PdfAnalyzerOptions.Events` | `PdfHelperStarted` (time until ready) and `PdfHelperEnded` (reason, documents read, lifetime) for every helper process |
 | `ModelInstallerOptions.Events` | `ModelInstallFinished` |
