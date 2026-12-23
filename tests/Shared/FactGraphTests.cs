@@ -299,6 +299,21 @@ public abstract class FactGraphTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task A_small_walk_past_many_relations_of_others_needs_few_queries()
+    {
+        var store = new CountingStore(Factory.Create("main"));
+        await using var engine = await OpenAsync(store);
+        // Another collection uses its own "popular" 3,000 times. Those relations are found by the target and do not belong to the walk.
+        await WriteFactsAsync(engine, CollectionB, [Thing("popular"), .. Enumerable.Range(0, 3_000).Select(i => Uses($"other-{i}", "popular"))]);
+        await WriteFactsAsync(engine, CollectionA, [Thing("popular"), .. Enumerable.Range(0, 20).Select(i => Uses($"user-{i}", "popular"))]);
+        store.Finds = 0;
+        var graph = await engine.WalkFactsAsync(
+            From(CollectionA, "popular") with { Direction = FactDirection.Incoming, MaxDepth = 1, MaxRelations = 20 }, cancellationToken: Ct);
+        Assert.Equal((false, 20), (graph.IsTruncated, graph.Relations.Count));
+        Assert.InRange(store.Finds, 1, 8);
+    }
+
+    [Fact]
     public async Task A_walk_reads_one_state_of_a_store_with_snapshots()
     {
         var store = new SwappingStore(Factory.Create("main"));
@@ -539,6 +554,20 @@ public abstract class FactGraphTests<TFactory> : StoreTestBase<TFactory>
             {
                 Link = fact.Key == "a" ? link : new FactLink("exact") { Key = "own", CollectionId = fact.Key == "named" ? document.CollectionId : null },
             })]);
+    }
+
+    /// <summary>Counts the queries for facts. Without snapshots, because the reader of a snapshot is the inner store itself.</summary>
+    private sealed class CountingStore(IndexStoreBase inner) : DelegatingIndexStore(inner)
+    {
+        public int Finds { get; set; }
+
+        public override StoreCapabilities Capabilities => base.Capabilities with { ReadSnapshot = CapabilityLevel.Emulated };
+
+        protected override ValueTask<FactPage> FindFactsCoreAsync(FactQuery query, CancellationToken cancellationToken)
+        {
+            Finds++;
+            return base.FindFactsCoreAsync(query, cancellationToken);
+        }
     }
 
     /// <summary>Lets a test act in the middle of a read.</summary>

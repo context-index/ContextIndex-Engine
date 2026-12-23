@@ -22,6 +22,9 @@ internal sealed class FactWalker(IndexStoreBase reader, CollectionScope scope, F
 
     private const int SmallestPage = 100;
 
+    /// <summary>How many times larger the next page of the same query is.</summary>
+    private const int PageGrowth = 4;
+
     /// <summary>A page of declarations that is not full has all of them; the many declarations of a common key are not read to the end.</summary>
     private const int DeclarationPage = 2_000;
 
@@ -174,14 +177,17 @@ internal sealed class FactWalker(IndexStoreBase reader, CollectionScope scope, F
         LinkScope = walk.Filter.CollectionIds,
     };
 
-    /// <summary>The pages of a query, as large as the relations still allowed. Ends the walk when it has read too many.</summary>
+    /// <summary>
+    /// The pages of a query. The first is as large as the relations still allowed. Every further one is larger than the one before: most relations
+    /// read did not belong to the walk then, and a store may have to find all matches again for each page. Ends the walk when it has read too many.
+    /// </summary>
     private async IAsyncEnumerable<IReadOnlyList<StoredFact>> PagesAsync(
         FactQuery query, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        while (true)
+        // One more than allowed tells whether there are more.
+        for (var limit = walk.MaxRelations - _relations.Count + 1; ; limit *= PageGrowth)
         {
-            // One more than allowed tells whether there are more.
-            var limit = Math.Clamp(walk.MaxRelations - _relations.Count + 1, SmallestPage, IndexStoreBase.MaxListLimit);
+            limit = Math.Clamp(limit, SmallestPage, IndexStoreBase.MaxListLimit);
             var page = await FactReads.FindAsync(reader, scope, query with { Limit = limit }, cancellationToken);
             _read += page.Items.Count;
             yield return page.Items;
