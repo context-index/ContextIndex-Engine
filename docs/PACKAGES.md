@@ -531,7 +531,8 @@ resolver for ONNX Runtime or uses ONNX Runtime before the engine does; a library
 The DirectML build also needs a `DirectML.dll` that is new enough: "The DirectML library" below.
 
 **Telemetry.** The package switches the telemetry of ONNX Runtime off before it creates a session, every time, also for the second attempt
-after a failed one. The DirectML build 1.24.4 still writes its start-up event to the event tracing of Windows (see the README of the package).
+after a failed one. The DirectML build 1.24.4 still writes its start-up event to the event tracing of Windows (see the README of the package). A
+provider library can have telemetry of its own: "Provider libraries" below.
 
 ## Choosing a graphics adapter
 
@@ -644,6 +645,76 @@ rights of the process, and does not compare the checksum again.
 | 1.14.0, 1.15.4 | works. The float32 file gives the vectors of the processor (1.14.0: cosine above 0.99999); the int8 file does not fit (0.9966) and is refused by the device check, as before |
 
 The minimum belongs to this version of ONNX Runtime. A model with fewer kinds of operators can work with an older library, but the engine refuses it all the same.
+
+## Provider libraries
+
+ONNX Runtime 1.24.4 and newer can load further providers from a library of their own
+([documentation](https://onnxruntime.ai/docs/execution-providers/plugin-ep-libraries/usage.html)). NPU providers of the vendors and WebGPU come this
+way. **The application brings the library, its settings and its licence**: the package contains none, downloads none and has no tested values for any
+NPU. The device is data, an `OnnxProviderTarget`:
+
+```csharp
+// The names and options are those of the documentation of the vendor. They are an example, not a recommendation.
+var npu = new OnnxProviderTarget("npu:0", "QNNExecutionProvider")
+{
+    Kind = EmbeddingDeviceKind.Npu,
+    LibraryPath = libraryPath,                                           // a full path
+    ProviderOptions = new Dictionary<string, string> { ["backend_type"] = "htp" },
+};
+if (OnnxProviderLibraries.CheckTelemetry(libraryPath) == EmbeddingLibraryTelemetry.NotSwitchedOff)
+{
+    // Tell the user, or leave the library out. Nothing has been loaded yet.
+}
+var options = new OnnxEmbeddingOptions { Devices = [ExecutionProviders.Provider(npu), ExecutionProviders.Cpu] };
+```
+
+| Member | Job |
+|---|---|
+| `ExecutionProviders.Provider(target, pick)` | the device for a provider or a session. It loads the library when a model is loaded on it for the first time |
+| `OnnxProviderLibraries.Register(name, path)` | loads a library earlier, for example to show its devices |
+| `OnnxProviderLibraries.Devices()` | the devices of all providers: provider, kind, vendor, model, name and what the vendor says about them |
+| `OnnxProviderLibraries.CheckTelemetry(path)` | what the file says about telemetry of its own; loads nothing |
+
+- **Only by full path**, so nothing comes from the working directory. The library runs with all rights of the process: keep it where only the
+  application can write.
+- **Once per process, and never unloaded.** The same name and path again does nothing, and one file with two names is loaded once. Another path under a
+  used name fails: restart the application to change a library.
+- **No guess between two devices.** Exactly one device has to fit `ProviderName`, `Kind`, `VendorId` and `HardwareId`. With several, `pick` gets them
+  and returns one; without it the device fails with `EmbeddingDeviceUnavailable` (`ambiguous`), and with `missing` when none fits.
+- **`Kind`** also decides which limit of the [resource budget](#resource-budget) applies. Without a kind, the device counts as a GPU.
+- **Defaults are the safe ones**: one text per inference, one inference at a time, one session. `UsesBatches` and `AllowsConcurrentRuns` allow more.
+- **Without `LibraryPath`** the provider is one the application has registered, or a part of ONNX Runtime, for example `CoreML`.
+- Options are passed on unread and appear in no message, event or `ToString()`.
+- `EmbeddingProviderLibraryFailed` has a reason: `missing` (no such file), `name` (the name belongs to another file) or `load` (ONNX Runtime did not
+  accept it; the inner exception says why and can contain the path).
+- Like every device, it has to give the vectors of the index, or it is refused ("Search by meaning").
+
+**Telemetry of a library.** A provider library can have telemetry of its own, which `OrtEnv.DisableTelemetryEvents` does not reach. Before it loads one, the
+package sets `ORT_DISABLE_TELEMETRY` and, on Windows, `ORT_RUNNING_UNIT_TESTS` for the process. Whether the library reads them is looked up in its
+file, and `OnnxEmbeddingProvider` publishes the result as `EmbeddingLibraryChecked` before it loads the library and opens a session. Before an
+`OnnxEmbeddingSession` or `Register`, call `CheckTelemetry` yourself: they have no event sink.
+
+| `EmbeddingLibraryTelemetry` | Meaning |
+|---|---|
+| `NotFound` | no sign of telemetry that the engine knows. Not a proof |
+| `SwitchedOff` | the file has telemetry and reads the switches |
+| `NotSwitchedOff` | the file has signs of telemetry and reads no switch the engine knows. The engine reports it and does not refuse the library: that is a decision of the application |
+
+What was found:
+
+| Library | Telemetry | Result |
+|---|---|---|
+| WebGPU, `Microsoft.ML.OnnxRuntime.EP.WebGpu` 0.6.0, Windows and Linux files | uploads to a Microsoft server over HTTPS; on Windows also events for the event tracing. It reads both variables | `SwitchedOff` |
+| QNN on Windows, from the source of ONNX Runtime 1.32.0; the file was not examined | registers a provider of its own for the event tracing and reads neither variable | `NotSwitchedOff` expected |
+| other providers | not examined | call `CheckTelemetry` |
+
+The check reads one file. It does not see libraries that this one loads in turn, compressed code, or a library that another part of the process has loaded
+before the switches were set.
+
+**Tested** by hand on Windows 10 (19045) with an Intel HD Graphics 530, WebGPU 0.6.0 and ONNX Runtime 1.24.4 and 1.32.0, with one very small model: the
+library loads, its device is listed with the `AdapterLuid` of DXGI, every operator runs on the GPU, and the vectors are those of the processor. The process
+had no network connection four seconds after the load; its traffic was not recorded. The library writes a line to the console of the program, which the
+engine cannot stop. **No NPU and no other provider library has been tested.** The automatic tests use made-up libraries only.
 
 ## Resource budget
 
@@ -1645,7 +1716,7 @@ id, a computer name as lease holder) gives the engine opaque ids, or maps them i
 |---|---|
 | `SqliteIndexStore.Events`, `PostgreSqlIndexStore.Events` | `FactSetsDiscarded` (why the stored facts of a collection were dropped) |
 | `EngineBuilder.UseEvents`, `IndexBuilder.UseEvents`, `IndexRunnerOptions.Events` | `StageMeasured` per stage of a run, then one `IndexRunFinished` (run id, state, wall time, `RunCounts`, reason code); `StageMeasured` per search; `RebuildRequired`, `IndexReset`, `StoreFeatureUnavailable`, `IndexingElsewhere`, `RebuildProgress`, `IndexSwapped` |
-| `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed) |
+| `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed); `EmbeddingLibraryChecked` before a provider library is loaded for a device (kind of the device, telemetry of the library) |
 | `LlamaCppModelOptions.Events` | the same two for the weights of a chat model (`ModelKind.Chat`) |
 | `PdfAnalyzerOptions.Events` | `PdfHelperStarted` (time until ready) and `PdfHelperEnded` (reason, documents read, lifetime) for every helper process |
 | `ModelInstallerOptions.Events` | `ModelInstallFinished` |

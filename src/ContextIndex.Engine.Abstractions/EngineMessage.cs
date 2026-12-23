@@ -224,6 +224,11 @@ public static class EngineMessageCodes
     public const string EmbeddingDirectMlTooOld = "EmbeddingDirectMlTooOld";
     /// <summary>The process uses another DirectML library already; the application has to restart to use a different one.</summary>
     public const string EmbeddingDirectMlInUse = "EmbeddingDirectMlInUse";
+    /// <summary>
+    /// A provider library cannot be used. Reason: <c>missing</c> (no such file), <c>name</c> (its name belongs to another file already) or
+    /// <c>load</c> (ONNX Runtime did not accept it).
+    /// </summary>
+    public const string EmbeddingProviderLibraryFailed = "EmbeddingProviderLibraryFailed";
     /// <summary>The graphics adapter with the chosen id is not present, or its driver does not offer it.</summary>
     public const string GpuAdapterMissing = "GpuAdapterMissing";
     /// <summary>The embedding model could not process a text.</summary>
@@ -392,6 +397,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.EmbeddingDirectMlTooOld] = "The DirectML library {Version} is too old; the version {Lowest} or a newer one is needed.",
         [EngineMessageCodes.EmbeddingDirectMlInUse] =
             "Another DirectML library is in use already; the application has to restart before it can use a different one.",
+        [EngineMessageCodes.EmbeddingProviderLibraryFailed] = "The provider library for the device cannot be used ({Reason}).",
         [EngineMessageCodes.EmbeddingTextFailed] = "The embedding model could not process a text ({Error}).",
         [EngineMessageCodes.EmbeddingIncomplete] = "Not all passages could be embedded ({Error}); they stay pending and the next run tries them again.",
         [EngineMessageCodes.VectorSpaceMismatch] = "The collection has vectors of another embedding model ({Stored} instead of {Requested}).",
