@@ -438,7 +438,20 @@ weights of the model.
 | `EmbeddingProbes` | `KeyFor` (the key of the probe vectors of a space) and `Compare` (the smallest cosine; 0 when they cannot be compared) |
 | `OnnxRuntimeSetup.Prepare` | for an `InferenceSession` of the application: switches the telemetry off and checks the native library. Call it before every session |
 
-They give the same ids and vectors as the provider. Only the session and `Prepare` need the native library. A correction that changes the ids of a valid file is announced
+**Tokenizers.** `EmbeddingTokenizer.Load` and the provider read these kinds of `tokenizer.json`:
+
+| Kind | Examples |
+|---|---|
+| WordPiece | BERT, bge, MiniLM, gte |
+| Unigram (SentencePiece) | multilingual-e5, bge-m3 |
+| BPE with byte tokens (SentencePiece) | EmbeddingGemma |
+| byte-level BPE with a pattern of its own | Qwen |
+| byte-level BPE with `use_regex` | GPT-2, RoBERTa, ModernBERT |
+
+A step the engine does not know is refused, because other ids give wrong vectors without an error. Not supported are BPE files with a prefix or
+suffix for parts of words.
+
+The building blocks give the same ids and vectors as the provider. Only the session and `Prepare` need the native library. A correction that changes the ids of a valid file is announced
 in the changelog under "Index rebuild required". The provider also cuts a text at 256 characters per allowed token before it encodes it;
 `Encode` does not, so an application cuts very long texts itself. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#below-the-provider) of the package.

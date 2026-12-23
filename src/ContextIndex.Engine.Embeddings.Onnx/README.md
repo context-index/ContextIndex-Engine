@@ -56,7 +56,8 @@ Set `OnnxEmbeddingOptions.ProbeVectors`, so that the other device is compared wi
 
 An application that runs a model itself can use parts alone. The first two need no native library and load no model.
 
-- `EmbeddingTokenizer.Load` reads the `tokenizer.json` of a model (WordPiece, BPE, Unigram). The result turns text into token ids, or counts
+- `EmbeddingTokenizer.Load` reads the `tokenizer.json` of a model (WordPiece, Unigram, and BPE including GPT-2, RoBERTa and
+  ModernBERT). The result turns text into token ids, or counts
   the tokens of a text.
 - `VectorPooling` turns the token states of a model into one vector, in the same way as the provider.
 - `OnnxEmbeddingSession` is one model on one device: token ids in, finished vectors out. The application forms the batches.

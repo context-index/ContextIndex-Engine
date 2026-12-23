@@ -9,8 +9,21 @@ All packages share one version. A change of the index format is listed under "In
 
 ## Unreleased
 
-New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
+New public API, no change of existing signatures, stored data or schema versions. An index rebuild is required only for the models under
+"Index rebuild required".
 
+### Index rebuild required
+
+- Only for an embedding model of your own with a byte-level BPE `tokenizer.json`; the models in `OnnxEmbeddingModels` keep their token ids. Some
+  files were accepted, but gave other ids than the model was trained with, so the vectors were poor: files whose `ByteLevel` step does not
+  name `use_regex` (for example `all-distilroberta-v1`), files with `add_prefix_space` after a `Split` step, and texts with an added token that has
+  `lstrip`, `rstrip`, `single_word` or `normalized`. The ids are now correct. Give such a model another `SpaceVariant` or `Revision` and index again.
+
+### Changes
+
+- Tokenizers (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingTokenizer.Load` and the provider now read byte-level BPE files with `use_regex`, the form
+  of GPT-2, RoBERTa and ModernBERT, also the older files that name neither `use_regex` nor the type of the model. The token ids are those of the
+  `tokenizers` library of Hugging Face. `docs/PACKAGES.md`, "Search by meaning".
 - Kinds of devices: `EmbeddingDeviceKind` and `EmbeddingDeviceInfo` (`ContextIndex.Engine.Abstractions`) tell a processor, a GPU and an NPU
   apart. A device of an application says what it is with `IExecutionProviderModule.Info`; without it, everything but `cpu` counts as a GPU, as
   before. `ResourceLimits.AllowNpu` allows or forbids NPUs on their own; without a value, `AllowGpu` decides for both, as before. `ToString()`,
