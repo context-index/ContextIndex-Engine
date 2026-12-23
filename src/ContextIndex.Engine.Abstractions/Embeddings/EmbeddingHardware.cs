@@ -46,7 +46,7 @@ public interface ISpeedSampleStore
     ValueTask<IReadOnlyList<SpeedMeasurement>> ReadAsync(CancellationToken cancellationToken = default);
 }
 
-/// <summary>What became of a device when a model was loaded.</summary>
+/// <summary>What became of a device when a model was loaded, or afterwards (<see cref="Lost"/>).</summary>
 public enum EmbeddingDeviceState
 {
     /// <summary>The device computes vectors.</summary>
@@ -61,6 +61,12 @@ public enum EmbeddingDeviceState
     /// (<see cref="IDeviceVectorPolicy"/>) is <see cref="Active"/>.
     /// </summary>
     Inconsistent,
+
+    /// <summary>
+    /// The device worked after the load and then stopped, for example because its driver was reset or the card was removed: a text and then a
+    /// short test text failed on it. Its texts get errors; no other device takes over by itself.
+    /// </summary>
+    Lost,
 }
 
 /// <summary>A device that was tried when a model was loaded.</summary>
@@ -71,7 +77,8 @@ public sealed record EmbeddingDeviceStatus(string DeviceId, EmbeddingDeviceState
     /// <summary>
     /// The type of the error for <see cref="EmbeddingDeviceState.Failed"/>, or <see cref="EngineMessageCodes.EmbeddingDeviceMismatch"/> for
     /// a device that does not fit the stored probe vectors, or <see cref="EngineMessageCodes.GpuAdapterMissing"/> for a graphics adapter that is
-    /// not present. Never a message: it could contain a path.
+    /// not present, or <see cref="EngineMessageCodes.EmbeddingDeviceLost"/> for <see cref="EmbeddingDeviceState.Lost"/>. Never a message: it could
+    /// contain a path.
     /// </summary>
     public string? Error { get; init; }
 

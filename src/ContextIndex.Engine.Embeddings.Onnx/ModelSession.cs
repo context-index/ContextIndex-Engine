@@ -34,6 +34,21 @@ internal sealed class ModelSession : IDisposable
         _output = SelectOutput(model.Pooling, [.. session.OutputMetadata.Keys]);
     }
 
+    /// <summary>Opens a session and checks it against the definition; one that does not fit is closed.</summary>
+    public static ModelSession Open(Func<InferenceSession> open, OnnxEmbeddingModel model, int padId)
+    {
+        var session = open();
+        try
+        {
+            return new ModelSession(session, model, padId);
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>The output that fits the pooling.</summary>
     internal static string SelectOutput(EmbeddingPooling pooling, IReadOnlyCollection<string> outputs)
     {
@@ -144,10 +159,31 @@ internal sealed class ModelSession : IDisposable
 }
 
 /// <summary>A device that is in use, with the inferences it may run at the same time.</summary>
-internal sealed record PooledDevice(IExecutionProviderModule Module, ModelSession Session, int Slots, bool PadsBatches)
+internal sealed record PooledDevice(IExecutionProviderModule Module, ModelSession Session, int Slots, bool PadsBatches) : IDisposable
 {
+    /// <summary>The sessions of the slots after the first one, when every slot has its own; empty when all slots share <see cref="Session"/>.</summary>
+    public IReadOnlyList<ModelSession> MoreSessions { get; init; } = [];
+
+    /// <summary>The most padded tokens in one of its batches.</summary>
+    public required int MaxBatchTokens { get; init; }
+
     /// <summary>Its vectors differ from the stored ones, and its results say so.</summary>
     public bool Deviates { get; init; }
+
+    /// <summary>Shared by the copies for the slots.</summary>
+    public DeviceHealth Health { get; } = new();
+
+    /// <summary>The device as one of its slots uses it.</summary>
+    public PooledDevice ForSlot(int slot) => slot == 0 || MoreSessions.Count == 0 ? this : this with { Session = MoreSessions[slot - 1] };
+
+    public void Dispose()
+    {
+        Session.Dispose();
+        foreach (var session in MoreSessions)
+        {
+            session.Dispose();
+        }
+    }
 }
 
 /// <summary>A loaded model: its tokenizer and its devices.</summary>
@@ -171,6 +207,12 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
 
     /// <summary>Loaded without the GPUs of the devices, because the resource budget did not allow them.</summary>
     public bool WithoutGpu { get; init; }
+
+    /// <summary>What became of the devices at the load and since; guarded by the provider.</summary>
+    public required IReadOnlyList<EmbeddingDeviceStatus> Statuses { get; set; }
+
+    /// <summary>The token ids of the shortest probe text, to tell a lost device from a text it cannot process.</summary>
+    public required int[] ShortestProbe { get; init; }
 
     /// <summary>Why the device may not compute passages; null when it may.</summary>
     public EngineMessage? PassagesRefused { get; init; }
@@ -197,7 +239,7 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
     {
         foreach (var device in devices)
         {
-            device.Session.Dispose();
+            device.Dispose();
         }
         _available.Dispose();
     }
@@ -205,5 +247,5 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
     private static IEnumerable<PooledDevice> Interleave(IReadOnlyList<PooledDevice> devices) =>
         devices.SelectMany(device => Enumerable.Range(0, device.Slots).Select(slot => (device, slot)))
             .OrderBy(entry => entry.slot)
-            .Select(entry => entry.device);
+            .Select(entry => entry.device.ForSlot(entry.slot));
 }

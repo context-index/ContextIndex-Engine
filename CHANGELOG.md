@@ -11,6 +11,22 @@ All packages share one version. A change of the index format is listed under "In
 
 New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
 
+- Tuning and measuring per device (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.WithTuning` gives one device its own
+  `MaxBatchTokens` and `ParallelBatches` (`EmbeddingDeviceTuning`), and `OnnxEmbeddingSession.Measure` returns the speed of a device with such
+  values (`EmbeddingDeviceMeasurement`). The application chooses when to measure and what to use; without a tuning nothing changes.
+  `docs/PACKAGES.md`, "Search by meaning".
+- A graph file per device (`ContextIndex.Engine.Embeddings.Onnx`): `OnnxEmbeddingOptions.Graphs` and an overload of
+  `OnnxEmbeddingSession.OpenAsync` take an `IModelGraphSource`. It gives a device another form of the same graph from a file of the
+  application (`ModelGraphLease`), for example without an operator the GPU cannot run itself. The application makes the file, checks it and
+  holds it while it is loaded; the package rewrites and downloads nothing. The vector space stays the same, and the device check compares the
+  result. Without a source nothing changes. `docs/PACKAGES.md`, "Search by meaning".
+- `ContextIndex.Engine.Embeddings.Onnx`: `OnnxEmbeddingSession`, one model on one device for an application that forms its own batches. It gives
+  the vectors and the error codes of the provider, is safe with several threads and can be disposed during calls. `EmbeddingProbes` has the
+  key and the comparison of the probe vectors, and `OnnxEmbeddingSession.ComputeProbes` computes them. `OnnxRuntimeSetup.Prepare` switches
+  the telemetry of ONNX Runtime off before a session of the application. `docs/PACKAGES.md`, "Search by meaning".
+- Fixed in `ContextIndex.Engine.Embeddings.Onnx`: with `BatchesPerDevice` above 1, a DirectML device ran several inferences of one session at
+  the same time, which DirectML does not support. Now every slot has a session of its own, which needs more memory on the GPU. The default
+  of 1 is not affected. Modules of an application can ask for the same with `IExecutionProviderModule.AllowsConcurrentRuns`.
 - `ContextIndex.Engine.Embeddings.Onnx`: the tokenizers and the pooling are public, for an application that runs a model itself.
   `EmbeddingTokenizer.Load` reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`; `VectorPooling` has `Pool`, `Finish` and
   `CosineSimilarity` with checked arguments. Both need no native library. The provider uses the same code as before, and its vectors, codes
@@ -23,6 +39,12 @@ New public API, no change of existing signatures, stored data or schema versions
   `UseAndMarkBelow`. The default refuses a device below 0.99, as before. `EmbeddingDeviceStatus.StoredCosine` and `Decision` say what was
   found; `EmbeddingResult.DeviceId` and `Deviates` say which device computed a text and whether it deviates.
 - `OnnxEmbeddingModel.SpaceVariant` gives the vectors of one model a space of their own. Without it every `VectorSpace.Id` stays the same.
+- `OnnxEmbeddingProvider.ChangeDevices` replaces the devices of a provider for the next call, for example after a changed setting. Running
+  calls finish on the old devices, and a load that is still running for them is discarded. The vector space and its id do not change.
+- A device other than the processor that stops working after the load is recognised (`ContextIndex.Engine.Embeddings.Onnx`): after a text
+  that failed alone, a short test text runs on it, and when that fails too, `OnnxEmbeddingProvider.Devices` has the new state
+  `EmbeddingDeviceState.Lost` with the new code `EngineMessageCodes.EmbeddingDeviceLost`. Its texts fail as before, with the same code, and no
+  other device takes over by itself: the application calls `ChangeDevices`. `docs/PACKAGES.md`, "Search by meaning".
 - `ToString()`, the equality and the JSON of `EmbeddingDeviceStatus` and `EmbeddingResult` include the new members.
 - Graphics adapters under ids of the application (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.DirectMlAdapter(hostId, pick)`.
   An application that has stored ids in a format of its own picks the adapter itself at every load; the engine never reads the id. A card

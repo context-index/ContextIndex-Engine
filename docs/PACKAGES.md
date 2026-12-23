@@ -51,7 +51,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (file lists and downloads) | none |
-| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer` and `VectorPooling` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
+| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `IModelGraphSource` (a graph file per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
@@ -396,6 +396,34 @@ To keep the vectors of such a device apart instead, create a second provider for
 added to `VectorSpace.Id`, so the two kinds of vectors never meet in one ranking, and the passages are embedded again. Without a variant the id
 stays as it was.
 
+**Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
+its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still
+running for the old ones is discarded, and the calls that wait for it get the new devices. The model is loaded again also when the devices are
+the same. New devices are checked like those of any load: set `ProbeVectors`, or nothing compares them with the ones that made the index.
+
+**A lost device.** The driver of a GPU can be reset, or the card removed, while a model is loaded. ONNX Runtime reports that with the same
+exception as a text it cannot process. So when a text fails alone on a device other than the processor, the provider runs a short test text there.
+When that fails too, the device is lost:
+
+- `OnnxEmbeddingProvider.Devices` has the state `Lost` and the error `EmbeddingDeviceLost` for it.
+- Its texts fail with `EmbeddingTextFailed`; in an index the passages stay pending. Vectors that were finished are kept.
+- **No other device takes over by itself**, also when the list names one. That list is for a load: after an idle time (`UnloadAfter`) or
+  `Unload` the next call loads the model again, begins with the first device and uses the next one when it cannot be opened.
+- With `DeviceUse.All` the lost device keeps getting its share of the texts, and these fail; the results of the other devices are not affected.
+- A device that computes a text again is `Active` again.
+
+The application decides what happens then, for example:
+
+```csharp
+if (provider.Devices.Any(device => device.State == EmbeddingDeviceState.Lost))
+{
+    provider.ChangeDevices([ExecutionProviders.Cpu]); // or the same list, to open the GPU again
+    // Then embed again what failed; CollectionEmbedder continues with the pending passages.
+}
+```
+
+A call that hangs in a driver is not recognised, and a text that needs more memory than the GPU has fails alone, without the device being lost.
+
 **Memory.** The model is loaded by the first call and unloaded after `UnloadAfter` (10 minutes) without use. `MemoryBudgetBytes` limits the
 working memory of the inferences that run at the same time. It works with an estimate, not with measured memory, and does not include the
 weights of the model.
@@ -406,11 +434,54 @@ weights of the model.
 |---|---|
 | `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid` |
 | `VectorPooling` | `Pool` (mean, first or last token), `Finish` (cut, then normalise; null for a vector that cannot be used) and `CosineSimilarity`, with checked arguments |
+| `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`, `Measure` the speed of the device. The application chooses the device, the batches and the memory; errors have the codes of the provider |
+| `EmbeddingProbes` | `KeyFor` (the key of the probe vectors of a space) and `Compare` (the smallest cosine; 0 when they cannot be compared) |
+| `OnnxRuntimeSetup.Prepare` | for an `InferenceSession` of the application: switches the telemetry off and checks the native library. Call it before every session |
 
-They need no native library and give the same ids and vectors as the provider. A correction that changes the ids of a valid file is announced
+They give the same ids and vectors as the provider. Only the session and `Prepare` need the native library. A correction that changes the ids of a valid file is announced
 in the changelog under "Index rebuild required". The provider also cuts a text at 256 characters per allowed token before it encodes it;
 `Encode` does not, so an application cuts very long texts itself. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#below-the-provider) of the package.
+
+**One inference at a time.** DirectML does not support several inferences of one session at the same time. `IExecutionProviderModule` says so with
+`AllowsConcurrentRuns`; a device of the host that does not have the member allows them. Where it is false, the inferences of an
+`OnnxEmbeddingSession` wait for each other, and the provider opens one session per slot (`BatchesPerDevice`, or `Parallelism` for a device
+without batches). Each session has its own copy of the weights in the memory of the device. A session that cannot be opened, for example for
+lack of memory, only costs its slot. With the default of 1 nothing changes.
+
+**Tuning per device.** `ExecutionProviders.WithTuning(device, tuning)` gives one device values of its own, for example small batches for an
+integrated GPU. A device of the host can return them itself (`IExecutionProviderModule.Tuning`).
+
+| `EmbeddingDeviceTuning` | Replaces, for this device |
+|---|---|
+| `MaxBatchTokens` | `OnnxEmbeddingOptions.MaxBatchTokens` |
+| `ParallelBatches` | `BatchesPerDevice`, or `Parallelism` for a device without batches. Where a session runs one inference at a time, each one is a session with its own copy of the weights |
+
+A null leaves the option. The id of the device, its vectors and `MemoryBudgetBytes` do not change. To find good values, an application opens an
+`OnnxEmbeddingSession` and calls `Measure` with texts of its own and different values. The result, `EmbeddingDeviceMeasurement`, has the device, the
+texts, the tokens and the duration. `Measure` does not look at the vectors: compare `ComputeProbes()` with the stored ones first. The engine
+decides and stores nothing here: both records can be written as JSON to a store of the application. Example: the
+[README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#measuring-a-device) of the package.
+
+**A graph file per device.** Some devices need another form of the same graph, for example because they have no kernel for an operator and would
+copy the values to the processor and back in every layer. `OnnxEmbeddingOptions.Graphs`, or the argument `graphs` of
+`OnnxEmbeddingSession.OpenAsync`, takes an `IModelGraphSource` of the application:
+
+- It is asked once per device and load and returns a `ModelGraphLease` with the full path of the file, or null for the `ModelFile` of the
+  definition. The package neither rewrites nor downloads a graph. The files of the definition must still be there and are checked as before.
+- **The application answers for the content.** The checksums of the model folder do not cover the file: make it or compare it just before,
+  and hold it until the lease is disposed. Do not return a file only because it lies in a shared folder.
+- The lease is disposed when the sessions of the device exist. For a device that deviates from the stored vectors that is the end of the load,
+  because it may be opened again; so the leases of several devices can be open at the same time.
+- An exception, or a file that does not exist, makes the device `Failed`, and the next one is tried. The original graph never takes its place.
+- **The graph must compute the same vectors.** It is not a part of `VectorSpace`. With `ProbeVectors` the device check compares the result with the
+  index, and a wrong graph is refused like a device that does not fit. For other vectors, set another `Revision` or `SpaceVariant`.
+- A graph with weights in a second file must lie where its relative paths lead to them.
+
+Example: the [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#a-graph-file-per-device) of the package.
+
+An index that has vectors but no probe vectors gets those of the first device that loads the model, also when another one made the index. To
+avoid it, open an `OnnxEmbeddingSession` on the device that made the index and save `ComputeProbes()` under `EmbeddingProbes.KeyFor(space)` first.
 
 **Native library.** The package depends on `Microsoft.ML.OnnxRuntime.Managed` only, version 1.24.4 or newer. The host adds the native
 package of the same or a newer version. The `onnxruntime.dll` of Windows itself is not used ([PLATFORMS.md](PLATFORMS.md), "When a file is

@@ -9,7 +9,8 @@ using ContextIndex.Engine.Embeddings.Onnx;
 using ContextIndex.Engine.Embeddings.Onnx.Tests;
 
 // Uses the tokenizer and the pooling, which need no native library. Then it embeds one word and prints the result or the error code with its
-// values, then every ONNX Runtime library that is in the process.
+// values, then every ONNX Runtime library that is in the process. A session of its own and the setup must end in the same way as the provider;
+// a line is printed only when they do not.
 using var model = new TestModel();
 var tokens = EmbeddingTokenizer.Load(Path.Combine(model.Folder, "tokenizer.json")).Encode("red", 8);
 if (tokens.Length != 3 || VectorPooling.Finish(VectorPooling.Pool(EmbeddingPooling.Mean, [3, 4], 0, 1, 1, 2), 2, EmbeddingNormalization.L2) is null)
@@ -17,6 +18,7 @@ if (tokens.Length != 3 || VectorPooling.Finish(VectorPooling.Pool(EmbeddingPooli
     Console.WriteLine("The tokenizer or the pooling does not work.");
 }
 await using var provider = new OnnxEmbeddingProvider(TestModel.Definition, model.Source);
+string? code = null;
 try
 {
     var result = (await provider.EmbedAsync(["red"], EmbeddingPurpose.Query))[0];
@@ -24,12 +26,20 @@ try
 }
 catch (EmbeddingException exception)
 {
-    Console.WriteLine(exception.ErrorCode);
+    code = exception.ErrorCode;
+    Console.WriteLine(code);
     foreach (var (name, value) in exception.EngineMessage.Args.OrderBy(arg => arg.Key, StringComparer.Ordinal))
     {
         Console.WriteLine($"{name}={value}");
     }
 }
+await ExpectAsync("Prepare", () => Task.Run(OnnxRuntimeSetup.Prepare));
+await ExpectAsync("OpenAsync", async () =>
+{
+    using var session = await OnnxEmbeddingSession.OpenAsync(
+        TestModel.Definition, new ModelFolderLease(model.Folder), ExecutionProviders.Cpu, EmbeddingTokenizer.Load(Path.Combine(model.Folder, "tokenizer.json")));
+    session.Run([tokens], tokens.Length);
+});
 using var process = Process.GetCurrentProcess();
 foreach (ProcessModule library in process.Modules)
 {
@@ -37,5 +47,22 @@ foreach (ProcessModule library in process.Modules)
         && !library.ModuleName.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase))
     {
         Console.WriteLine(library.FileName);
+    }
+}
+
+async Task ExpectAsync(string name, Func<Task> action)
+{
+    string? actual = null;
+    try
+    {
+        await action();
+    }
+    catch (EmbeddingException exception)
+    {
+        actual = exception.ErrorCode;
+    }
+    if (actual != code)
+    {
+        Console.WriteLine($"{name}: {actual ?? "no error"}");
     }
 }

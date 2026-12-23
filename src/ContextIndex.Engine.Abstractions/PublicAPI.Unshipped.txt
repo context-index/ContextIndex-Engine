@@ -174,6 +174,7 @@ ContextIndex.Engine.Embeddings.EmbeddingDeviceState
 ContextIndex.Engine.Embeddings.EmbeddingDeviceState.Active = 0 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceState
 ContextIndex.Engine.Embeddings.EmbeddingDeviceState.Failed = 1 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceState
 ContextIndex.Engine.Embeddings.EmbeddingDeviceState.Inconsistent = 2 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceState
+ContextIndex.Engine.Embeddings.EmbeddingDeviceState.Lost = 3 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceState
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus!
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.BatchIndependent.get -> bool
@@ -1391,6 +1392,7 @@ const ContextIndex.Engine.EngineMessageCodes.DocumentTooLarge = "DocumentTooLarg
 const ContextIndex.Engine.EngineMessageCodes.DuplicateKeyInBatch = "DuplicateKeyInBatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionTooLarge = "EditionTooLarge" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceLost = "EmbeddingDeviceLost" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingIncomplete = "EmbeddingIncomplete" -> string!

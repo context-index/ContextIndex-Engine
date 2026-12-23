@@ -30,13 +30,36 @@ await using var engine = await EngineBuilder.Create().UseStore(store).UseEmbeddi
 Without `IndexEngine`, call `CollectionEmbedder` after an index run and set `HybridSearchOptions.EmbedderFor` to
 `provider.ToQueryEmbedder()`.
 
+## Another device, or a lost one
+
+`provider.ChangeDevices(devices)` replaces the devices for the next call; running calls finish on the old ones. When a GPU stops working during a
+call, its texts fail and `provider.Devices` says `Lost`. No other device takes over by itself, so the application decides:
+
+<!-- snippet: params OnnxEmbeddingProvider provider, IReadOnlyList<string> passages -->
+```csharp
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+var results = await provider.EmbedAsync(passages, EmbeddingPurpose.Passage);
+if (provider.Devices.Any(device => device.State == EmbeddingDeviceState.Lost))
+{
+    provider.ChangeDevices([ExecutionProviders.Cpu]);
+    string[] failed = [.. passages.Where((_, index) => results[index].Error is not null)];
+    var repaired = await provider.EmbedAsync(failed, EmbeddingPurpose.Passage);
+}
+```
+
+Set `OnnxEmbeddingOptions.ProbeVectors`, so that the other device is compared with the vectors the index has. Details:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
+
 ## Below the provider
 
-An application that runs a model itself can use two parts alone. Both need no native library and load no model.
+An application that runs a model itself can use parts alone. The first two need no native library and load no model.
 
 - `EmbeddingTokenizer.Load` reads the `tokenizer.json` of a model (WordPiece, BPE, Unigram). The result turns text into token ids, or counts
   the tokens of a text.
 - `VectorPooling` turns the token states of a model into one vector, in the same way as the provider.
+- `OnnxEmbeddingSession` is one model on one device: token ids in, finished vectors out. The application forms the batches.
 
 <!-- snippet: params string modelFolder, float[] states -->
 ```csharp
@@ -53,6 +76,116 @@ float[]? vector = VectorPooling.Finish(pooled, dimensions: 384, EmbeddingNormali
 ```
 
 `Load` fails with `EmbeddingModelInvalid` for a missing, damaged or unsupported file. `Finish` returns null for a vector that cannot be used.
+
+With a session, the application chooses the device and the batch, and the package does the rest:
+
+<!-- snippet: params string modelsFolder -->
+```csharp
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+var model = OnnxEmbeddingModels.Find("multilingual-e5-small")!;
+IEmbeddingModelSource source = new FolderModelSource(modelsFolder);
+
+OnnxEmbeddingSession session;
+IEmbeddingTokenizer tokenizer;
+// The files are checked and stay unchanged until the lease is disposed; the session does not need them afterwards.
+using (var folder = await source.OpenModelAsync(model.Id) ?? throw new FileNotFoundException("The model is not installed."))
+{
+    tokenizer = EmbeddingTokenizer.Load(Path.Combine(folder.Folder, model.TokenizerFile));
+    session = await OnnxEmbeddingSession.OpenAsync(model, folder, ExecutionProviders.Cpu, tokenizer);
+}
+using (session)
+{
+    string[] passages = ["Orders are shipped after the payment.", "Returns are free for 30 days."];
+    int[][] ids = [.. passages.Select(passage => tokenizer.Encode(model.PassagePrefix + passage, model.MaxInputTokens))];
+    float[]?[] vectors = session.Run(ids, paddedLength: ids.Max(text => text.Length));
+}
+```
+
+- `Run` may be called from several threads. `Dispose` returns at once, and the calls that have begun finish.
+- DirectML runs one inference at a time per session, so calls on one session wait for each other. Open several sessions for more; each has its
+  own copy of the weights.
+- `ComputeProbes` gives the vectors an index keeps to check other devices against. For an index that has vectors but none of these, save them
+  with a session on the device that made it, under `EmbeddingProbes.KeyFor(model.Space)`, before a provider loads the model.
+- `Measure` gives the speed of the device ([below](#measuring-a-device)).
+- Before an `InferenceSession` of your own, call `OnnxRuntimeSetup.Prepare()`: it switches the telemetry off and checks the native library.
+
+### Measuring a device
+
+The package measures and accepts values. When to measure, with which texts, and what counts as faster is a decision of your application.
+Open one session per device, check that it fits the index, measure it with several values, and keep the best ones in a store of your own:
+
+<!-- snippet: params OnnxEmbeddingSession session, IExecutionProviderModule device, int[][] ids, IProbeVectorStore probes -->
+```csharp
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+// Only a device that fits the vectors of the index is worth measuring. 0.99 is the limit of the provider.
+var stored = await probes.ReadAsync(EmbeddingProbes.KeyFor(session.Model.Space));
+var current = session.ComputeProbes();
+if (current is not null && (stored is null || EmbeddingProbes.Compare(stored, current) >= 0.99))
+{
+    // ids: the token ids of a few hundred passages of your index.
+    var best = new[] { 2_048, 8_192, 16_384 }
+        .Select(tokens => new EmbeddingDeviceTuning { MaxBatchTokens = tokens })
+        .Select(tuning => (Tuning: tuning, Result: session.Measure(ids, tuning, TimeSpan.FromSeconds(2))))
+        .MaxBy(measured => measured.Result.TextsPerSecond);
+    Console.WriteLine($"{best.Result.DeviceId}: {best.Result.TextsPerSecond:F0} texts per second with {best.Tuning.MaxBatchTokens} tokens");
+
+    var options = new OnnxEmbeddingOptions { Devices = [ExecutionProviders.WithTuning(device, best.Tuning), ExecutionProviders.Cpu] };
+}
+```
+
+- `Measure` warms the device up with one batch, then runs whole passes over the texts in the batches the provider would form.
+- A batch that needs more memory than the device has fails with `EmbeddingTextFailed`. The session stays usable: try smaller batches.
+- On a device that runs one inference at a time per session (DirectML), `Measure` refuses `ParallelBatches` above 1. Open as many sessions,
+  measure them at the same time, and add up `TextsPerSecond`.
+- A tuning changes neither the vectors nor the id of the device. `MemoryBudgetBytes` of the provider can still make a batch smaller.
+
+## A graph file per device
+
+A device can load another form of the same graph, for example one without an operator that the GPU cannot run itself. Your application makes the
+file and decides which device gets it; the package rewrites and downloads nothing.
+
+<!-- snippet: types -->
+```csharp
+using System.Security.Cryptography;
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+/// <summary>Gives every DirectML device a rewritten graph. The file stays in the cache, its checksum with the settings of the application.</summary>
+sealed class DirectMlGraphs(string cacheFile, string sha256) : IModelGraphSource
+{
+    public async ValueTask<ModelGraphLease?> OpenGraphAsync(
+        OnnxEmbeddingModel model, ModelFolderLease folder, string deviceId, CancellationToken cancellationToken = default)
+    {
+        if (model.Id != "multilingual-e5-small" || !deviceId.StartsWith("directml:", StringComparison.Ordinal))
+        {
+            return null;   // the graph of the model folder
+        }
+        // Open for reading only, so on Windows nobody can change the file between this check and the end of the load.
+        var file = new FileStream(cacheFile, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            var actual = Convert.ToHexString(await SHA256.HashDataAsync(file, cancellationToken));
+            return string.Equals(actual, sha256, StringComparison.OrdinalIgnoreCase)
+                ? new ModelGraphLease(cacheFile, file)
+                : throw new InvalidDataException("The rewritten graph was changed.");
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+    }
+}
+```
+
+Set it as `OnnxEmbeddingOptions.Graphs`, or pass it to `OnnxEmbeddingSession.OpenAsync`. When it throws, the device fails and the next one is tried.
+The graph must compute the same vectors: it is not a part of the vector space. `OnnxEmbeddingOptions.ProbeVectors` compares the result with
+the index and refuses a graph that does not fit. Rules and lifetime:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
 
 ## The native library
 
