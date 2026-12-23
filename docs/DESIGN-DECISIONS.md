@@ -108,3 +108,16 @@ revision includes them.
 | F6 | Facts from the code analyzers of the engine | Not now: only the extension points. |
 | F7 | Filtering facts by attributes of their document | A general attribute filter in `SearchFilter`, for searches and facts alike, as its own proposal. |
 | F8 | Slices per preview | Slices 1 to 6 first, 7 and 8 in the next preview. |
+
+## 2026-12-23: embedding runtime (`docs/proposals/EMBEDDING-RUNTIME.md`)
+
+| # | Question | Decision |
+|---|---|---|
+| R-Q1 | Schedulers that come with the engine | `AllDevices` and `Only` first; a scheduler that learns from measured speeds as a slice after R3. |
+| R-Q2 | Settings for the NPU providers of each vendor | The application passes them as data; tested values per vendor only after a test on its hardware. |
+| R-Q3 | Which NPU first | The one the project has hardware for; the others are marked "not tested". |
+| R-Q4 | Who fetches DirectML | The application, with `ExtractAsync` for the safe part. |
+| R-Q5 | Graph changes for DirectML and WebGPU | Both imported as ready-made graph sources after S8 and R7, off by default. |
+| R-Q6 | Is a pool ever the default | No, only with a scheduler. |
+| R-Q7 | An assumed value in a model from a repository | The model is usable and the finding says `Assumed`. |
+| R-Q8 | Previews | Three steps: R1 to R3 with R8; then R9 to R12; then R4 to R7. |
