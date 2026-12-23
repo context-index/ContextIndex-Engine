@@ -11,7 +11,7 @@ namespace ContextIndex.Engine.Embeddings.Onnx;
 
 /// <summary>Turns text into the token ids an embedding model expects, including the model's special tokens.</summary>
 /// <remarks>
-/// The tokenizers of <see cref="EmbeddingTokenizer.Load"/> do not change after loading and are safe to use from several threads; an
+/// The tokenizers of <see cref="EmbeddingTokenizer.Load(string)"/> do not change after loading and are safe to use from several threads; an
 /// implementation of an application should be, too. A member added to this interface later has a default body.
 /// </remarks>
 public interface IEmbeddingTokenizer
