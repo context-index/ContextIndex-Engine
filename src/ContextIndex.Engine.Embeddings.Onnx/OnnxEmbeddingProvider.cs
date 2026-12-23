@@ -70,7 +70,9 @@ public sealed record OnnxEmbeddingOptions
     /// </summary>
     public int BatchesPerDevice { get; init; } = 1;
 
-    /// <summary>The most padded tokens in one batch.</summary>
+    /// <summary>
+    /// The most padded tokens in one batch. A device with fixed shapes (<see cref="IExecutionProviderModule.Shapes"/>) has batches of their size.
+    /// </summary>
     public int MaxBatchTokens { get; init; } = 8_192;
 
     /// <summary>
@@ -662,14 +664,15 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                     statuses.Add(lostStatus);
                     continue;
                 }
-                InferenceSession? opened = null;
+                ModelSession? opened = null;
                 DeviceGraph? graph = null;
                 try
                 {
+                    var shapes = FixedShapes.Of(module, _model);
                     graph = await DeviceGraph.OpenAsync(_options.Graphs, _model, lease, modelPath, module.DeviceId, cancellationToken);
                     ReportLibrary(module);
-                    opened = Open(module, graph);
-                    var session = new ModelSession(opened, _model, tokenizer.PadId, ModelSession.TurnOf(module));
+                    var session = opened = ModelSession.Open(Open, module, shapes, graph, _model, tokenizer.PadId, cancellationToken);
+                    session.CheckShapes(probes, cancellationToken);
                     var vectors = RunProbes(session, probes, cancellationToken);
                     var status = new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Active);
                     if (comparedWith is { } comparison)
@@ -686,7 +689,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                                 Add(module, session, graph, vectors, status);
                                 break;
                             }
-                            ModelSession.Close(opened, ModelSession.TurnOf(module));
+                            opened.Dispose();
                             if (status.Decision == DeviceVectorDecision.Refuse)
                             {
                                 mismatch ??= Mismatch(status);
@@ -703,7 +706,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                     status = status with { MinCosine = reference is null ? null : MinCosine(reference, vectors) };
                     if (status.MinCosine < MinDeviceCosine)
                     {
-                        ModelSession.Close(opened, ModelSession.TurnOf(module));
+                        opened.Dispose();
                         statuses.Add(status with { State = EmbeddingDeviceState.Inconsistent });
                         continue;
                     }
@@ -712,7 +715,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 }
                 catch (Exception exception)
                 {
-                    ModelSession.Close(opened, ModelSession.TurnOf(module));
+                    opened?.Dispose();
                     if (exception is OperationCanceledException)
                     {
                         throw;
@@ -777,7 +780,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             IExecutionProviderModule module, ModelSession session, DeviceGraph graph, float[]?[] vectors, EmbeddingDeviceStatus status, int? place = null)
         {
             var independent = !module.UsesBatches
-                || MinCosine(vectors, session.Run(probes, Padded(probes.Max(probe => probe.Length)), cancellationToken)) >= MinBatchCosine;
+                || MinCosine(vectors, session.RunTogether(probes, cancellationToken)) >= MinBatchCosine;
             status = status with { State = EmbeddingDeviceState.Active, Error = null, BatchIndependent = independent };
             devices.Add(Pool(module, session, graph, tokenizer.PadId, module.UsesBatches && independent, cancellationToken) with
             {
@@ -804,17 +807,18 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             foreach (var (module, place, graph) in deviating)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                InferenceSession? opened = null;
+                ModelSession? opened = null;
                 try
                 {
-                    opened = Open(module, graph);
-                    var session = new ModelSession(opened, _model, tokenizer.PadId, ModelSession.TurnOf(module));
+                    var session = opened = ModelSession.Open(
+                        Open, module, FixedShapes.Of(module, _model), graph, _model, tokenizer.PadId, cancellationToken);
+                    session.CheckShapes(probes, cancellationToken);
                     Add(module, session, graph, RunProbes(session, probes, cancellationToken), statuses[place], place);
                     return;
                 }
                 catch (Exception exception)
                 {
-                    ModelSession.Close(opened, ModelSession.TurnOf(module));
+                    opened?.Dispose();
                     if (exception is OperationCanceledException)
                     {
                         throw;
@@ -880,7 +884,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             while (more.Count < slots - 1)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                more.Add(ModelSession.Open(() => Open(module, graph), _model, padId, ModelSession.TurnOf(module)));
+                more.Add(ModelSession.Open(Open, module, session.Shapes, graph, _model, padId, cancellationToken));
             }
         }
         catch (Exception)
@@ -1085,7 +1089,13 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         {
             return 1;
         }
-        var length = Padded(encoded[next[0]]!.Length);
+        var longest = encoded[next[0]]!.Length;
+        if (device.Session.PlacesFor(longest) is { } places)
+        {
+            // The device computes the whole shape in any case: fewer texts would save neither time nor memory.
+            return Math.Min(places, next.Length);
+        }
+        var length = Padded(longest);
         var byTokens = device.MaxBatchTokens / length;
         var byMemory = memoryLimit / MemoryGate.Estimate(1, length, _model.ModelDimensions);
         return (int)Math.Clamp(Math.Min(byTokens, byMemory), 1, next.Length);
@@ -1130,7 +1140,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     private async Task<(float[]?[]? Vectors, Exception? Failure)> InferAsync(
         PooledDevice device, int[][] ids, int length, CallBudget call, CancellationToken cancellationToken)
     {
-        using (await Memory.EnterAsync(MemoryGate.Estimate(ids.Length, length, _model.ModelDimensions), call.MemoryLimit, cancellationToken))
+        var (texts, tokens) = device.Session.SizeOf(ids, length);
+        using (await Memory.EnterAsync(MemoryGate.Estimate(texts, tokens, _model.ModelDimensions), call.MemoryLimit, cancellationToken))
         {
             try
             {

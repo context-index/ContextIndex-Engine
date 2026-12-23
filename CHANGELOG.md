@@ -57,6 +57,11 @@ New public API, no change of existing signatures, stored data or schema versions
   whether it is new enough, `Load` takes another one from a path, and `ExtractAsync` takes the library and its licence out of the NuGet package
   that the application has fetched. The package itself downloads nothing. A DirectML device with a library that is too old now fails with
   `EmbeddingDirectMlTooOld` instead of a general error; `EmbeddingDirectMlInUse` asks for a restart. `docs/PACKAGES.md`, "The DirectML library".
+- Fixed input sizes (`ContextIndex.Engine.Embeddings.Onnx`): a device that compiles the graph for fixed sizes, as an NPU does, names them with
+  `IExecutionProviderModule.Shapes`, or `OnnxProviderTarget.Shapes` for a provider library (`EmbeddingInputShape`; `EmbeddingInputShapes.For` has the
+  usual ones). `OnnxEmbeddingProvider` and `OnnxEmbeddingSession` then open one native session per shape and give the same vectors as before. A device
+  whose shapes are shorter than the token limit of the model fails with the new code `EngineMessageCodes.EmbeddingDeviceShapesTooShort`; no text is
+  cut for a device. Without shapes nothing changes. Tested on the processor only, not on an NPU. `docs/PACKAGES.md`, "Search by meaning".
 - `ContextIndex.Engine.Models`: two calls of `HuggingFaceClient` for a model that is not installed yet. `GetRepositoryAsync` says which commit a
   branch points to, which licence the repository states and whether its files need an account; `ReadFileAsync` reads a small file such as
   `config.json` up to a limit. Both use the `HttpClient`, the access token and the allowed hosts of the application. `docs/PACKAGES.md`,
@@ -112,6 +117,9 @@ New public API, no change of existing signatures, stored data or schema versions
 - `OnnxEmbeddingModel.WeightFiles` names the files beside the graph that hold its weights. They must exist and have a compared checksum before a load,
   like the graph. The list is empty by default and then not checked, so existing definitions work as before. `ToString()` and the equality of the
   record include the new member.
+
+- Documentation: the known limit of 0.1.0-preview.4 about the start-up event also applies to the processor build of ONNX Runtime 1.24.4 on Windows, not
+  only to the DirectML build. The processor build 1.32.0 reads the switch of the engine.
 
 ## 0.1.0-preview.4 (2026-12-23)
 

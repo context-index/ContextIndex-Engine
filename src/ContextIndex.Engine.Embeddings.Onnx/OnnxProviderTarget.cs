@@ -49,6 +49,12 @@ public sealed record OnnxProviderTarget(string DeviceId, string ProviderName)
     /// <summary>As <see cref="IExecutionProviderModule.AllowsConcurrentRuns"/>. Default: false, which is safe for every provider.</summary>
     public bool AllowsConcurrentRuns { get; init; }
 
+    /// <summary>
+    /// As <see cref="IExecutionProviderModule.Shapes"/>: the only input sizes the device can compute, for example those of
+    /// <see cref="EmbeddingInputShapes.For"/>. Default: null, any size. Without <see cref="UsesBatches"/>, a shape gets one text at a time.
+    /// </summary>
+    public IReadOnlyList<EmbeddingInputShape>? Shapes { get; init; }
+
     /// <summary>The device and the provider. The path and the options are left out: they can contain the name of a user.</summary>
     public override string ToString() => $"{nameof(OnnxProviderTarget)} {{ DeviceId = {DeviceId}, ProviderName = {ProviderName}, Kind = {Kind} }}";
 }
@@ -78,12 +84,13 @@ internal sealed class ProviderModule : IExecutionProviderModule, IProviderLibrar
         ArgumentException.ThrowIfNullOrWhiteSpace(target.ProviderName, nameof(target));
         ArgumentNullException.ThrowIfNull(target.ProviderOptions, nameof(target));
         ArgumentNullException.ThrowIfNull(target.SessionConfig, nameof(target));
-        // Copies: the application may go on using its dictionaries, and the model is loaded on another thread.
+        // Copies: the application may go on using its collections, and the model is loaded on another thread.
         _target = target with
         {
             LibraryPath = target.LibraryPath is { } path ? ProviderLibraryRegistry.FullPath(path, nameof(target)) : null,
             ProviderOptions = new Dictionary<string, string>(target.ProviderOptions),
             SessionConfig = new Dictionary<string, string>(target.SessionConfig),
+            Shapes = target.Shapes is { } shapes ? [.. shapes] : null,
         };
         _pick = pick;
         _libraries = libraries;
@@ -101,6 +108,8 @@ internal sealed class ProviderModule : IExecutionProviderModule, IProviderLibrar
     public EmbeddingDeviceTuning? Tuning { get; }
 
     public EmbeddingDeviceInfo Info { get; }
+
+    public IReadOnlyList<EmbeddingInputShape>? Shapes => _target.Shapes;
 
     public SemaphoreSlim? Turn => _target.ProviderName == WebGpuModule.ProviderName ? WebGpuModule.SharedTurn : null;
 

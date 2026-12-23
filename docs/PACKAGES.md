@@ -500,7 +500,7 @@ integrated GPU. A device of the host can return them itself (`IExecutionProvider
 
 | `EmbeddingDeviceTuning` | Replaces, for this device |
 |---|---|
-| `MaxBatchTokens` | `OnnxEmbeddingOptions.MaxBatchTokens` |
+| `MaxBatchTokens` | `OnnxEmbeddingOptions.MaxBatchTokens`; without effect on a device with fixed input sizes |
 | `ParallelBatches` | `BatchesPerDevice`, or `Parallelism` for a device without batches. Where a session runs one inference at a time, each one is a session with its own copy of the weights |
 
 A null leaves the option. The id of the device, its vectors and `MemoryBudgetBytes` do not change. To find good values, an application opens an
@@ -533,6 +533,29 @@ The constants behind a rough value come from one reference computer, so it can b
 change in any version. Set `SharesSystemMemory` for an integrated GPU: without it, it counts as a card and the value is far too high. A GPU of
 unknown vendor or memory gets a cautious value. The result is null without a measurement for an NPU, for a device of another computer, and for a
 model whose `Parameters` and `WeightBytes` are both unknown. Time for reading files and writing the index is not included.
+
+**Fixed input sizes.** Some devices compile the graph for fixed sizes before they compute, NPUs above all. Such a device of the host names them
+with `IExecutionProviderModule.Shapes`, or `OnnxProviderTarget.Shapes` for a [provider library](#provider-libraries): a list of
+`EmbeddingInputShape(Texts, Tokens)`. `EmbeddingInputShapes.For(model.MaxInputTokens)` has the usual ones: 8 texts of 128 tokens, 4 of 256 and 2 of
+512, up to the limit of the model.
+
+- A batch goes to the shortest shape that holds its texts, padded under the mask; free places get a copy of the last text, whose result is thrown
+  away. The vectors are those of a device without shapes. The stored vectors, the `VectorSpace` and the index do not change.
+- **A text is never cut for a device.** When the longest shape is shorter than `MaxInputTokens`, the device fails with
+  `EmbeddingDeviceShapesTooShort` and the next one is tried. `For` returns an empty list for a limit above 512, and an empty list fails in the same
+  way: such a model needs a longer shape of your own, or a definition with a lower limit, which is another vector space.
+- Each shape is a session with its own copy of the weights, and each slot of a device that runs one inference at a time has all of them. So
+  name few shapes.
+- The shape decides the size of a batch: `MaxBatchTokens` has no effect, and `MemoryBudgetBytes` counts the whole shape. A shape that needs more than
+  the budget runs alone. `OnnxEmbeddingSession.Run` takes at most as many texts as a shape has places for, and throws `ArgumentException` for more.
+- The shapes are compared with each other at every load (cosine 0.999), because a short probe text reaches only the shortest one. To compare the
+  device with the index, set `ProbeVectors`, as for any device.
+- The graph, in a file or in memory, is not rewritten: ONNX Runtime sets the open sizes when the session is opened. They need names in the file, as the usual exports have. A
+  file that has the size of the shape already works too. A graph with other fixed sizes, with sizes without a name or with a key/value cache as an input
+  makes the device `Failed` with the error `NotSupportedException`.
+
+Tested on the processor. No NPU was tested, and the engine compiles nothing in advance: the provider does it when the session is opened. Example: the
+[README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#fixed-input-sizes) of the package.
 
 **A graph per device.** Some devices need another form of the same graph, for example because they have no kernel for an operator and would
 copy the values to the processor and back in every layer. `OnnxEmbeddingOptions.Graphs`, or the argument `graphs` of
@@ -578,8 +601,8 @@ resolver for ONNX Runtime or uses ONNX Runtime before the engine does; a library
 The DirectML build also needs a `DirectML.dll` that is new enough: "The DirectML library" below.
 
 **Telemetry.** The package switches the telemetry of ONNX Runtime off before it creates a session, every time, also for the second attempt
-after a failed one. The DirectML build 1.24.4 still writes its start-up event to the event tracing of Windows (see the README of the package). A
-provider library can have telemetry of its own: "Provider libraries" below.
+after a failed one. The Windows builds of version 1.24.4, for the processor and for DirectML, still write a start-up event to the event tracing of
+Windows (see the README of the package). A provider library can have telemetry of its own: "Provider libraries" below.
 
 ## Several devices
 
@@ -786,6 +809,8 @@ var options = new OnnxEmbeddingOptions { Devices = [ExecutionProviders.Provider(
   and returns one; without it the device fails with `EmbeddingDeviceUnavailable` (`ambiguous`), and with `missing` when none fits.
 - **`Kind`** also decides which limit of the [resource budget](#resource-budget) applies. Without a kind, the device counts as a GPU.
 - **Defaults are the safe ones**: one text per inference, one inference at a time, one session. `UsesBatches` and `AllowsConcurrentRuns` allow more.
+- **`Shapes`** names the only input sizes of the device, as many NPUs need ("Fixed input sizes" under "Search by meaning"). Set `UsesBatches` with it:
+  otherwise each inference has one text, and the other places of the shape are computed for nothing.
 - **Without `LibraryPath`** the provider is one the application has registered, or a part of ONNX Runtime, for example `CoreML`.
 - Options are passed on unread and appear in no message, event or `ToString()`.
 - `EmbeddingProviderLibraryFailed` has a reason: `missing` (no such file), `name` (the name belongs to another file) or `load` (ONNX Runtime did not

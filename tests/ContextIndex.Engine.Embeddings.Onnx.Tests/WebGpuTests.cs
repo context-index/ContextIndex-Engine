@@ -182,18 +182,20 @@ public sealed class WebGpuTests : IDisposable
         [
             Module(), Module(new WebGpuOptions { DeviceId = "other" }), ExecutionProviders.Provider(target),
             ExecutionProviders.WithTuning(Module(), new EmbeddingDeviceTuning { ParallelBatches = 2 }),
+            FixedShapes.Device(Module(), [], new EmbeddingInputShape(1, 8)),
         ];
         Assert.All(webGpu, device => Assert.Same(WebGpuModule.SharedTurn, ModelSession.TurnOf(device)));
         IExecutionProviderModule[] others =
         [
             ExecutionProviders.Cpu, ExecutionProviders.DirectMl(), ExecutionProviders.Provider(target with { ProviderName = "MadeUpExecutionProvider" }),
             ExecutionProviders.WithTuning(ExecutionProviders.Cpu, new EmbeddingDeviceTuning()),
+            FixedShapes.Device(ExecutionProviders.Cpu, [], new EmbeddingInputShape(1, 8)),
         ];
         Assert.All(others, device => Assert.Null(ModelSession.TurnOf(device)));
     }
 
     /// <summary>A device on the processor whose sessions take turns.</summary>
-    private sealed class TurnDevice(SemaphoreSlim turn) : IExecutionProviderModule, IProviderLibraryDevice
+    private sealed class TurnDevice(SemaphoreSlim turn, IReadOnlyList<EmbeddingInputShape>? shapes) : IExecutionProviderModule, IProviderLibraryDevice
     {
         public string DeviceId => "turns";
 
@@ -203,6 +205,8 @@ public sealed class WebGpuTests : IDisposable
 
         public SemaphoreSlim? Turn => turn;
 
+        public IReadOnlyList<EmbeddingInputShape>? Shapes => shapes;
+
         public EmbeddingLibraryTelemetry? CheckLibrary() => null;
 
         public void Configure(SessionOptions options)
@@ -210,17 +214,21 @@ public sealed class WebGpuTests : IDisposable
         }
     }
 
-    private Task<OnnxEmbeddingSession> OpenAsync(SemaphoreSlim turn, CancellationToken cancellationToken) => OnnxEmbeddingSession.OpenAsync(
-        TestModel.Definition, new ModelFolderLease(_files.Folder), new TurnDevice(turn),
+    private Task<OnnxEmbeddingSession> OpenAsync(
+        SemaphoreSlim turn, CancellationToken cancellationToken, IReadOnlyList<EmbeddingInputShape>? shapes = null) => OnnxEmbeddingSession.OpenAsync(
+        TestModel.Definition, new ModelFolderLease(_files.Folder), new TurnDevice(turn, shapes),
         EmbeddingTokenizer.Load(Path.Combine(_files.Folder, "tokenizer.json")), cancellationToken);
 
     /// <summary>What another session does on the device at this moment is the test that holds the turn.</summary>
-    [Fact]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [RequiresNative(NativeRuntimeTests.Package)]
-    public async Task Opening_running_and_closing_wait_for_the_other_sessions()
+    public async Task Opening_running_and_closing_wait_for_the_other_sessions(bool fixedShapes)
     {
+        EmbeddingInputShape[]? shapes = fixedShapes ? [new(1, 8), new(2, 32)] : null;
         using var turn = new SemaphoreSlim(1, 1);
-        var session = await WaitsAsync(() => OpenAsync(turn, Ct));
+        var session = await WaitsAsync(() => OpenAsync(turn, Ct, shapes));
         var vectors = await WaitsAsync(() => Task.Run(() => session.Run([[2, 4, 3]], 3, Ct), Ct));
         Assert.NotNull(Assert.Single(vectors));
         await WaitsAsync(() => Task.Run(

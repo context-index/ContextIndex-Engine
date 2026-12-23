@@ -9,46 +9,78 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 namespace ContextIndex.Engine.Embeddings.Onnx;
 
 /// <summary>
-/// One model on one device: a session with the names of its inputs and outputs. Safe to run from several threads. On a device whose sessions take
-/// turns (<see cref="IProviderLibraryDevice.Turn"/>), it waits for the turn.
+/// One model on one device: a native session, or one per shape of the device (<see cref="IExecutionProviderModule.Shapes"/>), with the names of
+/// its inputs and outputs. Safe to run from several threads. On a device
+/// whose sessions take turns (<see cref="IProviderLibraryDevice.Turn"/>), it waits for the turn.
 /// </summary>
 internal sealed class ModelSession : IDisposable
 {
-    private const string SentenceOutput = "sentence_embedding";
     private const string PastPrefix = "past_key_values.";
 
-    private readonly InferenceSession _session;
+    private const string SentenceOutput = "sentence_embedding";
+    private const double MinShapeCosine = 0.999;
+
+    /// <summary>One per shape, in their order; one alone for any shape.</summary>
+    private readonly InferenceSession[] _sessions;
     private readonly SemaphoreSlim? _turn;
     private readonly OnnxEmbeddingModel _model;
     private readonly int _padId;
     private readonly string[] _inputs;
     private readonly string _output;
 
-    public ModelSession(InferenceSession session, OnnxEmbeddingModel model, int padId, SemaphoreSlim? turn = null)
+    private ModelSession(InferenceSession[] sessions, EmbeddingInputShape[]? shapes, OnnxEmbeddingModel model, int padId, SemaphoreSlim? turn)
     {
-        _session = session;
+        _sessions = sessions;
+        Shapes = shapes;
         _turn = turn;
         _model = model;
         _padId = padId;
-        _inputs = [.. session.InputMetadata.Keys];
+        // The sessions of all shapes come from one file.
+        _inputs = [.. sessions[0].InputMetadata.Keys];
         if (!_inputs.All(name => IsTokenInput(name) || IsPastInput(name)))
         {
             throw new InvalidDataException("The model has an unknown input.");
         }
-        _output = SelectOutput(model.Pooling, [.. session.OutputMetadata.Keys]);
+        _output = SelectOutput(model.Pooling, [.. sessions[0].OutputMetadata.Keys]);
     }
 
-    /// <summary>Opens a session and checks it against the definition; one that does not fit is closed.</summary>
-    public static ModelSession Open(Func<InferenceSession> open, OnnxEmbeddingModel model, int padId, SemaphoreSlim? turn)
+    /// <summary>The shapes from <see cref="FixedShapes.Of"/>; null for any shape.</summary>
+    public EmbeddingInputShape[]? Shapes { get; }
+
+    /// <summary>Opens the sessions and checks them against the definition; when one does not fit or open, all are closed.</summary>
+    /// <param name="open">Opens the graph on a device.</param>
+    /// <param name="device">The device.</param>
+    /// <param name="shapes">Its shapes from <see cref="FixedShapes.Of"/>.</param>
+    /// <param name="graph">The graph.</param>
+    /// <param name="model">The definition of the model.</param>
+    /// <param name="padId">The token for the padding.</param>
+    /// <param name="cancellationToken">Stops between two shapes: a device can need minutes to compile one.</param>
+    public static ModelSession Open(
+        Func<IExecutionProviderModule, DeviceGraph, InferenceSession> open, IExecutionProviderModule device, EmbeddingInputShape[]? shapes,
+        DeviceGraph graph, OnnxEmbeddingModel model, int padId, CancellationToken cancellationToken)
     {
-        var session = open();
+        var turn = TurnOf(device);
+        var sessions = new List<InferenceSession>();
         try
         {
-            return new ModelSession(session, model, padId, turn);
+            if (shapes is null)
+            {
+                sessions.Add(open(device, graph));
+            }
+            else
+            {
+                var inputs = GraphInputs.Read(graph);
+                foreach (var shape in shapes)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    sessions.Add(open(FixedShapes.Device(device, inputs, shape), graph));
+                }
+            }
+            return new ModelSession([.. sessions], shapes, model, padId, turn);
         }
         catch
         {
-            Close(session, turn);
+            sessions.ForEach(session => Close(session, turn));
             throw;
         }
     }
@@ -56,13 +88,9 @@ internal sealed class ModelSession : IDisposable
     /// <summary>The turn of a device; null when its sessions need none.</summary>
     public static SemaphoreSlim? TurnOf(IExecutionProviderModule device) => (device as IProviderLibraryDevice)?.Turn;
 
-    /// <summary>Closes a session in its turn; null: there is none.</summary>
-    public static void Close(InferenceSession? session, SemaphoreSlim? turn)
+    /// <summary>Closes a session in its turn.</summary>
+    private static void Close(InferenceSession session, SemaphoreSlim? turn)
     {
-        if (session is null)
-        {
-            return;
-        }
         turn?.Wait();
         try
         {
@@ -89,23 +117,104 @@ internal sealed class ModelSession : IDisposable
     }
 
     /// <summary>
-    /// One inference over texts padded to <paramref name="length"/>. A vector that cannot be used (all zero, not finite) is null.
-    /// Cancelling stops the inference.
+    /// The most texts for a batch whose longest one has this many tokens: the places of the shape a text of this length alone goes to. Null: the
+    /// device takes any number.
+    /// </summary>
+    public int? PlacesFor(int longest) =>
+        Shapes?.Where(shape => shape.Tokens >= longest).GroupBy(shape => shape.Tokens).FirstOrDefault()?.Max(shape => shape.Texts);
+
+    /// <summary>Whether one inference can take so many texts of up to so many tokens.</summary>
+    public bool Holds(int texts, int longest) => Shapes is null || Shapes.Any(shape => shape.Tokens >= longest && shape.Texts >= texts);
+
+    /// <summary>The texts and tokens the device computes for a batch, padding and free places included.</summary>
+    public (int Texts, int Tokens) SizeOf(IReadOnlyList<int[]> texts, int length) => Select(texts, length).Size;
+
+    /// <summary>All texts in as few inferences as the device allows, in their order.</summary>
+    public float[]?[] RunTogether(IReadOnlyList<int[]> texts, CancellationToken cancellationToken) =>
+        [.. texts.Chunk(PlacesFor(texts.Max(text => text.Length)) ?? texts.Count)
+            .SelectMany(batch => Run(batch, OnnxEmbeddingProvider.Padded(batch.Max(text => text.Length)), cancellationToken))];
+
+    /// <summary>
+    /// Compares the shapes with each other. Every shape is a graph of its own to the device, and a short text alone reaches only the first one:
+    /// a mistake in a longer one would come to light in the index only.
+    /// </summary>
+    /// <param name="probes">The probe texts.</param>
+    /// <param name="cancellationToken">Stops the inferences.</param>
+    /// <exception cref="NotSupportedException">A text gets another vector in another shape.</exception>
+    public void CheckShapes(IReadOnlyList<int[]> probes, CancellationToken cancellationToken)
+    {
+        if (Shapes is null)
+        {
+            return;
+        }
+        int[]? compared = null;
+        float[]? expected = null;
+        for (var i = 0; i < Shapes.Length - 1; i++)
+        {
+            if (probes.Where(probe => probe.Length <= Shapes[i].Tokens).MaxBy(probe => probe.Length) is not { } probe)
+            {
+                continue;
+            }
+            if (!ReferenceEquals(probe, compared))
+            {
+                expected = Run(_sessions[^1], SizeOf(Shapes[^1]), [probe], cancellationToken)[0];
+                compared = probe;
+            }
+            var actual = Run(_sessions[i], SizeOf(Shapes[i]), [probe], cancellationToken)[0];
+            if (expected is null || actual is null ? expected != actual : !(PoolingMath.Cosine(expected, actual) >= MinShapeCosine))
+            {
+                throw new NotSupportedException("The device computes another vector for the same text in another shape.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// One inference over texts padded to <paramref name="length"/>, or to the smallest shape of the device that holds them. A vector that cannot
+    /// be used (all zero, not finite) is null. Cancelling stops the inference.
     /// </summary>
     public float[]?[] Run(IReadOnlyList<int[]> texts, int length, CancellationToken cancellationToken)
     {
-        var count = texts.Count;
+        var (session, size) = Select(texts, length);
+        return Run(session, size, texts, cancellationToken);
+    }
+
+    /// <summary>The session for a batch and what it computes.</summary>
+    /// <remarks>Without shapes the size can be 0: a damaged tokenizer can give a text no token.</remarks>
+    private (InferenceSession Session, (int Texts, int Tokens) Size) Select(IReadOnlyList<int[]> texts, int length)
+    {
+        if (Shapes is null)
+        {
+            return (_sessions[0], (texts.Count, length));
+        }
+        var longest = texts.Max(text => text.Length);
+        for (var i = 0; i < Shapes.Length; i++)
+        {
+            if (Shapes[i].Tokens >= longest && Shapes[i].Texts >= texts.Count)
+            {
+                return (_sessions[i], SizeOf(Shapes[i]));
+            }
+        }
+        throw new ArgumentException("No shape of the device holds the texts.", nameof(texts));
+    }
+
+    private static (int Texts, int Tokens) SizeOf(EmbeddingInputShape shape) => (shape.Texts, shape.Tokens);
+
+    private float[]?[] Run(InferenceSession session, (int Texts, int Tokens) size, IReadOnlyList<int[]> texts, CancellationToken cancellationToken)
+    {
+        var (count, length) = size;
         var ids = new long[count * length];
         var mask = new long[count * length];
         var positions = new long[count * length];
-        for (var text = 0; text < count; text++)
+        for (var row = 0; row < count; row++)
         {
+            // A free place of a shape gets the last text again: an empty row could give a model without a token values that are not finite.
+            var text = texts[Math.Min(row, texts.Count - 1)];
             for (var i = 0; i < length; i++)
             {
-                var index = text * length + i;
-                var real = i < texts[text].Length;
+                var index = row * length + i;
+                var real = i < text.Length;
                 positions[index] = i;
-                ids[index] = real ? texts[text][i] : _padId;
+                ids[index] = real ? text[i] : _padId;
                 mask[index] = real ? 1 : 0;
             }
         }
@@ -124,7 +233,7 @@ internal sealed class ModelSession : IDisposable
                     "attention_mask" => OrtValue.CreateTensorValueFromMemory(memory, mask.AsMemory(), shape),
                     "position_ids" => OrtValue.CreateTensorValueFromMemory(memory, positions.AsMemory(), shape),
                     "token_type_ids" => OrtValue.CreateTensorValueFromMemory(memory, new long[count * length].AsMemory(), shape),
-                    _ => EmptyPast(_session.InputMetadata[name], count),
+                    _ => EmptyPast(session.InputMetadata[name], count),
                 });
             }
             using var options = new RunOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL };
@@ -133,8 +242,8 @@ internal sealed class ModelSession : IDisposable
             _turn?.Wait(cancellationToken);
             try
             {
-                using var outputs = _session.Run(options, _inputs, values, [_output]);
-                return Read(outputs[0], texts, length);
+                using var outputs = session.Run(options, _inputs, values, [_output]);
+                return Read(outputs[0], texts, size);
             }
             finally
             {
@@ -154,14 +263,21 @@ internal sealed class ModelSession : IDisposable
         }
     }
 
-    public void Dispose() => Close(_session, _turn);
-
-    private float[]?[] Read(OrtValue output, IReadOnlyList<int[]> texts, int length)
+    public void Dispose()
     {
+        foreach (var session in _sessions)
+        {
+            Close(session, _turn);
+        }
+    }
+
+    private float[]?[] Read(OrtValue output, IReadOnlyList<int[]> texts, (int Texts, int Tokens) size)
+    {
+        var (count, length) = size;
         var info = output.GetTensorTypeAndShape();
         var dimensions = (int)info.Shape[^1];
         var states = _model.Pooling == EmbeddingPooling.Model ? 1L : length;
-        if (dimensions != _model.ModelDimensions || info.ElementCount != texts.Count * states * dimensions)
+        if (dimensions != _model.ModelDimensions || info.ElementCount != count * states * dimensions)
         {
             throw new InvalidDataException("The model returned vectors of another length than its definition says.");
         }
