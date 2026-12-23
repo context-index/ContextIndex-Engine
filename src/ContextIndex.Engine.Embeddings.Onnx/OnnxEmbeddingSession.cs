@@ -58,7 +58,8 @@ public sealed class OnnxEmbeddingSession : IDisposable
     /// The model cannot be used on the device, with the codes of the provider: <see cref="EngineMessageCodes.EmbeddingModelMissing"/>,
     /// <see cref="EngineMessageCodes.EmbeddingModelInvalid"/> (also for a file that <see cref="ModelFolderLease.CheckedFiles"/> does not name),
     /// <see cref="EngineMessageCodes.EmbeddingRuntimeMissing"/>, <see cref="EngineMessageCodes.EmbeddingRuntimeTooOld"/>,
-    /// <see cref="EngineMessageCodes.GpuAdapterMissing"/> or <see cref="EngineMessageCodes.EmbeddingDeviceUnavailable"/>.
+    /// <see cref="EngineMessageCodes.GpuAdapterMissing"/>, <see cref="EngineMessageCodes.EmbeddingDeviceShapesTooShort"/> or
+    /// <see cref="EngineMessageCodes.EmbeddingDeviceUnavailable"/>.
     /// </exception>
     public static Task<OnnxEmbeddingSession> OpenAsync(
         OnnxEmbeddingModel model, ModelFolderLease folder, IExecutionProviderModule device, IEmbeddingTokenizer tokenizer,
@@ -106,9 +107,14 @@ public sealed class OnnxEmbeddingSession : IDisposable
     /// The token ids of each text (<see cref="IEmbeddingTokenizer.Encode"/>), at least one. With several texts, some models and devices give
     /// vectors that depend a little on the other texts; with one text and no padding they are those the provider computes on the processor.
     /// </param>
-    /// <param name="paddedLength">The tokens per text after padding: at least the longest text.</param>
+    /// <param name="paddedLength">
+    /// The tokens per text after padding: at least the longest text. A device with fixed shapes (<see cref="IExecutionProviderModule.Shapes"/>)
+    /// pads to the smallest shape that holds the texts instead.
+    /// </param>
     /// <param name="cancellationToken">Stops the inference, or the wait for the one before it.</param>
-    /// <exception cref="ArgumentException">A text is null, empty, too long or has a negative id, or the batch is too large for an array.</exception>
+    /// <exception cref="ArgumentException">
+    /// A text is null, empty, too long or has a negative id, the batch is too large for an array, or no shape of the device has room for the texts.
+    /// </exception>
     /// <exception cref="EmbeddingException">
     /// <see cref="EngineMessageCodes.EmbeddingTextFailed"/>: the inference failed, and with it all its texts. The inner exception has the cause.
     /// The session stays usable; tried alone, only the texts that cause it fail.
@@ -124,6 +130,10 @@ public sealed class OnnxEmbeddingSession : IDisposable
             throw new ArgumentOutOfRangeException(nameof(paddedLength), paddedLength, "The batch is too large.");
         }
         CheckTexts(batch, paddedLength, nameof(texts));
+        if (!_session.Holds(batch.Length, batch.Max(text => text.Length)))
+        {
+            throw new ArgumentException("No shape of the device has room for these texts.", nameof(texts));
+        }
 
         Enter();
         try
@@ -194,14 +204,15 @@ public sealed class OnnxEmbeddingSession : IDisposable
     /// </param>
     /// <param name="tuning">
     /// The values to try. Null values stand for the defaults of <see cref="OnnxEmbeddingOptions"/>, and for one inference at a time where a session
-    /// runs only one. A tuning the device has itself is not used.
+    /// runs only one. A tuning the device has itself is not used. With fixed shapes the batches are those of the shapes, whatever
+    /// <see cref="EmbeddingDeviceTuning.MaxBatchTokens"/> says.
     /// </param>
     /// <param name="atLeast">The shortest duration; zero: one pass.</param>
     /// <param name="cancellationToken">Stops the measurement; there is no result then.</param>
     /// <exception cref="ArgumentException">
-    /// A text is null, empty or has a negative id, <paramref name="atLeast"/> is negative, or the tuning asks for several inferences at the same time
-    /// where a session runs only one (<see cref="IExecutionProviderModule.AllowsConcurrentRuns"/>): to measure that, open as many sessions, measure
-    /// them at the same time and add up the results.
+    /// A text is null, empty, longer than the shapes of the device or has a negative id, <paramref name="atLeast"/> is negative, or the tuning asks
+    /// for several inferences at the same time where a session runs only one (<see cref="IExecutionProviderModule.AllowsConcurrentRuns"/>): to
+    /// measure that, open as many sessions, measure them at the same time and add up the results.
     /// </exception>
     /// <exception cref="EmbeddingException"><see cref="EngineMessageCodes.EmbeddingTextFailed"/>: an inference failed, for example because the
     /// memory of the device has no room for the batch. The session stays usable.</exception>
@@ -213,7 +224,7 @@ public sealed class OnnxEmbeddingSession : IDisposable
         ArgumentNullException.ThrowIfNull(tuning);
         ArgumentOutOfRangeException.ThrowIfLessThan(atLeast, TimeSpan.Zero);
         int[][] measured = [.. texts];
-        CheckTexts(measured, Array.MaxLength, nameof(texts));
+        CheckTexts(measured, _session.Shapes?[^1].Tokens ?? Array.MaxLength, nameof(texts));
         if (Turn is not null && tuning.ParallelBatches > 1)
         {
             // Taking turns would look as if more inferences at the same time brought nothing.
@@ -221,7 +232,9 @@ public sealed class OnnxEmbeddingSession : IDisposable
         }
         var defaults = new OnnxEmbeddingOptions();
         var workers = tuning.ParallelBatches ?? (Turn is not null ? 1 : _batches ? defaults.BatchesPerDevice : defaults.Parallelism);
-        var batches = BatchMeasuring.Form(measured, _batches ? tuning.MaxBatchTokens ?? defaults.MaxBatchTokens : 1);
+        var batches = _batches
+            ? BatchMeasuring.Form(measured, tuning.MaxBatchTokens ?? defaults.MaxBatchTokens, _session.PlacesFor)
+            : BatchMeasuring.Form(measured, 1);
 
         Enter();
         try
@@ -266,9 +279,16 @@ public sealed class OnnxEmbeddingSession : IDisposable
         ModelSession? session = null;
         try
         {
+            var shapes = FixedShapes.Of(device, model);
             using var graph = await DeviceGraph.OpenAsync(graphs, model, folder, modelPath, device.DeviceId, cancellationToken);
-            session = ModelSession.Open(() => OnnxEmbeddingProvider.OpenSession(device, graph.Path, cancellationToken), model, tokenizer.PadId);
+            session = ModelSession.Open(
+                (module, path) => OnnxEmbeddingProvider.OpenSession(module, path, cancellationToken), device, shapes, graph.Path, model, tokenizer.PadId,
+                cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            if (shapes is not null)
+            {
+                session.CheckShapes(EmbeddingProbes.Encode(tokenizer, model.MaxInputTokens, ..), cancellationToken);
+            }
             return new OnnxEmbeddingSession(model, device, session, tokenizer);
         }
         catch (Exception exception)

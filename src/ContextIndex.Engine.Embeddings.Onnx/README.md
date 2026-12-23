@@ -143,6 +143,38 @@ if (current is not null && (stored is null || EmbeddingProbes.Compare(stored, cu
   measure them at the same time, and add up `TextsPerSecond`.
 - A tuning changes neither the vectors nor the id of the device. `MemoryBudgetBytes` of the provider can still make a batch smaller.
 
+## Fixed input sizes
+
+A device that compiles the graph for fixed sizes, such as an NPU, says so in its module. The provider then opens one session per shape, pads every
+batch to the shortest one that holds it, and returns the same vectors as before:
+
+<!-- snippet: types -->
+```csharp
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+using Microsoft.ML.OnnxRuntime;
+
+/// <summary>An NPU through an execution provider that your application ships.</summary>
+sealed class NpuDevice(OnnxEmbeddingModel model, string providerName, Dictionary<string, string> settings) : IExecutionProviderModule
+{
+    public string DeviceId => "npu:0";
+    public EmbeddingDeviceInfo Info => new(EmbeddingDeviceKind.Npu);
+    public bool UsesBatches => true;
+    public bool AllowsConcurrentRuns => false;
+
+    // 8 texts of 128 tokens, 4 of 256 and 2 of 512, up to the limit of the model.
+    public IReadOnlyList<EmbeddingInputShape> Shapes { get; } = EmbeddingInputShapes.For(model.MaxInputTokens);
+
+    public void Configure(SessionOptions options) => options.AppendExecutionProvider(providerName, settings);
+}
+```
+
+- A text is never cut for a device: shapes shorter than `MaxInputTokens` fail with `EmbeddingDeviceShapesTooShort`, and the next device is tried.
+  `For` is empty above 512 tokens; name longer shapes yourself then.
+- Each shape has its own copy of the weights in memory.
+- Tested on the processor only. Rules:
+  [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
+
 ## A graph file per device
 
 A device can load another form of the same graph, for example one without an operator that the GPU cannot run itself. Your application makes the

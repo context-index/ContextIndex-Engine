@@ -21,6 +21,11 @@ New public API, no change of existing signatures, stored data or schema versions
   whether it is new enough, `Load` takes another one from a path, and `ExtractAsync` takes the library and its licence out of the NuGet package
   that the application has fetched. The package itself downloads nothing. A DirectML device with a library that is too old now fails with
   `EmbeddingDirectMlTooOld` instead of a general error; `EmbeddingDirectMlInUse` asks for a restart. `docs/PACKAGES.md`, "The DirectML library".
+- Fixed input sizes (`ContextIndex.Engine.Embeddings.Onnx`): a device that compiles the graph for fixed sizes, as an NPU does, names them with
+  `IExecutionProviderModule.Shapes` (`EmbeddingInputShape`; `EmbeddingInputShapes.For` has the usual ones). `OnnxEmbeddingProvider` and
+  `OnnxEmbeddingSession` then open one native session per shape and give the same vectors as before. A device whose shapes are shorter than the
+  token limit of the model fails with the new code `EngineMessageCodes.EmbeddingDeviceShapesTooShort`; no text is cut for a device. Without
+  shapes nothing changes. Tested on the processor only, not on an NPU. `docs/PACKAGES.md`, "Search by meaning".
 - `ContextIndex.Engine.Models`: two calls of `HuggingFaceClient` for a model that is not installed yet. `GetRepositoryAsync` says which commit a
   branch points to, which licence the repository states and whether its files need an account; `ReadFileAsync` reads a small file such as
   `config.json` up to a limit. Both use the `HttpClient`, the access token and the allowed hosts of the application. `docs/PACKAGES.md`,

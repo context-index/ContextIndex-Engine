@@ -4,8 +4,9 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Embedding runtime: pools, NPU, WebGPU, calibration, any model
 
-Status: open questions decided on 2026-12-23. Slices R1, R8 and R12 are implemented; the rest of this page is a proposal. Two things differ from the
-text below. `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace
+Status: open questions decided on 2026-12-23. Slices R1, R5, R8 and R12 are implemented (R5 without `OnnxProviderTarget.Shapes`: that type
+comes with R4); the rest of this page is a proposal. Two things differ from the text below. `EmbeddingDeviceMeasurement` was published in
+0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace
 `ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it. ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is
 loaded, so `DirectMlLibrary.Load` refuses another path then. The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices
 that are being added, at `1b173dd` of `maintainer/onnx-integration` (pull request #43).
