@@ -34,10 +34,14 @@ public sealed class SqliteFactRunSchemaTests : StoreTestBase<SqliteStoreFactory>
 {
     private readonly ScriptedConnector _connector = new();
     private readonly RecordingEventSink _events = new();
+    private readonly Dictionary<IndexStoreBase, EngineStoreOpenResult> _opened = [];
 
     private async Task<SyncResult> RunAsync(IndexStoreBase store, StoreUpgradePolicy policy, params IFactExtractor[] extractors)
     {
-        var opened = await EngineStoreOpener.OpenAsync(store, new EngineStoreOpenOptions { Policy = policy }, null, Ct);
+        if (!_opened.TryGetValue(store, out var opened))
+        {
+            _opened[store] = opened = await EngineStoreOpener.OpenAsync(store, new EngineStoreOpenOptions { Policy = policy }, null, Ct);
+        }
         var options = new IndexPipelineOptions { FactExtractors = extractors, Runner = new IndexRunnerOptions { Events = _events } };
         var result = await new IndexPipeline(store, opened, new InMemoryRunJournal(), options)
             .RunAsync(CollectionA, [ConnectorSource.Create(SourceA, _connector)], cancellationToken: Ct);
