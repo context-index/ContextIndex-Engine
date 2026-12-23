@@ -806,7 +806,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     private (IEmbeddingTokenizer Tokenizer, int[][] Probes) LoadTokenizer(string path)
     {
-        var tokenizer = EmbeddingTokenizer.Load(path);
+        var tokenizer = EmbeddingTokenizer.Load(path, _model.TokenizerIds);
         return (tokenizer, EmbeddingProbes.Encode(tokenizer, _model.MaxInputTokens, ..));
     }
 

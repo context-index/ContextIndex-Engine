@@ -45,6 +45,9 @@ ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse.All = 1 -> ContextIndex.E
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse.First = 0 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbes
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizerIds
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizerIds.Preview4 = 1 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizerIds
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizerIds.Reference = 0 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizerIds
 ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.FindModelFolderAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
@@ -119,6 +122,8 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.SpaceVariant.get -> strin
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.SpaceVariant.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.TokenizerFile.get -> string!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.TokenizerFile.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.TokenizerIds.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizerIds
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.TokenizerIds.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModels
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions!
@@ -206,6 +211,7 @@ static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning.operator ==(Con
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbes.Compare(System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>! stored, System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>! current) -> double
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbes.KeyFor(ContextIndex.Engine.Embeddings.VectorSpace! space) -> string!
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer.Load(string! tokenizerJsonPath) -> ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer!
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer.Load(string! tokenizerJsonPath, ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizerIds ids) -> ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer!
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer.SupportedModelTypes.get -> System.Collections.Generic.IReadOnlySet<string!>!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cpu.get -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cuda(int deviceIndex = 0) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!

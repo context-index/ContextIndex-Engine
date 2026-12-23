@@ -32,6 +32,7 @@ public sealed class ModelDefinitionTests
           "cutDimensions": 4,
           "modelFile": "model_q4.onnx",
           "tokenizerFile": "tokenizer.json",
+          "tokenizerIds": "Preview4",
           "weightFiles": [
             "model_q4.onnx_data"
           ],
@@ -43,7 +44,7 @@ public sealed class ModelDefinitionTests
     {
         Id = "own", Revision = "r1", ModelDimensions = 8, Pooling = EmbeddingPooling.LastToken, Normalization = EmbeddingNormalization.None,
         MaxInputTokens = 64, QueryPrefix = "q\n", PassagePrefix = "p: ", ShorterDimensions = [4, 2], CutDimensions = 4, ModelFile = "model_q4.onnx",
-        WeightFiles = ["model_q4.onnx_data"], SpaceVariant = "q4",
+        TokenizerIds = EmbeddingTokenizerIds.Preview4, WeightFiles = ["model_q4.onnx_data"], SpaceVariant = "q4",
     };
 
     private static string Text => Stored.ReplaceLineEndings("\n");
@@ -102,6 +103,8 @@ public sealed class ModelDefinitionTests
     [InlineData("\"own\"", "\"a|b\"")]
     [InlineData("\"cutDimensions\": 4", "\"cutDimensions\": 3")]
     [InlineData("\"tokenizer.json\"", "\"../tokenizer.json\"")]
+    [InlineData("\"tokenizerIds\": \"Preview4\",", "")]
+    [InlineData("\"Preview4\"", "\"Preview5\"")]
     [InlineData("\"model_q4.onnx_data\"", "\"../model_q4.onnx_data\"")]
     [InlineData("\"model_q4.onnx_data\"", "null")]
     [InlineData("\"spaceVariant\": \"q4\"", "\"spaceVariant\": \"q 4\"")]

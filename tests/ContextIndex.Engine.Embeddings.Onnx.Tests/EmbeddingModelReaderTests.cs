@@ -450,7 +450,9 @@ public sealed class EmbeddingModelReaderTests : IDisposable
 
     [Theory]
     [InlineData("""{ "type": "Strip", "strip_right": true }""", """{ "type": "Metaspace" }""", "", "without Strip")]
-    [InlineData("null", """{ "type": "Sequence", "pretokenizers": [ { "type": "WhitespaceSplit" }, { "type": "Metaspace" } ] }""", "", "without WhitespaceSplit")]
+    [InlineData("null", """{ "type": "Sequence", "pretokenizers": [ { "type": "Metaspace" }, { "type": "WhitespaceSplit" } ] }""", "", "without WhitespaceSplit")]
+    [InlineData("""{ "type": "Replace", "pattern": { "Regex": " {2,}" }, "content": "▁" }""",
+        """{ "type": "Sequence", "pretokenizers": [ { "type": "WhitespaceSplit" }, { "type": "Metaspace" } ] }""", "", "without Replace")]
     [InlineData("null", """{ "type": "Metaspace", "split": false }""", "\"byte_fallback\": true,", "without Metaspace without split, byte_fallback")]
     public async Task A_small_step_that_is_left_out_is_reported(string normalizer, string preTokenizer, string model, string expected)
     {
@@ -458,6 +460,20 @@ public sealed class EmbeddingModelReaderTests : IDisposable
         var reading = await _files.ReadAsync();
         Assert.NotNull(reading.Model);
         Assert.Contains(new EmbeddingModelFinding(EmbeddingModelAspect.Tokenizer, Assumed, expected), reading.Findings);
+    }
+
+    /// <summary>gte-multilingual and others: the tokenizer splits at white space as the file says, so nothing is left out.</summary>
+    [Theory]
+    [InlineData("null", "")]
+    [InlineData("null", """, "add_prefix_space": true, "prepend_scheme": "always", "split": true""")]
+    [InlineData("null", """, "prepend_scheme": "first" """)]
+    [InlineData("null", """, "prepend_scheme": "never", "split": false""")]
+    [InlineData("""{ "type": "Strip", "strip_left": true, "strip_right": true }""", "")]
+    [InlineData("""{ "type": "Replace", "pattern": { "Regex": " {2,}" }, "content": " " }""", "")]
+    public async Task A_split_at_white_space_is_read(string normalizer, string metaspace)
+    {
+        WriteUnigram(normalizer, $$"""{ "type": "Sequence", "pretokenizers": [ { "type": "WhitespaceSplit" }, { "type": "Metaspace", "replacement": "▁"{{metaspace}} } ] }""");
+        Assert.Equal(new EmbeddingModelFinding(EmbeddingModelAspect.Tokenizer, Read, "Unigram"), Finding(await _files.ReadAsync(), EmbeddingModelAspect.Tokenizer));
     }
 
     [Fact]

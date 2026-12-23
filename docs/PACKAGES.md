@@ -397,6 +397,17 @@ To keep the vectors of such a device apart instead, create a second provider for
 added to `VectorSpace.Id`, so the two kinds of vectors never meet in one ranking, and the passages are embedded again. Without a variant the id
 stays as it was.
 
+**Token ids of older versions.** Up to 0.1.0-preview.4, Unigram tokenizers whose file splits at white space first (`pre_tokenizer`:
+`WhitespaceSplit`, then `Metaspace`; for example gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-large) gave extra
+or other tokens for several spaces in a row, line breaks and white space at the start or the end of a text. Now their ids are those of the
+reference. The built-in models are not affected. The engine cannot see in an index which ids its vectors were made from, so an application
+that has vectors of such a model chooses:
+
+| Choice | Setting |
+|---|---|
+| embed the passages again (recommended) | a new `OnnxEmbeddingModel.SpaceVariant`; old and new vectors never meet |
+| keep the stored vectors | `OnnxEmbeddingModel.TokenizerIds = EmbeddingTokenizerIds.Preview4`, for passages and queries; `ToJson` stores it with the definition |
+
 **Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
 its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still
 running for the old ones is discarded, and the calls that wait for it get the new devices. The model is loaded again also when the devices are
@@ -433,7 +444,7 @@ weights of the model.
 
 | Part | Job |
 |---|---|
-| `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid` |
+| `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid`. A second argument, `EmbeddingTokenizerIds`, keeps the ids of older versions ("Token ids of older versions") |
 | `VectorPooling` | `Pool` (mean, first or last token), `Finish` (cut, then normalise; null for a vector that cannot be used) and `CosineSimilarity`, with checked arguments |
 | `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`, `Measure` the speed of the device. The application chooses the device, the batches and the memory; errors have the codes of the provider |
 | `EmbeddingProbes` | `KeyFor` (the key of the probe vectors of a space) and `Compare` (the smallest cosine; 0 when they cannot be compared) |

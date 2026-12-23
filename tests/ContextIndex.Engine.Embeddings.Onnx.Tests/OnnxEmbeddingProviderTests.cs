@@ -419,6 +419,7 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
         Refused(TestModel.Definition with { ModelFile = "../model.onnx" });
         Refused(TestModel.Definition with { TokenizerFile = "C:tokenizer.json" });
         Refused(TestModel.Definition with { Id = "a|b" });
+        Refused(TestModel.Definition with { TokenizerIds = (EmbeddingTokenizerIds)2 });
         Assert.Throws<ArgumentException>(() => Provider(new OnnxEmbeddingOptions { Devices = [] }));
     }
 

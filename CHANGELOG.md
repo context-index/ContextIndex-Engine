@@ -9,7 +9,26 @@ All packages share one version. A change of the index format is listed under "In
 
 ## Unreleased
 
-New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
+New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required, except for the vectors of the
+models named here.
+
+### Index rebuild required: vectors of some Unigram models
+
+- **What changed** (`ContextIndex.Engine.Embeddings.Onnx`): Unigram tokenizers whose `tokenizer.json` splits at white space first
+  (`pre_tokenizer`: `WhitespaceSplit`, then `Metaspace`) now give the token ids of the reference implementation. Before, several spaces in a
+  row, line breaks and white space at the start or the end of a text could give extra or other tokens. Texts with only single spaces between
+  their words keep their ids.
+- **Which models:** gte-multilingual-base, snowflake-arctic-embed-m-v2.0, jina-embeddings-v3, paraphrase-multilingual-MiniLM-L12-v2 and
+  -mpnet-base-v2, granite-embedding-278m-multilingual, xlm-roberta-base, and multilingual-e5-base and -large with the files of their authors.
+  The `pre_tokenizer` of the file decides, not the name: another export of a model can differ. **The built-in `OnnxEmbeddingModels` are not
+  affected**, and neither are WordPiece and BPE tokenizers.
+- **What to do:** embed the passages of such a model again. The engine does not notice it by itself: `VectorSpace.Id` stays the same, and the
+  probe texts have only single spaces. Give the model a new `OnnxEmbeddingModel.SpaceVariant`, so that old and new vectors never meet.
+- **To keep the stored vectors**, set `OnnxEmbeddingModel.TokenizerIds = EmbeddingTokenizerIds.Preview4`, or pass it to the new overload of
+  `EmbeddingTokenizer.Load`: the ids are then exactly those of 0.1.0-preview.4. `ToString()` and the equality of `OnnxEmbeddingModel`
+  include the new member. `docs/PACKAGES.md`, "Search by meaning".
+
+### Added
 
 - Kinds of devices: `EmbeddingDeviceKind` and `EmbeddingDeviceInfo` (`ContextIndex.Engine.Abstractions`) tell a processor, a GPU and an NPU
   apart. A device of an application says what it is with `IExecutionProviderModule.Info`; without it, everything but `cpu` counts as a GPU, as

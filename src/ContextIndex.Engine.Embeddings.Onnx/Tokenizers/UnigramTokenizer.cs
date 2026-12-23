@@ -15,7 +15,8 @@ namespace ContextIndex.Engine.Embeddings.Onnx.Tokenizers;
 /// SentencePiece Unigram tokenizer loaded from a Hugging Face <c>tokenizer.json</c> (XLM-RoBERTa family, used by
 /// multilingual-e5). Implements the "Precompiled" charsmap normalizer (Darts double-array trie, applied per grapheme
 /// exactly like the reference implementation), whitespace collapsing, Metaspace pre-tokenization and Viterbi
-/// segmentation. Verified against the reference tokenizer in the test suite.
+/// segmentation. Files that split at white space first (<c>WhitespaceSplit</c>, for example gte-multilingual) get their words without it.
+/// Verified against the reference tokenizer in the test suite.
 /// </summary>
 internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
 {
@@ -27,6 +28,7 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
     private readonly uint[] trie;
     private readonly byte[] normalized;
     private readonly bool collapseSpaces;
+    private readonly WordSplit? wordSplit;
     /// <summary>Special tokens written literally in the text (e.g. "&lt;pad&gt;"), longest first; matched like the reference.</summary>
     private readonly (string Content, int Id, bool LeftStrip, bool RightStrip)[] specialTokens;
 
@@ -34,7 +36,7 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
     private static partial Regex MultipleSpaces();
 
     private UnigramTokenizer(Dictionary<string, (int Id, float Score)> vocab, int unknownId, int bosId, int eosId, int padId,
-        uint[] trie, byte[] normalized, bool collapseSpaces, (string Content, int Id, bool LeftStrip, bool RightStrip)[] specialTokens)
+        uint[] trie, byte[] normalized, bool collapseSpaces, WordSplit? wordSplit, (string Content, int Id, bool LeftStrip, bool RightStrip)[] specialTokens)
     {
         this.specialTokens = specialTokens;
         this.vocab = vocab;
@@ -48,12 +50,24 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
         this.trie = trie;
         this.normalized = normalized;
         this.collapseSpaces = collapseSpaces;
+        this.wordSplit = wordSplit;
     }
+
+    /// <summary>Which words of a text get a ▁ in front (<c>prepend_scheme</c>).</summary>
+    private enum Prefix { Always, First, Never }
+
+    /// <summary>The steps <c>WhitespaceSplit</c>, <c>Metaspace</c> of a file.</summary>
+    /// <param name="Prefix">Which words get a ▁ in front.</param>
+    /// <param name="AtMetaspace">Whether a word is split again before each ▁ in it.</param>
+    private sealed record WordSplit(Prefix Prefix, bool AtMetaspace);
 
     public int UnknownId { get; }
     public int BosId { get; }
     public int EosId { get; }
     public int PadId { get; }
+
+    /// <summary>Whether the file splits at white space before the Metaspace step and this tokenizer does the same.</summary>
+    public bool SplitsAtWhitespace => wordSplit is not null;
 
     public static UnigramTokenizer Load(string tokenizerJsonPath)
     {
@@ -63,7 +77,9 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
     }
 
     /// <summary>Creates the tokenizer from the parsed root of a <c>tokenizer.json</c>.</summary>
-    public static UnigramTokenizer FromJson(JsonElement root)
+    /// <param name="root">The root of the file.</param>
+    /// <param name="ids">With <see cref="EmbeddingTokenizerIds.Preview4"/>, a <c>WhitespaceSplit</c> step is ignored.</param>
+    public static UnigramTokenizer FromJson(JsonElement root, EmbeddingTokenizerIds ids = EmbeddingTokenizerIds.Reference)
     {
         var model = root.GetProperty("model");
         if (model.GetProperty("type").GetString() != "Unigram") throw new InvalidDataException("Only Unigram tokenizers are supported.");
@@ -122,8 +138,34 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
             }
         }
         return new UnigramTokenizer(vocab, unknownId, bos, eos, pad, trie, pool, collapse,
-            [.. specialTokens.OrderByDescending(t => t.Content.Length)]);
+            ids == EmbeddingTokenizerIds.Preview4 ? null : ReadWordSplit(root), [.. specialTokens.OrderByDescending(t => t.Content.Length)]);
     }
+
+    /// <summary>The pre-tokenizer when it is <c>WhitespaceSplit</c> followed by <c>Metaspace</c>; null for every other one.</summary>
+    private static WordSplit? ReadWordSplit(JsonElement root)
+    {
+        if (!root.TryGetProperty("pre_tokenizer", out var sequence) || sequence.ValueKind != JsonValueKind.Object
+            || !sequence.TryGetProperty("pretokenizers", out var steps) || steps.ValueKind != JsonValueKind.Array || steps.GetArrayLength() != 2
+            || TextOf(steps[0], "type") != "WhitespaceSplit" || TextOf(steps[1], "type") != "Metaspace"
+            || (TextOf(steps[1], "replacement") is { } replacement && replacement != "▁"))
+        {
+            return null;
+        }
+        var prefix = TextOf(steps[1], "prepend_scheme") switch
+        {
+            "never" => Prefix.Never,
+            // Files from before prepend_scheme.
+            _ when IsFalse(steps[1], "add_prefix_space") => Prefix.Never,
+            "first" => Prefix.First,
+            _ => Prefix.Always,
+        };
+        return new WordSplit(prefix, AtMetaspace: !IsFalse(steps[1], "split"));
+    }
+
+    private static string? TextOf(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static bool IsFalse(JsonElement element, string name) => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.False;
 
     private static bool Flag(JsonElement element, string name) => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
@@ -147,6 +189,11 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
     private void EncodeSegment(string text, List<int> ids, int maxTokens)
     {
         var normalizedText = Normalize(text);
+        if (wordSplit is not null)
+        {
+            EncodeWords(wordSplit, text, normalizedText, ids, maxTokens);
+            return;
+        }
         // Metaspace pre-tokenizer: spaces become ▁, a ▁ prefix is added, pieces start at each ▁.
         var replaced = normalizedText.Replace(' ', Metaspace);
         if (replaced.Length > 0 && replaced[0] != Metaspace) replaced = Metaspace + replaced;
@@ -159,6 +206,40 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
             if (ids.Count >= maxTokens - 1) break;
         }
     }
+
+    /// <summary>
+    /// The words between white space, each on its own. White space gives no token, however much there is and also at the start and the end,
+    /// where the Metaspace step alone would leave a ▁.
+    /// </summary>
+    private void EncodeWords(WordSplit split, string text, string normalizedText, List<int> ids, int maxTokens)
+    {
+        // Only the start token so far: the segment is the start of the text.
+        var isStart = ids.Count == 1;
+        for (var i = 0; i < normalizedText.Length && ids.Count < maxTokens - 1;)
+        {
+            if (char.IsWhiteSpace(normalizedText[i]))
+            {
+                i++;
+                continue;
+            }
+            var end = i + 1;
+            while (end < normalizedText.Length && !char.IsWhiteSpace(normalizedText[end])) end++;
+            var word = normalizedText[i..end];
+            var prefixed = split.Prefix == Prefix.Always || (split.Prefix == Prefix.First && isStart && i == 0 && StartIsKept(text));
+            if (prefixed && word[0] != Metaspace) word = Metaspace + word;
+            var start = 0;
+            for (var next = 1; next <= word.Length; next++)
+            {
+                if (next < word.Length && !(split.AtMetaspace && word[next] == Metaspace)) continue;
+                Segment(word.AsSpan(start, next - start), ids, ids.Count);
+                start = next;
+            }
+            i = end;
+        }
+    }
+
+    /// <summary>Whether the first character is still there after the normalization: the reference counts places in the original text.</summary>
+    private bool StartIsKept(string text) => Normalize(StringInfo.GetNextTextElement(text)).Length > 0;
 
     /// <summary>
     /// Splits off special tokens written literally in the text (leftmost-longest match, like the reference added-vocabulary
@@ -270,7 +351,10 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
     }
 
     /// <summary>Viterbi segmentation maximizing the summed piece log-probabilities.</summary>
-    private void Segment(ReadOnlySpan<char> word, List<int> output)
+    /// <param name="word">The text between two borders.</param>
+    /// <param name="output">Gets the ids.</param>
+    /// <param name="fuseFrom">Unknown tokens are joined with those in <paramref name="output"/> from this place on.</param>
+    private void Segment(ReadOnlySpan<char> word, List<int> output, int fuseFrom = 0)
     {
         var n = word.Length;
         var bestScore = new float[n + 1];
@@ -311,7 +395,7 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
         // Fuse consecutive unknown tokens like the reference implementation.
         for (var i = 0; i < pieces.Count; i++)
         {
-            if (pieces[i] == UnknownId && output.Count > 0 && output[^1] == UnknownId) continue;
+            if (pieces[i] == UnknownId && output.Count > fuseFrom && output[^1] == UnknownId) continue;
             output.Add(pieces[i]);
         }
     }

@@ -162,6 +162,57 @@ public sealed class TokenizerTests : IDisposable
         Assert.Equal([0, 5, 2], tokenizer.Encode("ab ab ab", 3));
     }
 
+    /// <summary>The steps of gte-multilingual, over the vocabulary of <see cref="UnigramJson"/>.</summary>
+    private static readonly string WhitespaceSplitJson = UnigramJson.Replace(
+        """ "normalizer": { "type": "Replace", "pattern": { "Regex": " {2,}" }, "content": " " },""",
+        """ "pre_tokenizer": { "type": "Sequence", "pretokenizers": [ { "type": "WhitespaceSplit" }, { "type": "Metaspace", "replacement": "▁" } ] },""",
+        StringComparison.Ordinal);
+
+    /// <summary>The ids of the reference, and the ones up to 0.1.0-preview.4, which stay available for stored vectors.</summary>
+    [Theory]
+    [InlineData("ab ab", new[] { 0, 5, 5, 2 }, new[] { 0, 5, 5, 2 })]
+    [InlineData("ab  ab", new[] { 0, 5, 5, 2 }, new[] { 0, 5, 4, 5, 2 })]
+    [InlineData("ab ", new[] { 0, 5, 2 }, new[] { 0, 5, 4, 2 })]
+    [InlineData("  ab", new[] { 0, 5, 2 }, new[] { 0, 4, 5, 2 })]
+    [InlineData("ab\n\nab", new[] { 0, 5, 5, 2 }, new[] { 0, 5, 3, 8, 2 })]
+    [InlineData("  ", new[] { 0, 2 }, new[] { 0, 4, 4, 2 })]
+    public void White_space_gives_no_tokens_when_the_file_splits_at_it(string text, int[] reference, int[] preview4)
+    {
+        Assert.Equal(reference, Load(WhitespaceSplitJson).Encode(text, 64));
+        Assert.Equal(reference, EmbeddingTokenizer.Load(_file, EmbeddingTokenizerIds.Reference).Encode(text, 64));
+        Assert.Equal(preview4, EmbeddingTokenizer.Load(_file, EmbeddingTokenizerIds.Preview4).Encode(text, 64));
+    }
+
+    /// <summary>Only the two steps in this order are known to give these ids; everything else keeps the ids it had.</summary>
+    [Theory]
+    [InlineData("""{ "type": "Sequence", "pretokenizers": [ { "type": "Metaspace" }, { "type": "WhitespaceSplit" } ] }""")]
+    [InlineData("""{ "type": "Sequence", "pretokenizers": [ { "type": "WhitespaceSplit" } ] }""")]
+    [InlineData("""{ "type": "Sequence", "pretokenizers": [ { "type": "WhitespaceSplit" }, { "type": "Metaspace", "replacement": "_" } ] }""")]
+    [InlineData("""{ "type": "Sequence", "pretokenizers": [ 1, 2 ] }""")]
+    [InlineData("""{ "type": "Sequence" }""")]
+    [InlineData("""{ "type": "Metaspace" }""")]
+    [InlineData("null")]
+    public void Other_steps_keep_their_ids(string preTokenizer)
+    {
+        var tokenizer = Assert.IsType<UnigramTokenizer>(Load(UnigramJson.Replace(
+            "\"model\":", $"\"pre_tokenizer\": {preTokenizer}, \"model\":", StringComparison.Ordinal)));
+        Assert.False(tokenizer.SplitsAtWhitespace);
+        Assert.Equal([0, 5, 5, 4, 2], tokenizer.Encode("ab  ab ", 64));
+    }
+
+    [Fact]
+    public void The_choice_of_the_ids_changes_no_other_tokenizer()
+    {
+        string[] texts = ["", " ", "ab  ab ", "hi  hi\n\nhi ", " the  order "];
+        foreach (var json in new[] { SyntheticJson, SentencePieceJson, UnigramJson })
+        {
+            var tokenizer = Load(json);
+            var preview4 = EmbeddingTokenizer.Load(_file, EmbeddingTokenizerIds.Preview4);
+            Assert.All(texts, text => Assert.Equal(tokenizer.Encode(text, 64), preview4.Encode(text, 64)));
+        }
+        Assert.Throws<ArgumentOutOfRangeException>(() => EmbeddingTokenizer.Load(_file, (EmbeddingTokenizerIds)2));
+    }
+
     /// <summary>The table of characters is binary data of the model file: a size or a position outside it must not end in a crash later.</summary>
     [Theory]
     [InlineData("")]
@@ -202,7 +253,7 @@ public sealed class TokenizerTests : IDisposable
     public void Odd_texts_are_encoded()
     {
         string[] texts = ["", " ", "\0", "\u200F\u202E", new string('a', 200_000), string.Concat(Enumerable.Repeat("😀", 5_000))];
-        foreach (var json in new[] { SyntheticJson, SentencePieceJson, UnigramJson })
+        foreach (var json in new[] { SyntheticJson, SentencePieceJson, UnigramJson, WhitespaceSplitJson })
         {
             var tokenizer = Load(json);
             Assert.All(texts, text => Assert.InRange(tokenizer.Encode(text, 64).Length, 2, 64));
@@ -224,6 +275,7 @@ public sealed class TokenizerTests : IDisposable
     [InlineData("embeddinggemma-300m")]
     [InlineData("qwen3-embedding-0.6b")]
     [InlineData("snowflake-arctic-embed-l-v2.0")]
+    [InlineData("gte-multilingual-base")]
     public void Real_tokenizers_match_the_reference(string model)
     {
         var models = Environment.GetEnvironmentVariable("CONTEXTINDEX_TEST_MODELS_ROOT");

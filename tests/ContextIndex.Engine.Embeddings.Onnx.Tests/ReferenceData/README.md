@@ -14,6 +14,9 @@ vectors stored by applications no longer fit.
 | `model.onnx` | a table with one row of 8 values per token. `last_hidden_state`: the row of the token plus the mean of the rows of the text. `sentence_embedding`: that mean times a matrix |
 | `expected-*.json` | per tokenizer: the padding token, and per text the token limit, the token ids and the vector for each pooling, normalised to length 1 |
 
+`whitespace-split.json` is different: its token ids come from the library `tokenizers` of Hugging Face, for `tokenizer-unigram.json` with the
+pre-tokenizer named in each group. `WhitespaceSplitTests` compares the engine with it.
+
 The names of the poolings are those of `EmbeddingPooling`; `Model` is `SentenceEmbedding` in the original code.
 
 Compare ids exactly and vectors within 1e-6 per value: the order of a sum depends on the processor. Two implementations in one process on
@@ -28,4 +31,5 @@ provider does on the processor.
 
 ```
 dotnet run --project tools/embedding-reference-data -p:ContextIndexClone=<ContextIndex clone at 07c5a1165> -- <output folder>
+python tools/embedding-reference-data/whitespace_split.py <output folder>     # whitespace-split.json; needs tokenizers 0.23.2
 ```
