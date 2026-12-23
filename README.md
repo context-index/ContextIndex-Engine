@@ -142,6 +142,7 @@ dotnet test --solution ContextIndex.Engine.slnx
 - [Model runtime: what exists and what is missing](docs/proposals/RUNTIME-RESIDENCY-INVENTORY.md)
 - [Public building blocks of Embeddings.Onnx (proposal)](docs/proposals/EMBEDDINGS-ONNX-PUBLIC-API.md)
 - [Facts of a document (proposal)](docs/proposals/FACTS.md)
+- [Embedding runtime: device pools, NPU, WebGPU, any model (proposal)](docs/proposals/EMBEDDING-RUNTIME.md)
 - [Performance](docs/PERFORMANCE.md)
 - [Measurements](docs/MEASUREMENTS.md)
 - [Changelog](CHANGELOG.md)
