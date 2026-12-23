@@ -11,6 +11,13 @@ All packages share one version. A change of the index format is listed under "In
 
 No index rebuild is required.
 
+- `ContextIndex.Engine.Embeddings.Onnx`: `OnnxEmbeddingSession`, one model on one device for an application that forms its own batches. It gives
+  the vectors and the error codes of the provider, is safe with several threads and can be disposed during calls. `EmbeddingProbes` has the
+  key and the comparison of the probe vectors, and `OnnxEmbeddingSession.ComputeProbes` computes them. `OnnxRuntimeSetup.Prepare` switches
+  the telemetry of ONNX Runtime off before a session of the application. `docs/PACKAGES.md`, "Search by meaning".
+- Fixed in `ContextIndex.Engine.Embeddings.Onnx`: with `BatchesPerDevice` above 1, a DirectML device ran several inferences of one session at
+  the same time, which DirectML does not support. Now every slot has a session of its own, which needs more memory on the GPU. The default
+  of 1 is not affected. Modules of an application can ask for the same with `IExecutionProviderModule.AllowsConcurrentRuns`.
 - `ContextIndex.Engine.Embeddings.Onnx`: the tokenizers and the pooling are public, for an application that runs a model itself.
   `EmbeddingTokenizer.Load` reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`; `VectorPooling` has `Pool`, `Finish` and
   `CosineSimilarity` with checked arguments. Both need no native library. The provider uses the same code as before, and its vectors, codes
