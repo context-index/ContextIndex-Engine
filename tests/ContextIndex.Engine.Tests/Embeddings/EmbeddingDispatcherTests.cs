@@ -910,7 +910,7 @@ public sealed class EmbeddingDispatcherTests
     // Everything together.
 
     /// <summary>
-    /// Devices of different speed that join late, are lost, hang at the end, take part of a batch or compute several; a scheduler that holds and makes
+    /// Devices of different speed that join late, are lost, take a part of a batch or compute several at once; a scheduler that holds and makes
     /// mistakes; a budget that pauses; a source and a caller that stop now and then. Every item still comes back once, and memory stays bounded.
     /// </summary>
     [Theory(Timeout = Limit)]

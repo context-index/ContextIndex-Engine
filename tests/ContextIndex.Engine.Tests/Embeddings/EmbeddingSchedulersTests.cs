@@ -17,13 +17,13 @@ public sealed class EmbeddingSchedulersTests
         new("npu", new(EmbeddingDeviceKind.Npu)) { Problem = new EngineMessage(EngineMessageCodes.EmbeddingDeviceUnavailable) },
     ]);
 
-    private static async Task<string[]?> PlanAsync(IEmbeddingScheduler scheduler, EmbeddingPoolRequest request) =>
-        (await scheduler.PlanAsync(request, TestContext.Current.CancellationToken))?.Devices.Select(device => device.DeviceId).ToArray();
+    private static async Task<string?> PlanAsync(IEmbeddingScheduler scheduler, EmbeddingPoolRequest request) =>
+        await scheduler.PlanAsync(request, TestContext.Current.CancellationToken) is { } plan ? string.Join(", ", plan.Devices.Select(device => device.DeviceId)) : null;
 
     [Fact]
     public async Task All_devices_are_those_that_can_run_the_model()
     {
-        Assert.Equal(["cpu", "gpu"], await PlanAsync(EmbeddingSchedulers.AllDevices, Request));
+        Assert.Equal("cpu, gpu", await PlanAsync(EmbeddingSchedulers.AllDevices, Request));
         Assert.Null(await PlanAsync(EmbeddingSchedulers.AllDevices, Request with { Devices = [Request.Devices[2]] }));
         Assert.Null(await PlanAsync(EmbeddingSchedulers.AllDevices, Request with { Devices = [] }));
     }
@@ -31,7 +31,7 @@ public sealed class EmbeddingSchedulersTests
     [Fact]
     public async Task A_selection_keeps_its_order_and_leaves_out_what_is_not_there()
     {
-        Assert.Equal(["gpu", "cpu"], await PlanAsync(EmbeddingSchedulers.Only("gpu", "npu", "other", "cpu", "gpu"), Request));
+        Assert.Equal("gpu, cpu", await PlanAsync(EmbeddingSchedulers.Only("gpu", "npu", "other", "cpu", "gpu"), Request));
         Assert.Null(await PlanAsync(EmbeddingSchedulers.Only("npu", "GPU"), Request));
     }
 
