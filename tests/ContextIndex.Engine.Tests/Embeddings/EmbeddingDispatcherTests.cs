@@ -394,11 +394,14 @@ public sealed class EmbeddingDispatcherTests
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var (a, b) = (new TestExecutor("a"), new TestExecutor("b", TestExecutor.UntilCancelled) { MaxConcurrentBatches = 2 });
         var events = new RecordingEventSink();
-        var work = new TestWork(1_000);
+        // Both batches of b are certain, and it has begun them long before the work ends.
+        var routed = 0;
+        var scheduler = new TestScheduler(_ => routed++ < 2 ? EmbeddingRoute.To("b") : EmbeddingRoute.Automatic);
+        var work = new TestWork(1_000) { Before = (i, _) => i == 500 ? UntilAsync(() => b.Running == 2) : Task.CompletedTask };
         var taken = 0;
         var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
         {
-            await foreach (var batch in Dispatcher(Plan(2, "a", "b"), new TestPool([a, b], joining: true), options: new() { Events = events })
+            await foreach (var batch in Dispatcher(Plan(2, "a", "b"), new TestPool([a, b], joining: true), scheduler, new() { Events = events })
                 .RunAsync(work.ItemsAsync(), stop.Token))
             {
                 taken++;
@@ -875,6 +878,44 @@ public sealed class EmbeddingDispatcherTests
         var batches = await RunAsync(Dispatcher(plan, new TestPool([slow, fast]), scheduler, new() { TimeProvider = clock }), new TestWork(6));
         AssertEachOnce(6, batches);
         Assert.Single(batches, batch => batch[0].Id == 0 && batch[0].Result.DeviceId != lost);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task The_loss_of_a_repeat_leaves_the_batch_to_the_device_that_still_computes_it()
+    {
+        var clock = new VirtualTimeProvider();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slow = new TestExecutor("slow", _ => gate.Task) { MaxConcurrentBatches = 2 };
+        var fast = new TestExecutor("fast", call =>
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(10));
+            return call.Number == 1 ? Task.CompletedTask : throw TestExecutor.Lost();
+        });
+        var late = new TestExecutor("late");
+        var pool = new TestPool([slow, fast]);
+        var lost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string[] order = ["slow", "slow", "fast"];
+        var routed = 0;
+        var scheduler = new TestScheduler(_ => routed < order.Length ? EmbeddingRoute.To(order[routed++]) : EmbeddingRoute.Automatic)
+        {
+            OnCompleted = completion =>
+            {
+                if (completion.Error is not null)
+                {
+                    // A free device is there from now on; it would take the batch if the batch waited again.
+                    pool.Change(slow, late);
+                    lost.SetResult();
+                }
+            },
+        };
+        var plan = Plan(1, "slow", "fast", "late") with { RepeatLastBatches = true };
+        var run = RunAsync(Dispatcher(plan, pool, scheduler, new() { TimeProvider = clock }), new TestWork(3));
+        await lost.Task;
+        await Task.Delay(50, Token);
+        gate.SetResult();
+        AssertEachOnce(3, await run);
+        Assert.Equal([TestWork.TextOf(0)], fast.Calls[1].Texts);
+        Assert.Empty(late.Calls);
     }
 
     // What is reported.
