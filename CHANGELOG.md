@@ -11,7 +11,11 @@ All packages share one version. A change of the index format is listed under "In
 
 No index rebuild is required.
 
-- `ContextIndex.Engine.Embeddings.Onnx`: no change of the package. New tests pin what applications have stored: tokens and vectors of four
+- `ContextIndex.Engine.Embeddings.Onnx`: the tokenizers and the pooling are public, for an application that runs a model itself.
+  `EmbeddingTokenizer.Load` reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`; `VectorPooling` has `Pool`, `Finish` and
+  `CosineSimilarity` with checked arguments. Both need no native library. The provider uses the same code as before, and its vectors, codes
+  and existing signatures do not change. `docs/PACKAGES.md`, "Search by meaning".
+- `ContextIndex.Engine.Embeddings.Onnx`: no change of the vectors. New tests pin what applications have stored: tokens and vectors of four
   kinds of tokenizers against data written by the ContextIndex code they came from, the space ids of the built-in models, and the limit of
   0.99 for a device that does not fit the stored vectors.
 
