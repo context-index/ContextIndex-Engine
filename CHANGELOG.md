@@ -9,10 +9,12 @@ All packages share one version. A change of the index format is listed under "In
 
 ## Unreleased
 
-New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required, except for the vectors of the
-models named here.
+New public API, no change of existing signatures, stored data or schema versions. An index rebuild is required only for the models under
+"Index rebuild required".
 
-### Index rebuild required: vectors of some Unigram models
+### Index rebuild required
+
+#### Some models with a Unigram tokenizer
 
 - **What changed** (`ContextIndex.Engine.Embeddings.Onnx`): Unigram tokenizers whose `tokenizer.json` splits at white space first
   (`pre_tokenizer`: `WhitespaceSplit`, then `Metaspace`) now give the token ids of the reference implementation. Before, several spaces in a
@@ -21,15 +23,25 @@ models named here.
 - **Which models:** gte-multilingual-base, snowflake-arctic-embed-m-v2.0, jina-embeddings-v3, paraphrase-multilingual-MiniLM-L12-v2 and
   -mpnet-base-v2, granite-embedding-278m-multilingual, xlm-roberta-base, and multilingual-e5-base and -large with the files of their authors.
   The `pre_tokenizer` of the file decides, not the name: another export of a model can differ. **The built-in `OnnxEmbeddingModels` are not
-  affected**, and neither are WordPiece and BPE tokenizers.
+  affected**, and neither are WordPiece tokenizers.
 - **What to do:** embed the passages of such a model again. The engine does not notice it by itself: `VectorSpace.Id` stays the same, and the
   probe texts have only single spaces. Give the model a new `OnnxEmbeddingModel.SpaceVariant`, so that old and new vectors never meet.
 - **To keep the stored vectors**, set `OnnxEmbeddingModel.TokenizerIds = EmbeddingTokenizerIds.Preview4`, or pass it to the new overload of
   `EmbeddingTokenizer.Load`: the ids are then exactly those of 0.1.0-preview.4. `ToString()` and the equality of `OnnxEmbeddingModel`
-  include the new member. `docs/PACKAGES.md`, "Search by meaning".
+  include the new member. This choice is only for Unigram tokenizers. `docs/PACKAGES.md`, "Search by meaning".
 
-### Added
+#### Some models with a byte-level BPE tokenizer
 
+- Only for an embedding model of your own with a byte-level BPE `tokenizer.json`; the models in `OnnxEmbeddingModels` keep their token ids. Some
+  files were accepted, but gave other ids than the model was trained with, so the vectors were poor: files whose `ByteLevel` step does not
+  name `use_regex` (for example `all-distilroberta-v1`), files with `add_prefix_space` after a `Split` step, and texts with an added token that has
+  `lstrip`, `rstrip`, `single_word` or `normalized`. The ids are now correct. Give such a model another `SpaceVariant` or `Revision` and index again.
+
+### Changes
+
+- Tokenizers (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingTokenizer.Load` and the provider now read byte-level BPE files with `use_regex`, the form
+  of GPT-2, RoBERTa and ModernBERT, also the older files that name neither `use_regex` nor the type of the model. The token ids are those of the
+  `tokenizers` library of Hugging Face. `docs/PACKAGES.md`, "Search by meaning".
 - Kinds of devices: `EmbeddingDeviceKind` and `EmbeddingDeviceInfo` (`ContextIndex.Engine.Abstractions`) tell a processor, a GPU and an NPU
   apart. A device of an application says what it is with `IExecutionProviderModule.Info`; without it, everything but `cpu` counts as a GPU, as
   before. `ResourceLimits.AllowNpu` allows or forbids NPUs on their own; without a value, `AllowGpu` decides for both, as before. `ToString()`,

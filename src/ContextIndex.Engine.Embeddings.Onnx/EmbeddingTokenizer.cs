@@ -64,7 +64,7 @@ public static class EmbeddingTokenizer
     /// <summary>
     /// Selects the implementation from the tokenizer model type: <c>Unigram</c> (SentencePiece Unigram, XLM-RoBERTa family:
     /// multilingual-e5, bge-m3, snowflake-arctic-embed-l-v2.0), <c>BPE</c> (SentencePiece BPE with byte fallback such as
-    /// Gemma, or byte-level BPE such as Qwen) or <c>WordPiece</c> (BERT family: bge, MiniLM, gte, MPNet).
+    /// Gemma, or byte-level BPE such as Qwen, GPT-2, RoBERTa and ModernBERT) or <c>WordPiece</c> (BERT family: bge, MiniLM, gte, MPNet).
     /// </summary>
     /// <param name="tokenizerJsonPath">The file. It is read completely and closed.</param>
     /// <exception cref="EmbeddingException">
@@ -96,7 +96,7 @@ public static class EmbeddingTokenizer
     /// <summary>The tokenizer of a parsed file. What it throws for a file it cannot use is <see cref="IsInvalidFile"/>.</summary>
     internal static IEmbeddingTokenizer FromJson(JsonElement root, EmbeddingTokenizerIds ids = EmbeddingTokenizerIds.Reference)
     {
-        var type = root.TryGetProperty("model", out var model) && model.TryGetProperty("type", out var t) ? t.GetString() : null;
+        var type = ModelType(root);
         return type switch
         {
             "Unigram" => UnigramTokenizer.FromJson(root, ids),
@@ -104,6 +104,18 @@ public static class EmbeddingTokenizer
             "WordPiece" => WordPieceTokenizer.FromJson(root),
             _ => throw new InvalidDataException($"Unsupported tokenizer model type '{type ?? "(none)"}'."),
         };
+    }
+
+    /// <summary>
+    /// The model type of a parsed file. Old files, such as those of GPT-2 and RoBERTa, do not name it; as in the reference, a vocabulary with
+    /// merges is then BPE.
+    /// </summary>
+    internal static string? ModelType(JsonElement root)
+    {
+        if (!root.TryGetProperty("model", out var model)) return null;
+        if (model.TryGetProperty("type", out var type) && type.ValueKind != JsonValueKind.Null) return type.GetString();
+        return model.TryGetProperty("vocab", out var vocab) && vocab.ValueKind == JsonValueKind.Object
+            && model.TryGetProperty("merges", out var merges) && merges.ValueKind == JsonValueKind.Array ? "BPE" : null;
     }
 
     /// <summary>What reading a missing or damaged file, or encoding with it, ends in.</summary>

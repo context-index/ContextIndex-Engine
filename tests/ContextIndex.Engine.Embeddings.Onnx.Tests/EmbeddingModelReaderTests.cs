@@ -406,6 +406,10 @@ public sealed class EmbeddingModelReaderTests : IDisposable
     [InlineData("bytelevel-bpe", "BPE")]
     [InlineData("sentencepiece-bpe", "BPE")]
     [InlineData("unigram", "Unigram")]
+    [InlineData("gpt2", "BPE")]
+    [InlineData("roberta", "BPE")]
+    [InlineData("roberta-prefix-space", "BPE")]
+    [InlineData("modernbert", "BPE")]
     public async Task Every_kind_of_tokenizer_of_the_engine_is_read(string kind, string expected)
     {
         File.Copy(Path.Combine(AppContext.BaseDirectory, "ReferenceData", $"tokenizer-{kind}.json"), _files.PathOf("tokenizer.json"), overwrite: true);

@@ -23,7 +23,7 @@ public sealed class ReferenceVectorTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly string[] AllKinds = ["wordpiece", "bytelevel-bpe", "sentencepiece-bpe", "unigram"];
+    internal static readonly string[] AllKinds = ["wordpiece", "bytelevel-bpe", "sentencepiece-bpe", "unigram"];
 
     public static TheoryData<string> Kinds => [.. AllKinds];
 

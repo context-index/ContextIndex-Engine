@@ -408,6 +408,9 @@ that has vectors of such a model chooses:
 | embed the passages again (recommended) | a new `OnnxEmbeddingModel.SpaceVariant`; old and new vectors never meet |
 | keep the stored vectors | `OnnxEmbeddingModel.TokenizerIds = EmbeddingTokenizerIds.Preview4`, for passages and queries; `ToJson` stores it with the definition |
 
+Some byte-level BPE files of an application's own model also gave wrong ids up to that version (the changelog says which). For them there is no
+such choice: embed the passages again.
+
 **Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
 its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still
 running for the old ones is discarded, and the calls that wait for it get the new devices. The model is loaded again also when the devices are
@@ -450,7 +453,20 @@ weights of the model.
 | `EmbeddingProbes` | `KeyFor` (the key of the probe vectors of a space) and `Compare` (the smallest cosine; 0 when they cannot be compared) |
 | `OnnxRuntimeSetup.Prepare` | for an `InferenceSession` of the application: switches the telemetry off and checks the native library. Call it before every session |
 
-They give the same ids and vectors as the provider. Only the session and `Prepare` need the native library. A correction that changes the ids of a valid file is announced
+**Tokenizers.** `EmbeddingTokenizer.Load` and the provider read these kinds of `tokenizer.json`:
+
+| Kind | Examples |
+|---|---|
+| WordPiece | BERT, bge, MiniLM, gte |
+| Unigram (SentencePiece) | multilingual-e5, bge-m3 |
+| BPE with byte tokens (SentencePiece) | EmbeddingGemma |
+| byte-level BPE with a pattern of its own | Qwen |
+| byte-level BPE with `use_regex` | GPT-2, RoBERTa, ModernBERT |
+
+A step the engine does not know is refused, because other ids give wrong vectors without an error. Not supported are BPE files with a prefix or
+suffix for parts of words.
+
+The building blocks give the same ids and vectors as the provider. Only the session and `Prepare` need the native library. A correction that changes the ids of a valid file is announced
 in the changelog under "Index rebuild required". The provider also cuts a text at 256 characters per allowed token before it encodes it;
 `Encode` does not, so an application cuts very long texts itself. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#below-the-provider) of the package.
@@ -691,8 +707,8 @@ A `tokenizer.json` can contain regular expressions; each one is stopped after 5 
 Compare a few searches as well: a wrong pooling or a missing prefix gives no error. Only seven models are tested with the engine.
 
 **Limits.** Sentence Transformers can also pool by maximum, by weights or without the prefix; such a model needs a graph with its own `sentence_embedding`. Shorter
-vectors (Matryoshka) are not read: set `ShorterDimensions` yourself when the model was trained for them. Byte-level BPE tokenizers with `use_regex` (GPT-2, RoBERTa, ModernBERT) are not
-supported. A model that is made for the dot product gets vectors of length 1, because the stores compare by cosine; the finding is `Normalization`, `Assumed`.
+vectors (Matryoshka) are not read: set `ShorterDimensions` yourself when the model was trained for them.
+A model that is made for the dot product gets vectors of length 1, because the stores compare by cosine; the finding is `Normalization`, `Assumed`.
 
 ## Resource budget
 

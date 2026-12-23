@@ -326,7 +326,7 @@ internal sealed class ModelFacts(string folder, OnnxEmbeddingModel draft, Embedd
             CheckVocabulary(root);
             var tokenizer = EmbeddingTokenizer.FromJson(root);
             var leftOut = tokenizer is UnigramTokenizer unigram ? UnigramSteps.Check(root, unigram) : [];
-            Add(EmbeddingModelAspect.Tokenizer, EmbeddingFindingLevel.Read, root.GetProperty("model").GetProperty("type").GetString());
+            Add(EmbeddingModelAspect.Tokenizer, EmbeddingFindingLevel.Read, EmbeddingTokenizer.ModelType(root));
             if (lowersCase)
             {
                 leftOut.Add("do_lower_case");

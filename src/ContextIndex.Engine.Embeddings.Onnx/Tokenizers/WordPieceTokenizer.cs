@@ -22,7 +22,7 @@ internal sealed class WordPieceTokenizer : IEmbeddingTokenizer
     private readonly int unknownId;
     private readonly string prefix;
     private readonly int maxCharsPerWord;
-    private readonly BpeTokenizer.AddedTokenMatcher specialTokens;
+    private readonly AddedVocabulary specialTokens;
     private readonly bool cleanText;
     private readonly bool chineseChars;
     private readonly bool stripAccents;
@@ -30,7 +30,7 @@ internal sealed class WordPieceTokenizer : IEmbeddingTokenizer
     private readonly int[] head;
     private readonly int[] tail;
 
-    private WordPieceTokenizer(Dictionary<string, int> vocab, int unknownId, string prefix, int maxCharsPerWord, BpeTokenizer.AddedTokenMatcher specialTokens,
+    private WordPieceTokenizer(Dictionary<string, int> vocab, int unknownId, string prefix, int maxCharsPerWord, AddedVocabulary specialTokens,
         bool cleanText, bool chineseChars, bool stripAccents, bool lowercase, int[] head, int[] tail, int padId)
     {
         lookup = vocab.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -94,8 +94,8 @@ internal sealed class WordPieceTokenizer : IEmbeddingTokenizer
                   && pid.ValueKind == JsonValueKind.Number
             ? pid.GetInt32()
             : vocab.TryGetValue("[PAD]", out var p) ? p : vocab.TryGetValue("<pad>", out p) ? p : 0;
-        return new WordPieceTokenizer(vocab, unknownId, subwordPrefix, maxChars, new BpeTokenizer.AddedTokenMatcher(special), clean, chinese, strip ?? lower, lower,
-            headIds, tailIds, pad);
+        var specialTokens = new AddedVocabulary(special.Select(token => new AddedToken(token.Key, token.Value)));
+        return new WordPieceTokenizer(vocab, unknownId, subwordPrefix, maxChars, specialTokens, clean, chinese, strip ?? lower, lower, headIds, tailIds, pad);
     }
 
     public int[] Encode(string text, int maxTokens)
