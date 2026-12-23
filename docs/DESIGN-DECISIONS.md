@@ -121,3 +121,9 @@ revision includes them.
 | R-Q6 | Is a pool ever the default | No, only with a scheduler. |
 | R-Q7 | An assumed value in a model from a repository | The model is usable and the finding says `Assumed`. |
 | R-Q8 | Previews | Three steps: R1 to R3 with R8; then R9 to R12; then R4 to R7. |
+
+## Proposals without a decision
+
+| Proposal | State |
+|---|---|
+| [Models: chat models, records, adoption, removal](proposals/MODELS-API.md) | Nine open questions, each with a recommendation. The answers will be recorded here. |

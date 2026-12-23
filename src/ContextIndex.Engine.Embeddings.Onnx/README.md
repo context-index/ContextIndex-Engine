@@ -190,6 +190,34 @@ The graph must compute the same vectors: it is not a part of the vector space. `
 the index and refuses a graph that does not fit. Rules and lifetime:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
 
+## A model of your own
+
+`EmbeddingModelReader` reads the definition of an embedding model from its own files, as they are published on Hugging Face. It runs no code of the
+model and downloads nothing.
+
+<!-- snippet: params string modelsFolder, string commit, string definitionFile -->
+```csharp
+using ContextIndex.Engine.Embeddings.Onnx;
+
+// modelsFolder/my-model/ holds model.onnx, tokenizer.json and the JSON files of the repository.
+var reading = await EmbeddingModelReader.ReadAsync(Path.Combine(modelsFolder, "my-model"), "my-model", commit);
+foreach (var finding in reading.Findings.Where(finding => finding.Level != EmbeddingFindingLevel.Read))
+{
+    Console.WriteLine($"{finding.Level}: {finding.Aspect} {finding.Value}");   // for example "Assumed: Prefixes none"
+}
+if (reading.Model is { } model)
+{
+    // The definition belongs to the index: store it, and do not read the files again for an index that exists.
+    await File.WriteAllTextAsync(definitionFile, model.ToJson());
+    await using var provider = new OnnxEmbeddingProvider(
+        OnnxEmbeddingModel.Parse(await File.ReadAllBytesAsync(definitionFile)), new FolderModelSource(modelsFolder));
+}
+```
+
+**`Assumed` means that the files do not say it.** The model runs, but a wrong pooling or a missing prefix makes its results poor without any error. Set
+what you know in `EmbeddingModelReaderOptions`. Levels, limits and what is not supported:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#models-of-your-own).
+
 ## The native library
 
 The package contains the managed part of ONNX Runtime only. **Your application adds the native package**, for example

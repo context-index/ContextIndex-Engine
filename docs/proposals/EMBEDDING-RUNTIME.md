@@ -4,7 +4,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Embedding runtime: pools, NPU, WebGPU, calibration, any model
 
-Status: open questions decided on 2026-12-23. Slices R1, R2, R4, R7, R8, R10 and R12 are implemented; the rest of this page is a proposal.
+Status: open questions decided on 2026-12-23. Slices R1, R2, R4, R7, R8, R10, R11 and R12 are implemented; the rest of this page is a proposal.
 
 Some things differ from the text below:
 
@@ -17,6 +17,9 @@ Some things differ from the text below:
 - R8: ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another path then.
 - R10: a speed estimate is also null for a device of another computer and for a model of unknown size, and a measurement of the same model with another
   number of threads corrects it like those of other models.
+- R11: the model reader reports a missing `Normalize` module as `Assumed`, also reports steps of a tokenizer that the engine leaves out, allows 8 MB
+  for `tokenizer_config.json` (that of Gemma has more than 1 MB), blocks `EPContext` operators, and does not check that weight files exist, so that it
+  can read a graph before they are downloaded.
 
 The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices that are being added, at `1b173dd` of `maintainer/onnx-integration`
 (pull request #43).
