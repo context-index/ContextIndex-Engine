@@ -53,7 +53,7 @@ public sealed partial class PostgreSqlIndexStore
         var modelId = await ModelIdAsync(write.Connection, model, cancellationToken);
         await InsertVectorsAsync(
             write.Connection, collectionId, [.. embeddings.Select(e => (e.ChunkId, modelId, e.Vector.ToArray()))], cancellationToken);
-        await BumpGenerationAsync(write.Connection, collectionId, cancellationToken);
+        await write.Facts.BumpGenerationAsync(collectionId, cancellationToken);
         await write.CommitAsync(cancellationToken);
     }
 
@@ -138,7 +138,7 @@ public sealed partial class PostgreSqlIndexStore
             [activeModels.Select(Sql.Encode).ToArray()], cancellationToken);
         if (removed > 0)
         {
-            await write.Connection.ExecuteAsync($"UPDATE {_t.Generations} SET generation = generation + 1", [], cancellationToken);
+            await write.Facts.BumpAllGenerationsAsync(cancellationToken);
         }
         await write.CommitAsync(cancellationToken);
         return removed;
@@ -169,7 +169,7 @@ public sealed partial class PostgreSqlIndexStore
         long reused = await write.Connection.ExecuteAsync(ReuseEmbeddingsSql(_t), [collectionId, Sql.Encode(model)], cancellationToken);
         if (reused > 0)
         {
-            await BumpGenerationAsync(write.Connection, collectionId, cancellationToken);
+            await write.Facts.BumpGenerationAsync(collectionId, cancellationToken);
         }
         await write.CommitAsync(cancellationToken);
         return reused;
@@ -215,11 +215,11 @@ public sealed partial class PostgreSqlIndexStore
         EnsureOwnRun(run);
         await using var write = await BeginWriteAsync(cancellationToken);
         var removed = await DeleteDocumentsWhereAsync(
-            write.Connection, "collection_id = $1 AND source_id = $2 AND seen_run < $3", [run.CollectionId, run.SourceId, run.RunId],
+            write, "collection_id = $1 AND source_id = $2 AND seen_run < $3", [run.CollectionId, run.SourceId, run.RunId],
             cancellationToken);
         if (removed > 0)
         {
-            await BumpGenerationAsync(write.Connection, run.CollectionId, cancellationToken);
+            await write.Facts.BumpGenerationAsync(run.CollectionId, cancellationToken);
         }
         await write.CommitAsync(cancellationToken);
         return removed;
@@ -241,8 +241,9 @@ public sealed partial class PostgreSqlIndexStore
                 WHERE d.collection_id = $1) e
             """,
             collectionId);
-        return (await ReadListAsync(
+        var statistics = (await ReadListAsync(
             command, static r => new StoreStatistics(r.GetInt64(0), r.GetInt64(1), r.GetInt64(2), r.GetInt64(3)), cancellationToken)).Single();
+        return statistics with { Facts = await CountFactsAsync(read.Connection, collectionId, cancellationToken) };
     }
 
     // ---------------------------------------------------------------- transfer
@@ -277,6 +278,7 @@ public sealed partial class PostgreSqlIndexStore
                             HeadingPath = chunk.HeadingPath,
                             Page = chunk.Page,
                         })],
+                        FactSets = await ReadDocumentFactSetsAsync(document.Id, cancellationToken),
                     },
                     vectors), cancellationToken);
             }
@@ -299,9 +301,10 @@ public sealed partial class PostgreSqlIndexStore
                 rejected.Add(new DocumentRejection(document.CollectionId, document.SourceId, document.Key, reason));
                 continue;
             }
-            // One transaction per document: the document, its chunks and its vectors become visible together.
+            // One transaction per document: the document, its chunks, vectors and facts become visible together.
             await using var write = await BeginWriteAsync(cancellationToken);
-            var documentId = await new DocumentWriter(this, write.Connection).WriteAsync(document, cancellationToken);
+            await PrepareFactsAsync(write.Facts, [document], cancellationToken);
+            var documentId = await new DocumentWriter(this, write).WriteAsync(document, cancellationToken);
             await using var ids = write.Connection.Command($"SELECT ordinal, id FROM {_t.Chunks} WHERE document_id = $1", documentId);
             var chunkIds = (await ReadListAsync(ids, static r => (Ordinal: r.GetInt32(0), Id: r.GetInt64(1)), cancellationToken))
                 .ToDictionary(row => row.Ordinal, row => row.Id);
@@ -321,7 +324,7 @@ public sealed partial class PostgreSqlIndexStore
                 rows.Add((chunkId, modelId, vector.Vector.ToArray()));
             }
             await InsertVectorsAsync(write.Connection, document.CollectionId, rows, cancellationToken);
-            await BumpGenerationAsync(write.Connection, document.CollectionId, cancellationToken);
+            await write.Facts.BumpGenerationAsync(document.CollectionId, cancellationToken);
             await write.CommitAsync(cancellationToken);
             vectors += rows.Count;
             documents++;
@@ -357,7 +360,7 @@ public sealed partial class PostgreSqlIndexStore
                 graph.Edges.Select(e => Sql.Encode(e.Kind)).ToArray(),
             ],
             cancellationToken);
-        await BumpGenerationAsync(write.Connection, collectionId, cancellationToken);
+        await write.Facts.BumpGenerationAsync(collectionId, cancellationToken);
         await write.CommitAsync(cancellationToken);
     }
 

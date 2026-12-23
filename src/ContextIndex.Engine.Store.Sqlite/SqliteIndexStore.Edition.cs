@@ -125,6 +125,7 @@ public sealed partial class SqliteIndexStore
             DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false,
         }.ToString());
         await connection.OpenAsync(cancellationToken);
+        await SqliteFactSchema.CleanCopyAsync(connection, cancellationToken);
         // The history of index runs names the computer that built the edition. The signature of an edition that is sealed again goes too.
         await connection.ExecuteAsync(new CommandDefinition(
             $"PRAGMA journal_mode = DELETE; DROP TABLE IF EXISTS {SqliteRunJournal.TableName}; " +

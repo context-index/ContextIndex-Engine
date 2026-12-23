@@ -2,6 +2,8 @@
 const ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SchemaVersion = 2 -> int
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.DatabasePath.get -> string!
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.Events.init -> void
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SqliteIndexStore(string! databasePath) -> void
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.TrimVectorIndexes(ContextIndex.Engine.Vectors.VectorIndexTrimReason reason) -> int
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.VectorIndexOptions.get -> ContextIndex.Engine.Vectors.InMemoryVectorIndexOptions!

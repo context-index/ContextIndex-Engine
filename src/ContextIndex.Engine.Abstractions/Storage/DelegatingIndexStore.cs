@@ -3,6 +3,8 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Facts;
+
 namespace ContextIndex.Engine.Storage;
 
 /// <summary>
@@ -238,6 +240,34 @@ public abstract class DelegatingIndexStore : IndexStoreBase
     /// <inheritdoc/>
     protected internal override ValueTask<GraphData> GetGraphCoreAsync(string collectionId, CancellationToken cancellationToken) =>
         Inner.GetGraphCoreAsync(collectionId, cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<FactWriteResult> ReplaceFactSetsCoreAsync(
+        string collectionId, IReadOnlyList<FactSetWrite> writes, CancellationToken cancellationToken) =>
+        Inner.ReplaceFactSetsCoreAsync(collectionId, writes, cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<int> DeleteFactSetsCoreAsync(string collectionId, string producer, CancellationToken cancellationToken) =>
+        Inner.DeleteFactSetsCoreAsync(collectionId, producer, cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<IReadOnlyList<FactSetState>> GetFactSetStatesCoreAsync(
+        string collectionId, Guid sourceId, CancellationToken cancellationToken) =>
+        Inner.GetFactSetStatesCoreAsync(collectionId, sourceId, cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<PendingFactPage> GetPendingFactsPageCoreAsync(
+        string collectionId, string producer, string version, long? afterDocumentId, int limit, CancellationToken cancellationToken) =>
+        Inner.GetPendingFactsPageCoreAsync(collectionId, producer, version, afterDocumentId, limit, cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<FactPage> FindFactsCoreAsync(FactQuery query, CancellationToken cancellationToken) =>
+        Inner.FindFactsCoreAsync(query, cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<int> SetFactLinksCoreAsync(
+        string collectionId, IReadOnlyList<FactLinkUpdate> updates, CancellationToken cancellationToken) =>
+        Inner.SetFactLinksCoreAsync(collectionId, updates, cancellationToken);
 
     /// <inheritdoc/>
     protected internal override ValueTask<string> RenewInstanceIdCoreAsync(CancellationToken cancellationToken) =>

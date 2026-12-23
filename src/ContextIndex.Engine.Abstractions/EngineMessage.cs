@@ -111,6 +111,18 @@ public static class EngineMessageCodes
     public const string IgnorePatternInvalid = "IgnorePatternInvalid";
     /// <summary>The same document key appears more than once in one write.</summary>
     public const string DuplicateKeyInBatch = "DuplicateKeyInBatch";
+    /// <summary>A set of facts breaks a rule (<see cref="Facts.FactRules"/>).</summary>
+    public const string FactInvalid = "FactInvalid";
+    /// <summary>A producer gave more facts for a document than allowed.</summary>
+    public const string FactsTooMany = "FactsTooMany";
+    /// <summary>The document is too large to look for facts in it.</summary>
+    public const string FactsTextTooLarge = "FactsTextTooLarge";
+    /// <summary>A producer failed while it looked for facts.</summary>
+    public const string FactsFailed = "FactsFailed";
+    /// <summary>A producer took longer than allowed.</summary>
+    public const string FactsTimeout = "FactsTimeout";
+    /// <summary>The document changed since the facts were made, or it is gone.</summary>
+    public const string FactsOutdated = "FactsOutdated";
     /// <summary>The index store is open read-only.</summary>
     public const string StoreReadOnly = "StoreReadOnly";
     /// <summary>The index store is not open.</summary>
@@ -318,6 +330,12 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.IgnoreFileUnreadable] = "An ignore file of the source cannot be read.",
         [EngineMessageCodes.IgnorePatternInvalid] = "The ignore pattern in line {Line} is invalid and is not applied.",
         [EngineMessageCodes.DuplicateKeyInBatch] = "The same document key appears more than once in one write.",
+        [EngineMessageCodes.FactInvalid] = "The facts of {Producer} are invalid: {Reason}.",
+        [EngineMessageCodes.FactsTooMany] = "{Producer} gave more than {Limit} facts for the document.",
+        [EngineMessageCodes.FactsTextTooLarge] = "The document is larger than {LimitBytes} bytes; {Producer} did not look for facts in it.",
+        [EngineMessageCodes.FactsFailed] = "{Producer} failed to find the facts of the document.",
+        [EngineMessageCodes.FactsTimeout] = "{Producer} took longer than {LimitSeconds} seconds to find the facts of the document.",
+        [EngineMessageCodes.FactsOutdated] = "The document changed since the facts were made, or it is gone.",
         [EngineMessageCodes.StoreReadOnly] = "The index store is open read-only.",
         [EngineMessageCodes.StoreNotOpen] = "The index store is not open.",
         [EngineMessageCodes.StoreFeatureNotSupported] = "The index store does not support {Feature}.",

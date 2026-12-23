@@ -15,6 +15,8 @@ public sealed class MemoryTests;
 
 [Collection("Memory")]
 public sealed class MyStoreOptionalTests : OptionalStoreContractTests<MyStoreFactory>;
+
+public sealed class MyStoreFactTests : FactStoreContractTests<MyStoreFactory>; // does nothing without StoreFeature.Facts
 ```
 
 The optional tests measure the memory of the whole process when the store writes streams itself. They need a collection that does not run beside

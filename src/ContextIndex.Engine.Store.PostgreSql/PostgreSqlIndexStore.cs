@@ -40,6 +40,7 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
     {
         ArgumentNullException.ThrowIfNull(dataSource);
         _t = new PostgreSqlSchema(schema);
+        _f = new PostgreSqlFactSchema(_t);
         _source = dataSource;
         Schema = schema;
     }
@@ -84,6 +85,7 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
         {
             return await OpenSnapshotReaderAsync(cancellationToken);
         }
+        _mayUpgrade = policy == StoreUpgradePolicy.AllowUpgrades;
         await using var connection = await _source.OpenConnectionAsync(cancellationToken);
         var version = await _t.ReadVersionAsync(connection, cancellationToken);
         string? previousInstanceId = null;
@@ -225,7 +227,7 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
                 "SELECT set_config('lock_timeout', $1, true)",
                 [((int)WriteLockTimeout.TotalMilliseconds).ToString(CultureInfo.InvariantCulture)], cancellationToken);
             await connection.ExecuteAsync("SELECT pg_advisory_xact_lock($1)", [_t.WriteLock], cancellationToken);
-            return new WriteTransaction(connection, transaction);
+            return new WriteTransaction(connection, transaction, new FactWriter(this, connection));
         }
         catch
         {
@@ -233,12 +235,6 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
             throw;
         }
     }
-
-    private Task BumpGenerationAsync(NpgsqlConnection connection, string collectionId, CancellationToken cancellationToken) =>
-        connection.ExecuteAsync(
-            $"INSERT INTO {_t.Generations} AS g (collection_id, generation) VALUES ($1, 1) " +
-            "ON CONFLICT (collection_id) DO UPDATE SET generation = g.generation + 1",
-            [collectionId], cancellationToken);
 
     private readonly struct ReadLease(NpgsqlConnection connection, NpgsqlTransaction? transaction, HeldSnapshot? held) : IAsyncDisposable
     {
@@ -262,11 +258,18 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
     }
 
     /// <summary>A transaction that is rolled back unless it was committed.</summary>
-    private sealed class WriteTransaction(NpgsqlConnection connection, NpgsqlTransaction transaction) : IAsyncDisposable
+    private sealed class WriteTransaction(NpgsqlConnection connection, NpgsqlTransaction transaction, FactWriter facts) : IAsyncDisposable
     {
         public NpgsqlConnection Connection => connection;
 
-        public Task CommitAsync(CancellationToken cancellationToken) => transaction.CommitAsync(cancellationToken);
+        /// <summary>The facts, and the generations they are compared with.</summary>
+        public FactWriter Facts => facts;
+
+        public async Task CommitAsync(CancellationToken cancellationToken)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            facts.PublishDiscarded();
+        }
 
         public async ValueTask DisposeAsync()
         {

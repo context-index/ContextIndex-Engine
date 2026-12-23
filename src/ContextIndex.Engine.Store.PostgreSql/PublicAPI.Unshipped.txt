@@ -2,6 +2,8 @@
 ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore
 ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.ApproximateVectorSearchThreshold.get -> int?
 ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.ApproximateVectorSearchThreshold.init -> void
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
+ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.Events.init -> void
 ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.PostgreSqlIndexStore(Npgsql.NpgsqlDataSource! dataSource, string! schema = "contextindex") -> void
 ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.ReadSnapshotOptions.get -> ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions!
 ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.ReadSnapshotOptions.init -> void

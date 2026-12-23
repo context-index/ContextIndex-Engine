@@ -13,6 +13,7 @@
 *.png binary
 *.pdf binary
 *.onnx binary
+tests/**/Preview3/*.db binary
 # The same bytes on every system, so that applications can compare their copy.
 tests/ContextIndex.Engine.Embeddings.Onnx.Tests/ReferenceData/*.json text eol=lf
 scripts/git-hooks/* text eol=lf

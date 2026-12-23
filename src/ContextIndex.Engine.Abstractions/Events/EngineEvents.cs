@@ -64,6 +64,23 @@ public sealed record IndexReset(int SchemaVersion) : EngineEvent
 /// <param name="Level">What the store offers for it (<see cref="CapabilityLevel"/>).</param>
 public sealed record StoreFeatureUnavailable(StoreFeature Feature, CapabilityLevel Level) : EngineEvent;
 
+/// <summary>Why a store discarded facts.</summary>
+public enum FactDiscardReason
+{
+    /// <summary>An engine that does not know facts wrote to the collection, so nobody can tell which facts still fit.</summary>
+    WrittenByOtherEngine = 0,
+
+    /// <summary>The tables of the facts were older than this engine; it created them again.</summary>
+    LayoutOutdated = 1,
+}
+
+/// <summary>
+/// A store discarded facts during a write, because they may not fit their documents any more. Documents, passages and vectors are not
+/// affected. The facts are pending until an index run or the application writes them again.
+/// </summary>
+/// <param name="Reason">Why.</param>
+public sealed record FactSetsDiscarded(FactDiscardReason Reason) : EngineEvent;
+
 /// <summary>
 /// An index run did not start because another one writes to the collection. The run ended
 /// <see cref="Runs.IndexRunState.Cancelled"/>.

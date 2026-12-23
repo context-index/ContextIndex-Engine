@@ -22,6 +22,7 @@ public sealed partial class PostgreSqlIndexStore
     {
         _source = live._source;
         _t = live._t;
+        _f = live._f;
         _vector = live._vector;
         _dictionaries = live._dictionaries;
         _live = live;

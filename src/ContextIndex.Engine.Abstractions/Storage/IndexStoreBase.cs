@@ -5,6 +5,7 @@
 
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using ContextIndex.Engine.Facts;
 
 namespace ContextIndex.Engine.Storage;
 
@@ -39,6 +40,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// </summary>
     public const int SweepSpillThreshold = 100_000;
 
+    private const int MaxFactKeys = 1_000;
     private const int StatisticsPageSize = 1_000;
     private const int VectorPageSize = 1_000;
 
@@ -194,7 +196,11 @@ public abstract class IndexStoreBase : IAsyncDisposable
         foreach (var document in documents)
         {
             ArgumentNullException.ThrowIfNull(document, nameof(documents));
-            var reason = ValidateDocument(document, requireNoChunks: false);
+            EnsureFactsCallable(document);
+        }
+        foreach (var document in documents)
+        {
+            var reason = ValidateDocument(document, requireNoChunks: false) ?? FactRules.ValidateSets(document.FactSets);
             if (reason is null && !identities.Add((document.CollectionId, document.SourceId, document.Key)))
             {
                 reason = new EngineMessage(EngineMessageCodes.DuplicateKeyInBatch);
@@ -248,7 +254,8 @@ public abstract class IndexStoreBase : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(chunks);
         EnsureWritable(cancellationToken);
         EnsureCallable(StoreFeature.StreamedWrite);
-        if (ValidateDocument(document, requireNoChunks: true) is { } reason)
+        EnsureFactsCallable(document);
+        if ((ValidateDocument(document, requireNoChunks: true) ?? FactRules.ValidateSets(document.FactSets)) is { } reason)
         {
             return new UpsertResult(0, [new DocumentRejection(document.CollectionId, document.SourceId, document.Key, reason)]);
         }
@@ -531,7 +538,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return deleted;
     }
 
-    /// <summary>Deletes every document, chunk, vector and graph entry of a collection.</summary>
+    /// <summary>Deletes every document, chunk, vector, fact and graph entry of a collection.</summary>
     public async ValueTask DeleteCollectionAsync(string collectionId, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
@@ -605,7 +612,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     // ---------------------------------------------------------------- transfer
 
-    /// <summary>Writes every document of a collection, with chunks and vectors, in the neutral transfer format.</summary>
+    /// <summary>Writes every document of a collection, with chunks, vectors and facts, in the neutral transfer format.</summary>
     public ValueTask ExportAsync(string collectionId, IStoreExportWriter writer, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
@@ -615,15 +622,156 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return Guard(() => ExportCoreAsync(collectionId, writer, cancellationToken));
     }
 
-    /// <summary>Writes the documents of an export in the neutral transfer format.</summary>
+    /// <summary>
+    /// Writes the documents of an export in the neutral transfer format. A store without <see cref="StoreFeature.Facts"/> imports the
+    /// documents without their facts; ask <see cref="Capabilities"/> before to tell the user.
+    /// </summary>
     public async ValueTask<ImportResult> ImportAsync(IStoreImportReader reader, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reader);
         EnsureWritable(cancellationToken);
         EnsureCallable(StoreFeature.Transfer);
-        var result = await Guard(() => ImportCoreAsync(reader, cancellationToken));
+        var facts = new FactCheckingReader(reader, Capabilities.IsCallable(StoreFeature.Facts));
+        var result = await Guard(() => ImportCoreAsync(facts, cancellationToken));
         await AdvanceGenerationAsync(result.CollectionIds);
-        return result;
+        return facts.Rejected.Count == 0 ? result : result with { Rejected = [.. result.Rejected, .. facts.Rejected] };
+    }
+
+    // ---------------------------------------------------------------- facts
+
+    /// <summary>
+    /// Writes facts for stored documents. Every set replaces the older one of its producer for its document; other sets stay. A set that is
+    /// invalid (<see cref="FactRules"/>), has a kind of the engine, or was made from another content than the stored one is refused and
+    /// reported, and the older set stays. All accepted sets become visible together. Write in batches of documents: every write makes
+    /// readers look for changes.
+    /// </summary>
+    public async ValueTask<FactWriteResult> ReplaceFactSetsAsync(
+        string collectionId, IReadOnlyList<FactSetWrite> writes, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentNullException.ThrowIfNull(writes);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Facts);
+        var valid = new List<FactSetWrite>(writes.Count);
+        var rejected = new List<DocumentRejection>();
+        var identities = new HashSet<(Guid, string, string)>();
+        foreach (var write in writes)
+        {
+            ArgumentNullException.ThrowIfNull(write, nameof(writes));
+            var reason = DocumentKey.Validate(write.Key) ?? FactRules.ValidateForeign(write.Set);
+            if (reason is null && string.IsNullOrEmpty(write.ContentHash))
+            {
+                reason = EngineMessage.Create(EngineMessageCodes.DocumentInvalid, ("Reason", "the content hash is empty"));
+            }
+            if (reason is null && !identities.Add((write.SourceId, write.Key, write.Set.Producer)))
+            {
+                reason = new EngineMessage(EngineMessageCodes.DuplicateKeyInBatch);
+            }
+            if (reason is null)
+            {
+                valid.Add(write);
+            }
+            else
+            {
+                rejected.Add(new DocumentRejection(collectionId, write.SourceId, write.Key, reason));
+            }
+        }
+        if (valid.Count == 0)
+        {
+            return new FactWriteResult(0, rejected);
+        }
+        var result = await Guard(() => ReplaceFactSetsCoreAsync(collectionId, valid, cancellationToken));
+        if (result.Written > 0)
+        {
+            await AdvanceGenerationAsync([collectionId]);
+        }
+        return result with { Rejected = [.. rejected, .. result.Rejected] };
+    }
+
+    /// <summary>Deletes all sets of one producer in a collection. Returns the number of sets.</summary>
+    public async ValueTask<int> DeleteFactSetsAsync(string collectionId, string producer, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ThrowIfNoProducer(producer, nameof(producer));
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Facts);
+        var deleted = await Guard(() => DeleteFactSetsCoreAsync(collectionId, producer, cancellationToken));
+        if (deleted > 0)
+        {
+            await AdvanceGenerationAsync([collectionId]);
+        }
+        return deleted;
+    }
+
+    /// <summary>Producer and version of every set of a source.</summary>
+    public ValueTask<IReadOnlyList<FactSetState>> GetFactSetStatesAsync(
+        string collectionId, Guid sourceId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.Facts);
+        return Guard(() => GetFactSetStatesCoreAsync(collectionId, sourceId, cancellationToken));
+    }
+
+    /// <summary>
+    /// The documents of a collection without a set of <paramref name="producer"/> in this <paramref name="version"/>, ordered by document id:
+    /// the work list for <see cref="ReplaceFactSetsAsync"/>. A set with a problem counts as present.
+    /// </summary>
+    public ValueTask<PendingFactPage> GetPendingFactsPageAsync(
+        string collectionId, string producer, string version, long? afterDocumentId, int limit, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ThrowIfNoProducer(producer, nameof(producer));
+        ThrowIfInvalid(FactRules.IsVersion(version), nameof(version));
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, MaxListLimit);
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.Facts);
+        return Guard(() => GetPendingFactsPageCoreAsync(collectionId, producer, version, afterDocumentId, limit, cancellationToken));
+    }
+
+    /// <summary>One page of the facts that match a query, ordered by id.</summary>
+    public ValueTask<FactPage> FindFactsAsync(FactQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ValidateFilter(query.Filter);
+        ValidateFactQuery(query);
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.Facts);
+        return Guard(() => FindFactsCoreAsync(query, cancellationToken));
+    }
+
+    /// <summary>
+    /// Records what relations lead to. An id that no longer exists, belongs to another collection or to a declaration is left out. Returns
+    /// the number of links written or removed.
+    /// </summary>
+    public async ValueTask<int> SetFactLinksAsync(
+        string collectionId, IReadOnlyList<FactLinkUpdate> updates, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentNullException.ThrowIfNull(updates);
+        foreach (var update in updates)
+        {
+            ArgumentNullException.ThrowIfNull(update, nameof(updates));
+            if (update.Link is { } link && FactRules.CheckLink(link) is { } reason)
+            {
+                throw new ArgumentException($"A link is invalid: {reason}.", nameof(updates));
+            }
+        }
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Facts);
+        if (updates.Count == 0)
+        {
+            return 0;
+        }
+        // The last one of several updates for the same fact counts.
+        FactLinkUpdate[] distinct = [.. updates.Reverse().DistinctBy(update => update.FactId)];
+        var updated = await Guard(() => SetFactLinksCoreAsync(collectionId, distinct, cancellationToken));
+        if (updated > 0)
+        {
+            await AdvanceGenerationAsync([collectionId]);
+        }
+        return updated;
     }
 
     // ---------------------------------------------------------------- graph
@@ -958,6 +1106,44 @@ public abstract class IndexStoreBase : IAsyncDisposable
     protected internal virtual ValueTask<GraphData> GetGraphCoreAsync(string collectionId, CancellationToken cancellationToken) =>
         throw new StoreFeatureNotSupportedException(StoreFeature.Graph);
 
+    /// <summary>
+    /// Implements <see cref="ReplaceFactSetsAsync"/>; every set is already validated. Refuses a set with
+    /// <see cref="EngineMessageCodes.FactsOutdated"/> when the document is gone or has another content hash, and writes the others in one
+    /// transaction. Default (NotSupported).
+    /// </summary>
+    [StoreFeatureMember(StoreFeature.Facts)]
+    protected internal virtual ValueTask<FactWriteResult> ReplaceFactSetsCoreAsync(
+        string collectionId, IReadOnlyList<FactSetWrite> writes, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.Facts);
+
+    /// <summary>Default (NotSupported).</summary>
+    [StoreFeatureMember(StoreFeature.Facts)]
+    protected internal virtual ValueTask<int> DeleteFactSetsCoreAsync(string collectionId, string producer, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.Facts);
+
+    /// <summary>Default (NotSupported).</summary>
+    [StoreFeatureMember(StoreFeature.Facts)]
+    protected internal virtual ValueTask<IReadOnlyList<FactSetState>> GetFactSetStatesCoreAsync(
+        string collectionId, Guid sourceId, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.Facts);
+
+    /// <summary>Default (NotSupported).</summary>
+    [StoreFeatureMember(StoreFeature.Facts)]
+    protected internal virtual ValueTask<PendingFactPage> GetPendingFactsPageCoreAsync(
+        string collectionId, string producer, string version, long? afterDocumentId, int limit, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.Facts);
+
+    /// <summary>Implements <see cref="FindFactsAsync"/>. Compare names with <see cref="FoldedName(FactQuery)"/>. Default (NotSupported).</summary>
+    [StoreFeatureMember(StoreFeature.Facts)]
+    protected internal virtual ValueTask<FactPage> FindFactsCoreAsync(FactQuery query, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.Facts);
+
+    /// <summary>Default (NotSupported).</summary>
+    [StoreFeatureMember(StoreFeature.Facts)]
+    protected internal virtual ValueTask<int> SetFactLinksCoreAsync(
+        string collectionId, IReadOnlyList<FactLinkUpdate> updates, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.Facts);
+
     /// <summary>Default (Emulated): a new random id under <see cref="InstanceIdMetaKey"/> in meta.</summary>
     [StoreFeatureMember(StoreFeature.InstanceId)]
     protected internal virtual async ValueTask<string> RenewInstanceIdCoreAsync(CancellationToken cancellationToken)
@@ -981,6 +1167,23 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     /// <summary>A new random <see cref="StoreInfo.InstanceId"/>: 32 lower-case hexadecimal digits.</summary>
     protected internal static string NewInstanceId() => Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    /// The form of <see cref="DocumentFact.Name"/> that a store keeps beside the name and compares with <see cref="FoldedName(FactQuery)"/>: the
+    /// invariant lower case of .NET, so that every store finds the same names. Null without a name.
+    /// </summary>
+    protected internal static string? FoldedName(DocumentFact fact)
+    {
+        ArgumentNullException.ThrowIfNull(fact);
+        return fact.StoredFoldedName ?? fact.Name?.ToLowerInvariant();
+    }
+
+    /// <summary>The asked name in the form of <see cref="FoldedName(DocumentFact)"/>. Null when the query names none.</summary>
+    protected internal static string? FoldedName(FactQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return query.StoredFoldedName ?? query.Name?.ToLowerInvariant();
+    }
 
     /// <summary>
     /// The result of <see cref="GetSectionsAsync"/> from the chunks of a document: one section per distinct heading path in reading order, with
@@ -1109,6 +1312,54 @@ public abstract class IndexStoreBase : IAsyncDisposable
         }
     }
 
+    private static void ValidateFactQuery(FactQuery query)
+    {
+        ThrowIfInvalid(query.Kinds?.All(FactRules.IsKind) ?? true, nameof(query.Kinds));
+        ThrowIfInvalid(query.Producers?.All(FactRules.IsProducer) ?? true, nameof(query.Producers));
+        ValidateFactKeys(query.Keys, nameof(query.Keys));
+        ValidateFactKeys(query.Targets, nameof(query.Targets));
+        ThrowIfInvalid(query.Parent is null || FactRules.IsKey(query.Parent), nameof(query.Parent));
+        ThrowIfInvalid(query.Name is null || FactRules.IsKey(query.Name), nameof(query.Name));
+        ThrowIfInvalid(Enum.IsDefined(query.Shape), nameof(query.Shape));
+        ThrowIfInvalid(Enum.IsDefined(query.NameMatch), nameof(query.NameMatch));
+        if (query.Document is { } document)
+        {
+            CollectionId.ThrowIfInvalid(document.CollectionId);
+            DocumentKey.ThrowIfInvalid(document.Key);
+        }
+        foreach (var collectionId in (query.LinkedCollectionIds ?? []).Concat(query.LinkScope ?? []))
+        {
+            CollectionId.ThrowIfInvalid(collectionId);
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.MinCertainty, 0, nameof(query));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(query.MinCertainty, DocumentFact.MaxCertainty, nameof(query));
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.Limit, 1, nameof(query));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(query.Limit, MaxListLimit, nameof(query));
+    }
+
+    private static void ValidateFactKeys(IReadOnlyList<string>? keys, string member)
+    {
+        if (keys is not null)
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(keys.Count, MaxFactKeys, member);
+            ThrowIfInvalid(keys.All(FactRules.IsKey), member);
+        }
+    }
+
+    private static void ThrowIfNoProducer(string producer, string parameter)
+    {
+        ArgumentNullException.ThrowIfNull(producer, parameter);
+        ThrowIfInvalid(FactRules.IsProducer(producer), parameter);
+    }
+
+    private static void ThrowIfInvalid(bool isValid, string name)
+    {
+        if (!isValid)
+        {
+            throw new ArgumentException($"A value of {name} breaks the rules of facts (FactRules).", name);
+        }
+    }
+
     private void EnsureOpen(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -1133,6 +1384,15 @@ public abstract class IndexStoreBase : IAsyncDisposable
         if (!Capabilities.IsCallable(feature))
         {
             throw new StoreFeatureNotSupportedException(feature);
+        }
+    }
+
+    /// <summary>A write must not lose facts silently.</summary>
+    private void EnsureFactsCallable(IndexDocument document)
+    {
+        if (document.FactSets is { Count: > 0 })
+        {
+            EnsureCallable(StoreFeature.Facts);
         }
     }
 
@@ -1218,6 +1478,38 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return Directory.Exists(directory)
             ? directory
             : throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.TemporaryFolderMissing));
+    }
+
+    /// <summary>
+    /// Checks the facts of an import by the same rules as those of a write, except the reserved kind prefix: an export may have facts of the
+    /// engine. For a store without facts they are left out.
+    /// </summary>
+    private sealed class FactCheckingReader(IStoreImportReader inner, bool hasFacts) : IStoreImportReader
+    {
+        public List<DocumentRejection> Rejected { get; } = [];
+
+        public async IAsyncEnumerable<ExportedDocument> ReadAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await foreach (var exported in inner.ReadAsync(cancellationToken).WithCancellation(cancellationToken))
+            {
+                if (exported?.Document is not { FactSets: { } sets } document)
+                {
+                    yield return exported!;
+                }
+                else if (!hasFacts)
+                {
+                    yield return exported with { Document = document with { FactSets = null } };
+                }
+                else if (FactRules.ValidateSets(sets) is { } reason)
+                {
+                    Rejected.Add(new DocumentRejection(document.CollectionId, document.SourceId, document.Key, reason));
+                }
+                else
+                {
+                    yield return exported;
+                }
+            }
+        }
     }
 
     /// <summary>The state of one emulated sweep run: the unseen keys in memory, or spilled to temporary files.</summary>

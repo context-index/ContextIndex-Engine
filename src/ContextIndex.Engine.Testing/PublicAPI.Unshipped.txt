@@ -12,6 +12,27 @@ ContextIndex.Engine.Testing.EventTextKind
 ContextIndex.Engine.Testing.EventTextKind.EngineCode = 0 -> ContextIndex.Engine.Testing.EventTextKind
 ContextIndex.Engine.Testing.EventTextKind.EngineId = 1 -> ContextIndex.Engine.Testing.EventTextKind
 ContextIndex.Engine.Testing.EventTextKind.HostId = 2 -> ContextIndex.Engine.Testing.EventTextKind
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_cancelled_write_leaves_nothing() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_link_outside_the_scope_is_hidden_and_matches_nothing() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_new_extractor_version_keeps_passages_and_vectors() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_producer_replaces_only_its_own_set() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_snapshot_keeps_its_facts() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_store_without_facts_answers_with_none() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Every_condition_alone_and_in_pairs_returns_what_a_filter_in_memory_returns() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Export_and_import_carry_the_facts() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.FactStoreContractTests() -> void
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Facts_and_passages_change_together() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Facts_are_read_back_unchanged() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Facts_go_with_their_document() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Facts_of_another_content_are_refused() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Invalid_sets_leave_the_old_one() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Kinds_with_the_engine_prefix_are_refused() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Links_are_set_and_removed_by_id() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Pages_are_complete_and_without_doubles_under_a_steady_writer() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Pending_documents_are_those_without_the_asked_version() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Work_that_is_not_about_facts_keeps_them() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Wrong_arguments_are_refused() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.FaultyRunJournal
 ContextIndex.Engine.Testing.FaultyRunJournal.BeforeFinish.get -> System.Func<int, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
 ContextIndex.Engine.Testing.FaultyRunJournal.BeforeFinish.init -> void
