@@ -207,12 +207,75 @@ public sealed class TokenizerTests : IDisposable
             var tokenizer = Load(json);
             Assert.All(texts, text => Assert.InRange(tokenizer.Encode(text, 64).Length, 2, 64));
         }
+        foreach (var kind in ReferenceTokenTests.AllKinds)
+        {
+            var tokenizer = EmbeddingTokenizer.Load(ReferenceTokenTests.TokenizerFile(kind));
+            foreach (var text in texts)
+            {
+                Assert.InRange(tokenizer.Encode(text, 64).Length, 0, 64);
+            }
+            // ModernBERT brings text into the form NFC, which an unpaired surrogate does not have.
+            if (kind != "modernbert") Assert.NotEmpty(tokenizer.Encode("\uD800", 64));
+        }
     }
 
     [Theory]
     [InlineData("{}")]
     [InlineData("""{ "model": { "type": "WordLevel" } }""")]
+    [InlineData("""{ "model": { "vocab": { "a": 0 } } }""")]
+    [InlineData("""{ "model": { "vocab": [ "a" ], "merges": [] } }""")]
     public void Unknown_tokenizers_are_refused(string json) => AssertRefused(json);
+
+    /// <summary>The pieces of the ByteLevel pre-tokenizer of the reference (Hugging Face tokenizers 0.23.2), separated by |.</summary>
+    [Theory]
+    [InlineData("I'm we'll I'M ''s 's !'s", "I|'m| we|'ll| I|'|M| ''|s| '|s| !'|s")]
+    [InlineData("a  b\n\n c\t", "a| | b|\n\n| c|\t")]
+    [InlineData("  \nabc  ", "  |\n|abc|  ")]
+    [InlineData("\n a", "\n| a")]
+    [InlineData("a \u00a0b", "a| |\u00a0|b")]
+    [InlineData("a\u200bb \u2028x", "a|\u200b|b| |\u2028|x")]
+    [InlineData("𝐀𝐁c 𠀀好 😀!", "𝐀𝐁c| 𠀀好| 😀!")]
+    [InlineData("²½٣x", "²½٣|x")]
+    [InlineData("e\u0301x", "e|\u0301|x")]
+    [InlineData("\u001c\u001d a\u0085b", "\u001c\u001d| a|\u0085|b")]
+    [InlineData("\u180ea", "\u180e|a")]
+    [InlineData("don't", "don|'t")]
+    [InlineData("", "")]
+    public void The_words_of_gpt2_are_those_of_the_reference(string text, string expected) =>
+        Assert.Equal(expected, string.Join('|', ByteLevelWords.Split(text)));
+
+    /// <summary>The words need no time limit: no text makes finding them slow.</summary>
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("\n")]
+    [InlineData("'")]
+    [InlineData(" '")]
+    [InlineData("a")]
+    [InlineData("\uD800")]
+    [InlineData("a \n")]
+    public void Words_of_a_very_long_text_are_found(string part)
+    {
+        var text = string.Concat(Enumerable.Repeat(part, 1_000_000));
+        Assert.Equal(text.Length, ByteLevelWords.Split(text).Sum(word => word.Length));
+    }
+
+    /// <summary>A token that takes the white space after it looks at each run once, also when the run consists of such tokens.</summary>
+    [Fact]
+    public void Tokens_that_take_white_space_are_found_in_a_long_run()
+    {
+        var tokens = new AddedVocabulary([new AddedToken("\t", 1, TakesSpaceBefore: true, TakesSpaceAfter: true)]);
+        Assert.Equal(1_000_000, tokens.Split(new string('\t', 1_000_000)).Count());
+    }
+
+    /// <summary>A pattern of the normalizer that never ends on an added token is noticed while the file is loaded.</summary>
+    [Fact]
+    public void A_slow_pattern_on_an_added_token_is_refused() => AssertRefused($$"""
+        {
+          "added_tokens": [ { "id": 1, "content": "{{new string('a', 60)}}!", "normalized": true } ],
+          "normalizer": { "type": "Replace", "pattern": { "Regex": "^(a+)+$" }, "content": "" },
+          "model": { "type": "BPE", "vocab": { "a": 0 }, "merges": [] }
+        }
+        """);
 
     [Fact]
     public void Unknown_steps_are_refused_instead_of_giving_other_ids() =>
@@ -224,12 +287,18 @@ public sealed class TokenizerTests : IDisposable
     [InlineData("embeddinggemma-300m")]
     [InlineData("qwen3-embedding-0.6b")]
     [InlineData("snowflake-arctic-embed-l-v2.0")]
+    [InlineData("gpt2")]
+    [InlineData("roberta-base")]
+    [InlineData("all-distilroberta-v1")]
+    [InlineData("jina-embeddings-v2-base-code")]
+    [InlineData("ModernBERT-base")]
+    [InlineData("gte-modernbert-base")]
     public void Real_tokenizers_match_the_reference(string model)
     {
         var models = Environment.GetEnvironmentVariable("CONTEXTINDEX_TEST_MODELS_ROOT");
         var golden = Environment.GetEnvironmentVariable("CONTEXTINDEX_TEST_TOKENIZER_IDS");
         Assert.SkipWhen(models is null || golden is null,
-            "Set CONTEXTINDEX_TEST_MODELS_ROOT (model folders) and CONTEXTINDEX_TEST_TOKENIZER_IDS (ids of the reference, as in ContextIndex).");
+            "Set CONTEXTINDEX_TEST_MODELS_ROOT (model folders) and CONTEXTINDEX_TEST_TOKENIZER_IDS (ids of the reference; tools/tokenizer-reference-data writes them).");
         var file = Path.Combine(models, model, "tokenizer.json");
         var ids = Path.Combine(golden, model + ".json");
         Assert.SkipUnless(File.Exists(file) && File.Exists(ids), $"{file} or {ids} is missing.");

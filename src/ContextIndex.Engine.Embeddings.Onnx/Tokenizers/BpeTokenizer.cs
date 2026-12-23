@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -14,15 +15,17 @@ namespace ContextIndex.Engine.Embeddings.Onnx.Tokenizers;
 /// BPE tokenizer loaded from a Hugging Face <c>tokenizer.json</c>. Covers the two BPE flavours of the catalog models:
 /// SentencePiece-style BPE with byte fallback (Gemma / EmbeddingGemma: spaces become ▁, unknown characters become
 /// <c>&lt;0xNN&gt;</c> byte tokens) and byte-level BPE (GPT-2 / Qwen: regex pre-tokenization, bytes mapped to printable
-/// characters). Verified against the reference implementation (the <c>tokenizers</c> library) with golden token ids.
+/// characters; <see cref="ByteLevelWords"/> finds the words of GPT-2, RoBERTa and ModernBERT). Verified against the reference
+/// implementation (the <c>tokenizers</c> library) with golden token ids.
 /// </summary>
 /// <remarks>
 /// Pipeline as in the reference: added tokens (special or not, e.g. &lt;eos&gt;, runs of newlines or tabs, HTML tags) are
 /// split off first with leftmost-longest matching on the raw text; the remaining segments are normalized (NFC/NFKC/NFD/NFKD,
-/// Replace, Prepend, Lowercase), pre-tokenized (Split by string or regex, ByteLevel, Metaspace) and encoded with
-/// lowest-rank-first merges. Finally the template post-processor adds the model's special tokens (e.g. &lt;bos&gt; … &lt;eos&gt;
-/// or a trailing &lt;|endoftext|&gt;). Limitation: .NET regular expressions classify characters outside the Basic Multilingual
-/// Plane per UTF-16 code unit, so pre-tokenization of such letters (rare scripts, mathematical alphanumerics) can differ.
+/// Replace, Prepend, Lowercase), split at the added tokens with <c>normalized</c>, pre-tokenized (Split by string or regex, ByteLevel,
+/// Metaspace) and encoded with lowest-rank-first merges. Finally the template post-processor adds the model's special tokens
+/// (e.g. &lt;bos&gt; … &lt;eos&gt; or a trailing &lt;|endoftext|&gt;). Limitation: .NET regular expressions classify characters
+/// outside the Basic Multilingual Plane per UTF-16 code unit, so a Split by regex can treat such letters (rare scripts, mathematical
+/// alphanumerics) differently.
 /// </remarks>
 internal sealed class BpeTokenizer : IEmbeddingTokenizer
 {
@@ -34,15 +37,16 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
     private readonly bool byteFallback;
     private readonly bool ignoreMerges;
     private readonly int[] byteTokens;
-    private readonly AddedTokenMatcher addedTokens;
+    private readonly AddedVocabulary addedTokens;
+    private readonly AddedVocabulary normalizedTokens;
     private readonly List<Func<string, string>> normalizers;
     private readonly List<Func<List<string>, List<string>>> preTokenizers;
     private readonly int[] prefix;
     private readonly int[] suffix;
 
     private BpeTokenizer(Dictionary<string, int> vocab, Dictionary<long, (int Rank, int NewId)> merges, int? unknownId, bool fuseUnknown, bool byteFallback,
-        bool ignoreMerges, AddedTokenMatcher addedTokens, List<Func<string, string>> normalizers, List<Func<List<string>, List<string>>> preTokenizers,
-        int[] prefix, int[] suffix, int padId)
+        bool ignoreMerges, AddedVocabulary addedTokens, AddedVocabulary normalizedTokens, List<Func<string, string>> normalizers,
+        List<Func<List<string>, List<string>>> preTokenizers, int[] prefix, int[] suffix, int padId)
     {
         this.vocab = vocab;
         vocabLookup = vocab.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -52,6 +56,7 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
         this.byteFallback = byteFallback;
         this.ignoreMerges = ignoreMerges;
         this.addedTokens = addedTokens;
+        this.normalizedTokens = normalizedTokens;
         this.normalizers = normalizers;
         this.preTokenizers = preTokenizers;
         this.prefix = prefix;
@@ -78,13 +83,15 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
     public static BpeTokenizer FromJson(JsonElement root)
     {
         var model = root.GetProperty("model");
-        if (model.GetProperty("type").GetString() != "BPE") throw new InvalidDataException("Not a BPE tokenizer.");
+        if (EmbeddingTokenizer.ModelType(root) != "BPE") throw new InvalidDataException("Not a BPE tokenizer.");
         if (Text(model, "continuing_subword_prefix") is { Length: > 0 } || Text(model, "end_of_word_suffix") is { Length: > 0 })
             throw new InvalidDataException("BPE tokenizers with subword prefixes or word suffixes are not supported.");
 
         var vocab = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var entry in model.GetProperty("vocab").EnumerateObject()) vocab[entry.Name] = entry.Value.GetInt32();
         var added = new Dictionary<string, int>(StringComparer.Ordinal);
+        var raw = new Dictionary<string, AddedToken>(StringComparer.Ordinal);
+        var normalized = new Dictionary<string, AddedToken>(StringComparer.Ordinal);
         if (root.TryGetProperty("added_tokens", out var addedTokens))
         {
             foreach (var token in addedTokens.EnumerateArray())
@@ -93,6 +100,8 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
                 if (content.Length == 0) continue;
                 var id = token.GetProperty("id").GetInt32();
                 added[content] = id;
+                (Flag(token, "normalized") ? normalized : raw)[content] =
+                    new AddedToken(content, id, Flag(token, "lstrip"), Flag(token, "rstrip"), Flag(token, "single_word"));
                 vocab.TryAdd(content, id);
             }
         }
@@ -126,12 +135,34 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
             : added.TryGetValue("[PAD]", out p) ? p
             : added.TryGetValue("<|endoftext|>", out p) ? p
             : 0;
+        var normalizers = ParseNormalizers(root.TryGetProperty("normalizer", out var normalizer) ? normalizer : default);
         return new BpeTokenizer(vocab, merges, unknownId,
             Flag(model, "fuse_unk"), Flag(model, "byte_fallback"), Flag(model, "ignore_merges"),
-            new AddedTokenMatcher(added),
-            ParseNormalizers(root.TryGetProperty("normalizer", out var normalizer) ? normalizer : default),
+            new AddedVocabulary(raw.Values), new AddedVocabulary(Normalize(normalized.Values, normalizers)), normalizers,
             ParsePreTokenizers(root.TryGetProperty("pre_tokenizer", out var preTokenizer) ? preTokenizer : default),
             prefix, suffix, pad);
+    }
+
+    /// <summary>Tokens with <c>normalized</c> are looked for in the normalized text, so their own text is normalized, too.</summary>
+    private static List<AddedToken> Normalize(IEnumerable<AddedToken> tokens, List<Func<string, string>> normalizers)
+    {
+        var result = new Dictionary<string, AddedToken>(StringComparer.Ordinal);
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            foreach (var token in tokens)
+            {
+                var content = normalizers.Aggregate(token.Content, (text, normalize) => normalize(text));
+                result.TryAdd(content, token with { Content = content });
+                if (Stopwatch.GetElapsedTime(started) > PatternTimeout)
+                    throw new InvalidDataException("The patterns of the tokenizer take too long on its added tokens.");
+            }
+        }
+        catch (RegexMatchTimeoutException exception)
+        {
+            throw new InvalidDataException("A pattern of the tokenizer takes too long on an added token.", exception);
+        }
+        return [.. result.Values];
     }
 
     public int[] Encode(string text, int maxTokens)
@@ -164,13 +195,22 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
             }
             var normalized = segment;
             foreach (var normalize in normalizers) normalized = normalize(normalized);
-            var pieces = new List<string> { normalized };
-            foreach (var preTokenize in preTokenizers) pieces = preTokenize(pieces);
-            foreach (var piece in pieces)
+            foreach (var (part, normalizedId) in normalizedTokens.Split(normalized))
             {
-                if (piece.Length == 0) continue;
-                EncodeWord(piece, ids);
                 if (ids.Count >= limit) break;
+                if (normalizedId >= 0)
+                {
+                    ids.Add(normalizedId);
+                    continue;
+                }
+                var pieces = new List<string> { part };
+                foreach (var preTokenize in preTokenizers) pieces = preTokenize(pieces);
+                foreach (var piece in pieces)
+                {
+                    if (piece.Length == 0) continue;
+                    EncodeWord(piece, ids);
+                    if (ids.Count >= limit) break;
+                }
             }
         }
         if (ids.Count > limit) ids.RemoveRange(limit, ids.Count - limit);
@@ -323,9 +363,14 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
                     result.Add(pieces => pieces.SelectMany(p => Split(p, regex, behavior)).ToList());
                     break;
                 case "ByteLevel":
-                    if (Flag(step, "use_regex")) throw new InvalidDataException("ByteLevel pre-tokenizers with their own regex are not supported.");
                     var addPrefixSpace = Flag(step, "add_prefix_space");
-                    result.Add(pieces => pieces.Select((p, i) => ByteLevel(i == 0 && addPrefixSpace && !p.StartsWith(' ') ? " " + p : p)).ToList());
+                    // Files from before the option was introduced, such as those of GPT-2 and RoBERTa, do not name it: then the pattern is used.
+                    var useWords = !step.TryGetProperty("use_regex", out var useRegex) || useRegex.ValueKind != JsonValueKind.False;
+                    result.Add(pieces => pieces.SelectMany(p =>
+                    {
+                        var spaced = addPrefixSpace && !p.StartsWith(' ') ? " " + p : p;
+                        return useWords ? ByteLevelWords.Split(spaced).Select(ByteLevel) : [ByteLevel(spaced)];
+                    }).ToList());
                     break;
                 case "Metaspace":
                     var replacement = Text(step, "replacement") ?? "▁";
@@ -452,49 +497,5 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
             }
         }
         return ([], []);
-    }
-
-    /// <summary>Splits text at added tokens (leftmost-longest match), like the reference added-vocabulary split.</summary>
-    internal sealed class AddedTokenMatcher
-    {
-        private readonly Dictionary<char, (string Content, int Id)[]> byFirstChar;
-
-        public AddedTokenMatcher(Dictionary<string, int> tokens)
-        {
-            byFirstChar = tokens.GroupBy(t => t.Key[0])
-                .ToDictionary(g => g.Key, g => g.OrderByDescending(t => t.Key.Length).Select(t => (t.Key, t.Value)).ToArray());
-        }
-
-        /// <summary>Segments of plain text (id -1) and added tokens (their id), in order.</summary>
-        public IEnumerable<(string Text, int Id)> Split(string text)
-        {
-            if (byFirstChar.Count == 0)
-            {
-                if (text.Length > 0) yield return (text, -1);
-                yield break;
-            }
-            var start = 0;
-            var i = 0;
-            while (i < text.Length)
-            {
-                if (byFirstChar.TryGetValue(text[i], out var candidates))
-                {
-                    var matched = false;
-                    foreach (var (content, id) in candidates)
-                    {
-                        if (!text.AsSpan(i).StartsWith(content, StringComparison.Ordinal)) continue;
-                        if (i > start) yield return (text[start..i], -1);
-                        yield return (content, id);
-                        i += content.Length;
-                        start = i;
-                        matched = true;
-                        break;
-                    }
-                    if (matched) continue;
-                }
-                i++;
-            }
-            if (start < text.Length) yield return (text[start..], -1);
-        }
     }
 }
