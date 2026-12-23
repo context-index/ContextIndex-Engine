@@ -444,6 +444,8 @@ ContextIndex.Engine.Events.StoreFeatureUnavailable.Level.init -> void
 ContextIndex.Engine.Events.StoreFeatureUnavailable.StoreFeatureUnavailable(ContextIndex.Engine.Storage.StoreFeature Feature, ContextIndex.Engine.Storage.CapabilityLevel Level) -> void
 ContextIndex.Engine.GpuAdapter
 ContextIndex.Engine.GpuAdapter.<Clone>$() -> ContextIndex.Engine.GpuAdapter!
+ContextIndex.Engine.GpuAdapter.AdapterLuid.get -> long?
+ContextIndex.Engine.GpuAdapter.AdapterLuid.init -> void
 ContextIndex.Engine.GpuAdapter.Deconstruct(out string! Id, out string! Name) -> void
 ContextIndex.Engine.GpuAdapter.DeviceId.get -> uint
 ContextIndex.Engine.GpuAdapter.DeviceId.init -> void
@@ -459,6 +461,8 @@ ContextIndex.Engine.GpuAdapter.Name.get -> string!
 ContextIndex.Engine.GpuAdapter.Name.init -> void
 ContextIndex.Engine.GpuAdapter.PciAddress.get -> string?
 ContextIndex.Engine.GpuAdapter.PciAddress.init -> void
+ContextIndex.Engine.GpuAdapter.SharedMemoryBytes.get -> long
+ContextIndex.Engine.GpuAdapter.SharedMemoryBytes.init -> void
 ContextIndex.Engine.GpuAdapter.SubsystemId.get -> uint
 ContextIndex.Engine.GpuAdapter.SubsystemId.init -> void
 ContextIndex.Engine.GpuAdapter.VendorId.get -> uint

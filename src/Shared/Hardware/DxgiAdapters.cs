@@ -94,10 +94,12 @@ internal static unsafe partial class DxgiAdapters
                 ? string.Create(CultureInfo.InvariantCulture, $"{(ushort)(driver >> 48)}.{(ushort)(driver >> 32)}.{(ushort)(driver >> 16)}.{(ushort)driver}")
                 : null,
             MemoryBytes = (long)description.DedicatedVideoMemory,
+            SharedMemoryBytes = (long)description.SharedSystemMemory,
+            AdapterLuid = ((long)description.LuidHigh << 32) | description.LuidLow,
         };
     }
 
-    /// <summary>DXGI does not know the address; the graphics kernel does. The LUID is only used for this question: it changes with every restart.</summary>
+    /// <summary>DXGI does not know the address; the graphics kernel does. The LUID leads to it. It changes with every restart and is no part of an id.</summary>
     [SupportedOSPlatform("windows")]
     private static string? PciAddress(uint luidLow, int luidHigh)
     {
