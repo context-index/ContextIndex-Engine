@@ -143,6 +143,50 @@ if (current is not null && (stored is null || EmbeddingProbes.Compare(stored, cu
   measure them at the same time, and add up `TextsPerSecond`.
 - A tuning changes neither the vectors nor the id of the device. `MemoryBudgetBytes` of the provider can still make a batch smaller.
 
+## A graph file per device
+
+A device can load another form of the same graph, for example one without an operator that the GPU cannot run itself. Your application makes the
+file and decides which device gets it; the package rewrites and downloads nothing.
+
+<!-- snippet: types -->
+```csharp
+using System.Security.Cryptography;
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+/// <summary>Gives every DirectML device a rewritten graph. The file stays in the cache, its checksum with the settings of the application.</summary>
+sealed class DirectMlGraphs(string cacheFile, string sha256) : IModelGraphSource
+{
+    public async ValueTask<ModelGraphLease?> OpenGraphAsync(
+        OnnxEmbeddingModel model, ModelFolderLease folder, string deviceId, CancellationToken cancellationToken = default)
+    {
+        if (model.Id != "multilingual-e5-small" || !deviceId.StartsWith("directml:", StringComparison.Ordinal))
+        {
+            return null;   // the graph of the model folder
+        }
+        // Open for reading only, so on Windows nobody can change the file between this check and the end of the load.
+        var file = new FileStream(cacheFile, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            var actual = Convert.ToHexString(await SHA256.HashDataAsync(file, cancellationToken));
+            return string.Equals(actual, sha256, StringComparison.OrdinalIgnoreCase)
+                ? new ModelGraphLease(cacheFile, file)
+                : throw new InvalidDataException("The rewritten graph was changed.");
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+    }
+}
+```
+
+Set it as `OnnxEmbeddingOptions.Graphs`, or pass it to `OnnxEmbeddingSession.OpenAsync`. When it throws, the device fails and the next one is tried.
+The graph must compute the same vectors: it is not a part of the vector space. `OnnxEmbeddingOptions.ProbeVectors` compares the result with
+the index and refuses a graph that does not fit. Rules and lifetime:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
+
 ## The native library
 
 The package contains the managed part of ONNX Runtime only. **Your application adds the native package**, for example

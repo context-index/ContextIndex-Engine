@@ -80,6 +80,13 @@ public sealed record OnnxEmbeddingOptions
     public IDeviceVectorPolicy DeviceVectors { get; init; } = DeviceVectorPolicies.Default;
 
     /// <summary>
+    /// Gives a device another form of the graph, from a file of the application. It is asked once per device and load. The vector space stays
+    /// the same, so the graph must compute the same vectors; <see cref="ProbeVectors"/> checks that against the index. Null: every device loads
+    /// the <see cref="OnnxEmbeddingModel.ModelFile"/>.
+    /// </summary>
+    public IModelGraphSource? Graphs { get; init; }
+
+    /// <summary>
     /// Receives one <see cref="ModelLoadMeasured"/> per load and one <see cref="ModelUnloaded"/> when the model leaves the memory
     /// (<see cref="ModelKind.Embedding"/>). Null: none.
     /// </summary>
@@ -549,7 +556,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         var devices = new List<PooledDevice>();
         var statuses = new List<EmbeddingDeviceStatus>();
         // Devices that deviate and may work when no other one fits, as places in the list of statuses.
-        var deviating = new List<(IExecutionProviderModule Module, int Place)>();
+        // Each keeps its graph file: what is opened again is what was compared.
+        var deviating = new List<(IExecutionProviderModule Module, int Place, DeviceGraph Graph)>();
         float[]?[]? reference = null;
         Exception? failure = null;
         EngineMessage? mismatch = null;
@@ -562,9 +570,11 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 cancellationToken.ThrowIfCancellationRequested();
                 var module = modules[i];
                 InferenceSession? opened = null;
+                DeviceGraph? graph = null;
                 try
                 {
-                    opened = _options.OpenSession(module, modelPath);
+                    graph = await DeviceGraph.OpenAsync(_options.Graphs, _model, lease, modelPath, module.DeviceId, cancellationToken);
+                    opened = _options.OpenSession(module, graph.Path);
                     var session = new ModelSession(opened, _model, tokenizer.PadId);
                     var vectors = RunProbes(session, probes, cancellationToken);
                     var status = new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Active);
@@ -576,7 +586,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                             // Nothing is left that could fit better: the session stays open instead of being opened a second time.
                             if (status.Decision != DeviceVectorDecision.Refuse && i == modules.Count - 1 && devices.Count == 0 && deviating.Count == 0)
                             {
-                                Add(module, session, vectors, status);
+                                Add(module, session, graph.Path, vectors, status);
                                 break;
                             }
                             opened.Dispose();
@@ -586,7 +596,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                             }
                             else
                             {
-                                deviating.Add((module, statuses.Count));
+                                deviating.Add((module, statuses.Count, graph));
+                                graph = null;
                             }
                             statuses.Add(status with { State = EmbeddingDeviceState.Inconsistent, Error = EngineMessageCodes.EmbeddingDeviceMismatch });
                             continue;
@@ -599,7 +610,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                         statuses.Add(status with { State = EmbeddingDeviceState.Inconsistent });
                         continue;
                     }
-                    Add(module, session, vectors, status);
+                    Add(module, session, graph.Path, vectors, status);
                     reference ??= vectors;
                 }
                 catch (Exception exception)
@@ -612,6 +623,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                     failure ??= exception;
                     statuses.Add(FailedDevice(module, exception));
                     continue;
+                }
+                finally
+                {
+                    graph?.Dispose();
                 }
                 if (_options.DeviceUse == EmbeddingDeviceUse.First)
                 {
@@ -648,14 +663,22 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             }
             throw;
         }
+        finally
+        {
+            foreach (var (_, _, graph) in deviating)
+            {
+                graph.Dispose();
+            }
+        }
 
         // Puts a device to work. The last step for a device: nothing after it may fail.
-        void Add(IExecutionProviderModule module, ModelSession session, float[]?[] vectors, EmbeddingDeviceStatus status, int? place = null)
+        void Add(
+            IExecutionProviderModule module, ModelSession session, string graphPath, float[]?[] vectors, EmbeddingDeviceStatus status, int? place = null)
         {
             var independent = !module.UsesBatches
                 || MinCosine(vectors, session.Run(probes, Padded(probes.Max(probe => probe.Length)), cancellationToken)) >= MinBatchCosine;
             status = status with { State = EmbeddingDeviceState.Active, Error = null, BatchIndependent = independent };
-            devices.Add(Pool(module, session, modelPath, tokenizer.PadId, module.UsesBatches && independent, cancellationToken) with
+            devices.Add(Pool(module, session, graphPath, tokenizer.PadId, module.UsesBatches && independent, cancellationToken) with
             {
                 Deviates = status.Decision == DeviceVectorDecision.UseAndMark,
             });
@@ -676,15 +699,15 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         // The first deviating device that opens again. It was closed so that two models were never in memory for it.
         void ReopenDeviating()
         {
-            foreach (var (module, place) in deviating)
+            foreach (var (module, place, graph) in deviating)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 InferenceSession? opened = null;
                 try
                 {
-                    opened = _options.OpenSession(module, modelPath);
+                    opened = _options.OpenSession(module, graph.Path);
                     var session = new ModelSession(opened, _model, tokenizer.PadId);
-                    Add(module, session, RunProbes(session, probes, cancellationToken), statuses[place], place);
+                    Add(module, session, graph.Path, RunProbes(session, probes, cancellationToken), statuses[place], place);
                     return;
                 }
                 catch (Exception exception)
@@ -741,7 +764,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     /// cannot be opened, for example because the memory of the device has no room for another copy of the weights, only costs its slot.
     /// </summary>
     private PooledDevice Pool(
-        IExecutionProviderModule module, ModelSession session, string modelPath, int padId, bool padsBatches, CancellationToken cancellationToken)
+        IExecutionProviderModule module, ModelSession session, string graphPath, int padId, bool padsBatches, CancellationToken cancellationToken)
     {
         var tuning = module.Tuning;
         var slots = tuning?.ParallelBatches ?? (module.UsesBatches ? _options.BatchesPerDevice : _options.Parallelism);
@@ -756,7 +779,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             while (more.Count < slots - 1)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                more.Add(ModelSession.Open(() => _options.OpenSession(module, modelPath), _model, padId));
+                more.Add(ModelSession.Open(() => _options.OpenSession(module, graphPath), _model, padId));
             }
         }
         catch (Exception)

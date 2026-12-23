@@ -15,6 +15,11 @@ New public API, no change of existing signatures, stored data or schema versions
   `MaxBatchTokens` and `ParallelBatches` (`EmbeddingDeviceTuning`), and `OnnxEmbeddingSession.Measure` returns the speed of a device with such
   values (`EmbeddingDeviceMeasurement`). The application chooses when to measure and what to use; without a tuning nothing changes.
   `docs/PACKAGES.md`, "Search by meaning".
+- A graph file per device (`ContextIndex.Engine.Embeddings.Onnx`): `OnnxEmbeddingOptions.Graphs` and an overload of
+  `OnnxEmbeddingSession.OpenAsync` take an `IModelGraphSource`. It gives a device another form of the same graph from a file of the
+  application (`ModelGraphLease`), for example without an operator the GPU cannot run itself. The application makes the file, checks it and
+  holds it while it is loaded; the package rewrites and downloads nothing. The vector space stays the same, and the device check compares the
+  result. Without a source nothing changes. `docs/PACKAGES.md`, "Search by meaning".
 - `ContextIndex.Engine.Embeddings.Onnx`: `OnnxEmbeddingSession`, one model on one device for an application that forms its own batches. It gives
   the vectors and the error codes of the provider, is safe with several threads and can be disposed during calls. `EmbeddingProbes` has the
   key and the comparison of the probe vectors, and `OnnxEmbeddingSession.ComputeProbes` computes them. `OnnxRuntimeSetup.Prepare` switches

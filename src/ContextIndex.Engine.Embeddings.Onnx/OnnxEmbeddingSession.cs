@@ -62,14 +62,40 @@ public sealed class OnnxEmbeddingSession : IDisposable
     /// </exception>
     public static Task<OnnxEmbeddingSession> OpenAsync(
         OnnxEmbeddingModel model, ModelFolderLease folder, IExecutionProviderModule device, IEmbeddingTokenizer tokenizer,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken) =>
+        OpenAsync(model, folder, device, tokenizer, graphs: null, cancellationToken);
+
+    /// <summary>
+    /// Loads the model on the device, on a thread of the thread pool, from a graph file that the application may choose. The telemetry of ONNX
+    /// Runtime is switched off before it.
+    /// </summary>
+    /// <param name="model">The definition of the model.</param>
+    /// <param name="folder">
+    /// The folder with the files, for example from <see cref="IEmbeddingModelSource.OpenModelAsync"/>. The caller keeps it until the task has
+    /// ended and disposes it then.
+    /// </param>
+    /// <param name="device">The device. No other one is tried.</param>
+    /// <param name="tokenizer">The tokenizer of the model, for the padding and for <see cref="ComputeProbes"/>.</param>
+    /// <param name="graphs">
+    /// Gives the device another form of the graph. It is asked once, and its lease is disposed before the task ends. Null: the
+    /// <see cref="OnnxEmbeddingModel.ModelFile"/> is loaded.
+    /// </param>
+    /// <param name="cancellationToken">Stops the loading.</param>
+    /// <exception cref="ArgumentException">The definition of the model is wrong.</exception>
+    /// <exception cref="EmbeddingException">
+    /// The model cannot be used on the device, with the codes of the other overload. A failure of <paramref name="graphs"/>, or a graph file that
+    /// does not exist, is <see cref="EngineMessageCodes.EmbeddingDeviceUnavailable"/> with the cause as the inner exception.
+    /// </exception>
+    public static Task<OnnxEmbeddingSession> OpenAsync(
+        OnnxEmbeddingModel model, ModelFolderLease folder, IExecutionProviderModule device, IEmbeddingTokenizer tokenizer,
+        IModelGraphSource? graphs = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(tokenizer);
         model.Validate();
-        return Task.Run(() => Open(model, folder, device, tokenizer, cancellationToken), cancellationToken);
+        return Task.Run(() => LoadAsync(model, folder, device, tokenizer, graphs, cancellationToken), cancellationToken);
     }
 
     /// <summary>
@@ -232,14 +258,16 @@ public sealed class OnnxEmbeddingSession : IDisposable
         Free();
     }
 
-    private static OnnxEmbeddingSession Open(
-        OnnxEmbeddingModel model, ModelFolderLease folder, IExecutionProviderModule device, IEmbeddingTokenizer tokenizer, CancellationToken cancellationToken)
+    private static async Task<OnnxEmbeddingSession> LoadAsync(
+        OnnxEmbeddingModel model, ModelFolderLease folder, IExecutionProviderModule device, IEmbeddingTokenizer tokenizer, IModelGraphSource? graphs,
+        CancellationToken cancellationToken)
     {
         var (modelPath, _) = ModelFiles.Check(model, folder);
         ModelSession? session = null;
         try
         {
-            session = ModelSession.Open(() => OnnxEmbeddingProvider.OpenSession(device, modelPath, cancellationToken), model, tokenizer.PadId);
+            using var graph = await DeviceGraph.OpenAsync(graphs, model, folder, modelPath, device.DeviceId, cancellationToken);
+            session = ModelSession.Open(() => OnnxEmbeddingProvider.OpenSession(device, graph.Path, cancellationToken), model, tokenizer.PadId);
             cancellationToken.ThrowIfCancellationRequested();
             return new OnnxEmbeddingSession(model, device, session, tokenizer);
         }
