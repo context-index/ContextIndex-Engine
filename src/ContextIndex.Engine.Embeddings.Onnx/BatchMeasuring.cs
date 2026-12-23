@@ -3,7 +3,6 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
-using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 
 namespace ContextIndex.Engine.Embeddings.Onnx;
@@ -17,16 +16,18 @@ internal sealed class BatchMeasuring
     private readonly IReadOnlyList<TextBatch> _batches;
     private readonly TimeSpan _atLeast;
     private readonly Action<TextBatch, CancellationToken> _infer;
+    private readonly TimeProvider _time;
     private readonly Lock _gate = new();
     private long _started;
     private int _next;
     private Exception? _failure;
 
-    private BatchMeasuring(IReadOnlyList<TextBatch> batches, TimeSpan atLeast, Action<TextBatch, CancellationToken> infer)
+    private BatchMeasuring(IReadOnlyList<TextBatch> batches, TimeSpan atLeast, Action<TextBatch, CancellationToken> infer, TimeProvider time)
     {
         _batches = batches;
         _atLeast = atLeast;
         _infer = infer;
+        _time = time;
     }
 
     /// <summary>Whole passes over the batches that were begun.</summary>
@@ -52,10 +53,11 @@ internal sealed class BatchMeasuring
     /// batches of the one before still run, so the workers never wait for each other. A failure stops all of them.
     /// </summary>
     public static (int Passes, TimeSpan Duration) Run(
-        IReadOnlyList<TextBatch> batches, int workers, TimeSpan atLeast, Action<TextBatch, CancellationToken> infer, CancellationToken cancellationToken)
+        IReadOnlyList<TextBatch> batches, int workers, TimeSpan atLeast, Action<TextBatch, CancellationToken> infer, CancellationToken cancellationToken,
+        TimeProvider? time = null)
     {
         infer(batches[0], cancellationToken);
-        var measuring = new BatchMeasuring(batches, atLeast, infer);
+        var measuring = new BatchMeasuring(batches, atLeast, infer, time ?? TimeProvider.System);
         var duration = measuring.RunWorkers(workers, cancellationToken);
         return (measuring.Passes, duration);
     }
@@ -64,7 +66,7 @@ internal sealed class BatchMeasuring
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var running = new List<Task>();
-        _started = Stopwatch.GetTimestamp();
+        _started = _time.GetTimestamp();
         try
         {
             while (running.Count < workers)
@@ -79,7 +81,7 @@ internal sealed class BatchMeasuring
             Fail(exception, stop);
         }
         Task.WaitAll(running, CancellationToken.None);
-        var duration = Stopwatch.GetElapsedTime(_started);
+        var duration = _time.GetElapsedTime(_started);
         cancellationToken.ThrowIfCancellationRequested();
         if (_failure is { } failure)
         {
@@ -116,7 +118,7 @@ internal sealed class BatchMeasuring
         {
             if (_next == _batches.Count)
             {
-                if (Stopwatch.GetElapsedTime(_started) >= _atLeast)
+                if (_time.GetElapsedTime(_started) >= _atLeast)
                 {
                     return null;
                 }

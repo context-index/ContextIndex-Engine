@@ -69,35 +69,6 @@ public sealed class FileSystemConnectorTests : IDisposable
         Assert.DoesNotContain(entry.Key, error.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>A link to a folder: a junction on Windows (needs no privilege), a symbolic link elsewhere.</summary>
-    private static void LinkFolder(string link, string target)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
-        if (!OperatingSystem.IsWindows())
-        {
-            Directory.CreateSymbolicLink(link, target);
-            return;
-        }
-        using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c mklink /J \"{link}\" \"{target}\"")
-        {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-        })!;
-        process.WaitForExit();
-        Assert.Equal(0, process.ExitCode);
-    }
-
-    private static void SymbolicLink(string link, string target)
-    {
-        try
-        {
-            File.CreateSymbolicLink(link, target);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Assert.Skip("Creating a symbolic link needs a privilege on this machine.");
-        }
-    }
-
     private static ScanPolicy FolderLinks(ScanPolicy policy, LinkMode mode) => policy with { SymbolicLinks = mode, Junctions = mode };
 
     [Fact]
@@ -209,8 +180,8 @@ public sealed class FileSystemConnectorTests : IDisposable
     {
         Write("a.md");
         Write(Outside, "canary.md");
-        LinkFolder(Path.Combine(Source, "linked"), Outside);
-        LinkFolder(Path.Combine(Source, "node_modules"), Outside);
+        TestLinks.LinkFolder(Path.Combine(Source, "linked"), Outside);
+        TestLinks.LinkFolder(Path.Combine(Source, "node_modules"), Outside);
         foreach (var policy in new[] { ScanPolicy.Documents, ScanPolicy.Code })
         {
             var scan = await ScanAsync(policy);
@@ -226,13 +197,14 @@ public sealed class FileSystemConnectorTests : IDisposable
     [Fact]
     public async Task Links_within_the_root_are_followed_only_inside_it()
     {
+        TestLinks.RequireFollowedFolders();
         Write("real/a.md");
         Write(Outside, "canary.md");
-        LinkFolder(Path.Combine(Source, "inside"), Path.Combine(Source, "real"));
-        LinkFolder(Path.Combine(Source, "leaves"), Outside);
+        TestLinks.LinkFolder(Path.Combine(Source, "inside"), Path.Combine(Source, "real"));
+        TestLinks.LinkFolder(Path.Combine(Source, "leaves"), Outside);
         // A sibling whose name only begins like the source folder is outside.
         Write(Source + "-2", "canary.md");
-        LinkFolder(Path.Combine(Source, "sibling"), Source + "-2");
+        TestLinks.LinkFolder(Path.Combine(Source, "sibling"), Source + "-2");
         var connector = Connector(FolderLinks(ScanPolicy.Documents, LinkMode.WithinRoot));
         var scan = await connector.ScanAsync(Ct);
         Assert.Equal(["inside/a.md", "real/a.md"], Keys(scan));
@@ -244,13 +216,14 @@ public sealed class FileSystemConnectorTests : IDisposable
     [Fact]
     public async Task Followed_links_never_form_an_endless_walk()
     {
+        TestLinks.RequireFollowedFolders();
         Write("a/b/c.md");
         Write(Outside, "d.md");
-        LinkFolder(Path.Combine(Source, "a", "b", "self"), Source);
-        LinkFolder(Path.Combine(Source, "a", "b", "above"), _root);
-        LinkFolder(Path.Combine(Source, "out"), Outside);
-        LinkFolder(Path.Combine(Outside, "back"), Path.Combine(Source, "a"));
-        LinkFolder(Path.Combine(Outside, "again"), Outside);
+        TestLinks.LinkFolder(Path.Combine(Source, "a", "b", "self"), Source);
+        TestLinks.LinkFolder(Path.Combine(Source, "a", "b", "above"), _root);
+        TestLinks.LinkFolder(Path.Combine(Source, "out"), Outside);
+        TestLinks.LinkFolder(Path.Combine(Outside, "back"), Path.Combine(Source, "a"));
+        TestLinks.LinkFolder(Path.Combine(Outside, "again"), Outside);
         var connector = Connector(FolderLinks(ScanPolicy.Documents, LinkMode.Follow));
         var scan = await connector.ScanAsync(Ct);
         Assert.Equal(["a/b/c.md", "out/back/b/c.md", "out/d.md"], Keys(scan));
@@ -265,7 +238,7 @@ public sealed class FileSystemConnectorTests : IDisposable
     public async Task Secrets_are_not_reached_through_followed_links()
     {
         Write(Path.Combine(Outside, ".ssh"), "config.md");
-        LinkFolder(Path.Combine(Source, "harmless"), Path.Combine(Outside, ".ssh"));
+        TestLinks.LinkFolder(Path.Combine(Source, "harmless"), Path.Combine(Outside, ".ssh"));
         var connector = Connector(FolderLinks(ScanPolicy.Documents, LinkMode.Follow));
         var scan = await connector.ScanAsync(Ct);
         Assert.Empty(scan.Entries);
@@ -278,9 +251,9 @@ public sealed class FileSystemConnectorTests : IDisposable
     {
         var target = Write(Outside, "target.md", "target text");
         var secret = Write(Outside, "server.key");
-        SymbolicLink(Path.Combine(Source, "link.md"), target);
-        SymbolicLink(Path.Combine(Source, "secret.md"), secret);
-        SymbolicLink(Path.Combine(Source, "broken.md"), Path.Combine(Outside, "missing.md"));
+        TestLinks.LinkFile(Path.Combine(Source, "link.md"), target);
+        TestLinks.LinkFile(Path.Combine(Source, "secret.md"), secret);
+        TestLinks.LinkFile(Path.Combine(Source, "broken.md"), Path.Combine(Outside, "missing.md"));
         Assert.Empty((await ScanAsync(ScanPolicy.Documents)).Entries);
         var connector = Connector(ScanPolicy.Documents with { SymbolicLinks = LinkMode.Follow });
         var scan = await connector.ScanAsync(Ct);
@@ -301,7 +274,7 @@ public sealed class FileSystemConnectorTests : IDisposable
         Assert.Equal("text\n", await ReadAsync(connector, entry));
         Directory.Delete(Path.Combine(Source, "docs"), recursive: true);
         await AssertRefusedAsync(EngineMessageCodes.SourceDocumentUnreadable, connector, entry);
-        LinkFolder(Path.Combine(Source, "docs"), Outside);
+        TestLinks.LinkFolder(Path.Combine(Source, "docs"), Outside);
         await AssertRefusedAsync(EngineMessageCodes.SourceDocumentMoved, connector, entry);
     }
 
@@ -338,7 +311,7 @@ public sealed class FileSystemConnectorTests : IDisposable
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Devices lie in folders only on Unix.");
         Write(Source, "guide.md");
-        SymbolicLink(Path.Combine(Source, ".gitignore"), "/dev/null");
+        TestLinks.LinkFile(Path.Combine(Source, ".gitignore"), "/dev/null");
         var scan = await ScanAsync(ScanPolicy.Documents with { RespectGitIgnore = true });
         Assert.Equal(["guide.md"], Keys(scan));
         Assert.Equal(EngineMessageCodes.IgnoreFileUnreadable, Assert.Single(scan.Problems).Message.Code);
@@ -442,10 +415,11 @@ public sealed class FileSystemConnectorTests : IDisposable
     [Fact]
     public void Sources_may_not_overlap_also_not_through_a_link()
     {
+        TestLinks.RequireFollowedFolders();
         Write("inner/a.md");
         Write(Outside, "a.md");
         Directory.CreateDirectory(Source + "-2");
-        LinkFolder(Path.Combine(_root, "alias"), Path.Combine(Source, "inner"));
+        TestLinks.LinkFolder(Path.Combine(_root, "alias"), Path.Combine(Source, "inner"));
         FileSource.ThrowIfOverlapping([At(Source), At(Outside), At(Source + "-2")]);
         foreach (var other in new[] { Source, Source + Path.DirectorySeparatorChar, Path.Combine(Source, "inner"), Path.Combine(_root, "alias"), _root })
         {
