@@ -51,7 +51,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (file lists and downloads) | none |
-| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
+| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `IModelGraphSource` (a graph file per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
@@ -420,6 +420,23 @@ in the changelog under "Index rebuild required". The provider also cuts a text a
 `OnnxEmbeddingSession` wait for each other, and the provider opens one session per slot (`BatchesPerDevice`, or `Parallelism` for a device
 without batches). Each session has its own copy of the weights in the memory of the device. A session that cannot be opened, for example for
 lack of memory, only costs its slot. With the default of 1 nothing changes.
+
+**A graph file per device.** Some devices need another form of the same graph, for example because they have no kernel for an operator and would
+copy the values to the processor and back in every layer. `OnnxEmbeddingOptions.Graphs`, or the argument `graphs` of
+`OnnxEmbeddingSession.OpenAsync`, takes an `IModelGraphSource` of the application:
+
+- It is asked once per device and load and returns a `ModelGraphLease` with the full path of the file, or null for the `ModelFile` of the
+  definition. The package neither rewrites nor downloads a graph. The files of the definition must still be there and are checked as before.
+- **The application answers for the content.** The checksums of the model folder do not cover the file: make it or compare it just before,
+  and hold it until the lease is disposed. Do not return a file only because it lies in a shared folder.
+- The lease is disposed when the sessions of the device exist. For a device that deviates from the stored vectors that is the end of the load,
+  because it may be opened again; so the leases of several devices can be open at the same time.
+- An exception, or a file that does not exist, makes the device `Failed`, and the next one is tried. The original graph never takes its place.
+- **The graph must compute the same vectors.** It is not a part of `VectorSpace`. With `ProbeVectors` the device check compares the result with the
+  index, and a wrong graph is refused like a device that does not fit. For other vectors, set another `Revision` or `SpaceVariant`.
+- A graph with weights in a second file must lie where its relative paths lead to them.
+
+Example: the [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#a-graph-file-per-device) of the package.
 
 An index that has vectors but no probe vectors gets those of the first device that loads the model, also when another one made the index. To
 avoid it, open an `OnnxEmbeddingSession` on the device that made the index and save `ComputeProbes()` under `EmbeddingProbes.KeyFor(space)` first.
