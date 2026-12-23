@@ -169,7 +169,9 @@ public sealed class WebGpuTests : IDisposable
         budget.SetLimits(WorkKind.Embedding, new ResourceLimits { AllowGpu = false });
         await provider.LoadAsync(Ct);
         Assert.Equal(["cpu"], provider.Devices.Select(device => device.DeviceId));
-        Assert.Equal(1, WebGpuModule.SharedTurn.CurrentCount);
+        // Given back. The turn belongs to the process, so a test of the real library may hold it right now.
+        Assert.True(await WebGpuModule.SharedTurn.WaitAsync(TimeSpan.FromMinutes(1), Ct));
+        WebGpuModule.SharedTurn.Release();
     }
 
     [Fact]
