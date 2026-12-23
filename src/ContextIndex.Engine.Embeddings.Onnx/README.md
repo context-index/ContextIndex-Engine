@@ -108,7 +108,40 @@ using (session)
   own copy of the weights.
 - `ComputeProbes` gives the vectors an index keeps to check other devices against. For an index that has vectors but none of these, save them
   with a session on the device that made it, under `EmbeddingProbes.KeyFor(model.Space)`, before a provider loads the model.
+- `Measure` gives the speed of the device ([below](#measuring-a-device)).
 - Before an `InferenceSession` of your own, call `OnnxRuntimeSetup.Prepare()`: it switches the telemetry off and checks the native library.
+
+### Measuring a device
+
+The package measures and accepts values. When to measure, with which texts, and what counts as faster is a decision of your application.
+Open one session per device, check that it fits the index, measure it with several values, and keep the best ones in a store of your own:
+
+<!-- snippet: params OnnxEmbeddingSession session, IExecutionProviderModule device, int[][] ids, IProbeVectorStore probes -->
+```csharp
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+// Only a device that fits the vectors of the index is worth measuring. 0.99 is the limit of the provider.
+var stored = await probes.ReadAsync(EmbeddingProbes.KeyFor(session.Model.Space));
+var current = session.ComputeProbes();
+if (current is not null && (stored is null || EmbeddingProbes.Compare(stored, current) >= 0.99))
+{
+    // ids: the token ids of a few hundred passages of your index.
+    var best = new[] { 2_048, 8_192, 16_384 }
+        .Select(tokens => new EmbeddingDeviceTuning { MaxBatchTokens = tokens })
+        .Select(tuning => (Tuning: tuning, Result: session.Measure(ids, tuning, TimeSpan.FromSeconds(2))))
+        .MaxBy(measured => measured.Result.TextsPerSecond);
+    Console.WriteLine($"{best.Result.DeviceId}: {best.Result.TextsPerSecond:F0} texts per second with {best.Tuning.MaxBatchTokens} tokens");
+
+    var options = new OnnxEmbeddingOptions { Devices = [ExecutionProviders.WithTuning(device, best.Tuning), ExecutionProviders.Cpu] };
+}
+```
+
+- `Measure` warms the device up with one batch, then runs whole passes over the texts in the batches the provider would form.
+- A batch that needs more memory than the device has fails with `EmbeddingTextFailed`. The session stays usable: try smaller batches.
+- On a device that runs one inference at a time per session (DirectML), `Measure` refuses `ParallelBatches` above 1. Open as many sessions,
+  measure them at the same time, and add up `TextsPerSecond`.
+- A tuning changes neither the vectors nor the id of the device. `MemoryBudgetBytes` of the provider can still make a batch smaller.
 
 ## The native library
 

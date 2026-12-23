@@ -434,7 +434,7 @@ weights of the model.
 |---|---|
 | `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid` |
 | `VectorPooling` | `Pool` (mean, first or last token), `Finish` (cut, then normalise; null for a vector that cannot be used) and `CosineSimilarity`, with checked arguments |
-| `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`. The application chooses the device, the batches and the memory; errors have the codes of the provider |
+| `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`, `Measure` the speed of the device. The application chooses the device, the batches and the memory; errors have the codes of the provider |
 | `EmbeddingProbes` | `KeyFor` (the key of the probe vectors of a space) and `Compare` (the smallest cosine; 0 when they cannot be compared) |
 | `OnnxRuntimeSetup.Prepare` | for an `InferenceSession` of the application: switches the telemetry off and checks the native library. Call it before every session |
 
@@ -448,6 +448,20 @@ in the changelog under "Index rebuild required". The provider also cuts a text a
 `OnnxEmbeddingSession` wait for each other, and the provider opens one session per slot (`BatchesPerDevice`, or `Parallelism` for a device
 without batches). Each session has its own copy of the weights in the memory of the device. A session that cannot be opened, for example for
 lack of memory, only costs its slot. With the default of 1 nothing changes.
+
+**Tuning per device.** `ExecutionProviders.WithTuning(device, tuning)` gives one device values of its own, for example small batches for an
+integrated GPU. A device of the host can return them itself (`IExecutionProviderModule.Tuning`).
+
+| `EmbeddingDeviceTuning` | Replaces, for this device |
+|---|---|
+| `MaxBatchTokens` | `OnnxEmbeddingOptions.MaxBatchTokens` |
+| `ParallelBatches` | `BatchesPerDevice`, or `Parallelism` for a device without batches. Where a session runs one inference at a time, each one is a session with its own copy of the weights |
+
+A null leaves the option. The id of the device, its vectors and `MemoryBudgetBytes` do not change. To find good values, an application opens an
+`OnnxEmbeddingSession` and calls `Measure` with texts of its own and different values. The result, `EmbeddingDeviceMeasurement`, has the device, the
+texts, the tokens and the duration. `Measure` does not look at the vectors: compare `ComputeProbes()` with the stored ones first. The engine
+decides and stores nothing here: both records can be written as JSON to a store of the application. Example: the
+[README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#measuring-a-device) of the package.
 
 An index that has vectors but no probe vectors gets those of the first device that loads the model, also when another one made the index. To
 avoid it, open an `OnnxEmbeddingSession` on the device that made the index and save `ComputeProbes()` under `EmbeddingProbes.KeyFor(space)` first.

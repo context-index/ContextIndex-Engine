@@ -743,10 +743,12 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     private PooledDevice Pool(
         IExecutionProviderModule module, ModelSession session, string modelPath, int padId, bool padsBatches, CancellationToken cancellationToken)
     {
-        var slots = module.UsesBatches ? _options.BatchesPerDevice : _options.Parallelism;
+        var tuning = module.Tuning;
+        var slots = tuning?.ParallelBatches ?? (module.UsesBatches ? _options.BatchesPerDevice : _options.Parallelism);
+        var maxBatchTokens = tuning?.MaxBatchTokens ?? _options.MaxBatchTokens;
         if (module.AllowsConcurrentRuns)
         {
-            return new PooledDevice(module, session, slots, padsBatches);
+            return new PooledDevice(module, session, slots, padsBatches) { MaxBatchTokens = maxBatchTokens };
         }
         var more = new List<ModelSession>();
         try
@@ -765,7 +767,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 throw;
             }
         }
-        return new PooledDevice(module, session, 1 + more.Count, padsBatches) { MoreSessions = more };
+        return new PooledDevice(module, session, 1 + more.Count, padsBatches) { MoreSessions = more, MaxBatchTokens = maxBatchTokens };
     }
 
     /// <summary>The smallest similarity with the stored vectors; 0 when they cannot be compared, also when a stored value is not a number.</summary>
@@ -896,7 +898,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             return 1;
         }
         var length = Padded(encoded[next[0]]!.Length);
-        var byTokens = _options.MaxBatchTokens / length;
+        var byTokens = device.MaxBatchTokens / length;
         var byMemory = memoryLimit / MemoryGate.Estimate(1, length, _model.ModelDimensions);
         return (int)Math.Clamp(Math.Min(byTokens, byMemory), 1, next.Length);
     }
@@ -1016,7 +1018,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     }
 
     /// <summary>Few different lengths, so that devices that compile a graph per shape do it rarely.</summary>
-    private static int Padded(int length) => (length + LengthStep - 1) / LengthStep * LengthStep;
+    internal static int Padded(int length) => (length + LengthStep - 1) / LengthStep * LengthStep;
 
     private async ValueTask RecordSpeedAsync(LoadedModel loaded, IReadOnlyList<EmbeddingResult> results, TimeSpan duration)
     {

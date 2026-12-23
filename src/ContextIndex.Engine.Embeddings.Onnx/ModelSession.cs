@@ -164,6 +164,9 @@ internal sealed record PooledDevice(IExecutionProviderModule Module, ModelSessio
     /// <summary>The sessions of the slots after the first one, when every slot has its own; empty when all slots share <see cref="Session"/>.</summary>
     public IReadOnlyList<ModelSession> MoreSessions { get; init; } = [];
 
+    /// <summary>The most padded tokens in one of its batches.</summary>
+    public required int MaxBatchTokens { get; init; }
+
     /// <summary>Its vectors differ from the stored ones, and its results say so.</summary>
     public bool Deviates { get; init; }
 
