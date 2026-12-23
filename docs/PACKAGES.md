@@ -396,6 +396,34 @@ To keep the vectors of such a device apart instead, create a second provider for
 added to `VectorSpace.Id`, so the two kinds of vectors never meet in one ranking, and the passages are embedded again. Without a variant the id
 stays as it was.
 
+**Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
+its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still
+running for the old ones is discarded, and the calls that wait for it get the new devices. The model is loaded again also when the devices are
+the same. New devices are checked like those of any load: set `ProbeVectors`, or nothing compares them with the ones that made the index.
+
+**A lost device.** The driver of a GPU can be reset, or the card removed, while a model is loaded. ONNX Runtime reports that with the same
+exception as a text it cannot process. So when a text fails alone on a device other than the processor, the provider runs a short test text there.
+When that fails too, the device is lost:
+
+- `OnnxEmbeddingProvider.Devices` has the state `Lost` and the error `EmbeddingDeviceLost` for it.
+- Its texts fail with `EmbeddingTextFailed`; in an index the passages stay pending. Vectors that were finished are kept.
+- **No other device takes over by itself**, also when the list names one. That list is for a load: after an idle time (`UnloadAfter`) or
+  `Unload` the next call loads the model again, begins with the first device and uses the next one when it cannot be opened.
+- With `DeviceUse.All` the lost device keeps getting its share of the texts, and these fail; the results of the other devices are not affected.
+- A device that computes a text again is `Active` again.
+
+The application decides what happens then, for example:
+
+```csharp
+if (provider.Devices.Any(device => device.State == EmbeddingDeviceState.Lost))
+{
+    provider.ChangeDevices([ExecutionProviders.Cpu]); // or the same list, to open the GPU again
+    // Then embed again what failed; CollectionEmbedder continues with the pending passages.
+}
+```
+
+A call that hangs in a driver is not recognised, and a text that needs more memory than the GPU has fails alone, without the device being lost.
+
 **Memory.** The model is loaded by the first call and unloaded after `UnloadAfter` (10 minutes) without use. `MemoryBudgetBytes` limits the
 working memory of the inferences that run at the same time. It works with an estimate, not with measured memory, and does not include the
 weights of the model.
