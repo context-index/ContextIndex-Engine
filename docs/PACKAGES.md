@@ -51,7 +51,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (file lists and downloads) | none |
-| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource`, JSON stores for speeds and hardware | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
+| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer` and `VectorPooling` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
@@ -356,12 +356,14 @@ lines can differ in their non-ASCII characters.
 | Part | Job |
 |---|---|
 | `IEmbeddingProvider` | turns texts into vectors; a text that fails gets an error, the others their vectors |
-| `VectorSpace` | the identity of the vectors: model, revision, length, pooling, normalisation, passage prefix, token limit and format of the embedded text. Its `Id` is the model name in the store |
+| `VectorSpace` | the identity of the vectors: model, revision, length, pooling, normalisation, passage prefix, token limit, variant and format of the embedded text. Its `Id` is the model name in the store |
 | `EmbeddingText` | the text embedded for a passage: title, headings and passage, at most 4,000 characters. `EmbeddingText.Format` is its version |
 | `IEmbeddingModelSource` | says in which folder the files of a model are; `FolderModelSource` expects `<root>/<model id>/`, the layout in which `ContextIndex.Engine.Models` installs models. `OpenModelAsync` checks the files and keeps them unchanged while a model is loaded; `ModelInstaller` implements the port too |
+| `IModelFileRecords` | the paths, sizes and checksums of models that another installer put there, for `FolderModelSource` ("Installing models") |
 | `CollectionEmbedder` (in `Engine`) | gives the pending passages of a collection their vectors, page by page; failed passages stay pending |
 | `VectorSpaceGuard` (in `Engine`) | records the space of a collection in the store. Another model fails with `VectorSpaceMismatch` until the host sets `AllowSpaceChange`; a search with another model gets a warning |
 | `IProbeVectorStore` | keeps the vectors of three texts to check devices against; `StoreProbeVectors` (in `Engine`) keeps them in the index |
+| `IDeviceVectorPolicy` | decides what happens with a device that does not fit those vectors; `DeviceVectorPolicies` has the usual rules |
 | `ISpeedSampleStore`, `IHardwareProfileStore` | measured speeds and the devices that were found; `JsonSpeedSampleStore` and `JsonHardwareProfileStore` keep them in files |
 
 **Devices.** The processor is the default. `ExecutionProviders.DirectMl()` and `Cuda()` need the matching native package from the host; a
@@ -370,14 +372,45 @@ works that returns the same vectors as the first one (cosine 0.999 over five sho
 became of each.
 
 With `OnnxEmbeddingOptions.ProbeVectors = new StoreProbeVectors(store)`, the first load of a model stores the vectors of three short texts in
-the index. Every later load compares each device with them. A device below cosine 0.99 is refused with `EmbeddingDeviceMismatch` and the next
-one is tried, so a fallback never mixes unlike vectors in one index. To embed an index again with a refused device, call
+the index. Every later load compares each device it tries with them. By default a device below cosine 0.99 is refused with
+`EmbeddingDeviceMismatch` and the next one is tried, so a fallback never mixes unlike vectors in one index. To embed an index again with a refused device, call
 `StoreProbeVectors.RemoveAsync(provider.ProbeKey)` and remove the old vectors. A provider for several stores needs one `IProbeVectorStore`
 of the host. Without the option, devices are compared with each other only.
+
+**A device that does not fit.** `OnnxEmbeddingOptions.DeviceVectors` changes that rule:
+
+| Policy | A device below the limit |
+|---|---|
+| `DeviceVectorPolicies.Default` | the same as `RefuseBelow(0.99)` |
+| `RefuseBelow(limit)` | is not used |
+| `QueriesOnlyBelow(limit)` | computes queries. A call for passages fails with `EmbeddingDeviceMismatch`; in an index they stay pending |
+| `UseAndMarkBelow(limit)` | computes everything; its results have `EmbeddingResult.Deviates` |
+| a class of your own (`IDeviceVectorPolicy`) | what it decides, for example from a setting or per model. When it throws, the device is refused |
+
+A device that fits always wins, whatever its place in the list. Only when none fits, the first deviating one that the policy allows works, alone.
+`EmbeddingDeviceStatus.StoredCosine` and `Decision` say what was found, and `EmbeddingResult.DeviceId` names the device of each result. The
+engine does not store `Deviates`: `CollectionEmbedder` keeps such vectors like all others, so an application that wants to replace them later
+records the passages itself.
+
+To keep the vectors of such a device apart instead, create a second provider for the model with another `OnnxEmbeddingModel.SpaceVariant`. It is
+added to `VectorSpace.Id`, so the two kinds of vectors never meet in one ranking, and the passages are embedded again. Without a variant the id
+stays as it was.
 
 **Memory.** The model is loaded by the first call and unloaded after `UnloadAfter` (10 minutes) without use. `MemoryBudgetBytes` limits the
 working memory of the inferences that run at the same time. It works with an estimate, not with measured memory, and does not include the
 weights of the model.
+
+**Building blocks.** An application with an embedding runtime of its own can use parts of the package without the provider:
+
+| Part | Job |
+|---|---|
+| `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid` |
+| `VectorPooling` | `Pool` (mean, first or last token), `Finish` (cut, then normalise; null for a vector that cannot be used) and `CosineSimilarity`, with checked arguments |
+
+They need no native library and give the same ids and vectors as the provider. A correction that changes the ids of a valid file is announced
+in the changelog under "Index rebuild required". The provider also cuts a text at 256 characters per allowed token before it encodes it;
+`Encode` does not, so an application cuts very long texts itself. Example: the
+[README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#below-the-provider) of the package.
 
 **Native library.** The package depends on `Microsoft.ML.OnnxRuntime.Managed` only, version 1.24.4 or newer. The host adds the native
 package of the same or a newer version. The `onnxruntime.dll` of Windows itself is not used ([PLATFORMS.md](PLATFORMS.md), "When a file is
@@ -441,8 +474,24 @@ Windows assigns anew at every start.
 `Status.Warning` carries `GpuAdapterMissing`.
 
 Measured speeds and hardware profiles are kept under the device id `directml:<id>`, so they stay with the card. Those kept under `directml:0` are
-not carried over. An application with ids of its own can find the card by `VendorId`, `DeviceId`, `PciAddress` and `Name` and store the new id.
-CUDA devices of ONNX Runtime (`Cuda(index)`) have no stable id yet.
+not carried over. CUDA devices of ONNX Runtime (`Cuda(index)`) have no stable id yet.
+
+**Ids of the application.** An application that has stored ids in a format of its own keeps them. It names the device and picks the adapter:
+
+```csharp
+// storedId: "10de-2c59@0000:01:00.0", for example. The engine never reads it.
+var device = ExecutionProviders.DirectMlAdapter(storedId, adapters =>
+    adapters.FirstOrDefault(adapter => $"{adapter.VendorId:x4}-{adapter.DeviceId:x4}@{adapter.PciAddress}" == storedId));
+```
+
+The function is asked at every load, with the adapters that are there now. Null, or an adapter that is not in the list, means that the card is
+missing, as above. When the function throws, the device is `Failed` and the next one is tried. Statuses, measured speeds and hardware
+profiles name the device `directml:<storedId>`.
+
+`GpuAdapter.AdapterLuid` (Windows) finds the same card in the list of another Windows API or of another runtime in the same process. Windows
+assigns it anew at every start: never store it. `GpuAdapter.SharedMemoryBytes` is the memory of the computer the adapter may use besides its
+own, which for an integrated GPU is most of it. llama.cpp's adapters have both values on Windows when the card was found in DXGI. Neither
+is part of the id. Both take part in the equality of the record, so compare cards by `Id`.
 
 The id is the same on every start of the machine. It contains no serial number, but it can recognise a machine: keep it local.
 
@@ -679,7 +728,7 @@ using (var lease = await installer.OpenModelAsync("my-chat-model", ct))   // any
 
 | Guarantee | How |
 |---|---|
-| A file is loaded only with the right checksum | `OpenModelAsync` computes the checksums before every load. `ModelInstaller` compares with the catalog, for a model outside it with `model.json`; `FolderModelSource` with `model.json` |
+| A file is loaded only with the right checksum | `OpenModelAsync` computes the checksums before every load. `ModelInstaller` compares with the catalog, for a model outside it with `model.json`; `FolderModelSource` with the record of your application (`IModelFileRecords`), or without one with `model.json` |
 | A model does not change while it is loaded | the lease holds `.locks/use/<id>.lock`; an installation waits up to 30 seconds for it and then fails with `ModelInUse`. A resumable download is kept. On Windows the open files keep out every other program too, on Linux and macOS only this installer waits |
 | Files of others are not deleted | files in the folder of a model that are neither in its `model.json` nor part of the new model, and the version another application installed, are replaced only after `ConfirmReplaceAsync` was given exactly these files. Without it, or if anything in the folder changed during the transfer, the installation fails with `ModelFolderHasOtherFiles` |
 | Whose model it is stays known | `model.json` names the application that installed it. A repair keeps the name; files that were found complete are used and stay those of others |
@@ -690,6 +739,27 @@ What it cannot do: `model.json` lies in the shared folder, so whoever can write 
 your application is proof. `FolderModelSource` opens a folder without `model.json` without a check. A changed file that `model.json` lists
 is taken for damage, and installing again repairs it without asking. Applications that set no `Application` count as the same one. Locks need a file system
 that supports them, and the previews before this one do not know the lock of a model in use.
+
+**Models of another installer.** An application that installs models itself passes its own record to the loader. The files must be in
+`<root>/<model id>/`:
+
+```csharp
+sealed class MyRecords(MyModelDatabase database) : IModelFileRecords
+{
+    public async ValueTask<IReadOnlyList<ModelFileRecord>?> ReadAsync(string modelId, string folder, CancellationToken ct = default) =>
+        await database.FindFilesAsync(modelId, ct) is { } files
+            ? [.. files.Select(file => new ModelFileRecord(file.Path, file.Sha256, file.Size))]   // "onnx/model.onnx", 64 hex digits, bytes
+            : null;                                                                               // not ours: model.json counts
+}
+
+var source = new FolderModelSource(modelsFolder, new MyRecords(database));
+```
+
+`FolderModelSource` compares the sizes and checksums before every load and keeps the files open until the model is loaded, as with
+`model.json`. The record must name every file the model is loaded from; a model file or tokenizer it does not name is refused. A path that
+leaves the folder, or a checksum that is no SHA-256, fails with `EmbeddingModelInvalid` and never counts as "no record". A record kept outside
+the shared folder is proof against a program that changes both a model and its `model.json`. An installer of your own that replaces models
+while others load them must hold `.locks/use/<id>.lock` alone, as the engine's does; otherwise only the open files protect a load, and only on Windows.
 
 **Manifests** are checked before anything is written: ids and paths that leave the folder of the model or that a platform does not allow
 are refused, and a manifest cannot replace the files the catalog pins.

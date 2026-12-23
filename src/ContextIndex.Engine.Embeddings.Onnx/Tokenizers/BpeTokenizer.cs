@@ -136,6 +136,8 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
 
     public int[] Encode(string text, int maxTokens)
     {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxTokens);
         try
         {
             return EncodeText(text, maxTokens);

@@ -57,7 +57,8 @@ public enum EmbeddingDeviceState
 
     /// <summary>
     /// The vectors of the device differ from those of the first active device or from the stored probe vectors
-    /// (<see cref="IProbeVectorStore"/>), so it is not used.
+    /// (<see cref="IProbeVectorStore"/>), so it is not used. A device that differs from the stored ones and is used all the same
+    /// (<see cref="IDeviceVectorPolicy"/>) is <see cref="Active"/>.
     /// </summary>
     Inconsistent,
 }
@@ -76,6 +77,15 @@ public sealed record EmbeddingDeviceStatus(string DeviceId, EmbeddingDeviceState
 
     /// <summary>The smallest cosine similarity with the first active device over the test texts; null for that device itself.</summary>
     public double? MinCosine { get; init; }
+
+    /// <summary>
+    /// The smallest cosine similarity with the stored probe vectors (<see cref="IProbeVectorStore"/>), 0 when they cannot be compared; null
+    /// when there was nothing to compare with.
+    /// </summary>
+    public double? StoredCosine { get; init; }
+
+    /// <summary>What the <see cref="IDeviceVectorPolicy"/> decided about the device; null when there was nothing to compare with.</summary>
+    public DeviceVectorDecision? Decision { get; init; }
 
     /// <summary>The device computes the same vector for a text alone and in a batch. Otherwise it gets one text at a time.</summary>
     public bool BatchIndependent { get; init; } = true;

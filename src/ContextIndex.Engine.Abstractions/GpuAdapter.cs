@@ -31,4 +31,17 @@ public sealed record GpuAdapter(string Id, string Name)
 
     /// <summary>The memory of the adapter in bytes: its own memory, or for llama.cpp all it can use; 0: not known.</summary>
     public long MemoryBytes { get; init; }
+
+    /// <summary>
+    /// The memory of the computer the adapter may use besides its own, in bytes; 0: not known. For an integrated GPU this is most of what it
+    /// can use. Windows reports the most it would give, not what is free.
+    /// </summary>
+    public long SharedMemoryBytes { get; init; }
+
+    /// <summary>
+    /// The LUID of the adapter in Windows, with the high part in the upper 32 bits; null: not known, or another system. With it the same card
+    /// is found in the list of another Windows API or of another runtime in the same process. Windows assigns it anew at every start, so it is
+    /// never stored: that is what <see cref="Id"/> is for.
+    /// </summary>
+    public long? AdapterLuid { get; init; }
 }
