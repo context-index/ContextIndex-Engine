@@ -269,6 +269,72 @@ public sealed class ProviderLibraryTests : IDisposable
     }
 
     [Fact]
+    public void The_input_sizes_of_a_target_are_those_of_the_device()
+    {
+        var shapes = new List<EmbeddingInputShape> { new(4, 8), new(2, 32) };
+        var module = Module(new OnnxProviderTarget("npu:0", Provider) { Shapes = shapes });
+        shapes.Clear();
+        Assert.Equal([new EmbeddingInputShape(4, 8), new EmbeddingInputShape(2, 32)], module.Shapes);
+        Assert.Same(module.Shapes, ExecutionProviders.WithTuning(module, new EmbeddingDeviceTuning()).Shapes);
+        Assert.Null(Module(new OnnxProviderTarget("npu:0", Provider)).Shapes);
+    }
+
+    /// <summary>One session per shape on the device of the library, which is loaded and reported once, and the vectors of any other device.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_target_with_fixed_input_sizes_gives_the_same_vectors(bool batches)
+    {
+        var sink = new ContentScanningEventSink(_files.Root);
+        var file = Library("first.dll");
+        _runtime.Found = [Npu];
+        var opened = new List<string>();
+        var target = new OnnxProviderTarget("npu:0", Provider) { LibraryPath = file, UsesBatches = batches, Shapes = [new(2, 32), new(4, 8)] };
+        await using var provider = new OnnxEmbeddingProvider(TestModel.Definition, _files.Source, new OnnxEmbeddingOptions
+        {
+            Devices = [Module(target)],
+            Events = sink,
+            OpenSession = (module, path) =>
+            {
+                var session = OnnxEmbeddingProvider.OpenSession(module, path);
+                opened.Add(string.Join('x', session.InputMetadata["input_ids"].Dimensions));
+                return session;
+            },
+        });
+        string[] texts = ["red", "green blue", string.Join(' ', Enumerable.Repeat("blue", 20))];
+        var results = await provider.EmbedAsync(texts, EmbeddingPurpose.Passage, Ct);
+        Assert.Equal(["4x8", "2x32"], opened);
+        Assert.Equal([Npu, Npu], _runtime.Used);
+        Assert.Equal((Provider, file), Assert.Single(_runtime.Loaded));
+        Assert.Single(sink.Events.OfType<EmbeddingLibraryChecked>());
+        foreach (var (text, result) in texts.Zip(results))
+        {
+            Assert.Null(result.Error);
+            Assert.All(TestModel.Expected(text).Zip(result.Vector.ToArray()), pair => Assert.Equal(pair.First, pair.Second, tolerance: 1e-5f));
+        }
+        Assert.Empty(sink.Findings);
+    }
+
+    /// <summary>What cannot work is known before the library runs in the process.</summary>
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_target_with_input_sizes_that_are_too_short_does_not_load_its_library()
+    {
+        var sink = new ContentScanningEventSink(_files.Root);
+        _runtime.Found = [Npu];
+        var target = new OnnxProviderTarget("npu:0", Provider) { LibraryPath = Library("first.dll"), Shapes = [new(4, 8)] };
+        await using var provider = new OnnxEmbeddingProvider(
+            TestModel.Definition, _files.Source, new OnnxEmbeddingOptions { Devices = [Module(target), ExecutionProviders.Cpu], Events = sink });
+        await provider.LoadAsync(Ct);
+        Assert.Equal(
+            (EmbeddingDeviceState.Failed, EngineMessageCodes.EmbeddingDeviceShapesTooShort), (provider.Devices[0].State, provider.Devices[0].Error));
+        Assert.Equal(EmbeddingDeviceState.Active, provider.Devices[1].State);
+        Assert.Empty(_runtime.Loaded);
+        Assert.Empty(sink.Events.OfType<EmbeddingLibraryChecked>());
+    }
+
+    [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task The_telemetry_of_a_library_is_reported_before_the_library_and_the_session()
     {

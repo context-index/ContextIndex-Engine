@@ -28,7 +28,24 @@ public sealed class DirectMlLibraryTests : IDisposable
 
     private string Target => Path.Combine(_root, "directml");
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => Delete(_root);
+
+    /// <summary>Another program, for example a virus scanner, can hold a new <c>DirectML.dll</c> for a moment.</summary>
+    private static void Delete(string folder)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+                return;
+            }
+            catch (Exception exception) when (attempt < 50 && exception is (IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(100);
+            }
+        }
+    }
 
     /// <param name="files">The places with a file; the library of the process always has one.</param>
     /// <param name="loaded">A library of this name is in the process.</param>
@@ -158,7 +175,7 @@ public sealed class DirectMlLibraryTests : IDisposable
         var hash = SHA512.HashData(package);
         await ExtractAsync(package, Convert.ToBase64String(hash));
         await ExtractAsync(package, Convert.ToHexStringLower(hash));
-        Directory.Delete(Target, recursive: true);
+        Delete(Target);
 
         // Not a package at all: only the checksum can say so first.
         var wrong = await Assert.ThrowsAsync<InvalidDataException>(() => ExtractAsync([1, 2, 3], Convert.ToHexString(hash)));

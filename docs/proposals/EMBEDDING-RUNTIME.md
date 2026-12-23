@@ -4,7 +4,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Embedding runtime: pools, NPU, WebGPU, calibration, any model
 
-Status: open questions decided on 2026-12-23. Slices R1, R2, R4, R7, R8, R10, R11 and R12 are implemented; the rest of this page is a proposal.
+Status: open questions decided on 2026-12-23. Slices R1, R2, R4, R5, R7, R8, R10, R11 and R12 are implemented; the rest of this page is a proposal.
 
 Some things differ from the text below:
 
@@ -13,6 +13,7 @@ Some things differ from the text below:
 - R2: what it adds is listed under [The dispatcher](#the-dispatcher).
 - R4 adds `OnnxProviderLibraries.CheckTelemetry`, `EmbeddingLibraryTelemetry` and the event `EmbeddingLibraryChecked`, because some libraries have
   telemetry that no switch reaches.
+- R5 compares the shapes of a device with each other at each load, because the short probe texts reach only the shortest one.
 - R7: what the implementation decided is listed under [WebGPU](#5-webgpu).
 - R8: ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another path then.
 - R10: a speed estimate is also null for a device of another computer and for a model of unknown size, and a measurement of the same model with another
