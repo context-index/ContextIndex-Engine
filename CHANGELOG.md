@@ -39,6 +39,11 @@ New public API, no change of existing signatures, stored data or schema versions
 
 ### Changes
 
+- A lost GPU (`ContextIndex.Engine.Embeddings.Onnx`): with `OnnxEmbeddingOptions.DeviceLoss = EmbeddingDeviceLoss.UseNextDevice` the next device of
+  the list takes over the unfinished texts of the call, after it was compared with the stored vectors or with those of the lost device. The
+  lost device is not tried again before `Unload` or `ChangeDevices`. The default stays `FailTexts`: the texts fail, and the application decides.
+  New members: `EmbeddingDeviceStatus.Reference` and `ModelUnloadReason.DeviceLost`; `DeviceVectorReference.LostDevice` is now used. `ToString()`,
+  the equality and the JSON of `EmbeddingDeviceStatus` include the new member. `docs/PACKAGES.md`, "Search by meaning".
 - Tokenizers (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingTokenizer.Load` and the provider now read byte-level BPE files with `use_regex`, the form
   of GPT-2, RoBERTa and ModernBERT, also the older files that name neither `use_regex` nor the type of the model. The token ids are those of the
   `tokenizers` library of Hugging Face. `docs/PACKAGES.md`, "Search by meaning".

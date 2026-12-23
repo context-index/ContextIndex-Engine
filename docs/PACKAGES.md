@@ -418,9 +418,9 @@ the same. New devices are checked like those of any load: set `ProbeVectors`, or
 
 **A lost device.** The driver of a GPU can be reset, or the card removed, while a model is loaded. ONNX Runtime reports that with the same
 exception as a text it cannot process. So when a text fails alone on a device other than the processor, the provider runs a short test text there.
-When that fails too, the device is lost:
+When that fails too, the device is lost, and `OnnxEmbeddingProvider.Devices` has the state `Lost` and the error `EmbeddingDeviceLost` for it.
+`OnnxEmbeddingOptions.DeviceLoss` says what happens then. By default (`EmbeddingDeviceLoss.FailTexts`):
 
-- `OnnxEmbeddingProvider.Devices` has the state `Lost` and the error `EmbeddingDeviceLost` for it.
 - Its texts fail with `EmbeddingTextFailed`; in an index the passages stay pending. Vectors that were finished are kept.
 - **No other device takes over by itself**, also when the list names one. That list is for a load: after an idle time (`UnloadAfter`) or
   `Unload` the next call loads the model again, begins with the first device and uses the next one when it cannot be opened.
@@ -436,6 +436,24 @@ if (provider.Devices.Any(device => device.State == EmbeddingDeviceState.Lost))
     // Then embed again what failed; CollectionEmbedder continues with the pending passages.
 }
 ```
+
+With `DeviceLoss = EmbeddingDeviceLoss.UseNextDevice` the next device of the list takes over in the same call:
+
+- Vectors that are finished are kept, and the other texts of the call run on the next device. Each text gets one result, and
+  `EmbeddingResult.DeviceId` says from which device.
+- Only devices of `Devices` take over. Without the processor in the list there is no fallback to it.
+- **The next device is checked first**: against the stored vectors of `ProbeVectors` or, without them, against those the lost device had
+  computed when it was loaded. `DeviceVectors` decides, with `DeviceVectorComparison.Reference` `Stored` or `LostDevice`;
+  `EmbeddingDeviceStatus.Reference` keeps it. A device that does not fit is refused as at any load, and the one after it is tried.
+- Texts that nothing could take over fail with `EmbeddingDeviceMismatch` (refused) or `EmbeddingDeviceLost` (no device left); in an index
+  they stay pending. Later calls throw an `EmbeddingException` with the same code.
+- The lost device is not tried again, also not after an idle time, so a faulty driver is not started again and again. `Unload` or
+  `ChangeDevices` lets the next load try it.
+- With `DeviceUse.All` the other devices go on without a new load. A load follows only when the last one is lost.
+- A call that still runs on devices replaced by `ChangeDevices` goes on with the new ones only when `ProbeVectors` has compared them.
+- The event `ModelUnloaded` has the reason `DeviceLost`. A call that lost a device gives no speed sample.
+
+This was tested with stand-ins for GPUs, not yet with the loss of a real one.
 
 A call that hangs in a driver is not recognised, and a text that needs more memory than the GPU has fails alone, without the device being lost.
 

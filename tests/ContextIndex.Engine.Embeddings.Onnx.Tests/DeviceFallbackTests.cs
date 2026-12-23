@@ -225,7 +225,7 @@ public sealed class DeviceFallbackTests : StoreTestBase<InMemoryStoreFactory>, I
             Budget = new StepBudget(step =>
             {
                 _gpu.Broken |= step >= 2;
-                _other.Broken |= step >= 4;
+                _other.Broken |= step >= 5;
                 return Task.CompletedTask;
             }),
         });

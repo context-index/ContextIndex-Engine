@@ -33,7 +33,7 @@ Without `IndexEngine`, call `CollectionEmbedder` after an index run and set `Hyb
 ## Another device, or a lost one
 
 `provider.ChangeDevices(devices)` replaces the devices for the next call; running calls finish on the old ones. When a GPU stops working during a
-call, its texts fail and `provider.Devices` says `Lost`. No other device takes over by itself, so the application decides:
+call, `provider.Devices` says `Lost`. By default its texts fail and the application decides:
 
 <!-- snippet: params OnnxEmbeddingProvider provider, IReadOnlyList<string> passages -->
 ```csharp
@@ -48,6 +48,10 @@ if (provider.Devices.Any(device => device.State == EmbeddingDeviceState.Lost))
     var repaired = await provider.EmbedAsync(failed, EmbeddingPurpose.Passage);
 }
 ```
+
+With `OnnxEmbeddingOptions.DeviceLoss = EmbeddingDeviceLoss.UseNextDevice` the next device of `Devices` takes over the unfinished texts in the same
+call, when its vectors fit; name `ExecutionProviders.Cpu` last to have the processor as the fallback. The lost device is not tried again before
+`Unload` or `ChangeDevices`.
 
 Set `OnnxEmbeddingOptions.ProbeVectors`, so that the other device is compared with the vectors the index has. Details:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
