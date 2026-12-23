@@ -618,6 +618,70 @@ rights of the process, and does not compare the checksum again.
 
 The minimum belongs to this version of ONNX Runtime. A model with fewer kinds of operators can work with an older library, but the engine refuses it all the same.
 
+## Models of your own
+
+`OnnxEmbeddingModels` has seven definitions. For any other embedding model in ONNX form, `EmbeddingModelReader` reads the definition from the files of the model:
+vector length, pooling, prefixes, token limit and weight files. Repositories in the layout of Sentence Transformers say most of it in small JSON files.
+
+```csharp
+EmbeddingModelReading reading = await EmbeddingModelReader.ReadAsync(
+    folder, modelId: "my-model", revision: commit, new EmbeddingModelReaderOptions { MaxInputTokens = 1024 }, ct);
+foreach (EmbeddingModelFinding finding in reading.Findings.Where(finding => finding.Level != EmbeddingFindingLevel.Read))
+{
+    Show(finding.Aspect, finding.Level, finding.Value);      // before the user builds an index
+}
+if (reading.Model is { } model)                              // null: it cannot work, and a finding says why
+{
+    await File.WriteAllTextAsync(definitionFile, model.ToJson(), ct);
+}
+// Later, and at every start:
+var stored = OnnxEmbeddingModel.Parse(await File.ReadAllBytesAsync(definitionFile, ct));
+```
+
+| Level | Meaning |
+|---|---|
+| `Read` | the files or your options say it |
+| `Assumed` | the files do not say it, and the usual value was taken: mean pooling, 512 tokens, no prefixes, vectors of length 1. Or the tokenizer has a small step that the engine leaves out. **The model is usable, but its results can be poor without any error.** Show it. An application can be stricter and refuse such a model |
+| `Blocked` | `Model` is null. Reasons: an input the engine does not feed, no usable output, an operator outside ONNX and ONNX Runtime, a tokenizer or pooling the engine does not have, a layer after the pooling that is not in the graph, a weight file outside the folder, no known vector length |
+
+**Example of an assumption.** `intfloat/multilingual-e5-small` needs `query: ` and `passage: `, but only its description says so. The finding is `Prefixes`, `Assumed`;
+set `QueryPrefix` and `PassagePrefix`. A value in the options always wins over the files.
+
+**Which files.** The graph and `tokenizer.json` are needed. `config.json`, `modules.json`, `sentence_bert_config.json`, `config_sentence_transformers.json`,
+`tokenizer_config.json` and the `config.json` of the pooling (`1_Pooling/`) are read where they exist. All lie in the folder as in the repository,
+except the graph and its weights, which repositories often keep in `onnx/`: put them beside `tokenizer.json`. A graph with its weights in other files is small, so an
+application can fetch it with the settings first, read it, and then download what `WeightFiles` lists. The reader does not check that these files exist.
+
+**Store the definition.** It decides about `VectorSpace.Id`. A later version of the reader may read a file better, and that must not turn an index into one of
+another space. Keep `ToJson()` as long as the index. `Parse` takes only what `ToJson` has written: an unknown or missing value is an error
+(`EmbeddingModelInvalid`, reason `definition`), never a default.
+
+**Two files of one repository**, for example `model_int8.onnx` and `model_fp16.onnx`, have the same revision but other vectors. The reader sets `SpaceVariant` to the name of the
+file without its ending, except for `model.onnx`. An installer that renames the file to `model.onnx` hides the difference: set `SpaceVariant` yourself then.
+
+**Weight files.** The files in `OnnxEmbeddingModel.WeightFiles` must exist before a load (`EmbeddingModelMissing`), and where the source compares checksums, theirs must have been
+compared, too (`EmbeddingModelInvalid`). List them in the record of your installer. An empty list is not checked, so definitions from before this version, and the built-in ones, work
+as they did.
+
+**Files of strangers.** Everything is read as data. No code of a repository is run, the graph is not loaded, its weights are skipped, and nothing is downloaded.
+
+| Input | Limit |
+|---|---|
+| graph | 2 GB, 10 million fields, 16 graphs in graphs, 1 KB per name. A damaged one fails with `EmbeddingModelInvalid`, reason `model` |
+| names of weight files and of the folders in `modules.json` | plain names of ASCII letters, digits, `.`, `-`, `_`; no path, no name of a Windows device |
+| `EPContext` operators | blocked: they load a compiled model from a path in the graph |
+| JSON files | 1 MB each; `tokenizer_config.json` 8 MB; `tokenizer.json` 64 MB, 2 million entries and 100,000 added tokens |
+| `EmbeddingModelFinding.Value` | about 200 characters on one line. It is still text of a stranger: show it as text, not as HTML |
+
+A `tokenizer.json` can contain regular expressions; each one is stopped after 5 seconds on one text.
+
+**Try it.** The reader says what the files claim. Whether the model works is shown by `OnnxEmbeddingSession.OpenAsync` and `ComputeProbes`; do that before you offer the model.
+Compare a few searches as well: a wrong pooling or a missing prefix gives no error. Only seven models are tested with the engine.
+
+**Limits.** Sentence Transformers can also pool by maximum, by weights or without the prefix; such a model needs a graph with its own `sentence_embedding`. Shorter
+vectors (Matryoshka) are not read: set `ShorterDimensions` yourself when the model was trained for them. Byte-level BPE tokenizers with `use_regex` (GPT-2, RoBERTa, ModernBERT) are not
+supported. A model that is made for the dot product gets vectors of length 1, because the stores compare by cosine; the finding is `Normalization`, `Assumed`.
+
 ## Resource budget
 
 `IResourceBudget` (`ContextIndex.Engine.Resources`, in `Abstractions`) tells the engine how much of the computer a kind of work
@@ -907,7 +971,7 @@ HuggingFaceFileList files = await client.ListFilesAsync(repository.Id, repositor
 
 `Licence` is what the owner of the repository entered, an id such as `apache-2.0`, not a text the engine has checked. It is null when none or more than one
 is stated. With `RequiresAccess` the files need an account that was let in; without a token of such an account, they fail with
-`ModelDownloadDenied`. `ReadFileAsync` keeps the file in memory and refuses one above `maxBytes`. Its content is data of a stranger, and small files have no
+`ModelDownloadDenied`. What the files say about an embedding model: "Models of your own" above. `ReadFileAsync` keeps the file in memory and refuses one above `maxBytes`. Its content is data of a stranger, and small files have no
 checksum. Both calls have the time of `HuggingFaceOptions.ListTimeout`.
 
 **Network.** Only `HuggingFaceClient` uses it, and only when it is called. It needs HTTPS and follows redirects to
