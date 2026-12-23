@@ -25,6 +25,10 @@ New public API, no change of existing signatures, stored data or schema versions
   branch points to, which licence the repository states and whether its files need an account; `ReadFileAsync` reads a small file such as
   `config.json` up to a limit. Both use the `HttpClient`, the access token and the allowed hosts of the application. `docs/PACKAGES.md`,
   "Installing models".
+- Speed estimates (`ContextIndex.Engine`): `EmbeddingSpeedEstimator.Estimate` says how many passages per second a model computes on a device,
+  also before it ran there, and `EmbeddingSpeedEstimate.TimeFor` how long a number of passages takes. `SpeedConfidence` tells a measured value
+  from one that was corrected by other measurements and from a rough one. It opens no device and no file, and nothing in the engine decides
+  by it. `docs/PACKAGES.md`, "Search by meaning".
 
 ## 0.1.0-preview.4 (2026-12-23)
 
