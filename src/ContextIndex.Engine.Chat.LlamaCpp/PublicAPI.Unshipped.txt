@@ -82,3 +82,23 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.ModelLayers.get -> int
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.ModelLayers.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.GpuMemoryBytes.get -> long?
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.GpuMemoryBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuildKind
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuildKind.Cuda = 1 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuildKind
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuildKind.Vulkan = 0 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuildKind
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.Deconstruct(out ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuildKind Kind, out string! Folder) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.Folder.get -> string!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.Folder.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.Kind.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuildKind
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.Kind.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.LlamaCppBuild(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuildKind Kind, string! Folder) -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.ChooseGpuBuild(System.Func<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild!>!, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild!>!>? choose) -> void
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.GpuBuilds() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild!>!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.LoadedGpuBuild.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild?

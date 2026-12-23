@@ -1288,6 +1288,14 @@ await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptio
 - Several folders are searched in their order, all of them before the folder of the application. What they do not have is taken from the
   application: a Vulkan pack still needs the files of `LLamaSharp.Backend.Cpu` there or in one of the folders.
 - The folders say where to look, not what to take: a Vulkan or CUDA build is used only when the first model asks for `GpuLayers`.
+- **Choosing the build.** LLamaSharp takes CUDA before Vulkan. `LlamaCppNativeLibrary.ChooseGpuBuild` asks the application instead, once, when the library
+  is loaded for a graphics processor. It gets the complete builds that were found (`GpuBuilds()`) and returns those to try, best first; a build may
+  also lie in a folder with a layout of its own. When none can be loaded, the build for the processor is used. `LoadedGpuBuild` says afterwards
+  which one it is. The processor part (`ggml-cpu`) still comes from the files of `LLamaSharp.Backend.Cpu`.
+
+  ```csharp
+  LlamaCppNativeLibrary.ChooseGpuBuild(found => [new LlamaCppBuild(LlamaCppBuildKind.Vulkan, @"C:\ProgramData\MyApp\packs\vulkan-1")]);
+  ```
 - The call counts for the whole process, also for `NativeLibraryConfig.Mtmd` of LLamaSharp. The last call before the first model wins; without
   folders it takes back an earlier one. A pack installed later is used after a restart.
 - The files run as code in the process. The engine checks that they are there, not what is in them and not their version: verify a download
@@ -1325,8 +1333,8 @@ not fit beside a running one, only that second answer fails.
 | `ChatModelLoadFailed` | the file is damaged, not readable or of an architecture this llama.cpp does not know |
 | `ChatModelOutOfMemory` | not enough memory for the weights or the context: a smaller model, a smaller `ContextTokens` or fewer `GpuLayers` can help |
 | `ChatRuntimeMissing` | no backend package for this platform, or its files cannot be loaded; on Linux often because the system package `libgomp1` is missing. The process must be restarted after installing one |
-| `ChatNativeFolderInvalid` | a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform (`Reason`; the folder is not named). The folders of an earlier call stay |
-| `ChatNativeFolderTooLate` | `UseFolders` was called with other folders after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` and the first model |
+| `ChatNativeFolderInvalid` | a build that `ChooseGpuBuild` returned is not complete, or a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform (`Reason`; the folder is not named). The folders of an earlier call stay |
+| `ChatNativeFolderTooLate` | `ChooseGpuBuild` was called, or `UseFolders` with other folders, after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` and the first model |
 | `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise |
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
 | `ChatModelFailed` | the generation failed |

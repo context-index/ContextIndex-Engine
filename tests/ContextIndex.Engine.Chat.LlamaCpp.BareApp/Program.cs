@@ -24,6 +24,16 @@ foreach (var step in args.Skip(1))
             case "no-folder":
                 LlamaCppNativeLibrary.UseFolders();
                 break;
+            case "choose":
+                LlamaCppNativeLibrary.ChooseGpuBuild(builds =>
+                {
+                    Console.WriteLine("asked with " + builds.Count);
+                    return parts[1].Length == 0 ? [] : [new LlamaCppBuild(LlamaCppBuildKind.Vulkan, parts[1])];
+                });
+                break;
+            case "build":
+                Console.WriteLine(LlamaCppNativeLibrary.LoadedGpuBuild?.ToString() ?? "no build");
+                break;
             case "open":
             case "open-gpu":
                 await using (await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(args[0]) { GpuLayers = parts[0] == "open" ? 0 : 1 }))

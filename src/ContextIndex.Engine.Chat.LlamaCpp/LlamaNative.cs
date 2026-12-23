@@ -46,9 +46,15 @@ internal static partial class LlamaNative
             {
                 if (configure && !NativeLibraryConfig.LLama.LibraryHasLoaded)
                 {
+                    // First, because it can fail: nothing is set up then.
+                    var chosen = gpu ? LlamaCppNativeLibrary.ChosenGpuBuilds() : null;
                     LoadVulkanLoaderFromSystemFolder();
-                    NativeLibraryConfig.All.WithLogCallback(Log).WithCuda(gpu).WithVulkan(gpu).WithAutoFallback(true)
+                    var config = NativeLibraryConfig.All.WithLogCallback(Log).WithCuda(gpu).WithVulkan(gpu).WithAutoFallback(true)
                         .WithSearchDirectories(LlamaCppNativeLibrary.Folders);
+                    if (chosen is not null)
+                    {
+                        config.WithSelectingPolicy(new ChosenBuilds(chosen));
+                    }
                     _configured = true;
                 }
                 else if (configure && !_configured && LlamaCppNativeLibrary.Folders.Count > 0)
@@ -64,6 +70,29 @@ internal static partial class LlamaNative
                 throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatRuntimeMissing), exception);
             }
         }
+    }
+
+    /// <summary>The build for graphics processors in this process, by the library that only such a build has.</summary>
+    public static LlamaCppBuild? LoadedGpuBuild()
+    {
+        lock (Setup)
+        {
+            if (!_loaded || OperatingSystem.IsMacOS())
+            {
+                return null;
+            }
+        }
+        foreach (var file in Libraries())
+        {
+            var name = Path.GetFileName(file);
+            LlamaCppBuildKind? kind = name.Contains("ggml-cuda", StringComparison.OrdinalIgnoreCase) ? LlamaCppBuildKind.Cuda
+                : name.Contains("ggml-vulkan", StringComparison.OrdinalIgnoreCase) ? LlamaCppBuildKind.Vulkan : null;
+            if (kind is { } found && Path.GetDirectoryName(file) is { } folder)
+            {
+                return new LlamaCppBuild(found, folder);
+            }
+        }
+        return null;
     }
 
     /// <summary>The devices of the loaded library. LLamaSharp knows only their names; the rest is asked from the library itself.</summary>
