@@ -47,6 +47,7 @@ the extension `vector`. The measurements leave schemas with the prefix `benchmar
 | `vector-limits` | `vector-budget <vectors> <MB>` | searches in an index that is larger than its memory budget |
 | `postgres` | `postgres-prepare`, `postgres-search` | as `search`, with exact and with approximate vector search |
 | (alone) | `value-protection [<passages> [<repetitions>]]` | the same passages written, embedded, read and searched by keyword in SQLite with and without `ValueProtectingIndexStore`; prints a table (`docs/MEASUREMENTS.md`) |
+| (alone) | `facts [<facts> [<collections>]]` | the same documents written in SQLite with and without facts, the sizes of the files, and queries for facts; prints a table (`docs/MEASUREMENTS.md`) |
 
 Every repetition is a new process, so its peak memory is its own. The columns of the CSV files are `case, scale, repetition, metric, value, unit, note`;
 MB is 1,048,576 bytes. `other_processor_load_before` is how busy the processors were with other programs just before the measurement.

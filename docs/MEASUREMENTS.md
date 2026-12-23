@@ -125,3 +125,36 @@ running on the machine at the same time.
 The extra time is the encryption of every value and the keyed token of every word on write, and the decryption on read. A keyword search costs
 about the same, because the store ranks the tokens as it ranks words; the lower p95 with protection is within the noise of this machine. The
 file is larger because a cipher text is Base64 with 29 bytes of nonce and tag, and a token has 24 letters where a word has about 6.
+
+## Facts of a document
+
+How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- facts 1000000 <collections>` on 2026-12-23, one run per
+column. 10,000 generated documents with 5 passages of about 60 words are written to a new SQLite file in writes of 50 documents, once without
+and once with 100 facts each: half declarations with a name, a parent and lines, half relations, and 1 % of all facts have the same target.
+Every query is then asked 5 to 500 times one after the other, after one that is not counted. The first column has all documents in one collection,
+the second has 100 collections of 100 documents.
+
+Machine (2026-12-23): Intel Core i5-6500 (4 cores), 15.4 GB RAM, Windows 10, .NET 11, x64, Release build, no other build or test run on the machine.
+
+| 1,000,000 facts | 1 collection | 100 collections |
+|---|---:|---:|
+| write without facts (s) | 6.6 | 7.7 |
+| write with facts (s) | 96.1 | 96.7 |
+| file without facts (MB) | 83 | 83 |
+| file with facts (MB) | 297 | 297 |
+| by key, p50 / p95 (ms) | 0.23 / 0.31 | 0.35 / 0.43 |
+| by target, p50 / p95 (ms) | 0.32 / 0.38 | 0.45 / 0.58 |
+| by whole name, p50 / p95 (ms) | 0.22 / 0.29 | 0.36 / 0.43 |
+| by the beginning of a name, 100 facts, p50 / p95 (ms) | 5.9 / 6.4 | 7.6 / 8.2 |
+| first 100 of 10,000 facts with one target, p50 / p95 (ms) | 64 / 68 | 67 / 80 |
+| all facts of one document, p50 / p95 (ms) | 0.86 / 0.95 | 0.96 / 1.13 |
+| first 100 undecided relations of the last collection, p50 / p95 (ms) | 0.66 / 0.71 | 299 / 302 |
+| `Contains` without a match, p50 / p95 (ms) | 258 / 263 | 185 / 188 |
+| one document written again with its 100 facts (ms) | 25 | 23 |
+| all sets of a producer deleted in one collection (s) | 27.0 (1,000,000 facts) | 1.0 (10,000 facts) |
+
+A fact costs about 0.09 ms to write and 214 bytes in the file. The time goes into the six indexes: keys arrive in no order, so nearly every fact
+changes several pages. It is paid once per changed document. Two queries read facts they do not return: `Contains`, and a query without a key,
+target, parent or name for a collection whose facts were written last. Both read the whole table in about 0.3 s, so there is no further
+index for them: it would make every write slower. A walk along relations is measured when it exists (slice 5 of `proposals/FACTS.md`). These
+numbers are for SQLite; the PostgreSQL store was not measured.

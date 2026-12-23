@@ -41,7 +41,7 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence) | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)) | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
@@ -1407,6 +1407,9 @@ await using var engine = await EngineBuilder.Create()
 | passage text, its keyword text (`SearchText`), document attribute values, graph node labels | encrypted, a new random nonce per write | nothing in the store reads them |
 | content hash of a document, hash of a passage, title, every heading of the heading path | encrypted deterministically: equal values give equal cipher texts | the store compares them: an unchanged document keeps its passages and vectors, sections are grouped by heading, deduplication copies a vector by hash, heading path and title |
 | keyword index | one keyed token per word (24 letters a to p), in the order of the words; query terms become the same tokens | the store's own full-text index and ranking work unchanged, without plain text |
+| facts: key, target, parent, name, the lower case form of the name, key of a link | encrypted deterministically | the store finds facts by whole values |
+| facts: attribute values | encrypted, a new random nonce per write | nothing in the store reads them |
+| facts: kind, producer, version, problem, certainty, ordinal, lines, page, attribute names, state and collection of a link | plain | the store filters by them |
 | collection, source and store ids, document keys, kinds, languages, change tokens, analyzer fingerprints, attribute names, ordinals, lines, pages, meta values, graph node ids and kinds | plain | the store filters, joins, orders, sweeps or finds by them |
 | vectors | plain | the store and the engine rank them; an encrypted vector cannot be compared |
 
@@ -1421,6 +1424,10 @@ never sends a word of the query to the store. The store's stemming and language 
 snapshot decrypts too. The test projects run the contract tests of `ContextIndex.Engine.Testing` through the decorator over all three stores
 (`Protected…ContractTests`); use the same pattern for a decorator of your own.
 
+**Facts.** A query by key, target, parent or whole name uses the index of the store as without the decorator. The beginning or a part of a name
+cannot be compared in the store: the decorator reads the facts that match the other conditions page by page and compares the decrypted names.
+Give such a query a kind, a source or a document.
+
 **Keys.** The first writable open stores a check value in meta (`ValueProtectingIndexStore.KeyCheckMetaKey`). Opening with another key fails
 with `StoreKeyMismatch`; a value that cannot be decrypted (written without the decorator, with another key, or damaged) fails the read with
 `StoreValueUnreadable`. Neither message contains a value. To move to a new key, or to protect a store that was written without the
@@ -1432,6 +1439,75 @@ move with an export; an index from the sources computes them again. `RebuildAsyn
 2.1 ms plain, 2.4 ms protected) and found the same passages in the same order; the SQLite file was 1.75 times as large, mostly because of the
 keyword tokens and the Base64 cipher texts (`docs/MEASUREMENTS.md`, "Value protection").
 
+
+## Facts
+
+A fact is something a document *states*: that a thing exists, or that one thing relates to another. The index stores facts with the document they
+come from, and they change and go with it in one transaction. The application defines what they mean; the engine knows no kinds and compares
+keys as they are. The design is in `proposals/FACTS.md`. This version has the types, the store members and both stores. Not there yet: producing
+facts during an index run, asking for them through `IndexEngine`, and copying the facts of an application in `RebuildAsync`. After a rebuild they
+are pending, and the application writes them again.
+
+```csharp
+await using var store = new SqliteIndexStore(path);
+await store.OpenAsync(cancellationToken: ct);
+
+// What is missing: documents without the facts of this producer in this version.
+var pending = await store.GetPendingFactsPageAsync("recipes", "kitchen", "1", null, 100, ct);
+foreach (var document in pending.Items)
+{
+    DocumentFact[] facts =
+    [
+        new("recipe", "soup/lentil") { Name = "Lentil soup", Lines = new LineRange(1, 12) },
+        new("uses", "soup/lentil") { Target = "ingredient/cumin", Certainty = 80 },
+    ];
+    // The content hash says which text the facts were made from.
+    await store.ReplaceFactSetsAsync(
+        "recipes", [new FactSetWrite(document.SourceId, document.Key, document.ContentHash, new FactSet("kitchen", "1", facts))], ct);
+}
+
+var users = await store.FindFactsAsync(
+    new FactQuery(new SearchFilter(["recipes"])) { Kinds = ["uses"], Targets = ["ingredient/cumin"] }, ct);
+```
+
+**A set belongs to a producer and a document.** `ReplaceFactSetsAsync` replaces the set of that producer and leaves those of others alone. Write in
+batches of documents: every write is one transaction and raises the generation of the collection. A set is refused as a whole, and the older one
+stays, when it breaks a rule of `FactRules` (`FactInvalid`, `FactsTooMany`) or was made from another content than the stored one (`FactsOutdated`).
+An empty set says "read, found nothing", so the document is no longer pending. The limits are in `LIMITS.md`.
+
+| Written with `UpsertDocumentsAsync` or `UpsertStreamedDocumentAsync` | The facts |
+|---|---|
+| the same content hash and analyzer fingerprint, no `IndexDocument.FactSets` | stay |
+| the same, with sets | the given sets replace those of the same producers; passages and vectors stay |
+| another content hash or fingerprint | all old sets go, only the given ones remain |
+
+**Queries.** All conditions of `FactQuery` must hold; the values inside a list are alternatives. Facts come in the order of their ids, in pages
+(`FactPage.NextCursor`). Keys, targets, parents, whole names and beginnings of names use an index. `FactNameMatch.Contains` reads the names of all
+facts that match the other conditions.
+
+**Links.** Where a text names something else than its key, the application decides what is meant and records it with `SetFactLinksAsync`.
+`FactQuery.Unlinked` lists what is undecided. A link can lead to another collection. Give a query the collections the reader may see: a link that
+leads elsewhere is left out (`StoredFact.IsLinkHidden`) and matches no condition, because its key alone can tell something.
+
+**An index without facts does not change.** The first write of facts creates the tables, with a version of their own (`facts_version` in
+`store_props`); the schema version stays and no index is built again. A store opened with `StoreUpgradePolicy.NoUpgrades` never creates them: writing
+facts then fails with `StoreSchemaMissing`. Open the index once with a user who may create tables, and write facts. Facts of a newer engine fail
+with `StoreSchemaNewer`; everything else keeps working.
+
+**An older engine on the same index** knows nothing of facts and may change a document without them. The stores notice it by the generation of the
+collection: its facts are no longer returned, the next write discards them and publishes `FactSetsDiscarded` to `SqliteIndexStore.Events` or
+`PostgreSqlIndexStore.Events`, and they are pending again.
+
+**Editions and transfer.** An edition carries the facts, and they are part of its signed content. An edition with facts is refused by the
+`EditionVerifier` of 0.1.0-preview.4 and older, because it has tables they do not know; one without facts has the format it had. `ExportAsync` and
+`ImportAsync` carry sets and links; a store without the feature imports the documents without their facts.
+
+**A store or decorator of your own.** `StoreFeature.Facts` is an optional feature; without it the members throw
+`StoreFeatureNotSupportedException`. A store that returns `StoreCapabilities.AllNative` now claims facts: override the six `…FactSets…`,
+`…Facts…` and `…FactLinks…` members, or set `Facts = CapabilityLevel.NotSupported`. `DelegatingIndexStore` passes facts on unchanged, so a decorator that
+changes values has to override these members too. `FactStoreContractTests` (package `Testing`) checks a store with the feature.
+
+**Facts are not trusted text.** Names and attributes come from documents. In a prompt, a query or a page, treat them like the text of a passage.
 
 ## Observing the engine: the event sink
 
@@ -1468,6 +1544,7 @@ id, a computer name as lease holder) gives the engine opaque ids, or maps them i
 
 | Where | Events |
 |---|---|
+| `SqliteIndexStore.Events`, `PostgreSqlIndexStore.Events` | `FactSetsDiscarded` (why the stored facts of a collection were dropped) |
 | `EngineBuilder.UseEvents`, `IndexBuilder.UseEvents`, `IndexRunnerOptions.Events` | `StageMeasured` per stage of a run, then one `IndexRunFinished` (run id, state, wall time, `RunCounts`, reason code); `StageMeasured` per search; `RebuildRequired`, `IndexReset`, `StoreFeatureUnavailable`, `IndexingElsewhere`, `RebuildProgress`, `IndexSwapped` |
 | `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed) |
 | `LlamaCppModelOptions.Events` | the same two for the weights of a chat model (`ModelKind.Chat`) |
