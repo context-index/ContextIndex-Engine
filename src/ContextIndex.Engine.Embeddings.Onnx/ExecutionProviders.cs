@@ -113,6 +113,26 @@ public static class ExecutionProviders
         new ProviderModule(target, pick, OnnxProviderLibraries.Registry);
 
     /// <summary>
+    /// A GPU through WebGPU: on Linux without CUDA, and a second way on Windows and macOS. The library comes from the package
+    /// <c>Microsoft.ML.OnnxRuntime.EP.WebGpu</c>, which the application adds; on Linux it needs the Vulkan loader of the system. It is loaded when a
+    /// model is loaded on the device for the first time.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>The provider chooses the card by its kind, not by an id. With one GPU, or with one integrated and one discrete GPU, the kind says which card
+    /// it is. When it does not, the device fails with <see cref="EngineMessageCodes.EmbeddingDeviceUnavailable"/> (<c>ambiguous</c>) and the next one is
+    /// tried, never another card in its place.</item>
+    /// <item>A process uses one card through WebGPU: while a session is open on one, a session for the other one fails.</item>
+    /// <item>All sessions of the process on WebGPU take turns, so more than one inference at the same time brings nothing.</item>
+    /// </list>
+    /// </remarks>
+    /// <param name="libraryPath">The full path of the library. Nobody but the application should be able to change it.</param>
+    /// <param name="options">The name of the device and the choice of the card. Null: the defaults.</param>
+    /// <exception cref="ArgumentException">The path is not a full path, the name of the device is empty, or the power class is not known.</exception>
+    public static IExecutionProviderModule WebGpu(string libraryPath, WebGpuOptions? options = null) =>
+        new WebGpuModule(libraryPath, options ?? new WebGpuOptions(), OnnxProviderLibraries.Registry);
+
+    /// <summary>
     /// The same device with values of its own for batches and parallel inferences. Everything else stays, also
     /// <see cref="IExecutionProviderModule.DeviceId"/>, so measured speeds and profiles stay under one name.
     /// </summary>
@@ -219,5 +239,7 @@ public static class ExecutionProviders
         public void Configure(SessionOptions options) => device.Configure(options);
 
         public EmbeddingLibraryTelemetry? CheckLibrary() => (device as IProviderLibraryDevice)?.CheckLibrary();
+
+        public SemaphoreSlim? Turn => (device as IProviderLibraryDevice)?.Turn;
     }
 }
