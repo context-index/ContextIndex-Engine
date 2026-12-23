@@ -17,9 +17,10 @@ namespace ContextIndex.Engine.Embeddings.Onnx;
 /// <item>Windows, the CPU build (1.32): telemetry is ETW events that Windows may upload, and <c>ORT_DISABLE_TELEMETRY</c> has no effect.
 /// <c>ORT_RUNNING_UNIT_TESTS=1</c> keeps ONNX Runtime from registering its event provider. That is an internal switch of ONNX Runtime's own
 /// test runs, not a public one: in the 1.32 source it is read only by the two telemetry providers, and a later version may drop it.</item>
-/// <item>Windows, the DirectML build (1.24.4, the default on Windows): it reads <b>neither variable</b>. <see cref="DisableEvents"/> stops the
-/// events after start-up, but the start-up event (runtime version, CPU, memory) is emitted before that can be called, and an event trace
-/// session can switch the events on again. Telemetry is therefore <b>not fully off</b> in that build.</item>
+/// <item>Windows, version 1.24.4, the DirectML build (the default on Windows) and the CPU build: they read <b>neither variable</b>; their files
+/// do not contain the names. <see cref="DisableEvents"/> stops the events after start-up, but the start-up event (runtime version, CPU, memory)
+/// is emitted before that can be called, and an event trace session can switch the events on again. Telemetry is therefore <b>not fully off</b>
+/// in these builds.</item>
 /// </list>
 /// No elevated ETW trace has been recorded for any build.
 /// </summary>

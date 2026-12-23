@@ -42,6 +42,23 @@ public interface IExecutionProviderModule
     /// </summary>
     EmbeddingDeviceInfo Info => new(EmbeddingDeviceKind.Unknown);
 
+    /// <summary>
+    /// The only input sizes the device can compute, for one that compiles the graph for fixed sizes, as an NPU does
+    /// (<see cref="EmbeddingInputShapes.For"/>). It is read once per opening of the model. Default: null, any size.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>Every shape gets a native session with its own copy of the weights. A batch goes to the shortest shape that holds it; padding and
+    /// free places do not change the vectors.</item>
+    /// <item>A text is never cut for a device. When the longest shape is shorter than <see cref="OnnxEmbeddingModel.MaxInputTokens"/>, or the list
+    /// is empty, the device fails with <see cref="EngineMessageCodes.EmbeddingDeviceShapesTooShort"/>.</item>
+    /// <item>The graph file stays as it is; ONNX Runtime sets its open sizes, which need names in the file. A graph with a key/value cache as an
+    /// input, or with other fixed sizes, cannot be used, and neither can a device that gives a text another vector in another shape
+    /// (cosine below 0.999): it fails with the error <see cref="NotSupportedException"/>.</item>
+    /// </list>
+    /// </remarks>
+    IReadOnlyList<EmbeddingInputShape>? Shapes => null;
+
     /// <summary>Adds the execution provider to the options of a session. An exception means that the device is not available.</summary>
     void Configure(SessionOptions options);
 }
@@ -235,6 +252,8 @@ public static class ExecutionProviders
         public bool AllowsConcurrentRuns => device.AllowsConcurrentRuns;
 
         public EmbeddingDeviceTuning? Tuning => tuning;
+
+        public IReadOnlyList<EmbeddingInputShape>? Shapes => device.Shapes;
 
         public void Configure(SessionOptions options) => device.Configure(options);
 
