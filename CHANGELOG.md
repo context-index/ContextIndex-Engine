@@ -88,6 +88,18 @@ New public API, no change of existing signatures, stored data or schema versions
   set before a library is loaded. `OnnxProviderLibraries.CheckTelemetry` and the new event `EmbeddingLibraryChecked` say whether the library reads
   them: a library can have telemetry that the engine cannot switch off. New error code `EmbeddingProviderLibraryFailed`. `docs/PACKAGES.md`,
   "Provider libraries".
+- Conversations that survive a restart (`ContextIndex.Engine.Store.Sqlite`): `SqliteConversationStore` keeps the conversations of one subject, for
+  example a user, in an SQLite file, lists them and deletes one or all of them. `IConversationStore`, `ChatTurn` and `ChatSource` are now in
+  `ContextIndex.Engine.Abstractions`. Their names and namespace stay, and `ContextIndex.Engine.Chat` forwards them: applications need no change and
+  need not be compiled again. `docs/PACKAGES.md`, "Chat".
+- `ContextIndex.Engine.Chat`: `ChatOptions.Sampling` sets temperature, top-p, top-k, min-p, repeat penalty and seed for every answer.
+  `ChatModelRequest.Seed` is new; `LlamaCppChatModel` honours it. An `IChatModel` of your own that has no seed should refuse the value.
+- `ContextIndex.Engine.Chat`: every text the engine writes into a prompt can be replaced or left out with `ChatPromptProfile`, also the rules for
+  citations and untrusted text and the label `Question: `. `ChatPromptProfile.Blank` begins with none. The default prompt is unchanged. If `Role` or
+  `AnswerRules` was set to an empty text, the empty lines in its place are gone.
+- `ContextIndex.Engine.Chat`: `ChatOrchestrator.MeasurePromptAsync` counts the tokens of the prompt of a turn before it runs.
+- `ContextIndex.Engine.Testing`: `FakeChatModel`, a chat model for tests with scripted replies, tool calls, errors and cancellation, and
+  `ConversationStoreContractTests` for a conversation store of your own. The package now references `ContextIndex.Engine.Chat`.
 - Several devices for one index run, first part. `ContextIndex.Engine.Abstractions` has the contracts of a device pool (`IEmbeddingExecutor`,
   `IEmbeddingPool`, `IEmbeddingPoolSource`) and of its scheduler (`IEmbeddingScheduler`). `ContextIndex.Engine` has `EmbeddingDispatcher`, which gives
   batches of passages to free devices, moves the batch of a lost device to another one and returns every passage exactly once with bounded memory,

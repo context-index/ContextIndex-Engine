@@ -107,6 +107,10 @@ Fixed limits: an installation waits at most 30 seconds for applications that use
 |---|---|---|
 | `SqliteIndexStore.MaxEditionStreamBytes` | 256 MiB | `EditionTooLarge`; open a larger edition as a file |
 
+A subject and a conversation id of the `SqliteConversationStore` have 1 to 256 (`MaxIdLength`) UTF-16 code units, without U+0000 and without half of a
+surrogate pair; others are refused with `ArgumentException`. The number of conversations and the length of a turn have no limit: delete what is no
+longer needed.
+
 Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A value in an index that the engine did not
 write that way fails with the code `StoreDamaged`.
 
