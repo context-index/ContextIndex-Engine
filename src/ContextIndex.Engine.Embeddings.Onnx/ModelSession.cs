@@ -26,8 +26,7 @@ internal sealed class ModelSession : IDisposable
         _model = model;
         _padId = padId;
         _inputs = [.. session.InputMetadata.Keys];
-        if (_inputs.Any(name => name is not ("input_ids" or "attention_mask" or "token_type_ids" or "position_ids")
-            && !name.StartsWith(PastPrefix, StringComparison.Ordinal)))
+        if (!_inputs.All(name => IsTokenInput(name) || IsPastInput(name)))
         {
             throw new InvalidDataException("The model has an unknown input.");
         }
@@ -48,6 +47,12 @@ internal sealed class ModelSession : IDisposable
             throw;
         }
     }
+
+    /// <summary>An input with one number per token.</summary>
+    internal static bool IsTokenInput(string name) => name is "input_ids" or "attention_mask" or "token_type_ids" or "position_ids";
+
+    /// <summary>A part of the cache that exports of text generators expect; it is fed empty.</summary>
+    internal static bool IsPastInput(string name) => name.StartsWith(PastPrefix, StringComparison.Ordinal);
 
     /// <summary>The output that fits the pooling.</summary>
     internal static string SelectOutput(EmbeddingPooling pooling, IReadOnlyCollection<string> outputs)
