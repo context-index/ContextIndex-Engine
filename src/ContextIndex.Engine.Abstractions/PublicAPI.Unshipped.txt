@@ -170,6 +170,27 @@ ContextIndex.Engine.Embeddings.DeviceVectorPolicies
 ContextIndex.Engine.Embeddings.DeviceVectorReference
 ContextIndex.Engine.Embeddings.DeviceVectorReference.LostDevice = 1 -> ContextIndex.Engine.Embeddings.DeviceVectorReference
 ContextIndex.Engine.Embeddings.DeviceVectorReference.Stored = 0 -> ContextIndex.Engine.Embeddings.DeviceVectorReference
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo!
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.Deconstruct(out ContextIndex.Engine.Embeddings.EmbeddingDeviceKind Kind) -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.EmbeddingDeviceInfo(ContextIndex.Engine.Embeddings.EmbeddingDeviceKind Kind) -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.Equals(ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo? other) -> bool
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.Kind.get -> ContextIndex.Engine.Embeddings.EmbeddingDeviceKind
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.Kind.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.MemoryBytes.get -> long?
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.MemoryBytes.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.Name.get -> string?
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.Name.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.SharesSystemMemory.get -> bool
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.SharesSystemMemory.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.VendorId.get -> int?
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.VendorId.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceKind
+ContextIndex.Engine.Embeddings.EmbeddingDeviceKind.Cpu = 1 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceKind
+ContextIndex.Engine.Embeddings.EmbeddingDeviceKind.Gpu = 2 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceKind
+ContextIndex.Engine.Embeddings.EmbeddingDeviceKind.Npu = 3 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceKind
+ContextIndex.Engine.Embeddings.EmbeddingDeviceKind.Remote = 4 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceKind
+ContextIndex.Engine.Embeddings.EmbeddingDeviceKind.Unknown = 0 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceKind
 ContextIndex.Engine.Embeddings.EmbeddingDeviceState
 ContextIndex.Engine.Embeddings.EmbeddingDeviceState.Active = 0 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceState
 ContextIndex.Engine.Embeddings.EmbeddingDeviceState.Failed = 1 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceState
@@ -265,6 +286,20 @@ ContextIndex.Engine.Embeddings.ModelFolderLease.CheckedFiles.get -> System.Colle
 ContextIndex.Engine.Embeddings.ModelFolderLease.Dispose() -> void
 ContextIndex.Engine.Embeddings.ModelFolderLease.Folder.get -> string!
 ContextIndex.Engine.Embeddings.ModelFolderLease.ModelFolderLease(string! folder, System.Collections.Generic.IReadOnlyCollection<string!>? checkedFiles = null, System.IDisposable? hold = null) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Deconstruct(out string! DeviceId, out int Texts, out long Tokens, out System.TimeSpan Duration) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.DeviceId.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.DeviceId.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Duration.get -> System.TimeSpan
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Duration.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.EmbeddingDeviceMeasurement(string! DeviceId, int Texts, long Tokens, System.TimeSpan Duration) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Equals(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Texts.get -> int
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Texts.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.TextsPerSecond.get -> double
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Tokens.get -> long
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Tokens.init -> void
 ContextIndex.Engine.Embeddings.SpeedMeasurement
 ContextIndex.Engine.Embeddings.SpeedMeasurement.<Clone>$() -> ContextIndex.Engine.Embeddings.SpeedMeasurement!
 ContextIndex.Engine.Embeddings.SpeedMeasurement.Chunks.get -> double
@@ -650,6 +685,8 @@ ContextIndex.Engine.Resources.ResourceLimits
 ContextIndex.Engine.Resources.ResourceLimits.<Clone>$() -> ContextIndex.Engine.Resources.ResourceLimits!
 ContextIndex.Engine.Resources.ResourceLimits.AllowGpu.get -> bool
 ContextIndex.Engine.Resources.ResourceLimits.AllowGpu.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.AllowNpu.get -> bool?
+ContextIndex.Engine.Resources.ResourceLimits.AllowNpu.init -> void
 ContextIndex.Engine.Resources.ResourceLimits.Background.get -> bool
 ContextIndex.Engine.Resources.ResourceLimits.Background.init -> void
 ContextIndex.Engine.Resources.ResourceLimits.Equals(ContextIndex.Engine.Resources.ResourceLimits? other) -> bool
@@ -1512,6 +1549,9 @@ override ContextIndex.Engine.DocumentState.ToString() -> string!
 override ContextIndex.Engine.Embeddings.DeviceVectorComparison.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.DeviceVectorComparison.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.DeviceVectorComparison.ToString() -> string!
+override ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.ToString() -> string!
 override ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.ToString() -> string!
@@ -1521,6 +1561,9 @@ override ContextIndex.Engine.Embeddings.EmbeddingResult.ToString() -> string!
 override ContextIndex.Engine.Embeddings.HardwareProfile.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.HardwareProfile.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.HardwareProfile.ToString() -> string!
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.ToString() -> string!
 override ContextIndex.Engine.Embeddings.SpeedMeasurement.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.SpeedMeasurement.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.SpeedMeasurement.ToString() -> string!
@@ -1790,6 +1833,8 @@ static ContextIndex.Engine.Embeddings.DeviceVectorPolicies.Default.get -> Contex
 static ContextIndex.Engine.Embeddings.DeviceVectorPolicies.QueriesOnlyBelow(double minCosine) -> ContextIndex.Engine.Embeddings.IDeviceVectorPolicy!
 static ContextIndex.Engine.Embeddings.DeviceVectorPolicies.RefuseBelow(double minCosine) -> ContextIndex.Engine.Embeddings.IDeviceVectorPolicy!
 static ContextIndex.Engine.Embeddings.DeviceVectorPolicies.UseAndMarkBelow(double minCosine) -> ContextIndex.Engine.Embeddings.IDeviceVectorPolicy!
+static ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.operator !=(ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo? left, ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.operator ==(ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo? left, ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.operator !=(ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus? left, ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.operator ==(ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus? left, ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingResult.Failure(ContextIndex.Engine.EngineMessage! error) -> ContextIndex.Engine.Embeddings.EmbeddingResult!
@@ -1800,6 +1845,8 @@ static ContextIndex.Engine.Embeddings.EmbeddingText.Compose(string? title, Syste
 static ContextIndex.Engine.Embeddings.EmbeddingText.Format.get -> string!
 static ContextIndex.Engine.Embeddings.HardwareProfile.operator !=(ContextIndex.Engine.Embeddings.HardwareProfile? left, ContextIndex.Engine.Embeddings.HardwareProfile? right) -> bool
 static ContextIndex.Engine.Embeddings.HardwareProfile.operator ==(ContextIndex.Engine.Embeddings.HardwareProfile? left, ContextIndex.Engine.Embeddings.HardwareProfile? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.operator !=(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement? right) -> bool
 static ContextIndex.Engine.Embeddings.SpeedMeasurement.operator !=(ContextIndex.Engine.Embeddings.SpeedMeasurement? left, ContextIndex.Engine.Embeddings.SpeedMeasurement? right) -> bool
 static ContextIndex.Engine.Embeddings.SpeedMeasurement.operator ==(ContextIndex.Engine.Embeddings.SpeedMeasurement? left, ContextIndex.Engine.Embeddings.SpeedMeasurement? right) -> bool
 static ContextIndex.Engine.Embeddings.SpeedSample.operator !=(ContextIndex.Engine.Embeddings.SpeedSample? left, ContextIndex.Engine.Embeddings.SpeedSample? right) -> bool

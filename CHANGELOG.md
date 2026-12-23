@@ -7,6 +7,17 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
+## Unreleased
+
+New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
+
+- Kinds of devices: `EmbeddingDeviceKind` and `EmbeddingDeviceInfo` (`ContextIndex.Engine.Abstractions`) tell a processor, a GPU and an NPU
+  apart. A device of an application says what it is with `IExecutionProviderModule.Info`; without it, everything but `cpu` counts as a GPU, as
+  before. `ResourceLimits.AllowNpu` allows or forbids NPUs on their own; without a value, `AllowGpu` decides for both, as before. `ToString()`,
+  the equality and the JSON of `ResourceLimits` include the new member. `docs/PACKAGES.md`, "Resource budget".
+- `EmbeddingDeviceMeasurement` is now in `ContextIndex.Engine.Abstractions`, so that other packages can use it. Its name and namespace stay, and
+  `ContextIndex.Engine.Embeddings.Onnx` forwards it: applications need no change and need not be compiled again.
+
 ## 0.1.0-preview.4 (2026-12-23)
 
 New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.

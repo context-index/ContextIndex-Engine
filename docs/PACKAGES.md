@@ -584,12 +584,17 @@ budget.Pause(WorkKind.Embedding);
 budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowGpu = false, Background = true });
 ```
 
-| Who | Pause | `MaxThreads` | `MaxMemoryBytes` | `AllowGpu = false` | `Background` |
+| Who | Pause | `MaxThreads` | `MaxMemoryBytes` | `AllowGpu`, `AllowNpu` = false | `Background` |
 |---|---|---|---|---|---|
-| `IndexPipeline` and rebuilds (`IndexPipelineOptions.Budget`, `EngineBuilder.UseResourceBudget`) | before every source and every document; the documents read so far are committed first | met already: one document at a time | a batch is written when its passages hold this many bytes (default 8,000,000) | uses no GPU | no change |
+| `IndexPipeline` and rebuilds (`IndexPipelineOptions.Budget`, `EngineBuilder.UseResourceBudget`) | before every source and every document; the documents read so far are committed first | met already: one document at a time | a batch is written when its passages hold this many bytes (default 8,000,000) | uses neither | no change |
 | `CollectionEmbedder` (`CollectionEmbedderOptions.Budget`; the engine passes its own) | before every page | met already: one call at a time | the provider's | the provider's | the provider's |
-| `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time | the estimated working memory stays within it too | the processor only; a model loaded with a GPU is loaded again at the next call | passages at a thread priority below normal |
+| `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time | the estimated working memory stays within it too | the devices of that kind are left out; without another one the processor works. The model is loaded again at the next call when its devices change | passages at a thread priority below normal |
 | `LlamaCppChatModel` | not yet | not yet | not yet | not yet | not yet |
+
+**GPU or NPU?** Without a value, `AllowNpu` follows `AllowGpu`. `new ResourceLimits { AllowGpu = false, AllowNpu = true }` leaves the GPU to other
+programs while an NPU goes on. The kind of a device comes from `IExecutionProviderModule.Info` (`EmbeddingDeviceInfo`). A device of your own that
+does not have the member counts as a GPU, unless its id is `cpu`. `EmbeddingDeviceKind.Remote` counts as a GPU too. The other values of the
+record are for your own settings page; the engine does not decide by them.
 
 The limits are read at the start of every source and every call, so a change counts from the next one. A paused index run stays `Running` in
 the journal and keeps its write lease. Cancelling it while it waits ends it `Cancelled`, and the next run goes on after the committed
