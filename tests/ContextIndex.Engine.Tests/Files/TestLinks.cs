@@ -10,7 +10,8 @@ namespace ContextIndex.Engine.Tests.Files;
 /// <summary>
 /// Links for the tests of folders. What a Windows account may do with links differs, and the two answers are independent of each other: it may
 /// create junctions but no symbolic links, and a program that runs with the redirection guard of Windows (such as everything started through
-/// its SSH server) may create junctions but not follow them. Both are asked once, and only these two answers of Windows skip a test.
+/// its SSH server) may create links to folders and files but not follow them. Both are asked once, and only these two answers of Windows skip
+/// a test.
 /// </summary>
 internal static class TestLinks
 {
@@ -19,6 +20,8 @@ internal static class TestLinks
 
     /// <summary>ERROR_UNTRUSTED_MOUNT_POINT.</summary>
     private const int UntrustedMountPoint = unchecked((int)0x800701C0);
+
+    private const string NotFollowed = "Windows does not let this process follow links (redirection guard, error 448).";
 
     private static readonly Lazy<bool> CanLinkFiles = new(() => Probe(PrivilegeNotHeld, folder =>
         File.CreateSymbolicLink(Path.Combine(folder, "link.txt"), Path.Combine(folder, "target", "a.txt"))));
@@ -29,9 +32,23 @@ internal static class TestLinks
         Assert.Equal("text", File.ReadAllText(Path.Combine(folder, "link", "a.txt")));
     }));
 
+    private static readonly Lazy<bool> CanFollowFiles = new(() => Probe(UntrustedMountPoint, folder =>
+    {
+        var link = Path.Combine(folder, "link.txt");
+        File.CreateSymbolicLink(link, Path.Combine(folder, "target", "a.txt"));
+        Assert.Equal("text", File.ReadAllText(link));
+    }));
+
     /// <summary>For tests that reach files through <see cref="LinkFolder"/>. A test that only expects a link to be refused does not need it.</summary>
     public static void RequireFollowedFolders() =>
-        Assert.SkipUnless(CanFollowFolders.Value, "Windows does not let this process follow junctions (redirection guard, error 448).");
+        Assert.SkipUnless(CanFollowFolders.Value, NotFollowed);
+
+    /// <summary>For tests that read files through <see cref="LinkFile"/>. A test that only expects a link to be refused does not need it.</summary>
+    public static void RequireFollowedFiles()
+    {
+        RequireLinkedFiles();
+        Assert.SkipUnless(CanFollowFiles.Value, NotFollowed);
+    }
 
     /// <summary>A link to a folder: a junction on Windows (needs no privilege), a symbolic link elsewhere.</summary>
     public static void LinkFolder(string link, string target) => LinkFolders([(link, target)]);
@@ -69,9 +86,12 @@ internal static class TestLinks
     /// <summary>A symbolic link to a file. Skips the test where the account may not create one.</summary>
     public static void LinkFile(string link, string target)
     {
-        Assert.SkipUnless(CanLinkFiles.Value, "Creating a symbolic link needs a privilege on this machine.");
+        RequireLinkedFiles();
         File.CreateSymbolicLink(link, target);
     }
+
+    private static void RequireLinkedFiles() =>
+        Assert.SkipUnless(CanLinkFiles.Value, "Creating a symbolic link needs a privilege on this machine.");
 
     /// <summary>False only when Windows refuses with this error. Every other failure is one of the test.</summary>
     private static bool Probe(int refusal, Action<string> attempt)

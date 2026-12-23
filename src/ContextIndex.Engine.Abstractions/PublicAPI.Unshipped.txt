@@ -1914,6 +1914,7 @@ const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> 
 const ContextIndex.Engine.EngineMessageCodes.EditionTooLarge = "EditionTooLarge" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceLost = "EmbeddingDeviceLost" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceShapesTooShort = "EmbeddingDeviceShapesTooShort" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDirectMlInUse = "EmbeddingDirectMlInUse" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDirectMlTooOld = "EmbeddingDirectMlTooOld" -> string!
