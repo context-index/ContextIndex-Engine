@@ -32,6 +32,9 @@ ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Texts.init -> voi
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.TextsPerSecond.get -> double (forwarded, contained in ContextIndex.Engine.Abstractions)
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Tokens.get -> long (forwarded, contained in ContextIndex.Engine.Abstractions)
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Tokens.init -> void (forwarded, contained in ContextIndex.Engine.Abstractions)
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss.FailTexts = 0 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss.UseNextDevice = 1 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning!
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning.EmbeddingDeviceTuning() -> void
@@ -131,6 +134,8 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.BatchesPerDevice.get ->
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.BatchesPerDevice.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Budget.get -> ContextIndex.Engine.Resources.IResourceBudget!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Budget.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceLoss.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceLoss.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceUse.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceUse.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!>!

@@ -17,6 +17,7 @@ internal readonly record struct AllowedDevices(bool Gpu, bool Npu)
 internal sealed class DeviceChoice
 {
     private readonly CancellationTokenSource _replaced = new();
+    private volatile LostDevices? _lost;
     private readonly (IExecutionProviderModule Module, EmbeddingDeviceKind Kind)[] _devices;
 
     public DeviceChoice(IReadOnlyList<IExecutionProviderModule> devices)
@@ -26,6 +27,9 @@ internal sealed class DeviceChoice
             _devices.Any(device => device.Kind is not (EmbeddingDeviceKind.Cpu or EmbeddingDeviceKind.Npu)),
             _devices.Any(device => device.Kind == EmbeddingDeviceKind.Npu));
     }
+
+    /// <summary>The devices that were lost while they worked and are not tried again; null when there are none.</summary>
+    public LostDevices? Lost { get => _lost; private set => _lost = value; }
 
     /// <summary>The kinds the devices have.</summary>
     private AllowedDevices Kinds { get; }
@@ -53,6 +57,16 @@ internal sealed class DeviceChoice
         var kind => kind,
     };
 
+    /// <summary>
+    /// Leaves a lost device out of the next loads. Call under the lock of the provider. The reference stays that of the first loss: the vectors
+    /// that were finished before it, and a chain of replacements cannot drift away from them.
+    /// </summary>
+    public void Lose(IExecutionProviderModule device, EmbeddingDeviceStatus status, float[]?[] reference) =>
+        Lost = new LostDevices([.. Lost?.Devices ?? [], (device, status)], Lost?.Reference ?? reference);
+
+    /// <summary>Lets the next load try the lost devices again. Call under the lock of the provider.</summary>
+    public void ForgetLost() => Lost = null;
+
     /// <summary>Stops a load for these devices. What the load does then runs on other threads, not on that of the caller.</summary>
     public void Replace() => _ = _replaced.CancelAsync();
 }
@@ -61,6 +75,7 @@ internal sealed class DeviceChoice
 internal sealed class DeviceHealth
 {
     private volatile bool _lost;
+    private volatile bool _removed;
 
     /// <summary>A text and then the shortest probe text failed on the device, and nothing has worked since. Changed under the lock of the provider.</summary>
     public bool Lost
@@ -68,4 +83,24 @@ internal sealed class DeviceHealth
         get => _lost;
         set => _lost = value;
     }
+
+    /// <summary>
+    /// The device was lost and gets no more texts of this load (<see cref="EmbeddingDeviceLoss.UseNextDevice"/>). Changed under the lock of the
+    /// slots (<see cref="LoadedModel"/>).
+    /// </summary>
+    public bool Removed
+    {
+        get => _removed;
+        set => _removed = value;
+    }
+}
+
+/// <summary>The devices a provider has lost, and what a device that takes over is compared with.</summary>
+/// <param name="Devices">Each lost device with its last status.</param>
+/// <param name="Reference">The vectors of the probe texts from the load of the first lost device.</param>
+internal sealed record LostDevices(IReadOnlyList<(IExecutionProviderModule Module, EmbeddingDeviceStatus Status)> Devices, float[]?[] Reference)
+{
+    /// <summary>The last status of a lost device; null for any other device.</summary>
+    public EmbeddingDeviceStatus? StatusOf(IExecutionProviderModule device) =>
+        Devices.FirstOrDefault(lost => ReferenceEquals(lost.Module, device)).Status;
 }

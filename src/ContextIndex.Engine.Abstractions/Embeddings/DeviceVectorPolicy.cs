@@ -30,7 +30,7 @@ public enum DeviceVectorReference
     /// <summary>The stored vectors of an <see cref="IProbeVectorStore"/>.</summary>
     Stored,
 
-    /// <summary>The vectors of a device that was lost while it worked. Reserved: no provider of the engine reports it yet.</summary>
+    /// <summary>The vectors of a device that was lost while it worked, for the device that shall take over. Used when no vectors are stored.</summary>
     LostDevice,
 }
 

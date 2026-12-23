@@ -242,6 +242,8 @@ ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.Error.get -> string?
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.Error.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.MinCosine.get -> double?
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.MinCosine.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.Reference.get -> ContextIndex.Engine.Embeddings.DeviceVectorReference?
+ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.Reference.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.State.get -> ContextIndex.Engine.Embeddings.EmbeddingDeviceState
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.State.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.StoredCosine.get -> double?
@@ -622,6 +624,7 @@ ContextIndex.Engine.Events.ModelLoadOutcome.Cancelled = 2 -> ContextIndex.Engine
 ContextIndex.Engine.Events.ModelLoadOutcome.Failed = 1 -> ContextIndex.Engine.Events.ModelLoadOutcome
 ContextIndex.Engine.Events.ModelLoadOutcome.Loaded = 0 -> ContextIndex.Engine.Events.ModelLoadOutcome
 ContextIndex.Engine.Events.ModelUnloadReason
+ContextIndex.Engine.Events.ModelUnloadReason.DeviceLost = 3 -> ContextIndex.Engine.Events.ModelUnloadReason
 ContextIndex.Engine.Events.ModelUnloadReason.Disposed = 2 -> ContextIndex.Engine.Events.ModelUnloadReason
 ContextIndex.Engine.Events.ModelUnloadReason.Idle = 0 -> ContextIndex.Engine.Events.ModelUnloadReason
 ContextIndex.Engine.Events.ModelUnloadReason.Requested = 1 -> ContextIndex.Engine.Events.ModelUnloadReason

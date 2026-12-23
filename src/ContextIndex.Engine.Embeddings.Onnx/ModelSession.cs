@@ -198,6 +198,9 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
     private readonly Queue<PooledDevice> _free = new(Interleave(devices));
     private readonly SemaphoreSlim _available = new(devices.Sum(device => device.Slots));
 
+    /// <summary>The slots of the devices that were not removed; guarded by <see cref="_free"/>.</summary>
+    private int _usable = devices.Sum(device => device.Slots);
+
     public IEmbeddingTokenizer Tokenizer => tokenizer;
 
     public IReadOnlyList<PooledDevice> Devices => devices;
@@ -209,6 +212,15 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
 
     /// <summary>The model is disposed when its last user leaves; guarded by the provider.</summary>
     public bool Retired { get; set; }
+
+    /// <summary>The devices it was loaded for.</summary>
+    public required DeviceChoice Choice { get; init; }
+
+    /// <summary>The vectors of the probe texts a device that takes over is compared with, when none are stored.</summary>
+    public required float[]?[] Reference { get; init; }
+
+    /// <summary>What the devices were compared with at the load; null: with nothing.</summary>
+    public DeviceVectorReference? ComparedWith { get; init; }
 
     /// <summary>What the resource budget allowed at the load, as far as the devices have such kinds (<see cref="DeviceChoice.Relevant"/>).</summary>
     public required AllowedDevices Allowed { get; init; }
@@ -222,12 +234,26 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
     /// <summary>Why the device may not compute passages; null when it may.</summary>
     public EngineMessage? PassagesRefused { get; init; }
 
-    public async ValueTask<PooledDevice> RentAsync(CancellationToken cancellationToken)
+    /// <summary>A free slot; null when every device was removed.</summary>
+    public async ValueTask<PooledDevice?> RentAsync(CancellationToken cancellationToken)
     {
-        await _available.WaitAsync(cancellationToken);
-        lock (_free)
+        while (true)
         {
-            return _free.Dequeue();
+            await _available.WaitAsync(cancellationToken);
+            lock (_free)
+            {
+                if (_usable == 0)
+                {
+                    // Wakes the next one that waits.
+                    _available.Release();
+                    return null;
+                }
+                if (_free.Dequeue() is { Health.Removed: false } device)
+                {
+                    return device;
+                }
+                // A slot of a removed device leaves the queue together with its place in the semaphore.
+            }
         }
     }
 
@@ -235,9 +261,29 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
     {
         lock (_free)
         {
+            if (device.Health.Removed)
+            {
+                return;
+            }
             _free.Enqueue(device);
         }
         _available.Release();
+    }
+
+    /// <summary>Gives a device no more texts, once. Returns true when no device is left.</summary>
+    public bool Remove(PooledDevice device)
+    {
+        lock (_free)
+        {
+            device.Health.Removed = true;
+            _usable -= device.Slots;
+            if (_usable > 0)
+            {
+                return false;
+            }
+        }
+        _available.Release();
+        return true;
     }
 
     public void Dispose()
