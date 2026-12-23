@@ -7,6 +7,16 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
+## Unreleased
+
+New public API, no change of existing signatures. No index rebuild is required.
+
+- Records of another installer (`ContextIndex.Engine.Embeddings.Onnx`): `FolderModelSource(root, IModelFileRecords)` takes the paths, checksums
+  and sizes (`ModelFileRecord`) of a model from your application instead of the `model.json` of the engine's installer. The model gets the same
+  treatment: compared before every load, held while it is loaded, under the lock of the shared folder. A null falls back to `model.json`. A
+  record with a path outside the folder of the model, no SHA-256 or no size fails with `EmbeddingModelInvalid`; the same now holds for each
+  entry of a `model.json` before any file is opened. Nothing is downloaded.
+
 ## 0.1.0-preview.3 (2026-12-22)
 
 No change of existing signatures, stored data or schema versions. No index rebuild is required.
