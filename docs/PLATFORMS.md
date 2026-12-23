@@ -97,6 +97,11 @@ What the files need from the system:
   registers its own resolver for ONNX Runtime, or uses ONNX Runtime before the engine does, decides for itself.
 - A GPU on Windows needs a `DirectML.dll` of version 1.14.0 or newer. With an older one, for example that of Windows 10, the device fails with
   `EmbeddingDirectMlTooOld` ([PACKAGES.md](PACKAGES.md), "The DirectML library").
+- An NPU or another device behind a provider library needs the library of its vendor, which the application brings. Without it the device fails with
+  `EmbeddingProviderLibraryFailed` ([PACKAGES.md](PACKAGES.md), "Provider libraries"). No NPU has been tested.
+- WebGPU needs the library of the package `Microsoft.ML.OnnxRuntime.EP.WebGpu`, which has no file for Intel Macs, and on Linux the Vulkan loader
+  (`libvulkan.so.1`). `WebGpuLibraryTests` run only when `CONTEXTINDEX_TEST_WEBGPU_LIBRARY` has the full path of that library
+  ([PACKAGES.md](PACKAGES.md), "WebGPU").
 - A test with `[RequiresNative("<package>")]` is reported as skipped, with the reason, when the referenced package has no file for the platform.
   When the package has the file but it is missing or does not load, the test fails.
 - `NativeRuntimeTests` fails when ONNX Runtime gains or loses a platform, so a lost platform cannot hide behind skipped tests.

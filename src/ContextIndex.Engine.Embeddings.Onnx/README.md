@@ -183,6 +183,9 @@ sealed class DirectMlGraphs(string cacheFile, string sha256) : IModelGraphSource
 }
 ```
 
+The graph can also stay in memory: `new ModelGraphLease(bytes, folder.Folder)` loads a graph that names its weights in the files of the model
+(external data of ONNX), so nothing is written into a folder that other applications may share.
+
 Set it as `OnnxEmbeddingOptions.Graphs`, or pass it to `OnnxEmbeddingSession.OpenAsync`. When it throws, the device fails and the next one is tried.
 The graph must compute the same vectors: it is not a part of the vector space. `OnnxEmbeddingOptions.ProbeVectors` compares the result with
 the index and refuses a graph that does not fit. Rules and lifetime:
@@ -235,6 +238,11 @@ is used, and `DirectMlLibrary.Load(path)` loads the one your application brings.
 Before every session the package switches off the telemetry of ONNX Runtime with the environment variables `ORT_DISABLE_TELEMETRY` and,
 on Windows, `ORT_RUNNING_UNIT_TESTS`. They apply to the whole process. The DirectML build 1.24.4 ignores both; there only its events after
 the start are switched off.
+
+An NPU or another device behind a provider library of its vendor is an `OnnxProviderTarget` for `ExecutionProviders.Provider`. Your application brings
+the library and its settings. Such a library can have telemetry of its own: `OnnxProviderLibraries.CheckTelemetry(path)` says whether the switches above
+reach it, before anything is loaded, and the provider reports the same as the event `EmbeddingLibraryChecked`:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#provider-libraries).
 
 ## What it needs
 

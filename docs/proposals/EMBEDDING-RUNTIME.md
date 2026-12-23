@@ -4,12 +4,25 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Embedding runtime: pools, NPU, WebGPU, calibration, any model
 
-Status: open questions decided on 2026-12-23. Slices R1, R8, R11 and R12 are implemented; the rest of this page is a proposal. Some things differ from the
-text below. `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace
-`ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it. ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is
-loaded, so `DirectMlLibrary.Load` refuses another path then. The model reader (R11) reports a missing `Normalize` module as `Assumed`, also reports steps of
-a tokenizer that the engine leaves out, allows 8 MB for `tokenizer_config.json` (that of Gemma has more than 1 MB), blocks `EPContext` operators, and does not check that weight files exist, so that it can read a graph before they are downloaded. The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices
-that are being added, at `1b173dd` of `maintainer/onnx-integration` (pull request #43).
+Status: open questions decided on 2026-12-23. Slices R1, R2, R4, R7, R8, R10, R11 and R12 are implemented; the rest of this page is a proposal.
+
+Some things differ from the text below:
+
+- R1: `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace
+  `ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it.
+- R2: what it adds is listed under [The dispatcher](#the-dispatcher).
+- R4 adds `OnnxProviderLibraries.CheckTelemetry`, `EmbeddingLibraryTelemetry` and the event `EmbeddingLibraryChecked`, because some libraries have
+  telemetry that no switch reaches.
+- R7: what the implementation decided is listed under [WebGPU](#5-webgpu).
+- R8: ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another path then.
+- R10: a speed estimate is also null for a device of another computer and for a model of unknown size, and a measurement of the same model with another
+  number of threads corrects it like those of other models.
+- R11: the model reader reports a missing `Normalize` module as `Assumed`, also reports steps of a tokenizer that the engine leaves out, allows 8 MB
+  for `tokenizer_config.json` (that of Gemma has more than 1 MB), blocks `EPContext` operators, and does not check that weight files exist, so that it
+  can read a graph before they are downloaded.
+
+The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices that are being added, at `1b173dd` of `maintainer/onnx-integration`
+(pull request #43).
 
 [Public building blocks of Embeddings.Onnx](EMBEDDINGS-ONNX-PUBLIC-API.md) (called "the ONNX proposal" here) opens the parts of one device:
 tokenizer, pooling, session, device check, tuning, graph file. This page builds on them. It covers what an application still has to write
@@ -264,6 +277,22 @@ public sealed record EmbeddingDeviceWork(string DeviceId, long Passages, long To
   with that error and what was written stays. The recognition is that of slice 6: the shortest probe text fails too.
 - **A text that fails** gets its error and is not tried on another device, as today.
 
+What the implementation (R2) decided where this page left it open:
+
+- An executor reports the loss of its device by throwing `EmbeddingException`; it is the executor that runs the short test text. Any other exception
+  makes the device `Failed` for the run, with the same consequence. A device that failed in a run does not come back into it, also when the pool opens it
+  again, so a run cannot fail for ever.
+- `WaitForChangeAsync` also reports a changed `MaxConcurrentBatches`. After false, a run without a working device ends. So a pool returns false as
+  soon as no closed device can come back by itself.
+- `EmbeddingDispatcherOptions.TimeProvider` is new, for the 2 seconds of `Hold` and for tests. `EmbeddingRoute` has `DeviceId` and `IsHold` to read it.
+- `BatchTexts` is 32 without a value. A batch that is not full starts when the source needs longer than 100 milliseconds, so a source that waits for
+  results cannot stop a run.
+- `MaxThreads` of the resource budget limits the running batches of all devices together. The pool applies the other limits.
+- A batch is repeated only by a device that has finished one in this run: at once when the other device is slower, otherwise when it takes longer than
+  the free device would.
+- `EmbeddingSchedulerIssue` has an `EmbeddingSchedulerProblem`; the value `PlanFailed` is for the caller of `PlanAsync` (R3).
+- The run waits for a cancelled attempt before it ends, so the pool can be disposed afterwards.
+
 ## 3. Provider libraries
 
 ONNX Runtime 1.24.4 and newer can load further providers from a library of their own
@@ -416,6 +445,18 @@ public sealed class ModelGraphLease                                      // slic
 - **Graphs in memory.** A graph can need another precision on this provider. The new constructor takes a graph as bytes that points to the
   weights of the original file, so nothing is written into a shared models folder and no weights are copied. ONNX Runtime 1.24.4 has the
   setting for the folder (`session.model_external_initializers_file_folder_path`).
+
+What the implementation (R7) decided where this page left it open:
+
+- A card is also named when it is the only one of its class among more than two. A second card whose class ONNX Runtime does not know makes the choice
+  ambiguous.
+- `Pick` chooses the card, and its class goes to the provider; `Power` is not read then. It cannot make a difference between two cards of one class.
+- The provider has one device per process, and without `adapterIndex` a second session silently gets the card of the first one. The module sets it, so
+  such a session fails.
+- With ONNX Runtime before 1.31 (except 1.28.3 and 1.30.1) the sessions of a process must not use that device at the same time, and the provider has no
+  lock. So all sessions on WebGPU take turns, and the device has one session.
+- `ModelGraphLease.Path` of a graph in memory is the folder with the weights.
+- The ready-made graph sources (decision R-Q5) are not part of R7: they follow it.
 
 ## 6. The DirectML library
 
@@ -701,7 +742,7 @@ stands for `ContextIndex.Engine.Embeddings.Onnx`.
 | Abstractions | `IEmbeddingExecutor`, `.DeviceId.get -> string!`, `.Info.get`, `.MaxConcurrentBatches.get -> int`, `.EmbedPassagesAsync(…) -> ValueTask<IReadOnlyList<EmbeddingResult!>!>` | R2 |
 | Abstractions | `IEmbeddingPool`, `.Executors.get`, `.Devices.get`, `.WaitForChangeAsync(…) -> ValueTask<bool>`; `IEmbeddingPoolSource`, `.ListPoolDevicesAsync(…)`, `.OpenPoolAsync(…) -> ValueTask<IEmbeddingPool!>`; `EmbeddingPoolDevice`, `EmbeddingPoolDeviceUse` | R2 |
 | Abstractions | `IEmbeddingScheduler`, `.PlanAsync(…) -> ValueTask<EmbeddingPoolPlan?>`, `.Route(…) -> EmbeddingRoute`, `.Completed(…) -> void`; `EmbeddingPoolRequest`, `EmbeddingPoolPlan`, `EmbeddingRoute`, `EmbeddingRouteRequest`, `EmbeddingExecutorLoad`, `EmbeddingBatchCompletion` | R2 |
-| Abstractions | `EmbeddingDeviceMeasured`, `EmbeddingSchedulerIssue`, `const EngineMessageCodes.EmbeddingSchedulerFailed` | R2 |
+| Abstractions | `EmbeddingDeviceMeasured`, `EmbeddingSchedulerIssue`, `EmbeddingSchedulerProblem`, `const EngineMessageCodes.EmbeddingSchedulerFailed` | R2 |
 | Engine | `EmbeddingDispatcher`, `.RunAsync(…) -> IAsyncEnumerable<IReadOnlyList<EmbeddedWork!>!>!`, `EmbeddingDispatcherOptions`, `EmbeddingWork`, `EmbeddedWork`, `EmbeddingSchedulers`, `static .AllDevices.get`, `static .Only(…)` | R2 |
 | Engine | `CollectionEmbedderOptions.Scheduler.get -> IEmbeddingScheduler?`, `CollectionEmbeddingResult.Devices.get`, `EmbeddingDeviceWork`, `EngineBuilder.UseEmbeddingScheduler(IEmbeddingScheduler! scheduler) -> EngineBuilder!` | R3 |
 | Onnx | `OnnxEmbeddingProvider.ListPoolDevicesAsync(…)`, `OnnxEmbeddingProvider.OpenPoolAsync(…)` | R3 |
