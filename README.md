@@ -141,6 +141,7 @@ dotnet test --solution ContextIndex.Engine.slnx
 - [Read snapshots](docs/proposals/READ-SNAPSHOT.md)
 - [Model runtime: what exists and what is missing](docs/proposals/RUNTIME-RESIDENCY-INVENTORY.md)
 - [Public building blocks of Embeddings.Onnx (proposal)](docs/proposals/EMBEDDINGS-ONNX-PUBLIC-API.md)
+- [Facts of a document (proposal)](docs/proposals/FACTS.md)
 - [Performance](docs/PERFORMANCE.md)
 - [Measurements](docs/MEASUREMENTS.md)
 - [Changelog](CHANGELOG.md)
