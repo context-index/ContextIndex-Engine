@@ -4,21 +4,9 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Embedding runtime: pools, NPU, WebGPU, calibration, any model
 
-Status: open questions decided on 2026-12-23. Slices R1, R8, R10 and R12 are implemented; the rest of this page is a proposal. Some things differ
-from the text below. `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace
-Status: open questions decided on 2026-12-23. Slices R1, R4, R8 and R12 are implemented; the rest of this page is a proposal. Three things differ from the
-text below. R4 adds `OnnxProviderLibraries.CheckTelemetry`, `EmbeddingLibraryTelemetry` and the event `EmbeddingLibraryChecked`, because some libraries
-have telemetry that no switch reaches. `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace
-`ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it. ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is
-loaded, so `DirectMlLibrary.Load` refuses another path then. A speed estimate is also null for a device of another computer and for a model of
-unknown size, and a measurement of the same model with another number of threads corrects it like those of other models. The code was read at commit
-`1444f58` (after 0.1.0-preview.3) and, for the slices that are being added, at `1b173dd` of `maintainer/onnx-integration` (pull request #43).
-Status: open questions decided on 2026-12-23. Slices R1, R2, R8 and R12 are implemented; the rest of this page is a proposal. What R2 adds to the
-text below is listed under [The dispatcher](#the-dispatcher). Two things of the other slices differ from it. `EmbeddingDeviceMeasurement` was
-published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace `ContextIndex.Engine.Embeddings.Onnx` and the old
-package forwards it. ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another
-path then. The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices that are being added, at `1b173dd` of
-`maintainer/onnx-integration` (pull request #43).
+Status: open questions decided on 2026-12-23. Slices R1, R2, R4, R8, R10 and R12 are implemented; the rest of this page is a proposal.
+
+Some things differ from the text below. `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace Status: open questions decided on 2026-12-23. Slices R1, R4, R8 and R12 are implemented; the rest of this page is a proposal. Three things differ from the text below. R4 adds `OnnxProviderLibraries.CheckTelemetry`, `EmbeddingLibraryTelemetry` and the event `EmbeddingLibraryChecked`, because some libraries have telemetry that no switch reaches. `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace `ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it. ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another path then. A speed estimate is also null for a device of another computer and for a model of unknown size, and a measurement of the same model with another number of threads corrects it like those of other models. The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices that are being added, at `1b173dd` of `maintainer/onnx-integration` (pull request #43). Status: open questions decided on 2026-12-23. Slices R1, R2, R8 and R12 are implemented; the rest of this page is a proposal. What R2 adds to the text below is listed under [The dispatcher](#the-dispatcher). Two things of the other slices differ from it. `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace `ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it. ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another path then. The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices that are being added, at `1b173dd` of `maintainer/onnx-integration` (pull request #43).
 
 [Public building blocks of Embeddings.Onnx](EMBEDDINGS-ONNX-PUBLIC-API.md) (called "the ONNX proposal" here) opens the parts of one device:
 tokenizer, pooling, session, device check, tuning, graph file. This page builds on them. It covers what an application still has to write

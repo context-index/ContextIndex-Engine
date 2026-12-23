@@ -98,7 +98,6 @@ ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.MaxWaitingBatches.get 
 ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.MaxWaitingBatches.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.TimeProvider.get -> System.TimeProvider!
 ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.TimeProvider.init -> void
-ContextIndex.Engine.Embeddings.EmbeddingProviderExtensions
 ContextIndex.Engine.Embeddings.EmbeddingSchedulers
 ContextIndex.Engine.Embeddings.EmbeddingWork
 ContextIndex.Engine.Embeddings.EmbeddingWork.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingWork!
@@ -924,7 +923,6 @@ static ContextIndex.Engine.Embeddings.EmbeddedWork.operator !=(ContextIndex.Engi
 static ContextIndex.Engine.Embeddings.EmbeddedWork.operator ==(ContextIndex.Engine.Embeddings.EmbeddedWork? left, ContextIndex.Engine.Embeddings.EmbeddedWork? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.operator !=(ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions? left, ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.operator ==(ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions? left, ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions? right) -> bool
-static ContextIndex.Engine.Embeddings.EmbeddingProviderExtensions.ToQueryEmbedder(this ContextIndex.Engine.Embeddings.IEmbeddingProvider! provider) -> ContextIndex.Engine.Searching.QueryEmbedder!
 static ContextIndex.Engine.Embeddings.EmbeddingSchedulers.AllDevices.get -> ContextIndex.Engine.Embeddings.IEmbeddingScheduler!
 static ContextIndex.Engine.Embeddings.EmbeddingSchedulers.Only(params string![]! deviceIds) -> ContextIndex.Engine.Embeddings.IEmbeddingScheduler!
 static ContextIndex.Engine.Embeddings.EmbeddingWork.operator !=(ContextIndex.Engine.Embeddings.EmbeddingWork? left, ContextIndex.Engine.Embeddings.EmbeddingWork? right) -> bool
