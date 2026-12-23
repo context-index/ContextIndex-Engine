@@ -13,7 +13,8 @@ public sealed record EmbeddingDeviceTuning
 {
     /// <summary>
     /// The most padded tokens in one batch, at least 1; a longer text runs alone. Null: <see cref="OnnxEmbeddingOptions.MaxBatchTokens"/>. Without
-    /// effect on a device without batches (<see cref="IExecutionProviderModule.UsesBatches"/>).
+    /// effect on a device without batches (<see cref="IExecutionProviderModule.UsesBatches"/>) or with fixed shapes
+    /// (<see cref="IExecutionProviderModule.Shapes"/>).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 1.</exception>
     public int? MaxBatchTokens

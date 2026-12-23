@@ -42,6 +42,23 @@ public interface IExecutionProviderModule
     /// </summary>
     EmbeddingDeviceInfo Info => new(EmbeddingDeviceKind.Unknown);
 
+    /// <summary>
+    /// The only input sizes the device can compute, for one that compiles the graph for fixed sizes, as an NPU does
+    /// (<see cref="EmbeddingInputShapes.For"/>). It is read once per opening of the model. Default: null, any size.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>Every shape gets a native session with its own copy of the weights. A batch goes to the shortest shape that holds it; padding and
+    /// free places do not change the vectors.</item>
+    /// <item>A text is never cut for a device. When the longest shape is shorter than <see cref="OnnxEmbeddingModel.MaxInputTokens"/>, or the list
+    /// is empty, the device fails with <see cref="EngineMessageCodes.EmbeddingDeviceShapesTooShort"/>.</item>
+    /// <item>The graph file stays as it is; ONNX Runtime sets its open sizes, which need names in the file. A graph with a key/value cache as an
+    /// input, or with other fixed sizes, cannot be used, and neither can a device that gives a text another vector in another shape
+    /// (cosine below 0.999): it fails with the error <see cref="NotSupportedException"/>.</item>
+    /// </list>
+    /// </remarks>
+    IReadOnlyList<EmbeddingInputShape>? Shapes => null;
+
     /// <summary>Adds the execution provider to the options of a session. An exception means that the device is not available.</summary>
     void Configure(SessionOptions options);
 }
@@ -111,6 +128,26 @@ public static class ExecutionProviders
     public static IExecutionProviderModule Provider(
         OnnxProviderTarget target, Func<IReadOnlyList<OnnxProviderDevice>, OnnxProviderDevice?>? pick = null) =>
         new ProviderModule(target, pick, OnnxProviderLibraries.Registry);
+
+    /// <summary>
+    /// A GPU through WebGPU: on Linux without CUDA, and a second way on Windows and macOS. The library comes from the package
+    /// <c>Microsoft.ML.OnnxRuntime.EP.WebGpu</c>, which the application adds; on Linux it needs the Vulkan loader of the system. It is loaded when a
+    /// model is loaded on the device for the first time.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>The provider chooses the card by its kind, not by an id. With one GPU, or with one integrated and one discrete GPU, the kind says which card
+    /// it is. When it does not, the device fails with <see cref="EngineMessageCodes.EmbeddingDeviceUnavailable"/> (<c>ambiguous</c>) and the next one is
+    /// tried, never another card in its place.</item>
+    /// <item>A process uses one card through WebGPU: while a session is open on one, a session for the other one fails.</item>
+    /// <item>All sessions of the process on WebGPU take turns, so more than one inference at the same time brings nothing.</item>
+    /// </list>
+    /// </remarks>
+    /// <param name="libraryPath">The full path of the library. Nobody but the application should be able to change it.</param>
+    /// <param name="options">The name of the device and the choice of the card. Null: the defaults.</param>
+    /// <exception cref="ArgumentException">The path is not a full path, the name of the device is empty, or the power class is not known.</exception>
+    public static IExecutionProviderModule WebGpu(string libraryPath, WebGpuOptions? options = null) =>
+        new WebGpuModule(libraryPath, options ?? new WebGpuOptions(), OnnxProviderLibraries.Registry);
 
     /// <summary>
     /// The same device with values of its own for batches and parallel inferences. Everything else stays, also
@@ -216,8 +253,12 @@ public static class ExecutionProviders
 
         public EmbeddingDeviceTuning? Tuning => tuning;
 
+        public IReadOnlyList<EmbeddingInputShape>? Shapes => device.Shapes;
+
         public void Configure(SessionOptions options) => device.Configure(options);
 
         public EmbeddingLibraryTelemetry? CheckLibrary() => (device as IProviderLibraryDevice)?.CheckLibrary();
+
+        public SemaphoreSlim? Turn => (device as IProviderLibraryDevice)?.Turn;
     }
 }
