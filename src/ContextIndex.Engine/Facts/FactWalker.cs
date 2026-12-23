@@ -120,6 +120,10 @@ internal sealed class FactWalker(IndexStoreBase reader, CollectionScope scope, F
                         }
                     }
                 }
+                if (_isTruncated)
+                {
+                    return;
+                }
             }
         }
     }
@@ -154,6 +158,10 @@ internal sealed class FactWalker(IndexStoreBase reader, CollectionScope scope, F
                     Reach(new FactNode(relation.CollectionId, relation.Fact.Key), depth + 1, Math.Min(certainty.Value, relation.Fact.Certainty),
                         isFollowed: true);
                 }
+            }
+            if (_isTruncated)
+            {
+                return;
             }
         }
     }
