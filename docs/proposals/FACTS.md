@@ -4,7 +4,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Facts of a document
 
-Status: proposal. Nothing on this page is implemented. The code was read at commit `1444f58` (0.1.0-preview.3).
+Status: proposal, open questions decided on 2026-12-23. Nothing on this page is implemented. The code was read at commit `1444f58` (0.1.0-preview.3).
 
 The engine stores passages and finds them by words and by meaning. Many applications also need what a document *states*: it declares a thing
 with a name, it refers to another thing, it has a section 4.2. Today such an application keeps tables of its own beside the index, and has to

@@ -95,3 +95,16 @@ revision includes them.
 | E9 | 3.3 | A revoked key invalidates all its editions, also older ones. The date in an edition comes from the holder of the key. For a normal change of keys there is `SignedUntil`. |
 | E10 | 3.3 | Opening an edition checks only its schema and does not verify it. A full check reads the whole file; the host decides when, and what an unsigned file means for it. |
 | E11 | 3.3 | `Unsigned` is the default value of `EditionStatus`, so a status nobody set is never `Valid`. |
+
+## 2026-12-23: facts of a document (`docs/proposals/FACTS.md`)
+
+| # | Question | Decision |
+|---|---|---|
+| F1 | Tables on demand or a new schema version | Additional tables with a version of their own, created by the first facts. No index is built again. |
+| F2 | How certainty is expressed | A number from 0 to 100; its steps are defined by the producer. |
+| F3 | `GraphData` and `StoreFeature.Graph` | `[Obsolete]` with the first preview that has facts, removed before 0.1.0. |
+| F4 | A rebuild when facts of the application could not be copied | The swap is allowed; the missing facts are counted in the result and stay pending. |
+| F5 | Queries and walks over several stores | Later, when an application needs it. |
+| F6 | Facts from the code analyzers of the engine | Not now: only the extension points. |
+| F7 | Filtering facts by attributes of their document | A general attribute filter in `SearchFilter`, for searches and facts alike, as its own proposal. |
+| F8 | Slices per preview | Slices 1 to 6 first, 7 and 8 in the next preview. |
