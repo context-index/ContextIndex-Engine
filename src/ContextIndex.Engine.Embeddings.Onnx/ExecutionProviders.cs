@@ -23,6 +23,12 @@ public interface IExecutionProviderModule
     /// </summary>
     bool UsesBatches { get; }
 
+    /// <summary>
+    /// Whether one session on the device may run several inferences at the same time. False: an <see cref="OnnxEmbeddingSession"/> lets them wait
+    /// for each other, and <see cref="OnnxEmbeddingProvider"/> opens one session per inference that runs at the same time. Default: true.
+    /// </summary>
+    bool AllowsConcurrentRuns => true;
+
     /// <summary>Adds the execution provider to the options of a session. An exception means that the device is not available.</summary>
     void Configure(SessionOptions options);
 }
@@ -84,6 +90,10 @@ public static class ExecutionProviders
         public string DeviceId => deviceId;
 
         public bool UsesBatches => usesBatches;
+
+        // The DirectML execution provider does not support several calls of Run on one session at the same time:
+        // https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html
+        public bool AllowsConcurrentRuns { get; } = !deviceId.StartsWith("directml:", StringComparison.Ordinal);
 
         public void Configure(SessionOptions options) => configure(options);
     }

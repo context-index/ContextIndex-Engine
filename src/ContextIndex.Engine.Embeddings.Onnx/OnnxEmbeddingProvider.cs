@@ -36,7 +36,11 @@ public sealed record OnnxEmbeddingOptions
     /// </summary>
     public int Parallelism { get; init; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 16);
 
-    /// <summary>Inferences at the same time on a device with batches.</summary>
+    /// <summary>
+    /// Inferences at the same time on a device with batches. On a device that allows one at a time per session (DirectML,
+    /// <see cref="IExecutionProviderModule.AllowsConcurrentRuns"/>) each of them gets a session of its own, and with it a copy of the weights in
+    /// the memory of the device. When the memory has no room for all of them, the sessions that could be opened work.
+    /// </summary>
     public int BatchesPerDevice { get; init; } = 1;
 
     /// <summary>The most padded tokens in one batch.</summary>
@@ -111,23 +115,9 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     private const double MinBatchCosine = 0.99999;
     private const double MinStoredCosine = 0.99;
 
-    /// <summary>The version of the stored probes; a change of <see cref="ProbeTexts"/> or <see cref="StoredProbes"/> needs a new one.</summary>
-    private const string ProbeVersion = "p1";
     private const int LengthStep = 16;
     private const int MinSampledTexts = 8;
     private const int MaxCharactersPerToken = 256;
-
-    private static readonly string[] ProbeTexts =
-    [
-        "x",
-        "How is an order placed?",
-        "Bestellungen werden erst nach der Zahlungsbestätigung versendet; die Rückgabefrist beträgt dreißig Tage.",
-        "تُشحن الطلبات بعد تأكيد الدفع.",
-        "SELECT o.id, o.total FROM orders o JOIN customers c ON c.id = o.customer_id WHERE c.country = 'CH' ORDER BY o.total DESC;",
-    ];
-
-    /// <summary>The probes whose vectors are stored: one sentence each in English, German and Arabic.</summary>
-    private static readonly Range StoredProbes = 1..4;
 
     private readonly OnnxEmbeddingModel _model;
     private readonly IEmbeddingModelSource _source;
@@ -194,7 +184,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     public IReadOnlyList<EmbeddingDeviceStatus> Devices => Volatile.Read(ref _devices);
 
     /// <summary>The key of this model in <see cref="OnnxEmbeddingOptions.ProbeVectors"/>.</summary>
-    public string ProbeKey => $"{Space.Id}|{ProbeVersion}";
+    public string ProbeKey => EmbeddingProbes.KeyFor(Space);
 
     internal MemoryGate Memory { get; }
 
@@ -265,7 +255,9 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
     }
 
-    internal static InferenceSession OpenSession(IExecutionProviderModule module, string modelPath)
+    internal static InferenceSession OpenSession(IExecutionProviderModule module, string modelPath) => OpenSession(module, modelPath, CancellationToken.None);
+
+    internal static InferenceSession OpenSession(IExecutionProviderModule module, string modelPath, CancellationToken cancellationToken)
     {
         // Before the options: they are the first use of ONNX Runtime. Every session switches the events off again.
         OnnxTelemetry.DisableEvents();
@@ -282,9 +274,14 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL,
             };
             module.Configure(options);
+            using var registration = cancellationToken.Register(static state => ((SessionOptions)state!).SetLoadCancellationFlag(true), options);
             try
             {
                 return OnnxTelemetry.CreateSession(modelPath, options);
+            }
+            catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cancellationToken);
             }
             catch (OnnxRuntimeException) when (level == GraphOptimizationLevel.ORT_ENABLE_ALL)
             {
@@ -462,16 +459,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         // Held until every device has the model in its memory: the files stay the ones that were checked.
         using var lease = await _source.OpenModelAsync(_model.Id, cancellationToken)
             ?? throw new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingModelMissing));
-        var modelPath = Path.Combine(lease.Folder, _model.ModelFile);
-        var tokenizerPath = Path.Combine(lease.Folder, _model.TokenizerFile);
-        if (!File.Exists(modelPath) || !File.Exists(tokenizerPath))
-        {
-            throw new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingModelMissing));
-        }
-        if (lease.CheckedFiles is { } known && !(known.Contains(_model.ModelFile) && known.Contains(_model.TokenizerFile)))
-        {
-            throw new EmbeddingException(EngineMessage.Create(EngineMessageCodes.EmbeddingModelInvalid, ("Reason", "checksum")));
-        }
+        var (modelPath, tokenizerPath) = ModelFiles.Check(_model, lease);
         var (tokenizer, probes) = LoadTokenizer(tokenizerPath);
 
         var devices = new List<PooledDevice>();
@@ -512,8 +500,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                     var independent = !module.UsesBatches
                         || MinCosine(vectors, session.Run(probes, Padded(probes.Max(probe => probe.Length)), cancellationToken)) >= MinBatchCosine;
                     reference ??= vectors;
-                    devices.Add(new PooledDevice(
-                        module, session, module.UsesBatches ? _options.BatchesPerDevice : _options.Parallelism, module.UsesBatches && independent));
+                    devices.Add(Pool(module, session, modelPath, tokenizer.PadId, module.UsesBatches && independent, cancellationToken));
                     statuses.Add(new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Active) { MinCosine = cosine, BatchIndependent = independent });
                 }
                 catch (Exception exception)
@@ -543,7 +530,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             }
             if (stored is null)
             {
-                await SaveProbesAsync(reference![StoredProbes]);
+                await SaveProbesAsync(reference![EmbeddingProbes.Stored]);
             }
             return new LoadedModel(tokenizer, devices) { WithoutGpu = withoutGpu };
         }
@@ -551,19 +538,49 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         {
             foreach (var device in devices)
             {
-                device.Session.Dispose();
+                device.Dispose();
             }
             throw;
         }
     }
 
+    /// <summary>
+    /// The device with its inference slots. Where a session runs one inference at a time, every slot gets a session of its own. A session that
+    /// cannot be opened, for example because the memory of the device has no room for another copy of the weights, only costs its slot.
+    /// </summary>
+    private PooledDevice Pool(
+        IExecutionProviderModule module, ModelSession session, string modelPath, int padId, bool padsBatches, CancellationToken cancellationToken)
+    {
+        var slots = module.UsesBatches ? _options.BatchesPerDevice : _options.Parallelism;
+        if (module.AllowsConcurrentRuns)
+        {
+            return new PooledDevice(module, session, slots, padsBatches);
+        }
+        var more = new List<ModelSession>();
+        try
+        {
+            while (more.Count < slots - 1)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                more.Add(ModelSession.Open(() => _options.OpenSession(module, modelPath), _model, padId));
+            }
+        }
+        catch (Exception)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                more.ForEach(opened => opened.Dispose());
+                throw;
+            }
+        }
+        return new PooledDevice(module, session, 1 + more.Count, padsBatches) { MoreSessions = more };
+    }
+
     /// <summary>The smallest similarity with the stored vectors; 0 when they cannot be compared.</summary>
     private static double StoredCosine(IReadOnlyList<ReadOnlyMemory<float>> stored, float[]?[] vectors)
     {
-        var current = vectors[StoredProbes];
-        return stored.Count != current.Length
-            ? 0
-            : stored.Zip(current, (a, b) => b is null || a.Length != b.Length ? 0 : PoolingMath.Cosine(a.Span, b)).Min();
+        var current = vectors[EmbeddingProbes.Stored];
+        return current.Contains(null) ? 0 : EmbeddingProbes.Compare(stored, [.. current.Select(vector => new ReadOnlyMemory<float>(vector))]);
     }
 
     private ValueTask SaveProbesAsync(float[]?[] vectors) => _options.ProbeVectors is not { } store || vectors.Contains(null)
@@ -573,14 +590,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     private (IEmbeddingTokenizer Tokenizer, int[][] Probes) LoadTokenizer(string path)
     {
         var tokenizer = EmbeddingTokenizer.Load(path);
-        try
-        {
-            return (tokenizer, [.. ProbeTexts.Select(text => tokenizer.Encode(text, _model.MaxInputTokens))]);
-        }
-        catch (Exception exception) when (EmbeddingTokenizer.IsInvalidFile(exception))
-        {
-            throw EmbeddingTokenizer.InvalidFile(exception);
-        }
+        return (tokenizer, EmbeddingProbes.Encode(tokenizer, _model.MaxInputTokens, ..));
     }
 
     /// <summary>The version of the managed part of ONNX Runtime, in the three numbers of its package.</summary>
@@ -588,7 +598,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         typeof(InferenceSession).Assembly.GetName().Version is { } version ? new Version(version.Major, version.Minor, version.Build) : new Version(0, 0);
 
     /// <summary>Why no device works, from the first failure (that of the preferred device).</summary>
-    private static EmbeddingException Unusable(Exception failure) => failure switch
+    internal static EmbeddingException Unusable(Exception failure) => failure switch
     {
         EmbeddingException known => known,
         // A library was found, but the managed part of ONNX Runtime did not start with it.

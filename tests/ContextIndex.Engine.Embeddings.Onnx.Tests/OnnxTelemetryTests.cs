@@ -61,6 +61,41 @@ public sealed class OnnxTelemetryTests
         }
     }
 
+    /// <summary>The entry points besides the provider. The variables are cleared first: another test may have set them already.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_session_and_the_setup_of_the_application_set_the_variables_too(bool session)
+    {
+        SetNativeVariable(OnnxTelemetry.Variable, "0");
+        SetNativeVariable(OnnxTelemetry.WindowsVariable, "0");
+        if (session)
+        {
+            using var files = new TestModel();
+            using var opened = await OnnxEmbeddingSession.OpenAsync(
+                TestModel.Definition, new ModelFolderLease(files.Folder), ExecutionProviders.Cpu,
+                EmbeddingTokenizer.Load(Path.Combine(files.Folder, "tokenizer.json")), TestContext.Current.CancellationToken);
+        }
+        else
+        {
+            OnnxRuntimeSetup.Prepare();
+        }
+        Assert.Equal("1", NativeVariable(OnnxTelemetry.Variable));
+        Assert.Equal("1", Environment.GetEnvironmentVariable(OnnxTelemetry.Variable));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal("1", NativeVariable(OnnxTelemetry.WindowsVariable));
+        }
+    }
+
+    /// <summary>The variables alone do not stop the events of every build: the call of ONNX Runtime belongs to it.</summary>
+    [Fact]
+    public void The_setup_of_the_application_uses_the_switch_of_the_package() =>
+        Assert.Contains(
+            typeof(OnnxTelemetry).GetMethod(nameof(OnnxTelemetry.DisableEvents), BindingFlags.Static | BindingFlags.NonPublic)!,
+            Calls(typeof(OnnxRuntimeSetup).GetMethod(nameof(OnnxRuntimeSetup.Prepare))!));
+
     private static IEnumerable<MethodBase> PackageMethods()
     {
         const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
@@ -109,6 +144,12 @@ public sealed class OnnxTelemetryTests
         return calls;
     }
 
+    private static void SetNativeVariable(string name, string value)
+    {
+        if (OperatingSystem.IsWindows()) _ = WindowsPutEnv(name, value);
+        else _ = UnixSetEnv(name, value, 1);
+    }
+
     private static string? NativeVariable(string name) => OperatingSystem.IsWindows()
         ? Marshal.PtrToStringUni(WindowsGetEnv(name))
         : Marshal.PtrToStringUTF8(UnixGetEnv(name));
@@ -116,6 +157,13 @@ public sealed class OnnxTelemetryTests
     [DllImport("ucrtbase.dll", EntryPoint = "_wgetenv", CharSet = CharSet.Unicode)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern IntPtr WindowsGetEnv(string name);
+
+    [DllImport("ucrtbase.dll", EntryPoint = "_wputenv_s", CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int WindowsPutEnv(string name, string value);
+
+    [DllImport("libc", EntryPoint = "setenv")]
+    private static extern int UnixSetEnv([MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string value, int overwrite);
 
     [DllImport("libc", EntryPoint = "getenv")]
     private static extern IntPtr UnixGetEnv([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
