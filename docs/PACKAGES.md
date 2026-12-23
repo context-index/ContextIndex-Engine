@@ -51,7 +51,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (data of a repository, file lists and downloads) | none |
-| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `DirectMlLibrary` (which `DirectML.dll` is used), `IModelGraphSource` (a graph file per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
+| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `DirectMlLibrary` (which `DirectML.dll` is used), `IModelGraphSource` (a graph per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
@@ -516,20 +516,23 @@ change in any version. Set `SharesSystemMemory` for an integrated GPU: without i
 unknown vendor or memory gets a cautious value. The result is null without a measurement for an NPU, for a device of another computer, and for a
 model whose `Parameters` and `WeightBytes` are both unknown. Time for reading files and writing the index is not included.
 
-**A graph file per device.** Some devices need another form of the same graph, for example because they have no kernel for an operator and would
+**A graph per device.** Some devices need another form of the same graph, for example because they have no kernel for an operator and would
 copy the values to the processor and back in every layer. `OnnxEmbeddingOptions.Graphs`, or the argument `graphs` of
 `OnnxEmbeddingSession.OpenAsync`, takes an `IModelGraphSource` of the application:
 
-- It is asked once per device and load and returns a `ModelGraphLease` with the full path of the file, or null for the `ModelFile` of the
-  definition. The package neither rewrites nor downloads a graph. The files of the definition must still be there and are checked as before.
-- **The application answers for the content.** The checksums of the model folder do not cover the file: make it or compare it just before,
+- It is asked once per device and load and returns a `ModelGraphLease` with the full path of a file or with a graph in memory, or null for the
+  `ModelFile` of the definition. The package neither rewrites nor downloads a graph. The files of the definition must still be there and are checked as before.
+- **The application answers for the content.** The checksums of the model folder do not cover the graph: make it or compare it just before,
   and hold it until the lease is disposed. Do not return a file only because it lies in a shared folder.
 - The lease is disposed when the sessions of the device exist. For a device that deviates from the stored vectors that is the end of the load,
   because it may be opened again; so the leases of several devices can be open at the same time.
-- An exception, or a file that does not exist, makes the device `Failed`, and the next one is tried. The original graph never takes its place.
+- An exception, or a file or folder that does not exist, makes the device `Failed`, and the next one is tried. The original graph never takes its place.
 - **The graph must compute the same vectors.** It is not a part of `VectorSpace`. With `ProbeVectors` the device check compares the result with the
   index, and a wrong graph is refused like a device that does not fit. For other vectors, set another `Revision` or `SpaceVariant`.
 - A graph with weights in a second file must lie where its relative paths lead to them.
+- **In memory**: `new ModelGraphLease(graph, folder.Folder)` takes the bytes of a graph that names its weights as external data of ONNX: a file name in
+  that folder, an offset and a length. The offset can lead into the original `model.onnx`. Nothing is written into the folder of the model, which other
+  applications may share, and no weights are copied. `Path` of such a lease is the folder.
 
 Example: the [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#a-graph-file-per-device) of the package.
 
@@ -860,6 +863,49 @@ Compare a few searches as well: a wrong pooling or a missing prefix gives no err
 **Limits.** Sentence Transformers can also pool by maximum, by weights or without the prefix; such a model needs a graph with its own `sentence_embedding`. Shorter
 vectors (Matryoshka) are not read: set `ShorterDimensions` yourself when the model was trained for them.
 A model that is made for the dot product gets vectors of length 1, because the stores compare by cosine; the finding is `Normalization`, `Assumed`.
+
+## WebGPU
+
+`ExecutionProviders.WebGpu` uses a GPU through the WebGPU provider of ONNX Runtime: on Linux without CUDA, and as a second way on Windows and macOS. The
+application adds the package `Microsoft.ML.OnnxRuntime.EP.WebGpu` and passes the full path of its library; everything under
+[Provider libraries](#provider-libraries) applies to it too, also the telemetry. On Linux the library needs the Vulkan loader of the system.
+
+```csharp
+var webGpu = ExecutionProviders.WebGpu(libraryPath);
+var options = new OnnxEmbeddingOptions { Devices = [webGpu, ExecutionProviders.Cpu] };
+```
+
+**Which card?** The provider takes a kind of card (`WebGpuOptions.Power`), not an id. The device works only when the kind says which card it is; it never
+computes on another one, because measured speeds and a stored choice would then belong to the wrong card:
+
+| GPUs of the computer | Result |
+|---|---|
+| one | this one, whatever `Power` says |
+| several, exactly one of the wanted kind | `HighPerformance` (default): the discrete one. `LowPower`: the integrated one |
+| several of the wanted kind, or one whose kind ONNX Runtime does not know | `EmbeddingDeviceUnavailable` (`ambiguous`), and the next device is tried |
+| none | `EmbeddingDeviceUnavailable` (`missing`) |
+
+- `WebGpuOptions.Pick` gets the cards and returns one, for an application that has stored which card it wants. The kind of that card counts then, not
+  `Power`. It cannot make a difference between two cards of one kind.
+- ONNX Runtime for Linux only knows the kind of NVIDIA cards. So a computer with an NVIDIA card and an integrated GPU of another vendor is `ambiguous` there.
+  An application that knows better can use `ExecutionProviders.Provider` with the provider name `WebGpuExecutionProvider` and the options of the provider
+  (`powerPreference`), and answers for the choice itself.
+- Give the two cards of a computer different names (`WebGpuOptions.DeviceId`).
+- **One card per process.** The provider has one device for all sessions. While a session is open on one card, a session for the other one fails.
+- **Sessions take turns.** With most versions of ONNX Runtime before 1.31, the provider leaves it to its caller that two sessions do not use the GPU at the
+  same time. The engine does that for all its sessions on WebGPU in the process: opening, inferences and closing. So the device has one session, and
+  `BatchesPerDevice` or more `ParallelBatches` bring nothing. Not covered are sessions that the application
+  creates itself, and a device class of the application around this one; `ExecutionProviders.WithTuning` keeps the turns.
+- A model with 16-bit numbers can need another graph on this provider: "A graph per device" in [Search by meaning](#search-by-meaning). The engine
+  brings none. The device check refuses a device whose vectors do not fit.
+- **Not every GPU computes with 16-bit numbers.** On one that does not, a model with 16-bit weights fails the device check, and the next device is used.
+  Take the model with 32-bit weights for such a GPU.
+
+**Tested** by hand on Windows 10 (19045) with an Intel HD Graphics 530, WebGPU 0.6.0 and ONNX Runtime 1.24.4 and 1.32.0, with multilingual-e5-small: with
+32-bit weights the vectors are those of the processor (smallest cosine 1.000000 over 24 texts, alone and in one batch), from the file and from memory, also
+with three sessions at the same time. It was not faster than the processor there (Core i5-6500; 24 texts of up to 64 tokens in about 1.1 to 1.4 seconds, against 0.9).
+With 16-bit weights this GPU cannot run the model, and `[webGpu, ExecutionProviders.Cpu]` used the processor. Not tested: a computer with two GPUs (the
+choice of the card is tested with made-up lists), GPUs that compute with 16-bit numbers, and real GPUs on Linux and macOS.
 
 ## Resource budget
 
