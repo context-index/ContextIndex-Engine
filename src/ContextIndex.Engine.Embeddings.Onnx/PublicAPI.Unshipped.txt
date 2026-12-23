@@ -43,6 +43,16 @@ ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning.ParallelBatches.init -
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse.All = 1 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse.First = 0 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.Deconstruct(out int Texts, out int Tokens) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.EmbeddingInputShape(int Texts, int Tokens) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.Equals(ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.Texts.get -> int
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.Texts.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.Tokens.get -> int
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.Tokens.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShapes
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbes
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizerIds
@@ -62,6 +72,7 @@ ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.AllowsConcurrentRun
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.Configure(Microsoft.ML.OnnxRuntime.SessionOptions! options) -> void
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.DeviceId.get -> string!
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.Info.get -> ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo!
+ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.Shapes.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape!>?
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.Tuning.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning?
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.UsesBatches.get -> bool
 ContextIndex.Engine.Embeddings.Onnx.IModelFileRecords
@@ -220,6 +231,8 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.ProviderOptions.get -> Sy
 ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.ProviderOptions.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.SessionConfig.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.SessionConfig.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.Shapes.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape!>?
+ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.Shapes.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.UsesBatches.get -> bool
 ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.UsesBatches.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.VendorId.get -> int?
@@ -235,6 +248,9 @@ override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.ToString
 override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning.ToString() -> string!
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.ToString() -> string!
 override ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.ToString() -> string!
@@ -253,6 +269,9 @@ static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.operator !
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement? right) -> bool (forwarded, contained in ContextIndex.Engine.Abstractions)
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning.operator !=(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.operator !=(ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShapes.For(int maxInputTokens) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape!>!
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbes.Compare(System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>! stored, System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>! current) -> double
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbes.KeyFor(ContextIndex.Engine.Embeddings.VectorSpace! space) -> string!
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer.Load(string! tokenizerJsonPath) -> ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer!

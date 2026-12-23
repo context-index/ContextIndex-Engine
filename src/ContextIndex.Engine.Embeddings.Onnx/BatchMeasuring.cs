@@ -34,14 +34,17 @@ internal sealed class BatchMeasuring
     private int Passes { get; set; } = 1;
 
     /// <summary>The batches the provider forms: longest text first, padded to a common step; a text alone is not padded.</summary>
-    public static IReadOnlyList<TextBatch> Form(IReadOnlyList<int[]> texts, int maxBatchTokens)
+    /// <param name="texts">The token ids of the texts.</param>
+    /// <param name="maxBatchTokens">The most padded tokens in one batch.</param>
+    /// <param name="places">The texts of a batch by its longest one, in place of the tokens, for a device with fixed shapes.</param>
+    public static IReadOnlyList<TextBatch> Form(IReadOnlyList<int[]> texts, int maxBatchTokens, Func<int, int?>? places = null)
     {
         int[][] order = [.. texts.OrderByDescending(text => text.Length)];
         var batches = new List<TextBatch>();
         for (var start = 0; start < order.Length;)
         {
             var padded = OnnxEmbeddingProvider.Padded(order[start].Length);
-            var count = Math.Clamp(maxBatchTokens / padded, 1, order.Length - start);
+            var count = Math.Clamp(places?.Invoke(order[start].Length) ?? maxBatchTokens / padded, 1, order.Length - start);
             batches.Add(new TextBatch(order[start..(start + count)], count == 1 ? order[start].Length : padded));
             start += count;
         }
