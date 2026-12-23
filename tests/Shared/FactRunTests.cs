@@ -663,7 +663,8 @@ public abstract class FactRunTests<TFactory> : StoreTestBase<TFactory>
         extractor.Version = "2";
         await RunAsync(Pipeline(open, options));
         Assert.Equal(keys, _connector.TakeReads());
-        Assert.Equal(keys.Select(key => key + ":lines 2"), await SetsAsync(open.Store));
+        string[] sets = [.. keys.Select(key => key + ":lines 2")];
+        Assert.Equal(sets, await SetsAsync(open.Store));
     }
 
     /// <summary>
