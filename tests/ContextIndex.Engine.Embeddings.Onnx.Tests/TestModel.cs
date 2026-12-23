@@ -19,6 +19,12 @@ public enum TestGraph
 
     /// <summary>The model also returns its own pooled vector, <c>sentence_embedding</c>.</summary>
     Pooled,
+
+    /// <summary>
+    /// The states of <see cref="Plain"/>, but the row of a token is looked up in a second table first. <see cref="SwitchDevice"/> replaces that
+    /// table, so a test can let the inferences of an open session fail and work again.
+    /// </summary>
+    Switchable,
 }
 
 /// <summary>
@@ -30,6 +36,9 @@ public sealed class TestModel : IDisposable
     public const int Dimensions = 4;
     public const string Id = "tiny";
 
+    /// <summary>The name of the second table of <see cref="TestGraph.Switchable"/>: one row number per token.</summary>
+    public const string RowsName = "rows";
+
     /// <summary>A word whose token is outside the table: the inference fails.</summary>
     public const string FailingWord = "broken";
 
@@ -37,6 +46,9 @@ public sealed class TestModel : IDisposable
     public const string NanWord = "nan";
 
     private static readonly string[] Words = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "red", "green", "blue", "query", "passage", ":", NanWord];
+
+    /// <summary>The tokens the tables have a row for.</summary>
+    public static int TokenCount => Words.Length;
 
     public TestModel(TestGraph graph = TestGraph.Plain, int seed = 1)
     {
@@ -123,6 +135,11 @@ public sealed class TestModel : IDisposable
         [
             .. Number(1, Words.Length), .. Number(1, dimensions), .. Number(2, 1), .. Text(8, "table"), .. Field(9, table.ToArray()),
         ];
+        byte[] rows =
+        [
+            .. Number(1, Words.Length), .. Number(2, 7), .. Text(8, RowsName),
+            .. Field(9, [.. Enumerable.Range(0, Words.Length).SelectMany(row => BitConverter.GetBytes((long)row))]),
+        ];
         var nodes = new List<byte[]>();
         var outputs = new List<byte[]> { Value("last_hidden_state", 1, "batch", "length", dimensions) };
         switch (graph)
@@ -137,6 +154,10 @@ public sealed class TestModel : IDisposable
                 nodes.Add(Node("ReduceMean", ["last_hidden_state"], "sentence_embedding", Axis1(), KeepNoAxis()));
                 outputs.Add(Value("sentence_embedding", 1, "batch", dimensions));
                 break;
+            case TestGraph.Switchable:
+                nodes.Add(Node("Gather", [RowsName, "input_ids"], "row"));
+                nodes.Add(Node("Gather", ["table", "row"], "last_hidden_state"));
+                break;
             default:
                 nodes.Add(Node("Gather", ["table", "input_ids"], "last_hidden_state"));
                 break;
@@ -146,6 +167,7 @@ public sealed class TestModel : IDisposable
             .. nodes.SelectMany(node => Field(1, node)),
             .. Text(2, "tiny"),
             .. Field(5, weights),
+            .. graph == TestGraph.Switchable ? Field(5, rows) : [],
             .. Field(11, Value("input_ids", 7, "batch", "length")),
             .. Field(11, Value("attention_mask", 7, "batch", "length")),
             .. outputs.SelectMany(output => Field(12, output)),

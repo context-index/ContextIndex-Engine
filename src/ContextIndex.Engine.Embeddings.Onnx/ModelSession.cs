@@ -167,6 +167,9 @@ internal sealed record PooledDevice(IExecutionProviderModule Module, ModelSessio
     /// <summary>Its vectors differ from the stored ones, and its results say so.</summary>
     public bool Deviates { get; init; }
 
+    /// <summary>Shared by the copies for the slots.</summary>
+    public DeviceHealth Health { get; } = new();
+
     /// <summary>The device as one of its slots uses it.</summary>
     public PooledDevice ForSlot(int slot) => slot == 0 || MoreSessions.Count == 0 ? this : this with { Session = MoreSessions[slot - 1] };
 
@@ -201,6 +204,12 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
 
     /// <summary>Loaded without the GPUs of the devices, because the resource budget did not allow them.</summary>
     public bool WithoutGpu { get; init; }
+
+    /// <summary>What became of the devices at the load and since; guarded by the provider.</summary>
+    public required IReadOnlyList<EmbeddingDeviceStatus> Statuses { get; set; }
+
+    /// <summary>The token ids of the shortest probe text, to tell a lost device from a text it cannot process.</summary>
+    public required int[] ShortestProbe { get; init; }
 
     /// <summary>Why the device may not compute passages; null when it may.</summary>
     public EngineMessage? PassagesRefused { get; init; }

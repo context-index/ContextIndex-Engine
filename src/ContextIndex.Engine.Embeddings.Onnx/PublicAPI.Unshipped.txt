@@ -104,6 +104,7 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.TimeProvider.init -> vo
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.UnloadAfter.get -> System.TimeSpan?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.UnloadAfter.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.ChangeDevices(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!>! devices) -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus!>!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.DisposeAsync() -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.EmbedAsync(System.Collections.Generic.IReadOnlyList<string!>! inputs, ContextIndex.Engine.Embeddings.EmbeddingPurpose purpose, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingResult!>!>

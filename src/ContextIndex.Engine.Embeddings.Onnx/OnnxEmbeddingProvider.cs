@@ -24,7 +24,9 @@ public enum EmbeddingDeviceUse
 /// <summary>Options of an <see cref="OnnxEmbeddingProvider"/>.</summary>
 public sealed record OnnxEmbeddingOptions
 {
-    /// <summary>The devices in order of preference. Default: the processor.</summary>
+    /// <summary>
+    /// The devices in order of preference. Default: the processor. <see cref="OnnxEmbeddingProvider.ChangeDevices"/> replaces them later.
+    /// </summary>
     public IReadOnlyList<IExecutionProviderModule> Devices { get; init; } = [ExecutionProviders.Cpu];
 
     /// <summary>Which of the devices work.</summary>
@@ -115,6 +117,8 @@ public sealed record OnnxEmbeddingOptions
 /// <item>The processor gets one text per inference: the vector of a text never depends on the other texts of the call. Devices with
 /// batches are checked for that when they are loaded; one that fails the check gets single texts too.</item>
 /// <item>When a batch fails, its texts are tried one by one, so only the text that causes the failure gets an error.</item>
+/// <item>When a GPU stops working during a call, its texts get errors. No other device takes over: <see cref="Devices"/> says
+/// <see cref="EmbeddingDeviceState.Lost"/>, and the application decides (<see cref="ChangeDevices"/>).</item>
 /// </list>
 /// </summary>
 public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
@@ -132,7 +136,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     private readonly SemaphoreSlim _loading = new(1, 1);
     private readonly Lock _gate = new();
     private readonly ITimer? _idleTimer;
-    private readonly bool _hasGpu;
+    private DeviceChoice _chosen;
     private LoadedModel? _loaded;
     private IReadOnlyList<EmbeddingDeviceStatus> _devices = [];
     private long _lastUsed;
@@ -157,7 +161,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         {
             throw new ArgumentException("At least one device is needed.", nameof(options));
         }
-        _hasGpu = _options.Devices.Any(device => !IsProcessor(device));
+        _chosen = new DeviceChoice(_options.Devices);
         Space = model.Space;
         Memory = new MemoryGate(_options.MemoryBudgetBytes);
         if (_options.UnloadAfter is { } idle)
@@ -188,7 +192,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
     }
 
-    /// <summary>What became of the devices at the last load; empty before it.</summary>
+    /// <summary>
+    /// What became of the devices at the last load; empty before it. A device that stops working afterwards becomes
+    /// <see cref="EmbeddingDeviceState.Lost"/>.
+    /// </summary>
     public IReadOnlyList<EmbeddingDeviceStatus> Devices => Volatile.Read(ref _devices);
 
     /// <summary>The key of this model in <see cref="OnnxEmbeddingOptions.ProbeVectors"/>.</summary>
@@ -198,7 +205,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     /// <summary>Loads the model now, for example before the first search.</summary>
     public async Task LoadAsync(CancellationToken cancellationToken = default) =>
-        Release(await AcquireAsync(WithoutGpu(_options.Budget.GetLimits(WorkKind.Embedding)), cancellationToken));
+        Release(await AcquireAsync(_options.Budget.GetLimits(WorkKind.Embedding).AllowGpu, cancellationToken));
 
     /// <summary>
     /// Removes the model from the memory; the next call loads it again. A model in use leaves when its last call ends. Returns false when
@@ -213,6 +220,41 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
         PublishUnloaded(detached, ModelUnloadReason.Requested);
         return detached;
+    }
+
+    /// <summary>
+    /// Replaces <see cref="OnnxEmbeddingOptions.Devices"/> for the next call, for example after a changed setting or when a device was lost.
+    /// Calls that are running finish on the old devices; a load for the old devices is discarded, and the calls that wait for it get the new
+    /// ones. The model is loaded again also when the devices are the same. The space of the vectors does not change, and the new devices are
+    /// checked as at every load: without <see cref="OnnxEmbeddingOptions.ProbeVectors"/> nothing compares them with the old ones.
+    /// </summary>
+    /// <param name="devices">The devices in order of preference. The list is copied.</param>
+    /// <exception cref="ArgumentException">The list is empty, or a device is null.</exception>
+    /// <exception cref="ObjectDisposedException">The provider was disposed.</exception>
+    public void ChangeDevices(IReadOnlyList<IExecutionProviderModule> devices)
+    {
+        ArgumentNullException.ThrowIfNull(devices);
+        IExecutionProviderModule[] copy = [.. devices];
+        if (copy.Length == 0)
+        {
+            throw new ArgumentException("At least one device is needed.", nameof(devices));
+        }
+        if (copy.Contains(null))
+        {
+            throw new ArgumentException("A device is null.", nameof(devices));
+        }
+        var next = new DeviceChoice(copy);
+        DeviceChoice old;
+        bool detached;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            old = _chosen;
+            _chosen = next;
+            detached = Detach();
+        }
+        old.Replace();
+        PublishUnloaded(detached, ModelUnloadReason.Requested);
     }
 
     /// <inheritdoc/>
@@ -234,7 +276,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             return [];
         }
         var limits = _options.Budget.GetLimits(WorkKind.Embedding);
-        var loaded = await AcquireAsync(WithoutGpu(limits), cancellationToken);
+        var loaded = await AcquireAsync(limits.AllowGpu, cancellationToken);
         try
         {
             if (purpose == EmbeddingPurpose.Passage && loaded.PassagesRefused is { } refused)
@@ -306,57 +348,82 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
     }
 
-    private static bool IsProcessor(IExecutionProviderModule device) =>
-        string.Equals(device.DeviceId, ExecutionProviders.Cpu.DeviceId, StringComparison.Ordinal);
-
-    /// <summary>Whether the budget keeps the model off a GPU that the devices name.</summary>
-    private bool WithoutGpu(ResourceLimits limits) => !limits.AllowGpu && _hasGpu;
-
-    /// <summary>The devices without a GPU; the processor when they name none.</summary>
-    private IReadOnlyList<IExecutionProviderModule> ProcessorOnly() =>
-        _options.Devices.Where(IsProcessor).ToArray() is { Length: > 0 } processors ? processors : [ExecutionProviders.Cpu];
-
-    private async ValueTask<LoadedModel> AcquireAsync(bool withoutGpu, CancellationToken cancellationToken)
+    private async ValueTask<LoadedModel> AcquireAsync(bool allowGpu, CancellationToken cancellationToken)
     {
-        if (TryUse(withoutGpu) is { } ready)
+        if (TryUse(allowGpu) is { } ready)
         {
             return ready;
         }
         await _loading.WaitAsync(cancellationToken);
         try
         {
-            if (TryUse(withoutGpu) is { } loadedMeanwhile)
+            while (true)
             {
-                return loadedMeanwhile;
-            }
-            var started = _options.TimeProvider.GetTimestamp();
-            LoadedModel loaded;
-            try
-            {
-                loaded = await Task.Run(() => LoadModelAsync(withoutGpu, cancellationToken), cancellationToken);
-            }
-            catch (Exception exception)
-            {
-                PublishLoad(started, null, exception);
-                throw;
-            }
-            lock (_gate)
-            {
-                if (_disposed)
+                if (TryUse(allowGpu) is { } loadedMeanwhile)
                 {
-                    loaded.Dispose();
-                    throw new ObjectDisposedException(nameof(OnnxEmbeddingProvider));
+                    return loadedMeanwhile;
                 }
-                loaded.Users = 1;
-                _loaded = loaded;
+                // Null: the application changed the devices during the load.
+                if (await TryLoadAsync(Volatile.Read(ref _chosen), allowGpu, cancellationToken) is { } loaded)
+                {
+                    return loaded;
+                }
             }
-            PublishLoad(started, loaded, null);
-            return loaded;
         }
         finally
         {
             _loading.Release();
         }
+    }
+
+    /// <summary>Loads the model for one call; null when the devices were replaced meanwhile, whatever became of the load.</summary>
+    private async Task<LoadedModel?> TryLoadAsync(DeviceChoice chosen, bool allowGpu, CancellationToken cancellationToken)
+    {
+        var started = _options.TimeProvider.GetTimestamp();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, chosen.Replaced);
+        LoadedModel loaded;
+        try
+        {
+            loaded = await Task.Run(() => LoadModelAsync(chosen, withoutGpu: !allowGpu && chosen.HasGpu, stop.Token), stop.Token);
+        }
+        catch (Exception exception)
+        {
+            var replaced = chosen.Replaced.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
+            PublishLoad(started, null, replaced ? new OperationCanceledException() : exception);
+            if (replaced)
+            {
+                return null;
+            }
+            if (exception is OperationCanceledException)
+            {
+                // With the token of the caller, not with the linked one.
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            throw;
+        }
+        bool current;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                loaded.Dispose();
+                throw new ObjectDisposedException(nameof(OnnxEmbeddingProvider));
+            }
+            current = ReferenceEquals(_chosen, chosen);
+            if (current)
+            {
+                loaded.Users = 1;
+                _loaded = loaded;
+            }
+        }
+        if (!current)
+        {
+            loaded.Dispose();
+            PublishLoad(started, null, new OperationCanceledException());
+            return null;
+        }
+        PublishLoad(started, loaded, null);
+        return loaded;
     }
 
     private void PublishLoad(long started, LoadedModel? loaded, Exception? failure)
@@ -371,7 +438,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             null => new ModelLoadMeasured(ModelKind.Embedding, ModelLoadOutcome.Loaded, duration)
             {
                 Devices = loaded!.Devices.Count,
-                UsesGpu = loaded.Devices.Any(device => !string.Equals(device.Module.DeviceId, ExecutionProviders.Cpu.DeviceId, StringComparison.Ordinal)),
+                UsesGpu = loaded.Devices.Any(device => !DeviceChoice.IsProcessor(device.Module)),
             },
             OperationCanceledException => new ModelLoadMeasured(ModelKind.Embedding, ModelLoadOutcome.Cancelled, duration),
             _ => new ModelLoadMeasured(ModelKind.Embedding, ModelLoadOutcome.Failed, duration)
@@ -390,14 +457,14 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     }
 
     /// <summary>The loaded model, when it was loaded for the same devices; another one is unloaded when its last call ends.</summary>
-    private LoadedModel? TryUse(bool withoutGpu)
+    private LoadedModel? TryUse(bool allowGpu)
     {
         var detached = false;
         LoadedModel? usable;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_loaded is not null && _loaded.WithoutGpu != withoutGpu)
+            if (_loaded is not null && _loaded.WithoutGpu != (!allowGpu && _chosen.HasGpu))
             {
                 detached = Detach();
             }
@@ -470,7 +537,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         return true;
     }
 
-    private async Task<LoadedModel> LoadModelAsync(bool withoutGpu, CancellationToken cancellationToken)
+    private async Task<LoadedModel> LoadModelAsync(DeviceChoice chosen, bool withoutGpu, CancellationToken cancellationToken)
     {
         // Held until every device has the model in its memory: the files stay the ones that were checked.
         using var lease = await _source.OpenModelAsync(_model.Id, cancellationToken)
@@ -478,7 +545,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         var (modelPath, tokenizerPath) = ModelFiles.Check(_model, lease);
         var (tokenizer, probes) = LoadTokenizer(tokenizerPath);
 
-        var modules = withoutGpu ? ProcessorOnly() : _options.Devices;
+        var modules = chosen.For(withoutGpu);
         var devices = new List<PooledDevice>();
         var statuses = new List<EmbeddingDeviceStatus>();
         // Devices that deviate and may work when no other one fits, as places in the list of statuses.
@@ -555,7 +622,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             {
                 ReopenDeviating();
             }
-            Volatile.Write(ref _devices, statuses.AsReadOnly());
+            // Nothing of a load for replaced devices is shown or stored, above all not its probe vectors.
+            chosen.Replaced.ThrowIfCancellationRequested();
+            var found = statuses.AsReadOnly();
+            Volatile.Write(ref _devices, found);
             await SaveProfileAsync(statuses);
             if (devices.Count == 0)
             {
@@ -565,7 +635,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             {
                 await SaveProbesAsync(reference![EmbeddingProbes.Stored]);
             }
-            return new LoadedModel(tokenizer, devices) { WithoutGpu = withoutGpu, PassagesRefused = passagesRefused };
+            return new LoadedModel(tokenizer, devices)
+            {
+                WithoutGpu = withoutGpu, PassagesRefused = passagesRefused, Statuses = found, ShortestProbe = probes.MinBy(probe => probe.Length)!,
+            };
         }
         catch
         {
@@ -799,7 +872,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                     var texts = work.Take(next => CountFor(device, next, encoded, call.MemoryLimit));
                     if (texts.Length > 0)
                     {
-                        await RunAsync(device, texts, encoded, results, call, stop.Token);
+                        await RunAsync(loaded, device, texts, encoded, results, call, stop.Token);
                     }
                 }
                 finally
@@ -829,37 +902,78 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     }
 
     private async Task RunAsync(
-        PooledDevice device, int[] texts, int[]?[] encoded, EmbeddingResult[] results, CallBudget call, CancellationToken cancellationToken)
+        LoadedModel loaded, PooledDevice device, int[] texts, int[]?[] encoded, EmbeddingResult[] results, CallBudget call,
+        CancellationToken cancellationToken)
     {
         int[][] ids = [.. texts.Select(text => encoded[text]!)];
-        var length = ids.Length == 1 ? ids[0].Length : Padded(ids[0].Length);
-        float[]?[]? vectors = null;
-        Exception? failure = null;
-        using (await Memory.EnterAsync(MemoryGate.Estimate(ids.Length, length, _model.ModelDimensions), call.MemoryLimit, cancellationToken))
-        {
-            try
-            {
-                vectors = call.Background ? RunInBackground(device, ids, length, cancellationToken) : device.Session.Run(ids, length, cancellationToken);
-            }
-            catch (Exception exception) when (exception is OnnxRuntimeException or InvalidDataException)
-            {
-                failure = exception;
-            }
-        }
+        var (vectors, failure) = await InferAsync(device, ids, ids.Length == 1 ? ids[0].Length : Padded(ids[0].Length), call, cancellationToken);
         if (failure is not null && texts.Length > 1)
         {
             foreach (var text in texts)
             {
-                await RunAsync(device, [text], encoded, results, call, cancellationToken);
+                await RunAsync(loaded, device, [text], encoded, results, call, cancellationToken);
             }
             return;
         }
+        await CheckHealthAsync(loaded, device, failed: failure is not null, call, cancellationToken);
         for (var i = 0; i < texts.Length; i++)
         {
             var result = failure is not null ? Failed(failure)
                 : vectors![i] is { } vector ? EmbeddingResult.Success(vector, ids[i].Length)
                 : EmbeddingResult.Failure(EngineMessage.Create(EngineMessageCodes.EmbeddingTextFailed, ("Error", "VectorNotUsable")));
             results[texts[i]] = result with { DeviceId = device.Module.DeviceId, Deviates = device.Deviates && result.Error is null };
+        }
+    }
+
+    /// <summary>One inference within the memory budget: its vectors, or why it failed.</summary>
+    private async Task<(float[]?[]? Vectors, Exception? Failure)> InferAsync(
+        PooledDevice device, int[][] ids, int length, CallBudget call, CancellationToken cancellationToken)
+    {
+        using (await Memory.EnterAsync(MemoryGate.Estimate(ids.Length, length, _model.ModelDimensions), call.MemoryLimit, cancellationToken))
+        {
+            try
+            {
+                return (call.Background ? RunInBackground(device, ids, length, cancellationToken) : device.Session.Run(ids, length, cancellationToken), null);
+            }
+            catch (Exception exception) when (exception is OnnxRuntimeException or InvalidDataException)
+            {
+                return (null, exception);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds out whether a device was lost. ONNX Runtime reports a removed device, a reset driver and an unsuitable text alike, so after a text
+    /// that failed alone the shortest probe text runs on the same session: when that fails too, it is the device. The processor cannot be lost.
+    /// A lost device that computes again is active again.
+    /// </summary>
+    private async Task CheckHealthAsync(LoadedModel loaded, PooledDevice device, bool failed, CallBudget call, CancellationToken cancellationToken)
+    {
+        if (failed == device.Health.Lost || DeviceChoice.IsProcessor(device.Module))
+        {
+            return;
+        }
+        if (failed)
+        {
+            int[] probe = loaded.ShortestProbe;
+            if ((await InferAsync(device, [probe], probe.Length, call, cancellationToken)).Failure is null)
+            {
+                return;
+            }
+        }
+        lock (_gate)
+        {
+            device.Health.Lost = failed;
+            // A later load has written what became of its own devices.
+            if (ReferenceEquals(loaded.Statuses, _devices))
+            {
+                var (before, after, error) = failed
+                    ? (EmbeddingDeviceState.Active, EmbeddingDeviceState.Lost, EngineMessageCodes.EmbeddingDeviceLost)
+                    : (EmbeddingDeviceState.Lost, EmbeddingDeviceState.Active, (string?)null);
+                loaded.Statuses = Array.AsReadOnly(loaded.Statuses.Select(status =>
+                    status.DeviceId == device.Module.DeviceId && status.State == before ? status with { State = after, Error = error } : status).ToArray());
+                Volatile.Write(ref _devices, loaded.Statuses);
+            }
         }
     }
 
