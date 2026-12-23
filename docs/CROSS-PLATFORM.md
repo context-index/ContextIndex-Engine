@@ -104,6 +104,13 @@ other system languages and time zones were not tried.
 | On macOS an SQLite store failed to open (`StoreFailure`, "being used by another process") while builders started at the same time. .NET takes a shared `flock` on every file it opens and fails at once when it is not free; on macOS `flock` and the `fcntl` locks of SQLite are the same locks, so the exclusive lock of a writer excluded the read of the edition seal | error in the engine, macOS (and Linux on NFS) | the read of the seal waits for the writer, at most 30 seconds, as SQLite does |
 | On macOS the test of ignored files in the file watcher failed in about 1 of 20 runs with one `Changed` too many. FSEvents starts "now", but still reported the folder `sub` that the test had made just before the watch started; that signal was taken for the first folder of the test, and the signal of the last folder was left over. No ignored file was ever reported | test, macOS | before the watch only the ignored folder is made; `sub` is made after it and its signal is awaited |
 
+## What a Windows account without rights found
+
+| Finding | Kind | Solution |
+|---|---|---|
+| Four tests that follow links between folders failed when the tests were started through the SSH server of Windows. It runs programs with the redirection guard: they may create a junction, but following it fails with error 448, "untrusted mount point". An account without the right to create symbolic links is a different case, and there the four tests run | test, Windows | the tests ask once whether a junction is followed, and are skipped only when Windows answers with this error; tests that need a symbolic link to a file ask for that right on their own |
+| `Workers_do_not_wait_for_the_end_of_a_pass` failed on a busy computer: the second of the measurement could be over before all four threads had started, and the first ones then waited for the others in vain | test, every system | the test moves the clock itself, once all four workers are in an inference |
+
 ## Not tested
 
 - **macOS**, on ARM64 and on Intel: nothing has run. The file connector has its own code for macOS.
