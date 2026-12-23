@@ -25,6 +25,12 @@ New public API, no change of existing signatures, stored data or schema versions
   branch points to, which licence the repository states and whether its files need an account; `ReadFileAsync` reads a small file such as
   `config.json` up to a limit. Both use the `HttpClient`, the access token and the allowed hosts of the application. `docs/PACKAGES.md`,
   "Installing models".
+- Provider libraries (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.Provider` makes a device of an `OnnxProviderTarget`, for example an
+  NPU, with a library and settings of the application. `OnnxProviderLibraries` loads such a library by its full path and lists its devices; two devices
+  that fit are never guessed between. The package contains and downloads no library and has no tested values for any NPU. The telemetry switches are
+  set before a library is loaded. `OnnxProviderLibraries.CheckTelemetry` and the new event `EmbeddingLibraryChecked` say whether the library reads
+  them: a library can have telemetry that the engine cannot switch off. New error code `EmbeddingProviderLibraryFailed`. `docs/PACKAGES.md`,
+  "Provider libraries".
 
 ## 0.1.0-preview.4 (2026-12-23)
 
