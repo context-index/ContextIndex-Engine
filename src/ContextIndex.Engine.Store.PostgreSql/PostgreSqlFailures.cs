@@ -14,6 +14,9 @@ namespace ContextIndex.Engine.Store.PostgreSql;
 /// </summary>
 internal static class PostgreSqlFailures
 {
+    /// <summary>For a stored value that the engine never writes.</summary>
+    public static StoreFailureException Damaged() => new(new EngineMessage(EngineMessageCodes.StoreDamaged));
+
     public static Exception? Translate(Exception exception) => exception is NpgsqlException npgsql
         ? new StoreFailureException(MessageOf(npgsql), npgsql)
         : null;

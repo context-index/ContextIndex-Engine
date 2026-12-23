@@ -65,6 +65,9 @@ public enum StoreFeature
 
     /// <summary>The random id of the store's content (<see cref="StoreInfo.InstanceId"/>).</summary>
     InstanceId,
+
+    /// <summary>What documents state (<see cref="Facts.DocumentFact"/>), stored and queried with them.</summary>
+    Facts,
 }
 
 /// <summary>
@@ -76,7 +79,10 @@ public sealed record StoreCapabilities
     /// <summary>The levels of the engine-shipped defaults of <see cref="IndexStoreBase"/>.</summary>
     public static StoreCapabilities Defaults { get; } = new();
 
-    /// <summary>Every feature <see cref="CapabilityLevel.Native"/> (the reference SQLite store).</summary>
+    /// <summary>
+    /// Every feature <see cref="CapabilityLevel.Native"/> (the stores of the engine). It grows with every new feature: a store of your own names
+    /// its features one by one, or it claims what it does not have.
+    /// </summary>
     public static StoreCapabilities AllNative { get; } = new()
     {
         StreamedWrite = CapabilityLevel.Native,
@@ -93,6 +99,7 @@ public sealed record StoreCapabilities
         Graph = CapabilityLevel.Native,
         VectorRead = CapabilityLevel.Native,
         InstanceId = CapabilityLevel.Native,
+        Facts = CapabilityLevel.Native,
     };
 
     /// <summary>Writing a document whose chunks are produced while it is written (<see cref="StoreFeature.StreamedWrite"/>).</summary>
@@ -137,6 +144,9 @@ public sealed record StoreCapabilities
     /// <summary>Emulated by default: a value in meta.</summary>
     public CapabilityLevel InstanceId { get; init; } = CapabilityLevel.Emulated;
 
+    /// <summary>NotSupported by default: without an index of their keys, every query would read all documents.</summary>
+    public CapabilityLevel Facts { get; init; } = CapabilityLevel.NotSupported;
+
     /// <summary>The level of a feature.</summary>
     public CapabilityLevel Get(StoreFeature feature) => feature switch
     {
@@ -154,6 +164,7 @@ public sealed record StoreCapabilities
         StoreFeature.Graph => Graph,
         StoreFeature.VectorRead => VectorRead,
         StoreFeature.InstanceId => InstanceId,
+        StoreFeature.Facts => Facts,
         _ => throw new ArgumentOutOfRangeException(nameof(feature), feature, null),
     };
 

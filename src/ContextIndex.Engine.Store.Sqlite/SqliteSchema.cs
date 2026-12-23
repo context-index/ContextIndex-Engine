@@ -85,7 +85,7 @@ internal static class SqliteSchema
     private static readonly string[] Tables =
     [
         "store_props", "meta", "generations", "sweep_runs", "documents", "chunks", "chunks_fts", "embeddings", "graph_nodes",
-        "graph_edges",
+        "graph_edges", .. SqliteFactSchema.Tables,
     ];
 
     /// <summary>
@@ -147,19 +147,23 @@ internal static class SqliteSchema
     /// </summary>
     public static async Task<bool> IsUnchangedAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
-        var expected = _expected ??= await ReadExpectedAsync(cancellationToken);
+        // The tables of the facts are not in every index. Those of a newer engine are further tables: nothing here reads them.
+        var expected = await SqliteFactSchema.ReadLayoutAsync(connection, null, cancellationToken) == FactLayout.Current
+            ? _expectedWithFacts ??= await ReadExpectedAsync(Create + SqliteFactSchema.Create, cancellationToken)
+            : _expected ??= await ReadExpectedAsync(Create, cancellationToken);
         var found = await ReadAsync(connection, cancellationToken);
         return expected.IsSubsetOf(found) && found.Except(expected).All(extra =>
             extra.Type == "table" || (extra.Type == "index" && !expected.Any(own => own.Table.Equals(extra.Table, StringComparison.OrdinalIgnoreCase))));
     }
 
     private static HashSet<SchemaObject>? _expected;
+    private static HashSet<SchemaObject>? _expectedWithFacts;
 
-    private static async Task<HashSet<SchemaObject>> ReadExpectedAsync(CancellationToken cancellationToken)
+    private static async Task<HashSet<SchemaObject>> ReadExpectedAsync(string create, CancellationToken cancellationToken)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:;Pooling=False");
         await connection.OpenAsync(cancellationToken);
-        await connection.ExecuteAsync(new CommandDefinition(Create, cancellationToken: cancellationToken));
+        await connection.ExecuteAsync(new CommandDefinition(create, cancellationToken: cancellationToken));
         return await ReadAsync(connection, cancellationToken);
     }
 

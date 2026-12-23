@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
+using ContextIndex.Engine.Facts;
 
 namespace ContextIndex.Engine.Storage;
 
@@ -16,15 +17,18 @@ namespace ContextIndex.Engine.Storage;
 /// It works over any store (SQLite, PostgreSQL, in memory, a host's own) without a change to it, and passes the store contract tests.
 /// <list type="bullet">
 /// <item>Encrypted, a new random nonce per write: the text of every passage (with its keyword text, see below), document attribute values,
-/// graph node labels.</item>
+/// values of fact attributes, graph node labels.</item>
 /// <item>Encrypted deterministically (equal values give equal cipher texts, because the store compares them): the content hash of a
-/// document, the hash of a passage, the title and every heading of the heading path.</item>
+/// document, the hash of a passage, the title, every heading of the heading path, and of a fact the key, target, parent, name and the key of
+/// its link. A query for a part of a name (<see cref="FactNameMatch.Prefix"/>, <see cref="FactNameMatch.Contains"/>) reads and decrypts all facts
+/// that match its other conditions.</item>
 /// <item>Replaced by keyed tokens: the keyword text. Every word (letters, digits, marks; lower case) becomes a token of
 /// <see cref="IStoreValueCodec.KeywordToken"/>, and the query terms are turned into the same tokens, so the store's own full-text index
 /// and its ranking work unchanged, without plain text. Stemming and language rules of the store no longer apply: only whole words match.</item>
 /// <item>Plain, because the store filters, joins or orders by them: collection ids, source ids, document keys, kinds, languages, change
-/// tokens, analyzer fingerprints, attribute names, ordinals, lines, pages, store ids, meta values, graph node ids and kinds, and the
-/// vectors (the store and the engine rank them).</item>
+/// tokens, analyzer fingerprints, attribute names, ordinals, lines, pages, store ids, meta values, graph node ids and kinds, of a fact the
+/// kind, producer, version, problem, certainty and the state and collection of its link, and the vectors (the store and the engine rank
+/// them).</item>
 /// </list>
 /// The first writable open stores a check value in meta (<see cref="KeyCheckMetaKey"/>); an open with another key fails with
 /// <see cref="EngineMessageCodes.StoreKeyMismatch"/>. A value that cannot be decrypted fails the read with
@@ -44,6 +48,9 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     private const string TokenDigits = "abcdefghijklmnop";
 
     private const int TokenBytes = 12;
+
+    /// <summary>Facts read at once to compare their names.</summary>
+    private const int NamePageSize = 1_000;
     private const byte Utf8Tag = (byte)'U';
     private const byte Utf16Tag = (byte)'W';
     private const byte HasSearchText = 1;
@@ -119,6 +126,19 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         {
             Nodes = [.. graph.Nodes.Select(node => node is null ? node! : node with { Label = Protect(node.Label, deterministic: false) })],
         }, cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<FactWriteResult> ReplaceFactSetsCoreAsync(
+        string collectionId, IReadOnlyList<FactSetWrite> writes, CancellationToken cancellationToken) =>
+        base.ReplaceFactSetsCoreAsync(
+            collectionId,
+            [.. writes.Select(write => write with { ContentHash = Protect(write.ContentHash, deterministic: true), Set = ProtectSet(write.Set) })],
+            cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<int> SetFactLinksCoreAsync(
+        string collectionId, IReadOnlyList<FactLinkUpdate> updates, CancellationToken cancellationToken) =>
+        base.SetFactLinksCoreAsync(collectionId, [.. updates.Select(update => update with { Link = ProtectLink(update.Link) })], cancellationToken);
 
     // ---------------------------------------------------------------- reads
 
@@ -238,6 +258,61 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         return graph.Nodes.Count == 0 ? graph : graph with { Nodes = [.. graph.Nodes.Select(node => node with { Label = Unprotect(node.Label) })] };
     }
 
+    /// <inheritdoc/>
+    protected internal override async ValueTask<PendingFactPage> GetPendingFactsPageCoreAsync(
+        string collectionId, string producer, string version, long? afterDocumentId, int limit, CancellationToken cancellationToken)
+    {
+        var page = await base.GetPendingFactsPageCoreAsync(collectionId, producer, version, afterDocumentId, limit, cancellationToken);
+        return page with { Items = [.. page.Items.Select(pending => pending with { ContentHash = Unprotect(pending.ContentHash) })] };
+    }
+
+    /// <summary>
+    /// The store compares the deterministic cipher texts. It cannot compare a part of a name: then every fact that matches the other
+    /// conditions is read and its name compared here.
+    /// </summary>
+    protected internal override async ValueTask<FactPage> FindFactsCoreAsync(FactQuery query, CancellationToken cancellationToken)
+    {
+        var stored = query with
+        {
+            Keys = query.Keys?.Select(key => Protect(key, deterministic: true)).ToArray(),
+            Targets = query.Targets?.Select(key => Protect(key, deterministic: true)).ToArray(),
+            Parent = ProtectNullable(query.Parent),
+        };
+        if (query.Name is null || query.NameMatch == FactNameMatch.Exact)
+        {
+            var name = ProtectNullable(query.Name?.ToLowerInvariant());
+            var page = await base.FindFactsCoreAsync(stored with { Name = name, StoredFoldedName = name }, cancellationToken);
+            return page with { Items = [.. page.Items.Select(UnprotectFact)] };
+        }
+
+        var asked = query.Name.ToLowerInvariant();
+        var found = new List<StoredFact>();
+        var after = query.AfterId;
+        do
+        {
+            var page = await base.FindFactsCoreAsync(stored with { Name = null, AfterId = after, Limit = NamePageSize }, cancellationToken);
+            foreach (var item in page.Items)
+            {
+                if (item.Fact.Name is null)
+                {
+                    continue;
+                }
+                var name = Unprotect(item.Fact.Name).ToLowerInvariant();
+                if (query.NameMatch == FactNameMatch.Prefix ? name.StartsWith(asked, StringComparison.Ordinal) : name.Contains(asked, StringComparison.Ordinal))
+                {
+                    if (found.Count == query.Limit)
+                    {
+                        return new FactPage(found, found[^1].Id);
+                    }
+                    found.Add(UnprotectFact(item));
+                }
+            }
+            after = page.NextCursor;
+        }
+        while (after is not null);
+        return new FactPage(found, null);
+    }
+
     /// <summary>
     /// Forwards. The reader of a held snapshot (the inner store's own) is wrapped in a decorator with the same codec, so reads inside the
     /// snapshot are decrypted too; disposing the snapshot closes the wrapper, then ends the inner snapshot.
@@ -273,8 +348,36 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
             Title = document.Title is null ? null : Protect(document.Title, deterministic: true),
             Attributes = document.Attributes?.ToDictionary(pair => pair.Key, pair => pair.Value is null ? pair.Value! : Protect(pair.Value, deterministic: false), StringComparer.Ordinal),
             Chunks = withChunks ? [.. document.Chunks.Select(ProtectChunk)] : document.Chunks,
+            FactSets = document.FactSets?.Select(ProtectSet).ToArray(),
         };
     }
+
+    private FactSet ProtectSet(FactSet set) => set with { Facts = [.. set.Facts.Select(ProtectFact)] };
+
+    private DocumentFact ProtectFact(DocumentFact fact) => fact with
+    {
+        Key = Protect(fact.Key, deterministic: true),
+        Target = ProtectNullable(fact.Target),
+        Name = ProtectNullable(fact.Name),
+        StoredFoldedName = ProtectNullable(fact.Name?.ToLowerInvariant()),
+        Parent = ProtectNullable(fact.Parent),
+        Attributes = fact.Attributes?.ToDictionary(pair => pair.Key, pair => Protect(pair.Value, deterministic: false), StringComparer.Ordinal),
+        Link = ProtectLink(fact.Link),
+    };
+
+    private FactLink? ProtectLink(FactLink? link) => link is null ? null : link with { Key = ProtectNullable(link.Key) };
+
+    private StoredFact UnprotectFact(StoredFact stored) => stored with { Fact = UnprotectFact(stored.Fact) };
+
+    private DocumentFact UnprotectFact(DocumentFact fact) => fact with
+    {
+        Key = Unprotect(fact.Key),
+        Target = UnprotectNullable(fact.Target),
+        Name = UnprotectNullable(fact.Name),
+        Parent = UnprotectNullable(fact.Parent),
+        Attributes = fact.Attributes?.ToDictionary(pair => pair.Key, pair => Unprotect(pair.Value), StringComparer.Ordinal),
+        Link = fact.Link is { } link ? link with { Key = UnprotectNullable(link.Key) } : null,
+    };
 
     private DocumentChunk ProtectChunk(DocumentChunk chunk) => new(
         chunk.Ordinal, ProtectPassage(chunk.Text, chunk.SearchText), Tokens(chunk.SearchText ?? chunk.Text), Protect(chunk.TextHash, deterministic: true))
@@ -328,6 +431,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
                 HeadingPath = UnprotectPath(chunk.HeadingPath),
             };
         })],
+        FactSets = document.FactSets?.Select(set => set with { Facts = [.. set.Facts.Select(UnprotectFact)] }).ToArray(),
     };
 
     private List<string>? ProtectPath(IReadOnlyList<string>? path) =>
@@ -367,6 +471,8 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     }
 
     private string Protect(string value, bool deterministic) => ToText(_codec.Protect(Encode(value), deterministic));
+
+    private string? ProtectNullable(string? value) => value is null ? null : Protect(value, deterministic: true);
 
     private string Unprotect(string stored) => Decode(UnprotectBytes(stored));
 

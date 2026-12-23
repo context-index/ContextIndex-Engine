@@ -83,7 +83,11 @@ public sealed class SweepRun
 /// <param name="Chunks">Number of passages.</param>
 /// <param name="Vectors">Number of vectors, or null when the store does not know.</param>
 /// <param name="SizeBytes">Size in bytes, or null when the store does not know.</param>
-public sealed record StoreStatistics(long Documents, long Chunks, long? Vectors, long? SizeBytes);
+public sealed record StoreStatistics(long Documents, long Chunks, long? Vectors, long? SizeBytes)
+{
+    /// <summary>Number of facts, or null when the store does not know. They are not part of <see cref="SizeBytes"/>.</summary>
+    public long? Facts { get; init; }
+}
 
 /// <summary>
 /// A read snapshot: several reads of one state of the store. Read through <see cref="Reader"/>.

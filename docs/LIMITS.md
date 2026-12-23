@@ -57,6 +57,22 @@ every system (a file that goes deeper ends the helper and is refused with `Docum
 characters; a longer range is refused before anything is read, a longer text is cut and marked `Truncated`. A large document is read only up
 to the last asked line, so its memory stays within `MaxBufferedBytes` and that limit, whatever the length of a line.
 
+## Facts
+
+A set of facts above a limit, or with one invalid fact, is refused as a whole, and the older set of the producer stays: half a set looks like a
+complete answer. Lengths are UTF-16 code units (`FactRules`).
+
+| Limit | Value | Above it |
+|---|---|---|
+| `FactRules.MaxKindLength` (kind of a fact, state of a link) | 64 | `FactInvalid` |
+| `FactRules.MaxKeyLength` (key, target, parent, name, key of a link) | 1,024 | `FactInvalid` |
+| `FactRules.MaxAttributes` | 32 for each fact | `FactInvalid` |
+| `FactRules.MaxAttributeCharacters` | 16,384 in all names and values of a fact | `FactInvalid` |
+| `FactRules.MaxFactsPerSet` | 1,000,000 | `FactsTooMany` |
+
+A producer id has 1 to 64 characters of `a-z 0-9 . _ -`, its version 1 to 256. No text may contain U+0000 or an unpaired surrogate. A query may
+name 1,000 keys and 1,000 targets, and a page has at most `IndexStoreBase.MaxListLimit` (10,000) facts.
+
 ## Web
 
 | Option | Default | Above it |

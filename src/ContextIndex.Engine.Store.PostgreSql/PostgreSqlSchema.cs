@@ -150,6 +150,7 @@ internal sealed class PostgreSqlSchema
                 await connection.ExecuteAsync($"DELETE FROM {table}", [], cancellationToken);
             }
             await connection.ExecuteAsync($"UPDATE {Corpus} SET chunks = 0, words = 0", [], cancellationToken);
+            await new PostgreSqlFactSchema(this).EmptyAsync(connection, cancellationToken);
         }
         await WritePropertyAsync(
             connection, VersionProperty, PostgreSqlIndexStore.SchemaVersion.ToString(CultureInfo.InvariantCulture), cancellationToken);

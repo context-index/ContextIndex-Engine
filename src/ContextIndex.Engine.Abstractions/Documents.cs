@@ -3,6 +3,8 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Facts;
+
 namespace ContextIndex.Engine;
 
 /// <summary>
@@ -44,6 +46,13 @@ public sealed record IndexDocument
 
     /// <summary>Chunks (passages), ordinals non-negative and strictly increasing.</summary>
     public IReadOnlyList<DocumentChunk> Chunks { get; init; } = [];
+
+    /// <summary>
+    /// Facts to write in the same transaction, at most one set per producer; null: none. When content hash and analyzer fingerprint are those
+    /// of the stored document, the sets replace those of the same producers and the others stay. Otherwise all older sets of the document go,
+    /// and only these remain. A store without <see cref="Storage.StoreFeature.Facts"/> refuses a write with sets; an import leaves them out.
+    /// </summary>
+    public IReadOnlyList<FactSet>? FactSets { get; init; }
 }
 
 /// <summary>A chunk (passage) of a document. <see cref="Lines"/>, <see cref="HeadingPath"/> and <see cref="Page"/> are optional.</summary>

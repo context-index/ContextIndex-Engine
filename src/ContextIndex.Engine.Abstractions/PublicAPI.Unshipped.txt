@@ -1,4 +1,17 @@
 #nullable enable
+const ContextIndex.Engine.EngineMessageCodes.FactInvalid = "FactInvalid" -> string!
+const ContextIndex.Engine.EngineMessageCodes.FactsFailed = "FactsFailed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.FactsOutdated = "FactsOutdated" -> string!
+const ContextIndex.Engine.EngineMessageCodes.FactsTextTooLarge = "FactsTextTooLarge" -> string!
+const ContextIndex.Engine.EngineMessageCodes.FactsTimeout = "FactsTimeout" -> string!
+const ContextIndex.Engine.EngineMessageCodes.FactsTooMany = "FactsTooMany" -> string!
+const ContextIndex.Engine.Facts.DocumentFact.MaxCertainty = 100 -> int
+const ContextIndex.Engine.Facts.FactRules.MaxAttributeCharacters = 16384 -> int
+const ContextIndex.Engine.Facts.FactRules.MaxAttributes = 32 -> int
+const ContextIndex.Engine.Facts.FactRules.MaxFactsPerSet = 1000000 -> int
+const ContextIndex.Engine.Facts.FactRules.MaxKeyLength = 1024 -> int
+const ContextIndex.Engine.Facts.FactRules.MaxKindLength = 64 -> int
+const ContextIndex.Engine.Facts.FactRules.ReservedKindPrefix = "engine." -> string!
 ContextIndex.Engine.Analysis.AnalyzedDocument
 ContextIndex.Engine.Analysis.AnalyzedDocument.<Clone>$() -> ContextIndex.Engine.Analysis.AnalyzedDocument!
 ContextIndex.Engine.Analysis.AnalyzedDocument.AnalyzedDocument(string! Text) -> void
@@ -370,6 +383,15 @@ ContextIndex.Engine.Events.EngineStage.Embed = 2 -> ContextIndex.Engine.Events.E
 ContextIndex.Engine.Events.EngineStage.Parse = 0 -> ContextIndex.Engine.Events.EngineStage
 ContextIndex.Engine.Events.EngineStage.Search = 4 -> ContextIndex.Engine.Events.EngineStage
 ContextIndex.Engine.Events.EngineStage.Write = 3 -> ContextIndex.Engine.Events.EngineStage
+ContextIndex.Engine.Events.FactDiscardReason
+ContextIndex.Engine.Events.FactDiscardReason.LayoutOutdated = 1 -> ContextIndex.Engine.Events.FactDiscardReason
+ContextIndex.Engine.Events.FactDiscardReason.WrittenByOtherEngine = 0 -> ContextIndex.Engine.Events.FactDiscardReason
+ContextIndex.Engine.Events.FactSetsDiscarded
+ContextIndex.Engine.Events.FactSetsDiscarded.Deconstruct(out ContextIndex.Engine.Events.FactDiscardReason Reason) -> void
+ContextIndex.Engine.Events.FactSetsDiscarded.Equals(ContextIndex.Engine.Events.FactSetsDiscarded? other) -> bool
+ContextIndex.Engine.Events.FactSetsDiscarded.FactSetsDiscarded(ContextIndex.Engine.Events.FactDiscardReason Reason) -> void
+ContextIndex.Engine.Events.FactSetsDiscarded.Reason.get -> ContextIndex.Engine.Events.FactDiscardReason
+ContextIndex.Engine.Events.FactSetsDiscarded.Reason.init -> void
 ContextIndex.Engine.Events.IEngineEventSink
 ContextIndex.Engine.Events.IEngineEventSink.Publish(ContextIndex.Engine.Events.EngineEvent! engineEvent) -> void
 ContextIndex.Engine.Events.IndexReset
@@ -510,6 +532,210 @@ ContextIndex.Engine.Events.StoreFeatureUnavailable.Feature.init -> void
 ContextIndex.Engine.Events.StoreFeatureUnavailable.Level.get -> ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Events.StoreFeatureUnavailable.Level.init -> void
 ContextIndex.Engine.Events.StoreFeatureUnavailable.StoreFeatureUnavailable(ContextIndex.Engine.Storage.StoreFeature Feature, ContextIndex.Engine.Storage.CapabilityLevel Level) -> void
+ContextIndex.Engine.Facts.DocumentFact
+ContextIndex.Engine.Facts.DocumentFact.<Clone>$() -> ContextIndex.Engine.Facts.DocumentFact!
+ContextIndex.Engine.Facts.DocumentFact.Attributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+ContextIndex.Engine.Facts.DocumentFact.Attributes.init -> void
+ContextIndex.Engine.Facts.DocumentFact.Certainty.get -> int
+ContextIndex.Engine.Facts.DocumentFact.Certainty.init -> void
+ContextIndex.Engine.Facts.DocumentFact.Deconstruct(out string! Kind, out string! Key) -> void
+ContextIndex.Engine.Facts.DocumentFact.DocumentFact(string! Kind, string! Key) -> void
+ContextIndex.Engine.Facts.DocumentFact.Equals(ContextIndex.Engine.Facts.DocumentFact? other) -> bool
+ContextIndex.Engine.Facts.DocumentFact.Key.get -> string!
+ContextIndex.Engine.Facts.DocumentFact.Key.init -> void
+ContextIndex.Engine.Facts.DocumentFact.Kind.get -> string!
+ContextIndex.Engine.Facts.DocumentFact.Kind.init -> void
+ContextIndex.Engine.Facts.DocumentFact.Lines.get -> ContextIndex.Engine.LineRange?
+ContextIndex.Engine.Facts.DocumentFact.Lines.init -> void
+ContextIndex.Engine.Facts.DocumentFact.Link.get -> ContextIndex.Engine.Facts.FactLink?
+ContextIndex.Engine.Facts.DocumentFact.Link.init -> void
+ContextIndex.Engine.Facts.DocumentFact.Name.get -> string?
+ContextIndex.Engine.Facts.DocumentFact.Name.init -> void
+ContextIndex.Engine.Facts.DocumentFact.Page.get -> int?
+ContextIndex.Engine.Facts.DocumentFact.Page.init -> void
+ContextIndex.Engine.Facts.DocumentFact.Parent.get -> string?
+ContextIndex.Engine.Facts.DocumentFact.Parent.init -> void
+ContextIndex.Engine.Facts.DocumentFact.PassageOrdinal.get -> int?
+ContextIndex.Engine.Facts.DocumentFact.PassageOrdinal.init -> void
+ContextIndex.Engine.Facts.DocumentFact.Target.get -> string?
+ContextIndex.Engine.Facts.DocumentFact.Target.init -> void
+ContextIndex.Engine.Facts.FactDocumentRef
+ContextIndex.Engine.Facts.FactDocumentRef.<Clone>$() -> ContextIndex.Engine.Facts.FactDocumentRef!
+ContextIndex.Engine.Facts.FactDocumentRef.CollectionId.get -> string!
+ContextIndex.Engine.Facts.FactDocumentRef.CollectionId.init -> void
+ContextIndex.Engine.Facts.FactDocumentRef.Deconstruct(out string! CollectionId, out System.Guid SourceId, out string! Key) -> void
+ContextIndex.Engine.Facts.FactDocumentRef.Equals(ContextIndex.Engine.Facts.FactDocumentRef? other) -> bool
+ContextIndex.Engine.Facts.FactDocumentRef.FactDocumentRef(string! CollectionId, System.Guid SourceId, string! Key) -> void
+ContextIndex.Engine.Facts.FactDocumentRef.Key.get -> string!
+ContextIndex.Engine.Facts.FactDocumentRef.Key.init -> void
+ContextIndex.Engine.Facts.FactDocumentRef.SourceId.get -> System.Guid
+ContextIndex.Engine.Facts.FactDocumentRef.SourceId.init -> void
+ContextIndex.Engine.Facts.FactLink
+ContextIndex.Engine.Facts.FactLink.<Clone>$() -> ContextIndex.Engine.Facts.FactLink!
+ContextIndex.Engine.Facts.FactLink.CollectionId.get -> string?
+ContextIndex.Engine.Facts.FactLink.CollectionId.init -> void
+ContextIndex.Engine.Facts.FactLink.Deconstruct(out string! State) -> void
+ContextIndex.Engine.Facts.FactLink.Equals(ContextIndex.Engine.Facts.FactLink? other) -> bool
+ContextIndex.Engine.Facts.FactLink.FactLink(string! State) -> void
+ContextIndex.Engine.Facts.FactLink.Key.get -> string?
+ContextIndex.Engine.Facts.FactLink.Key.init -> void
+ContextIndex.Engine.Facts.FactLink.State.get -> string!
+ContextIndex.Engine.Facts.FactLink.State.init -> void
+ContextIndex.Engine.Facts.FactLinkUpdate
+ContextIndex.Engine.Facts.FactLinkUpdate.<Clone>$() -> ContextIndex.Engine.Facts.FactLinkUpdate!
+ContextIndex.Engine.Facts.FactLinkUpdate.Deconstruct(out long FactId, out ContextIndex.Engine.Facts.FactLink? Link) -> void
+ContextIndex.Engine.Facts.FactLinkUpdate.Equals(ContextIndex.Engine.Facts.FactLinkUpdate? other) -> bool
+ContextIndex.Engine.Facts.FactLinkUpdate.FactId.get -> long
+ContextIndex.Engine.Facts.FactLinkUpdate.FactId.init -> void
+ContextIndex.Engine.Facts.FactLinkUpdate.FactLinkUpdate(long FactId, ContextIndex.Engine.Facts.FactLink? Link) -> void
+ContextIndex.Engine.Facts.FactLinkUpdate.Link.get -> ContextIndex.Engine.Facts.FactLink?
+ContextIndex.Engine.Facts.FactLinkUpdate.Link.init -> void
+ContextIndex.Engine.Facts.FactNameMatch
+ContextIndex.Engine.Facts.FactNameMatch.Contains = 2 -> ContextIndex.Engine.Facts.FactNameMatch
+ContextIndex.Engine.Facts.FactNameMatch.Exact = 0 -> ContextIndex.Engine.Facts.FactNameMatch
+ContextIndex.Engine.Facts.FactNameMatch.Prefix = 1 -> ContextIndex.Engine.Facts.FactNameMatch
+ContextIndex.Engine.Facts.FactPage
+ContextIndex.Engine.Facts.FactPage.<Clone>$() -> ContextIndex.Engine.Facts.FactPage!
+ContextIndex.Engine.Facts.FactPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.StoredFact!>! Items, out long? NextCursor) -> void
+ContextIndex.Engine.Facts.FactPage.Equals(ContextIndex.Engine.Facts.FactPage? other) -> bool
+ContextIndex.Engine.Facts.FactPage.FactPage(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.StoredFact!>! Items, long? NextCursor) -> void
+ContextIndex.Engine.Facts.FactPage.Items.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.StoredFact!>!
+ContextIndex.Engine.Facts.FactPage.Items.init -> void
+ContextIndex.Engine.Facts.FactPage.NextCursor.get -> long?
+ContextIndex.Engine.Facts.FactPage.NextCursor.init -> void
+ContextIndex.Engine.Facts.FactQuery
+ContextIndex.Engine.Facts.FactQuery.<Clone>$() -> ContextIndex.Engine.Facts.FactQuery!
+ContextIndex.Engine.Facts.FactQuery.AfterId.get -> long?
+ContextIndex.Engine.Facts.FactQuery.AfterId.init -> void
+ContextIndex.Engine.Facts.FactQuery.Deconstruct(out ContextIndex.Engine.SearchFilter! Filter) -> void
+ContextIndex.Engine.Facts.FactQuery.Document.get -> ContextIndex.Engine.Facts.FactDocumentRef?
+ContextIndex.Engine.Facts.FactQuery.Document.init -> void
+ContextIndex.Engine.Facts.FactQuery.Equals(ContextIndex.Engine.Facts.FactQuery? other) -> bool
+ContextIndex.Engine.Facts.FactQuery.FactQuery(ContextIndex.Engine.SearchFilter! Filter) -> void
+ContextIndex.Engine.Facts.FactQuery.Filter.get -> ContextIndex.Engine.SearchFilter!
+ContextIndex.Engine.Facts.FactQuery.Filter.init -> void
+ContextIndex.Engine.Facts.FactQuery.Keys.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Facts.FactQuery.Keys.init -> void
+ContextIndex.Engine.Facts.FactQuery.Kinds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Facts.FactQuery.Kinds.init -> void
+ContextIndex.Engine.Facts.FactQuery.Limit.get -> int
+ContextIndex.Engine.Facts.FactQuery.Limit.init -> void
+ContextIndex.Engine.Facts.FactQuery.LinkedCollectionIds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Facts.FactQuery.LinkedCollectionIds.init -> void
+ContextIndex.Engine.Facts.FactQuery.LinkScope.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Facts.FactQuery.LinkScope.init -> void
+ContextIndex.Engine.Facts.FactQuery.MinCertainty.get -> int
+ContextIndex.Engine.Facts.FactQuery.MinCertainty.init -> void
+ContextIndex.Engine.Facts.FactQuery.Name.get -> string?
+ContextIndex.Engine.Facts.FactQuery.Name.init -> void
+ContextIndex.Engine.Facts.FactQuery.NameMatch.get -> ContextIndex.Engine.Facts.FactNameMatch
+ContextIndex.Engine.Facts.FactQuery.NameMatch.init -> void
+ContextIndex.Engine.Facts.FactQuery.Parent.get -> string?
+ContextIndex.Engine.Facts.FactQuery.Parent.init -> void
+ContextIndex.Engine.Facts.FactQuery.Producers.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Facts.FactQuery.Producers.init -> void
+ContextIndex.Engine.Facts.FactQuery.Shape.get -> ContextIndex.Engine.Facts.FactShape
+ContextIndex.Engine.Facts.FactQuery.Shape.init -> void
+ContextIndex.Engine.Facts.FactQuery.Targets.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Facts.FactQuery.Targets.init -> void
+ContextIndex.Engine.Facts.FactQuery.Unlinked.get -> bool
+ContextIndex.Engine.Facts.FactQuery.Unlinked.init -> void
+ContextIndex.Engine.Facts.FactRules
+ContextIndex.Engine.Facts.FactSet
+ContextIndex.Engine.Facts.FactSet.<Clone>$() -> ContextIndex.Engine.Facts.FactSet!
+ContextIndex.Engine.Facts.FactSet.Deconstruct(out string! Producer, out string! Version, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.DocumentFact!>! Facts) -> void
+ContextIndex.Engine.Facts.FactSet.Equals(ContextIndex.Engine.Facts.FactSet? other) -> bool
+ContextIndex.Engine.Facts.FactSet.Facts.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.DocumentFact!>!
+ContextIndex.Engine.Facts.FactSet.Facts.init -> void
+ContextIndex.Engine.Facts.FactSet.FactSet(string! Producer, string! Version, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.DocumentFact!>! Facts) -> void
+ContextIndex.Engine.Facts.FactSet.Problem.get -> ContextIndex.Engine.EngineMessage?
+ContextIndex.Engine.Facts.FactSet.Problem.init -> void
+ContextIndex.Engine.Facts.FactSet.Producer.get -> string!
+ContextIndex.Engine.Facts.FactSet.Producer.init -> void
+ContextIndex.Engine.Facts.FactSet.Version.get -> string!
+ContextIndex.Engine.Facts.FactSet.Version.init -> void
+ContextIndex.Engine.Facts.FactSetState
+ContextIndex.Engine.Facts.FactSetState.<Clone>$() -> ContextIndex.Engine.Facts.FactSetState!
+ContextIndex.Engine.Facts.FactSetState.Deconstruct(out string! Key, out string! Producer, out string! Version, out string? ProblemCode) -> void
+ContextIndex.Engine.Facts.FactSetState.Equals(ContextIndex.Engine.Facts.FactSetState? other) -> bool
+ContextIndex.Engine.Facts.FactSetState.FactSetState(string! Key, string! Producer, string! Version, string? ProblemCode) -> void
+ContextIndex.Engine.Facts.FactSetState.Key.get -> string!
+ContextIndex.Engine.Facts.FactSetState.Key.init -> void
+ContextIndex.Engine.Facts.FactSetState.ProblemCode.get -> string?
+ContextIndex.Engine.Facts.FactSetState.ProblemCode.init -> void
+ContextIndex.Engine.Facts.FactSetState.Producer.get -> string!
+ContextIndex.Engine.Facts.FactSetState.Producer.init -> void
+ContextIndex.Engine.Facts.FactSetState.Version.get -> string!
+ContextIndex.Engine.Facts.FactSetState.Version.init -> void
+ContextIndex.Engine.Facts.FactSetWrite
+ContextIndex.Engine.Facts.FactSetWrite.<Clone>$() -> ContextIndex.Engine.Facts.FactSetWrite!
+ContextIndex.Engine.Facts.FactSetWrite.ContentHash.get -> string!
+ContextIndex.Engine.Facts.FactSetWrite.ContentHash.init -> void
+ContextIndex.Engine.Facts.FactSetWrite.Deconstruct(out System.Guid SourceId, out string! Key, out string! ContentHash, out ContextIndex.Engine.Facts.FactSet! Set) -> void
+ContextIndex.Engine.Facts.FactSetWrite.Equals(ContextIndex.Engine.Facts.FactSetWrite? other) -> bool
+ContextIndex.Engine.Facts.FactSetWrite.FactSetWrite(System.Guid SourceId, string! Key, string! ContentHash, ContextIndex.Engine.Facts.FactSet! Set) -> void
+ContextIndex.Engine.Facts.FactSetWrite.Key.get -> string!
+ContextIndex.Engine.Facts.FactSetWrite.Key.init -> void
+ContextIndex.Engine.Facts.FactSetWrite.Set.get -> ContextIndex.Engine.Facts.FactSet!
+ContextIndex.Engine.Facts.FactSetWrite.Set.init -> void
+ContextIndex.Engine.Facts.FactSetWrite.SourceId.get -> System.Guid
+ContextIndex.Engine.Facts.FactSetWrite.SourceId.init -> void
+ContextIndex.Engine.Facts.FactShape
+ContextIndex.Engine.Facts.FactShape.All = 0 -> ContextIndex.Engine.Facts.FactShape
+ContextIndex.Engine.Facts.FactShape.Declarations = 1 -> ContextIndex.Engine.Facts.FactShape
+ContextIndex.Engine.Facts.FactShape.Relations = 2 -> ContextIndex.Engine.Facts.FactShape
+ContextIndex.Engine.Facts.FactWriteResult
+ContextIndex.Engine.Facts.FactWriteResult.<Clone>$() -> ContextIndex.Engine.Facts.FactWriteResult!
+ContextIndex.Engine.Facts.FactWriteResult.Deconstruct(out int Written, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentRejection!>! Rejected) -> void
+ContextIndex.Engine.Facts.FactWriteResult.Equals(ContextIndex.Engine.Facts.FactWriteResult? other) -> bool
+ContextIndex.Engine.Facts.FactWriteResult.FactWriteResult(int Written, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentRejection!>! Rejected) -> void
+ContextIndex.Engine.Facts.FactWriteResult.Rejected.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentRejection!>!
+ContextIndex.Engine.Facts.FactWriteResult.Rejected.init -> void
+ContextIndex.Engine.Facts.FactWriteResult.Written.get -> int
+ContextIndex.Engine.Facts.FactWriteResult.Written.init -> void
+ContextIndex.Engine.Facts.PendingFactDocument
+ContextIndex.Engine.Facts.PendingFactDocument.<Clone>$() -> ContextIndex.Engine.Facts.PendingFactDocument!
+ContextIndex.Engine.Facts.PendingFactDocument.ContentHash.get -> string!
+ContextIndex.Engine.Facts.PendingFactDocument.ContentHash.init -> void
+ContextIndex.Engine.Facts.PendingFactDocument.Deconstruct(out long DocumentId, out System.Guid SourceId, out string! Key, out string! Kind, out string! ContentHash) -> void
+ContextIndex.Engine.Facts.PendingFactDocument.DocumentId.get -> long
+ContextIndex.Engine.Facts.PendingFactDocument.DocumentId.init -> void
+ContextIndex.Engine.Facts.PendingFactDocument.Equals(ContextIndex.Engine.Facts.PendingFactDocument? other) -> bool
+ContextIndex.Engine.Facts.PendingFactDocument.Key.get -> string!
+ContextIndex.Engine.Facts.PendingFactDocument.Key.init -> void
+ContextIndex.Engine.Facts.PendingFactDocument.Kind.get -> string!
+ContextIndex.Engine.Facts.PendingFactDocument.Kind.init -> void
+ContextIndex.Engine.Facts.PendingFactDocument.PendingFactDocument(long DocumentId, System.Guid SourceId, string! Key, string! Kind, string! ContentHash) -> void
+ContextIndex.Engine.Facts.PendingFactDocument.SourceId.get -> System.Guid
+ContextIndex.Engine.Facts.PendingFactDocument.SourceId.init -> void
+ContextIndex.Engine.Facts.PendingFactPage
+ContextIndex.Engine.Facts.PendingFactPage.<Clone>$() -> ContextIndex.Engine.Facts.PendingFactPage!
+ContextIndex.Engine.Facts.PendingFactPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.PendingFactDocument!>! Items, out long? NextCursor) -> void
+ContextIndex.Engine.Facts.PendingFactPage.Equals(ContextIndex.Engine.Facts.PendingFactPage? other) -> bool
+ContextIndex.Engine.Facts.PendingFactPage.Items.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.PendingFactDocument!>!
+ContextIndex.Engine.Facts.PendingFactPage.Items.init -> void
+ContextIndex.Engine.Facts.PendingFactPage.NextCursor.get -> long?
+ContextIndex.Engine.Facts.PendingFactPage.NextCursor.init -> void
+ContextIndex.Engine.Facts.PendingFactPage.PendingFactPage(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.PendingFactDocument!>! Items, long? NextCursor) -> void
+ContextIndex.Engine.Facts.StoredFact
+ContextIndex.Engine.Facts.StoredFact.<Clone>$() -> ContextIndex.Engine.Facts.StoredFact!
+ContextIndex.Engine.Facts.StoredFact.CollectionId.get -> string!
+ContextIndex.Engine.Facts.StoredFact.CollectionId.init -> void
+ContextIndex.Engine.Facts.StoredFact.Deconstruct(out long Id, out string! CollectionId, out System.Guid SourceId, out string! DocumentKey, out string! Producer, out ContextIndex.Engine.Facts.DocumentFact! Fact) -> void
+ContextIndex.Engine.Facts.StoredFact.DocumentKey.get -> string!
+ContextIndex.Engine.Facts.StoredFact.DocumentKey.init -> void
+ContextIndex.Engine.Facts.StoredFact.Equals(ContextIndex.Engine.Facts.StoredFact? other) -> bool
+ContextIndex.Engine.Facts.StoredFact.Fact.get -> ContextIndex.Engine.Facts.DocumentFact!
+ContextIndex.Engine.Facts.StoredFact.Fact.init -> void
+ContextIndex.Engine.Facts.StoredFact.Id.get -> long
+ContextIndex.Engine.Facts.StoredFact.Id.init -> void
+ContextIndex.Engine.Facts.StoredFact.IsLinkHidden.get -> bool
+ContextIndex.Engine.Facts.StoredFact.IsLinkHidden.init -> void
+ContextIndex.Engine.Facts.StoredFact.Producer.get -> string!
+ContextIndex.Engine.Facts.StoredFact.Producer.init -> void
+ContextIndex.Engine.Facts.StoredFact.SourceId.get -> System.Guid
+ContextIndex.Engine.Facts.StoredFact.SourceId.init -> void
+ContextIndex.Engine.Facts.StoredFact.StoredFact(long Id, string! CollectionId, System.Guid SourceId, string! DocumentKey, string! Producer, ContextIndex.Engine.Facts.DocumentFact! Fact) -> void
 ContextIndex.Engine.GpuAdapter
 ContextIndex.Engine.GpuAdapter.<Clone>$() -> ContextIndex.Engine.GpuAdapter!
 ContextIndex.Engine.GpuAdapter.AdapterLuid.get -> long?
@@ -553,6 +779,8 @@ ContextIndex.Engine.IndexDocument.CollectionId.init -> void
 ContextIndex.Engine.IndexDocument.ContentHash.get -> string!
 ContextIndex.Engine.IndexDocument.ContentHash.init -> void
 ContextIndex.Engine.IndexDocument.Equals(ContextIndex.Engine.IndexDocument? other) -> bool
+ContextIndex.Engine.IndexDocument.FactSets.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactSet!>?
+ContextIndex.Engine.IndexDocument.FactSets.init -> void
 ContextIndex.Engine.IndexDocument.IndexDocument() -> void
 ContextIndex.Engine.IndexDocument.Key.get -> string!
 ContextIndex.Engine.IndexDocument.Key.init -> void
@@ -1019,6 +1247,12 @@ ContextIndex.Engine.Storage.GraphNode.Label.get -> string!
 ContextIndex.Engine.Storage.GraphNode.Label.init -> void
 ContextIndex.Engine.Storage.GraphNode.SourceId.get -> System.Guid?
 ContextIndex.Engine.Storage.GraphNode.SourceId.init -> void
+ContextIndex.Engine.Storage.IndexStoreBase.DeleteFactSetsAsync(string! collectionId, string! producer, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+ContextIndex.Engine.Storage.IndexStoreBase.FindFactsAsync(ContextIndex.Engine.Facts.FactQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Facts.FactPage!>
+ContextIndex.Engine.Storage.IndexStoreBase.GetFactSetStatesAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactSetState!>!>
+ContextIndex.Engine.Storage.IndexStoreBase.GetPendingFactsPageAsync(string! collectionId, string! producer, string! version, long? afterDocumentId, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Facts.PendingFactPage!>
+ContextIndex.Engine.Storage.IndexStoreBase.ReplaceFactSetsAsync(string! collectionId, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactSetWrite!>! writes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Facts.FactWriteResult!>
+ContextIndex.Engine.Storage.IndexStoreBase.SetFactLinksAsync(string! collectionId, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactLinkUpdate!>! updates, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 ContextIndex.Engine.Storage.IStoreExportWriter
 ContextIndex.Engine.Storage.IStoreExportWriter.WriteAsync(ContextIndex.Engine.Storage.ExportedDocument! document, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Storage.IStoreImportReader
@@ -1104,6 +1338,8 @@ ContextIndex.Engine.Storage.StoreCapabilities.BulkVectorLoad.init -> void
 ContextIndex.Engine.Storage.StoreCapabilities.Deduplication.get -> ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Storage.StoreCapabilities.Deduplication.init -> void
 ContextIndex.Engine.Storage.StoreCapabilities.Equals(ContextIndex.Engine.Storage.StoreCapabilities? other) -> bool
+ContextIndex.Engine.Storage.StoreCapabilities.Facts.get -> ContextIndex.Engine.Storage.CapabilityLevel
+ContextIndex.Engine.Storage.StoreCapabilities.Facts.init -> void
 ContextIndex.Engine.Storage.StoreCapabilities.Generation.get -> ContextIndex.Engine.Storage.CapabilityLevel
 ContextIndex.Engine.Storage.StoreCapabilities.Generation.init -> void
 ContextIndex.Engine.Storage.StoreCapabilities.Get(ContextIndex.Engine.Storage.StoreFeature feature) -> ContextIndex.Engine.Storage.CapabilityLevel
@@ -1134,6 +1370,7 @@ ContextIndex.Engine.Storage.StoreCapabilities.VectorSearch.init -> void
 ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.BulkVectorLoad = 1 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.Deduplication = 5 -> ContextIndex.Engine.Storage.StoreFeature
+ContextIndex.Engine.Storage.StoreFeature.Facts = 14 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.Generation = 6 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.Graph = 11 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.Storage.StoreFeature.InstanceId = 13 -> ContextIndex.Engine.Storage.StoreFeature
@@ -1177,6 +1414,8 @@ ContextIndex.Engine.Storage.StoreStatistics.Deconstruct(out long Documents, out 
 ContextIndex.Engine.Storage.StoreStatistics.Documents.get -> long
 ContextIndex.Engine.Storage.StoreStatistics.Documents.init -> void
 ContextIndex.Engine.Storage.StoreStatistics.Equals(ContextIndex.Engine.Storage.StoreStatistics? other) -> bool
+ContextIndex.Engine.Storage.StoreStatistics.Facts.get -> long?
+ContextIndex.Engine.Storage.StoreStatistics.Facts.init -> void
 ContextIndex.Engine.Storage.StoreStatistics.SizeBytes.get -> long?
 ContextIndex.Engine.Storage.StoreStatistics.SizeBytes.init -> void
 ContextIndex.Engine.Storage.StoreStatistics.StoreStatistics(long Documents, long Chunks, long? Vectors, long? SizeBytes) -> void
@@ -1581,6 +1820,10 @@ override ContextIndex.Engine.EngineMessage.ToString() -> string!
 override ContextIndex.Engine.Events.EngineEvent.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.EngineEvent.GetHashCode() -> int
 override ContextIndex.Engine.Events.EngineEvent.ToString() -> string!
+override ContextIndex.Engine.Events.FactSetsDiscarded.<Clone>$() -> ContextIndex.Engine.Events.FactSetsDiscarded!
+override ContextIndex.Engine.Events.FactSetsDiscarded.Equals(object? obj) -> bool
+override ContextIndex.Engine.Events.FactSetsDiscarded.GetHashCode() -> int
+override ContextIndex.Engine.Events.FactSetsDiscarded.ToString() -> string!
 override ContextIndex.Engine.Events.IndexReset.<Clone>$() -> ContextIndex.Engine.Events.IndexReset!
 override ContextIndex.Engine.Events.IndexReset.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.IndexReset.GetHashCode() -> int
@@ -1621,6 +1864,45 @@ override ContextIndex.Engine.Events.StoreFeatureUnavailable.<Clone>$() -> Contex
 override ContextIndex.Engine.Events.StoreFeatureUnavailable.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.StoreFeatureUnavailable.GetHashCode() -> int
 override ContextIndex.Engine.Events.StoreFeatureUnavailable.ToString() -> string!
+override ContextIndex.Engine.Facts.DocumentFact.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.DocumentFact.GetHashCode() -> int
+override ContextIndex.Engine.Facts.DocumentFact.ToString() -> string!
+override ContextIndex.Engine.Facts.FactDocumentRef.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactDocumentRef.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactDocumentRef.ToString() -> string!
+override ContextIndex.Engine.Facts.FactLink.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactLink.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactLink.ToString() -> string!
+override ContextIndex.Engine.Facts.FactLinkUpdate.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactLinkUpdate.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactLinkUpdate.ToString() -> string!
+override ContextIndex.Engine.Facts.FactPage.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactPage.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactPage.ToString() -> string!
+override ContextIndex.Engine.Facts.FactQuery.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactQuery.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactQuery.ToString() -> string!
+override ContextIndex.Engine.Facts.FactSet.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactSet.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactSet.ToString() -> string!
+override ContextIndex.Engine.Facts.FactSetState.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactSetState.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactSetState.ToString() -> string!
+override ContextIndex.Engine.Facts.FactSetWrite.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactSetWrite.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactSetWrite.ToString() -> string!
+override ContextIndex.Engine.Facts.FactWriteResult.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactWriteResult.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactWriteResult.ToString() -> string!
+override ContextIndex.Engine.Facts.PendingFactDocument.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.PendingFactDocument.GetHashCode() -> int
+override ContextIndex.Engine.Facts.PendingFactDocument.ToString() -> string!
+override ContextIndex.Engine.Facts.PendingFactPage.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.PendingFactPage.GetHashCode() -> int
+override ContextIndex.Engine.Facts.PendingFactPage.ToString() -> string!
+override ContextIndex.Engine.Facts.StoredFact.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.StoredFact.GetHashCode() -> int
+override ContextIndex.Engine.Facts.StoredFact.ToString() -> string!
 override ContextIndex.Engine.GpuAdapter.Equals(object? obj) -> bool
 override ContextIndex.Engine.GpuAdapter.GetHashCode() -> int
 override ContextIndex.Engine.GpuAdapter.ToString() -> string!
@@ -1696,20 +1978,24 @@ override ContextIndex.Engine.Storage.DelegatingIndexStore.BeginRunCoreAsync(stri
 override ContextIndex.Engine.Storage.DelegatingIndexStore.Capabilities.get -> ContextIndex.Engine.Storage.StoreCapabilities!
 override ContextIndex.Engine.Storage.DelegatingIndexStore.DeleteCollectionCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 override ContextIndex.Engine.Storage.DelegatingIndexStore.DeleteDocumentsCoreAsync(string! collectionId, System.Guid sourceId, System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.DeleteFactSetsCoreAsync(string! collectionId, string! producer, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.DeleteSourceCoreAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.DisposeCoreAsync() -> System.Threading.Tasks.ValueTask
 override ContextIndex.Engine.Storage.DelegatingIndexStore.ExportCoreAsync(string! collectionId, ContextIndex.Engine.Storage.IStoreExportWriter! writer, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 override ContextIndex.Engine.Storage.DelegatingIndexStore.FindDocumentCoreAsync(string! collectionId, System.Guid sourceId, string! key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.StoredDocument?>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.FindFactsCoreAsync(ContextIndex.Engine.Facts.FactQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Facts.FactPage!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetChunksCoreAsync(System.Collections.Generic.IReadOnlyList<long>! chunkIds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredChunk!>!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetDocumentChunkPageCoreAsync(long documentId, int fromOrdinal, int count, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredChunk!>!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetDocumentContentCoreAsync(long documentId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetDocumentStatesCoreAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentState!>!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetDocumentsCoreAsync(System.Collections.Generic.IReadOnlyList<long>! documentIds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredDocument!>!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.GetFactSetStatesCoreAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactSetState!>!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetFormatFingerprintCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetGenerationCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetGraphCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.GraphData!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetMetaCoreAsync(string! key, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetPendingEmbeddingsPageCoreAsync(string! collectionId, string! model, long? afterChunkId, int limit, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.PendingChunkPage!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.GetPendingFactsPageCoreAsync(string! collectionId, string! producer, string! version, long? afterDocumentId, int limit, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Facts.PendingFactPage!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetSectionsCoreAsync(long documentId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentSection!>!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetStatisticsCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.StoreStatistics!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.GetVectorsCoreAsync(string! collectionId, string! model, System.Collections.Generic.IReadOnlyList<long>! chunkIds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredVector!>!>
@@ -1724,9 +2010,11 @@ override ContextIndex.Engine.Storage.DelegatingIndexStore.PruneEmbeddingsCoreAsy
 override ContextIndex.Engine.Storage.DelegatingIndexStore.ReadVectorsCoreAsync(string! collectionId, string! model, long? afterChunkId, int limit, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.VectorPage!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.RemoveUnseenCoreAsync(ContextIndex.Engine.Storage.SweepRun! run, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.RenewInstanceIdCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.ReplaceFactSetsCoreAsync(string! collectionId, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactSetWrite!>! writes, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Facts.FactWriteResult!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.ReplaceGraphCoreAsync(string! collectionId, ContextIndex.Engine.Storage.GraphData! graph, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 override ContextIndex.Engine.Storage.DelegatingIndexStore.ReuseEmbeddingsCoreAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.SearchVectorsCoreAsync(ContextIndex.Engine.VectorQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.VectorHit!>!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.SetFactLinksCoreAsync(string! collectionId, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactLinkUpdate!>! updates, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.SetFormatFingerprintCoreAsync(string! fingerprint, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 override ContextIndex.Engine.Storage.DelegatingIndexStore.SetMetaCoreAsync(string! key, string? value, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 override ContextIndex.Engine.Storage.DelegatingIndexStore.StoreEmbeddingsCoreAsync(string! collectionId, string! model, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.ChunkEmbedding!>! embeddings, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
@@ -1790,6 +2078,7 @@ override ContextIndex.Engine.VectorPage.ToString() -> string!
 override ContextIndex.Engine.VectorQuery.Equals(object? obj) -> bool
 override ContextIndex.Engine.VectorQuery.GetHashCode() -> int
 override ContextIndex.Engine.VectorQuery.ToString() -> string!
+override sealed ContextIndex.Engine.Events.FactSetsDiscarded.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.IndexReset.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.IndexRunFinished.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.IndexSwapped.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
@@ -1860,6 +2149,8 @@ static ContextIndex.Engine.EngineMessage.operator !=(ContextIndex.Engine.EngineM
 static ContextIndex.Engine.EngineMessage.operator ==(ContextIndex.Engine.EngineMessage? left, ContextIndex.Engine.EngineMessage? right) -> bool
 static ContextIndex.Engine.Events.EngineEvent.operator !=(ContextIndex.Engine.Events.EngineEvent? left, ContextIndex.Engine.Events.EngineEvent? right) -> bool
 static ContextIndex.Engine.Events.EngineEvent.operator ==(ContextIndex.Engine.Events.EngineEvent? left, ContextIndex.Engine.Events.EngineEvent? right) -> bool
+static ContextIndex.Engine.Events.FactSetsDiscarded.operator !=(ContextIndex.Engine.Events.FactSetsDiscarded? left, ContextIndex.Engine.Events.FactSetsDiscarded? right) -> bool
+static ContextIndex.Engine.Events.FactSetsDiscarded.operator ==(ContextIndex.Engine.Events.FactSetsDiscarded? left, ContextIndex.Engine.Events.FactSetsDiscarded? right) -> bool
 static ContextIndex.Engine.Events.IndexReset.operator !=(ContextIndex.Engine.Events.IndexReset? left, ContextIndex.Engine.Events.IndexReset? right) -> bool
 static ContextIndex.Engine.Events.IndexReset.operator ==(ContextIndex.Engine.Events.IndexReset? left, ContextIndex.Engine.Events.IndexReset? right) -> bool
 static ContextIndex.Engine.Events.IndexRunFinished.operator !=(ContextIndex.Engine.Events.IndexRunFinished? left, ContextIndex.Engine.Events.IndexRunFinished? right) -> bool
@@ -1880,6 +2171,33 @@ static ContextIndex.Engine.Events.StageMeasured.operator !=(ContextIndex.Engine.
 static ContextIndex.Engine.Events.StageMeasured.operator ==(ContextIndex.Engine.Events.StageMeasured? left, ContextIndex.Engine.Events.StageMeasured? right) -> bool
 static ContextIndex.Engine.Events.StoreFeatureUnavailable.operator !=(ContextIndex.Engine.Events.StoreFeatureUnavailable? left, ContextIndex.Engine.Events.StoreFeatureUnavailable? right) -> bool
 static ContextIndex.Engine.Events.StoreFeatureUnavailable.operator ==(ContextIndex.Engine.Events.StoreFeatureUnavailable? left, ContextIndex.Engine.Events.StoreFeatureUnavailable? right) -> bool
+static ContextIndex.Engine.Facts.DocumentFact.operator !=(ContextIndex.Engine.Facts.DocumentFact? left, ContextIndex.Engine.Facts.DocumentFact? right) -> bool
+static ContextIndex.Engine.Facts.DocumentFact.operator ==(ContextIndex.Engine.Facts.DocumentFact? left, ContextIndex.Engine.Facts.DocumentFact? right) -> bool
+static ContextIndex.Engine.Facts.FactDocumentRef.operator !=(ContextIndex.Engine.Facts.FactDocumentRef? left, ContextIndex.Engine.Facts.FactDocumentRef? right) -> bool
+static ContextIndex.Engine.Facts.FactDocumentRef.operator ==(ContextIndex.Engine.Facts.FactDocumentRef? left, ContextIndex.Engine.Facts.FactDocumentRef? right) -> bool
+static ContextIndex.Engine.Facts.FactLink.operator !=(ContextIndex.Engine.Facts.FactLink? left, ContextIndex.Engine.Facts.FactLink? right) -> bool
+static ContextIndex.Engine.Facts.FactLink.operator ==(ContextIndex.Engine.Facts.FactLink? left, ContextIndex.Engine.Facts.FactLink? right) -> bool
+static ContextIndex.Engine.Facts.FactLinkUpdate.operator !=(ContextIndex.Engine.Facts.FactLinkUpdate? left, ContextIndex.Engine.Facts.FactLinkUpdate? right) -> bool
+static ContextIndex.Engine.Facts.FactLinkUpdate.operator ==(ContextIndex.Engine.Facts.FactLinkUpdate? left, ContextIndex.Engine.Facts.FactLinkUpdate? right) -> bool
+static ContextIndex.Engine.Facts.FactPage.operator !=(ContextIndex.Engine.Facts.FactPage? left, ContextIndex.Engine.Facts.FactPage? right) -> bool
+static ContextIndex.Engine.Facts.FactPage.operator ==(ContextIndex.Engine.Facts.FactPage? left, ContextIndex.Engine.Facts.FactPage? right) -> bool
+static ContextIndex.Engine.Facts.FactQuery.operator !=(ContextIndex.Engine.Facts.FactQuery? left, ContextIndex.Engine.Facts.FactQuery? right) -> bool
+static ContextIndex.Engine.Facts.FactQuery.operator ==(ContextIndex.Engine.Facts.FactQuery? left, ContextIndex.Engine.Facts.FactQuery? right) -> bool
+static ContextIndex.Engine.Facts.FactRules.Validate(ContextIndex.Engine.Facts.FactSet? set) -> ContextIndex.Engine.EngineMessage?
+static ContextIndex.Engine.Facts.FactSet.operator !=(ContextIndex.Engine.Facts.FactSet? left, ContextIndex.Engine.Facts.FactSet? right) -> bool
+static ContextIndex.Engine.Facts.FactSet.operator ==(ContextIndex.Engine.Facts.FactSet? left, ContextIndex.Engine.Facts.FactSet? right) -> bool
+static ContextIndex.Engine.Facts.FactSetState.operator !=(ContextIndex.Engine.Facts.FactSetState? left, ContextIndex.Engine.Facts.FactSetState? right) -> bool
+static ContextIndex.Engine.Facts.FactSetState.operator ==(ContextIndex.Engine.Facts.FactSetState? left, ContextIndex.Engine.Facts.FactSetState? right) -> bool
+static ContextIndex.Engine.Facts.FactSetWrite.operator !=(ContextIndex.Engine.Facts.FactSetWrite? left, ContextIndex.Engine.Facts.FactSetWrite? right) -> bool
+static ContextIndex.Engine.Facts.FactSetWrite.operator ==(ContextIndex.Engine.Facts.FactSetWrite? left, ContextIndex.Engine.Facts.FactSetWrite? right) -> bool
+static ContextIndex.Engine.Facts.FactWriteResult.operator !=(ContextIndex.Engine.Facts.FactWriteResult? left, ContextIndex.Engine.Facts.FactWriteResult? right) -> bool
+static ContextIndex.Engine.Facts.FactWriteResult.operator ==(ContextIndex.Engine.Facts.FactWriteResult? left, ContextIndex.Engine.Facts.FactWriteResult? right) -> bool
+static ContextIndex.Engine.Facts.PendingFactDocument.operator !=(ContextIndex.Engine.Facts.PendingFactDocument? left, ContextIndex.Engine.Facts.PendingFactDocument? right) -> bool
+static ContextIndex.Engine.Facts.PendingFactDocument.operator ==(ContextIndex.Engine.Facts.PendingFactDocument? left, ContextIndex.Engine.Facts.PendingFactDocument? right) -> bool
+static ContextIndex.Engine.Facts.PendingFactPage.operator !=(ContextIndex.Engine.Facts.PendingFactPage? left, ContextIndex.Engine.Facts.PendingFactPage? right) -> bool
+static ContextIndex.Engine.Facts.PendingFactPage.operator ==(ContextIndex.Engine.Facts.PendingFactPage? left, ContextIndex.Engine.Facts.PendingFactPage? right) -> bool
+static ContextIndex.Engine.Facts.StoredFact.operator !=(ContextIndex.Engine.Facts.StoredFact? left, ContextIndex.Engine.Facts.StoredFact? right) -> bool
+static ContextIndex.Engine.Facts.StoredFact.operator ==(ContextIndex.Engine.Facts.StoredFact? left, ContextIndex.Engine.Facts.StoredFact? right) -> bool
 static ContextIndex.Engine.GpuAdapter.operator !=(ContextIndex.Engine.GpuAdapter? left, ContextIndex.Engine.GpuAdapter? right) -> bool
 static ContextIndex.Engine.GpuAdapter.operator ==(ContextIndex.Engine.GpuAdapter? left, ContextIndex.Engine.GpuAdapter? right) -> bool
 static ContextIndex.Engine.IndexDocument.operator !=(ContextIndex.Engine.IndexDocument? left, ContextIndex.Engine.IndexDocument? right) -> bool
@@ -1955,6 +2273,8 @@ static ContextIndex.Engine.Storage.GraphNode.operator ==(ContextIndex.Engine.Sto
 static ContextIndex.Engine.Storage.ImportResult.operator !=(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
 static ContextIndex.Engine.Storage.ImportResult.operator ==(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
 static ContextIndex.Engine.Storage.IndexStoreBase.CollectSections(System.Collections.Generic.IEnumerable<(int Ordinal, System.Collections.Generic.IReadOnlyList<string!>? HeadingPath, ContextIndex.Engine.LineRange? Lines)>! chunks) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentSection!>!
+static ContextIndex.Engine.Storage.IndexStoreBase.FoldedName(ContextIndex.Engine.Facts.DocumentFact! fact) -> string?
+static ContextIndex.Engine.Storage.IndexStoreBase.FoldedName(ContextIndex.Engine.Facts.FactQuery! query) -> string?
 static ContextIndex.Engine.Storage.IndexStoreBase.NewInstanceId() -> string!
 static ContextIndex.Engine.Storage.IndexStoreBase.ValidateDocument(ContextIndex.Engine.IndexDocument! document, bool requireNoChunks) -> ContextIndex.Engine.EngineMessage?
 static ContextIndex.Engine.Storage.IndexStoreBase.ValidateNextChunk(int? previousOrdinal, ContextIndex.Engine.DocumentChunk? chunk) -> ContextIndex.Engine.EngineMessage?
@@ -1994,10 +2314,14 @@ virtual ContextIndex.Engine.Events.EngineEvent.PrintMembers(System.Text.StringBu
 virtual ContextIndex.Engine.Storage.IndexStoreBase.BeginReadSnapshotCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.ReadSnapshot!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.BeginRunCoreAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.Capabilities.get -> ContextIndex.Engine.Storage.StoreCapabilities!
+virtual ContextIndex.Engine.Storage.IndexStoreBase.DeleteFactSetsCoreAsync(string! collectionId, string! producer, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.DisposeCoreAsync() -> System.Threading.Tasks.ValueTask
 virtual ContextIndex.Engine.Storage.IndexStoreBase.ExportCoreAsync(string! collectionId, ContextIndex.Engine.Storage.IStoreExportWriter! writer, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+virtual ContextIndex.Engine.Storage.IndexStoreBase.FindFactsCoreAsync(ContextIndex.Engine.Facts.FactQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Facts.FactPage!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.GetFactSetStatesCoreAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactSetState!>!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.GetGenerationCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.GetGraphCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.GraphData!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.GetPendingFactsPageCoreAsync(string! collectionId, string! producer, string! version, long? afterDocumentId, int limit, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Facts.PendingFactPage!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.GetStatisticsCoreAsync(string! collectionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.StoreStatistics!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.GetVectorsCoreAsync(string! collectionId, string! model, System.Collections.Generic.IReadOnlyList<long>! chunkIds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.StoredVector!>!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.ImportCoreAsync(ContextIndex.Engine.Storage.IStoreImportReader! reader, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.ImportResult!>
@@ -2007,9 +2331,11 @@ virtual ContextIndex.Engine.Storage.IndexStoreBase.MarkSeenCoreAsync(ContextInde
 virtual ContextIndex.Engine.Storage.IndexStoreBase.PruneEmbeddingsCoreAsync(System.Collections.Generic.IReadOnlyCollection<string!>! activeModels, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.RemoveUnseenCoreAsync(ContextIndex.Engine.Storage.SweepRun! run, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.RenewInstanceIdCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.ReplaceFactSetsCoreAsync(string! collectionId, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactSetWrite!>! writes, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Facts.FactWriteResult!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.ReplaceGraphCoreAsync(string! collectionId, ContextIndex.Engine.Storage.GraphData! graph, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 virtual ContextIndex.Engine.Storage.IndexStoreBase.ReuseEmbeddingsCoreAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.SearchVectorsCoreAsync(ContextIndex.Engine.VectorQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.VectorHit!>!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.SetFactLinksCoreAsync(string! collectionId, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactLinkUpdate!>! updates, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.TranslateFailure(System.Exception! exception) -> System.Exception?
 virtual ContextIndex.Engine.Storage.IndexStoreBase.UpsertStreamedDocumentCoreAsync(ContextIndex.Engine.IndexDocument! document, System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.DocumentChunk!>! chunks, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.UpsertResult!>
 ~override ContextIndex.Engine.LineRange.Equals(object obj) -> bool

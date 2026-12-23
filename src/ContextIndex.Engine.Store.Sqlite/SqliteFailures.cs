@@ -12,6 +12,9 @@ namespace ContextIndex.Engine.Store.Sqlite;
 /// <summary>Turns SQLite errors into engine exceptions with a stable error code.</summary>
 internal static class SqliteFailures
 {
+    /// <summary>For a stored value that the engine never writes.</summary>
+    public static StoreFailureException Damaged() => new(new EngineMessage(EngineMessageCodes.StoreDamaged));
+
     public static Exception? Translate(Exception exception) => exception is SqliteException sqlite
         ? new StoreFailureException(MessageOf(sqlite), sqlite)
         : null;

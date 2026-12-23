@@ -63,9 +63,10 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask StoreEmbeddingsCoreAsync(
         string collectionId, string model, IReadOnlyList<ChunkEmbedding> embeddings, CancellationToken cancellationToken)
     {
-        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        var (connection, transaction, facts) = await BeginWriteAsync(cancellationToken);
         await using (connection)
         await using (transaction)
+        await using (facts)
         {
             // Chunks deleted in the meantime, or of another collection, are ignored.
             await using var command = Command(connection,
@@ -85,8 +86,8 @@ public sealed partial class SqliteIndexStore
                 vector.Value = ToBlob(embedding.Vector.Span);
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
-            await BumpGenerationAsync(connection, transaction, collectionId);
-            await transaction.CommitAsync(cancellationToken);
+            await facts.BumpGenerationAsync(collectionId);
+            await facts.CommitAsync(cancellationToken);
         }
     }
 
@@ -220,9 +221,10 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<long> PruneEmbeddingsCoreAsync(
         IReadOnlyCollection<string> activeModels, CancellationToken cancellationToken)
     {
-        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        var (connection, transaction, facts) = await BeginWriteAsync(cancellationToken);
         await using (connection)
         await using (transaction)
+        await using (facts)
         {
             await using var command = Command(connection, string.Empty, transaction);
             command.CommandText = activeModels.Count == 0
@@ -231,9 +233,9 @@ public sealed partial class SqliteIndexStore
             long removed = await command.ExecuteNonQueryAsync(cancellationToken);
             if (removed > 0)
             {
-                await connection.ExecuteAsync("UPDATE generations SET generation = generation + 1;", transaction: transaction);
+                await facts.BumpAllGenerationsAsync();
             }
-            await transaction.CommitAsync(cancellationToken);
+            await facts.CommitAsync(cancellationToken);
             return removed;
         }
     }
@@ -258,16 +260,17 @@ public sealed partial class SqliteIndexStore
     /// </summary>
     protected override async ValueTask<long> ReuseEmbeddingsCoreAsync(string collectionId, string model, CancellationToken cancellationToken)
     {
-        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        var (connection, transaction, facts) = await BeginWriteAsync(cancellationToken);
         await using (connection)
         await using (transaction)
+        await using (facts)
         {
             long reused = await connection.ExecuteAsync(ReuseEmbeddingsSql, new { c = collectionId, m = model }, transaction);
             if (reused > 0)
             {
-                await BumpGenerationAsync(connection, transaction, collectionId);
+                await facts.BumpGenerationAsync(collectionId);
             }
-            await transaction.CommitAsync(cancellationToken);
+            await facts.CommitAsync(cancellationToken);
             return reused;
         }
     }
@@ -287,16 +290,17 @@ public sealed partial class SqliteIndexStore
     /// <summary>Native sweep by run number: documents written during the run carry its number in the same transaction.</summary>
     protected override async ValueTask<SweepRun> BeginRunCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken)
     {
-        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        var (connection, transaction, facts) = await BeginWriteAsync(cancellationToken);
         await using (connection)
         await using (transaction)
+        await using (facts)
         {
             var run = await connection.ExecuteScalarAsync<long>(
                 "INSERT INTO sweep_runs(collection_id, source_id, last_run) VALUES(@c, @s, 1) " +
                 "ON CONFLICT(collection_id, source_id) DO UPDATE SET last_run = last_run + 1; " +
                 "SELECT last_run FROM sweep_runs WHERE collection_id = @c AND source_id = @s;",
                 new { c = collectionId, s = SourceText(sourceId) }, transaction);
-            await transaction.CommitAsync(cancellationToken);
+            await facts.CommitAsync(cancellationToken);
             return new SweepRun(collectionId, sourceId, run, this);
         }
     }
@@ -305,16 +309,17 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {
         EnsureOwnRun(run);
-        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        var (connection, transaction, facts) = await BeginWriteAsync(cancellationToken);
         await using (connection)
         await using (transaction)
+        await using (facts)
         {
             await FillKeyTableAsync(connection, transaction, keys, cancellationToken);
             await connection.ExecuteAsync(
                 "UPDATE documents SET seen_run = @run WHERE collection_id = @c AND source_id = @s AND seen_run < @run " +
                 "AND doc_key IN (SELECT k FROM temp.work_keys);",
                 new { run = run.RunId, c = run.CollectionId, s = SourceText(run.SourceId) }, transaction);
-            await transaction.CommitAsync(cancellationToken);
+            await facts.CommitAsync(cancellationToken);
         }
     }
 
@@ -322,18 +327,19 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<int> RemoveUnseenCoreAsync(SweepRun run, CancellationToken cancellationToken)
     {
         EnsureOwnRun(run);
-        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        var (connection, transaction, facts) = await BeginWriteAsync(cancellationToken);
         await using (connection)
         await using (transaction)
+        await using (facts)
         {
-            var removed = await DeleteDocumentsWhereAsync(connection, transaction,
+            var removed = await DeleteDocumentsWhereAsync(connection, transaction, facts,
                 "collection_id = @c AND source_id = @s AND seen_run < @run",
                 new { run = run.RunId, c = run.CollectionId, s = SourceText(run.SourceId) });
             if (removed > 0)
             {
-                await BumpGenerationAsync(connection, transaction, run.CollectionId);
+                await facts.BumpGenerationAsync(run.CollectionId);
             }
-            await transaction.CommitAsync(cancellationToken);
+            await facts.CommitAsync(cancellationToken);
             return removed;
         }
     }
@@ -355,7 +361,10 @@ public sealed partial class SqliteIndexStore
                 "(SELECT IFNULL(SUM(LENGTH(e.vector)), 0) FROM embeddings e JOIN chunks c ON c.id = e.chunk_id " +
                 "  JOIN documents d ON d.id = c.document_id WHERE d.collection_id = @c);",
                 new { c = collectionId }, cancellationToken: cancellationToken));
-        return new StoreStatistics(row.Documents, row.Chunks, row.Vectors, row.TextBytes + row.VectorBytes);
+        return new StoreStatistics(row.Documents, row.Chunks, row.Vectors, row.TextBytes + row.VectorBytes)
+        {
+            Facts = await CountFactsAsync(connection, collectionId, cancellationToken),
+        };
     }
 
     // ---------------------------------------------------------------- transfer
@@ -390,6 +399,7 @@ public sealed partial class SqliteIndexStore
                             HeadingPath = chunk.HeadingPath,
                             Page = chunk.Page,
                         })],
+                        FactSets = await ReadDocumentFactSetsAsync(document.Id, cancellationToken),
                     },
                     vectors), cancellationToken);
             }
@@ -412,13 +422,15 @@ public sealed partial class SqliteIndexStore
                 rejected.Add(new DocumentRejection(document.CollectionId, document.SourceId, document.Key, reason));
                 continue;
             }
-            // One transaction per document: the document, its chunks and its vectors become visible together.
-            var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+            // One transaction per document: the document, its chunks, vectors and facts become visible together.
+            var (connection, transaction, facts) = await BeginWriteAsync(cancellationToken);
             await using (connection)
             await using (transaction)
+            await using (facts)
             {
                 long documentId;
-                var writer = new DocumentWriter(connection, transaction);
+                await PrepareFactsAsync(facts, [document], cancellationToken);
+                var writer = new DocumentWriter(connection, transaction, facts);
                 await using (writer)
                 {
                     documentId = await writer.WriteAsync(document, document.Chunks, cancellationToken);
@@ -445,8 +457,8 @@ public sealed partial class SqliteIndexStore
                     await insert.ExecuteNonQueryAsync(cancellationToken);
                     vectors++;
                 }
-                await BumpGenerationAsync(connection, transaction, document.CollectionId);
-                await transaction.CommitAsync(cancellationToken);
+                await facts.BumpGenerationAsync(document.CollectionId);
+                await facts.CommitAsync(cancellationToken);
             }
             documents++;
             collections.Add(document.CollectionId);
@@ -459,9 +471,10 @@ public sealed partial class SqliteIndexStore
     /// <inheritdoc/>
     protected override async ValueTask ReplaceGraphCoreAsync(string collectionId, GraphData graph, CancellationToken cancellationToken)
     {
-        var (connection, transaction) = await BeginWriteAsync(cancellationToken);
+        var (connection, transaction, facts) = await BeginWriteAsync(cancellationToken);
         await using (connection)
         await using (transaction)
+        await using (facts)
         {
             await connection.ExecuteAsync("DELETE FROM graph_nodes WHERE collection_id = @c;", new { c = collectionId }, transaction);
             await connection.ExecuteAsync("DELETE FROM graph_edges WHERE collection_id = @c;", new { c = collectionId }, transaction);
@@ -485,8 +498,8 @@ public sealed partial class SqliteIndexStore
                     "INSERT INTO graph_edges(collection_id, from_id, to_id, kind) VALUES(@c, @from, @to, @kind);",
                     new { c = collectionId, from = edge.FromId, to = edge.ToId, kind = edge.Kind }, transaction);
             }
-            await BumpGenerationAsync(connection, transaction, collectionId);
-            await transaction.CommitAsync(cancellationToken);
+            await facts.BumpGenerationAsync(collectionId);
+            await facts.CommitAsync(cancellationToken);
         }
     }
 

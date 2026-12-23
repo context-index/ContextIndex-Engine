@@ -25,6 +25,20 @@ New public API, no change of existing signatures, stored data or schema versions
   branch points to, which licence the repository states and whether its files need an account; `ReadFileAsync` reads a small file such as
   `config.json` up to a limit. Both use the `HttpClient`, the access token and the allowed hosts of the application. `docs/PACKAGES.md`,
   "Installing models".
+- Facts of a document (`ContextIndex.Engine.Abstractions`, both stores): what a document states, stored with it and gone with it. New are the types in
+  `ContextIndex.Engine.Facts`, `IndexDocument.FactSets`, six members of `IndexStoreBase` (`ReplaceFactSetsAsync`, `DeleteFactSetsAsync`,
+  `GetFactSetStatesAsync`, `GetPendingFactsPageAsync`, `FindFactsAsync`, `SetFactLinksAsync`), `StoreFeature.Facts` and `StoreStatistics.Facts`. The
+  application defines the kinds and keys. The first write of facts creates the tables, with a version of their own. `docs/PACKAGES.md`, "Facts".
+- The index run does not produce facts yet, and `RebuildAsync` does not copy them: after a rebuild they are pending
+  (`GetPendingFactsPageAsync`), and the application writes them again.
+- An older engine may keep writing to the same index. The facts of the collection it changed are then no longer returned; the next write
+  discards them and publishes `FactSetsDiscarded` to the new `Events` property of `SqliteIndexStore` and `PostgreSqlIndexStore`.
+- Signed editions with facts are refused by the `EditionVerifier` of 0.1.0-preview.4 and older. Editions without facts keep their format.
+- For a store of your own: `StoreCapabilities.AllNative` includes `Facts`. A store that returns it has to override the six new members or set
+  `Facts = CapabilityLevel.NotSupported`; `StoreCapabilityChecks` reports the difference. Better name the features one by one.
+- For a decorator of your own: `DelegatingIndexStore` passes facts on unchanged. A decorator that changes or encrypts values has to override the
+  new members too. `ValueProtectingIndexStore` does.
+- `ContextIndex.Engine.Testing`: `FactStoreContractTests` checks a store with the feature.
 
 ## 0.1.0-preview.4 (2026-12-23)
 

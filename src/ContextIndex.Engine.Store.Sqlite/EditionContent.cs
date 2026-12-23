@@ -67,11 +67,26 @@ internal sealed class EditionContent : IAsyncDisposable
         new("sqlite_stat1", ["tbl", "idx", "stat"], "tbl, idx, stat"),
     ];
 
+    /// <summary>
+    /// The tables of the facts, which only an index with facts has (<see cref="SqliteFactSchema"/>). They come after all others, so the hash of
+    /// an edition without facts is the one of an engine that does not know them.
+    /// </summary>
+    public static readonly EditionTable[] FactTables =
+    [
+        new("fact_sets", ["id", "document_id", "producer", "version", "problem", "fact_count"], "id"),
+        new("facts",
+            ["id", "set_id", "document_id", "kind", "fact_key", "target", "name", "name_folded", "parent", "certainty", "ordinal", "line_start",
+             "line_end", "page", "attributes", "link_collection", "link_key", "link_state"], "id"),
+        new("fact_state", ["collection_id", "generation"], "collection_id"),
+    ];
+
     private static readonly HashSet<string> AllowedObjects =
     [
         .. Tables.Select(table => "table " + table.Name), "table chunks_fts", "table " + ManifestTable,
         "index sqlite_autoindex_documents_1", "index sqlite_autoindex_chunks_1", "index documents_collection_kind",
         "index chunks_text_hash", "index embeddings_model", "index graph_edges_collection",
+        .. FactTables.Select(table => "table " + table.Name), "index sqlite_autoindex_fact_sets_1",
+        "index facts_set", "index facts_key", "index facts_target", "index facts_name", "index facts_parent", "index facts_link",
     ];
 
     private readonly SqliteConnection _connection;
@@ -180,9 +195,9 @@ internal sealed class EditionContent : IAsyncDisposable
     public string HashRows()
     {
         using var hash = new Digest("content");
-        foreach (var table in Tables)
+        foreach (var table in (EditionTable[])[.. Tables, .. FactTables])
         {
-            if (!table.IsOptional || Exists(table.Name))
+            if ((!table.IsOptional && !FactTables.Contains(table)) || Exists(table.Name))
             {
                 Append(hash, table.Name, table.Columns.Length, table.Select);
             }

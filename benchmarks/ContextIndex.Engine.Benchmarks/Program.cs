@@ -20,6 +20,11 @@ switch (args)
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         await SearchQuality.RunAsync(models);
         return 0;
+    case ["facts", .. var size]:
+        await FactStorage.RunAsync(
+            size.Length > 0 ? int.Parse(size[0], CultureInfo.InvariantCulture) : 1_000_000,
+            size.Length > 1 ? int.Parse(size[1], CultureInfo.InvariantCulture) : 1);
+        return 0;
     case ["value-protection", .. var scale]:
         await ValueProtection.RunAsync(
             scale.Length > 0 ? int.Parse(scale[0], CultureInfo.InvariantCulture) : 10_000,
@@ -34,6 +39,7 @@ switch (args)
     default:
         Console.Error.WriteLine(
             "Usage: all [--only <areas>] [--work <folder>] [--results <folder>] [--repetitions <n>] [--max-count <n>] "
-            + "[--max-memory-load <percent>] | summary [<folder>] | search-quality <models folder> | value-protection [<passages> [<repetitions>]] | [--large]");
+            + "[--max-memory-load <percent>] | summary [<folder>] | search-quality <models folder> | value-protection [<passages> [<repetitions>]] | "
+            + "facts [<facts> [<collections>]] | [--large]");
         return 2;
 }

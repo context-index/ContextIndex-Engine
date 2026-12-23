@@ -70,6 +70,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         {
             return await OpenSnapshotReaderAsync(cancellationToken);
         }
+        _mayUpgrade = policy == StoreUpgradePolicy.AllowUpgrades;
         var exists = _openEdition is not null || File.Exists(_path);
         if (!exists && (mode == StoreOpenMode.ReadOnly || policy == StoreUpgradePolicy.NoUpgrades))
         {
@@ -245,15 +246,18 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         }
     }
 
-    /// <summary>Opens a connection with an IMMEDIATE transaction (one writer at a time).</summary>
-    private async ValueTask<(SqliteConnection Connection, SqliteTransaction Transaction)> BeginWriteAsync(
+    /// <summary>
+    /// Opens a connection with an IMMEDIATE transaction (one writer at a time). Commit and raise the generation through
+    /// <see cref="FactWriter"/>.
+    /// </summary>
+    private async ValueTask<(SqliteConnection Connection, SqliteTransaction Transaction, FactWriter Facts)> BeginWriteAsync(
         CancellationToken cancellationToken)
     {
         var connection = await OpenConnectionAsync(cancellationToken);
         try
         {
             var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
-            return (connection, transaction);
+            return (connection, transaction, await FactWriter.BeginAsync(this, connection, transaction, cancellationToken));
         }
         catch
         {
@@ -261,12 +265,6 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             throw;
         }
     }
-
-    private static Task BumpGenerationAsync(SqliteConnection connection, SqliteTransaction transaction, string collectionId) =>
-        connection.ExecuteAsync(
-            "INSERT INTO generations(collection_id, generation) VALUES(@collectionId, 1) " +
-            "ON CONFLICT(collection_id) DO UPDATE SET generation = generation + 1;",
-            new { collectionId }, transaction);
 
     private static string SourceText(Guid sourceId) => sourceId.ToString("D", CultureInfo.InvariantCulture);
 
@@ -310,9 +308,11 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         }
     }
 
-    /// <summary>Deletes the documents matching <paramref name="where"/> with their chunks, search rows and vectors. Returns the count.</summary>
+    /// <summary>
+    /// Deletes the documents matching <paramref name="where"/> with their chunks, search rows, vectors and facts. Returns the count.
+    /// </summary>
     private static async Task<int> DeleteDocumentsWhereAsync(
-        SqliteConnection connection, SqliteTransaction transaction, string where, object parameters)
+        SqliteConnection connection, SqliteTransaction transaction, FactWriter facts, string where, object parameters)
     {
         await connection.ExecuteAsync("DROP TABLE IF EXISTS temp.doomed;", transaction: transaction);
         await connection.ExecuteAsync(
@@ -321,6 +321,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         await connection.ExecuteAsync($"DELETE FROM embeddings WHERE chunk_id IN ({chunkIds});", transaction: transaction);
         await connection.ExecuteAsync($"DELETE FROM chunks_fts WHERE rowid IN ({chunkIds});", transaction: transaction);
         await connection.ExecuteAsync("DELETE FROM chunks WHERE document_id IN (SELECT id FROM temp.doomed);", transaction: transaction);
+        await facts.DeleteDoomedAsync();
         var deleted = await connection.ExecuteAsync(
             "DELETE FROM documents WHERE id IN (SELECT id FROM temp.doomed);", transaction: transaction);
         await connection.ExecuteAsync("DROP TABLE temp.doomed;", transaction: transaction);

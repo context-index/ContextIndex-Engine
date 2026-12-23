@@ -103,6 +103,7 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
             [StoreFeature.Graph] = async () => await store.GetGraphAsync(CollectionA, Ct),
             [StoreFeature.VectorRead] = async () => await store.GetVectorsAsync(CollectionA, Model, [1], Ct),
             [StoreFeature.InstanceId] = async () => await store.RenewInstanceIdAsync(Ct),
+            [StoreFeature.Facts] = async () => await store.FindFactsAsync(new Facts.FactQuery(new SearchFilter([CollectionA])), Ct),
         };
         Assert.Equal(Enum.GetValues<StoreFeature>().Length, calls.Count);
         foreach (var (feature, call) in calls.Where(c => store.Capabilities.Get(c.Key) == CapabilityLevel.NotSupported))
