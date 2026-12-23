@@ -441,8 +441,24 @@ Windows assigns anew at every start.
 `Status.Warning` carries `GpuAdapterMissing`.
 
 Measured speeds and hardware profiles are kept under the device id `directml:<id>`, so they stay with the card. Those kept under `directml:0` are
-not carried over. An application with ids of its own can find the card by `VendorId`, `DeviceId`, `PciAddress` and `Name` and store the new id.
-CUDA devices of ONNX Runtime (`Cuda(index)`) have no stable id yet.
+not carried over. CUDA devices of ONNX Runtime (`Cuda(index)`) have no stable id yet.
+
+**Ids of the application.** An application that has stored ids in a format of its own keeps them. It names the device and picks the adapter:
+
+```csharp
+// storedId: "10de-2c59@0000:01:00.0", for example. The engine never reads it.
+var device = ExecutionProviders.DirectMlAdapter(storedId, adapters =>
+    adapters.FirstOrDefault(adapter => $"{adapter.VendorId:x4}-{adapter.DeviceId:x4}@{adapter.PciAddress}" == storedId));
+```
+
+The function is asked at every load, with the adapters that are there now. Null, or an adapter that is not in the list, means that the card is
+missing, as above. When the function throws, the device is `Failed` and the next one is tried. Statuses, measured speeds and hardware
+profiles name the device `directml:<storedId>`.
+
+`GpuAdapter.AdapterLuid` (Windows) finds the same card in the list of another Windows API or of another runtime in the same process. Windows
+assigns it anew at every start: never store it. `GpuAdapter.SharedMemoryBytes` is the memory of the computer the adapter may use besides its
+own, which for an integrated GPU is most of it. llama.cpp's adapters have both values on Windows when the card was found in DXGI. Neither
+is part of the id. Both take part in the equality of the record, so compare cards by `Id`.
 
 The id is the same on every start of the machine. It contains no serial number, but it can recognise a machine: keep it local.
 

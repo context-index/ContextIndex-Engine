@@ -7,6 +7,17 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
+## Unreleased
+
+New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
+
+- Graphics adapters under ids of the application (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.DirectMlAdapter(hostId, pick)`.
+  An application that has stored ids in a format of its own picks the adapter itself at every load; the engine never reads the id. A card
+  that is missing is reported with `GpuAdapterMissing` as before, and no other GPU takes its place.
+- `GpuAdapter.AdapterLuid` and `GpuAdapter.SharedMemoryBytes` (`ContextIndex.Engine.Abstractions`), filled on Windows by
+  `ExecutionProviders.DirectMlAdapters()` and `LlamaCppGpus.List()`. The ids of adapters do not change. `ToString()` and the equality of the
+  record include the new values: compare cards by `Id`.
+
 ## 0.1.0-preview.3 (2026-12-22)
 
 No change of existing signatures, stored data or schema versions. No index rebuild is required.

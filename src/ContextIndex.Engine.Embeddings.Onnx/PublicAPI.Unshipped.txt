@@ -101,6 +101,7 @@ static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cpu.get -> Context
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cuda(int deviceIndex = 0) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMl(int deviceIndex = 0) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMlAdapter(string! adapterId) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
+static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMlAdapter(string! hostId, System.Func<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!, ContextIndex.Engine.GpuAdapter?>! pick) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMlAdapters() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.operator !=(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.operator ==(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? right) -> bool
