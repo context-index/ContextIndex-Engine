@@ -246,6 +246,128 @@ public sealed class HuggingFaceClientTests : ModelFixture
         await Assert.ThrowsAsync<ArgumentException>(async () => await Client().ListFilesAsync("../name", cancellationToken: Ct));
     }
 
+    private void AnswerWith(string json, string revision = "main") =>
+        _server.Files[$"/api/models/owner/name/revision/{revision}"] = Encoding.UTF8.GetBytes(json);
+
+    private static readonly string Commit = new('b', 40);
+
+    private static async Task<ModelException> RefusedAsync(string code, Func<Task> call)
+    {
+        var exception = await Assert.ThrowsAsync<ModelException>(call);
+        Assert.Equal(code, exception.ErrorCode);
+        return exception;
+    }
+
+    [Theory]
+    [InlineData("""{ "sha": "$", "id": "owner/name", "gated": false, "private": false, "cardData": { "license": "apache-2.0" }, "tags": ["license:mit"] }""", "apache-2.0", false)]
+    [InlineData("""{ "sha": "$", "gated": "manual", "cardData": { "license": ["mit"] } }""", "mit", true)]
+    [InlineData("""{ "sha": "$", "gated": "auto", "cardData": null, "tags": ["onnx", "license:other", 5] }""", "other", true)]
+    [InlineData("""{ "sha": "$", "private": true, "cardData": { "license": ["mit", "apache-2.0"] } }""", null, true)]
+    [InlineData("""{ "sha": "$", "gated": null, "cardData": { "license": "<b>free</b>" } }""", null, false)]
+    [InlineData("""{ "sha": "$", "cardData": [], "tags": "x" }""", null, false)]
+    public async Task A_repository_says_its_commit_licence_and_access(string answer, string? licence, bool requiresAccess)
+    {
+        AnswerWith(answer.Replace("$", Commit, StringComparison.Ordinal));
+        Assert.Equal(new HuggingFaceRepository("owner/name", Commit, licence, requiresAccess), await Client().GetRepositoryAsync("owner/name", cancellationToken: Ct));
+        var request = Assert.Single(_server.Requests);
+        Assert.Equal("Bearer " + Token, request.Authorization);
+    }
+
+    [Theory]
+    [InlineData("new-owner/new.name", "new-owner/new.name")]
+    [InlineData("../name", "owner/name")]
+    [InlineData("https://example.org/a", "owner/name")]
+    public async Task A_renamed_repository_has_its_new_name_and_an_unusable_one_is_ignored(string id, string expected)
+    {
+        AnswerWith($$"""{ "sha": "{{Commit}}", "id": "{{id}}" }""", "refs%2Fpr%2F1");
+        Assert.Equal(expected, (await Client().GetRepositoryAsync("owner/name", "refs/pr/1", Ct)).Id);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("5")]
+    [InlineData("{\"sha\":\"main\"}")]
+    [InlineData("{\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cardData\":{\"license\":\"\\ud800\"}}")]
+    [InlineData("<html>")]
+    public async Task An_invalid_answer_about_a_repository_has_a_code(string answer)
+    {
+        AnswerWith(answer);
+        await RefusedAsync(EngineMessageCodes.ModelDownloadFailed, () => Client().GetRepositoryAsync("owner/name", cancellationToken: Ct));
+    }
+
+    [Fact]
+    public async Task A_small_file_is_read_up_to_its_limit()
+    {
+        var content = Encoding.UTF8.GetBytes("""{ "hidden_size": 384 }""");
+        _server.Files[$"/owner/name/resolve/{Commit}/1_Pooling/my%20config.json"] = content;
+        _server.Files["/owner/name/resolve/refs%2Fpr%2F1/config.json"] = content;
+
+        Assert.Equal(content, await Client().ReadFileAsync("owner/name", Commit, "1_Pooling/my config.json", content.Length, Ct));
+        Assert.Equal(content, await Client().ReadFileAsync("owner/name", "refs/pr/1", "config.json", int.MaxValue, Ct));
+
+        var stated = await RefusedAsync(EngineMessageCodes.ModelDownloadFailed,
+            () => Client().ReadFileAsync("owner/name", "refs/pr/1", "config.json", content.Length - 1, Ct));
+        Assert.Equal("file too large", stated.EngineMessage.Args["Reason"]);
+        // The length is not stated here: the limit counts what arrives.
+        _server.CutAfter = content.Length - 1;
+        var counted = await RefusedAsync(EngineMessageCodes.ModelDownloadFailed,
+            () => Client().ReadFileAsync("owner/name", "refs/pr/1", "config.json", 5, Ct));
+        Assert.Equal("file too large", counted.EngineMessage.Args["Reason"]);
+    }
+
+    [Fact]
+    public async Task A_small_file_follows_the_rules_of_a_download()
+    {
+        _server.Files[$"/owner/name/resolve/{Commit}/config.json"] = [1, 2, 3];
+        _server.RedirectFilesTo = "https://cdn-lfs.hf.co/blob";
+        Assert.Equal([1, 2, 3], await Client().ReadFileAsync("owner/name", Commit, "config.json", 10, Ct));
+        Assert.Equal(["Bearer " + Token, null], _server.Requests.Select(request => request.Authorization));
+
+        _server.RedirectFilesTo = "https://example.org/blob";
+        await RefusedAsync(EngineMessageCodes.ModelDownloadHostRefused, () => Client().ReadFileAsync("owner/name", Commit, "config.json", 10, Ct));
+        Assert.Equal(3, _server.Requests.Count);
+
+        _server.RedirectFilesTo = null;
+        var missing = await RefusedAsync(EngineMessageCodes.ModelFileMissing, () => Client().ReadFileAsync("owner/name", Commit, "modules.json", 10, Ct));
+        Assert.Equal("modules.json", missing.EngineMessage.Args["File"]);
+        _server.Status = HttpStatusCode.Forbidden;
+        await RefusedAsync(EngineMessageCodes.ModelDownloadDenied, () => Client().ReadFileAsync("owner/name", Commit, "config.json", 10, Ct));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_small_file_that_does_not_arrive_has_a_code(bool hangs)
+    {
+        _server.Files[$"/owner/name/resolve/{Commit}/config.json"] = new byte[100];
+        (_server.CutAfter, _server.CutThrows, _server.CutHangs) = (10, !hangs, hangs);
+        var client = Client(new HuggingFaceOptions { ListTimeout = TimeSpan.FromMilliseconds(hangs ? 200 : 30_000) });
+        var failed = await RefusedAsync(EngineMessageCodes.ModelDownloadFailed, () => client.ReadFileAsync("owner/name", Commit, "config.json", 1_000, Ct));
+        Assert.Equal(hangs ? "no answer in time" : "connection lost", failed.EngineMessage.Args["Reason"]);
+    }
+
+    [Fact]
+    public async Task Arguments_that_lead_to_another_address_are_refused_before_a_request()
+    {
+        var client = Client();
+        foreach (var repository in new[] { "name", "../name", "owner/name/x", "owner/..", "" })
+        {
+            await Assert.ThrowsAsync<ArgumentException>("repository", () => client.GetRepositoryAsync(repository, cancellationToken: Ct));
+            await Assert.ThrowsAsync<ArgumentException>("repository", () => client.ReadFileAsync(repository, Commit, "config.json", 10, Ct));
+        }
+        foreach (var revision in new[] { "", " ", ".", ".." })
+        {
+            await Assert.ThrowsAsync<ArgumentException>("revision", () => client.GetRepositoryAsync("owner/name", revision, Ct));
+            await Assert.ThrowsAsync<ArgumentException>("revision", () => client.ReadFileAsync("owner/name", revision, "config.json", 10, Ct));
+        }
+        foreach (var path in new[] { "", "/config.json", "../config.json", "a//b", "a\\b", "a?b", "https://example.org/a" })
+        {
+            await Assert.ThrowsAsync<ArgumentException>("path", () => client.ReadFileAsync("owner/name", Commit, path, 10, Ct));
+        }
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>("maxBytes", () => client.ReadFileAsync("owner/name", Commit, "config.json", 0, Ct));
+        Assert.Empty(_server.Requests);
+    }
+
     private sealed record Request(Uri Uri, string? Authorization, long? RangeStart);
 
     private sealed class FakeServer : HttpMessageHandler

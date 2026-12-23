@@ -95,6 +95,8 @@ What the files need from the system:
   older than the managed part needs ([PACKAGES.md](PACKAGES.md), "Search by meaning"). Keyword search does not need it. The older
   `onnxruntime.dll` in the system folder of Windows 11 is never used: it does not fit and would end the process. An application that
   registers its own resolver for ONNX Runtime, or uses ONNX Runtime before the engine does, decides for itself.
+- A GPU on Windows needs a `DirectML.dll` of version 1.14.0 or newer. With an older one, for example that of Windows 10, the device fails with
+  `EmbeddingDirectMlTooOld` ([PACKAGES.md](PACKAGES.md), "The DirectML library").
 - A test with `[RequiresNative("<package>")]` is reported as skipped, with the reason, when the referenced package has no file for the platform.
   When the package has the file but it is missing or does not load, the test fails.
 - `NativeRuntimeTests` fails when ONNX Runtime gains or loses a platform, so a lost platform cannot hide behind skipped tests.

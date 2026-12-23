@@ -205,8 +205,8 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
     /// <summary>The model is disposed when its last user leaves; guarded by the provider.</summary>
     public bool Retired { get; set; }
 
-    /// <summary>Loaded without the GPUs of the devices, because the resource budget did not allow them.</summary>
-    public bool WithoutGpu { get; init; }
+    /// <summary>What the resource budget allowed at the load, as far as the devices have such kinds (<see cref="DeviceChoice.Relevant"/>).</summary>
+    public required AllowedDevices Allowed { get; init; }
 
     /// <summary>What became of the devices at the load and since; guarded by the provider.</summary>
     public required IReadOnlyList<EmbeddingDeviceStatus> Statuses { get; set; }

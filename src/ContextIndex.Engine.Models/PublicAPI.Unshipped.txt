@@ -2,9 +2,11 @@
 const ContextIndex.Engine.Models.ModelCatalog.DefaultSearchModelId = "multilingual-e5-small" -> string!
 const ContextIndex.Engine.Models.ModelFormats.OnnxEmbedding = "onnx-embedding-1" -> string!
 ContextIndex.Engine.Models.HuggingFaceClient
+ContextIndex.Engine.Models.HuggingFaceClient.GetRepositoryAsync(string! repository, string! revision = "main", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Models.HuggingFaceRepository!>!
 ContextIndex.Engine.Models.HuggingFaceClient.HuggingFaceClient(System.Net.Http.HttpClient! http, ContextIndex.Engine.Models.HuggingFaceOptions? options = null) -> void
 ContextIndex.Engine.Models.HuggingFaceClient.ListFilesAsync(string! repository, string! revision = "main", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.HuggingFaceFileList!>
 ContextIndex.Engine.Models.HuggingFaceClient.OpenAsync(ContextIndex.Engine.Models.ModelManifest! model, ContextIndex.Engine.Models.ModelFile! file, long offset, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelContent!>
+ContextIndex.Engine.Models.HuggingFaceClient.ReadFileAsync(string! repository, string! revision, string! path, int maxBytes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<byte[]!>!
 ContextIndex.Engine.Models.HuggingFaceClient.SupportsResume.get -> bool
 ContextIndex.Engine.Models.HuggingFaceFile
 ContextIndex.Engine.Models.HuggingFaceFile.<Clone>$() -> ContextIndex.Engine.Models.HuggingFaceFile!
@@ -40,6 +42,19 @@ ContextIndex.Engine.Models.HuggingFaceOptions.GetAccessTokenAsync.init -> void
 ContextIndex.Engine.Models.HuggingFaceOptions.HuggingFaceOptions() -> void
 ContextIndex.Engine.Models.HuggingFaceOptions.ListTimeout.get -> System.TimeSpan
 ContextIndex.Engine.Models.HuggingFaceOptions.ListTimeout.init -> void
+ContextIndex.Engine.Models.HuggingFaceRepository
+ContextIndex.Engine.Models.HuggingFaceRepository.<Clone>$() -> ContextIndex.Engine.Models.HuggingFaceRepository!
+ContextIndex.Engine.Models.HuggingFaceRepository.Deconstruct(out string! Id, out string! Revision, out string? Licence, out bool RequiresAccess) -> void
+ContextIndex.Engine.Models.HuggingFaceRepository.Equals(ContextIndex.Engine.Models.HuggingFaceRepository? other) -> bool
+ContextIndex.Engine.Models.HuggingFaceRepository.HuggingFaceRepository(string! Id, string! Revision, string? Licence, bool RequiresAccess) -> void
+ContextIndex.Engine.Models.HuggingFaceRepository.Id.get -> string!
+ContextIndex.Engine.Models.HuggingFaceRepository.Id.init -> void
+ContextIndex.Engine.Models.HuggingFaceRepository.Licence.get -> string?
+ContextIndex.Engine.Models.HuggingFaceRepository.Licence.init -> void
+ContextIndex.Engine.Models.HuggingFaceRepository.RequiresAccess.get -> bool
+ContextIndex.Engine.Models.HuggingFaceRepository.RequiresAccess.init -> void
+ContextIndex.Engine.Models.HuggingFaceRepository.Revision.get -> string!
+ContextIndex.Engine.Models.HuggingFaceRepository.Revision.init -> void
 ContextIndex.Engine.Models.IModelCatalog
 ContextIndex.Engine.Models.IModelCatalog.Find(string! id) -> ContextIndex.Engine.Models.ModelManifest?
 ContextIndex.Engine.Models.IModelCatalog.Models.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.ModelManifest!>!
@@ -223,6 +238,9 @@ override ContextIndex.Engine.Models.HuggingFaceFileList.ToString() -> string!
 override ContextIndex.Engine.Models.HuggingFaceOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.Models.HuggingFaceOptions.GetHashCode() -> int
 override ContextIndex.Engine.Models.HuggingFaceOptions.ToString() -> string!
+override ContextIndex.Engine.Models.HuggingFaceRepository.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.HuggingFaceRepository.GetHashCode() -> int
+override ContextIndex.Engine.Models.HuggingFaceRepository.ToString() -> string!
 override ContextIndex.Engine.Models.ModelFile.Equals(object? obj) -> bool
 override ContextIndex.Engine.Models.ModelFile.GetHashCode() -> int
 override ContextIndex.Engine.Models.ModelFile.ToString() -> string!
@@ -258,6 +276,8 @@ static ContextIndex.Engine.Models.HuggingFaceFileList.operator !=(ContextIndex.E
 static ContextIndex.Engine.Models.HuggingFaceFileList.operator ==(ContextIndex.Engine.Models.HuggingFaceFileList? left, ContextIndex.Engine.Models.HuggingFaceFileList? right) -> bool
 static ContextIndex.Engine.Models.HuggingFaceOptions.operator !=(ContextIndex.Engine.Models.HuggingFaceOptions? left, ContextIndex.Engine.Models.HuggingFaceOptions? right) -> bool
 static ContextIndex.Engine.Models.HuggingFaceOptions.operator ==(ContextIndex.Engine.Models.HuggingFaceOptions? left, ContextIndex.Engine.Models.HuggingFaceOptions? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceRepository.operator !=(ContextIndex.Engine.Models.HuggingFaceRepository? left, ContextIndex.Engine.Models.HuggingFaceRepository? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceRepository.operator ==(ContextIndex.Engine.Models.HuggingFaceRepository? left, ContextIndex.Engine.Models.HuggingFaceRepository? right) -> bool
 static ContextIndex.Engine.Models.ModelCatalog.BuiltIn.get -> ContextIndex.Engine.Models.ModelCatalog!
 static ContextIndex.Engine.Models.ModelFile.operator !=(ContextIndex.Engine.Models.ModelFile? left, ContextIndex.Engine.Models.ModelFile? right) -> bool
 static ContextIndex.Engine.Models.ModelFile.operator ==(ContextIndex.Engine.Models.ModelFile? left, ContextIndex.Engine.Models.ModelFile? right) -> bool
