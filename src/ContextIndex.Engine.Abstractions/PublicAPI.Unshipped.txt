@@ -148,6 +148,28 @@ ContextIndex.Engine.DocumentState.Key.get -> string!
 ContextIndex.Engine.DocumentState.Key.init -> void
 ContextIndex.Engine.DocumentState.SourceId.get -> System.Guid
 ContextIndex.Engine.DocumentState.SourceId.init -> void
+ContextIndex.Engine.Embeddings.DeviceVectorComparison
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.<Clone>$() -> ContextIndex.Engine.Embeddings.DeviceVectorComparison!
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.Deconstruct(out string! DeviceId, out string! SpaceId, out double MinCosine, out ContextIndex.Engine.Embeddings.DeviceVectorReference Reference) -> void
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.DeviceId.get -> string!
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.DeviceId.init -> void
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.DeviceVectorComparison(string! DeviceId, string! SpaceId, double MinCosine, ContextIndex.Engine.Embeddings.DeviceVectorReference Reference) -> void
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.Equals(ContextIndex.Engine.Embeddings.DeviceVectorComparison? other) -> bool
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.MinCosine.get -> double
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.MinCosine.init -> void
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.Reference.get -> ContextIndex.Engine.Embeddings.DeviceVectorReference
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.Reference.init -> void
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.SpaceId.get -> string!
+ContextIndex.Engine.Embeddings.DeviceVectorComparison.SpaceId.init -> void
+ContextIndex.Engine.Embeddings.DeviceVectorDecision
+ContextIndex.Engine.Embeddings.DeviceVectorDecision.QueriesOnly = 2 -> ContextIndex.Engine.Embeddings.DeviceVectorDecision
+ContextIndex.Engine.Embeddings.DeviceVectorDecision.Refuse = 0 -> ContextIndex.Engine.Embeddings.DeviceVectorDecision
+ContextIndex.Engine.Embeddings.DeviceVectorDecision.Use = 1 -> ContextIndex.Engine.Embeddings.DeviceVectorDecision
+ContextIndex.Engine.Embeddings.DeviceVectorDecision.UseAndMark = 3 -> ContextIndex.Engine.Embeddings.DeviceVectorDecision
+ContextIndex.Engine.Embeddings.DeviceVectorPolicies
+ContextIndex.Engine.Embeddings.DeviceVectorReference
+ContextIndex.Engine.Embeddings.DeviceVectorReference.LostDevice = 1 -> ContextIndex.Engine.Embeddings.DeviceVectorReference
+ContextIndex.Engine.Embeddings.DeviceVectorReference.Stored = 0 -> ContextIndex.Engine.Embeddings.DeviceVectorReference
 ContextIndex.Engine.Embeddings.EmbeddingDeviceState
 ContextIndex.Engine.Embeddings.EmbeddingDeviceState.Active = 0 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceState
 ContextIndex.Engine.Embeddings.EmbeddingDeviceState.Failed = 1 -> ContextIndex.Engine.Embeddings.EmbeddingDeviceState
@@ -156,6 +178,8 @@ ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus!
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.BatchIndependent.get -> bool
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.BatchIndependent.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.Decision.get -> ContextIndex.Engine.Embeddings.DeviceVectorDecision?
+ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.Decision.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.Deconstruct(out string! DeviceId, out ContextIndex.Engine.Embeddings.EmbeddingDeviceState State) -> void
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.DeviceId.get -> string!
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.DeviceId.init -> void
@@ -167,6 +191,8 @@ ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.MinCosine.get -> double?
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.MinCosine.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.State.get -> ContextIndex.Engine.Embeddings.EmbeddingDeviceState
 ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.State.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.StoredCosine.get -> double?
+ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.StoredCosine.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingException
 ContextIndex.Engine.Embeddings.EmbeddingException.EmbeddingException(ContextIndex.Engine.EngineMessage! message, System.Exception? innerException = null) -> void
 ContextIndex.Engine.Embeddings.EmbeddingException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
@@ -184,6 +210,10 @@ ContextIndex.Engine.Embeddings.EmbeddingPurpose.Passage = 1 -> ContextIndex.Engi
 ContextIndex.Engine.Embeddings.EmbeddingPurpose.Query = 0 -> ContextIndex.Engine.Embeddings.EmbeddingPurpose
 ContextIndex.Engine.Embeddings.EmbeddingResult
 ContextIndex.Engine.Embeddings.EmbeddingResult.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingResult!
+ContextIndex.Engine.Embeddings.EmbeddingResult.Deviates.get -> bool
+ContextIndex.Engine.Embeddings.EmbeddingResult.Deviates.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingResult.DeviceId.get -> string?
+ContextIndex.Engine.Embeddings.EmbeddingResult.DeviceId.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingResult.Equals(ContextIndex.Engine.Embeddings.EmbeddingResult? other) -> bool
 ContextIndex.Engine.Embeddings.EmbeddingResult.Error.get -> ContextIndex.Engine.EngineMessage?
 ContextIndex.Engine.Embeddings.EmbeddingResult.Tokens.get -> int
@@ -210,6 +240,8 @@ ContextIndex.Engine.Embeddings.HardwareProfile.OperatingSystem.get -> string!
 ContextIndex.Engine.Embeddings.HardwareProfile.OperatingSystem.init -> void
 ContextIndex.Engine.Embeddings.HardwareProfile.RuntimeVersion.get -> string!
 ContextIndex.Engine.Embeddings.HardwareProfile.RuntimeVersion.init -> void
+ContextIndex.Engine.Embeddings.IDeviceVectorPolicy
+ContextIndex.Engine.Embeddings.IDeviceVectorPolicy.DecideAsync(ContextIndex.Engine.Embeddings.DeviceVectorComparison! comparison, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.DeviceVectorDecision>
 ContextIndex.Engine.Embeddings.IEmbeddingModelSource
 ContextIndex.Engine.Embeddings.IEmbeddingModelSource.FindModelFolderAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
 ContextIndex.Engine.Embeddings.IEmbeddingModelSource.OpenModelAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.ModelFolderLease?>
@@ -1471,6 +1503,9 @@ override ContextIndex.Engine.DocumentSection.ToString() -> string!
 override ContextIndex.Engine.DocumentState.Equals(object? obj) -> bool
 override ContextIndex.Engine.DocumentState.GetHashCode() -> int
 override ContextIndex.Engine.DocumentState.ToString() -> string!
+override ContextIndex.Engine.Embeddings.DeviceVectorComparison.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.DeviceVectorComparison.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.DeviceVectorComparison.ToString() -> string!
 override ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.ToString() -> string!
@@ -1743,6 +1778,12 @@ static ContextIndex.Engine.DocumentSection.operator !=(ContextIndex.Engine.Docum
 static ContextIndex.Engine.DocumentSection.operator ==(ContextIndex.Engine.DocumentSection? left, ContextIndex.Engine.DocumentSection? right) -> bool
 static ContextIndex.Engine.DocumentState.operator !=(ContextIndex.Engine.DocumentState? left, ContextIndex.Engine.DocumentState? right) -> bool
 static ContextIndex.Engine.DocumentState.operator ==(ContextIndex.Engine.DocumentState? left, ContextIndex.Engine.DocumentState? right) -> bool
+static ContextIndex.Engine.Embeddings.DeviceVectorComparison.operator !=(ContextIndex.Engine.Embeddings.DeviceVectorComparison? left, ContextIndex.Engine.Embeddings.DeviceVectorComparison? right) -> bool
+static ContextIndex.Engine.Embeddings.DeviceVectorComparison.operator ==(ContextIndex.Engine.Embeddings.DeviceVectorComparison? left, ContextIndex.Engine.Embeddings.DeviceVectorComparison? right) -> bool
+static ContextIndex.Engine.Embeddings.DeviceVectorPolicies.Default.get -> ContextIndex.Engine.Embeddings.IDeviceVectorPolicy!
+static ContextIndex.Engine.Embeddings.DeviceVectorPolicies.QueriesOnlyBelow(double minCosine) -> ContextIndex.Engine.Embeddings.IDeviceVectorPolicy!
+static ContextIndex.Engine.Embeddings.DeviceVectorPolicies.RefuseBelow(double minCosine) -> ContextIndex.Engine.Embeddings.IDeviceVectorPolicy!
+static ContextIndex.Engine.Embeddings.DeviceVectorPolicies.UseAndMarkBelow(double minCosine) -> ContextIndex.Engine.Embeddings.IDeviceVectorPolicy!
 static ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.operator !=(ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus? left, ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.operator ==(ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus? left, ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingResult.Failure(ContextIndex.Engine.EngineMessage! error) -> ContextIndex.Engine.Embeddings.EmbeddingResult!

@@ -18,6 +18,12 @@ No index rebuild is required.
 - `ContextIndex.Engine.Embeddings.Onnx`: no change of the vectors. New tests pin what applications have stored: tokens and vectors of four
   kinds of tokenizers against data written by the ContextIndex code they came from, the space ids of the built-in models, and the limit of
   0.99 for a device that does not fit the stored vectors.
+- The check of a device against the stored vectors is open to the application: `OnnxEmbeddingOptions.DeviceVectors` takes an
+  `IDeviceVectorPolicy` (`ContextIndex.Engine.Abstractions`). `DeviceVectorPolicies` has `RefuseBelow`, `QueriesOnlyBelow` and
+  `UseAndMarkBelow`. The default refuses a device below 0.99, as before. `EmbeddingDeviceStatus.StoredCosine` and `Decision` say what was
+  found; `EmbeddingResult.DeviceId` and `Deviates` say which device computed a text and whether it deviates.
+- `OnnxEmbeddingModel.SpaceVariant` gives the vectors of one model a space of their own. Without it every `VectorSpace.Id` stays the same.
+- `ToString()`, the equality and the JSON of `EmbeddingDeviceStatus` and `EmbeddingResult` include the new members.
 
 ## 0.1.0-preview.3 (2026-12-22)
 
