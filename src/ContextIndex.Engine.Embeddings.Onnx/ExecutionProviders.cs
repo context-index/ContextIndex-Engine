@@ -35,6 +35,13 @@ public interface IExecutionProviderModule
     /// </summary>
     EmbeddingDeviceTuning? Tuning => null;
 
+    /// <summary>
+    /// What is known about the device. Its kind decides which limit of <see cref="Resources.ResourceLimits"/> applies: <c>AllowNpu</c> to
+    /// <see cref="EmbeddingDeviceKind.Npu"/>, none to <see cref="EmbeddingDeviceKind.Cpu"/>, <c>AllowGpu</c> to every other one. Default: the kind is
+    /// <see cref="EmbeddingDeviceKind.Unknown"/>, so <c>cpu</c> is the processor and every other id counts as a GPU. The kind must stay the same.
+    /// </summary>
+    EmbeddingDeviceInfo Info => new(EmbeddingDeviceKind.Unknown);
+
     /// <summary>Adds the execution provider to the options of a session. An exception means that the device is not available.</summary>
     void Configure(SessionOptions options);
 }
@@ -42,15 +49,18 @@ public interface IExecutionProviderModule
 /// <summary>The execution providers the package can configure.</summary>
 public static class ExecutionProviders
 {
+    private const int NvidiaVendorId = 0x10DE;
+
     /// <summary>The processor. It works with every native ONNX Runtime package.</summary>
-    public static IExecutionProviderModule Cpu { get; } = new Module("cpu", false, static _ => { });
+    public static IExecutionProviderModule Cpu { get; } = new Module("cpu", new(EmbeddingDeviceKind.Cpu), false, static _ => { });
 
     /// <summary>
     /// A GPU through DirectML; needs <c>Microsoft.ML.OnnxRuntime.DirectML</c> and Windows. The index is a place in the current order of the
-    /// adapters: it can mean another card later. To store a choice, use <see cref="DirectMlAdapter(string)"/>.
+    /// adapters: it can mean another card later. To store a choice, use <see cref="DirectMlAdapter(string)"/>. A <c>DirectML.dll</c> that is too
+    /// old fails with <see cref="EngineMessageCodes.EmbeddingDirectMlTooOld"/> (<see cref="DirectMlLibrary"/>).
     /// </summary>
     public static IExecutionProviderModule DirectMl(int deviceIndex = 0) =>
-        new Module(Id("directml", deviceIndex), true, options => AppendDirectMl(options, deviceIndex));
+        new Module(Id("directml", deviceIndex), new(EmbeddingDeviceKind.Gpu), true, options => AppendDirectMl(options, deviceIndex));
 
     /// <summary>
     /// The GPU with this id (<see cref="GpuAdapter.Id"/>) through DirectML. It is looked for whenever the model is loaded. When it is not
@@ -81,7 +91,7 @@ public static class ExecutionProviders
 
     /// <summary>An NVIDIA GPU through CUDA; needs <c>Microsoft.ML.OnnxRuntime.Gpu.*</c> and the CUDA libraries.</summary>
     public static IExecutionProviderModule Cuda(int deviceIndex = 0) =>
-        new Module(Id("cuda", deviceIndex), true, options => options.AppendExecutionProvider_CUDA(deviceIndex));
+        new Module(Id("cuda", deviceIndex), new(EmbeddingDeviceKind.Gpu) { VendorId = NvidiaVendorId }, true, options => options.AppendExecutionProvider_CUDA(deviceIndex));
 
     /// <summary>
     /// The same device with values of its own for batches and parallel inferences. Everything else stays, also
@@ -116,7 +126,7 @@ public static class ExecutionProviders
     /// <param name="append">Adds the adapter at a place of the list to the options.</param>
     private static Module Adapter(
         string name, Func<IReadOnlyList<DetectedGpu>, string?> find, Func<IReadOnlyList<DetectedGpu>> list, Action<SessionOptions, int> append) =>
-        new("directml:" + name, true, options =>
+        new("directml:" + name, new(EmbeddingDeviceKind.Gpu), true, options =>
         {
             // One list for the choice and for the place: the order can be another one a moment later.
             var gpus = list();
@@ -141,10 +151,14 @@ public static class ExecutionProviders
 
     private static void AppendDirectMl(SessionOptions options, int deviceIndex)
     {
+        // Before ONNX Runtime loads it: afterwards the application would have to restart to use a newer one.
+        DirectMlLibrary.RefuseTooOld();
         // DirectML supports neither memory patterns nor parallel execution.
         options.EnableMemoryPattern = false;
         options.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
         options.AppendExecutionProvider_DML(deviceIndex);
+        // The library that is loaded now, also when it came from a place that was not looked at before.
+        DirectMlLibrary.RefuseTooOld();
     }
 
     private static string Id(string name, int deviceIndex)
@@ -153,9 +167,12 @@ public static class ExecutionProviders
         return string.Create(CultureInfo.InvariantCulture, $"{name}:{deviceIndex}");
     }
 
-    private sealed class Module(string deviceId, bool usesBatches, Action<SessionOptions> configure) : IExecutionProviderModule
+    private sealed class Module(string deviceId, EmbeddingDeviceInfo info, bool usesBatches, Action<SessionOptions> configure)
+        : IExecutionProviderModule
     {
         public string DeviceId => deviceId;
+
+        public EmbeddingDeviceInfo Info => info;
 
         public bool UsesBatches => usesBatches;
 
@@ -170,6 +187,8 @@ public static class ExecutionProviders
     private sealed class TunedModule(IExecutionProviderModule device, EmbeddingDeviceTuning tuning) : IExecutionProviderModule
     {
         public string DeviceId => device.DeviceId;
+
+        public EmbeddingDeviceInfo Info => device.Info;
 
         public bool UsesBatches => device.UsesBatches;
 

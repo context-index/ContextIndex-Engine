@@ -50,8 +50,8 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; `ImageAttachmentAnalyzer`: format, width, height and size of PNG, JPEG, GIF, WebP and BMP pictures from their headers | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
-| `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (file lists and downloads) | none |
-| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `IModelGraphSource` (a graph file per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
+| `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (data of a repository, file lists and downloads) | none |
+| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `DirectMlLibrary` (which `DirectML.dll` is used), `IModelGraphSource` (a graph file per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
@@ -501,6 +501,8 @@ Tested on Windows x64 and, without DirectML and native 1.24.4, on Linux x64, wit
 So an application with the DirectML package keeps the managed part at 1.24.4. The check does not run when the application registers its own
 resolver for ONNX Runtime or uses ONNX Runtime before the engine does; a library below 1.23 can then end the process.
 
+The DirectML build also needs a `DirectML.dll` that is new enough: "The DirectML library" below.
+
 **Telemetry.** The package switches the telemetry of ONNX Runtime off before it creates a session, every time, also for the second attempt
 after a failed one. The DirectML build 1.24.4 still writes its start-up event to the event tracing of Windows (see the README of the package).
 
@@ -566,6 +568,56 @@ is part of the id. Both take part in the equality of the record, so compare card
 
 The id is the same on every start of the machine. It contains no serial number, but it can recognise a machine: keep it local.
 
+## The DirectML library
+
+A GPU on Windows (`DirectMl`, `DirectMlAdapter`) needs two libraries: the `onnxruntime.dll` of `Microsoft.ML.OnnxRuntime.DirectML` and
+`DirectML.dll`. The NuGet package copies the second one only into an application that is built for one processor (`PlatformTarget` x64 or ARM64).
+Any other application gets the one of Windows, and Windows 10 and early versions of Windows 11 have one that is too old. `DirectMlLibrary` says
+which one it is and loads a newer one:
+
+```csharp
+DirectMlLibraryInfo found = DirectMlLibrary.Current();            // loads nothing
+if (found.State is DirectMlLibraryState.Missing or DirectMlLibraryState.TooOld)
+{
+    // The application asks the user to accept the licence of Microsoft, downloads the package and knows its checksum beforehand.
+    await using Stream package = File.OpenRead(downloadedPackage);     // Microsoft.AI.DirectML 1.15.4
+    string library = await DirectMlLibrary.ExtractAsync(package, knownSha512, targetFolder, ct);
+    DirectMlLibrary.Load(library);                                     // once per start, before the first session on a GPU
+}
+```
+
+| `State` | Meaning |
+|---|---|
+| `Usable` | version 1.14.0 or newer |
+| `TooOld` | older, or the file does not say its version. A DirectML device fails with `EmbeddingDirectMlTooOld`, and the next device is tried |
+| `Missing` | none was found |
+| `NotSupported` | not Windows |
+
+**Which one is used?** ONNX Runtime 1.24.4 takes the first of these, and `Current` looks in the same order:
+
+1. the `DirectML.dll` beside its own `onnxruntime.dll`, also when another one is loaded. Then `Load` with another path throws an
+   `InvalidOperationException`: replace the file of the application instead;
+2. a `DirectML.dll` that is loaded already: the one from `Load`, or that of another part of the program;
+3. what Windows finds: beside the program, then in its system folder.
+
+`Load` never replaces a loaded library. When another one is in use, it fails with `EmbeddingDirectMlInUse`, and the application has to restart. It
+refuses a library that is too old before it is loaded. After `EmbeddingDirectMlTooOld` no restart is needed: the old library was not loaded, so load
+a newer one and call `ChangeDevices`, or load the model again.
+
+**`ExtractAsync`** compares the SHA-512 first (Base64, as NuGet states it, or hexadecimal). Then it writes two files: the library for the
+processor of the process and the licence (`DirectML-LICENSE.txt`). Names in the package are not used as paths, and sizes are limited. A library with the
+same content stays, so it can be called at every start. Use a folder that only the application can write to: `Load` runs what lies there with all
+rights of the process, and does not compare the checksum again.
+
+**Tested** on Windows 10 (19045) with an Intel HD Graphics 530, ONNX Runtime 1.24.4 and `multilingual-e5-small`, one process per version:
+
+| `DirectML.dll` | Result |
+|---|---|
+| 1.0.2007 (that of this Windows), 1.12.1, 1.13.1 | the device fails at the load of the model, before it computes a vector |
+| 1.14.0, 1.15.4 | works. The float32 file gives the vectors of the processor (1.14.0: cosine above 0.99999); the int8 file does not fit (0.9966) and is refused by the device check, as before |
+
+The minimum belongs to this version of ONNX Runtime. A model with fewer kinds of operators can work with an older library, but the engine refuses it all the same.
+
 ## Resource budget
 
 `IResourceBudget` (`ContextIndex.Engine.Resources`, in `Abstractions`) tells the engine how much of the computer a kind of work
@@ -584,12 +636,17 @@ budget.Pause(WorkKind.Embedding);
 budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowGpu = false, Background = true });
 ```
 
-| Who | Pause | `MaxThreads` | `MaxMemoryBytes` | `AllowGpu = false` | `Background` |
+| Who | Pause | `MaxThreads` | `MaxMemoryBytes` | `AllowGpu`, `AllowNpu` = false | `Background` |
 |---|---|---|---|---|---|
-| `IndexPipeline` and rebuilds (`IndexPipelineOptions.Budget`, `EngineBuilder.UseResourceBudget`) | before every source and every document; the documents read so far are committed first | met already: one document at a time | a batch is written when its passages hold this many bytes (default 8,000,000) | uses no GPU | no change |
+| `IndexPipeline` and rebuilds (`IndexPipelineOptions.Budget`, `EngineBuilder.UseResourceBudget`) | before every source and every document; the documents read so far are committed first | met already: one document at a time | a batch is written when its passages hold this many bytes (default 8,000,000) | uses neither | no change |
 | `CollectionEmbedder` (`CollectionEmbedderOptions.Budget`; the engine passes its own) | before every page | met already: one call at a time | the provider's | the provider's | the provider's |
-| `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time | the estimated working memory stays within it too | the processor only; a model loaded with a GPU is loaded again at the next call | passages at a thread priority below normal |
+| `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time | the estimated working memory stays within it too | the devices of that kind are left out; without another one the processor works. The model is loaded again at the next call when its devices change | passages at a thread priority below normal |
 | `LlamaCppChatModel` | not yet | not yet | not yet | not yet | not yet |
+
+**GPU or NPU?** Without a value, `AllowNpu` follows `AllowGpu`. `new ResourceLimits { AllowGpu = false, AllowNpu = true }` leaves the GPU to other
+programs while an NPU goes on. The kind of a device comes from `IExecutionProviderModule.Info` (`EmbeddingDeviceInfo`). A device of your own that
+does not have the member counts as a GPU, unless its id is `cpu`. `EmbeddingDeviceKind.Remote` counts as a GPU too. The other values of the
+record are for your own settings page; the engine does not decide by them.
 
 The limits are read at the start of every source and every call, so a change counts from the next one. A paused index run stays `Running` in
 the journal and keeps its write lease. Cancelling it while it waits ends it `Cancelled`, and the next run goes on after the committed
@@ -837,6 +894,21 @@ are refused, and a manifest cannot replace the files the catalog pins.
 
 **Licence.** For a licence with `RequiresAcceptance`, `AcceptLicenceAsync` is asked before the transfer. Without it, the model is not
 installed. The answer is recorded with the licence, so a changed licence is asked again.
+
+**Before a download.** For a model from any repository, an application can look first and say why a model cannot work before it downloads
+gigabytes:
+
+```csharp
+var client = new HuggingFaceClient(http);
+HuggingFaceRepository repository = await client.GetRepositoryAsync("owner/name", cancellationToken: ct);    // commit, licence, access
+byte[] config = await client.ReadFileAsync(repository.Id, repository.Revision, "config.json", maxBytes: 1_000_000, ct);
+HuggingFaceFileList files = await client.ListFilesAsync(repository.Id, repository.Revision, ct);            // sizes and checksums
+```
+
+`Licence` is what the owner of the repository entered, an id such as `apache-2.0`, not a text the engine has checked. It is null when none or more than one
+is stated. With `RequiresAccess` the files need an account that was let in; without a token of such an account, they fail with
+`ModelDownloadDenied`. `ReadFileAsync` keeps the file in memory and refuses one above `maxBytes`. Its content is data of a stranger, and small files have no
+checksum. Both calls have the time of `HuggingFaceOptions.ListTimeout`.
 
 **Network.** Only `HuggingFaceClient` uses it, and only when it is called. It needs HTTPS and follows redirects to
 `AllowedDownloadHosts` only. The access token is sent to the base address only and appears in no message. The `HttpClient`, with its proxy

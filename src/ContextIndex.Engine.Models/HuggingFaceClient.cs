@@ -29,8 +29,8 @@ public sealed record HuggingFaceOptions
     public Func<CancellationToken, ValueTask<string?>>? GetAccessTokenAsync { get; init; }
 
     /// <summary>
-    /// How long one page of a file list may take, from the request to its last byte. Default: 1 minute. Downloads have their own limit,
-    /// <see cref="ModelInstallerOptions.StallTimeout"/>.
+    /// How long one page of a file list, the data of a repository or a file of <see cref="HuggingFaceClient.ReadFileAsync"/> may take, from the
+    /// request to its last byte. Default: 1 minute. Downloads have their own limit, <see cref="ModelInstallerOptions.StallTimeout"/>.
     /// </summary>
     public TimeSpan ListTimeout { get; init; } = TimeSpan.FromMinutes(1);
 }
@@ -47,6 +47,18 @@ public sealed record HuggingFaceFile(string Path, long SizeBytes, string? Sha256
 /// <param name="Files">The files.</param>
 public sealed record HuggingFaceFileList(string Repository, string Revision, IReadOnlyList<HuggingFaceFile> Files);
 
+/// <summary>What Hugging Face says about a repository. The owner of the repository wrote it; nobody checked it.</summary>
+/// <param name="Id">The repository, <c>owner/name</c>, as Hugging Face names it now: a renamed one has another name than the request.</param>
+/// <param name="Revision">The commit, for <see cref="ModelManifest.Revision"/>.</param>
+/// <param name="Licence">
+/// The id of the licence, for example <c>apache-2.0</c>, or <c>other</c>. Null: none is stated, or more than one. It is no licence text: read that
+/// in the repository.
+/// </param>
+/// <param name="RequiresAccess">
+/// The files need an account that the owner, or a form of the owner, has let in. It stays true when the access token already has access.
+/// </param>
+public sealed record HuggingFaceRepository(string Id, string Revision, string? Licence, bool RequiresAccess);
+
 /// <summary>
 /// Lists and downloads files of Hugging Face repositories. As an <see cref="IModelSource"/> it delivers the files a
 /// <see cref="ModelManifest"/> pins. It connects only when the host calls it.
@@ -56,6 +68,7 @@ public sealed partial class HuggingFaceClient : IModelSource
     private const int MaxRedirects = 5;
     private const int MaxPages = 50;
     private const int MaxMetadataBytes = 8 * 1024 * 1024;
+    private const string LicenceTag = "license:";
 
     private readonly HttpClient _http;
     private readonly HuggingFaceOptions _options;
@@ -98,17 +111,12 @@ public sealed partial class HuggingFaceClient : IModelSource
     public async ValueTask<HuggingFaceFileList> ListFilesAsync(
         string repository, string revision = "main", CancellationToken cancellationToken = default)
     {
-        if (!ManifestRules.IsValidRepository(repository))
-        {
-            throw new ArgumentException("A repository has the form owner/name.", nameof(repository));
-        }
-        ArgumentException.ThrowIfNullOrWhiteSpace(revision);
-        var (info, _) = await GetJsonAsync(
-            new Uri(_base, $"api/models/{repository}/revision/{Uri.EscapeDataString(revision)}"), cancellationToken);
+        CheckRepository(repository, revision);
+        var (info, _) = await GetJsonAsync(InfoAddress(repository, revision), cancellationToken);
         string commit;
         using (info)
         {
-            commit = Read(() => Text(info.RootElement, "sha")) is { } sha && ManifestRules.IsCommit(sha) ? sha : throw Failed("invalid answer");
+            commit = ReadCommit(info.RootElement);
         }
         var files = new List<HuggingFaceFile>();
         Uri? page = new(_base, $"api/models/{repository}/tree/{commit}?recursive=true");
@@ -132,6 +140,57 @@ public sealed partial class HuggingFaceClient : IModelSource
         return new HuggingFaceFileList(repository, commit, files);
     }
 
+    /// <summary>
+    /// Says which commit a branch or tag points to now, which licence the repository states and whether its files need an account. It downloads
+    /// no file, so an application can ask before it offers a model.
+    /// </summary>
+    /// <param name="repository">The repository, <c>owner/name</c>.</param>
+    /// <param name="revision">A branch, a tag or a commit.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <exception cref="ModelException">The repository does not exist, is private, or the server does not answer.</exception>
+    public async Task<HuggingFaceRepository> GetRepositoryAsync(
+        string repository, string revision = "main", CancellationToken cancellationToken = default)
+    {
+        CheckRepository(repository, revision);
+        var (info, _) = await GetJsonAsync(InfoAddress(repository, revision), cancellationToken);
+        using (info)
+        {
+            var root = info.RootElement;
+            var commit = ReadCommit(root);
+            return Read(() => new HuggingFaceRepository(
+                Text(root, "id") is { } id && ManifestRules.IsValidRepository(id) ? id : repository, commit, ReadLicence(root), NeedsAccess(root)));
+        }
+    }
+
+    /// <summary>
+    /// Reads a small file into the memory, for example <c>config.json</c>, to find out before a download whether a model can work. There is no
+    /// checksum to compare it with: treat the content as untrusted. Models are installed with <see cref="ModelInstaller"/>.
+    /// </summary>
+    /// <param name="repository">The repository, <c>owner/name</c>.</param>
+    /// <param name="revision">
+    /// A commit, a branch or a tag. Use the commit of <see cref="GetRepositoryAsync"/>, so that several files belong together.
+    /// </param>
+    /// <param name="path">The path in the repository, with <c>/</c> between its parts.</param>
+    /// <param name="maxBytes">The largest content that is accepted; a larger file fails without being read to its end.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <exception cref="ModelException">
+    /// The file does not exist (<see cref="EngineMessageCodes.ModelFileMissing"/>), needs an account
+    /// (<see cref="EngineMessageCodes.ModelDownloadDenied"/>), is too large, or the server does not answer
+    /// (<see cref="EngineMessageCodes.ModelDownloadFailed"/>).
+    /// </exception>
+    public async Task<byte[]> ReadFileAsync(
+        string repository, string revision, string path, int maxBytes, CancellationToken cancellationToken = default)
+    {
+        CheckRepository(repository, revision);
+        if (!ManifestRules.IsValidPath(path))
+        {
+            throw new ArgumentException("A path is relative, has / between its parts and only names every platform allows.", nameof(path));
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBytes, 1);
+        var (content, _) = await GetAsync(FileAddress(repository, revision, path), maxBytes, path, cancellationToken);
+        return content;
+    }
+
     /// <summary>Opens a file of a pinned model for downloading, from <paramref name="offset"/> on if the server can do that.</summary>
     /// <exception cref="ModelException">The server does not have the file, refuses it or does not answer.</exception>
     public async ValueTask<ModelContent> OpenAsync(ModelManifest model, ModelFile file, long offset, CancellationToken cancellationToken)
@@ -144,8 +203,7 @@ public sealed partial class HuggingFaceClient : IModelSource
         {
             throw ModelException.InvalidManifest("it names no repository");
         }
-        var path = string.Join('/', (file.RemotePath ?? file.Path).Split('/').Select(Uri.EscapeDataString));
-        var address = new Uri(_base, $"{model.Repository}/resolve/{model.Revision}/{path}");
+        var address = FileAddress(model.Repository, model.Revision!, file.RemotePath ?? file.Path);
         var response = await SendAsync(address, offset, cancellationToken);
         if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && offset > 0)
         {
@@ -182,31 +240,73 @@ public sealed partial class HuggingFaceClient : IModelSource
         }
     }
 
+    private static void CheckRepository(string repository, string revision)
+    {
+        if (!ManifestRules.IsValidRepository(repository))
+        {
+            throw new ArgumentException("A repository has the form owner/name.", nameof(repository));
+        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(revision);
+        // Escaping leaves dots as they are, and as a part of an address they would lead to another one. Git allows neither as a name.
+        if (revision is "." or "..")
+        {
+            throw new ArgumentException("A revision is a branch, a tag or a commit.", nameof(revision));
+        }
+    }
+
+    private Uri InfoAddress(string repository, string revision) =>
+        new(_base, $"api/models/{repository}/revision/{Uri.EscapeDataString(revision)}");
+
+    private Uri FileAddress(string repository, string revision, string path) =>
+        new(_base, $"{repository}/resolve/{Uri.EscapeDataString(revision)}/{string.Join('/', path.Split('/').Select(Uri.EscapeDataString))}");
+
     private async ValueTask<(JsonDocument Document, Uri? Next)> GetJsonAsync(Uri address, CancellationToken cancellationToken)
+    {
+        var (content, next) = await GetAsync(address, MaxMetadataBytes, null, cancellationToken);
+        try
+        {
+            return (JsonDocument.Parse(content), next);
+        }
+        catch (JsonException exception)
+        {
+            throw Failed("invalid answer", exception);
+        }
+    }
+
+    /// <summary>The whole answer to a request, and the address of the next page of a list.</summary>
+    /// <param name="address">Where to ask.</param>
+    /// <param name="maxBytes">A larger answer fails.</param>
+    /// <param name="file">The path of the file that is asked for; null for data of the server.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    private async ValueTask<(byte[] Content, Uri? Next)> GetAsync(Uri address, int maxBytes, string? file, CancellationToken cancellationToken)
     {
         using var time = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         time.CancelAfter(_options.ListTimeout);
         try
         {
             using var response = await SendAsync(address, 0, time.Token);
+            if (file is not null && response.StatusCode == HttpStatusCode.NotFound)
+            {
+                throw new ModelException(EngineMessage.Create(EngineMessageCodes.ModelFileMissing, ("File", file)));
+            }
             EnsureSuccess(response);
+            if (response.Content.Headers.ContentLength > maxBytes)
+            {
+                throw TooLarge();
+            }
             using var content = new MemoryStream();
             await using var stream = await response.Content.ReadAsStreamAsync(time.Token);
             var buffer = new byte[64 * 1024];
             int read;
             while ((read = await stream.ReadAsync(buffer, time.Token)) > 0)
             {
-                if (content.Length + read > MaxMetadataBytes)
+                if (content.Length + read > maxBytes)
                 {
-                    throw Failed("answer too large");
+                    throw TooLarge();
                 }
                 content.Write(buffer, 0, read);
             }
-            return (JsonDocument.Parse(content.ToArray()), NextPage(response, address));
-        }
-        catch (JsonException exception)
-        {
-            throw Failed("invalid answer", exception);
+            return (content.ToArray(), NextPage(response, address));
         }
         catch (IOException exception)
         {
@@ -216,6 +316,8 @@ public sealed partial class HuggingFaceClient : IModelSource
         {
             throw Failed("no answer in time", exception);
         }
+
+        ModelException TooLarge() => Failed(file is null ? "answer too large" : "file too large");
     }
 
     /// <summary>Sends a GET request and follows redirects to allowed addresses. The token goes to the base address only.</summary>
@@ -336,6 +438,36 @@ public sealed partial class HuggingFaceClient : IModelSource
         return new HuggingFaceFile(path, size, ManifestRules.IsSha256(checksum) ? checksum : null);
     }
 
+    private static string ReadCommit(JsonElement info) =>
+        Read(() => Text(info, "sha")) is { } sha && ManifestRules.IsCommit(sha) ? sha : throw Failed("invalid answer");
+
+    /// <summary>The licence of the model card, or of the tags Hugging Face makes from it; null when it is not exactly one plain id.</summary>
+    private static string? ReadLicence(JsonElement info)
+    {
+        var licences = info.TryGetProperty("cardData", out var card) && card.ValueKind == JsonValueKind.Object
+            && card.TryGetProperty("license", out var stated) ? Texts(stated) : [];
+        if (licences.Length == 0 && info.TryGetProperty("tags", out var tags))
+        {
+            licences = [.. Texts(tags).Where(tag => tag.StartsWith(LicenceTag, StringComparison.Ordinal)).Select(tag => tag[LicenceTag.Length..])];
+        }
+        return licences is [var licence] && LicenceId().IsMatch(licence) ? licence : null;
+    }
+
+    /// <summary>False only when the server says so, or nothing: a new kind of restriction counts as one.</summary>
+    private static bool NeedsAccess(JsonElement info) =>
+        IsRestricted(info, "gated") || IsRestricted(info, "private");
+
+    private static bool IsRestricted(JsonElement info, string name) =>
+        info.TryGetProperty(name, out var value) && value.ValueKind is not (JsonValueKind.False or JsonValueKind.Null);
+
+    /// <summary>A text, or the texts of a list.</summary>
+    private static string[] Texts(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => [value.GetString()!],
+        JsonValueKind.Array => [.. value.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!)],
+        _ => [],
+    };
+
     /// <summary>Text that is no valid Unicode is noticed only when it is read.</summary>
     private static T Read<T>(Func<T> read)
     {
@@ -356,4 +488,7 @@ public sealed partial class HuggingFaceClient : IModelSource
 
     [GeneratedRegex("<([^<>]+)>; *rel=\"?next\"?", RegexOptions.CultureInvariant)]
     private static partial Regex NextLink();
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex LicenceId();
 }

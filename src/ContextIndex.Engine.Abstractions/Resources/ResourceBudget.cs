@@ -58,8 +58,11 @@ public sealed record ResourceLimits
         }
     }
 
-    /// <summary>False: the work uses the processor only. Default: true.</summary>
+    /// <summary>False: the work uses no GPU, and no NPU either unless <see cref="AllowNpu"/> allows it. Default: true.</summary>
     public bool AllowGpu { get; init; } = true;
+
+    /// <summary>Whether the work may use an NPU. Default: null, the value of <see cref="AllowGpu"/>.</summary>
+    public bool? AllowNpu { get; init; }
 
     /// <summary>True: the work yields to the other work of the computer, for example with a lower thread priority.</summary>
     public bool Background { get; init; }

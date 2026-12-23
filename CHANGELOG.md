@@ -9,8 +9,22 @@ All packages share one version. A change of the index format is listed under "In
 
 ## Unreleased
 
-New public API, no change of existing signatures or schema versions. No index rebuild is required: an index without facts keeps its schema.
+New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
 
+- Kinds of devices: `EmbeddingDeviceKind` and `EmbeddingDeviceInfo` (`ContextIndex.Engine.Abstractions`) tell a processor, a GPU and an NPU
+  apart. A device of an application says what it is with `IExecutionProviderModule.Info`; without it, everything but `cpu` counts as a GPU, as
+  before. `ResourceLimits.AllowNpu` allows or forbids NPUs on their own; without a value, `AllowGpu` decides for both, as before. `ToString()`,
+  the equality and the JSON of `ResourceLimits` include the new member. `docs/PACKAGES.md`, "Resource budget".
+- `EmbeddingDeviceMeasurement` is now in `ContextIndex.Engine.Abstractions`, so that other packages can use it. Its name and namespace stay, and
+  `ContextIndex.Engine.Embeddings.Onnx` forwards it: applications need no change and need not be compiled again.
+- The DirectML library (`ContextIndex.Engine.Embeddings.Onnx`): `DirectMlLibrary.Current` says which `DirectML.dll` a GPU on Windows uses and
+  whether it is new enough, `Load` takes another one from a path, and `ExtractAsync` takes the library and its licence out of the NuGet package
+  that the application has fetched. The package itself downloads nothing. A DirectML device with a library that is too old now fails with
+  `EmbeddingDirectMlTooOld` instead of a general error; `EmbeddingDirectMlInUse` asks for a restart. `docs/PACKAGES.md`, "The DirectML library".
+- `ContextIndex.Engine.Models`: two calls of `HuggingFaceClient` for a model that is not installed yet. `GetRepositoryAsync` says which commit a
+  branch points to, which licence the repository states and whether its files need an account; `ReadFileAsync` reads a small file such as
+  `config.json` up to a limit. Both use the `HttpClient`, the access token and the allowed hosts of the application. `docs/PACKAGES.md`,
+  "Installing models".
 - Facts of a document (`ContextIndex.Engine.Abstractions`, both stores): what a document states, stored with it and gone with it. New are the types in
   `ContextIndex.Engine.Facts`, `IndexDocument.FactSets`, six members of `IndexStoreBase` (`ReplaceFactSetsAsync`, `DeleteFactSetsAsync`,
   `GetFactSetStatesAsync`, `GetPendingFactsPageAsync`, `FindFactsAsync`, `SetFactLinksAsync`), `StoreFeature.Facts` and `StoreStatistics.Facts`. The

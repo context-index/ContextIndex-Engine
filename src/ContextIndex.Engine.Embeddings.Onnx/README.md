@@ -198,6 +198,11 @@ is 1.24.4. A native library that is too old fails with `EmbeddingRuntimeTooOld`,
 without telemetry, works like the packages when it keeps the file name (`onnxruntime.dll`, `libonnxruntime.so`, `libonnxruntime.dylib`).
 Tested combinations: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
 
+On Windows a GPU also needs a `DirectML.dll` of version 1.14.0 or newer, and Windows 10 has an older one. `DirectMlLibrary.Current()` says which one
+is used, and `DirectMlLibrary.Load(path)` loads the one your application brings. Without a newer one, the device fails with
+`EmbeddingDirectMlTooOld` and the next device is tried:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#the-directml-library).
+
 Before every session the package switches off the telemetry of ONNX Runtime with the environment variables `ORT_DISABLE_TELEMETRY` and,
 on Windows, `ORT_RUNNING_UNIT_TESTS`. They apply to the whole process. The DirectML build 1.24.4 ignores both; there only its events after
 the start are switched off.
