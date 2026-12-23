@@ -217,6 +217,9 @@ sealed class DirectMlGraphs(string cacheFile, string sha256) : IModelGraphSource
 }
 ```
 
+The graph can also stay in memory: `new ModelGraphLease(bytes, folder.Folder)` loads a graph that names its weights in the files of the model
+(external data of ONNX), so nothing is written into a folder that other applications may share.
+
 Set it as `OnnxEmbeddingOptions.Graphs`, or pass it to `OnnxEmbeddingSession.OpenAsync`. When it throws, the device fails and the next one is tried.
 The graph must compute the same vectors: it is not a part of the vector space. `OnnxEmbeddingOptions.ProbeVectors` compares the result with
 the index and refuses a graph that does not fit. Rules and lifetime:

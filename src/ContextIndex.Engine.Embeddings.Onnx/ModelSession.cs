@@ -10,7 +10,8 @@ namespace ContextIndex.Engine.Embeddings.Onnx;
 
 /// <summary>
 /// One model on one device: a native session, or one per shape of the device (<see cref="IExecutionProviderModule.Shapes"/>), with the names of
-/// its inputs and outputs. Safe to run from several threads.
+/// its inputs and outputs. Safe to run from several threads. On a device
+/// whose sessions take turns (<see cref="IProviderLibraryDevice.Turn"/>), it waits for the turn.
 /// </summary>
 internal sealed class ModelSession : IDisposable
 {
@@ -21,15 +22,17 @@ internal sealed class ModelSession : IDisposable
 
     /// <summary>One per shape, in their order; one alone for any shape.</summary>
     private readonly InferenceSession[] _sessions;
+    private readonly SemaphoreSlim? _turn;
     private readonly OnnxEmbeddingModel _model;
     private readonly int _padId;
     private readonly string[] _inputs;
     private readonly string _output;
 
-    private ModelSession(InferenceSession[] sessions, EmbeddingInputShape[]? shapes, OnnxEmbeddingModel model, int padId)
+    private ModelSession(InferenceSession[] sessions, EmbeddingInputShape[]? shapes, OnnxEmbeddingModel model, int padId, SemaphoreSlim? turn)
     {
         _sessions = sessions;
         Shapes = shapes;
+        _turn = turn;
         _model = model;
         _padId = padId;
         // The sessions of all shapes come from one file.
@@ -45,39 +48,57 @@ internal sealed class ModelSession : IDisposable
     public EmbeddingInputShape[]? Shapes { get; }
 
     /// <summary>Opens the sessions and checks them against the definition; when one does not fit or open, all are closed.</summary>
-    /// <param name="open">Opens the graph file on a device.</param>
+    /// <param name="open">Opens the graph on a device.</param>
     /// <param name="device">The device.</param>
     /// <param name="shapes">Its shapes from <see cref="FixedShapes.Of"/>.</param>
-    /// <param name="graphPath">The graph file.</param>
+    /// <param name="graph">The graph.</param>
     /// <param name="model">The definition of the model.</param>
     /// <param name="padId">The token for the padding.</param>
     /// <param name="cancellationToken">Stops between two shapes: a device can need minutes to compile one.</param>
     public static ModelSession Open(
-        Func<IExecutionProviderModule, string, InferenceSession> open, IExecutionProviderModule device, EmbeddingInputShape[]? shapes,
-        string graphPath, OnnxEmbeddingModel model, int padId, CancellationToken cancellationToken)
+        Func<IExecutionProviderModule, DeviceGraph, InferenceSession> open, IExecutionProviderModule device, EmbeddingInputShape[]? shapes,
+        DeviceGraph graph, OnnxEmbeddingModel model, int padId, CancellationToken cancellationToken)
     {
+        var turn = TurnOf(device);
         var sessions = new List<InferenceSession>();
         try
         {
             if (shapes is null)
             {
-                sessions.Add(open(device, graphPath));
+                sessions.Add(open(device, graph));
             }
             else
             {
-                var inputs = GraphInputs.Read(graphPath);
+                var inputs = GraphInputs.Read(graph);
                 foreach (var shape in shapes)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    sessions.Add(open(FixedShapes.Device(device, inputs, shape), graphPath));
+                    sessions.Add(open(FixedShapes.Device(device, inputs, shape), graph));
                 }
             }
-            return new ModelSession([.. sessions], shapes, model, padId);
+            return new ModelSession([.. sessions], shapes, model, padId, turn);
         }
         catch
         {
-            sessions.ForEach(session => session.Dispose());
+            sessions.ForEach(session => Close(session, turn));
             throw;
+        }
+    }
+
+    /// <summary>The turn of a device; null when its sessions need none.</summary>
+    public static SemaphoreSlim? TurnOf(IExecutionProviderModule device) => (device as IProviderLibraryDevice)?.Turn;
+
+    /// <summary>Closes a session in its turn.</summary>
+    private static void Close(InferenceSession session, SemaphoreSlim? turn)
+    {
+        turn?.Wait();
+        try
+        {
+            session.Dispose();
+        }
+        finally
+        {
+            turn?.Release();
         }
     }
 
@@ -218,8 +239,16 @@ internal sealed class ModelSession : IDisposable
             using var options = new RunOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL };
             using var registration = cancellationToken.Register(static state => ((RunOptions)state!).Terminate = true, options);
             cancellationToken.ThrowIfCancellationRequested();
-            using var outputs = session.Run(options, _inputs, values, [_output]);
-            return Read(outputs[0], texts, size);
+            _turn?.Wait(cancellationToken);
+            try
+            {
+                using var outputs = session.Run(options, _inputs, values, [_output]);
+                return Read(outputs[0], texts, size);
+            }
+            finally
+            {
+                _turn?.Release();
+            }
         }
         catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
         {
@@ -238,7 +267,7 @@ internal sealed class ModelSession : IDisposable
     {
         foreach (var session in _sessions)
         {
-            session.Dispose();
+            Close(session, _turn);
         }
     }
 

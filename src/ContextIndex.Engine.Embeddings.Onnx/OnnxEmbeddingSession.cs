@@ -67,7 +67,7 @@ public sealed class OnnxEmbeddingSession : IDisposable
         OpenAsync(model, folder, device, tokenizer, graphs: null, cancellationToken);
 
     /// <summary>
-    /// Loads the model on the device, on a thread of the thread pool, from a graph file that the application may choose. The telemetry of ONNX
+    /// Loads the model on the device, on a thread of the thread pool, from a graph that the application may choose. The telemetry of ONNX
     /// Runtime is switched off before it.
     /// </summary>
     /// <param name="model">The definition of the model.</param>
@@ -282,8 +282,8 @@ public sealed class OnnxEmbeddingSession : IDisposable
             var shapes = FixedShapes.Of(device, model);
             using var graph = await DeviceGraph.OpenAsync(graphs, model, folder, modelPath, device.DeviceId, cancellationToken);
             session = ModelSession.Open(
-                (module, path) => OnnxEmbeddingProvider.OpenSession(module, path, cancellationToken), device, shapes, graph.Path, model, tokenizer.PadId,
-                cancellationToken);
+                (module, opened) => OnnxEmbeddingProvider.OpenSession(module, opened.Path, opened.Bytes, cancellationToken), device, shapes, graph, model,
+                tokenizer.PadId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (shapes is not null)
             {

@@ -4,9 +4,26 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Embedding runtime: pools, NPU, WebGPU, calibration, any model
 
-Status: open questions decided on 2026-12-23. Slices R1, R2, R4, R5, R8, R10, R11 and R12 are implemented; the rest of this page is a proposal.
+Status: open questions decided on 2026-12-23. Slices R1, R2, R4, R5, R7, R8, R10, R11 and R12 are implemented; the rest of this page is a proposal.
 
-Some things differ from the text below. What R2 adds to the text below is listed under [The dispatcher](#the-dispatcher). R4 adds `OnnxProviderLibraries.CheckTelemetry`, `EmbeddingLibraryTelemetry` and the event `EmbeddingLibraryChecked`, because some libraries have telemetry that no switch reaches. R5 also compares the shapes of a device with each other at each load, because the short probe texts reach only the shortest one. `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace `ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it. ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another path then. A speed estimate is also null for a device of another computer and for a model of unknown size, and a measurement of the same model with another number of threads corrects it like those of other models. The model reader (R11) reports a missing `Normalize` module as `Assumed`, also reports steps of a tokenizer that the engine leaves out, allows 8 MB for `tokenizer_config.json` (that of Gemma has more than 1 MB), blocks `EPContext` operators, and does not check that weight files exist, so that it can read a graph before they are downloaded. The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices that are being added, at `1b173dd` of `maintainer/onnx-integration` (pull request #43).
+Some things differ from the text below:
+
+- R1: `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace
+  `ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it.
+- R2: what it adds is listed under [The dispatcher](#the-dispatcher).
+- R4 adds `OnnxProviderLibraries.CheckTelemetry`, `EmbeddingLibraryTelemetry` and the event `EmbeddingLibraryChecked`, because some libraries have
+  telemetry that no switch reaches.
+- R5 compares the shapes of a device with each other at each load, because the short probe texts reach only the shortest one.
+- R7: what the implementation decided is listed under [WebGPU](#5-webgpu).
+- R8: ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another path then.
+- R10: a speed estimate is also null for a device of another computer and for a model of unknown size, and a measurement of the same model with another
+  number of threads corrects it like those of other models.
+- R11: the model reader reports a missing `Normalize` module as `Assumed`, also reports steps of a tokenizer that the engine leaves out, allows 8 MB
+  for `tokenizer_config.json` (that of Gemma has more than 1 MB), blocks `EPContext` operators, and does not check that weight files exist, so that it
+  can read a graph before they are downloaded.
+
+The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices that are being added, at `1b173dd` of `maintainer/onnx-integration`
+(pull request #43).
 
 [Public building blocks of Embeddings.Onnx](EMBEDDINGS-ONNX-PUBLIC-API.md) (called "the ONNX proposal" here) opens the parts of one device:
 tokenizer, pooling, session, device check, tuning, graph file. This page builds on them. It covers what an application still has to write
@@ -429,6 +446,18 @@ public sealed class ModelGraphLease                                      // slic
 - **Graphs in memory.** A graph can need another precision on this provider. The new constructor takes a graph as bytes that points to the
   weights of the original file, so nothing is written into a shared models folder and no weights are copied. ONNX Runtime 1.24.4 has the
   setting for the folder (`session.model_external_initializers_file_folder_path`).
+
+What the implementation (R7) decided where this page left it open:
+
+- A card is also named when it is the only one of its class among more than two. A second card whose class ONNX Runtime does not know makes the choice
+  ambiguous.
+- `Pick` chooses the card, and its class goes to the provider; `Power` is not read then. It cannot make a difference between two cards of one class.
+- The provider has one device per process, and without `adapterIndex` a second session silently gets the card of the first one. The module sets it, so
+  such a session fails.
+- With ONNX Runtime before 1.31 (except 1.28.3 and 1.30.1) the sessions of a process must not use that device at the same time, and the provider has no
+  lock. So all sessions on WebGPU take turns, and the device has one session.
+- `ModelGraphLease.Path` of a graph in memory is the folder with the weights.
+- The ready-made graph sources (decision R-Q5) are not part of R7: they follow it.
 
 ## 6. The DirectML library
 

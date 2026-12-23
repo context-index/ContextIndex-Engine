@@ -64,6 +64,9 @@ internal interface IProviderLibraryDevice
 {
     /// <summary>What the library says about its telemetry, without loading it; null for a device without a library.</summary>
     EmbeddingLibraryTelemetry? CheckLibrary();
+
+    /// <summary>Held while a session is opened, used or closed, when all sessions of the process have to take turns on the device; null: they need not.</summary>
+    SemaphoreSlim? Turn { get; }
 }
 
 /// <summary>The device of an <see cref="OnnxProviderTarget"/>.</summary>
@@ -107,6 +110,8 @@ internal sealed class ProviderModule : IExecutionProviderModule, IProviderLibrar
     public EmbeddingDeviceInfo Info { get; }
 
     public IReadOnlyList<EmbeddingInputShape>? Shapes => _target.Shapes;
+
+    public SemaphoreSlim? Turn => _target.ProviderName == WebGpuModule.ProviderName ? WebGpuModule.SharedTurn : null;
 
     public EmbeddingLibraryTelemetry? CheckLibrary() => _target.LibraryPath is { } path ? _libraries.Telemetry(path) : null;
 
@@ -152,6 +157,6 @@ internal sealed class ProviderModule : IExecutionProviderModule, IProviderLibrar
         return fitting.FirstOrDefault(device => device.Device == picked) ?? throw Unavailable("missing");
     }
 
-    private static EmbeddingException Unavailable(string reason) =>
+    internal static EmbeddingException Unavailable(string reason) =>
         new(EngineMessage.Create(EngineMessageCodes.EmbeddingDeviceUnavailable, ("Error", reason)));
 }

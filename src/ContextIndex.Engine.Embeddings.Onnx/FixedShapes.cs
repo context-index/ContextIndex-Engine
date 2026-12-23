@@ -76,7 +76,8 @@ internal static class FixedShapes
     }
 
     /// <summary>The device, with the sizes in the options of the session. ONNX Runtime sets them before the provider sees the graph.</summary>
-    private sealed class ShapedModule(IExecutionProviderModule device, IReadOnlyDictionary<string, long> sizes) : IExecutionProviderModule
+    private sealed class ShapedModule(IExecutionProviderModule device, IReadOnlyDictionary<string, long> sizes)
+        : IExecutionProviderModule, IProviderLibraryDevice
     {
         public string DeviceId => device.DeviceId;
 
@@ -98,5 +99,9 @@ internal static class FixedShapes
             }
             device.Configure(options);
         }
+
+        public EmbeddingLibraryTelemetry? CheckLibrary() => (device as IProviderLibraryDevice)?.CheckLibrary();
+
+        public SemaphoreSlim? Turn => ModelSession.TurnOf(device);
     }
 }

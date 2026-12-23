@@ -20,10 +20,13 @@ public sealed class DocumentRobustnessTests
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
 
-    private static async Task<AnalyzedDocument> ReadAsync(string kind, byte[] bytes, CancellationToken cancellationToken, DocumentAnalyzerOptions? options = null)
+    private static Task<AnalyzedDocument> ReadAsync(string kind, byte[] bytes, CancellationToken cancellationToken, DocumentAnalyzerOptions? options = null) =>
+        ReadAsync(kind, new MemoryStream(bytes), cancellationToken, options);
+
+    private static async Task<AnalyzedDocument> ReadAsync(string kind, Stream stream, CancellationToken cancellationToken, DocumentAnalyzerOptions? options = null)
     {
         var analyzer = DocumentAnalyzers.Create(options).Single(a => a.Formats.Any(format => format.Kind == kind));
-        await using var content = SourceContent.FromStream(new MemoryStream(bytes));
+        await using var content = SourceContent.FromStream(stream);
         return await analyzer.AnalyzeAsync(kind, content, cancellationToken);
     }
 
@@ -234,7 +237,11 @@ public sealed class DocumentRobustnessTests
         Assert.InRange(result.PeakGrowthBytes, long.MinValue, 600L << 20);
     }
 
-    /// <summary>The time limit of a run only works when the analyzer notices it.</summary>
+    /// <summary>
+    /// The time limit of a run only works when the analyzer notices it. The input itself cancels the read, at a fixed byte and not after
+    /// a time, so the speed of the machine does not matter: a read that goes on to its normal end fails, and <see cref="Limit"/> only ends
+    /// one that hangs.
+    /// </summary>
     [Theory]
     [InlineData("html")]
     [InlineData("markdown")]
@@ -243,28 +250,42 @@ public sealed class DocumentRobustnessTests
     {
         var bytes = kind switch
         {
-            "html" => Encoding.UTF8.GetBytes(HostileInput.Repeat("<p>a</p>", 30_000_000)),
-            "markdown" => Encoding.UTF8.GetBytes(HostileInput.Repeat("a\n", 8_000_000)),
-            _ => OfficeFile.Word("").Part("word/document.xml", stream =>
-            {
-                stream.Write("<w:document xmlns:w=\"w\"><w:body>"u8);
-                stream.Write(Encoding.UTF8.GetBytes(HostileInput.Repeat("<w:p/>", 100_000_000)));
-            }).ToBytes(),
+            "html" => Encoding.UTF8.GetBytes(HostileInput.Repeat("<p>a</p>", 4_000_000)),
+            "markdown" => Encoding.UTF8.GetBytes(HostileInput.Repeat("a\n", 1_000_000)),
+            // Different texts, so that the packed part is much longer than what is read at once from the middle or the end of the file.
+            _ => OfficeFile.Word(string.Concat(Enumerable.Range(0, 300_000).Select(i => OfficeFile.Paragraph($"{i * 7919L % 1_000_003}")))).ToBytes(),
         };
-        var result = await HostileInput.MeasureAsync($"documents {kind}, cancelled after 50 ms", async token =>
+        var noticed = false;
+        var result = await HostileInput.MeasureAsync($"documents {kind}, cancelled in the middle of the input", async token =>
         {
-            using var soon = CancellationTokenSource.CreateLinkedTokenSource(token);
-            soon.CancelAfter(50);
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
             try
             {
-                await ReadAsync(kind, bytes, soon.Token);
+                await ReadAsync(kind, new CancellingStream(bytes, bytes.Length / 2, cancellation), cancellation.Token);
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
+                noticed = true;
             }
+            Assert.True(cancellation.IsCancellationRequested, "The middle of the input was never read.");
         }, Limit);
         Assert.Null(result.Failure);
-        Assert.InRange(result.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+        Assert.True(noticed, "The read went on to its normal end after the cancellation.");
+    }
+
+    /// <summary>Cancels when the byte at a position is read.</summary>
+    private sealed class CancellingStream(byte[] bytes, long position, CancellationTokenSource cancellation) : MemoryStream(bytes, writable: false)
+    {
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var start = Position;
+            var read = base.Read(buffer, offset, count);
+            if (start <= position && position < start + read)
+            {
+                cancellation.Cancel();
+            }
+            return read;
+        }
     }
 
     private static string Show(string piece) => piece.Replace("\0", "NUL", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);

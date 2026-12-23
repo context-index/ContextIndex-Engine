@@ -3,9 +3,11 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Runtime.InteropServices;
+
 namespace ContextIndex.Engine.Embeddings.Onnx;
 
-/// <summary>The graph file one device loads: the one of the definition, or one of the application with its lease.</summary>
+/// <summary>The graph one device loads: the file of the definition, or a file or bytes of the application with their lease.</summary>
 internal sealed class DeviceGraph : IDisposable
 {
     private readonly ModelGraphLease? _lease;
@@ -14,9 +16,18 @@ internal sealed class DeviceGraph : IDisposable
     {
         Path = path;
         _lease = lease;
+        if (lease?.Graph is { } graph)
+        {
+            // ONNX Runtime takes an array. A copy is only needed when the application gave a part of one.
+            Bytes = MemoryMarshal.TryGetArray(graph, out var part) && part.Array is { } array && array.Length == part.Count ? array : graph.ToArray();
+        }
     }
 
+    /// <summary>The file; the folder with the weights when there are <see cref="Bytes"/>.</summary>
     public string Path { get; }
+
+    /// <summary>The graph in memory; null: it is in the file.</summary>
+    public byte[]? Bytes { get; }
 
     /// <summary>Asks the source of the application. Without a source, or without an answer, it is <paramref name="modelPath"/>.</summary>
     public static async ValueTask<DeviceGraph> OpenAsync(
@@ -41,6 +52,10 @@ internal sealed class DeviceGraph : IDisposable
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (graph.Bytes is not null)
+            {
+                return Directory.Exists(graph.Path) ? graph : throw new DirectoryNotFoundException("The folder with the weights of the graph does not exist.");
+            }
             return File.Exists(graph.Path) ? graph : throw new FileNotFoundException("The graph file of the device does not exist.");
         }
         catch

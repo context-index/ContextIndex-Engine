@@ -33,6 +33,10 @@ internal static class GraphInputs
     private const int DimensionSize = 1;
     private const int DimensionName = 2;
 
+    /// <exception cref="InvalidDataException">The graph is not an ONNX file, or it is damaged.</exception>
+    public static IReadOnlyList<GraphInput> Read(DeviceGraph graph) =>
+        graph.Bytes is { } bytes ? Read(new MemoryStream(bytes, writable: false)) : Read(graph.Path);
+
     /// <exception cref="InvalidDataException">The file is not an ONNX file, or it is damaged.</exception>
     public static IReadOnlyList<GraphInput> Read(string path)
     {

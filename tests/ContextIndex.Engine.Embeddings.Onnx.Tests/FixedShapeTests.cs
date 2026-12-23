@@ -352,6 +352,40 @@ public sealed class FixedShapeTests : IDisposable
         Assert.Equal(3, Assert.Single(profiled.FreedSessions()).Count);
     }
 
+    /// <summary>The sizes are read from the bytes: the path of such a graph is the folder with its weights.</summary>
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_graph_in_memory_gets_the_shapes_too()
+    {
+        var profiled = new ProfiledDevice(_files.Root, concurrent: true);
+        var graphs = new MemoryGraphs(_files.GraphWithoutWeights());
+        string[] texts = ["red", Words(20), "blue green"];
+        await using (var provider = Provider(new OnnxEmbeddingOptions { Devices = [new ShapedDevice([new(2, 8), new(1, 32)], profiled)], Graphs = graphs }))
+        {
+            var results = await provider.EmbedAsync(texts, EmbeddingPurpose.Passage, Ct);
+            Assert.Equal(EmbeddingDeviceState.Active, Assert.Single(provider.Devices).State);
+            foreach (var (text, result) in texts.Zip(results))
+            {
+                Assert.Null(result.Error);
+                AssertVector(text, result.Vector.Span);
+            }
+        }
+        // No session came from a file, and there was one per shape.
+        Assert.Empty(_opened);
+        Assert.Equal(2, profiled.FreedSessions().Count());
+
+        using var session = await OnnxEmbeddingSession.OpenAsync(
+            TestModel.Definition, new ModelFolderLease(_files.Folder), Device(new EmbeddingInputShape(2, 32)), Tokenizer, graphs, Ct);
+        AssertVector("red", Assert.Single(session.Run([Ids("red")], 32, Ct)));
+    }
+
+    private sealed class MemoryGraphs(byte[] graph) : IModelGraphSource
+    {
+        public ValueTask<ModelGraphLease?> OpenGraphAsync(
+            OnnxEmbeddingModel model, ModelFolderLease folder, string deviceId, CancellationToken cancellationToken = default) =>
+            new(new ModelGraphLease(graph, folder.Folder));
+    }
+
     /// <summary>A graph that was made for one shape, for example by a compiler, needs no names for its sizes.</summary>
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
