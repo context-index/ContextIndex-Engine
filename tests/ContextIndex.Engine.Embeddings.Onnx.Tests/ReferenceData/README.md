@@ -56,4 +56,5 @@ python tools/tokenizer-reference-data/generate.py tests/ContextIndex.Engine.Embe
 
 With `--file <tokenizer.json> <ids.json>` the script writes the ids for the real file of a model.
 `TokenizerTests.Real_tokenizers_match_the_reference` compares them when `CONTEXTINDEX_TEST_MODELS_ROOT` and
-`CONTEXTINDEX_TEST_TOKENIZER_IDS` name the folders.
+`CONTEXTINDEX_TEST_TOKENIZER_IDS` name the folders. Six of the 101 texts differ for Qwen: its pattern runs as a
+.NET regular expression, which sees letters outside the Basic Multilingual Plane as two characters that are no letters.
