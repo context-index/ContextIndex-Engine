@@ -26,6 +26,8 @@ namespace ContextIndex.Engine.Indexing;
 /// (<see cref="IndexRunOptions.KeepUnlistedSources"/>).</item>
 /// <item>Documents are committed in batches. A run after an interrupted one goes on where that one stopped: committed documents are
 /// recognised by their change token, or by a checkpoint when the source has no tokens.</item>
+/// <item>With producers of facts (<see cref="IndexPipelineOptions.FactExtractors"/>) a document is also read when their facts are missing or
+/// have another version. A producer that fails is reported in <see cref="SyncResult.FactProblems"/>; the run goes on and does not fail.</item>
 /// <item>One run per collection at a time (<see cref="IWriteLease"/>); a second one ends Cancelled.</item>
 /// </list>
 /// The store stays the caller's. Embeddings are not part of the run: new passages are pending in the store
@@ -38,12 +40,16 @@ public sealed class IndexPipeline
     private readonly IndexPipelineOptions _options;
     private readonly IndexRunner _runner;
     private readonly AnalyzerSet _analyzers;
+    private readonly FactProducers _facts;
 
     /// <summary>Creates a pipeline over an open store.</summary>
     /// <param name="store">The open store.</param>
     /// <param name="opened">What <see cref="EngineStoreOpener"/> found when it opened the store.</param>
     /// <param name="journal">Records the runs.</param>
     /// <param name="options">Null: the defaults.</param>
+    /// <exception cref="ArgumentException">
+    /// Two producers of facts have the same id, or the id or version of one breaks the rules (<see cref="Facts.FactSet"/>).
+    /// </exception>
     public IndexPipeline(IndexStoreBase store, EngineStoreOpenResult opened, IRunJournal journal, IndexPipelineOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -61,7 +67,11 @@ public sealed class IndexPipeline
         _options = options;
         _runner = new IndexRunner(journal, options.Runner);
         _analyzers = new AnalyzerSet(options.Analyzers);
+        _facts = new FactProducers(options, _analyzers);
     }
+
+    /// <summary>Throws what the constructor would throw because of the producers of facts, before a store is opened.</summary>
+    internal static void CheckFactProducers(IndexPipelineOptions options) => _ = new FactProducers(options, new AnalyzerSet(options.Analyzers));
 
     /// <summary>Runs on the thread pool, never on the caller's thread.</summary>
     /// <param name="collectionId">The collection.</param>
@@ -152,7 +162,7 @@ public sealed class IndexPipeline
         }
         // What a rebuild could not delete any more.
         versions = await CollectionVersions.RemoveObsoleteAsync(_store, collectionId, versions, cancellationToken);
-        await SyncSourcesAsync(versions.Live.StoredId, sources, run, progress, reports, context, cancellationToken);
+        await SyncSourcesAsync(collectionId, versions.Live.StoredId, sources, run, progress, reports, context, cancellationToken);
     }
 
     internal static bool IsCurrent(CollectionVersions versions) =>
@@ -175,6 +185,7 @@ public sealed class IndexPipeline
     }
 
     /// <summary>Brings one version of a collection up to date. The caller has the write lease.</summary>
+    /// <param name="applicationId">The id the application knows the collection by.</param>
     /// <param name="collectionId">The id the documents are stored under (<see cref="CollectionVersion.StoredId"/>).</param>
     /// <param name="sources">All sources of the collection.</param>
     /// <param name="run">Options of the run.</param>
@@ -183,6 +194,7 @@ public sealed class IndexPipeline
     /// <param name="context">The journaled run.</param>
     /// <param name="cancellationToken">Ends the work after the current store call.</param>
     internal async ValueTask SyncSourcesAsync(
+        string applicationId,
         string collectionId,
         IReadOnlyList<CollectionSource> sources,
         IndexRunOptions run,
@@ -206,7 +218,7 @@ public sealed class IndexPipeline
             await _options.Budget.WaitAsync(WorkKind.Indexing, cancellationToken);
             try
             {
-                reports.Sources.Add(await SyncSourceAsync(collectionId, source, run, progress, context, cancellationToken));
+                reports.Sources.Add(await SyncSourceAsync(applicationId, collectionId, source, run, progress, context, cancellationToken));
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested && !IsStoreFailure(exception))
             {
@@ -249,6 +261,7 @@ public sealed class IndexPipeline
     }
 
     private async ValueTask<SourceRunReport> SyncSourceAsync(
+        string applicationId,
         string collectionId,
         CollectionSource source,
         IndexRunOptions run,
@@ -266,9 +279,11 @@ public sealed class IndexPipeline
         {
             byKey.TryAdd(entry.Key, entry);
         }
-        var reader = new TextDocumentReader(connector, source, _analyzers, _options, context);
+        var reader = new TextDocumentReader(connector, source, _analyzers, _facts, applicationId, _options, context);
         // Of all analyzers together: a checkpoint counts only when nothing about the reading changed.
-        var fingerprint = reader.TextFingerprint + "|" + _analyzers.Fingerprint;
+        var fingerprint = reader.TextFingerprint + "|" + _analyzers.Fingerprint + (_facts.IsEmpty ? "" : "|facts:" + _facts.Fingerprint);
+        var renewal = _facts.IsEmpty ? null : await FactRenewal.BeginAsync(
+            _store, collectionId, source.Id, _facts, key => reader.FactProducersOf(byKey[key]), _options.Runner.Events, cancellationToken);
 
         var checkpoint = await RunCheckpoint.ReadAsync(_store, source.Id, cancellationToken);
         var hasCheckpoint = checkpoint is not null;
@@ -283,6 +298,7 @@ public sealed class IndexPipeline
             new SyncOptions
             {
                 FingerprintOf = key => reader.FingerprintOf(byKey[key]),
+                Facts = renewal,
                 IgnoreChangeTokens = run.IgnoreChangeTokens,
                 RemoveMissing = scan.IsComplete,
                 BatchSize = _options.BatchSize,

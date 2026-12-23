@@ -5,6 +5,7 @@
 
 using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Facts;
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Runs;
@@ -304,6 +305,37 @@ public sealed class IndexEngine : IAsyncDisposable
                 return await SourceLineReader.ReadAsync(source.CreateConnector(), entry, lines, bufferBytes, token);
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// One page of the facts that match a query, in the order of their ids (<see cref="FactQuery.AfterId"/>). The ids of collections are those of
+    /// the application, in the query, in the answer and in links, also after a rebuild. Give the collections the reader may see: a link that
+    /// leads elsewhere is left out (<see cref="StoredFact.IsLinkHidden"/>). An index without facts gives an empty page.
+    /// </summary>
+    /// <param name="query">The conditions.</param>
+    /// <param name="storeId">The store to ask, with a <see cref="StoreSet"/>.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <exception cref="ArgumentException">A condition is invalid, for example a kind that is too long or no collection.</exception>
+    /// <exception cref="StoreFeatureNotSupportedException">The store keeps no facts (<see cref="StoreFeature.Facts"/>).</exception>
+    public ValueTask<FactPage> FindFactsAsync(FactQuery query, string? storeId = null, CancellationToken cancellationToken = default)
+    {
+        CheckStoreId(storeId);
+        return WithStoreAsync(storeId, (store, _, token) => FactReads.FindAsync(store, query, token), cancellationToken);
+    }
+
+    /// <summary>
+    /// Follows relations from one or more things, level by level (<see cref="FactWalk"/>). The walk reads one state of a store with native read
+    /// snapshots (<see cref="StoreCapabilities.ReadSnapshot"/>); with another store, writes during the walk may show in a part of it.
+    /// </summary>
+    /// <param name="walk">Where to start, what to follow and how far.</param>
+    /// <param name="storeId">The store to ask, with a <see cref="StoreSet"/>.</param>
+    /// <param name="cancellationToken">Cancels the walk.</param>
+    /// <exception cref="ArgumentException">A value is out of its range, or a start is not in a collection of the filter.</exception>
+    /// <exception cref="StoreFeatureNotSupportedException">The store keeps no facts (<see cref="StoreFeature.Facts"/>).</exception>
+    public ValueTask<FactGraph> WalkFactsAsync(FactWalk walk, string? storeId = null, CancellationToken cancellationToken = default)
+    {
+        CheckStoreId(storeId);
+        return WithStoreAsync(storeId, (store, _, token) => FactReads.WalkAsync(store, walk, token), cancellationToken);
     }
 
     /// <summary>Searches the single store (<see cref="HybridSearcher"/>). With a <see cref="StoreSet"/> use <see cref="SearchStoresAsync"/>.</summary>

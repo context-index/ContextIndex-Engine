@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Facts;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Sources;
 using ContextIndex.Engine.Storage;
@@ -35,6 +36,9 @@ public sealed record ExtractedDocument(string Kind, string Text, IReadOnlyList<D
 
     /// <summary>Reads the chunks while they are written, for a document too large for memory; <see cref="Chunks"/> is then empty.</summary>
     internal Func<CancellationToken, IAsyncEnumerable<DocumentChunk>>? StreamedChunks { get; init; }
+
+    /// <summary>Makes the facts of the document; null: nobody does.</summary>
+    internal DocumentFactReader? Facts { get; init; }
 
     /// <summary>Why the document has no text to index. It is rejected, and an older version in the store is removed.</summary>
     internal EngineMessage? Refusal { get; init; }
@@ -69,6 +73,9 @@ public sealed record SyncOptions
     /// <summary>The fingerprint of one document, when the documents have different analyzers; null: <see cref="AnalyzerFingerprint"/>.</summary>
     internal Func<string, string>? FingerprintOf { get; init; }
 
+    /// <summary>The facts the run makes; null: none.</summary>
+    internal FactRenewal? Facts { get; init; }
+
     /// <summary>Stored documents to keep although the source does not offer them.</summary>
     internal IEnumerable<string> KeepKeys { get; init; } = [];
 
@@ -91,8 +98,8 @@ internal sealed record SyncCommit(SyncResult Result, int Processed, string? Last
 /// <summary>What a synchronisation did. <see cref="Extracted"/> counts calls of the extractor.</summary>
 /// <param name="Skipped">Documents that were not read because their change token and analyzer fingerprint were those of the stored version.</param>
 /// <param name="Extracted">Documents the extractor read.</param>
-/// <param name="Unchanged">Read documents whose content and change token were those of the stored version, so nothing was written.</param>
-/// <param name="RevisionsUpdated">Read documents whose content was unchanged but whose change token differed; only the token was stored.</param>
+/// <param name="Unchanged">Read documents whose content and change token were those of the stored version, so no passage was written.</param>
+/// <param name="RevisionsUpdated">Read documents whose content was unchanged but whose change token differed; only the token was stored (and facts that were missing).</param>
 /// <param name="Reindexed">Documents that were written to the store.</param>
 /// <param name="Removed">Documents removed because the source no longer offers them.</param>
 /// <param name="Rejected">Documents that were refused, with the reason.</param>
@@ -108,6 +115,19 @@ public sealed record SyncResult(
     /// <summary>The part of <see cref="Skipped"/> that was not read again because an interrupted run had committed it.</summary>
     public int Resumed { get; init; }
 
+    /// <summary>
+    /// Sets of facts that were written, one for each document and producer (<see cref="IndexPipelineOptions.FactExtractors"/>), also empty ones and
+    /// those that only say why there are no facts.
+    /// </summary>
+    public int FactSets { get; init; }
+
+    /// <summary>
+    /// Documents whose facts could not be made, once for each producer, with the reason. Their text is indexed. After
+    /// <see cref="EngineMessageCodes.FactsFailed"/> and <see cref="EngineMessageCodes.FactsTimeout"/> the next run tries again; after every
+    /// other reason only when the document or the version of the producer has changed.
+    /// </summary>
+    public IReadOnlyList<DocumentRejection> FactProblems { get; init; } = [];
+
     /// <summary>Documents that could not be read and whose older version, if there is one, stays.</summary>
     internal IReadOnlyList<string> Unread { get; init; } = [];
 }
@@ -118,6 +138,8 @@ public sealed record SyncResult(
 /// it supports one, otherwise by an explicit delete. Only optional store members whose capability allows the call are used.
 /// <para>A <see cref="SourceReadException"/> of the extractor rejects only its document: what the store has of it stays until the
 /// document can be read again or is no longer offered. Every other exception ends the synchronisation.</para>
+/// <para>A document whose facts are missing or have another version is read although it is unchanged. When its content is the stored one,
+/// only the facts are written: passages and vectors stay.</para>
 /// </summary>
 public static class SourceSynchronizer
 {
@@ -162,6 +184,11 @@ public static class SourceSynchronizer
         var pendingKept = new List<string>();
         var documents = new List<IndexDocument>();
         var revisions = new List<RevisionUpdate>();
+        // Unchanged documents with new facts. Those of a streamed document are written alone, because its passages are not in memory.
+        var renewals = new List<(IndexDocument Document, bool HasNewToken)>();
+        var streamedRenewals = new List<FactSetWrite>();
+        var factProblems = new List<DocumentRejection>();
+        var factSets = 0;
         var rejected = new List<DocumentRejection>();
         var unread = new List<string>();
         int skipped = 0, resumed = 0, extracted = 0, unchanged = 0, revisionsUpdated = 0, reindexed = 0, processed = 0, pending = 0;
@@ -169,7 +196,10 @@ public static class SourceSynchronizer
         string? lastKey = null;
 
         SyncResult Result(int removed) =>
-            new(skipped, extracted, unchanged, revisionsUpdated, reindexed, removed, rejected) { Resumed = resumed, Unread = unread };
+            new(skipped, extracted, unchanged, revisionsUpdated, reindexed, removed, rejected)
+            {
+                Resumed = resumed, Unread = unread, FactSets = factSets, FactProblems = factProblems,
+            };
 
         void Keep(string key)
         {
@@ -181,13 +211,19 @@ public static class SourceSynchronizer
 
         void Reject(string key, EngineMessage reason) => rejected.Add(new DocumentRejection(collectionId, sourceId, key, reason));
 
+        void CountFacts(IEnumerable<IndexDocument> written, IReadOnlyList<DocumentRejection> refused)
+        {
+            var keys = refused.Select(rejection => rejection.Key).ToHashSet(StringComparer.Ordinal);
+            factSets += written.Where(document => !keys.Contains(document.Key)).Sum(document => document.FactSets?.Count ?? 0);
+        }
+
         async ValueTask FlushAsync()
         {
             if (pending == 0)
             {
                 return;
             }
-            if (documents.Count + revisions.Count + pendingKept.Count > 0)
+            if (documents.Count + renewals.Count + streamedRenewals.Count + revisions.Count + pendingKept.Count > 0)
             {
                 using var write = options.Run?.Measure(EngineStage.Write);
                 if (documents.Count > 0)
@@ -199,9 +235,31 @@ public static class SourceSynchronizer
                     }
                     reindexed += result.Written;
                     rejected.AddRange(result.Rejected);
+                    CountFacts(documents, result.Rejected);
                     documents.Clear();
-                    batchCharacters = 0;
                 }
+                if (renewals.Count > 0)
+                {
+                    // The content is the stored one: the store keeps the passages with their vectors and writes the facts and the token.
+                    IndexDocument[] renewed = [.. renewals.Select(renewal => renewal.Document)];
+                    var result = await store.UpsertDocumentsAsync(renewed, cancellationToken);
+                    if (write is not null)
+                    {
+                        write.Count += result.Written;
+                    }
+                    rejected.AddRange(result.Rejected);
+                    CountFacts(renewed, result.Rejected);
+                    revisionsUpdated += renewals.Count(renewal => renewal.HasNewToken);
+                    renewals.Clear();
+                }
+                if (streamedRenewals.Count > 0)
+                {
+                    var result = await store.ReplaceFactSetsAsync(collectionId, streamedRenewals, cancellationToken);
+                    factSets += result.Written;
+                    factProblems.AddRange(result.Rejected);
+                    streamedRenewals.Clear();
+                }
+                batchCharacters = 0;
                 if (revisions.Count > 0)
                 {
                     revisionsUpdated += await store.UpdateRevisionsAsync(collectionId, revisions, cancellationToken);
@@ -246,6 +304,7 @@ public static class SourceSynchronizer
             }
             reindexed += result.Written;
             rejected.AddRange(result.Rejected);
+            CountFacts([document], result.Rejected);
         }
 
         async ValueTask ProcessAsync(SourceItem item)
@@ -262,14 +321,15 @@ public static class SourceSynchronizer
             }
             stored.TryGetValue(item.Key, out var state);
             var fingerprint = options.FingerprintOf?.Invoke(item.Key) ?? options.AnalyzerFingerprint;
-            if (DocumentChangeDetector.CanSkipWithoutReading(
+            var missingFacts = options.Facts?.MissingOf(item.Key) ?? [];
+            if (missingFacts.Count == 0 && DocumentChangeDetector.CanSkipWithoutReading(
                     state, item.ChangeToken, fingerprint, options.IgnoreChangeTokens))
             {
                 skipped++;
                 Keep(item.Key);
                 return;
             }
-            if (WasCommittedBefore(item, state, fingerprint, options))
+            if (missingFacts.Count == 0 && WasCommittedBefore(item, state, fingerprint, options))
             {
                 skipped++;
                 resumed++;
@@ -288,16 +348,33 @@ public static class SourceSynchronizer
                     return;
                 }
                 var contentHash = document.ContentHash ?? ContentHash.Compute(document.Text);
-                switch (DocumentChangeDetector.DecideAfterExtraction(state, item.ChangeToken, contentHash, fingerprint))
+                var decision = DocumentChangeDetector.DecideAfterExtraction(state, item.ChangeToken, contentHash, fingerprint);
+                // New content: every older set goes with it. The same content: only what is missing.
+                var facts = options.Facts is null || document.Facts is null
+                    ? DocumentFacts.None
+                    : await document.Facts.ReadAsync(decision == ContentDecision.Reindex ? options.Facts.Of(item.Key) : missingFacts, cancellationToken);
+                foreach (var problem in facts.Problems)
                 {
-                    case ContentDecision.Unchanged:
-                        unchanged++;
-                        Keep(item.Key);
-                        return;
-                    case ContentDecision.UpdateRevision:
-                        revisions.Add(new RevisionUpdate(sourceId, item.Key, item.ChangeToken));
-                        Keep(item.Key);
-                        return;
+                    factProblems.Add(new DocumentRejection(collectionId, sourceId, item.Key, problem));
+                }
+                // With facts, the token goes with them, unless the document is streamed.
+                var renews = decision != ContentDecision.Reindex && facts.Sets.Count > 0;
+                if (decision == ContentDecision.Unchanged)
+                {
+                    unchanged++;
+                }
+                else if (decision == ContentDecision.UpdateRevision && (!renews || document.StreamedChunks is not null))
+                {
+                    revisions.Add(new RevisionUpdate(sourceId, item.Key, item.ChangeToken));
+                }
+                if (renews && document.StreamedChunks is not null)
+                {
+                    streamedRenewals.AddRange(facts.Sets.Select(set => new FactSetWrite(sourceId, item.Key, contentHash, set)));
+                }
+                if (decision != ContentDecision.Reindex && (!renews || document.StreamedChunks is not null))
+                {
+                    Keep(item.Key);
+                    return;
                 }
                 var indexed = new IndexDocument
                 {
@@ -312,6 +389,7 @@ public static class SourceSynchronizer
                     AnalyzerFingerprint = fingerprint,
                     Attributes = document.Attributes,
                     Chunks = document.Chunks,
+                    FactSets = facts.Sets.Count == 0 ? null : facts.Sets,
                 };
                 if (document.StreamedChunks is { } chunks)
                 {
@@ -319,12 +397,20 @@ public static class SourceSynchronizer
                     Keep(item.Key);
                     return;
                 }
-                documents.Add(indexed);
+                if (renews)
+                {
+                    renewals.Add((indexed, HasNewToken: decision == ContentDecision.UpdateRevision));
+                }
+                else
+                {
+                    documents.Add(indexed);
+                }
                 Keep(item.Key);
                 foreach (var chunk in indexed.Chunks)
                 {
                     batchCharacters += chunk.Text.Length;
                 }
+                batchCharacters += facts.Sets.Sum(set => set.Facts.Sum(SizeOf));
             }
             catch (SourceReadException exception)
             {
@@ -385,6 +471,11 @@ public static class SourceSynchronizer
 
         return Result(removed);
     }
+
+    /// <summary>About how many characters a fact takes in memory.</summary>
+    private static long SizeOf(DocumentFact fact) =>
+        100L + fact.Kind.Length + fact.Key.Length + (fact.Target?.Length ?? 0) + (fact.Name?.Length ?? 0) + (fact.Parent?.Length ?? 0)
+        + (fact.Attributes?.Sum(attribute => 50L + attribute.Key.Length + attribute.Value.Length) ?? 0);
 
     /// <summary>
     /// True when an interrupted run already committed the document (<see cref="SyncOptions.ResumeAfterKey"/>). A change token that moved

@@ -63,6 +63,7 @@ internal sealed class CollectionRebuilder(
                 var building = versions.Building!;
                 Report(RebuildPhase.Documents);
                 await _pipeline.SyncSourcesAsync(
+                    collectionId,
                     building.StoredId,
                     sources,
                     new IndexRunOptions(),

@@ -83,7 +83,7 @@ public sealed record FactQuery(SearchFilter Filter)
     /// <summary>
     /// The collections links may lead to; null: those of <see cref="Filter"/>. A link that leads elsewhere is not returned
     /// (<see cref="StoredFact.IsLinkHidden"/>) and matches no condition, so a query never tells more than the reader may see. A link
-    /// inside the collection of its fact is always visible.
+    /// without a collection stays inside the one of its fact and is always visible.
     /// </summary>
     public IReadOnlyList<string>? LinkScope { get; init; }
 

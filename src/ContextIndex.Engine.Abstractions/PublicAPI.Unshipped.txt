@@ -17,6 +17,8 @@ ContextIndex.Engine.Analysis.AnalyzedDocument.<Clone>$() -> ContextIndex.Engine.
 ContextIndex.Engine.Analysis.AnalyzedDocument.AnalyzedDocument(string! Text) -> void
 ContextIndex.Engine.Analysis.AnalyzedDocument.Deconstruct(out string! Text) -> void
 ContextIndex.Engine.Analysis.AnalyzedDocument.Equals(ContextIndex.Engine.Analysis.AnalyzedDocument? other) -> bool
+ContextIndex.Engine.Analysis.AnalyzedDocument.Facts.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.DocumentFact!>!
+ContextIndex.Engine.Analysis.AnalyzedDocument.Facts.init -> void
 ContextIndex.Engine.Analysis.AnalyzedDocument.HasSourceLines.get -> bool
 ContextIndex.Engine.Analysis.AnalyzedDocument.HasSourceLines.init -> void
 ContextIndex.Engine.Analysis.AnalyzedDocument.Headings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Text.TextHeading!>!
@@ -42,6 +44,7 @@ ContextIndex.Engine.Analysis.AnalyzerFormat.ReadLargerAsText.get -> bool
 ContextIndex.Engine.Analysis.AnalyzerFormat.ReadLargerAsText.init -> void
 ContextIndex.Engine.Analysis.IDocumentAnalyzer
 ContextIndex.Engine.Analysis.IDocumentAnalyzer.AnalyzeAsync(string! kind, ContextIndex.Engine.Sources.SourceContent! content, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Analysis.AnalyzedDocument!>
+ContextIndex.Engine.Analysis.IDocumentAnalyzer.FactsVersion.get -> string?
 ContextIndex.Engine.Analysis.IDocumentAnalyzer.Formats.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.AnalyzerFormat!>!
 ContextIndex.Engine.Analysis.IDocumentAnalyzer.Id.get -> string!
 ContextIndex.Engine.Analysis.IDocumentAnalyzer.Version.get -> string!
@@ -380,6 +383,7 @@ ContextIndex.Engine.Events.EngineEvent.EngineEvent(ContextIndex.Engine.Events.En
 ContextIndex.Engine.Events.EngineStage
 ContextIndex.Engine.Events.EngineStage.Chunk = 1 -> ContextIndex.Engine.Events.EngineStage
 ContextIndex.Engine.Events.EngineStage.Embed = 2 -> ContextIndex.Engine.Events.EngineStage
+ContextIndex.Engine.Events.EngineStage.Facts = 5 -> ContextIndex.Engine.Events.EngineStage
 ContextIndex.Engine.Events.EngineStage.Parse = 0 -> ContextIndex.Engine.Events.EngineStage
 ContextIndex.Engine.Events.EngineStage.Search = 4 -> ContextIndex.Engine.Events.EngineStage
 ContextIndex.Engine.Events.EngineStage.Write = 3 -> ContextIndex.Engine.Events.EngineStage
@@ -559,6 +563,31 @@ ContextIndex.Engine.Facts.DocumentFact.PassageOrdinal.get -> int?
 ContextIndex.Engine.Facts.DocumentFact.PassageOrdinal.init -> void
 ContextIndex.Engine.Facts.DocumentFact.Target.get -> string?
 ContextIndex.Engine.Facts.DocumentFact.Target.init -> void
+ContextIndex.Engine.Facts.FactDirection
+ContextIndex.Engine.Facts.FactDirection.Both = 0 -> ContextIndex.Engine.Facts.FactDirection
+ContextIndex.Engine.Facts.FactDirection.Incoming = 2 -> ContextIndex.Engine.Facts.FactDirection
+ContextIndex.Engine.Facts.FactDirection.Outgoing = 1 -> ContextIndex.Engine.Facts.FactDirection
+ContextIndex.Engine.Facts.FactDocument
+ContextIndex.Engine.Facts.FactDocument.<Clone>$() -> ContextIndex.Engine.Facts.FactDocument!
+ContextIndex.Engine.Facts.FactDocument.CollectionId.get -> string!
+ContextIndex.Engine.Facts.FactDocument.CollectionId.init -> void
+ContextIndex.Engine.Facts.FactDocument.Deconstruct(out string! CollectionId, out System.Guid SourceId, out string! Key, out string! Kind, out string! Text) -> void
+ContextIndex.Engine.Facts.FactDocument.Equals(ContextIndex.Engine.Facts.FactDocument? other) -> bool
+ContextIndex.Engine.Facts.FactDocument.FactDocument(string! CollectionId, System.Guid SourceId, string! Key, string! Kind, string! Text) -> void
+ContextIndex.Engine.Facts.FactDocument.Headings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Text.TextHeading!>!
+ContextIndex.Engine.Facts.FactDocument.Headings.init -> void
+ContextIndex.Engine.Facts.FactDocument.Key.get -> string!
+ContextIndex.Engine.Facts.FactDocument.Key.init -> void
+ContextIndex.Engine.Facts.FactDocument.Kind.get -> string!
+ContextIndex.Engine.Facts.FactDocument.Kind.init -> void
+ContextIndex.Engine.Facts.FactDocument.Pages.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Text.TextPage!>!
+ContextIndex.Engine.Facts.FactDocument.Pages.init -> void
+ContextIndex.Engine.Facts.FactDocument.SourceId.get -> System.Guid
+ContextIndex.Engine.Facts.FactDocument.SourceId.init -> void
+ContextIndex.Engine.Facts.FactDocument.Text.get -> string!
+ContextIndex.Engine.Facts.FactDocument.Text.init -> void
+ContextIndex.Engine.Facts.FactDocument.Title.get -> string?
+ContextIndex.Engine.Facts.FactDocument.Title.init -> void
 ContextIndex.Engine.Facts.FactDocumentRef
 ContextIndex.Engine.Facts.FactDocumentRef.<Clone>$() -> ContextIndex.Engine.Facts.FactDocumentRef!
 ContextIndex.Engine.Facts.FactDocumentRef.CollectionId.get -> string!
@@ -570,6 +599,28 @@ ContextIndex.Engine.Facts.FactDocumentRef.Key.get -> string!
 ContextIndex.Engine.Facts.FactDocumentRef.Key.init -> void
 ContextIndex.Engine.Facts.FactDocumentRef.SourceId.get -> System.Guid
 ContextIndex.Engine.Facts.FactDocumentRef.SourceId.init -> void
+ContextIndex.Engine.Facts.FactGraph
+ContextIndex.Engine.Facts.FactGraph.<Clone>$() -> ContextIndex.Engine.Facts.FactGraph!
+ContextIndex.Engine.Facts.FactGraph.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactGraphNode!>! Nodes, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.StoredFact!>! Relations, out bool IsTruncated) -> void
+ContextIndex.Engine.Facts.FactGraph.Equals(ContextIndex.Engine.Facts.FactGraph? other) -> bool
+ContextIndex.Engine.Facts.FactGraph.FactGraph(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactGraphNode!>! Nodes, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.StoredFact!>! Relations, bool IsTruncated) -> void
+ContextIndex.Engine.Facts.FactGraph.IsTruncated.get -> bool
+ContextIndex.Engine.Facts.FactGraph.IsTruncated.init -> void
+ContextIndex.Engine.Facts.FactGraph.Nodes.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactGraphNode!>!
+ContextIndex.Engine.Facts.FactGraph.Nodes.init -> void
+ContextIndex.Engine.Facts.FactGraph.Relations.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.StoredFact!>!
+ContextIndex.Engine.Facts.FactGraph.Relations.init -> void
+ContextIndex.Engine.Facts.FactGraphNode
+ContextIndex.Engine.Facts.FactGraphNode.<Clone>$() -> ContextIndex.Engine.Facts.FactGraphNode!
+ContextIndex.Engine.Facts.FactGraphNode.Certainty.get -> int
+ContextIndex.Engine.Facts.FactGraphNode.Certainty.init -> void
+ContextIndex.Engine.Facts.FactGraphNode.Deconstruct(out ContextIndex.Engine.Facts.FactNode! Node, out int Depth, out int Certainty) -> void
+ContextIndex.Engine.Facts.FactGraphNode.Depth.get -> int
+ContextIndex.Engine.Facts.FactGraphNode.Depth.init -> void
+ContextIndex.Engine.Facts.FactGraphNode.Equals(ContextIndex.Engine.Facts.FactGraphNode? other) -> bool
+ContextIndex.Engine.Facts.FactGraphNode.FactGraphNode(ContextIndex.Engine.Facts.FactNode! Node, int Depth, int Certainty) -> void
+ContextIndex.Engine.Facts.FactGraphNode.Node.get -> ContextIndex.Engine.Facts.FactNode!
+ContextIndex.Engine.Facts.FactGraphNode.Node.init -> void
 ContextIndex.Engine.Facts.FactLink
 ContextIndex.Engine.Facts.FactLink.<Clone>$() -> ContextIndex.Engine.Facts.FactLink!
 ContextIndex.Engine.Facts.FactLink.CollectionId.get -> string?
@@ -594,6 +645,15 @@ ContextIndex.Engine.Facts.FactNameMatch
 ContextIndex.Engine.Facts.FactNameMatch.Contains = 2 -> ContextIndex.Engine.Facts.FactNameMatch
 ContextIndex.Engine.Facts.FactNameMatch.Exact = 0 -> ContextIndex.Engine.Facts.FactNameMatch
 ContextIndex.Engine.Facts.FactNameMatch.Prefix = 1 -> ContextIndex.Engine.Facts.FactNameMatch
+ContextIndex.Engine.Facts.FactNode
+ContextIndex.Engine.Facts.FactNode.<Clone>$() -> ContextIndex.Engine.Facts.FactNode!
+ContextIndex.Engine.Facts.FactNode.CollectionId.get -> string!
+ContextIndex.Engine.Facts.FactNode.CollectionId.init -> void
+ContextIndex.Engine.Facts.FactNode.Deconstruct(out string! CollectionId, out string! Key) -> void
+ContextIndex.Engine.Facts.FactNode.Equals(ContextIndex.Engine.Facts.FactNode? other) -> bool
+ContextIndex.Engine.Facts.FactNode.FactNode(string! CollectionId, string! Key) -> void
+ContextIndex.Engine.Facts.FactNode.Key.get -> string!
+ContextIndex.Engine.Facts.FactNode.Key.init -> void
 ContextIndex.Engine.Facts.FactPage
 ContextIndex.Engine.Facts.FactPage.<Clone>$() -> ContextIndex.Engine.Facts.FactPage!
 ContextIndex.Engine.Facts.FactPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.StoredFact!>! Items, out long? NextCursor) -> void
@@ -684,6 +744,25 @@ ContextIndex.Engine.Facts.FactShape
 ContextIndex.Engine.Facts.FactShape.All = 0 -> ContextIndex.Engine.Facts.FactShape
 ContextIndex.Engine.Facts.FactShape.Declarations = 1 -> ContextIndex.Engine.Facts.FactShape
 ContextIndex.Engine.Facts.FactShape.Relations = 2 -> ContextIndex.Engine.Facts.FactShape
+ContextIndex.Engine.Facts.FactWalk
+ContextIndex.Engine.Facts.FactWalk.<Clone>$() -> ContextIndex.Engine.Facts.FactWalk!
+ContextIndex.Engine.Facts.FactWalk.Deconstruct(out ContextIndex.Engine.SearchFilter! Filter, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactNode!>! Start) -> void
+ContextIndex.Engine.Facts.FactWalk.Direction.get -> ContextIndex.Engine.Facts.FactDirection
+ContextIndex.Engine.Facts.FactWalk.Direction.init -> void
+ContextIndex.Engine.Facts.FactWalk.Equals(ContextIndex.Engine.Facts.FactWalk? other) -> bool
+ContextIndex.Engine.Facts.FactWalk.FactWalk(ContextIndex.Engine.SearchFilter! Filter, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactNode!>! Start) -> void
+ContextIndex.Engine.Facts.FactWalk.Filter.get -> ContextIndex.Engine.SearchFilter!
+ContextIndex.Engine.Facts.FactWalk.Filter.init -> void
+ContextIndex.Engine.Facts.FactWalk.Kinds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Facts.FactWalk.Kinds.init -> void
+ContextIndex.Engine.Facts.FactWalk.MaxDepth.get -> int
+ContextIndex.Engine.Facts.FactWalk.MaxDepth.init -> void
+ContextIndex.Engine.Facts.FactWalk.MaxRelations.get -> int
+ContextIndex.Engine.Facts.FactWalk.MaxRelations.init -> void
+ContextIndex.Engine.Facts.FactWalk.MinCertainty.get -> int
+ContextIndex.Engine.Facts.FactWalk.MinCertainty.init -> void
+ContextIndex.Engine.Facts.FactWalk.Start.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactNode!>!
+ContextIndex.Engine.Facts.FactWalk.Start.init -> void
 ContextIndex.Engine.Facts.FactWriteResult
 ContextIndex.Engine.Facts.FactWriteResult.<Clone>$() -> ContextIndex.Engine.Facts.FactWriteResult!
 ContextIndex.Engine.Facts.FactWriteResult.Deconstruct(out int Written, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentRejection!>! Rejected) -> void
@@ -693,6 +772,11 @@ ContextIndex.Engine.Facts.FactWriteResult.Rejected.get -> System.Collections.Gen
 ContextIndex.Engine.Facts.FactWriteResult.Rejected.init -> void
 ContextIndex.Engine.Facts.FactWriteResult.Written.get -> int
 ContextIndex.Engine.Facts.FactWriteResult.Written.init -> void
+ContextIndex.Engine.Facts.IFactExtractor
+ContextIndex.Engine.Facts.IFactExtractor.ExtractAsync(ContextIndex.Engine.Facts.FactDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.DocumentFact!>!>
+ContextIndex.Engine.Facts.IFactExtractor.Id.get -> string!
+ContextIndex.Engine.Facts.IFactExtractor.Reads(string! kind) -> bool
+ContextIndex.Engine.Facts.IFactExtractor.Version.get -> string!
 ContextIndex.Engine.Facts.PendingFactDocument
 ContextIndex.Engine.Facts.PendingFactDocument.<Clone>$() -> ContextIndex.Engine.Facts.PendingFactDocument!
 ContextIndex.Engine.Facts.PendingFactDocument.ContentHash.get -> string!
@@ -1867,15 +1951,27 @@ override ContextIndex.Engine.Events.StoreFeatureUnavailable.ToString() -> string
 override ContextIndex.Engine.Facts.DocumentFact.Equals(object? obj) -> bool
 override ContextIndex.Engine.Facts.DocumentFact.GetHashCode() -> int
 override ContextIndex.Engine.Facts.DocumentFact.ToString() -> string!
+override ContextIndex.Engine.Facts.FactDocument.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactDocument.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactDocument.ToString() -> string!
 override ContextIndex.Engine.Facts.FactDocumentRef.Equals(object? obj) -> bool
 override ContextIndex.Engine.Facts.FactDocumentRef.GetHashCode() -> int
 override ContextIndex.Engine.Facts.FactDocumentRef.ToString() -> string!
+override ContextIndex.Engine.Facts.FactGraph.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactGraph.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactGraph.ToString() -> string!
+override ContextIndex.Engine.Facts.FactGraphNode.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactGraphNode.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactGraphNode.ToString() -> string!
 override ContextIndex.Engine.Facts.FactLink.Equals(object? obj) -> bool
 override ContextIndex.Engine.Facts.FactLink.GetHashCode() -> int
 override ContextIndex.Engine.Facts.FactLink.ToString() -> string!
 override ContextIndex.Engine.Facts.FactLinkUpdate.Equals(object? obj) -> bool
 override ContextIndex.Engine.Facts.FactLinkUpdate.GetHashCode() -> int
 override ContextIndex.Engine.Facts.FactLinkUpdate.ToString() -> string!
+override ContextIndex.Engine.Facts.FactNode.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactNode.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactNode.ToString() -> string!
 override ContextIndex.Engine.Facts.FactPage.Equals(object? obj) -> bool
 override ContextIndex.Engine.Facts.FactPage.GetHashCode() -> int
 override ContextIndex.Engine.Facts.FactPage.ToString() -> string!
@@ -1891,6 +1987,9 @@ override ContextIndex.Engine.Facts.FactSetState.ToString() -> string!
 override ContextIndex.Engine.Facts.FactSetWrite.Equals(object? obj) -> bool
 override ContextIndex.Engine.Facts.FactSetWrite.GetHashCode() -> int
 override ContextIndex.Engine.Facts.FactSetWrite.ToString() -> string!
+override ContextIndex.Engine.Facts.FactWalk.Equals(object? obj) -> bool
+override ContextIndex.Engine.Facts.FactWalk.GetHashCode() -> int
+override ContextIndex.Engine.Facts.FactWalk.ToString() -> string!
 override ContextIndex.Engine.Facts.FactWriteResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.Facts.FactWriteResult.GetHashCode() -> int
 override ContextIndex.Engine.Facts.FactWriteResult.ToString() -> string!
@@ -2173,12 +2272,20 @@ static ContextIndex.Engine.Events.StoreFeatureUnavailable.operator !=(ContextInd
 static ContextIndex.Engine.Events.StoreFeatureUnavailable.operator ==(ContextIndex.Engine.Events.StoreFeatureUnavailable? left, ContextIndex.Engine.Events.StoreFeatureUnavailable? right) -> bool
 static ContextIndex.Engine.Facts.DocumentFact.operator !=(ContextIndex.Engine.Facts.DocumentFact? left, ContextIndex.Engine.Facts.DocumentFact? right) -> bool
 static ContextIndex.Engine.Facts.DocumentFact.operator ==(ContextIndex.Engine.Facts.DocumentFact? left, ContextIndex.Engine.Facts.DocumentFact? right) -> bool
+static ContextIndex.Engine.Facts.FactDocument.operator !=(ContextIndex.Engine.Facts.FactDocument? left, ContextIndex.Engine.Facts.FactDocument? right) -> bool
+static ContextIndex.Engine.Facts.FactDocument.operator ==(ContextIndex.Engine.Facts.FactDocument? left, ContextIndex.Engine.Facts.FactDocument? right) -> bool
 static ContextIndex.Engine.Facts.FactDocumentRef.operator !=(ContextIndex.Engine.Facts.FactDocumentRef? left, ContextIndex.Engine.Facts.FactDocumentRef? right) -> bool
 static ContextIndex.Engine.Facts.FactDocumentRef.operator ==(ContextIndex.Engine.Facts.FactDocumentRef? left, ContextIndex.Engine.Facts.FactDocumentRef? right) -> bool
+static ContextIndex.Engine.Facts.FactGraph.operator !=(ContextIndex.Engine.Facts.FactGraph? left, ContextIndex.Engine.Facts.FactGraph? right) -> bool
+static ContextIndex.Engine.Facts.FactGraph.operator ==(ContextIndex.Engine.Facts.FactGraph? left, ContextIndex.Engine.Facts.FactGraph? right) -> bool
+static ContextIndex.Engine.Facts.FactGraphNode.operator !=(ContextIndex.Engine.Facts.FactGraphNode? left, ContextIndex.Engine.Facts.FactGraphNode? right) -> bool
+static ContextIndex.Engine.Facts.FactGraphNode.operator ==(ContextIndex.Engine.Facts.FactGraphNode? left, ContextIndex.Engine.Facts.FactGraphNode? right) -> bool
 static ContextIndex.Engine.Facts.FactLink.operator !=(ContextIndex.Engine.Facts.FactLink? left, ContextIndex.Engine.Facts.FactLink? right) -> bool
 static ContextIndex.Engine.Facts.FactLink.operator ==(ContextIndex.Engine.Facts.FactLink? left, ContextIndex.Engine.Facts.FactLink? right) -> bool
 static ContextIndex.Engine.Facts.FactLinkUpdate.operator !=(ContextIndex.Engine.Facts.FactLinkUpdate? left, ContextIndex.Engine.Facts.FactLinkUpdate? right) -> bool
 static ContextIndex.Engine.Facts.FactLinkUpdate.operator ==(ContextIndex.Engine.Facts.FactLinkUpdate? left, ContextIndex.Engine.Facts.FactLinkUpdate? right) -> bool
+static ContextIndex.Engine.Facts.FactNode.operator !=(ContextIndex.Engine.Facts.FactNode? left, ContextIndex.Engine.Facts.FactNode? right) -> bool
+static ContextIndex.Engine.Facts.FactNode.operator ==(ContextIndex.Engine.Facts.FactNode? left, ContextIndex.Engine.Facts.FactNode? right) -> bool
 static ContextIndex.Engine.Facts.FactPage.operator !=(ContextIndex.Engine.Facts.FactPage? left, ContextIndex.Engine.Facts.FactPage? right) -> bool
 static ContextIndex.Engine.Facts.FactPage.operator ==(ContextIndex.Engine.Facts.FactPage? left, ContextIndex.Engine.Facts.FactPage? right) -> bool
 static ContextIndex.Engine.Facts.FactQuery.operator !=(ContextIndex.Engine.Facts.FactQuery? left, ContextIndex.Engine.Facts.FactQuery? right) -> bool
@@ -2190,6 +2297,8 @@ static ContextIndex.Engine.Facts.FactSetState.operator !=(ContextIndex.Engine.Fa
 static ContextIndex.Engine.Facts.FactSetState.operator ==(ContextIndex.Engine.Facts.FactSetState? left, ContextIndex.Engine.Facts.FactSetState? right) -> bool
 static ContextIndex.Engine.Facts.FactSetWrite.operator !=(ContextIndex.Engine.Facts.FactSetWrite? left, ContextIndex.Engine.Facts.FactSetWrite? right) -> bool
 static ContextIndex.Engine.Facts.FactSetWrite.operator ==(ContextIndex.Engine.Facts.FactSetWrite? left, ContextIndex.Engine.Facts.FactSetWrite? right) -> bool
+static ContextIndex.Engine.Facts.FactWalk.operator !=(ContextIndex.Engine.Facts.FactWalk? left, ContextIndex.Engine.Facts.FactWalk? right) -> bool
+static ContextIndex.Engine.Facts.FactWalk.operator ==(ContextIndex.Engine.Facts.FactWalk? left, ContextIndex.Engine.Facts.FactWalk? right) -> bool
 static ContextIndex.Engine.Facts.FactWriteResult.operator !=(ContextIndex.Engine.Facts.FactWriteResult? left, ContextIndex.Engine.Facts.FactWriteResult? right) -> bool
 static ContextIndex.Engine.Facts.FactWriteResult.operator ==(ContextIndex.Engine.Facts.FactWriteResult? left, ContextIndex.Engine.Facts.FactWriteResult? right) -> bool
 static ContextIndex.Engine.Facts.PendingFactDocument.operator !=(ContextIndex.Engine.Facts.PendingFactDocument? left, ContextIndex.Engine.Facts.PendingFactDocument? right) -> bool

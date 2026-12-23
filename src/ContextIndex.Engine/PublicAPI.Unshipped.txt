@@ -48,6 +48,7 @@ ContextIndex.Engine.Embeddings.StoreProbeVectors.StoreProbeVectors(ContextIndex.
 ContextIndex.Engine.Embeddings.VectorSpaceGuard
 ContextIndex.Engine.EngineBuilder
 ContextIndex.Engine.EngineBuilder.AddAnalyzers(System.Collections.Generic.IEnumerable<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>! analyzers) -> ContextIndex.Engine.EngineBuilder!
+ContextIndex.Engine.EngineBuilder.AddFactExtractors(System.Collections.Generic.IEnumerable<ContextIndex.Engine.Facts.IFactExtractor!>! extractors) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.OpenAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.IndexEngine!>
 ContextIndex.Engine.EngineBuilder.UseEmbeddings(ContextIndex.Engine.Embeddings.IEmbeddingProvider! provider, bool allowSpaceChange = false) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseEvents(ContextIndex.Engine.Events.IEngineEventSink! events) -> ContextIndex.Engine.EngineBuilder!
@@ -136,6 +137,7 @@ ContextIndex.Engine.Files.ScanPolicy.WellKnownFiles.get -> bool
 ContextIndex.Engine.Files.ScanPolicy.WellKnownFiles.init -> void
 ContextIndex.Engine.IndexBuilder
 ContextIndex.Engine.IndexBuilder.AddAnalyzers(System.Collections.Generic.IEnumerable<ContextIndex.Engine.Analysis.IDocumentAnalyzer!>! analyzers) -> ContextIndex.Engine.IndexBuilder!
+ContextIndex.Engine.IndexBuilder.AddFactExtractors(System.Collections.Generic.IEnumerable<ContextIndex.Engine.Facts.IFactExtractor!>! extractors) -> ContextIndex.Engine.IndexBuilder!
 ContextIndex.Engine.IndexBuilder.AddSource(ContextIndex.Engine.Indexing.CollectionSource! source) -> ContextIndex.Engine.IndexBuilder!
 ContextIndex.Engine.IndexBuilder.BuildAsync(System.IProgress<ContextIndex.Engine.Events.RebuildProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Rebuilding.RebuildResult!>
 ContextIndex.Engine.IndexBuilder.UseChunking(ContextIndex.Engine.Text.ChunkerOptions! chunking) -> ContextIndex.Engine.IndexBuilder!
@@ -148,6 +150,7 @@ ContextIndex.Engine.IndexEngine
 ContextIndex.Engine.IndexEngine.Collections.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.CollectionSpec!>!
 ContextIndex.Engine.IndexEngine.ConfirmRebuildAsync(string! collectionId, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.IndexEngine.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.IndexEngine.FindFactsAsync(ContextIndex.Engine.Facts.FactQuery! query, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Facts.FactPage!>
 ContextIndex.Engine.IndexEngine.GetStoredCollectionIdAsync(string! collectionId, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
 ContextIndex.Engine.IndexEngine.ReadLinesAsync(string! collectionId, System.Guid sourceId, string! key, ContextIndex.Engine.LineRange lines, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.SourceLines?>
 ContextIndex.Engine.IndexEngine.RebuildAsync(string! collectionId, string? storeId = null, ContextIndex.Engine.Rebuilding.RebuildOptions? rebuild = null, System.IProgress<ContextIndex.Engine.Events.RebuildProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Rebuilding.RebuildResult!>
@@ -160,6 +163,7 @@ ContextIndex.Engine.IndexEngine.SetCollection(ContextIndex.Engine.CollectionSpec
 ContextIndex.Engine.IndexEngine.Store.get -> ContextIndex.Engine.Storage.IndexStoreBase?
 ContextIndex.Engine.IndexEngine.Stores.get -> ContextIndex.Engine.Stores.StoreSet?
 ContextIndex.Engine.IndexEngine.SyncAsync(string! collectionId, string? storeId = null, ContextIndex.Engine.Indexing.IndexRunOptions? run = null, System.IProgress<ContextIndex.Engine.Indexing.IndexProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Indexing.IndexRunResult!>
+ContextIndex.Engine.IndexEngine.WalkFactsAsync(ContextIndex.Engine.Facts.FactWalk! walk, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Facts.FactGraph!>
 ContextIndex.Engine.Indexing.CollectionSource
 ContextIndex.Engine.Indexing.CollectionSource.Chunking.get -> ContextIndex.Engine.Text.ChunkerOptions!
 ContextIndex.Engine.Indexing.CollectionSource.Chunking.init -> void
@@ -205,11 +209,15 @@ ContextIndex.Engine.Indexing.IndexPipelineOptions.BatchSize.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.Budget.get -> ContextIndex.Engine.Resources.IResourceBudget!
 ContextIndex.Engine.Indexing.IndexPipelineOptions.Budget.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.Equals(ContextIndex.Engine.Indexing.IndexPipelineOptions? other) -> bool
+ContextIndex.Engine.Indexing.IndexPipelineOptions.FactExtractors.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.IFactExtractor!>!
+ContextIndex.Engine.Indexing.IndexPipelineOptions.FactExtractors.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.IndexPipelineOptions() -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.MaxAnalysisTime.get -> System.TimeSpan
 ContextIndex.Engine.Indexing.IndexPipelineOptions.MaxAnalysisTime.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.MaxBufferedBytes.get -> int
 ContextIndex.Engine.Indexing.IndexPipelineOptions.MaxBufferedBytes.init -> void
+ContextIndex.Engine.Indexing.IndexPipelineOptions.MaxFactsPerDocument.get -> int
+ContextIndex.Engine.Indexing.IndexPipelineOptions.MaxFactsPerDocument.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.Runner.get -> ContextIndex.Engine.Runs.IndexRunnerOptions!
 ContextIndex.Engine.Indexing.IndexPipelineOptions.Runner.init -> void
 ContextIndex.Engine.Indexing.IndexPipelineOptions.WriteLease.get -> ContextIndex.Engine.Runs.IWriteLease!
@@ -326,6 +334,10 @@ ContextIndex.Engine.Indexing.SyncResult.Deconstruct(out int Skipped, out int Ext
 ContextIndex.Engine.Indexing.SyncResult.Equals(ContextIndex.Engine.Indexing.SyncResult? other) -> bool
 ContextIndex.Engine.Indexing.SyncResult.Extracted.get -> int
 ContextIndex.Engine.Indexing.SyncResult.Extracted.init -> void
+ContextIndex.Engine.Indexing.SyncResult.FactProblems.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentRejection!>!
+ContextIndex.Engine.Indexing.SyncResult.FactProblems.init -> void
+ContextIndex.Engine.Indexing.SyncResult.FactSets.get -> int
+ContextIndex.Engine.Indexing.SyncResult.FactSets.init -> void
 ContextIndex.Engine.Indexing.SyncResult.Reindexed.get -> int
 ContextIndex.Engine.Indexing.SyncResult.Reindexed.init -> void
 ContextIndex.Engine.Indexing.SyncResult.Rejected.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentRejection!>!

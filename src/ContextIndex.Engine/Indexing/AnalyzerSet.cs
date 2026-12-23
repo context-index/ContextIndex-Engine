@@ -28,6 +28,9 @@ internal sealed class AnalyzerSet
 
     public string Fingerprint { get; }
 
+    /// <summary>The analyzers that read at least one kind, each once.</summary>
+    public IEnumerable<IDocumentAnalyzer> All => _byKind.Values.Select(found => found.Analyzer).Distinct<IDocumentAnalyzer>(ReferenceEqualityComparer.Instance);
+
     public (IDocumentAnalyzer Analyzer, AnalyzerFormat Format)? Find(string kind) =>
         _byKind.TryGetValue(kind, out var found) ? found : null;
 }

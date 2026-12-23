@@ -22,6 +22,9 @@ public enum EngineStage
 
     /// <summary>Answering a search.</summary>
     Search,
+
+    /// <summary>Finding the facts of documents (<see cref="ContextIndex.Engine.Facts.IFactExtractor"/>).</summary>
+    Facts,
 }
 
 /// <summary>What <see cref="StageMeasured.Count"/> counts.</summary>

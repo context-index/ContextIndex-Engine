@@ -6,6 +6,7 @@
 using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Facts;
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Resources;
@@ -47,6 +48,7 @@ public sealed class EngineBuilder
     private IEngineEventSink? _events;
     private IResourceBudget? _budget;
     private readonly List<IDocumentAnalyzer> _analyzers = [];
+    private readonly List<IFactExtractor> _extractors = [];
     private IEmbeddingProvider? _embeddings;
     private bool _allowSpaceChange;
     private bool _used;
@@ -89,6 +91,17 @@ public sealed class EngineBuilder
     {
         ArgumentNullException.ThrowIfNull(analyzers);
         _analyzers.AddRange(analyzers);
+        return this;
+    }
+
+    /// <summary>
+    /// Adds extractors to <see cref="IndexPipelineOptions.FactExtractors"/>: the index runs store the facts they find with the documents
+    /// (<see cref="IndexEngine.FindFactsAsync"/>). Every extractor needs an id of its own.
+    /// </summary>
+    public EngineBuilder AddFactExtractors(IEnumerable<IFactExtractor> extractors)
+    {
+        ArgumentNullException.ThrowIfNull(extractors);
+        _extractors.AddRange(extractors);
         return this;
     }
 
@@ -147,6 +160,7 @@ public sealed class EngineBuilder
     /// Opens the store and marks the runs a dead process left behind as interrupted. The stores of a set open when they are needed.
     /// When this fails, the store is disposed.
     /// </summary>
+    /// <exception cref="ArgumentException">Two producers of facts have the same id, or an id or a version of one is invalid.</exception>
     public async ValueTask<IndexEngine> OpenAsync(CancellationToken cancellationToken = default)
     {
         if (_used || (_store is null) == (_stores is null))
@@ -159,6 +173,7 @@ public sealed class EngineBuilder
             Indexing = _options.Indexing with
             {
                 Analyzers = [.. _options.Indexing.Analyzers, .. _analyzers],
+                FactExtractors = [.. _options.Indexing.FactExtractors, .. _extractors],
                 WriteLease = _writeLease ?? _options.Indexing.WriteLease,
                 Budget = _budget ?? _options.Indexing.Budget,
                 Runner = _options.Indexing.Runner with { Events = _events ?? _options.Indexing.Runner.Events },
@@ -172,6 +187,7 @@ public sealed class EngineBuilder
         }
         try
         {
+            IndexPipeline.CheckFactProducers(options.Indexing);
             var opened = _store is null
                 ? null
                 : await EngineStoreOpener.OpenAsync(
