@@ -25,6 +25,8 @@ internal sealed record LlamaDevice(string Name, string Description, LlamaDeviceK
 /// <summary>The graphics processors llama.cpp can use on this machine.</summary>
 public static class LlamaCppGpus
 {
+    private const string PciDevices = "/sys/bus/pci/devices";
+
     /// <summary>
     /// The graphics processors of the native backend the application ships, for <see cref="LlamaCppModelOptions.GpuId"/>. Empty: the backend
     /// has none. It loads the native library, with graphics processors, when this process did not load it before; that can take a second.
@@ -37,6 +39,19 @@ public static class LlamaCppGpus
         var devices = LlamaNative.Devices();
         return [.. List(devices, FromSystem(devices)).Select(gpu => gpu.Adapter)];
     }
+
+    /// <summary>
+    /// The graphics processors of this machine as the operating system knows them, discrete ones first. No native library is loaded, so it can be
+    /// called before <see cref="LlamaCppNativeLibrary.UseFolders"/> and without any backend. A card has the same <see cref="GpuAdapter.Id"/> as in
+    /// <see cref="List(bool)"/>, so a stored choice can be shown or carried over at once. Whether llama.cpp can use a card, only
+    /// <see cref="List(bool)"/> says.
+    /// </summary>
+    /// <remarks>
+    /// Windows: everything <see cref="List(bool)"/> knows. Linux: from <c>/sys/bus/pci</c>, without the name (it is the vendor and device
+    /// number, for example <c>10de:2c59</c>) and the memory; <see cref="GpuAdapter.Kind"/> only where the numbers say it. macOS: always empty.
+    /// </remarks>
+    public static IReadOnlyList<GpuAdapter> ListInstalled() => [.. GpuChoice.BestFirst(
+        (OperatingSystem.IsWindows() ? DxgiAdapters.List() : OperatingSystem.IsLinux() ? FromPciBus(PciDevices) : []).Select(gpu => gpu.Adapter))];
 
     /// <summary>The name of the device with the id for LLamaSharp, or null when it is not there.</summary>
     internal static string? DeviceName(string id)
@@ -98,30 +113,54 @@ public static class LlamaCppGpus
 
     private static IReadOnlyList<GpuAdapter> FromSystem(IReadOnlyList<LlamaDevice> devices) => OperatingSystem.IsWindows()
         ? [.. DxgiAdapters.List().Select(gpu => gpu.Adapter)]
-        : [.. devices.Select(device => GpuIdentity.PciAddress(device.PciAddress)).OfType<string>().Select(FromSysfs).OfType<GpuAdapter>()];
+        : [.. devices.Select(device => GpuIdentity.PciAddress(device.PciAddress)).OfType<string>()
+            .Select(address => FromSysfs(PciDevices, address)).OfType<GpuAdapter>()];
+
+    /// <summary>The display controllers (PCI class 03) below the folder, in the order of their addresses.</summary>
+    internal static IReadOnlyList<DetectedGpu> FromPciBus(string devices)
+    {
+        try
+        {
+            return GpuIdentity.WithIds(Directory.EnumerateFileSystemEntries(devices)
+                .Select(entry => GpuIdentity.PciAddress(Path.GetFileName(entry))).OfType<string>().Order(StringComparer.Ordinal)
+                .Where(address => ReadNumber(Path.Combine(devices, address, "class")) >> 16 == 3)
+                .Select(address => FromSysfs(devices, address)).OfType<GpuAdapter>()
+                .Select((adapter, index) => new DetectedGpu(
+                    adapter with { Name = string.Create(CultureInfo.InvariantCulture, $"{adapter.VendorId:x4}:{adapter.DeviceId:x4}") }, index)));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A container without /sys, for example.
+            return [];
+        }
+    }
 
     /// <summary>Linux describes every PCI device in a folder with its address as name. The address was checked by <see cref="GpuIdentity.PciAddress"/>.</summary>
-    private static GpuAdapter? FromSysfs(string address)
+    private static GpuAdapter? FromSysfs(string devices, string address)
     {
-        var folder = "/sys/bus/pci/devices/" + address + "/";
+        var folder = Path.Combine(devices, address);
         return Read("vendor") is var vendor and not 0 && Read("device") is var device and not 0
             ? new GpuAdapter("", "")
             {
                 VendorId = vendor, DeviceId = device, SubsystemId = (Read("subsystem_device") << 16) | Read("subsystem_vendor"), PciAddress = address,
+                // NVIDIA makes no integrated ones with a PCI address; Intel's has this one on every computer. For others the numbers do not say it.
+                Kind = vendor == 0x10DE ? GpuKind.Discrete : vendor == 0x8086 && address == "0000:00:02.0" ? GpuKind.Integrated : GpuKind.Unknown,
             }
             : null;
 
-        uint Read(string file)
+        uint Read(string file) => ReadNumber(Path.Combine(folder, file));
+    }
+
+    private static uint ReadNumber(string file)
+    {
+        try
         {
-            try
-            {
-                var text = File.ReadAllText(folder + file).AsSpan().Trim();
-                return text.StartsWith("0x") && uint.TryParse(text[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var value) ? value : 0;
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                return 0;
-            }
+            var text = File.ReadAllText(file).AsSpan().Trim();
+            return text.StartsWith("0x") && uint.TryParse(text[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var value) ? value : 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return 0;
         }
     }
 }

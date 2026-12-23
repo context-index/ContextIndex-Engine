@@ -634,6 +634,10 @@ GpuAdapter? current = ExecutionProviders.DirectMlAdapters().FirstOrDefault(adapt
 `LlamaCppGpus.List()` and `LlamaCppModelOptions.GpuId` do the same for local chat models. The packages give a card the same id where the last
 column of the second table says so. With `GpuFallback = NextGpu` a chat model may use another card than the chosen one.
 
+`LlamaCppGpus.ListInstalled()` lists the cards **before any native library is loaded**: from Windows, or from `/sys/bus/pci` on Linux. The ids are those of
+`List()`, so an application can show a stored choice, or find the card for an id of its own by vendor, device and PCI address, at its start. It
+says what is built in, not what llama.cpp can use. On Linux it has neither names nor memory sizes, and on macOS it is empty.
+
 | What happens | The id |
 |---|---|
 | restart, driver update, another name from the driver, another order, another card switched off | stays |

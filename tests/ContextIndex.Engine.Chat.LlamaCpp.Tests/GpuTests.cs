@@ -115,6 +115,54 @@ public sealed class GpuTests
     }
 
     [Fact]
+    public void The_installed_cards_have_the_ids_they_have_after_the_library_is_loaded()
+    {
+        var installed = LlamaCppGpus.ListInstalled();
+        Assert.All(installed, adapter => Assert.Matches("^gpu-[0-9a-f]{20}$", adapter.Id));
+        Assert.Equal(installed.Count, installed.Select(adapter => adapter.Id).Distinct().Count());
+        // A card without a PCI address and with two names can have two ids; none of the test machines has one.
+        Assert.All(LlamaCppGpus.List().Where(adapter => adapter.PciAddress is not null), adapter => Assert.Contains(installed, other => other.Id == adapter.Id));
+    }
+
+    [Fact]
+    public void The_cards_of_a_PCI_bus_are_listed_without_the_native_library()
+    {
+        var bus = Directory.CreateTempSubdirectory("ci-engine-pci-");
+        try
+        {
+            // Windows has no colons in the names of folders, so the addresses are only read there.
+            Assert.SkipWhen(OperatingSystem.IsWindows(), "The names of the folders have colons.");
+            Add("0000:00:02.0", "0x030000", 0x8086, 0x46A6);
+            Add("0000:64:00.0", "0x030200", 0x10DE, 0x2C59);
+            Add("0000:65:00.0", "0x038000", 0x1002, 0x150E);
+            Add("0000:03:00.0", "0x010802", 0x144D, 0xA80A);
+            Add("pci-bridge", "0x030000", 0x10DE, 0x2C59);
+            var gpus = LlamaCppGpus.FromPciBus(bus.FullName).Select(gpu => gpu.Adapter).ToList();
+            Assert.Equal(
+                [("8086:46a6", GpuKind.Integrated), ("10de:2c59", GpuKind.Discrete), ("1002:150e", GpuKind.Unknown)],
+                gpus.Select(gpu => (gpu.Name, gpu.Kind)));
+            // The same id as the native library leads to: the name and the kind are no part of it.
+            var listed = LlamaCppGpus.List([Nvidia], [gpus[1]])[0].Adapter;
+            Assert.Equal((gpus[1].Id, "NVIDIA card (Vulkan)"), (listed.Id, listed.Name));
+        }
+        finally
+        {
+            bus.Delete(true);
+        }
+
+        void Add(string address, string kind, int vendor, int device)
+        {
+            var folder = bus.CreateSubdirectory(address).FullName;
+            File.WriteAllText(Path.Combine(folder, "class"), kind + "\n");
+            File.WriteAllText(Path.Combine(folder, "vendor"), $"0x{vendor:x4}\n");
+            File.WriteAllText(Path.Combine(folder, "device"), $"0x{device:x4}\n");
+        }
+    }
+
+    [Fact]
+    public void A_bus_that_cannot_be_read_has_no_cards() => Assert.Empty(LlamaCppGpus.FromPciBus(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString())));
+
+    [Fact]
     public async Task A_missing_chosen_card_is_reported_and_the_model_runs_on_the_processor()
     {
         var backend = new FakeBackend();

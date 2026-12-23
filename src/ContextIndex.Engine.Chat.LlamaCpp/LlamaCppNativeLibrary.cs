@@ -136,7 +136,7 @@ public static class LlamaCppNativeLibrary
     /// Vulkan.
     /// <para>
     /// It is asked once, when the native library is loaded for a model with <see cref="LlamaCppModelOptions.GpuLayers"/> or by
-    /// <see cref="LlamaCppGpus.List"/>, on the thread of that call and while other loads wait: it must return soon and open no model.
+    /// <see cref="LlamaCppGpus.List(bool)"/>, on the thread of that call and while other loads wait: it must return soon and open no model.
     /// It has no effect when <see cref="LlamaCppModelOptions.ConfigureNativeLibrary"/> is <c>false</c>.
     /// </para>
     /// <para>The files run as code in this process and are not checked: name only folders whose content the application has verified.</para>

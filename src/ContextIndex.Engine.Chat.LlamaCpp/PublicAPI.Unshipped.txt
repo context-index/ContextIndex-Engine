@@ -102,3 +102,4 @@ static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild.operator ==(ContextIndex.
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.ChooseGpuBuild(System.Func<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild!>!, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild!>!>? choose) -> void
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.GpuBuilds() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild!>!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.LoadedGpuBuild.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppBuild?
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.ListInstalled() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!

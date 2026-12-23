@@ -44,6 +44,8 @@ New public API, no change of existing signatures, stored data or schema versions
   Without `GpuIndex` and `GpuId` the first discrete GPU is used, an integrated one only when there is no other. `LlamaCppModelStatus` says which
   adapter is used, how many layers are on it and how much of its memory the weights take. New: `EngineMessageCodes.ChatGpuFailed` and
   `ModelUnloadReason.DeviceFailed`. `docs/PACKAGES.md`, "Local chat models".
+- `LlamaCppGpus.ListInstalled` (`ContextIndex.Engine.Chat.LlamaCpp`) lists the graphics cards without loading the native library, with the same ids as
+  `List`. On Windows, `GpuAdapter.Kind` comes from DXCore, also for `ExecutionProviders.DirectMlAdapters`.
 - Choosing the native build (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppNativeLibrary.ChooseGpuBuild` lets the application decide between Vulkan and
   CUDA builds, also in folders of its own. `GpuBuilds` lists what is there and `LoadedGpuBuild` says what is used. Without a call LLamaSharp
   chooses, as before.

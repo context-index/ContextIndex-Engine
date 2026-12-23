@@ -25,6 +25,6 @@ internal sealed class ChosenBuilds(IReadOnlyList<LlamaCppBuild> builds) : INativ
             description.Library, build.Kind == LlamaCppBuildKind.Cuda, build.Kind == LlamaCppBuildKind.Vulkan, description.AvxLevel);
 
         public IEnumerable<string> Prepare(SystemInfo systemInfo, NativeLogConfig.LLamaLogCallback? logCallback = null) =>
-            [Path.Combine(build.Folder, LlamaCppNativeLibrary.FileName(description.Library.GetLibraryName()))];
+            [Path.Combine(build.Folder, LlamaCppNativeLibrary.FileName(description.Library == NativeLibraryName.Mtmd ? "mtmd" : "llama"))];
     }
 }
