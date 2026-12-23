@@ -2,11 +2,15 @@
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse.All = 1 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse.First = 0 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceUse
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer
 ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.FindModelFolderAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.FolderModelSource(string! root) -> void
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.OpenModelAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.ModelFolderLease?>
+ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer
+ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer.Encode(string! text, int maxTokens) -> int[]!
+ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer.PadId.get -> int
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.Configure(Microsoft.ML.OnnxRuntime.SessionOptions! options) -> void
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.DeviceId.get -> string!
@@ -91,12 +95,15 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.PreferredBatchSize.get
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.ProbeKey.get -> string!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Space.get -> ContextIndex.Engine.Embeddings.VectorSpace!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Unload() -> bool
+ContextIndex.Engine.Embeddings.Onnx.VectorPooling
 override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ToString() -> string!
 override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.ToString() -> string!
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer.Load(string! tokenizerJsonPath) -> ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer!
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer.SupportedModelTypes.get -> System.Collections.Generic.IReadOnlySet<string!>!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cpu.get -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cuda(int deviceIndex = 0) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMl(int deviceIndex = 0) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
@@ -108,3 +115,6 @@ static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModels.All.get -> System
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModels.Find(string! id) -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel?
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.operator !=(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.operator ==(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.VectorPooling.CosineSimilarity(System.ReadOnlySpan<float> first, System.ReadOnlySpan<float> second) -> double
+static ContextIndex.Engine.Embeddings.Onnx.VectorPooling.Finish(System.ReadOnlySpan<float> vector, int dimensions, ContextIndex.Engine.Embeddings.EmbeddingNormalization normalization) -> float[]?
+static ContextIndex.Engine.Embeddings.Onnx.VectorPooling.Pool(ContextIndex.Engine.Embeddings.EmbeddingPooling pooling, System.ReadOnlySpan<float> states, int row, int paddedLength, int tokens, int dimensions) -> float[]!

@@ -30,6 +30,30 @@ await using var engine = await EngineBuilder.Create().UseStore(store).UseEmbeddi
 Without `IndexEngine`, call `CollectionEmbedder` after an index run and set `HybridSearchOptions.EmbedderFor` to
 `provider.ToQueryEmbedder()`.
 
+## Below the provider
+
+An application that runs a model itself can use two parts alone. Both need no native library and load no model.
+
+- `EmbeddingTokenizer.Load` reads the `tokenizer.json` of a model (WordPiece, BPE, Unigram). The result turns text into token ids, or counts
+  the tokens of a text.
+- `VectorPooling` turns the token states of a model into one vector, in the same way as the provider.
+
+<!-- snippet: params string modelFolder, float[] states -->
+```csharp
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+var tokenizer = EmbeddingTokenizer.Load(Path.Combine(modelFolder, "tokenizer.json"));
+int[] ids = tokenizer.Encode("query: how do I reset my password", maxTokens: 512);
+Console.WriteLine($"{ids.Length} tokens");
+
+// states: what your session returned for these ids, one row of 384 values per token.
+float[] pooled = VectorPooling.Pool(EmbeddingPooling.Mean, states, row: 0, paddedLength: ids.Length, tokens: ids.Length, dimensions: 384);
+float[]? vector = VectorPooling.Finish(pooled, dimensions: 384, EmbeddingNormalization.L2);
+```
+
+`Load` fails with `EmbeddingModelInvalid` for a missing, damaged or unsupported file. `Finish` returns null for a vector that cannot be used.
+
 ## The native library
 
 The package contains the managed part of ONNX Runtime only. **Your application adds the native package**, for example

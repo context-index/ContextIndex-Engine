@@ -5,8 +5,6 @@
 
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
-using System.Text.Json;
-using ContextIndex.Engine.Embeddings.Onnx.Tokenizers;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Resources;
 using Microsoft.ML.OnnxRuntime;
@@ -574,16 +572,14 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     private (IEmbeddingTokenizer Tokenizer, int[][] Probes) LoadTokenizer(string path)
     {
+        var tokenizer = EmbeddingTokenizer.Load(path);
         try
         {
-            var tokenizer = EmbeddingTokenizer.Load(path);
             return (tokenizer, [.. ProbeTexts.Select(text => tokenizer.Encode(text, _model.MaxInputTokens))]);
         }
-        catch (Exception exception) when (exception is InvalidDataException or JsonException or KeyNotFoundException or InvalidOperationException
-            or FormatException or ArgumentException or IndexOutOfRangeException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (EmbeddingTokenizer.IsInvalidFile(exception))
         {
-            throw new EmbeddingException(
-                EngineMessage.Create(EngineMessageCodes.EmbeddingModelInvalid, ("Reason", "tokenizer")), exception);
+            throw EmbeddingTokenizer.InvalidFile(exception);
         }
     }
 
