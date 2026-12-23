@@ -11,6 +11,10 @@ All packages share one version. A change of the index format is listed under "In
 
 New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
 
+- Tuning and measuring per device (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.WithTuning` gives one device its own
+  `MaxBatchTokens` and `ParallelBatches` (`EmbeddingDeviceTuning`), and `OnnxEmbeddingSession.Measure` returns the speed of a device with such
+  values (`EmbeddingDeviceMeasurement`). The application chooses when to measure and what to use; without a tuning nothing changes.
+  `docs/PACKAGES.md`, "Search by meaning".
 - `ContextIndex.Engine.Embeddings.Onnx`: `OnnxEmbeddingSession`, one model on one device for an application that forms its own batches. It gives
   the vectors and the error codes of the provider, is safe with several threads and can be disposed during calls. `EmbeddingProbes` has the
   key and the comparison of the probe vectors, and `OnnxEmbeddingSession.ComputeProbes` computes them. `OnnxRuntimeSetup.Prepare` switches
