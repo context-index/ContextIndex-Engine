@@ -13,6 +13,9 @@ public sealed class DeviceMeasurementTests : IDisposable
 {
     private static readonly EmbeddingDeviceTuning Defaults = new();
 
+    /// <summary>Ends a test that would wait for ever. No test that passes comes near it.</summary>
+    private static readonly TimeSpan Never = TimeSpan.FromMinutes(2);
+
     private readonly TestModel _files = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -117,28 +120,33 @@ public sealed class DeviceMeasurementTests : IDisposable
             // The first call is the warm-up, which runs alone.
             if (Interlocked.Increment(ref calls) > 1)
             {
-                Assert.True(together.SignalAndWait(TimeSpan.FromSeconds(30), stop));
+                Assert.True(together.SignalAndWait(Never, stop));
             }
         }, Ct);
         Assert.Equal((1, 4), (passes, calls));
     }
 
-    /// <summary>With more workers than batches the next pass begins while the last one runs, as with an endless list of texts.</summary>
+    /// <summary>
+    /// With more workers than batches the next pass begins while the last one runs, as with an endless list of texts. The clock stands until all
+    /// four workers are in an inference, however late their threads start, and then reaches the end: a third pass never begins.
+    /// </summary>
     [Fact]
     public void Workers_do_not_wait_for_the_end_of_a_pass()
     {
-        using var together = new Barrier(4);
+        var atLeast = TimeSpan.FromSeconds(1);
+        var clock = new ManualTime();
+        using var together = new Barrier(4, _ => clock.Advance(atLeast));
         var calls = 0;
-        var (passes, _) = BatchMeasuring.Run(Batches(2), 4, TimeSpan.FromSeconds(1), (_, stop) =>
+        var measured = BatchMeasuring.Run(Batches(2), 4, atLeast, (_, stop) =>
         {
-            var call = Interlocked.Increment(ref calls);
-            if (call is > 1 and <= 5)
+            // The first call is the warm-up, which runs alone.
+            if (Interlocked.Increment(ref calls) > 1)
             {
-                Assert.True(together.SignalAndWait(TimeSpan.FromSeconds(30), stop));
+                Assert.True(together.SignalAndWait(Never, stop));
             }
-            Thread.Sleep(1);
-        }, Ct);
-        Assert.Equal(1 + 2 * passes, calls);
+        }, Ct, clock);
+        Assert.Equal((2, atLeast), measured);
+        Assert.Equal(1 + 2 * 2, calls);
     }
 
     [Fact]

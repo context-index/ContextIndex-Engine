@@ -29,28 +29,8 @@ public sealed class HostileFolderTests : IDisposable
         File.WriteAllText(path, content);
     }
 
-    /// <summary>Links to folders, all at once: a junction on Windows (needs no privilege), a symbolic link elsewhere.</summary>
-    private void LinkFolders(params (string Link, string Target)[] links)
-    {
-        foreach (var (link, target) in links)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_root, link))!);
-            if (!OperatingSystem.IsWindows())
-            {
-                Directory.CreateSymbolicLink(Path.Combine(_root, link), Path.Combine(_root, target));
-            }
-        }
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        var script = Path.Combine(_root, "links.cmd");
-        File.WriteAllLines(script, links.Select(l => $"@mklink /J \"{Path.Combine(_root, l.Link)}\" \"{Path.Combine(_root, l.Target)}\" >nul || exit /b 1"));
-        using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c \"{script}\"") { UseShellExecute = false, CreateNoWindow = true })!;
-        process.WaitForExit();
-        Assert.Equal(0, process.ExitCode);
-        File.Delete(script);
-    }
+    private void LinkFolders(params (string Link, string Target)[] links) =>
+        TestLinks.LinkFolders([.. links.Select(l => (Path.Combine(_root, l.Link), Path.Combine(_root, l.Target)))]);
 
     private FileSystemConnector Connector(ScanPolicy policy) => new(FileSource.Create(Guid.NewGuid(), _root, policy));
 
@@ -117,6 +97,7 @@ public sealed class HostileFolderTests : IDisposable
     [Fact]
     public async Task Links_that_multiply_the_paths_do_not_multiply_the_work()
     {
+        TestLinks.RequireFollowedFolders();
         // Every folder has two links to the next one: 2^14 ways to one file.
         const int depth = 14;
         Write($"f{depth}/a.md");
@@ -179,14 +160,7 @@ public sealed class HostileFolderTests : IDisposable
     {
         Write("a.md");
         Write("rules.txt", "*.md\n");
-        try
-        {
-            File.CreateSymbolicLink(Path.Combine(_root, ".gitignore"), Path.Combine(_root, "rules.txt"));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Assert.Skip("Creating a symbolic link needs a privilege on this machine.");
-        }
+        TestLinks.LinkFile(Path.Combine(_root, ".gitignore"), Path.Combine(_root, "rules.txt"));
         var scan = await ScanAsync(new ScanPolicy { Extensions = ["md"] });
         Assert.Equal(["a.md"], scan.Entries.Select(e => e.Key));
         Assert.Equal(EngineMessageCodes.IgnoreFileUnreadable, Assert.Single(scan.Problems).Message.Code);
