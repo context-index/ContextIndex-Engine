@@ -44,6 +44,8 @@ New public API, no change of existing signatures, stored data or schema versions
   Without `GpuIndex` and `GpuId` the first discrete GPU is used, an integrated one only when there is no other. `LlamaCppModelStatus` says which
   adapter is used, how many layers are on it and how much of its memory the weights take. New: `EngineMessageCodes.ChatGpuFailed` and
   `ModelUnloadReason.DeviceFailed`. `docs/PACKAGES.md`, "Local chat models".
+- `LlamaCppModelOptions.LoadProgress` and `LlamaCppChatModel.LoadAsync` (`ContextIndex.Engine.Chat.LlamaCpp`): the progress of a load, and loading before the
+  first answer.
 - `LlamaCppTestRuntime` (`ContextIndex.Engine.Chat.LlamaCpp`): a made-up llama.cpp for the tests of an application, with GPUs that can be lost. No native
   library, model file or GPU is needed.
 - Reasoning (`ContextIndex.Engine.Chat`, `ContextIndex.Engine.Chat.LlamaCpp`): with `ChatOptions.IncludeReasoning` a turn passes on what the model reasons as

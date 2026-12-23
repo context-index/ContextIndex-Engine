@@ -161,6 +161,27 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     }
 
     /// <summary>
+    /// Loads the weights now, so that the first answer does not wait for them; returns at once when they are in memory. They stay for
+    /// <see cref="LlamaCppModelOptions.IdleUnloadDelay"/>: with <see cref="TimeSpan.Zero"/> they leave again at once.
+    /// </summary>
+    /// <param name="cancellationToken">Ends the load.</param>
+    /// <exception cref="ChatFailureException">With one of the codes of <see cref="OpenAsync(LlamaCppModelOptions, CancellationToken)"/>.</exception>
+    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposing.Token);
+        await UnlessDisposedAsync(_slots.WaitAsync(linked.Token), cancellationToken);
+        try
+        {
+            await ReleaseAsync(await AcquireAsync(cancellationToken, linked.Token));
+        }
+        finally
+        {
+            _slots.Release();
+        }
+    }
+
+    /// <summary>
     /// Releases the memory of the weights now, unless an answer is being generated. The next answer loads them again, and also tries a graphics
     /// processor again that failed before.
     /// </summary>
@@ -512,7 +533,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         var measured = new List<ModelLoadMeasured>();
         try
         {
-            _loaded ??= await LoadAsync(measured, caller, token);
+            _loaded ??= await LoadWeightsAsync(measured, caller, token);
             _loaded.Users++;
             return _loaded;
         }
@@ -527,7 +548,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     }
 
     /// <summary>Loads the weights on the first device that takes them. Called while <see cref="_gate"/> is held.</summary>
-    private async Task<LoadedModel> LoadAsync(List<ModelLoadMeasured> measured, CancellationToken caller, CancellationToken token)
+    private async Task<LoadedModel> LoadWeightsAsync(List<ModelLoadMeasured> measured, CancellationToken caller, CancellationToken token)
     {
         GpuPlan? plan = null;
         var failedNow = new List<string>();
@@ -539,7 +560,10 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 plan ??= await RunAsync(
                     () => GpuChoice.Plan(_options, _options.GpuLayers > 0 ? _backend.Gpus(_options) : [], _failed.Keys), caller, token);
                 var target = plan.Targets[attempt];
-                var weights = await RunAsync(() => _backend.LoadWeights(_options, target, _ => { }, token), caller, token);
+                var progress = new LoadReporter(_options.LoadProgress, target.Gpu);
+                progress.Report(0);
+                var weights = await RunAsync(() => _backend.LoadWeights(_options, target, progress.Report, token), caller, token);
+                progress.Report(1);
                 var usesGpu = weights.GpuLayers > 0;
                 _status = new LlamaCppModelStatus(true, usesGpu, _options.TimeProvider.GetElapsedTime(started))
                 {
@@ -689,6 +713,30 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 
         /// <summary>The graphics processor failed: no new answer gets them.</summary>
         public bool IsRetired { get; set; }
+    }
+
+    /// <summary>Passes on the progress of one load in steps of a percent. llama.cpp calls it, and no exception may go through native code.</summary>
+    private sealed class LoadReporter(IProgress<LlamaCppLoadProgress>? receiver, GpuAdapter? gpu)
+    {
+        private int _percent = -1;
+
+        public void Report(double share)
+        {
+            var percent = double.IsNaN(share) ? 0 : (int)(Math.Clamp(share, 0, 1) * 100);
+            if (receiver is null || percent <= _percent)
+            {
+                return;
+            }
+            _percent = percent;
+            try
+            {
+                receiver.Report(new LlamaCppLoadProgress(percent / 100.0) { Gpu = gpu });
+            }
+            catch (Exception)
+            {
+                // A display that fails does not end the load.
+            }
+        }
     }
 
     /// <summary>One try to generate an answer.</summary>

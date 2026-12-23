@@ -124,3 +124,20 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.Prompts.get -> System.Coll
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.LoseGpu(string! gpuId, string! code = "ChatModelFailed") -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.RestoreGpu(string! gpuId) -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.OpenAsync(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.Deconstruct(out double Share) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.Gpu.get -> ContextIndex.Engine.GpuAdapter?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.Gpu.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.LlamaCppLoadProgress(double Share) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.Share.get -> double
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.Share.init -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.LoadProgress.get -> System.IProgress<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress!>?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.LoadProgress.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.LoadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

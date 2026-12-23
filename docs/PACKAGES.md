@@ -1308,7 +1308,9 @@ await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptio
 
 **Residency.** `OpenAsync` checks the file, the runtime and the chat template and reads the vocabulary, so that tokens can be counted. The
 first answer loads the weights. Answers share them; each has its own context, only as large as its prompt and longest answer need.
-`IdleUnloadDelay` after the last answer, or with `UnloadAsync`, the weights are released. `Status` says whether the model is loaded.
+`IdleUnloadDelay` after the last answer, or with `UnloadAsync`, the weights are released. `Status` says whether the model is loaded. `LoadAsync` loads
+the weights before the first answer needs them, and `LlamaCppModelOptions.LoadProgress` receives the share that is loaded, also when an answer starts
+the load.
 
 **Graphics processor.** `GpuLayers` sets how many layers run there (`AllGpuLayers`: all). If none is available, the model runs on the processor and
 `Status.Warning` carries `ChatGpuUnavailable`. The native library is chosen once per process, by the first model: if that one asks for no

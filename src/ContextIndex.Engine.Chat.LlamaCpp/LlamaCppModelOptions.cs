@@ -23,6 +23,14 @@ public enum LlamaCppGpuFallback
     NextGpu,
 }
 
+/// <summary>How far a load of the weights is.</summary>
+/// <param name="Share">The share that is loaded, from 0 to 1.</param>
+public sealed record LlamaCppLoadProgress(double Share)
+{
+    /// <summary>The graphics processor the model is loaded on; null: the processor, or llama.cpp does not describe it.</summary>
+    public GpuAdapter? Gpu { get; init; }
+}
+
 /// <summary>How a local model is loaded and run.</summary>
 /// <param name="ModelPath">The GGUF file. Of a model in several parts, the first one.</param>
 public sealed record LlamaCppModelOptions(string ModelPath)
@@ -103,6 +111,13 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// (<see cref="ModelKind.Chat"/>). Null: none.
     /// </summary>
     public IEngineEventSink? Events { get; init; }
+
+    /// <summary>
+    /// Receives the progress of every load of the weights, also of one that an answer starts: 0 at its start, then at most one report per
+    /// percent, 1 when the model is loaded. After a failure of a graphics processor (<see cref="GpuFallback"/>) it begins again at 0 for the next
+    /// device. Called on the thread of the load, which waits for it: return at once. What it throws is ignored. Null: none.
+    /// </summary>
+    public IProgress<LlamaCppLoadProgress>? LoadProgress { get; init; }
 
     /// <summary>The clock.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;

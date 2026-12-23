@@ -49,6 +49,9 @@ internal sealed class FakeBackend : ILlamaBackend
     /// <summary>Runs before each token, with its device.</summary>
     public Action<LlamaTarget> OnNextOn { get; set; } = _ => { };
 
+    /// <summary>What the runtime reports while it loads.</summary>
+    public IReadOnlyList<double> Progress { get; set; } = [];
+
     /// <summary>The device of every load: the id of a graphics processor, its place, or <c>cpu</c>.</summary>
     public List<string> Targets { get; } = [];
 
@@ -113,6 +116,10 @@ internal sealed class FakeBackend : ILlamaBackend
         Targets.Add(target.IsGpu ? target.Key : "cpu");
         OnLoad(cancellationToken);
         OnLoadOn(target);
+        foreach (var share in Progress)
+        {
+            progress(share);
+        }
         Interlocked.Increment(ref _liveWeights);
         return new Weights(this, target, target.IsGpu ? Math.Min(options.GpuLayers, Math.Max(1, Layers)) : 0);
     }
