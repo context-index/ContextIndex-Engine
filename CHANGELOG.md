@@ -25,6 +25,12 @@ New public API, no change of existing signatures, stored data or schema versions
   branch points to, which licence the repository states and whether its files need an account; `ReadFileAsync` reads a small file such as
   `config.json` up to a limit. Both use the `HttpClient`, the access token and the allowed hosts of the application. `docs/PACKAGES.md`,
   "Installing models".
+- Several devices for one index run, first part. `ContextIndex.Engine.Abstractions` has the contracts of a device pool (`IEmbeddingExecutor`,
+  `IEmbeddingPool`, `IEmbeddingPoolSource`) and of its scheduler (`IEmbeddingScheduler`). `ContextIndex.Engine` has `EmbeddingDispatcher`, which gives
+  batches of passages to free devices, moves the batch of a lost device to another one and returns every passage exactly once with bounded memory,
+  and the schedulers `EmbeddingSchedulers.AllDevices` and `Only`. New events: `EmbeddingDeviceMeasured` and `EmbeddingSchedulerIssue`; new code:
+  `EmbeddingSchedulerFailed`. A pool is never the default. `OnnxEmbeddingProvider` and `CollectionEmbedder` do not use one yet; until then it is
+  for devices of an application. `docs/PACKAGES.md`, "Several devices".
 
 ## 0.1.0-preview.4 (2026-12-23)
 

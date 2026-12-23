@@ -4,11 +4,12 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Embedding runtime: pools, NPU, WebGPU, calibration, any model
 
-Status: open questions decided on 2026-12-23. Slices R1, R8 and R12 are implemented; the rest of this page is a proposal. Two things differ from the
-text below. `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace
-`ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it. ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is
-loaded, so `DirectMlLibrary.Load` refuses another path then. The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices
-that are being added, at `1b173dd` of `maintainer/onnx-integration` (pull request #43).
+Status: open questions decided on 2026-12-23. Slices R1, R2, R8 and R12 are implemented; the rest of this page is a proposal. What R2 adds to the
+text below is listed under [The dispatcher](#the-dispatcher). Two things of the other slices differ from it. `EmbeddingDeviceMeasurement` was
+published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace `ContextIndex.Engine.Embeddings.Onnx` and the old
+package forwards it. ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another
+path then. The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices that are being added, at `1b173dd` of
+`maintainer/onnx-integration` (pull request #43).
 
 [Public building blocks of Embeddings.Onnx](EMBEDDINGS-ONNX-PUBLIC-API.md) (called "the ONNX proposal" here) opens the parts of one device:
 tokenizer, pooling, session, device check, tuning, graph file. This page builds on them. It covers what an application still has to write
@@ -262,6 +263,22 @@ public sealed record EmbeddingDeviceWork(string DeviceId, long Passages, long To
 - **A lost device** (`EmbeddingDeviceLost`, slice 6) leaves the pool and its batch goes to another device. When none is left, the run ends
   with that error and what was written stays. The recognition is that of slice 6: the shortest probe text fails too.
 - **A text that fails** gets its error and is not tried on another device, as today.
+
+What the implementation (R2) decided where this page left it open:
+
+- An executor reports the loss of its device by throwing `EmbeddingException`; it is the executor that runs the short test text. Any other exception
+  makes the device `Failed` for the run, with the same consequence. A device that failed in a run does not come back into it, also when the pool opens it
+  again, so a run cannot fail for ever.
+- `WaitForChangeAsync` also reports a changed `MaxConcurrentBatches`. After false, a run without a working device ends. So a pool returns false as
+  soon as no closed device can come back by itself.
+- `EmbeddingDispatcherOptions.TimeProvider` is new, for the 2 seconds of `Hold` and for tests. `EmbeddingRoute` has `DeviceId` and `IsHold` to read it.
+- `BatchTexts` is 32 without a value. A batch that is not full starts when the source needs longer than 100 milliseconds, so a source that waits for
+  results cannot stop a run.
+- `MaxThreads` of the resource budget limits the running batches of all devices together. The pool applies the other limits.
+- A batch is repeated only by a device that has finished one in this run: at once when the other device is slower, otherwise when it takes longer than
+  the free device would.
+- `EmbeddingSchedulerIssue` has an `EmbeddingSchedulerProblem`; the value `PlanFailed` is for the caller of `PlanAsync` (R3).
+- The run waits for a cancelled attempt before it ends, so the pool can be disposed afterwards.
 
 ## 3. Provider libraries
 
@@ -700,7 +717,7 @@ stands for `ContextIndex.Engine.Embeddings.Onnx`.
 | Abstractions | `IEmbeddingExecutor`, `.DeviceId.get -> string!`, `.Info.get`, `.MaxConcurrentBatches.get -> int`, `.EmbedPassagesAsync(…) -> ValueTask<IReadOnlyList<EmbeddingResult!>!>` | R2 |
 | Abstractions | `IEmbeddingPool`, `.Executors.get`, `.Devices.get`, `.WaitForChangeAsync(…) -> ValueTask<bool>`; `IEmbeddingPoolSource`, `.ListPoolDevicesAsync(…)`, `.OpenPoolAsync(…) -> ValueTask<IEmbeddingPool!>`; `EmbeddingPoolDevice`, `EmbeddingPoolDeviceUse` | R2 |
 | Abstractions | `IEmbeddingScheduler`, `.PlanAsync(…) -> ValueTask<EmbeddingPoolPlan?>`, `.Route(…) -> EmbeddingRoute`, `.Completed(…) -> void`; `EmbeddingPoolRequest`, `EmbeddingPoolPlan`, `EmbeddingRoute`, `EmbeddingRouteRequest`, `EmbeddingExecutorLoad`, `EmbeddingBatchCompletion` | R2 |
-| Abstractions | `EmbeddingDeviceMeasured`, `EmbeddingSchedulerIssue`, `const EngineMessageCodes.EmbeddingSchedulerFailed` | R2 |
+| Abstractions | `EmbeddingDeviceMeasured`, `EmbeddingSchedulerIssue`, `EmbeddingSchedulerProblem`, `const EngineMessageCodes.EmbeddingSchedulerFailed` | R2 |
 | Engine | `EmbeddingDispatcher`, `.RunAsync(…) -> IAsyncEnumerable<IReadOnlyList<EmbeddedWork!>!>!`, `EmbeddingDispatcherOptions`, `EmbeddingWork`, `EmbeddedWork`, `EmbeddingSchedulers`, `static .AllDevices.get`, `static .Only(…)` | R2 |
 | Engine | `CollectionEmbedderOptions.Scheduler.get -> IEmbeddingScheduler?`, `CollectionEmbeddingResult.Devices.get`, `EmbeddingDeviceWork`, `EngineBuilder.UseEmbeddingScheduler(IEmbeddingScheduler! scheduler) -> EngineBuilder!` | R3 |
 | Onnx | `OnnxEmbeddingProvider.ListPoolDevicesAsync(…)`, `OnnxEmbeddingProvider.OpenPoolAsync(…)` | R3 |
