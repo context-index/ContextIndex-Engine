@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using LLama.Exceptions;
@@ -21,6 +22,13 @@ internal static partial class LlamaNative
     // llama.cpp reports why a load failed only in its log, on the thread that asked for the load.
     [ThreadStatic]
     private static bool _allocationFailed;
+
+    // So is what the weights take of a device: its name in llama.cpp, and the bytes counted for it so far.
+    [ThreadStatic]
+    private static string? _measuredDevice;
+
+    [ThreadStatic]
+    private static long? _measuredBytes;
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate SafeLlamaModelHandle LoadModelFromFile([MarshalAs(UnmanagedType.LPUTF8Str)] string path, LLamaModelParams parameters);
@@ -175,7 +183,53 @@ internal static partial class LlamaNative
             || line.Contains("OutOfHostMemory", StringComparison.OrdinalIgnoreCase));
 
     // The text of the log is not kept: it contains the path of the model.
-    private static void Log(LLamaLogLevel level, string message) => _allocationFailed |= IsAllocationFailure(level, message);
+    private static void Log(LLamaLogLevel level, string message)
+    {
+        _allocationFailed |= IsAllocationFailure(level, message);
+        if (_measuredDevice is { } device && ModelBufferBytes(message, device) is { } bytes)
+        {
+            _measuredBytes = (_measuredBytes ?? 0) + bytes;
+        }
+    }
+
+    /// <summary>Runs a load and returns with its result what the weights take of the memory of the device; null: the log does not say it.</summary>
+    /// <param name="load">The load.</param>
+    /// <param name="device">The name of the device in llama.cpp; null: nothing is measured.</param>
+    public static (T Result, long? Bytes) MeasureBuffers<T>(Func<T> load, string? device)
+    {
+        (_measuredDevice, _measuredBytes) = (device, null);
+        try
+        {
+            return (load(), _measuredBytes);
+        }
+        finally
+        {
+            _measuredDevice = null;
+        }
+    }
+
+    /// <summary>
+    /// The bytes of a line such as <c>load_tensors:      Vulkan0 model buffer size =   373.71 MiB</c>, when it is about the device; otherwise null.
+    /// Buffers in the memory of the computer have other names (<c>CPU_Mapped</c>, <c>Vulkan_Host</c>).
+    /// </summary>
+    internal static long? ModelBufferBytes(string line, string device)
+    {
+        const string mark = " model buffer size =";
+        var at = line.IndexOf(mark, StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return null;
+        }
+        var name = line.AsSpan(0, at);
+        name = name[(name.LastIndexOf(' ') + 1)..];
+        var value = line.AsSpan(at + mark.Length).Trim();
+        return (name.SequenceEqual(device) || (name.StartsWith(device, StringComparison.Ordinal) && name[device.Length] == '_'))
+            && value.EndsWith(" MiB", StringComparison.Ordinal)
+            && double.TryParse(value[..^4], NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite, CultureInfo.InvariantCulture, out var size)
+            && size < 1L << 30
+                ? (long)(size * 1024 * 1024)
+                : null;
+    }
 
     /// <summary>
     /// LLamaSharp looks for the Vulkan loader by its bare name, also when no graphics processor is asked for, and so does ggml-vulkan. Once the

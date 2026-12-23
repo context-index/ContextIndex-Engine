@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
+using System.Runtime.InteropServices;
 using ContextIndex.Engine.Hardware;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
@@ -65,9 +66,9 @@ public static class LlamaCppGpus
         return GpuIdentity.WithIds(found.Select(gpu => new DetectedGpu(
             (Known(gpu.Device, gpu.Address) ?? new GpuAdapter("", "") { PciAddress = gpu.Address }) with
             {
-                Name = gpu.Device.Description, MemoryBytes = gpu.Device.MemoryBytes,
+                Name = gpu.Device.Description,
             },
-            gpu.Index)));
+            gpu.Index)).Select(gpu => gpu with { Adapter = WithMemory(gpu.Adapter, devices[gpu.Index]) }));
 
         // Not every Vulkan driver reports the address. The name, which both lists have from the driver, then has to be clear.
         GpuAdapter? Known(LlamaDevice device, string? address)
@@ -79,6 +80,20 @@ public static class LlamaCppGpus
             var named = system.Where(adapter => adapter.Name == device.Description && !addresses.Contains(adapter.PciAddress ?? "")).Take(2).ToList();
             return named.Count == 1 && found.Count(other => other.Address is null && other.Device.Description == device.Description) == 1 ? named[0] : null;
         }
+    }
+
+    /// <summary>
+    /// llama.cpp reports everything a device can use. For an integrated GPU that is most of the memory of the computer, so it is no memory of
+    /// its own.
+    /// </summary>
+    private static GpuAdapter WithMemory(GpuAdapter adapter, LlamaDevice device)
+    {
+        // Metal calls every device a GPU; those of Apple's own chips share the memory of the computer.
+        var integrated = device.Kind == LlamaDeviceKind.IntegratedGpu || adapter.Kind == GpuKind.Integrated
+            || (OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64);
+        return integrated
+            ? adapter with { Kind = GpuKind.Integrated, SharedMemoryBytes = adapter.SharedMemoryBytes > 0 ? adapter.SharedMemoryBytes : device.MemoryBytes }
+            : adapter with { Kind = GpuKind.Discrete, MemoryBytes = device.MemoryBytes };
     }
 
     private static IReadOnlyList<GpuAdapter> FromSystem(IReadOnlyList<LlamaDevice> devices) => OperatingSystem.IsWindows()

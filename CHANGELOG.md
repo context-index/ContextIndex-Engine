@@ -39,6 +39,14 @@ New public API, no change of existing signatures, stored data or schema versions
 
 ### Changes
 
+- Local chat models on graphics processors (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelOptions.GpuFallback` loads the model on the next graphics
+  processor or on the processor when one fails; an answer that has not begun yet starts again there. The default is no fallback, as before.
+  Without `GpuIndex` and `GpuId` the first discrete GPU is used, an integrated one only when there is no other. `LlamaCppModelStatus` says which
+  adapter is used, how many layers are on it and how much of its memory the weights take. New: `EngineMessageCodes.ChatGpuFailed` and
+  `ModelUnloadReason.DeviceFailed`. `docs/PACKAGES.md`, "Local chat models".
+- `GpuAdapter.Kind` (`ContextIndex.Engine.Abstractions`) says whether a GPU is discrete or integrated. **Changed value:** for an integrated GPU,
+  `LlamaCppGpus.List` no longer reports the memory of the computer as `MemoryBytes`; it is in `SharedMemoryBytes`. The ids stay. `ToString()`, the
+  equality and the JSON of `GpuAdapter` and `LlamaCppModelStatus` include the new members.
 - Tokenizers (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingTokenizer.Load` and the provider now read byte-level BPE files with `use_regex`, the form
   of GPT-2, RoBERTa and ModernBERT, also the older files that name neither `use_regex` nor the type of the model. The token ids are those of the
   `tokenizers` library of Hugging Face. `docs/PACKAGES.md`, "Search by meaning".

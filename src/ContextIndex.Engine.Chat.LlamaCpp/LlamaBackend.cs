@@ -32,7 +32,16 @@ internal interface ILlamaBackend
     /// <summary>Opens the vocabulary and the chat template of the model without its weights.</summary>
     ILlamaVocabulary OpenVocabulary(LlamaCppModelOptions options);
 
-    ILlamaWeights LoadWeights(LlamaCppModelOptions options, CancellationToken cancellationToken);
+    /// <summary>
+    /// The graphics processors the native library can use now, in its order. Empty: none. Null: it can use one, but does not describe it.
+    /// </summary>
+    IReadOnlyList<GpuAdapter>? Gpus(LlamaCppModelOptions options);
+
+    /// <param name="options">The options of the model.</param>
+    /// <param name="target">Where the weights go. The backend uses no other device.</param>
+    /// <param name="progress">Takes the share that is loaded, from 0 to 1, on the thread of the load. It must not throw.</param>
+    /// <param name="cancellationToken">Ends the load.</param>
+    ILlamaWeights LoadWeights(LlamaCppModelOptions options, LlamaTarget target, Action<double> progress, CancellationToken cancellationToken);
 }
 
 /// <summary>Not safe for use from several threads at once.</summary>
@@ -57,7 +66,14 @@ internal interface ILlamaVocabulary : IDisposable
 /// <summary>The loaded model. Generations can run at the same time.</summary>
 internal interface ILlamaWeights : IDisposable
 {
-    bool UsesGpu { get; }
+    /// <summary>The layers on the graphics processor; 0: none.</summary>
+    int GpuLayers { get; }
+
+    /// <summary>All layers of the model, counted as llama.cpp does: the output counts as one.</summary>
+    int Layers { get; }
+
+    /// <summary>What the weights take of the memory of the graphics processor; null: not known.</summary>
+    long? GpuMemoryBytes { get; }
 
     /// <summary>Reserves the memory of a generation. The prompt is read by the first <see cref="ILlamaGeneration.Next"/>.</summary>
     ILlamaGeneration Start(string prompt, GenerationSettings settings);

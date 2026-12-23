@@ -35,9 +35,37 @@ public sealed class GpuTests
         GpuAdapter[] hardware = [Hardware[0] with { AdapterLuid = 0x1_0000_0002, SharedMemoryBytes = 8 }, Hardware[1]];
         var adapters = LlamaCppGpus.List([Nvidia, Amd, Cpu], hardware).Select(gpu => gpu.Adapter).ToList();
         Assert.Equal((0x1_0000_0002L, 8L), (adapters[0].AdapterLuid, adapters[0].SharedMemoryBytes));
-        Assert.Equal((null, 0L), (adapters[1].AdapterLuid, adapters[1].SharedMemoryBytes));
+        Assert.Null(adapters[1].AdapterLuid);
         Assert.Equal(LlamaCppGpus.List([Nvidia], Hardware)[0].Adapter.Id, adapters[0].Id);
     }
+
+    /// <summary>llama.cpp reports the memory of the computer as if it belonged to an integrated GPU.</summary>
+    [Fact]
+    public void An_integrated_card_does_not_claim_the_memory_of_the_computer_as_its_own()
+    {
+        GpuAdapter[] hardware = [Hardware[0] with { SharedMemoryBytes = 8 }, Hardware[1] with { MemoryBytes = 2, SharedMemoryBytes = 8 }];
+        var known = LlamaCppGpus.List([Nvidia, Amd, Cpu], hardware).Select(gpu => gpu.Adapter).ToList();
+        if (!(OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64))
+        {
+            Assert.Equal((GpuKind.Discrete, 16L, 8L), (known[0].Kind, known[0].MemoryBytes, known[0].SharedMemoryBytes));
+        }
+        Assert.Equal((GpuKind.Integrated, 2L, 8L), (known[1].Kind, known[1].MemoryBytes, known[1].SharedMemoryBytes));
+        // When the system says nothing, what llama.cpp can use is shared memory and the own part is not known.
+        var unknown = LlamaCppGpus.List([Amd], [])[0].Adapter;
+        Assert.Equal((GpuKind.Integrated, 0L, 32L), (unknown.Kind, unknown.MemoryBytes, unknown.SharedMemoryBytes));
+    }
+
+    [Theory]
+    [InlineData("load_tensors:      Vulkan0 model buffer size =   373.50 MiB\n", 391643136L)]
+    [InlineData("load_tensors: Vulkan0_Mapped model buffer size =     1.00 MiB", 1048576L)]
+    [InlineData("load_tensors:  Vulkan_Host model buffer size =   373.50 MiB", null)]
+    [InlineData("load_tensors:     Vulkan01 model buffer size =   373.50 MiB", null)]
+    [InlineData("load_tensors:   CPU_Mapped model buffer size =   373.50 MiB", null)]
+    [InlineData("load_tensors:      Vulkan0 model buffer size =   many MiB", null)]
+    [InlineData("llama_context:      Vulkan0 compute buffer size =   373.50 MiB", null)]
+    [InlineData("", null)]
+    public void The_memory_of_the_weights_is_read_from_the_native_log(string line, long? expected) =>
+        Assert.Equal(expected, LlamaNative.ModelBufferBytes(line, "Vulkan0"));
 
     [Fact]
     public void An_id_leads_to_the_device_at_its_current_place()

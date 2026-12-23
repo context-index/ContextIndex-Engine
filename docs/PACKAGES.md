@@ -632,7 +632,7 @@ GpuAdapter? current = ExecutionProviders.DirectMlAdapters().FirstOrDefault(adapt
 ```
 
 `LlamaCppGpus.List()` and `LlamaCppModelOptions.GpuId` do the same for local chat models. The packages give a card the same id where the last
-column of the second table says so.
+column of the second table says so. With `GpuFallback = NextGpu` a chat model may use another card than the chosen one.
 
 | What happens | The id |
 |---|---|
@@ -673,7 +673,9 @@ profiles name the device `directml:<storedId>`.
 
 `GpuAdapter.AdapterLuid` (Windows) finds the same card in the list of another Windows API or of another runtime in the same process. Windows
 assigns it anew at every start: never store it. `GpuAdapter.SharedMemoryBytes` is the memory of the computer the adapter may use besides its
-own, which for an integrated GPU is most of it. llama.cpp's adapters have both values on Windows when the card was found in DXGI. Neither
+own, which for an integrated GPU is most of it. llama.cpp's adapters have both values on Windows when the card was found in DXGI. For an
+integrated GPU (`GpuAdapter.Kind`), llama.cpp itself reports all the memory it can use as if it were its own; the engine reports that as
+`SharedMemoryBytes`, and as `MemoryBytes` only the part that is set aside for it (0 when the system does not say). Neither
 is part of the id. Both take part in the equality of the record, so compare cards by `Id`.
 
 The id is the same on every start of the machine. It contains no serial number, but it can recognise a machine: keep it local.
@@ -1297,8 +1299,25 @@ first answer loads the weights. Answers share them; each has its own context, on
 
 **Graphics processor.** `GpuLayers` sets how many layers run there (`AllGpuLayers`: all). If none is available, the model runs on the processor and
 `Status.Warning` carries `ChatGpuUnavailable`. The native library is chosen once per process, by the first model: if that one asks for no
-graphics processor, later ones get none from Vulkan or CUDA either. `GpuIndex` counts in the current order of llama.cpp; to store a choice, use
-`GpuId` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)).
+graphics processor, later ones get none from Vulkan or CUDA either.
+
+- Without a choice the first **discrete** one is used, and an integrated one only when there is no other. `GpuIndex` counts in the current order of
+  llama.cpp; to store a choice, use `GpuId` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)).
+- `Status` says what the loaded model really uses: `Gpu` (the adapter, with `Kind` discrete or integrated), `GpuLayers` of `ModelLayers` (counted as
+  llama.cpp does, the output is one more layer), and `GpuMemoryBytes`, what the weights take of its memory as llama.cpp reports it. Each running
+  answer needs memory for its context besides. `GpuMemoryBytes` is null with `ConfigureNativeLibrary = false`: it is read from the native log.
+- `GpuFallback` says what happens when a graphics processor fails, because its driver was reset, it was removed or its memory is not enough:
+
+| `GpuFallback` | After a failure |
+|---|---|
+| `None` (default) | the answer fails with its code, and the next one tries the same graphics processor again |
+| `Processor` | the model is loaded again on the processor |
+| `NextGpu` | the model is loaded again on the next graphics processor, discrete ones first, and at last on the processor. This also replaces a missing `GpuId` |
+
+An answer that has not passed on anything yet begins again on the other device, and its caller notices only the time. An answer that has begun fails
+with `ChatModelFailed` or `ChatModelOutOfMemory`; the next one runs on the other device. `Status.Warning` then carries `ChatGpuFailed`. A failed
+graphics processor is left out until `UnloadAsync` is called; an idle unload does not bring it back. When the context of a second answer does
+not fit beside a running one, only that second answer fails.
 
 | Code | Meaning |
 |---|---|
@@ -1366,6 +1385,8 @@ does not change, and answers to text go on.
 - Cancelling interrupts the processor at once. A graphics processor finishes its current work first: with Vulkan that usually took less than
   0.1 s; two slow cases (8 s and 44 s) are not explained yet.
 - `MaxParallelGenerations` lets answers take turns token by token: LLamaSharp computes one step at a time in the whole process.
+- `GpuFallback` needs a failure that llama.cpp reports. When a driver or llama.cpp itself ends the process, nothing can be caught; an application that
+  must survive this runs the model in a process of its own.
 - A context that does not fit into graphics memory is reported. A lack of memory during a generation could end the process inside the driver or
   llama.cpp; this is not tested.
 - The native log is not shown. An application that wants it configures `NativeLibraryConfig` of LLamaSharp and sets
