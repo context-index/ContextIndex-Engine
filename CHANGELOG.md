@@ -49,6 +49,12 @@ New public API, no change of existing signatures, stored data or schema versions
   set before a library is loaded. `OnnxProviderLibraries.CheckTelemetry` and the new event `EmbeddingLibraryChecked` say whether the library reads
   them: a library can have telemetry that the engine cannot switch off. New error code `EmbeddingProviderLibraryFailed`. `docs/PACKAGES.md`,
   "Provider libraries".
+- Several devices for one index run, first part. `ContextIndex.Engine.Abstractions` has the contracts of a device pool (`IEmbeddingExecutor`,
+  `IEmbeddingPool`, `IEmbeddingPoolSource`) and of its scheduler (`IEmbeddingScheduler`). `ContextIndex.Engine` has `EmbeddingDispatcher`, which gives
+  batches of passages to free devices, moves the batch of a lost device to another one and returns every passage exactly once with bounded memory,
+  and the schedulers `EmbeddingSchedulers.AllDevices` and `Only`. New events: `EmbeddingDeviceMeasured` and `EmbeddingSchedulerIssue`; new code:
+  `EmbeddingSchedulerFailed`. A pool is never the default. `OnnxEmbeddingProvider` and `CollectionEmbedder` do not use one yet; until then it is
+  for devices of an application. `docs/PACKAGES.md`, "Several devices".
 
 ## 0.1.0-preview.4 (2026-12-23)
 

@@ -220,6 +220,8 @@ public static class EngineMessageCodes
     public const string EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch";
     /// <summary>The device stopped working after the model was loaded, for example because its driver was reset or the card was removed.</summary>
     public const string EmbeddingDeviceLost = "EmbeddingDeviceLost";
+    /// <summary>The scheduler of a device pool threw or named a device that cannot take the work; the run went on without its answer.</summary>
+    public const string EmbeddingSchedulerFailed = "EmbeddingSchedulerFailed";
     /// <summary>The DirectML library of the computer or the application is too old; the application can bring a newer one.</summary>
     public const string EmbeddingDirectMlTooOld = "EmbeddingDirectMlTooOld";
     /// <summary>The process uses another DirectML library already; the application has to restart to use a different one.</summary>
@@ -394,6 +396,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.GpuAdapterMissing] = "The chosen graphics adapter is not available.",
         [EngineMessageCodes.EmbeddingDeviceMismatch] = "The device {Device} computes other vectors than the ones the index was built with (cosine {Cosine}).",
         [EngineMessageCodes.EmbeddingDeviceLost] = "The device that computes the vectors stopped working.",
+        [EngineMessageCodes.EmbeddingSchedulerFailed] = "The scheduler of the embedding devices made a mistake; the run went on without its answer.",
         [EngineMessageCodes.EmbeddingDirectMlTooOld] = "The DirectML library {Version} is too old; the version {Lowest} or a newer one is needed.",
         [EngineMessageCodes.EmbeddingDirectMlInUse] =
             "Another DirectML library is in use already; the application has to restart before it can use a different one.",
