@@ -874,6 +874,14 @@ computes on another one, because measured speeds and a stored choice would then 
   creates itself, and a device class of the application around this one; `ExecutionProviders.WithTuning` keeps the turns.
 - A model with 16-bit numbers can need another graph on this provider: "A graph per device" in [Search by meaning](#search-by-meaning). The engine
   brings none. The device check refuses a device whose vectors do not fit.
+- **Not every GPU computes with 16-bit numbers.** On one that does not, a model with 16-bit weights fails the device check, and the next device is used.
+  Take the model with 32-bit weights for such a GPU.
+
+**Tested** by hand on Windows 10 (19045) with an Intel HD Graphics 530, WebGPU 0.6.0 and ONNX Runtime 1.24.4 and 1.32.0, with multilingual-e5-small: with
+32-bit weights the vectors are those of the processor (smallest cosine 1.000000 over 24 texts, alone and in one batch), from the file and from memory, also
+with three sessions at the same time. It was not faster than the processor there (Core i5-6500; 24 texts of up to 64 tokens in about 1.1 to 1.4 seconds, against 0.9).
+With 16-bit weights this GPU cannot run the model, and `[webGpu, ExecutionProviders.Cpu]` used the processor. Not tested: a computer with two GPUs (the
+choice of the card is tested with made-up lists), GPUs that compute with 16-bit numbers, and real GPUs on Linux and macOS.
 
 ## Resource budget
 
