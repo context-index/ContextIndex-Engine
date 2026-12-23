@@ -143,6 +143,7 @@ dotnet test --solution ContextIndex.Engine.slnx
 - [Public building blocks of Embeddings.Onnx (proposal)](docs/proposals/EMBEDDINGS-ONNX-PUBLIC-API.md)
 - [Facts of a document (proposal)](docs/proposals/FACTS.md)
 - [Embedding runtime: device pools, NPU, WebGPU, any model (proposal)](docs/proposals/EMBEDDING-RUNTIME.md)
+- [Models: chat models, records, adoption, removal (proposal)](docs/proposals/MODELS-API.md)
 - [Performance](docs/PERFORMANCE.md)
 - [Measurements](docs/MEASUREMENTS.md)
 - [Changelog](CHANGELOG.md)
