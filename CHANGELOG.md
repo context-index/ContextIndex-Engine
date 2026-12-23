@@ -17,6 +17,10 @@ New public API, no change of existing signatures, stored data or schema versions
   the equality and the JSON of `ResourceLimits` include the new member. `docs/PACKAGES.md`, "Resource budget".
 - `EmbeddingDeviceMeasurement` is now in `ContextIndex.Engine.Abstractions`, so that other packages can use it. Its name and namespace stay, and
   `ContextIndex.Engine.Embeddings.Onnx` forwards it: applications need no change and need not be compiled again.
+- `ContextIndex.Engine.Models`: two calls of `HuggingFaceClient` for a model that is not installed yet. `GetRepositoryAsync` says which commit a
+  branch points to, which licence the repository states and whether its files need an account; `ReadFileAsync` reads a small file such as
+  `config.json` up to a limit. Both use the `HttpClient`, the access token and the allowed hosts of the application. `docs/PACKAGES.md`,
+  "Installing models".
 
 ## 0.1.0-preview.4 (2026-12-23)
 

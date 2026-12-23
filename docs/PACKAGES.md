@@ -50,7 +50,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; `ImageAttachmentAnalyzer`: format, width, height and size of PNG, JPEG, GIF, WebP and BMP pictures from their headers | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
-| `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (file lists and downloads) | none |
+| `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (data of a repository, file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `IModelGraphSource` (a graph file per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
@@ -842,6 +842,21 @@ are refused, and a manifest cannot replace the files the catalog pins.
 
 **Licence.** For a licence with `RequiresAcceptance`, `AcceptLicenceAsync` is asked before the transfer. Without it, the model is not
 installed. The answer is recorded with the licence, so a changed licence is asked again.
+
+**Before a download.** For a model from any repository, an application can look first and say why a model cannot work before it downloads
+gigabytes:
+
+```csharp
+var client = new HuggingFaceClient(http);
+HuggingFaceRepository repository = await client.GetRepositoryAsync("owner/name", cancellationToken: ct);    // commit, licence, access
+byte[] config = await client.ReadFileAsync(repository.Id, repository.Revision, "config.json", maxBytes: 1_000_000, ct);
+HuggingFaceFileList files = await client.ListFilesAsync(repository.Id, repository.Revision, ct);            // sizes and checksums
+```
+
+`Licence` is what the owner of the repository entered, an id such as `apache-2.0`, not a text the engine has checked. It is null when none or more than one
+is stated. With `RequiresAccess` the files need an account that was let in; without a token of such an account, they fail with
+`ModelDownloadDenied`. `ReadFileAsync` keeps the file in memory and refuses one above `maxBytes`. Its content is data of a stranger, and small files have no
+checksum. Both calls have the time of `HuggingFaceOptions.ListTimeout`.
 
 **Network.** Only `HuggingFaceClient` uses it, and only when it is called. It needs HTTPS and follows redirects to
 `AllowedDownloadHosts` only. The access token is sent to the base address only and appears in no message. The `HttpClient`, with its proxy
