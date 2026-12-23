@@ -1,0 +1,26 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<!-- Writes tests/ContextIndex.Engine.Embeddings.Onnx.Tests/ReferenceData (its README says how). Not part of the solution: it compiles
+     files of a ContextIndex clone at commit 07c5a1165, and must never reference a project of the engine. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>EmbeddingReferenceData</RootNamespace>
+    <!-- The compiled files follow the rules of their own repository. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <OriginalCode>$(ContextIndexClone)/src/ContextIndex.Infrastructure/Embeddings</OriginalCode>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" VersionOverride="1.32.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="$(OriginalCode)/BpeTokenizer.cs;$(OriginalCode)/UnigramTokenizer.cs;$(OriginalCode)/WordPieceTokenizer.cs" LinkBase="Original" />
+    <Compile Include="$(OriginalCode)/EmbeddingTokenizer.cs;$(OriginalCode)/EmbeddingPooling.cs" LinkBase="Original" />
+  </ItemGroup>
+  <Target Name="NeedClone" BeforeTargets="CoreCompile" Condition="!Exists('$(OriginalCode)/BpeTokenizer.cs')">
+    <Error Text="Pass -p:ContextIndexClone=(absolute path of a ContextIndex clone at commit 07c5a1165)." />
+  </Target>
+</Project>

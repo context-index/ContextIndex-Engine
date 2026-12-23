@@ -6,7 +6,7 @@ version = 1
 
 # Data, images, agreement and licence texts, and files whose format allows no comment (every line of a PublicAPI file is an API entry).
 [[annotations]]
-path = ["**/*.json", "benchmarks/results/*.csv", "**/*.png", "**/*.pdf", "**/ArabicCorpus/corpus.txt", "**/PublicAPI.Shipped.txt", "**/PublicAPI.Unshipped.txt", "LICENSE.md", "CONTRIBUTOR_ASSIGNMENT.md"]
+path = ["**/*.json", "benchmarks/results/*.csv", "**/*.png", "**/*.pdf", "**/*.onnx", "**/ArabicCorpus/corpus.txt", "**/PublicAPI.Shipped.txt", "**/PublicAPI.Unshipped.txt", "LICENSE.md", "CONTRIBUTOR_ASSIGNMENT.md"]
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 Husam Ebish"
 SPDX-License-Identifier = "LicenseRef-ContextIndex-Engine-1.0"

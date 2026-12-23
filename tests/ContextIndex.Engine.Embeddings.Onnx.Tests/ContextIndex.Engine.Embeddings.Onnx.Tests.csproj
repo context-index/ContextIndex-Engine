@@ -33,4 +33,7 @@
     <Compile Include="..\Shared\PackageClosure.cs;..\Shared\RequiresNativeAttribute.cs;..\Shared\HostileInput.cs" LinkBase="Shared" />
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="ReferenceData\*.json;ReferenceData\*.onnx" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

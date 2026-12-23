@@ -57,7 +57,12 @@ public sealed class TestModel : IDisposable
         Id = Id, Revision = "1", ModelDimensions = Dimensions, Pooling = EmbeddingPooling.Mean, MaxInputTokens = 32, ShorterDimensions = [2],
     };
 
-    public void WriteGraph(string file, TestGraph graph, int seed = 1) => File.WriteAllBytes(Path.Combine(Folder, file), Graph(graph, seed));
+    public void WriteGraph(string file, TestGraph graph, int seed = 1) =>
+        File.WriteAllBytes(Path.Combine(Folder, file), Graph(graph, token => State(token, seed), Dimensions));
+
+    /// <summary>A graph that gives every token this state, so every text has the vector <paramref name="state"/>.</summary>
+    public void WriteFixedGraph(string file, float[] state) =>
+        File.WriteAllBytes(Path.Combine(Folder, file), Graph(TestGraph.Plain, _ => state, state.Length));
 
     /// <summary>The state of a token of the plain graph.</summary>
     public static float[] State(int token, int seed = 1)
@@ -104,22 +109,22 @@ public sealed class TestModel : IDisposable
     }
 
     // The ONNX file format is a protocol buffer; only the few fields the graphs need are written here.
-    private static byte[] Graph(TestGraph graph, int seed)
+    private static byte[] Graph(TestGraph graph, Func<int, float[]> state, int dimensions)
     {
         var table = new MemoryStream();
         for (var token = 0; token < Words.Length; token++)
         {
-            foreach (var value in State(token, seed))
+            foreach (var value in state(token))
             {
                 table.Write(BitConverter.GetBytes(value));
             }
         }
         byte[] weights =
         [
-            .. Number(1, Words.Length), .. Number(1, Dimensions), .. Number(2, 1), .. Text(8, "table"), .. Field(9, table.ToArray()),
+            .. Number(1, Words.Length), .. Number(1, dimensions), .. Number(2, 1), .. Text(8, "table"), .. Field(9, table.ToArray()),
         ];
         var nodes = new List<byte[]>();
-        var outputs = new List<byte[]> { Value("last_hidden_state", 1, "batch", "length", Dimensions) };
+        var outputs = new List<byte[]> { Value("last_hidden_state", 1, "batch", "length", dimensions) };
         switch (graph)
         {
             case TestGraph.BatchDependent:
@@ -130,7 +135,7 @@ public sealed class TestModel : IDisposable
             case TestGraph.Pooled:
                 nodes.Add(Node("Gather", ["table", "input_ids"], "last_hidden_state"));
                 nodes.Add(Node("ReduceMean", ["last_hidden_state"], "sentence_embedding", Axis1(), KeepNoAxis()));
-                outputs.Add(Value("sentence_embedding", 1, "batch", Dimensions));
+                outputs.Add(Value("sentence_embedding", 1, "batch", dimensions));
                 break;
             default:
                 nodes.Add(Node("Gather", ["table", "input_ids"], "last_hidden_state"));

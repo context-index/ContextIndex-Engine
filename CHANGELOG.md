@@ -7,6 +7,14 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
+## Unreleased
+
+No index rebuild is required.
+
+- `ContextIndex.Engine.Embeddings.Onnx`: no change of the package. New tests pin what applications have stored: tokens and vectors of four
+  kinds of tokenizers against data written by the ContextIndex code they came from, the space ids of the built-in models, and the limit of
+  0.99 for a device that does not fit the stored vectors.
+
 ## 0.1.0-preview.3 (2026-12-22)
 
 No change of existing signatures, stored data or schema versions. No index rebuild is required.
