@@ -47,6 +47,13 @@ New public API, no change of existing signatures, stored data or schema versions
 - For a decorator of your own: `DelegatingIndexStore` passes facts on unchanged. A decorator that changes or encrypts values has to override the
   new members too. `ValueProtectingIndexStore` does.
 - `ContextIndex.Engine.Testing`: `FactStoreContractTests` checks a store with the feature.
+- Models of your own (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingModelReader.ReadAsync` reads the definition of an embedding model from its own
+  files: vector length, pooling, prefixes, token limit and weight files. Each `EmbeddingModelFinding` says whether a value was read or assumed, or why
+  the model cannot work. A model with assumed values is usable. The files are read as data within limits; nothing is run or downloaded.
+  `OnnxEmbeddingModel.ToJson` and `Parse` store a definition, so that an index keeps its vector space. `docs/PACKAGES.md`, "Models of your own".
+- `OnnxEmbeddingModel.WeightFiles` names the files beside the graph that hold its weights. They must exist and have a compared checksum before a load,
+  like the graph. The list is empty by default and then not checked, so existing definitions work as before. `ToString()` and the equality of the
+  record include the new member.
 
 ## 0.1.0-preview.4 (2026-12-23)
 
