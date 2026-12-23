@@ -51,7 +51,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (file lists and downloads) | none |
-| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource`, JSON stores for speeds and hardware, `EmbeddingTokenizer` and `VectorPooling` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
+| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer` and `VectorPooling` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
@@ -359,6 +359,7 @@ lines can differ in their non-ASCII characters.
 | `VectorSpace` | the identity of the vectors: model, revision, length, pooling, normalisation, passage prefix, token limit, variant and format of the embedded text. Its `Id` is the model name in the store |
 | `EmbeddingText` | the text embedded for a passage: title, headings and passage, at most 4,000 characters. `EmbeddingText.Format` is its version |
 | `IEmbeddingModelSource` | says in which folder the files of a model are; `FolderModelSource` expects `<root>/<model id>/`, the layout in which `ContextIndex.Engine.Models` installs models. `OpenModelAsync` checks the files and keeps them unchanged while a model is loaded; `ModelInstaller` implements the port too |
+| `IModelFileRecords` | the paths, sizes and checksums of models that another installer put there, for `FolderModelSource` ("Installing models") |
 | `CollectionEmbedder` (in `Engine`) | gives the pending passages of a collection their vectors, page by page; failed passages stay pending |
 | `VectorSpaceGuard` (in `Engine`) | records the space of a collection in the store. Another model fails with `VectorSpaceMismatch` until the host sets `AllowSpaceChange`; a search with another model gets a warning |
 | `IProbeVectorStore` | keeps the vectors of three texts to check devices against; `StoreProbeVectors` (in `Engine`) keeps them in the index |
@@ -727,7 +728,7 @@ using (var lease = await installer.OpenModelAsync("my-chat-model", ct))   // any
 
 | Guarantee | How |
 |---|---|
-| A file is loaded only with the right checksum | `OpenModelAsync` computes the checksums before every load. `ModelInstaller` compares with the catalog, for a model outside it with `model.json`; `FolderModelSource` with `model.json` |
+| A file is loaded only with the right checksum | `OpenModelAsync` computes the checksums before every load. `ModelInstaller` compares with the catalog, for a model outside it with `model.json`; `FolderModelSource` with the record of your application (`IModelFileRecords`), or without one with `model.json` |
 | A model does not change while it is loaded | the lease holds `.locks/use/<id>.lock`; an installation waits up to 30 seconds for it and then fails with `ModelInUse`. A resumable download is kept. On Windows the open files keep out every other program too, on Linux and macOS only this installer waits |
 | Files of others are not deleted | files in the folder of a model that are neither in its `model.json` nor part of the new model, and the version another application installed, are replaced only after `ConfirmReplaceAsync` was given exactly these files. Without it, or if anything in the folder changed during the transfer, the installation fails with `ModelFolderHasOtherFiles` |
 | Whose model it is stays known | `model.json` names the application that installed it. A repair keeps the name; files that were found complete are used and stay those of others |
@@ -738,6 +739,27 @@ What it cannot do: `model.json` lies in the shared folder, so whoever can write 
 your application is proof. `FolderModelSource` opens a folder without `model.json` without a check. A changed file that `model.json` lists
 is taken for damage, and installing again repairs it without asking. Applications that set no `Application` count as the same one. Locks need a file system
 that supports them, and the previews before this one do not know the lock of a model in use.
+
+**Models of another installer.** An application that installs models itself passes its own record to the loader. The files must be in
+`<root>/<model id>/`:
+
+```csharp
+sealed class MyRecords(MyModelDatabase database) : IModelFileRecords
+{
+    public async ValueTask<IReadOnlyList<ModelFileRecord>?> ReadAsync(string modelId, string folder, CancellationToken ct = default) =>
+        await database.FindFilesAsync(modelId, ct) is { } files
+            ? [.. files.Select(file => new ModelFileRecord(file.Path, file.Sha256, file.Size))]   // "onnx/model.onnx", 64 hex digits, bytes
+            : null;                                                                               // not ours: model.json counts
+}
+
+var source = new FolderModelSource(modelsFolder, new MyRecords(database));
+```
+
+`FolderModelSource` compares the sizes and checksums before every load and keeps the files open until the model is loaded, as with
+`model.json`. The record must name every file the model is loaded from; a model file or tokenizer it does not name is refused. A path that
+leaves the folder, or a checksum that is no SHA-256, fails with `EmbeddingModelInvalid` and never counts as "no record". A record kept outside
+the shared folder is proof against a program that changes both a model and its `model.json`. An installer of your own that replaces models
+while others load them must hold `.locks/use/<id>.lock` alone, as the engine's does; otherwise only the open files protect a load, and only on Windows.
 
 **Manifests** are checked before anything is written: ids and paths that leave the folder of the model or that a platform does not allow
 are refused, and a manifest cannot replace the files the catalog pins.

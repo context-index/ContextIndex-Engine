@@ -7,6 +7,7 @@ ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.FindModelFolderAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.FolderModelSource(string! root) -> void
+ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.FolderModelSource(string! root, ContextIndex.Engine.Embeddings.Onnx.IModelFileRecords! records) -> void
 ContextIndex.Engine.Embeddings.Onnx.FolderModelSource.OpenModelAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.ModelFolderLease?>
 ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer
 ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer.Encode(string! text, int maxTokens) -> int[]!
@@ -15,6 +16,8 @@ ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.Configure(Microsoft.ML.OnnxRuntime.SessionOptions! options) -> void
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.DeviceId.get -> string!
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.UsesBatches.get -> bool
+ContextIndex.Engine.Embeddings.Onnx.IModelFileRecords
+ContextIndex.Engine.Embeddings.Onnx.IModelFileRecords.ReadAsync(string! modelId, string! folder, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord!>?>
 ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore
 ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore.JsonHardwareProfileStore(string! path) -> void
 ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.HardwareProfile!>!>
@@ -23,6 +26,17 @@ ContextIndex.Engine.Embeddings.Onnx.JsonSpeedSampleStore
 ContextIndex.Engine.Embeddings.Onnx.JsonSpeedSampleStore.JsonSpeedSampleStore(string! path, System.TimeProvider? timeProvider = null) -> void
 ContextIndex.Engine.Embeddings.Onnx.JsonSpeedSampleStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.SpeedMeasurement!>!>
 ContextIndex.Engine.Embeddings.Onnx.JsonSpeedSampleStore.RecordAsync(ContextIndex.Engine.Embeddings.SpeedSample! sample, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord
+ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord!
+ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.Deconstruct(out string! Path, out string! Sha256, out long SizeBytes) -> void
+ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.Equals(ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.ModelFileRecord(string! Path, string! Sha256, long SizeBytes) -> void
+ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.Path.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.Path.init -> void
+ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.Sha256.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.Sha256.init -> void
+ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.SizeBytes.get -> long
+ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.SizeBytes.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.CutDimensions.get -> int?
@@ -100,6 +114,9 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.ProbeKey.get -> string
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Space.get -> ContextIndex.Engine.Embeddings.VectorSpace!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Unload() -> bool
 ContextIndex.Engine.Embeddings.Onnx.VectorPooling
+override ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.ToString() -> string!
 override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ToString() -> string!
@@ -114,6 +131,8 @@ static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMl(int devic
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMlAdapter(string! adapterId) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMlAdapter(string! hostId, System.Func<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!, ContextIndex.Engine.GpuAdapter?>! pick) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMlAdapters() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!
+static ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.operator !=(ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord? left, ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.operator ==(ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord? left, ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.operator !=(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.operator ==(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModels.All.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel!>!
