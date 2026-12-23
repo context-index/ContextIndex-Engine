@@ -94,6 +94,25 @@ public static class ExecutionProviders
         new Module(Id("cuda", deviceIndex), new(EmbeddingDeviceKind.Gpu) { VendorId = NvidiaVendorId }, true, options => options.AppendExecutionProvider_CUDA(deviceIndex));
 
     /// <summary>
+    /// A device of a provider that the package does not know, for example an NPU. The provider and its settings are data of the application; its
+    /// library (<see cref="OnnxProviderTarget.LibraryPath"/>) is loaded when a model is loaded on the device for the first time. The kind of the device in
+    /// <see cref="IExecutionProviderModule.Info"/> is that of the target. A device that neither uses batches nor allows concurrent runs gets a
+    /// <see cref="IExecutionProviderModule.Tuning"/> of one inference at a time, because each further one needs a copy of the weights.
+    /// </summary>
+    /// <param name="target">The device. It is copied.</param>
+    /// <param name="pick">
+    /// Gets the devices that fit the target and returns one of them. It is asked whenever the model is loaded, possibly twice, and on a thread of
+    /// the thread pool. Null, or a device that is not in the list, means that the device is missing. When it throws, the device fails.
+    /// Without this function exactly one device must fit: of two equal cards none is chosen. A missing or ambiguous device fails with
+    /// <see cref="EngineMessageCodes.EmbeddingDeviceUnavailable"/>, a library that cannot be loaded with
+    /// <see cref="EngineMessageCodes.EmbeddingProviderLibraryFailed"/>; then the next device is tried.
+    /// </param>
+    /// <exception cref="ArgumentException">A name in the target is empty, or its path is not a full path.</exception>
+    public static IExecutionProviderModule Provider(
+        OnnxProviderTarget target, Func<IReadOnlyList<OnnxProviderDevice>, OnnxProviderDevice?>? pick = null) =>
+        new ProviderModule(target, pick, OnnxProviderLibraries.Registry);
+
+    /// <summary>
     /// The same device with values of its own for batches and parallel inferences. Everything else stays, also
     /// <see cref="IExecutionProviderModule.DeviceId"/>, so measured speeds and profiles stay under one name.
     /// </summary>
@@ -136,16 +155,17 @@ public static class ExecutionProviders
             append(options, gpu.Index);
         });
 
-    private static GpuAdapter? Pick(Func<IReadOnlyList<GpuAdapter>, GpuAdapter?> pick, IReadOnlyList<GpuAdapter> adapters)
+    internal static T? Pick<T>(Func<IReadOnlyList<T>, T?> pick, IReadOnlyList<T> devices)
+        where T : class
     {
         try
         {
-            return pick(adapters);
+            return pick(devices);
         }
         catch (OperationCanceledException exception)
         {
             // For example a timeout of the application. Passed on, it would look as if the caller had cancelled the load.
-            throw new InvalidOperationException("The choice of the graphics adapter was cancelled.", exception);
+            throw new InvalidOperationException("The choice of the device was cancelled.", exception);
         }
     }
 
@@ -184,7 +204,7 @@ public static class ExecutionProviders
     }
 
     /// <summary>Passes every member on but the tuning, also those the interface has a default for.</summary>
-    private sealed class TunedModule(IExecutionProviderModule device, EmbeddingDeviceTuning tuning) : IExecutionProviderModule
+    private sealed class TunedModule(IExecutionProviderModule device, EmbeddingDeviceTuning tuning) : IExecutionProviderModule, IProviderLibraryDevice
     {
         public string DeviceId => device.DeviceId;
 
@@ -197,5 +217,7 @@ public static class ExecutionProviders
         public EmbeddingDeviceTuning? Tuning => tuning;
 
         public void Configure(SessionOptions options) => device.Configure(options);
+
+        public EmbeddingLibraryTelemetry? CheckLibrary() => (device as IProviderLibraryDevice)?.CheckLibrary();
     }
 }

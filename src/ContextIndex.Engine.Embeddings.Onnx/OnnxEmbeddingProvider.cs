@@ -455,6 +455,15 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         });
     }
 
+    /// <summary>Says what is known about the telemetry of a provider library, before it is loaded.</summary>
+    private void ReportLibrary(IExecutionProviderModule module)
+    {
+        if (_options.Events is { } events && (module as IProviderLibraryDevice)?.CheckLibrary() is { } telemetry)
+        {
+            events.Publish(new EmbeddingLibraryChecked(module.Info.Kind, telemetry));
+        }
+    }
+
     private void PublishUnloaded(bool detached, ModelUnloadReason reason)
     {
         if (detached)
@@ -574,6 +583,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 try
                 {
                     graph = await DeviceGraph.OpenAsync(_options.Graphs, _model, lease, modelPath, module.DeviceId, cancellationToken);
+                    ReportLibrary(module);
                     opened = _options.OpenSession(module, graph.Path);
                     var session = new ModelSession(opened, _model, tokenizer.PadId);
                     var vectors = RunProbes(session, probes, cancellationToken);

@@ -219,6 +219,10 @@ ContextIndex.Engine.Embeddings.EmbeddingException
 ContextIndex.Engine.Embeddings.EmbeddingException.EmbeddingException(ContextIndex.Engine.EngineMessage! message, System.Exception? innerException = null) -> void
 ContextIndex.Engine.Embeddings.EmbeddingException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
 ContextIndex.Engine.Embeddings.EmbeddingException.ErrorCode.get -> string!
+ContextIndex.Engine.Embeddings.EmbeddingLibraryTelemetry
+ContextIndex.Engine.Embeddings.EmbeddingLibraryTelemetry.NotFound = 0 -> ContextIndex.Engine.Embeddings.EmbeddingLibraryTelemetry
+ContextIndex.Engine.Embeddings.EmbeddingLibraryTelemetry.NotSwitchedOff = 2 -> ContextIndex.Engine.Embeddings.EmbeddingLibraryTelemetry
+ContextIndex.Engine.Embeddings.EmbeddingLibraryTelemetry.SwitchedOff = 1 -> ContextIndex.Engine.Embeddings.EmbeddingLibraryTelemetry
 ContextIndex.Engine.Embeddings.EmbeddingNormalization
 ContextIndex.Engine.Embeddings.EmbeddingNormalization.L2 = 1 -> ContextIndex.Engine.Embeddings.EmbeddingNormalization
 ContextIndex.Engine.Embeddings.EmbeddingNormalization.None = 0 -> ContextIndex.Engine.Embeddings.EmbeddingNormalization
@@ -361,6 +365,14 @@ ContextIndex.Engine.EngineValidationException
 ContextIndex.Engine.EngineValidationException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
 ContextIndex.Engine.EngineValidationException.EngineValidationException(ContextIndex.Engine.EngineMessage! message) -> void
 ContextIndex.Engine.EngineValidationException.ErrorCode.get -> string!
+ContextIndex.Engine.Events.EmbeddingLibraryChecked
+ContextIndex.Engine.Events.EmbeddingLibraryChecked.Deconstruct(out ContextIndex.Engine.Embeddings.EmbeddingDeviceKind Kind, out ContextIndex.Engine.Embeddings.EmbeddingLibraryTelemetry Telemetry) -> void
+ContextIndex.Engine.Events.EmbeddingLibraryChecked.EmbeddingLibraryChecked(ContextIndex.Engine.Embeddings.EmbeddingDeviceKind Kind, ContextIndex.Engine.Embeddings.EmbeddingLibraryTelemetry Telemetry) -> void
+ContextIndex.Engine.Events.EmbeddingLibraryChecked.Equals(ContextIndex.Engine.Events.EmbeddingLibraryChecked? other) -> bool
+ContextIndex.Engine.Events.EmbeddingLibraryChecked.Kind.get -> ContextIndex.Engine.Embeddings.EmbeddingDeviceKind
+ContextIndex.Engine.Events.EmbeddingLibraryChecked.Kind.init -> void
+ContextIndex.Engine.Events.EmbeddingLibraryChecked.Telemetry.get -> ContextIndex.Engine.Embeddings.EmbeddingLibraryTelemetry
+ContextIndex.Engine.Events.EmbeddingLibraryChecked.Telemetry.init -> void
 ContextIndex.Engine.Events.EngineEvent
 ContextIndex.Engine.Events.EngineEvent.EngineEvent() -> void
 ContextIndex.Engine.Events.EngineEvent.EngineEvent(ContextIndex.Engine.Events.EngineEvent! original) -> void
@@ -1437,6 +1449,7 @@ const ContextIndex.Engine.EngineMessageCodes.EmbeddingDirectMlTooOld = "Embeddin
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingIncomplete = "EmbeddingIncomplete" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingModelInvalid = "EmbeddingModelInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingModelMissing = "EmbeddingModelMissing" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingProviderLibraryFailed = "EmbeddingProviderLibraryFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingRuntimeMissing = "EmbeddingRuntimeMissing" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingRuntimeTooOld = "EmbeddingRuntimeTooOld" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingTextFailed = "EmbeddingTextFailed" -> string!
@@ -1578,6 +1591,10 @@ override ContextIndex.Engine.Embeddings.VectorSpace.ToString() -> string!
 override ContextIndex.Engine.EngineMessage.Equals(object? obj) -> bool
 override ContextIndex.Engine.EngineMessage.GetHashCode() -> int
 override ContextIndex.Engine.EngineMessage.ToString() -> string!
+override ContextIndex.Engine.Events.EmbeddingLibraryChecked.<Clone>$() -> ContextIndex.Engine.Events.EmbeddingLibraryChecked!
+override ContextIndex.Engine.Events.EmbeddingLibraryChecked.Equals(object? obj) -> bool
+override ContextIndex.Engine.Events.EmbeddingLibraryChecked.GetHashCode() -> int
+override ContextIndex.Engine.Events.EmbeddingLibraryChecked.ToString() -> string!
 override ContextIndex.Engine.Events.EngineEvent.Equals(object? obj) -> bool
 override ContextIndex.Engine.Events.EngineEvent.GetHashCode() -> int
 override ContextIndex.Engine.Events.EngineEvent.ToString() -> string!
@@ -1790,6 +1807,7 @@ override ContextIndex.Engine.VectorPage.ToString() -> string!
 override ContextIndex.Engine.VectorQuery.Equals(object? obj) -> bool
 override ContextIndex.Engine.VectorQuery.GetHashCode() -> int
 override ContextIndex.Engine.VectorQuery.ToString() -> string!
+override sealed ContextIndex.Engine.Events.EmbeddingLibraryChecked.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.IndexReset.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.IndexRunFinished.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Events.IndexSwapped.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
@@ -1858,6 +1876,8 @@ static ContextIndex.Engine.Embeddings.VectorSpace.operator ==(ContextIndex.Engin
 static ContextIndex.Engine.EngineMessage.Create(string! code, params (string! Name, object! Value)[]! args) -> ContextIndex.Engine.EngineMessage!
 static ContextIndex.Engine.EngineMessage.operator !=(ContextIndex.Engine.EngineMessage? left, ContextIndex.Engine.EngineMessage? right) -> bool
 static ContextIndex.Engine.EngineMessage.operator ==(ContextIndex.Engine.EngineMessage? left, ContextIndex.Engine.EngineMessage? right) -> bool
+static ContextIndex.Engine.Events.EmbeddingLibraryChecked.operator !=(ContextIndex.Engine.Events.EmbeddingLibraryChecked? left, ContextIndex.Engine.Events.EmbeddingLibraryChecked? right) -> bool
+static ContextIndex.Engine.Events.EmbeddingLibraryChecked.operator ==(ContextIndex.Engine.Events.EmbeddingLibraryChecked? left, ContextIndex.Engine.Events.EmbeddingLibraryChecked? right) -> bool
 static ContextIndex.Engine.Events.EngineEvent.operator !=(ContextIndex.Engine.Events.EngineEvent? left, ContextIndex.Engine.Events.EngineEvent? right) -> bool
 static ContextIndex.Engine.Events.EngineEvent.operator ==(ContextIndex.Engine.Events.EngineEvent? left, ContextIndex.Engine.Events.EngineEvent? right) -> bool
 static ContextIndex.Engine.Events.IndexReset.operator !=(ContextIndex.Engine.Events.IndexReset? left, ContextIndex.Engine.Events.IndexReset? right) -> bool

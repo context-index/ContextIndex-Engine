@@ -47,6 +47,34 @@ public sealed class OnnxTelemetryTests
         Assert.Equal([nameof(OnnxTelemetry.DisableEvents)], users);
     }
 
+    /// <summary>A provider library has telemetry of its own, which it can start as soon as it is loaded.</summary>
+    [Fact]
+    public void Telemetry_is_off_before_a_library_is_registered()
+    {
+        var registrations = PackageMethods().Select(Calls)
+            .SelectMany(calls => calls.Select((call, i) => (call, before: i == 0 ? null : calls[i - 1].Name)))
+            .Where(entry => entry.call.Name == nameof(OrtEnv.RegisterExecutionProviderLibrary));
+        Assert.Equal(nameof(OnnxTelemetry.DisableEvents), Assert.Single(registrations).before);
+    }
+
+    /// <summary>With the real ONNX Runtime, which refuses the file after the switches were set.</summary>
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public void The_registration_of_a_library_sets_the_variables()
+    {
+        SetNativeVariable(OnnxTelemetry.Variable, "0");
+        SetNativeVariable(OnnxTelemetry.WindowsVariable, "0");
+        using var files = new TestModel();
+        var file = Path.Combine(files.Root, "made-up.dll");
+        File.WriteAllText(file, "no library");
+        Assert.Throws<EmbeddingException>(() => OnnxProviderLibraries.Register("made-up", file));
+        Assert.Equal("1", NativeVariable(OnnxTelemetry.Variable));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal("1", NativeVariable(OnnxTelemetry.WindowsVariable));
+        }
+    }
+
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task The_variables_are_set_for_native_code_after_a_model_was_loaded()
