@@ -56,6 +56,14 @@ public sealed record OnnxEmbeddingModel
     public EmbeddingTokenizerIds TokenizerIds { get; init; } = EmbeddingTokenizerIds.Reference;
 
     /// <summary>
+    /// The names of the files next to <see cref="ModelFile"/> that hold weights of the graph; empty when it has all of them itself. Each one must
+    /// be there, and be covered by the checksums where the source compares them, before the model is loaded. An empty list is not checked:
+    /// definitions that applications wrote before this member existed keep working. Plain names of ASCII letters, digits, <c>.</c>, <c>-</c>
+    /// and <c>_</c>. It is not part of the <see cref="Space"/>.
+    /// </summary>
+    public IReadOnlyList<string> WeightFiles { get; init; } = [];
+
+    /// <summary>
     /// Separates vectors that must not meet those of the same model, for example the ones of a device that computes other vectors: a
     /// definition with a variant has a <see cref="Space"/> of its own. Letters, digits, <c>.</c>, <c>-</c> and <c>_</c> (ASCII), at most 64.
     /// Null: the space without a variant.
@@ -71,6 +79,20 @@ public sealed record OnnxEmbeddingModel
         Id, Revision, CutDimensions ?? ModelDimensions, Pooling, Normalization,
         string.Create(CultureInfo.InvariantCulture,
             $"t{MaxInputTokens}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(PassagePrefix)))[..8]}{VariantSuffix()}"));
+
+    /// <summary>
+    /// The definition as JSON, for an application that keeps it next to the model of an index: read again from the files of the model, by a later
+    /// version of <see cref="EmbeddingModelReader"/>, it could name another <see cref="Space"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The definition is not valid.</exception>
+    public string ToJson() => ModelDefinitionFile.Write(this);
+
+    /// <summary>The definition <see cref="ToJson"/> has written. It has the same <see cref="Space"/>.</summary>
+    /// <param name="utf8Json">The JSON, at most 1 MB. A value that is missing or not known is an error, not a default.</param>
+    /// <exception cref="EmbeddingException">
+    /// <see cref="EngineMessageCodes.EmbeddingModelInvalid"/> with the reason <c>definition</c>: it is damaged, of a newer version or not valid.
+    /// </exception>
+    public static OnnxEmbeddingModel Parse(ReadOnlySpan<byte> utf8Json) => ModelDefinitionFile.Read(utf8Json);
 
     /// <summary>What the variant adds to the id. Nothing without one: applications have stored that id.</summary>
     private string VariantSuffix() => SpaceVariant switch
@@ -98,6 +120,10 @@ public sealed record OnnxEmbeddingModel
             {
                 throw new ArgumentException("A model file must be a plain file name.");
             }
+        }
+        if (WeightFiles is null || !WeightFiles.All(PlainFileName.IsValid))
+        {
+            throw new ArgumentException("A weight file must be a plain file name.");
         }
     }
 }

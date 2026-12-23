@@ -85,20 +85,25 @@ public static class EmbeddingTokenizer
         {
             using var stream = File.OpenRead(tokenizerJsonPath);
             using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 256 });
-            var root = document.RootElement;
-            var type = root.TryGetProperty("model", out var model) && model.TryGetProperty("type", out var t) ? t.GetString() : null;
-            return type switch
-            {
-                "Unigram" => UnigramTokenizer.FromJson(root, ids),
-                "BPE" => BpeTokenizer.FromJson(root),
-                "WordPiece" => WordPieceTokenizer.FromJson(root),
-                _ => throw new InvalidDataException($"Unsupported tokenizer model type '{type ?? "(none)"}' in {Path.GetFileName(tokenizerJsonPath)}."),
-            };
+            return FromJson(document.RootElement, ids);
         }
         catch (Exception exception) when (IsInvalidFile(exception))
         {
             throw InvalidFile(exception);
         }
+    }
+
+    /// <summary>The tokenizer of a parsed file. What it throws for a file it cannot use is <see cref="IsInvalidFile"/>.</summary>
+    internal static IEmbeddingTokenizer FromJson(JsonElement root, EmbeddingTokenizerIds ids = EmbeddingTokenizerIds.Reference)
+    {
+        var type = root.TryGetProperty("model", out var model) && model.TryGetProperty("type", out var t) ? t.GetString() : null;
+        return type switch
+        {
+            "Unigram" => UnigramTokenizer.FromJson(root, ids),
+            "BPE" => BpeTokenizer.FromJson(root),
+            "WordPiece" => WordPieceTokenizer.FromJson(root),
+            _ => throw new InvalidDataException($"Unsupported tokenizer model type '{type ?? "(none)"}'."),
+        };
     }
 
     /// <summary>What reading a missing or damaged file, or encoding with it, ends in.</summary>
