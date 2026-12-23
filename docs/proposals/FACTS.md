@@ -517,6 +517,8 @@ Slices 4 to 6:
 - **The time limit** counts for each extractor, not for all of them together.
 - **A walk also ends when it has read too much**: ten times `MaxRelations`, at least 10,000. A key that is common in one collection could otherwise make a
   walk in another one read everything.
+- **The pages of a walk grow**, because a store may find all matches again for each page. With pages of one size, a small walk from a key with 10,000
+  relations in other collections needed about 100 queries.
 - **A start of a walk** is followed even when nothing declares it: the caller has named it.
 - **A store without native read snapshots** is walked without one.
 

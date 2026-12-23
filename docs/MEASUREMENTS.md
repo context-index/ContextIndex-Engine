@@ -156,5 +156,38 @@ Machine (2026-12-23): Intel Core i5-6500 (4 cores), 15.4 GB RAM, Windows 10, .NE
 A fact costs about 0.09 ms to write and 214 bytes in the file. The time goes into the six indexes: keys arrive in no order, so nearly every fact
 changes several pages. It is paid once per changed document. Two queries read facts they do not return: `Contains`, and a query without a key,
 target, parent or name for a collection whose facts were written last. Both read the whole table in about 0.3 s, so there is no further
-index for them: it would make every write slower. A walk along relations is measured when it exists (slice 5 of `proposals/FACTS.md`). These
-numbers are for SQLite; the PostgreSQL store was not measured.
+index for them: it would make every write slower. These numbers are for SQLite; the PostgreSQL store was not measured.
+
+**Walks.** The same program then walks with `IndexEngine.WalkFactsAsync` over all collections of the file, forwards and backwards, 5 to 200 times. An
+item has one relation to another item or to the common key, and on average one item relates to it. The common key is the target of 10,000
+relations. Nothing declares it, so each collection has its own: with 100 collections, 100 of the 10,000 relations belong to the walk.
+
+| walk, p50 / p95 (ms) | 1 collection | 100 collections |
+|---|---:|---:|
+| from an item, 1 level (3 things) | 2.5 / 2.8 | 4.0 / 4.9 |
+| from an item, 3 levels (6 things) | 5.6 / 6.5 | 8.6 / 9.7 |
+| from an item, 8 levels (11 things) | 9.2 / 10.3 | 13.4 / 14.9 |
+| from the common key, `MaxRelations` 100 | 68 / 74 (ends early) | 320 / 410 |
+| from the common key, `MaxRelations` 1,000 | 73 / 78 (ends early) | 224 / 231 |
+| from the common key, `MaxRelations` 10,000 | 144 / 157 | 152 / 175 |
+| from the common key, `MaxRelations` 10,000, 3 levels | 898 / 978 (ends early) | 181 / 186 |
+
+A walk from an ordinary thing costs milliseconds. A common key costs at least the 65 ms in which SQLite finds and sorts its 10,000 relations, once for
+each page. That is why a small walk among many collections is the slower one: its first pages are small and have mostly relations of others. Pages grow
+by four within a query; with pages of one size the same walk took 3,604 ms. "Ends early" is `FactGraph.IsTruncated`. Fewer `Kinds`, a higher
+`MinCertainty` or fewer collections in the filter make such a walk smaller.
+
+**Runs.** `facts-runs 10000` on the same machine and day, one run: `SyncAsync` of 10,000 documents in memory with 100 facts each, without an embedding
+model.
+
+| run | time (s) | documents read | sets of facts written |
+|---|---:|---:|---:|
+| first run without facts | 9.6 | 10,000 | 0 |
+| nothing changed, without facts | 0.41 | 0 | 0 |
+| first run with facts | 90.7 | 10,000 | 10,000 |
+| nothing changed, with facts | 0.81 | 0 | 0 |
+| new version of the extractor | 81.1 | 10,000 | 10,000 |
+| facts turned on for an index without them | 88.7 | 10,000 | 10,000 |
+
+An unchanged document is still skipped without being read; the look at the versions of its sets costs 0.04 ms for each document. Writing a million
+facts is nearly all of the time of the other runs.
