@@ -1173,7 +1173,8 @@ not part of it: `OnnxEmbeddingModels` of the embeddings package has them.
 ## Chat
 
 `ChatOrchestrator.AnswerAsync(ChatTurnRequest)` runs one turn while the host reads its events: `ChatSourcesFound`, then `ChatTextDelta` and
-`ChatToolCallFinished`, at the end `ChatTurnCompleted` with the whole `ChatAnswer`.
+`ChatToolCallFinished`, at the end `ChatTurnCompleted` with the whole `ChatAnswer`. With `ChatOptions.IncludeReasoning`, what a model reasons before it
+answers arrives as `ChatReasoningDelta`. It is no part of the answer: it is not stored, not given to the model again, and its citations are not checked.
 
 **Model.** The host implements `IChatModel`: context size, token count, streamed generation. The implementation applies the chat template and
 turns the model's own tool-call format into `ChatModelToolCall`.
@@ -1366,6 +1367,7 @@ Values out of range are refused with `ArgumentException` before anything is load
 `Info.SupportsReasoning` is true when the chat template writes a reasoning block between `<think>` and `</think>` (Qwen 3, DeepSeek-R1 and
 their distillations). `Thinking = false` then ends the prompt with an empty block, as these templates do when reasoning is turned off; `null`
 and `true` leave the prompt as the template writes it. `Thinking = true` on a model without reasoning is refused; `false` changes nothing there.
+The block is left out of the answer; with `ChatModelRequest.IncludeReasoning` its text arrives as `ChatModelReasoning`, piece by piece, before the answer.
 
 **Images.** `ProjectorPath` names the image projector of a vision model, its `mmproj` GGUF file; then `Info.SupportsImages` is true and
 `Info.ImageTokens` is `ImageTokens` (1024), the room the orchestrator keeps per image. Nothing of the projector is loaded by `OpenAsync` or

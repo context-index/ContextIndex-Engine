@@ -17,7 +17,8 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// JSON between <c>&lt;tool_call&gt;</c> and <c>&lt;/tool_call&gt;</c> (<see cref="ChatModelInfo.SupportsTools"/>); a grammar keeps a call to the
 /// offered names and their schemas. Models whose chat template writes a reasoning block between <c>&lt;think&gt;</c> and <c>&lt;/think&gt;</c>
 /// (<see cref="ChatModelInfo.SupportsReasoning"/>) can answer without reasoning (<see cref="ChatModelRequest.Thinking"/> false): the prompt then
-/// ends with an empty block, as the templates of these models write it when reasoning is turned off.
+/// ends with an empty block, as the templates of these models write it when reasoning is turned off. The block is left out of the answer and
+/// passed on as <see cref="ChatModelReasoning"/> when the request asks for it.
 /// </summary>
 public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 {
@@ -397,7 +398,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             {
                 yield break;
             }
-            var reader = new AnswerReader(_options.StopSequences, prompt, usesTools);
+            var reader = new AnswerReader(_options.StopSequences, prompt, usesTools, request.IncludeReasoning);
             var constrained = false;
             var outputTokens = 0;
             while (outputTokens < maxTokens && !reader.Ended)

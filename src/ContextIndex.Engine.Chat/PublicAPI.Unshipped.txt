@@ -686,3 +686,33 @@ ContextIndex.Engine.Chat.IPromptSectionProvider.GetSectionsAsync(ContextIndex.En
 static ContextIndex.Engine.Chat.ChatCitationFormatter.Default.get -> ContextIndex.Engine.Chat.ChatCitationFormatter!
 virtual ContextIndex.Engine.Chat.ChatCitationFormatter.FormatMark(string! mark, System.Collections.Generic.IReadOnlyList<string!>! ids, ContextIndex.Engine.Chat.ChatAnswer! answer) -> string!
 virtual ContextIndex.Engine.Chat.ChatCitationFormatter.PassageAttributes(ContextIndex.Engine.Chat.ChatSource! source) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>!
+ContextIndex.Engine.Chat.ChatReasoningDelta
+ContextIndex.Engine.Chat.ChatReasoningDelta.ChatReasoningDelta(string! Text) -> void
+ContextIndex.Engine.Chat.ChatReasoningDelta.Deconstruct(out string! Text) -> void
+ContextIndex.Engine.Chat.ChatReasoningDelta.Equals(ContextIndex.Engine.Chat.ChatReasoningDelta? other) -> bool
+ContextIndex.Engine.Chat.ChatReasoningDelta.Text.get -> string!
+ContextIndex.Engine.Chat.ChatReasoningDelta.Text.init -> void
+override ContextIndex.Engine.Chat.ChatReasoningDelta.<Clone>$() -> ContextIndex.Engine.Chat.ChatReasoningDelta!
+override ContextIndex.Engine.Chat.ChatReasoningDelta.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatReasoningDelta.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatReasoningDelta.ToString() -> string!
+override sealed ContextIndex.Engine.Chat.ChatReasoningDelta.Equals(ContextIndex.Engine.Chat.ChatEvent? other) -> bool
+static ContextIndex.Engine.Chat.ChatReasoningDelta.operator !=(ContextIndex.Engine.Chat.ChatReasoningDelta? left, ContextIndex.Engine.Chat.ChatReasoningDelta? right) -> bool
+static ContextIndex.Engine.Chat.ChatReasoningDelta.operator ==(ContextIndex.Engine.Chat.ChatReasoningDelta? left, ContextIndex.Engine.Chat.ChatReasoningDelta? right) -> bool
+ContextIndex.Engine.Chat.ChatModelReasoning
+ContextIndex.Engine.Chat.ChatModelReasoning.ChatModelReasoning(string! Text) -> void
+ContextIndex.Engine.Chat.ChatModelReasoning.Deconstruct(out string! Text) -> void
+ContextIndex.Engine.Chat.ChatModelReasoning.Equals(ContextIndex.Engine.Chat.ChatModelReasoning? other) -> bool
+ContextIndex.Engine.Chat.ChatModelReasoning.Text.get -> string!
+ContextIndex.Engine.Chat.ChatModelReasoning.Text.init -> void
+override ContextIndex.Engine.Chat.ChatModelReasoning.<Clone>$() -> ContextIndex.Engine.Chat.ChatModelReasoning!
+override ContextIndex.Engine.Chat.ChatModelReasoning.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatModelReasoning.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatModelReasoning.ToString() -> string!
+override sealed ContextIndex.Engine.Chat.ChatModelReasoning.Equals(ContextIndex.Engine.Chat.ChatModelUpdate? other) -> bool
+static ContextIndex.Engine.Chat.ChatModelReasoning.operator !=(ContextIndex.Engine.Chat.ChatModelReasoning? left, ContextIndex.Engine.Chat.ChatModelReasoning? right) -> bool
+static ContextIndex.Engine.Chat.ChatModelReasoning.operator ==(ContextIndex.Engine.Chat.ChatModelReasoning? left, ContextIndex.Engine.Chat.ChatModelReasoning? right) -> bool
+ContextIndex.Engine.Chat.ChatModelRequest.IncludeReasoning.get -> bool
+ContextIndex.Engine.Chat.ChatModelRequest.IncludeReasoning.init -> void
+ContextIndex.Engine.Chat.ChatOptions.IncludeReasoning.get -> bool
+ContextIndex.Engine.Chat.ChatOptions.IncludeReasoning.init -> void
