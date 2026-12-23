@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -76,6 +77,22 @@ public sealed class TestModel : IDisposable
     public void WriteFixedGraph(string file, float[] state) =>
         File.WriteAllBytes(Path.Combine(Folder, file), Graph(TestGraph.Plain, _ => state, state.Length));
 
+    /// <summary>
+    /// The plain graph without its table, for the memory: it names the bytes of the table in <paramref name="file"/>, which is a plain graph with them.
+    /// </summary>
+    public byte[] GraphWithoutWeights(string file = "model.onnx", int seed = 1)
+    {
+        var table = Table(token => State(token, seed));
+        var offset = File.ReadAllBytes(Path.Combine(Folder, file)).AsSpan().IndexOf(table);
+        return Graph(TestGraph.Plain, null, Dimensions,
+        [
+            .. External("location", file), .. External("offset", offset.ToString(CultureInfo.InvariantCulture)),
+            .. External("length", table.Length.ToString(CultureInfo.InvariantCulture)), .. Number(14, 1),
+        ]);
+
+        static byte[] External(string key, string value) => Field(13, [.. Text(1, key), .. Text(2, value)]);
+    }
+
     /// <summary>The state of a token of the plain graph.</summary>
     public static float[] State(int token, int seed = 1)
     {
@@ -121,7 +138,22 @@ public sealed class TestModel : IDisposable
     }
 
     // The ONNX file format is a protocol buffer; only the few fields the graphs need are written here.
-    private static byte[] Graph(TestGraph graph, Func<int, float[]> state, int dimensions)
+    private static byte[] Graph(TestGraph graph, Func<int, float[]> state, int dimensions) => Graph(graph, state, dimensions, null);
+
+    /// <param name="graph">The kind of the graph.</param>
+    /// <param name="state">The rows of the table; not needed with <paramref name="external"/>.</param>
+    /// <param name="dimensions">The length of a row.</param>
+    /// <param name="external">The fields that say where the table is; null: it is in the graph.</param>
+    private static byte[] Graph(TestGraph graph, Func<int, float[]>? state, int dimensions, byte[]? external)
+    {
+        byte[] weights =
+        [
+            .. Number(1, Words.Length), .. Number(1, dimensions), .. Number(2, 1), .. Text(8, "table"), .. external ?? Field(9, Table(state!)),
+        ];
+        return Graph(graph, weights, dimensions);
+    }
+
+    private static byte[] Table(Func<int, float[]> state)
     {
         var table = new MemoryStream();
         for (var token = 0; token < Words.Length; token++)
@@ -131,10 +163,11 @@ public sealed class TestModel : IDisposable
                 table.Write(BitConverter.GetBytes(value));
             }
         }
-        byte[] weights =
-        [
-            .. Number(1, Words.Length), .. Number(1, dimensions), .. Number(2, 1), .. Text(8, "table"), .. Field(9, table.ToArray()),
-        ];
+        return table.ToArray();
+    }
+
+    private static byte[] Graph(TestGraph graph, byte[] weights, int dimensions)
+    {
         byte[] rows =
         [
             .. Number(1, Words.Length), .. Number(2, 7), .. Text(8, RowsName),

@@ -51,11 +51,18 @@ internal static class OnnxTelemetry
         return env;
     }
 
-    /// <summary>The only place of the package that creates a session: the events are switched off directly before it.</summary>
+    /// <summary>With the overload the only place of the package that creates a session: the events are switched off directly before it.</summary>
     internal static InferenceSession CreateSession(string modelPath, SessionOptions options)
     {
         DisableEvents();
         return new InferenceSession(modelPath, options);
+    }
+
+    /// <summary>The same for a graph in memory.</summary>
+    internal static InferenceSession CreateSession(byte[] graph, SessionOptions options)
+    {
+        DisableEvents();
+        return new InferenceSession(graph, options);
     }
 
     private static void Set(string name)

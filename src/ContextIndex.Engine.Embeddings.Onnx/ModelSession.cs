@@ -8,21 +8,26 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace ContextIndex.Engine.Embeddings.Onnx;
 
-/// <summary>One model on one device: a session with the names of its inputs and outputs. Safe to run from several threads.</summary>
+/// <summary>
+/// One model on one device: a session with the names of its inputs and outputs. Safe to run from several threads. On a device whose sessions take
+/// turns (<see cref="IProviderLibraryDevice.Turn"/>), it waits for the turn.
+/// </summary>
 internal sealed class ModelSession : IDisposable
 {
     private const string SentenceOutput = "sentence_embedding";
     private const string PastPrefix = "past_key_values.";
 
     private readonly InferenceSession _session;
+    private readonly SemaphoreSlim? _turn;
     private readonly OnnxEmbeddingModel _model;
     private readonly int _padId;
     private readonly string[] _inputs;
     private readonly string _output;
 
-    public ModelSession(InferenceSession session, OnnxEmbeddingModel model, int padId)
+    public ModelSession(InferenceSession session, OnnxEmbeddingModel model, int padId, SemaphoreSlim? turn = null)
     {
         _session = session;
+        _turn = turn;
         _model = model;
         _padId = padId;
         _inputs = [.. session.InputMetadata.Keys];
@@ -35,17 +40,38 @@ internal sealed class ModelSession : IDisposable
     }
 
     /// <summary>Opens a session and checks it against the definition; one that does not fit is closed.</summary>
-    public static ModelSession Open(Func<InferenceSession> open, OnnxEmbeddingModel model, int padId)
+    public static ModelSession Open(Func<InferenceSession> open, OnnxEmbeddingModel model, int padId, SemaphoreSlim? turn)
     {
         var session = open();
         try
         {
-            return new ModelSession(session, model, padId);
+            return new ModelSession(session, model, padId, turn);
         }
         catch
         {
-            session.Dispose();
+            Close(session, turn);
             throw;
+        }
+    }
+
+    /// <summary>The turn of a device; null when its sessions need none.</summary>
+    public static SemaphoreSlim? TurnOf(IExecutionProviderModule device) => (device as IProviderLibraryDevice)?.Turn;
+
+    /// <summary>Closes a session in its turn; null: there is none.</summary>
+    public static void Close(InferenceSession? session, SemaphoreSlim? turn)
+    {
+        if (session is null)
+        {
+            return;
+        }
+        turn?.Wait();
+        try
+        {
+            session.Dispose();
+        }
+        finally
+        {
+            turn?.Release();
         }
     }
 
@@ -99,8 +125,16 @@ internal sealed class ModelSession : IDisposable
             using var options = new RunOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL };
             using var registration = cancellationToken.Register(static state => ((RunOptions)state!).Terminate = true, options);
             cancellationToken.ThrowIfCancellationRequested();
-            using var outputs = _session.Run(options, _inputs, values, [_output]);
-            return Read(outputs[0], texts, length);
+            _turn?.Wait(cancellationToken);
+            try
+            {
+                using var outputs = _session.Run(options, _inputs, values, [_output]);
+                return Read(outputs[0], texts, length);
+            }
+            finally
+            {
+                _turn?.Release();
+            }
         }
         catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
         {
@@ -115,7 +149,7 @@ internal sealed class ModelSession : IDisposable
         }
     }
 
-    public void Dispose() => _session.Dispose();
+    public void Dispose() => Close(_session, _turn);
 
     private float[]?[] Read(OrtValue output, IReadOnlyList<int[]> texts, int length)
     {

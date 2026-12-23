@@ -49,6 +49,12 @@ New public API, no change of existing signatures, stored data or schema versions
   set before a library is loaded. `OnnxProviderLibraries.CheckTelemetry` and the new event `EmbeddingLibraryChecked` say whether the library reads
   them: a library can have telemetry that the engine cannot switch off. New error code `EmbeddingProviderLibraryFailed`. `docs/PACKAGES.md`,
   "Provider libraries".
+- WebGPU (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.WebGpu` makes a device of a GPU with the library of the package
+  `Microsoft.ML.OnnxRuntime.EP.WebGpu`, which the application adds. `WebGpuOptions` has the name of the device and the choice between an integrated and a
+  discrete GPU. The provider only takes the kind of a card: when that does not say which card it is, the device fails instead of using another one.
+  All sessions on WebGPU take turns, also those of a device from `ExecutionProviders.Provider`. `docs/PACKAGES.md`, "WebGPU".
+- Graphs in memory (`ContextIndex.Engine.Embeddings.Onnx`): a second constructor of `ModelGraphLease` takes a graph as bytes whose weights stay in the
+  files of the model, so an `IModelGraphSource` writes nothing into a shared folder and copies no weights. `docs/PACKAGES.md`, "Search by meaning".
 - Several devices for one index run, first part. `ContextIndex.Engine.Abstractions` has the contracts of a device pool (`IEmbeddingExecutor`,
   `IEmbeddingPool`, `IEmbeddingPoolSource`) and of its scheduler (`IEmbeddingScheduler`). `ContextIndex.Engine` has `EmbeddingDispatcher`, which gives
   batches of passages to free devices, moves the batch of a lost device to another one and returns every passage exactly once with bounded memory,
