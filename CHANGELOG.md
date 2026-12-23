@@ -39,6 +39,10 @@ New public API, no change of existing signatures, stored data or schema versions
 
 ### Changes
 
+- New package `ContextIndex.Engine.Chat.OpenAICompatible`: chat models on a server as `IChatModel`. `OpenAICompatibleChatModel` for every server with the
+  OpenAI-compatible interface, `OllamaChatModel` for Ollama; streamed answers, tool calls, images, reasoning on and off, time limits and repetitions. Addresses
+  in the own network need `AllowInternalAddress`, public ones https. New codes in `EngineMessageCodes`: `ChatServerKeyRefused`,
+  `ChatServerModelNotFound`, `ChatServerAnswerInvalid`. `docs/PACKAGES.md`, "Chat models on a server".
 - Tokenizers (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingTokenizer.Load` and the provider now read byte-level BPE files with `use_regex`, the form
   of GPT-2, RoBERTa and ModernBERT, also the older files that name neither `use_regex` nor the type of the model. The token ids are those of the
   `tokenizers` library of Hugging Face. `docs/PACKAGES.md`, "Search by meaning".

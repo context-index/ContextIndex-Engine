@@ -4,10 +4,10 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Packages
 
-All packages are named `ContextIndex.Engine.*` and share one version (lockstep, SemVer, `0.x` previews first). There are 16: 15 with code and
+All packages are named `ContextIndex.Engine.*` and share one version (lockstep, SemVer, `0.x` previews first). There are 17: 16 with code and
 the meta-package `ContextIndex.Engine.Starter`. They are published on nuget.org as pre-releases.
 
-## All 16 packages at a glance
+## All 17 packages at a glance
 
 One row per package. "Needs" lists the engine packages it references directly (`Abstractions` is behind every one of them and not repeated; NuGet
 restores all of them for you). "Your application provides" is what the package does not bring and a program must supply: a native library, a
@@ -33,6 +33,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Models` | installs and verifies model files (download or folder), pinned SHA-256 | `Abstractions` | the user's consent to a download; a models folder | none | 130 KiB / 441 KiB |
 | `ContextIndex.Engine.Chat` | answers from the index with citations; tools that run only after approval | `Engine` | a model behind `IChatModel`, an approval port | none | 135 KiB / 735 KiB |
 | `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 0.30.0 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 112 KiB / 6.79 MiB |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | a chat model on a server as `IChatModel`: OpenAI-compatible, or Ollama | `Chat` | a server with the model, its address and, if it needs one, an API key | none | not measured yet |
 | `ContextIndex.Engine.WebSearch` | web search through SearXNG, reads the best pages, marks the text untrusted | `Abstractions` | a SearXNG instance with the `json` format enabled | none | 129 KiB / 4.02 MiB |
 | `ContextIndex.Engine.Testing` | contract tests for your own store or run journal, an in-memory store, a virtual clock | `Engine` | an xunit.v3 test runner | none | 200 KiB / 1.66 MiB |
 <!-- at-a-glance:end -->
@@ -54,6 +55,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `DirectMlLibrary` (which `DirectML.dll` is used), `IModelGraphSource` (a graph per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | net11.0 | `OpenAICompatibleChatModel` and `OllamaChatModel`: models on a server as `IChatModel`, streamed, with tools, images, time limits and repetitions; reaches only the server the application names, see [Chat models on a server](#chat-models-on-a-server) | none |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
 | `ContextIndex.Engine.WebSearch` | net11.0 | `SearxngSearchProvider` (`IWebSearchProvider`), `WebPageFetcher` (`IWebPageFetcher`), `WebSearchService` (search, then read the best pages), `WebOperationMeasured`. It references only Abstractions | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`, `RecordingEventSink`), a virtual clock (`VirtualTimeProvider`), the event checks (`EngineEventContract`, `ContentScanningEventSink`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
@@ -68,7 +70,8 @@ library), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
 `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` (the llama.cpp adapter with a fake runtime; with a real model when
 `CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model, and with a vision model when `CONTEXTINDEX_ENGINE_TEST_VISION_GGUF` and
 `CONTEXTINDEX_ENGINE_TEST_VISION_MMPROJ` name one and its projector; it starts `tests/ContextIndex.Engine.Chat.LlamaCpp.BareApp`, an
-application without the native library), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
+application without the native library), `tests/ContextIndex.Engine.Chat.OpenAICompatible.Tests` (chat models on a server, against a
+fake HTTP server in the test process), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
 fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine),
 `tests/ContextIndex.Engine.Hosting.Tests` (the engine in a generic host) and `tests/ContextIndex.Engine.NoHost.Tests` (every other package
 without one). The first three run the contract suites of
@@ -124,7 +127,7 @@ program of the README and runs it on a folder with a text, a Markdown and a C# f
 | `ContextIndex.Engine.Hosting` (with `Scheduling`) | the engine in a generic host; Hosting depends on Scheduling, which has no third-party dependency |
 
 Left out: `Embeddings.Onnx` (the host adds the native ONNX Runtime), `Chat`, `Chat.LlamaCpp` (the host adds the native llama.cpp backend),
-`Models`, `WebSearch`, `Store.PostgreSql` (needs a server) and `Testing`. The README of the Starter says how to add each in one line. A
+`Chat.OpenAICompatible`, `Models`, `WebSearch`, `Store.PostgreSql` (needs a server) and `Testing`. The README of the Starter says how to add each in one line. A
 test (`StarterPackageTests`) fails when the closure of the Starter contains any of them, or any third-party package that its six packages do
 not bring.
 
@@ -1295,7 +1298,7 @@ A turn without images gives the model exactly the requests it got before images 
 **Ending.** A cancelled turn throws `OperationCanceledException` and passes on nothing more. Only finished turns are stored in the conversation.
 Errors of the search and the model arrive as `ChatFailureException` with `ChatRetrievalFailed` or `ChatModelFailed`.
 
-**Not included:** a model runtime (see "Local chat models"), the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
+**Not included:** a model runtime (see "Local chat models" and "Chat models on a server"), the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
 sets `ChatOptions.ReplyLanguage` or `ChatTurnRequest.ReplyLanguage`).
 
 ## Local chat models
@@ -1417,6 +1420,66 @@ does not change, and answers to text go on.
 - The native log is not shown. An application that wants it configures `NativeLibraryConfig` of LLamaSharp and sets
   `ConfigureNativeLibrary = false`; `UseFolders` then has no effect.
 
+## Chat models on a server
+
+`ContextIndex.Engine.Chat.OpenAICompatible` has two models. Both send the whole prompt to the server the application names, stream the answer and need no
+third-party package.
+
+| | `OpenAICompatibleChatModel` | `OllamaChatModel` |
+|---|---|---|
+| Request | `POST {BaseUrl}/chat/completions`, server-sent events | `POST {BaseUrl}/api/chat`, one JSON object per line |
+| `BaseUrl`, for example | `https://llm.example/v1` | `http://localhost:11434` with `AllowInternalAddress` |
+| Context window | the server decides; `ContextTokens` must match it | `ContextTokens` is sent as `num_ctx` |
+| Prompt above the window | an error of most servers (`ChatPromptTooLong`); some cut it | `ChatPromptTooLong`; the package turns the cutting off |
+| `TopP` | yes | yes |
+| `TopK`, `MinP`, `RepeatPenalty` | refused: the interface has no such fields | yes |
+| `Thinking` with `SupportsReasoning` | `reasoning_effort`: `medium` or `none` | `think`: true or false |
+| Memory of the server | not changed | `KeepAlive` |
+
+Ollama also has an OpenAI-compatible interface, but it cannot set the context window there. Its default can be as small as 4,096 tokens, less than a prompt
+with passages often needs. Use `OllamaChatModel` for Ollama.
+
+**What a model can do** comes from the application: `ContextTokens`, `SupportsTools`, `SupportsReasoning`, `SupportsImages`. The server is not asked. A
+request that needs more is refused with `ArgumentException` before anything is sent. Reasoning is never part of the answer: the separate
+fields of the servers are left out, and so is a leading `<think>...</think>` block.
+
+**Token counts.** The tokenizer is on the server, so `CountTokens` estimates: about half too high for English text, so that a prompt rather has
+too few passages than too many. Give `TokenCounter` to count exactly. The counts of the server arrive as `ChatModelUsage`.
+
+**Differences between OpenAI-compatible servers.** `UseMaxCompletionTokens` sends the newer name of the length limit, `SendTemperature = false`
+leaves out the temperature for models that accept only their own, `RequestUsage = false` leaves out `stream_options`. A model that always reasons
+can refuse `reasoning_effort: none`; leave `SupportsReasoning` off for it.
+
+**Addresses.** The rules are those of the web search package. Without `AllowInternalAddress` only public addresses are reached, and only with
+https. With it, loopback, private and carrier-grade NAT addresses are allowed too, there also with http; a public address still needs https.
+Link-local addresses and cloud metadata services are always refused. The addresses of a name are checked when the connection is opened, and the
+connection goes to a checked one. No redirect is followed and no proxy is used. Set `AllowInternalAddress` only when somebody who may decide
+that named the address.
+
+**API key.** `GetApiKeyAsync` is asked once per answer. The key is sent as a bearer token to `BaseUrl` only. It is not part of the options, so
+`ToString()` cannot show it. What a server writes about an error is never passed on, because it can repeat parts of the key or the prompt: the
+code and the HTTP status say what happened.
+
+**Time limits and repetitions.** `ConnectTimeout` (15 seconds), `ResponseTimeout` until the first data (5 minutes, because a local server may load the
+model first), `StallTimeout` for a silence after that (2 minutes). The time the application takes between two updates does not count. A
+request is sent again up to `MaxRetries` (2) times when no connection was possible or the status was 408, 429, 500, 502, 503 or 504, after
+`RetryDelay` (1 second, doubled each time) or the `Retry-After` of the server; one above `MaxRetryDelay` (30 seconds) ends the attempts. A
+timeout and an answer that has begun are never repeated. Cancelling, leaving the loop over the updates and disposing the model close the
+connection, which ends the generation on most servers.
+
+| Code | When |
+|---|---|
+| `ChatServerKeyRefused` | status 401 or 403, or a key with characters that cannot be sent |
+| `ChatServerModelNotFound` | status 404: the model or the address is wrong |
+| `ChatServerAnswerInvalid` | the answer is not of the protocol, for example a web page |
+| `ChatPromptTooLong`, `ChatImageUnsupported` | the server says so; recognised by known words, because servers have no common codes |
+| `ChatModelFailed` | an error inside an answer that has begun, or an answer the server ended because of its content |
+| `WebAddressBlocked`, `WebUrlNotAllowed` | the address is not public and not allowed, or public without https |
+| `WebRateLimited`, `WebHttpError`, `WebRequestFailed`, `WebTimeout`, `WebResponseTooLarge` | the request failed; `WebHttpError` has the status |
+
+**Not tested** with real servers: the tests use a fake one that follows their documentation. `ChatImage` allows BMP files, which many servers do
+not read.
+
 ## Scheduling index runs
 
 `RunScheduler` (package `ContextIndex.Engine.Scheduling`) decides when `IndexEngine.SyncAsync` runs. The host sets one `CollectionSchedule` per
@@ -1498,6 +1561,7 @@ container: its objects are made with `new` or a static factory, take their ports
 | `Embeddings.Onnx` | `new OnnxEmbeddingProvider(model, source)` | Microsoft.ML.OnnxRuntime.Managed |
 | `Chat` | `new ChatOrchestrator(model, options)` | none |
 | `Chat.LlamaCpp` | `LlamaCppChatModel.OpenAsync(options)` | LLamaSharp |
+| `Chat.OpenAICompatible` | `new OpenAICompatibleChatModel(options)`, `new OllamaChatModel(options)` | none |
 | `Scheduling` | `new RunScheduler(new EngineRunExecutor(engine))`, then `RunAsync(ct)` | none |
 | `WebSearch` | `new SearxngSearchProvider(options)`, `new WebPageFetcher(options)`, `new WebSearchService(provider, fetcher)` | AngleSharp |
 | `Testing` | `new InMemoryIndexStore()` | xunit.v3.assert, xunit.v3.extensibility.core |

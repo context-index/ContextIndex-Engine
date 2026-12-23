@@ -6,9 +6,12 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace ContextIndex.Engine.WebSearch;
+namespace ContextIndex.Engine;
 
-/// <summary>Which addresses a request may reach. All methods expect addresses from <see cref="Normalize"/>.</summary>
+/// <summary>
+/// Which addresses a request may reach. All methods expect addresses from <see cref="Normalize"/>. This file is compiled into every package that
+/// connects to an address of the application, so that they agree on what is public.
+/// </summary>
 internal static class WebAddressRules
 {
     private static readonly IPNetwork[] NotPublicV4 =

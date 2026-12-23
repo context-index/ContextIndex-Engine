@@ -28,6 +28,7 @@ public sealed partial class StarterPackageTests
     [
         "ContextIndex.Engine.Chat",
         "ContextIndex.Engine.Chat.LlamaCpp",
+        "ContextIndex.Engine.Chat.OpenAICompatible",
         "ContextIndex.Engine.Embeddings.Onnx",
         "ContextIndex.Engine.Models",
         "ContextIndex.Engine.Store.PostgreSql",

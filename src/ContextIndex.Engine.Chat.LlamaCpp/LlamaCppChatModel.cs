@@ -127,7 +127,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfLessThan(request.MaxOutputTokens, 1);
         ObjectDisposedException.ThrowIf(_disposed != 0, this);
-        CheckSampling(request);
+        SamplingRules.Check(request);
         if (request.Thinking == true && !Info.SupportsReasoning)
         {
             throw new ArgumentException("The model cannot reason: Thinking must not be true.", nameof(request));
@@ -198,39 +198,6 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         lock (_vocabularyLock)
         {
             _vocabulary.Dispose();
-        }
-    }
-
-    /// <summary>
-    /// Refuses sampling values the runtime cannot honour, so that none is silently ignored. A temperature of 0 always takes the most likely
-    /// token: top-p, top-k and min-p would have no effect, the repeat penalty still has one.
-    /// </summary>
-    private static void CheckSampling(ChatModelRequest request)
-    {
-        if (double.IsNaN(request.Temperature))
-        {
-            throw new ArgumentException("The temperature is not a number.", nameof(request));
-        }
-        if (request.TopP is { } topP && !(topP > 0 && topP <= 1))
-        {
-            throw new ArgumentException("TopP must be above 0 and at most 1.", nameof(request));
-        }
-        if (request.TopK is < 1)
-        {
-            throw new ArgumentException("TopK must be at least 1.", nameof(request));
-        }
-        if (request.MinP is { } minP && !(minP >= 0 && minP <= 1))
-        {
-            throw new ArgumentException("MinP must be from 0 to 1.", nameof(request));
-        }
-        if (request.RepeatPenalty is { } penalty && !(penalty > 0 && double.IsFinite(penalty)))
-        {
-            throw new ArgumentException("RepeatPenalty must be a finite number above 0.", nameof(request));
-        }
-        if (request.Temperature <= 0 && (request.TopP is not null || request.TopK is not null || request.MinP is not null))
-        {
-            throw new ArgumentException(
-                "TopP, TopK and MinP need a temperature above 0: with 0 the most likely token is always taken.", nameof(request));
         }
     }
 

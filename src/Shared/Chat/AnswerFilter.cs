@@ -5,11 +5,11 @@
 
 using System.Text;
 
-namespace ContextIndex.Engine.Chat.LlamaCpp;
+namespace ContextIndex.Engine.Chat;
 
 /// <summary>
 /// Turns the output of the model into the answer: leaves out a leading reasoning block and ends at a stop sequence. Text that may be the
-/// beginning of either is held back until that is clear.
+/// beginning of either is held back until that is clear. This file is compiled into every package with a chat model.
 /// </summary>
 internal sealed class AnswerFilter
 {

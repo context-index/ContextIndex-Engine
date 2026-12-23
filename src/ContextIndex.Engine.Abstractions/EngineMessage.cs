@@ -281,6 +281,12 @@ public static class EngineMessageCodes
     public const string ChatProjectorNotFound = "ChatProjectorNotFound";
     /// <summary>The image projector of the chat model cannot be loaded: the file is damaged, of another kind or does not fit the model.</summary>
     public const string ChatProjectorLoadFailed = "ChatProjectorLoadFailed";
+    /// <summary>The server of the chat model refused the API key, or needs one.</summary>
+    public const string ChatServerKeyRefused = "ChatServerKeyRefused";
+    /// <summary>The server of the chat model does not know the model, or its address is wrong.</summary>
+    public const string ChatServerModelNotFound = "ChatServerModelNotFound";
+    /// <summary>The server of the chat model sent an answer that is not of its protocol; often the address is wrong.</summary>
+    public const string ChatServerAnswerInvalid = "ChatServerAnswerInvalid";
     /// <summary>The web address may not be requested: scheme, port, sign-in data or length.</summary>
     public const string WebUrlNotAllowed = "WebUrlNotAllowed";
     /// <summary>The web address leads to this computer, a private network or another address that is not public.</summary>
@@ -426,6 +432,9 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatTooManyImages] = "A question can have at most {MaxImages} images.",
         [EngineMessageCodes.ChatProjectorNotFound] = "The image projector file of the chat model does not exist.",
         [EngineMessageCodes.ChatProjectorLoadFailed] = "The image projector of the chat model cannot be loaded ({Error}).",
+        [EngineMessageCodes.ChatServerKeyRefused] = "The server of the chat model refused the API key, or needs one.",
+        [EngineMessageCodes.ChatServerModelNotFound] = "The server of the chat model does not know the model, or its address is wrong.",
+        [EngineMessageCodes.ChatServerAnswerInvalid] = "The answer of the server of the chat model cannot be read.",
         [EngineMessageCodes.WebUrlNotAllowed] = "The web address is not allowed: {Reason}.",
         [EngineMessageCodes.WebAddressBlocked] = "The web address does not lead to a public internet address.",
         [EngineMessageCodes.WebTooManyRedirects] = "The web server redirected more than {MaxRedirects} times.",
