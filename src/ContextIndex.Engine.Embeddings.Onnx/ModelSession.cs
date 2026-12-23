@@ -3,7 +3,6 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
-using ContextIndex.Engine.Embeddings.Onnx.Tokenizers;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 

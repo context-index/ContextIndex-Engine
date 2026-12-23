@@ -111,6 +111,13 @@ public sealed class TokenizerTests : IDisposable
         return EmbeddingTokenizer.Load(_file);
     }
 
+    private void AssertRefused(string json)
+    {
+        var exception = Assert.Throws<EmbeddingException>(() => Load(json));
+        Assert.Equal(EngineMessageCodes.EmbeddingModelInvalid, exception.ErrorCode);
+        Assert.IsType<InvalidDataException>(exception.InnerException);
+    }
+
     [Theory]
     [MemberData(nameof(SyntheticCases))]
     public void Word_piece_matches_the_reference(string text, int maxTokens, int[] expected)
@@ -165,7 +172,7 @@ public sealed class TokenizerTests : IDisposable
     [InlineData("0800000000000000")]
     [InlineData("0300000000000000")]
     public void A_damaged_table_of_characters_is_refused(string table) =>
-        Assert.Throws<InvalidDataException>(() => Load(WithTable(Convert.FromHexString(table))));
+        AssertRefused(WithTable(Convert.FromHexString(table)));
 
     [Fact]
     public void Positions_outside_the_table_of_characters_change_nothing()
@@ -205,11 +212,11 @@ public sealed class TokenizerTests : IDisposable
     [Theory]
     [InlineData("{}")]
     [InlineData("""{ "model": { "type": "WordLevel" } }""")]
-    public void Unknown_tokenizers_are_refused(string json) => Assert.Throws<InvalidDataException>(() => Load(json));
+    public void Unknown_tokenizers_are_refused(string json) => AssertRefused(json);
 
     [Fact]
     public void Unknown_steps_are_refused_instead_of_giving_other_ids() =>
-        Assert.Throws<InvalidDataException>(() => Load(SyntheticJson.Replace("\"BertPreTokenizer\"", "\"Metaspace\"", StringComparison.Ordinal)));
+        AssertRefused(SyntheticJson.Replace("\"BertPreTokenizer\"", "\"Metaspace\"", StringComparison.Ordinal));
 
     /// <summary>Real tokenizers against ids of the reference, when the files are given.</summary>
     [Theory]

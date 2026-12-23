@@ -8,8 +8,14 @@ using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Embeddings.Onnx;
 using ContextIndex.Engine.Embeddings.Onnx.Tests;
 
-// Embeds one word and prints the result or the error code with its values, then every ONNX Runtime library that is in the process.
+// Uses the tokenizer and the pooling, which need no native library. Then it embeds one word and prints the result or the error code with its
+// values, then every ONNX Runtime library that is in the process.
 using var model = new TestModel();
+var tokens = EmbeddingTokenizer.Load(Path.Combine(model.Folder, "tokenizer.json")).Encode("red", 8);
+if (tokens.Length != 3 || VectorPooling.Finish(VectorPooling.Pool(EmbeddingPooling.Mean, [3, 4], 0, 1, 1, 2), 2, EmbeddingNormalization.L2) is null)
+{
+    Console.WriteLine("The tokenizer or the pooling does not work.");
+}
 await using var provider = new OnnxEmbeddingProvider(TestModel.Definition, model.Source);
 try
 {

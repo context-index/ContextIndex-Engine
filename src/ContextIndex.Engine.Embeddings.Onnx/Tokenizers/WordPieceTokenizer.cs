@@ -100,6 +100,8 @@ internal sealed class WordPieceTokenizer : IEmbeddingTokenizer
 
     public int[] Encode(string text, int maxTokens)
     {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxTokens);
         var budget = Math.Max(0, maxTokens - head.Length - tail.Length);
         var ids = new List<int>(Math.Min(budget, 256) + head.Length + tail.Length);
         ids.AddRange(head);

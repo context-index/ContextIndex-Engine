@@ -130,6 +130,8 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
     /// <summary>Encodes text to token ids including &lt;s&gt; and &lt;/s&gt;, truncated to <paramref name="maxTokens"/>.</summary>
     public int[] Encode(string text, int maxTokens = 512)
     {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxTokens);
         var ids = new List<int>(64) { BosId };
         foreach (var (segment, specialId) in SplitSpecialTokens(text))
         {
