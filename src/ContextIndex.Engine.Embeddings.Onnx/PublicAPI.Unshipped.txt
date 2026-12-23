@@ -228,3 +228,79 @@ static ContextIndex.Engine.Embeddings.Onnx.OnnxRuntimeSetup.Prepare() -> void
 static ContextIndex.Engine.Embeddings.Onnx.VectorPooling.CosineSimilarity(System.ReadOnlySpan<float> first, System.ReadOnlySpan<float> second) -> double
 static ContextIndex.Engine.Embeddings.Onnx.VectorPooling.Finish(System.ReadOnlySpan<float> vector, int dimensions, ContextIndex.Engine.Embeddings.EmbeddingNormalization normalization) -> float[]?
 static ContextIndex.Engine.Embeddings.Onnx.VectorPooling.Pool(ContextIndex.Engine.Embeddings.EmbeddingPooling pooling, System.ReadOnlySpan<float> states, int row, int paddedLength, int tokens, int dimensions) -> float[]!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.Equals(ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.EmbeddingModelReaderOptions() -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.ModelFile.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.ModelFile.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.Dimensions.get -> int?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.Dimensions.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.Pooling.get -> ContextIndex.Engine.Embeddings.EmbeddingPooling?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.Pooling.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.MaxInputTokens.get -> int?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.MaxInputTokens.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.QueryPrefix.get -> string?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.QueryPrefix.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.PassagePrefix.get -> string?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.PassagePrefix.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.SpaceVariant.get -> string?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.SpaceVariant.init -> void
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.ToString() -> string!
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.operator !=(ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions? right) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.Equals(ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.EmbeddingModelReading(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? Model, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding!>! Findings) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.Deconstruct(out ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel? Model, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding!>! Findings) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.Model.get -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.Model.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.Findings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding!>!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.Findings.init -> void
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.ToString() -> string!
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.operator !=(ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading? right) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.Equals(ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.EmbeddingModelFinding(ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect Aspect, ContextIndex.Engine.Embeddings.Onnx.EmbeddingFindingLevel Level, string? Value) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.Deconstruct(out ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect Aspect, out ContextIndex.Engine.Embeddings.Onnx.EmbeddingFindingLevel Level, out string? Value) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.Aspect.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.Aspect.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.Level.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingFindingLevel
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.Level.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.Value.get -> string?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.Value.init -> void
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.ToString() -> string!
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.operator !=(ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelFinding? right) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingFindingLevel
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingFindingLevel.Read = 0 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingFindingLevel
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingFindingLevel.Assumed = 1 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingFindingLevel
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingFindingLevel.Blocked = 2 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingFindingLevel
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.Inputs = 0 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.Outputs = 1 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.Operators = 2 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.WeightFiles = 3 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.Tokenizer = 4 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.Pooling = 5 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.Projection = 6 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.Dimensions = 7 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.TokenLimit = 8 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.Prefixes = 9 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.Normalization = 10 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect.Precision = 11 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelAspect
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReader
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReader.ReadAsync(string! folder, string! modelId, string! revision, ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReading!>!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.WeightFiles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.WeightFiles.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ToJson() -> string!
+static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Parse(System.ReadOnlySpan<byte> utf8Json) -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel!
