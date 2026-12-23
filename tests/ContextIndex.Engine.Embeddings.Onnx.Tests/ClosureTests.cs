@@ -26,6 +26,15 @@ public sealed class ClosureTests
         Assert.Empty(PackageClosure.MeasureDeployment(Package, "win-x64").NativeFiles);
     }
 
+    /// <summary>Downloads belong to the application and its rules for the network: the package only reads local files.</summary>
+    [Fact]
+    public void The_assembly_references_no_network_library()
+    {
+        var references = typeof(OnnxEmbeddingProvider).Assembly.GetReferencedAssemblies().Select(reference => reference.Name!).ToList();
+        Assert.Contains("Microsoft.ML.OnnxRuntime", references);
+        Assert.DoesNotContain(references, name => name == "System.Net" || name.StartsWith("System.Net.", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void No_other_package_references_it()
     {
