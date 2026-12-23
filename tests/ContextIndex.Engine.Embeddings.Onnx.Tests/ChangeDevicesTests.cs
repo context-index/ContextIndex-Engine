@@ -73,6 +73,16 @@ public sealed class ChangeDevicesTests : IDisposable
         public ValueTask<IReadOnlyList<HardwareProfile>> ReadAsync(CancellationToken cancellationToken = default) => new(Saved);
     }
 
+    /// <summary>Accepts every device, after the test has acted.</summary>
+    private sealed class Policy(Action<DeviceVectorComparison> asked) : IDeviceVectorPolicy
+    {
+        public ValueTask<DeviceVectorDecision> DecideAsync(DeviceVectorComparison comparison, CancellationToken cancellationToken = default)
+        {
+            asked(comparison);
+            return ValueTask.FromResult(DeviceVectorDecision.Use);
+        }
+    }
+
     /// <summary>A stored index stays valid: other devices change neither the ids nor a single bit of the vectors.</summary>
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
@@ -216,6 +226,36 @@ public sealed class ChangeDevicesTests : IDisposable
             Assert.Equal(1, profiled.Sessions);
             Assert.Single(profiled.FreedSessions());
             Assert.Equal(DeviceVectorDecision.Use, Assert.Single(provider.Devices).Decision);
+        }
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_change_during_the_last_check_of_a_load_leaves_no_trace_of_it()
+    {
+        var profiles = new Profiles();
+        var probes = new Probes();
+        using var single = new SwitchDevice("gpu:3", batches: false);
+        OnnxEmbeddingProvider? provider = null;
+        provider = Provider(new OnnxEmbeddingOptions
+        {
+            Devices = [_first], ProbeVectors = probes, HardwareProfiles = profiles,
+            // Asked after the last inference of the check: nothing of the load looks at a cancellation any more.
+            DeviceVectors = new Policy(comparison =>
+            {
+                if (comparison.DeviceId == "gpu:3")
+                {
+                    provider!.ChangeDevices([_second]);
+                }
+            }),
+        });
+        await using (provider)
+        {
+            await provider.LoadAsync(Ct);
+            provider.ChangeDevices([single]);
+            AssertFrom("gpu:2", await PassagesAsync(provider, "red"));
+            Assert.Equal(1, single.Opened);
+            Assert.Equal(["gpu:1", "gpu:2"], profiles.Saved.Select(profile => Assert.Single(profile.Devices).DeviceId));
         }
     }
 

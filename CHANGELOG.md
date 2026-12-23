@@ -30,6 +30,12 @@ New public API, no change of existing signatures, stored data or schema versions
   `UseAndMarkBelow`. The default refuses a device below 0.99, as before. `EmbeddingDeviceStatus.StoredCosine` and `Decision` say what was
   found; `EmbeddingResult.DeviceId` and `Deviates` say which device computed a text and whether it deviates.
 - `OnnxEmbeddingModel.SpaceVariant` gives the vectors of one model a space of their own. Without it every `VectorSpace.Id` stays the same.
+- `OnnxEmbeddingProvider.ChangeDevices` replaces the devices of a provider for the next call, for example after a changed setting. Running
+  calls finish on the old devices, and a load that is still running for them is discarded. The vector space and its id do not change.
+- A device other than the processor that stops working after the load is recognised (`ContextIndex.Engine.Embeddings.Onnx`): after a text
+  that failed alone, a short test text runs on it, and when that fails too, `OnnxEmbeddingProvider.Devices` has the new state
+  `EmbeddingDeviceState.Lost` with the new code `EngineMessageCodes.EmbeddingDeviceLost`. Its texts fail as before, with the same code, and no
+  other device takes over by itself: the application calls `ChangeDevices`. `docs/PACKAGES.md`, "Search by meaning".
 - `ToString()`, the equality and the JSON of `EmbeddingDeviceStatus` and `EmbeddingResult` include the new members.
 - Graphics adapters under ids of the application (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.DirectMlAdapter(hostId, pick)`.
   An application that has stored ids in a format of its own picks the adapter itself at every load; the engine never reads the id. A card

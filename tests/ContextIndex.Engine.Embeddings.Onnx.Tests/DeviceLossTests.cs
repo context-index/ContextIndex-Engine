@@ -334,5 +334,6 @@ public sealed class DeviceLossTests : StoreTestBase<InMemoryStoreFactory>, IAsyn
 
     [Fact]
     public void The_code_has_a_text() =>
-        Assert.Equal("The device that computes the vectors stopped working.", new EngineMessage(EngineMessageCodes.EmbeddingDeviceLost).ToString());
+        Assert.Equal(
+            "EmbeddingDeviceLost: The device that computes the vectors stopped working.", new EngineMessage(EngineMessageCodes.EmbeddingDeviceLost).ToString());
 }
