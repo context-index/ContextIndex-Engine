@@ -25,6 +25,9 @@ switch (args)
             size.Length > 0 ? int.Parse(size[0], CultureInfo.InvariantCulture) : 1_000_000,
             size.Length > 1 ? int.Parse(size[1], CultureInfo.InvariantCulture) : 1);
         return 0;
+    case ["facts-runs", .. var number]:
+        await FactStorage.RunsAsync(number.Length > 0 ? int.Parse(number[0], CultureInfo.InvariantCulture) : 10_000);
+        return 0;
     case ["value-protection", .. var scale]:
         await ValueProtection.RunAsync(
             scale.Length > 0 ? int.Parse(scale[0], CultureInfo.InvariantCulture) : 10_000,
@@ -40,6 +43,6 @@ switch (args)
         Console.Error.WriteLine(
             "Usage: all [--only <areas>] [--work <folder>] [--results <folder>] [--repetitions <n>] [--max-count <n>] "
             + "[--max-memory-load <percent>] | summary [<folder>] | search-quality <models folder> | value-protection [<passages> [<repetitions>]] | "
-            + "facts [<facts> [<collections>]] | [--large]");
+            + "facts [<facts> [<collections>]] | facts-runs [<documents>] | [--large]");
         return 2;
 }

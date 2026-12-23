@@ -6,6 +6,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using ContextIndex.Engine.Facts;
+using ContextIndex.Engine.Indexing;
+using ContextIndex.Engine.Sources;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Store.Sqlite;
 using Microsoft.Data.Sqlite;
@@ -40,6 +42,7 @@ internal static class FactStorage
             Print("write with facts, s", written.Seconds);
             Print("file without facts, MB", plain.Megabytes);
             Print("file with facts, MB", written.Megabytes);
+            await WalkAsync(path, documents, collections);
             await using var store = new SqliteIndexStore(path);
             await store.OpenAsync();
             await QueryAsync(store, documents, collections);
@@ -114,6 +117,116 @@ internal static class FactStorage
         await TimeAsync("all sets of a producer deleted in one collection, ms", async () => await store.DeleteFactSetsAsync(Collection(0), "reader"));
     }
 
+    /// <summary>
+    /// Walks through the engine. An item has one relation to another item or to "popular", and on average one relation to it; "popular" is the
+    /// target of 1 % of the facts.
+    /// </summary>
+    private static async Task WalkAsync(string path, int documents, int collections)
+    {
+        await using var engine = await EngineBuilder.Create().UseStore(new SqliteIndexStore(path)).OpenAsync();
+        var all = new SearchFilter([.. Enumerable.Range(0, collections).Select(Collection)]);
+        FactWalk FromItem(int i, int depth)
+        {
+            var document = (int)(i * 7919L % documents);
+            return new FactWalk(all, [new FactNode(CollectionOf(document, documents, collections), Key(document * FactsPerDocument + 10))]) { MaxDepth = depth };
+        }
+        FactWalk FromPopular(int relations, int depth) =>
+            new(all, [new FactNode(Collection(0), "popular")]) { MaxDepth = depth, MaxRelations = relations };
+        (string Name, int Runs, Func<int, FactWalk> Walk)[] walks =
+        [
+            ("walk from an item, depth 1", 200, i => FromItem(i, 1)),
+            ("walk from an item, depth 3", 200, i => FromItem(i, 3)),
+            ("walk from an item, depth 8", 50, i => FromItem(i, 8)),
+            ("walk from the common target, 100 relations", 20, _ => FromPopular(100, 1)),
+            ("walk from the common target, 1,000 relations", 20, _ => FromPopular(1_000, 1)),
+            ("walk from the common target, 10,000 relations", 5, _ => FromPopular(10_000, 1)),
+            ("walk from the common target, 10,000 relations, depth 3", 5, _ => FromPopular(10_000, 3)),
+        ];
+        foreach (var (name, runs, walk) in walks)
+        {
+            await engine.WalkFactsAsync(walk(0));
+            var times = new List<double>();
+            int nodes = 0, relations = 0, truncated = 0;
+            for (var i = 0; i < runs; i++)
+            {
+                var watch = Stopwatch.StartNew();
+                var graph = await engine.WalkFactsAsync(walk(i));
+                times.Add(watch.Elapsed.TotalMilliseconds);
+                nodes += graph.Nodes.Count;
+                relations += graph.Relations.Count;
+                truncated += graph.IsTruncated ? 1 : 0;
+            }
+            times.Sort();
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"| {name}: p50 / p95, ms ({(double)nodes / runs:0.#} things, {(double)relations / runs:0.#} relations, {truncated} of {runs} truncated) "
+                + $"| {times[times.Count / 2]:0.00} / {times[(int)(times.Count * 0.95)]:0.00} |"));
+        }
+    }
+
+    /// <summary>
+    /// Index runs over documents in memory: without facts, with an extractor, with nothing changed, and with a new version of the extractor.
+    /// </summary>
+    public static async Task RunsAsync(int documents)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "contextindex-facts", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{documents} documents with {FactsPerDocument} facts\n| Run | s | read | sets of facts |\n|---|---:|---:|---:|"));
+            var connector = new Documents(documents);
+            async Task RunAsync(string name, string file, params IFactExtractor[] extractors)
+            {
+                await using var engine = await EngineBuilder.Create().UseStore(new SqliteIndexStore(Path.Combine(folder, file))).AddFactExtractors(extractors).OpenAsync();
+                engine.SetCollection(new CollectionSpec("c", [ConnectorSource.Create(Source, connector)]));
+                var watch = Stopwatch.StartNew();
+                var result = await engine.SyncAsync("c");
+                var counts = result.Sources[0].Documents;
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"| {name} | {watch.Elapsed.TotalSeconds:0.00} | {counts.Extracted} | {counts.FactSets} |"));
+            }
+            await RunAsync("first run without facts", "plain.db");
+            await RunAsync("nothing changed, without facts", "plain.db");
+            await RunAsync("first run with facts", "facts.db", new Items("1"));
+            await RunAsync("nothing changed, with facts", "facts.db", new Items("1"));
+            await RunAsync("new version of the extractor", "facts.db", new Items("2"));
+            await RunAsync("facts turned on for the index without", "plain.db", new Items("1"));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>The texts of <see cref="Document"/> with change tokens.</summary>
+    private sealed class Documents(int count) : ISourceConnector
+    {
+        public string Id => "generated";
+
+        public ValueTask<SourceScan> ScanAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(new SourceScan([.. Enumerable.Range(0, count).Select(i => new SourceEntry(i.ToString("D8", CultureInfo.InvariantCulture), "1"))]));
+
+        public ValueTask<SourceContent> ReadAsync(SourceEntry entry, CancellationToken cancellationToken = default) => ValueTask.FromResult(SourceContent.FromText(
+            string.Join("\n\n", Document(int.Parse(entry.Key, CultureInfo.InvariantCulture), count, 1, withFacts: false).Chunks.Select(chunk => chunk.Text))));
+    }
+
+    /// <summary>The facts of <see cref="Fact"/>, made without looking at the text: the time is that of the run and the store.</summary>
+    private sealed class Items(string version) : IFactExtractor
+    {
+        public string Id => "reader";
+
+        public string Version => version;
+
+        public bool Reads(string kind) => true;
+
+        public ValueTask<IReadOnlyList<DocumentFact>> ExtractAsync(FactDocument document, CancellationToken cancellationToken = default)
+        {
+            var number = int.Parse(document.Key, CultureInfo.InvariantCulture);
+            return ValueTask.FromResult<IReadOnlyList<DocumentFact>>(
+                [.. Enumerable.Range(0, FactsPerDocument).Select(i => Fact(number, i, 10_000) with { Lines = new LineRange(1, 1) })]);
+        }
+    }
+
     private static async Task TimeAsync(string name, Func<Task> action)
     {
         var watch = Stopwatch.StartNew();
@@ -125,6 +238,8 @@ internal static class FactStorage
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"| {name} | {value:0.0} |"));
 
     private static string Collection(int number) => string.Create(CultureInfo.InvariantCulture, $"collection-{number}");
+
+    private static string CollectionOf(int document, int documents, int collections) => Collection((int)((long)document * collections / documents));
 
     private static string DocumentKey(int number) => string.Create(CultureInfo.InvariantCulture, $"folder/document-{number}.md");
 
@@ -138,7 +253,7 @@ internal static class FactStorage
             $"Passage {i} of document {number}. ") + string.Join(' ', Enumerable.Range(0, 60).Select(w => "word" + (number * 31 + i * 17 + w * w) % 5_000)));
         return new IndexDocument
         {
-            CollectionId = Collection((int)((long)number * collections / documents)),
+            CollectionId = CollectionOf(number, documents, collections),
             SourceId = Source,
             Key = DocumentKey(number),
             Kind = DocumentKind.Markdown,
