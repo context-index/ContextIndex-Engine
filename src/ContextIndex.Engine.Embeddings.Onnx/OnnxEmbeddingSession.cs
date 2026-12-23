@@ -20,17 +20,19 @@ public sealed class OnnxEmbeddingSession : IDisposable
 {
     private readonly ModelSession _session;
     private readonly IEmbeddingTokenizer _tokenizer;
+    private readonly bool _batches;
     private readonly Lock _gate = new();
     private int _calls;
     private bool _disposed;
 
-    private OnnxEmbeddingSession(OnnxEmbeddingModel model, string deviceId, ModelSession session, IEmbeddingTokenizer tokenizer, bool concurrent)
+    private OnnxEmbeddingSession(OnnxEmbeddingModel model, IExecutionProviderModule device, ModelSession session, IEmbeddingTokenizer tokenizer)
     {
         Model = model;
-        DeviceId = deviceId;
+        DeviceId = device.DeviceId;
         _session = session;
         _tokenizer = tokenizer;
-        Turn = concurrent ? null : new SemaphoreSlim(1, 1);
+        _batches = device.UsesBatches;
+        Turn = device.AllowsConcurrentRuns ? null : new SemaphoreSlim(1, 1);
     }
 
     /// <summary>The definition of the model.</summary>
@@ -95,22 +97,7 @@ public sealed class OnnxEmbeddingSession : IDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(paddedLength), paddedLength, "The batch is too large.");
         }
-        foreach (var text in batch)
-        {
-            if (text is null || text.Length == 0 || text.Length > paddedLength)
-            {
-                throw new ArgumentException("A text is null, has no token or is longer than the padded length.", nameof(texts));
-            }
-            // A graph reads a negative id as a place from the end of its table, so it would give a wrong vector instead of an error.
-            if (text.AsSpan().ContainsAnyInRange(int.MinValue, -1))
-            {
-                throw new ArgumentException("A token id is negative.", nameof(texts));
-            }
-        }
-        if (batch.Length == 0)
-        {
-            throw new ArgumentException("At least one text is needed.", nameof(texts));
-        }
+        CheckTexts(batch, paddedLength, nameof(texts));
 
         Enter();
         try
@@ -161,6 +148,70 @@ public sealed class OnnxEmbeddingSession : IDisposable
     }
 
     /// <summary>
+    /// Measures the speed of the device with a tuning: one batch to warm up, then whole passes over the texts until
+    /// <paramref name="atLeast"/> is reached. The batches are those <see cref="OnnxEmbeddingProvider"/> forms from the same texts. It blocks the
+    /// calling thread, and decides and stores nothing.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>It does not look at the vectors. Whether the device fits an index is said by <see cref="ComputeProbes"/> and
+    /// <see cref="EmbeddingProbes.Compare"/>.</item>
+    /// <item>The provider can use smaller batches than those measured: <see cref="OnnxEmbeddingOptions.MemoryBudgetBytes"/> stays a limit there,
+    /// and a device whose vectors depend on the batch (<see cref="EmbeddingDeviceStatus.BatchIndependent"/>) gets single texts. A
+    /// <see cref="EmbeddingDeviceTuning.MaxBatchTokens"/> of 1 measures single texts.</item>
+    /// <item>Other work on the device at the same time makes the result lower.</item>
+    /// </list>
+    /// </remarks>
+    /// <param name="texts">
+    /// The token ids of each text, at least one. Take texts like those of the index: the speed depends on their lengths. With very few texts
+    /// the batches stay small whatever the tuning says.
+    /// </param>
+    /// <param name="tuning">
+    /// The values to try. Null values stand for the defaults of <see cref="OnnxEmbeddingOptions"/>, and for one inference at a time where a session
+    /// runs only one. A tuning the device has itself is not used.
+    /// </param>
+    /// <param name="atLeast">The shortest duration; zero: one pass.</param>
+    /// <param name="cancellationToken">Stops the measurement; there is no result then.</param>
+    /// <exception cref="ArgumentException">
+    /// A text is null, empty or has a negative id, <paramref name="atLeast"/> is negative, or the tuning asks for several inferences at the same time
+    /// where a session runs only one (<see cref="IExecutionProviderModule.AllowsConcurrentRuns"/>): to measure that, open as many sessions, measure
+    /// them at the same time and add up the results.
+    /// </exception>
+    /// <exception cref="EmbeddingException"><see cref="EngineMessageCodes.EmbeddingTextFailed"/>: an inference failed, for example because the
+    /// memory of the device has no room for the batch. The session stays usable.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed before the call.</exception>
+    public EmbeddingDeviceMeasurement Measure(
+        IReadOnlyList<int[]> texts, EmbeddingDeviceTuning tuning, TimeSpan atLeast, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+        ArgumentNullException.ThrowIfNull(tuning);
+        ArgumentOutOfRangeException.ThrowIfLessThan(atLeast, TimeSpan.Zero);
+        int[][] measured = [.. texts];
+        CheckTexts(measured, Array.MaxLength, nameof(texts));
+        if (Turn is not null && tuning.ParallelBatches > 1)
+        {
+            // Taking turns would look as if more inferences at the same time brought nothing.
+            throw new ArgumentException("A session on this device runs one inference at a time.", nameof(tuning));
+        }
+        var defaults = new OnnxEmbeddingOptions();
+        var workers = tuning.ParallelBatches ?? (Turn is not null ? 1 : _batches ? defaults.BatchesPerDevice : defaults.Parallelism);
+        var batches = BatchMeasuring.Form(measured, _batches ? tuning.MaxBatchTokens ?? defaults.MaxBatchTokens : 1);
+
+        Enter();
+        try
+        {
+            var (passes, duration) = BatchMeasuring.Run(
+                batches, workers, atLeast, (batch, stop) => Infer(batch.Texts, batch.PaddedLength, stop), cancellationToken);
+            return new EmbeddingDeviceMeasurement(
+                DeviceId, checked(passes * measured.Length), passes * measured.Sum(text => (long)text.Length), duration);
+        }
+        finally
+        {
+            Leave();
+        }
+    }
+
+    /// <summary>
     /// Ends the session and returns at once. Calls that have begun finish, also those that wait for their turn; the last one frees the model.
     /// Later calls throw <see cref="ObjectDisposedException"/>.
     /// </summary>
@@ -190,13 +241,33 @@ public sealed class OnnxEmbeddingSession : IDisposable
         {
             session = ModelSession.Open(() => OnnxEmbeddingProvider.OpenSession(device, modelPath, cancellationToken), model, tokenizer.PadId);
             cancellationToken.ThrowIfCancellationRequested();
-            return new OnnxEmbeddingSession(model, device.DeviceId, session, tokenizer, device.AllowsConcurrentRuns);
+            return new OnnxEmbeddingSession(model, device, session, tokenizer);
         }
         catch (Exception exception)
         {
             session?.Dispose();
             cancellationToken.ThrowIfCancellationRequested();
             throw OnnxEmbeddingProvider.Unusable(exception);
+        }
+    }
+
+    private static void CheckTexts(int[][] texts, int longest, string argument)
+    {
+        foreach (var text in texts)
+        {
+            if (text is null || text.Length == 0 || text.Length > longest)
+            {
+                throw new ArgumentException("A text is null, has no token or is longer than the padded length.", argument);
+            }
+            // A graph reads a negative id as a place from the end of its table, so it would give a wrong vector instead of an error.
+            if (text.AsSpan().ContainsAnyInRange(int.MinValue, -1))
+            {
+                throw new ArgumentException("A token id is negative.", argument);
+            }
+        }
+        if (texts.Length == 0)
+        {
+            throw new ArgumentException("At least one text is needed.", argument);
         }
     }
 

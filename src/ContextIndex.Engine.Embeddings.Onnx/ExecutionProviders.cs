@@ -29,6 +29,12 @@ public interface IExecutionProviderModule
     /// </summary>
     bool AllowsConcurrentRuns => true;
 
+    /// <summary>
+    /// Batches and parallel inferences on this device; null, or a null value in it: the options of the provider. It is read once per load of
+    /// the model. Default: null. For a device of the package, use <see cref="ExecutionProviders.WithTuning"/>.
+    /// </summary>
+    EmbeddingDeviceTuning? Tuning => null;
+
     /// <summary>Adds the execution provider to the options of a session. An exception means that the device is not available.</summary>
     void Configure(SessionOptions options);
 }
@@ -76,6 +82,19 @@ public static class ExecutionProviders
     /// <summary>An NVIDIA GPU through CUDA; needs <c>Microsoft.ML.OnnxRuntime.Gpu.*</c> and the CUDA libraries.</summary>
     public static IExecutionProviderModule Cuda(int deviceIndex = 0) =>
         new Module(Id("cuda", deviceIndex), true, options => options.AppendExecutionProvider_CUDA(deviceIndex));
+
+    /// <summary>
+    /// The same device with values of its own for batches and parallel inferences. Everything else stays, also
+    /// <see cref="IExecutionProviderModule.DeviceId"/>, so measured speeds and profiles stay under one name.
+    /// </summary>
+    /// <param name="device">The device. A tuning it has already is replaced as a whole.</param>
+    /// <param name="tuning">The values.</param>
+    public static IExecutionProviderModule WithTuning(IExecutionProviderModule device, EmbeddingDeviceTuning tuning)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(tuning);
+        return new TunedModule(device, tuning);
+    }
 
     internal static IExecutionProviderModule DirectMlAdapter(string adapterId, Func<IReadOnlyList<DetectedGpu>> list, Action<SessionOptions, int> append)
     {
@@ -145,5 +164,19 @@ public static class ExecutionProviders
         public bool AllowsConcurrentRuns { get; } = !deviceId.StartsWith("directml:", StringComparison.Ordinal);
 
         public void Configure(SessionOptions options) => configure(options);
+    }
+
+    /// <summary>Passes every member on but the tuning, also those the interface has a default for.</summary>
+    private sealed class TunedModule(IExecutionProviderModule device, EmbeddingDeviceTuning tuning) : IExecutionProviderModule
+    {
+        public string DeviceId => device.DeviceId;
+
+        public bool UsesBatches => device.UsesBatches;
+
+        public bool AllowsConcurrentRuns => device.AllowsConcurrentRuns;
+
+        public EmbeddingDeviceTuning? Tuning => tuning;
+
+        public void Configure(SessionOptions options) => device.Configure(options);
     }
 }
