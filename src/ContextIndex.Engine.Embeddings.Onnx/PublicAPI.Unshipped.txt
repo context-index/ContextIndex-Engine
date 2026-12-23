@@ -298,6 +298,26 @@ override ContextIndex.Engine.Embeddings.Onnx.OnnxProviderDevice.ToString() -> st
 override ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.ToString() -> string!
+ContextIndex.Engine.Embeddings.Onnx.ModelGraphLease.ModelGraphLease(System.ReadOnlyMemory<byte> graph, string! weightsFolder, System.IDisposable? hold = null) -> void
+ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions
+ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions!
+ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.DeviceId.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.DeviceId.init -> void
+ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.Equals(ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.Pick.get -> System.Func<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.OnnxProviderDevice!>!, ContextIndex.Engine.Embeddings.Onnx.OnnxProviderDevice?>?
+ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.Pick.init -> void
+ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.Power.get -> ContextIndex.Engine.Embeddings.Onnx.WebGpuPower
+ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.Power.init -> void
+ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.WebGpuOptions() -> void
+ContextIndex.Engine.Embeddings.Onnx.WebGpuPower
+ContextIndex.Engine.Embeddings.Onnx.WebGpuPower.HighPerformance = 0 -> ContextIndex.Engine.Embeddings.Onnx.WebGpuPower
+ContextIndex.Engine.Embeddings.Onnx.WebGpuPower.LowPower = 1 -> ContextIndex.Engine.Embeddings.Onnx.WebGpuPower
+override ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.ToString() -> string!
+static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.WebGpu(string! libraryPath, ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions? options = null) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
+static ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.operator !=(ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions? left, ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions.operator ==(ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions? left, ContextIndex.Engine.Embeddings.Onnx.WebGpuOptions? right) -> bool
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions!
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions.Equals(ContextIndex.Engine.Embeddings.Onnx.EmbeddingModelReaderOptions? other) -> bool

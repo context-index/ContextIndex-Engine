@@ -53,6 +53,36 @@ jobs:
       - name: Test
         run: dotnet test --solution ContextIndex.Engine.slnx -c Debug --no-build
 
+  webgpu:
+    name: WebGPU on a software driver
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Vulkan loader and software driver
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libvulkan1 mesa-vulkan-drivers
+      - name: Provider library
+        env:
+          VERSION: 0.6.0
+          SHA256: ec1123d85edff3dd4aa6ed40adcf55df6d69c60319f4430732d930e3db5f83e7
+        run: |
+          package="$RUNNER_TEMP/webgpu.nupkg"
+          curl -sSfL "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.ep.webgpu/$VERSION/microsoft.ml.onnxruntime.ep.webgpu.$VERSION.nupkg" -o "$package"
+          echo "$SHA256  $package" | sha256sum --check --strict
+          unzip -q "$package" 'runtimes/linux-x64/*' -d "$RUNNER_TEMP/webgpu"
+      - name: Test
+        env:
+          # Without it the provider only accepts the GPUs that ONNX Runtime finds, and a runner has none.
+          ORT_WEBGPU_EP_ALLOW_SOFTWARE_ADAPTER: "1"
+        run: |
+          export CONTEXTINDEX_TEST_WEBGPU_LIBRARY="$RUNNER_TEMP/webgpu/runtimes/linux-x64/native/libonnxruntime_providers_webgpu.so"
+          dotnet test --project tests/ContextIndex.Engine.Embeddings.Onnx.Tests -c Release --filter-class '*WebGpuLibraryTests' --minimum-expected-tests 4 --fail-skips on
+
   pack:
     name: pack and check the packages
     runs-on: ubuntu-latest

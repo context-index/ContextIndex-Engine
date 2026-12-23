@@ -35,7 +35,7 @@ public sealed class OnnxTelemetryTests
                 }
             }
         }
-        Assert.Equal(1, creations);
+        Assert.Equal(2, creations); // a model on disk and a graph in memory: both places have the switch directly before them
     }
 
     [Fact]
