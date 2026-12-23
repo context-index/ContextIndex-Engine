@@ -39,7 +39,41 @@ ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Reused.get -> long
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Reused.init -> void
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Tokens.get -> long
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Tokens.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingModelCost
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingModelCost!
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.Deconstruct(out ContextIndex.Engine.Embeddings.EmbeddingPrecision Precision) -> void
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.EmbeddingModelCost(ContextIndex.Engine.Embeddings.EmbeddingPrecision Precision) -> void
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.Equals(ContextIndex.Engine.Embeddings.EmbeddingModelCost? other) -> bool
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.Parameters.get -> long?
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.Parameters.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.Precision.get -> ContextIndex.Engine.Embeddings.EmbeddingPrecision
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.Precision.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.WeightBytes.get -> long?
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.WeightBytes.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingPrecision
+ContextIndex.Engine.Embeddings.EmbeddingPrecision.Float16 = 2 -> ContextIndex.Engine.Embeddings.EmbeddingPrecision
+ContextIndex.Engine.Embeddings.EmbeddingPrecision.Float32 = 1 -> ContextIndex.Engine.Embeddings.EmbeddingPrecision
+ContextIndex.Engine.Embeddings.EmbeddingPrecision.Int4 = 4 -> ContextIndex.Engine.Embeddings.EmbeddingPrecision
+ContextIndex.Engine.Embeddings.EmbeddingPrecision.Int8 = 3 -> ContextIndex.Engine.Embeddings.EmbeddingPrecision
+ContextIndex.Engine.Embeddings.EmbeddingPrecision.Unknown = 0 -> ContextIndex.Engine.Embeddings.EmbeddingPrecision
 ContextIndex.Engine.Embeddings.EmbeddingProviderExtensions
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate!
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Confidence.get -> ContextIndex.Engine.Embeddings.SpeedConfidence
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Confidence.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Deconstruct(out string! DeviceId, out double PassagesPerSecond, out ContextIndex.Engine.Embeddings.SpeedConfidence Confidence) -> void
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.DeviceId.get -> string!
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.DeviceId.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.EmbeddingSpeedEstimate(string! DeviceId, double PassagesPerSecond, ContextIndex.Engine.Embeddings.SpeedConfidence Confidence) -> void
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Equals(ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate? other) -> bool
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.PassagesPerSecond.get -> double
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.PassagesPerSecond.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.TimeFor(long passages) -> System.TimeSpan
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimator
+ContextIndex.Engine.Embeddings.SpeedConfidence
+ContextIndex.Engine.Embeddings.SpeedConfidence.Adjusted = 1 -> ContextIndex.Engine.Embeddings.SpeedConfidence
+ContextIndex.Engine.Embeddings.SpeedConfidence.Measured = 2 -> ContextIndex.Engine.Embeddings.SpeedConfidence
+ContextIndex.Engine.Embeddings.SpeedConfidence.Rough = 0 -> ContextIndex.Engine.Embeddings.SpeedConfidence
 ContextIndex.Engine.Embeddings.StoreProbeVectors
 ContextIndex.Engine.Embeddings.StoreProbeVectors.ReadAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>?>
 ContextIndex.Engine.Embeddings.StoreProbeVectors.RemoveAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
@@ -711,6 +745,12 @@ override ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.ToString() -> 
 override ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.ToString() -> string!
+override ContextIndex.Engine.Embeddings.EmbeddingModelCost.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.EmbeddingModelCost.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.EmbeddingModelCost.ToString() -> string!
+override ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.ToString() -> string!
 override ContextIndex.Engine.EngineOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.EngineOptions.GetHashCode() -> int
 override ContextIndex.Engine.EngineOptions.ToString() -> string!
@@ -830,7 +870,12 @@ static ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.operator !=(Cont
 static ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.operator ==(ContextIndex.Engine.Embeddings.CollectionEmbedderOptions? left, ContextIndex.Engine.Embeddings.CollectionEmbedderOptions? right) -> bool
 static ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.operator !=(ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? left, ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? right) -> bool
 static ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.operator ==(ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? left, ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingModelCost.operator !=(ContextIndex.Engine.Embeddings.EmbeddingModelCost? left, ContextIndex.Engine.Embeddings.EmbeddingModelCost? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingModelCost.operator ==(ContextIndex.Engine.Embeddings.EmbeddingModelCost? left, ContextIndex.Engine.Embeddings.EmbeddingModelCost? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingProviderExtensions.ToQueryEmbedder(this ContextIndex.Engine.Embeddings.IEmbeddingProvider! provider) -> ContextIndex.Engine.Searching.QueryEmbedder!
+static ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.operator !=(ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate? left, ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.operator ==(ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate? left, ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimator.Estimate(string! modelId, ContextIndex.Engine.Embeddings.EmbeddingModelCost! cost, string! deviceId, ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo! device, int threads, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.SpeedMeasurement!>! measured, System.Func<string!, ContextIndex.Engine.Embeddings.EmbeddingModelCost?>? costOf = null) -> ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate?
 static ContextIndex.Engine.Embeddings.VectorSpaceGuard.CheckAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, string! collectionId, ContextIndex.Engine.Embeddings.VectorSpace! space, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 static ContextIndex.Engine.Embeddings.VectorSpaceGuard.ReadAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, string! collectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
 static ContextIndex.Engine.Embeddings.VectorSpaceGuard.RecordAsync(ContextIndex.Engine.Storage.IndexStoreBase! store, string! collectionId, ContextIndex.Engine.Embeddings.VectorSpace! space, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask

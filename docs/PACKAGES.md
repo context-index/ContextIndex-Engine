@@ -43,6 +43,8 @@ it needs and all third-party packages for every platform); both come from the ta
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)) | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document) | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence) | none |
+| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `EmbeddingSpeedEstimator` (expected speed of a model on a device), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
@@ -462,6 +464,31 @@ A null leaves the option. The id of the device, its vectors and `MemoryBudgetByt
 texts, the tokens and the duration. `Measure` does not look at the vectors: compare `ComputeProbes()` with the stored ones first. The engine
 decides and stores nothing here: both records can be written as JSON to a store of the application. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#measuring-a-device) of the package.
+
+**How long will it take?** `EmbeddingSpeedEstimator.Estimate` (in `Engine`) gives the passages per second of a model on a device, also for a model
+that is not installed yet. It opens no device and no file:
+
+```csharp
+var cost = new EmbeddingModelCost(EmbeddingPrecision.Int8) { Parameters = 118_000_000 };          // or WeightBytes, the size of the files
+var device = new EmbeddingDeviceInfo(EmbeddingDeviceKind.Gpu) { VendorId = 0x10DE, MemoryBytes = 16L << 30 };
+var measured = await speeds.ReadAsync();                                                          // ISpeedSampleStore
+var estimate = EmbeddingSpeedEstimator.Estimate(model.Id, cost, "directml:0", device, threads: 1, measured, costOf: id => CostOf(id));
+if (estimate is not null)
+{
+    Show(estimate.TimeFor(pendingPassages), estimate.Confidence);
+}
+```
+
+| `SpeedConfidence` | Where the value comes from |
+|---|---|
+| `Measured` | the model computed at least 200 passages on this device; on the processor with the same number of threads |
+| `Adjusted` | the rough value, corrected by what other models measured on this device, or this model with other threads. `costOf` gives the cost of the other models. The correction stays between 0.25 and 4 |
+| `Rough` | the size and precision of the model, the threads and instruction set of the processor, or the vendor and memory of the GPU |
+
+The constants behind a rough value come from one reference computer, so it can be wrong by a factor. Do not show it like a measurement. They can
+change in any version. Set `SharesSystemMemory` for an integrated GPU: without it, it counts as a card and the value is far too high. A GPU of
+unknown vendor or memory gets a cautious value. The result is null without a measurement for an NPU, for a device of another computer, and for a
+model whose `Parameters` and `WeightBytes` are both unknown. Time for reading files and writing the index is not included.
 
 **A graph file per device.** Some devices need another form of the same graph, for example because they have no kernel for an operator and would
 copy the values to the processor and back in every layer. `OnnxEmbeddingOptions.Graphs`, or the argument `graphs` of
