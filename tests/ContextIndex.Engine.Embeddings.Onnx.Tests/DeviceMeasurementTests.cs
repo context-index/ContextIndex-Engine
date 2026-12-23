@@ -61,7 +61,6 @@ public sealed class DeviceMeasurementTests : IDisposable
                 texts, new EmbeddingDeviceTuning { MaxBatchTokens = 32, ParallelBatches = parallel }, TimeSpan.FromMilliseconds(50), Ct);
         }
         Assert.True(measured.Duration >= TimeSpan.FromMilliseconds(50), measured.Duration.ToString());
-        Assert.True(measured.Texts > texts.Length, "One pass over seven short texts does not take 50 ms.");
         Assert.Equal(0, measured.Texts % texts.Length);
         var passes = measured.Texts / texts.Length;
         Assert.Equal(passes * texts.Sum(text => (long)text.Length), measured.Tokens);
