@@ -545,7 +545,8 @@ public abstract class FactRunTests<TFactory> : StoreTestBase<TFactory>
             [.. (await StoredFactsAsync(open.Store)).Where(fact => fact.Producer == producer)
                 .Select(fact => $"{fact.Fact.Key} passage {fact.Fact.PassageOrdinal} page {fact.Fact.Page} lines {fact.Fact.Lines}")];
         string[] found = ["title passage 0 page 1 lines ", "second passage 1 page 7 lines ", "last passage 1 page 7 lines "];
-        Assert.Equal([.. found, "on-page passage 1 page 7 lines ", "nowhere passage  page  lines "], await PlacesAsync(analyzer.Id));
+        string[] analyzerFound = [.. found, "on-page passage 1 page 7 lines ", "nowhere passage  page  lines "];
+        Assert.Equal(analyzerFound, await PlacesAsync(analyzer.Id));
         Assert.Equal(found, await PlacesAsync("lines"));
 
         // The extractor got what the analyzer found.
