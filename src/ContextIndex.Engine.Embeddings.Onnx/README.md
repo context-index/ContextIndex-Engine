@@ -32,11 +32,12 @@ Without `IndexEngine`, call `CollectionEmbedder` after an index run and set `Hyb
 
 ## Below the provider
 
-An application that runs a model itself can use two parts alone. Both need no native library and load no model.
+An application that runs a model itself can use parts alone. The first two need no native library and load no model.
 
 - `EmbeddingTokenizer.Load` reads the `tokenizer.json` of a model (WordPiece, BPE, Unigram). The result turns text into token ids, or counts
   the tokens of a text.
 - `VectorPooling` turns the token states of a model into one vector, in the same way as the provider.
+- `OnnxEmbeddingSession` is one model on one device: token ids in, finished vectors out. The application forms the batches.
 
 <!-- snippet: params string modelFolder, float[] states -->
 ```csharp
@@ -53,6 +54,39 @@ float[]? vector = VectorPooling.Finish(pooled, dimensions: 384, EmbeddingNormali
 ```
 
 `Load` fails with `EmbeddingModelInvalid` for a missing, damaged or unsupported file. `Finish` returns null for a vector that cannot be used.
+
+With a session, the application chooses the device and the batch, and the package does the rest:
+
+<!-- snippet: params string modelsFolder -->
+```csharp
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+var model = OnnxEmbeddingModels.Find("multilingual-e5-small")!;
+IEmbeddingModelSource source = new FolderModelSource(modelsFolder);
+
+OnnxEmbeddingSession session;
+IEmbeddingTokenizer tokenizer;
+// The files are checked and stay unchanged until the lease is disposed; the session does not need them afterwards.
+using (var folder = await source.OpenModelAsync(model.Id) ?? throw new FileNotFoundException("The model is not installed."))
+{
+    tokenizer = EmbeddingTokenizer.Load(Path.Combine(folder.Folder, model.TokenizerFile));
+    session = await OnnxEmbeddingSession.OpenAsync(model, folder, ExecutionProviders.Cpu, tokenizer);
+}
+using (session)
+{
+    string[] passages = ["Orders are shipped after the payment.", "Returns are free for 30 days."];
+    int[][] ids = [.. passages.Select(passage => tokenizer.Encode(model.PassagePrefix + passage, model.MaxInputTokens))];
+    float[]?[] vectors = session.Run(ids, paddedLength: ids.Max(text => text.Length));
+}
+```
+
+- `Run` may be called from several threads. `Dispose` returns at once, and the calls that have begun finish.
+- DirectML runs one inference at a time per session, so calls on one session wait for each other. Open several sessions for more; each has its
+  own copy of the weights.
+- `ComputeProbes` gives the vectors an index keeps to check other devices against. For an index that has vectors but none of these, save them
+  with a session on the device that made it, under `EmbeddingProbes.KeyFor(model.Space)`, before a provider loads the model.
+- Before an `InferenceSession` of your own, call `OnnxRuntimeSetup.Prepare()`: it switches the telemetry off and checks the native library.
 
 ## The native library
 
