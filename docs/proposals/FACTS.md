@@ -4,9 +4,10 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Facts of a document
 
-Status: open questions decided on 2026-12-23. Slices 1 to 3 of the [order of implementation](#order-of-implementation) are implemented: the types,
-the store members and both stores. The index run, the members of `IndexEngine`, the rebuild and `SectionFactExtractor` (slices 4 to 8) are not. The
-code was read at commit `1444f58` (0.1.0-preview.3).
+Status: open questions decided on 2026-12-23. Slices 1 to 6 of the [order of implementation](#order-of-implementation) are implemented: the types,
+the store members, both stores, the index run, the queries and walks of `IndexEngine`, and links. The copy of the application's facts in a rebuild and
+`SectionFactExtractor` (slices 7 and 8) are not. The code was read at commit `1444f58` (0.1.0-preview.3). What the implementation decided beyond
+this page is in [Decided while implementing](#decided-while-implementing).
 
 The engine stores passages and finds them by words and by meaning. Many applications also need what a document *states*: it declares a thing
 with a name, it refers to another thing, it has a section 4.2. Today such an application keeps tables of its own beside the index, and has to
@@ -500,6 +501,24 @@ texts; applications translate by code.
 
 Slices 1 to 3 reach the main branch together, because the checks for complete stores fail with less. 2 and 3 can be written in parallel, and
 so can 6 and 8. An application can replace its own tables after slice 6; if it writes facts itself, after 7.
+
+## Decided while implementing
+
+Slices 4 to 6:
+
+- **Who is asked.** An extractor works only after the run knows that its set is needed: for a document read only for its hash, none does. Of an
+  unchanged document, only the producers whose set is missing are asked.
+- **A kind that only the text tells** (a file without a known extension): every extractor gets a set for it, an empty one when it does not read the
+  kind. Without it every run would read the file again.
+- **A fact with a page and no lines** gets the first passage of that page.
+- **An analyzer that did not read a document** because it is above its own limit (`AnalyzerFormat.ReadLargerAsText`) has the problem
+  `FactsTextTooLarge` too; extractors read the text.
+- **The right to create tables** is tried before the first document is read, so no extractor works in vain. The attempt writes nothing.
+- **The time limit** counts for each extractor, not for all of them together.
+- **A walk also ends when it has read too much**: ten times `MaxRelations`, at least 10,000. A key that is common in one collection could otherwise make a
+  walk in another one read everything.
+- **A start of a walk** is followed even when nothing declares it: the caller has named it.
+- **A store without native read snapshots** is walked without one.
 
 ## Entries for `PublicAPI.Unshipped.txt`
 

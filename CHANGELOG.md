@@ -29,8 +29,16 @@ New public API, no change of existing signatures, stored data or schema versions
   `ContextIndex.Engine.Facts`, `IndexDocument.FactSets`, six members of `IndexStoreBase` (`ReplaceFactSetsAsync`, `DeleteFactSetsAsync`,
   `GetFactSetStatesAsync`, `GetPendingFactsPageAsync`, `FindFactsAsync`, `SetFactLinksAsync`), `StoreFeature.Facts` and `StoreStatistics.Facts`. The
   application defines the kinds and keys. The first write of facts creates the tables, with a version of their own. `docs/PACKAGES.md`, "Facts".
-- The index run does not produce facts yet, and `RebuildAsync` does not copy them: after a rebuild they are pending
-  (`GetPendingFactsPageAsync`), and the application writes them again.
+- Facts from the index run (`ContextIndex.Engine`): `EngineBuilder.AddFactExtractors` and `IndexBuilder.AddFactExtractors` take an `IFactExtractor` of the
+  application, and an analyzer can give facts with `AnalyzedDocument.Facts` and `IDocumentAnalyzer.FactsVersion`. A new extractor or version reads the
+  documents of its kinds once and keeps passages and vectors; an unchanged document with current facts is skipped as before. A failing
+  extractor does not fail the document or the run: `SyncResult.FactProblems` and `SyncResult.FactSets`. `EngineStage.Facts` measures the extractors.
+  Without an extractor nothing changes.
+- `IndexEngine.FindFactsAsync` and `IndexEngine.WalkFactsAsync` ask for facts and follow relations (`FactWalk`, `FactGraph`) with the collection ids
+  of the application, also between collections and after a rebuild. Links to collections the caller did not name stay hidden.
+- `RebuildAsync` makes the facts of extractors and analyzers again. It does not copy the facts and links of the application yet: after a rebuild they are
+  pending (`GetPendingFactsPageAsync`), and the application writes them again.
+- New sample `samples/Facts`: recipes, suppliers and what depends on what.
 - An older engine may keep writing to the same index. The facts of the collection it changed are then no longer returned; the next write
   discards them and publishes `FactSetsDiscarded` to the new `Events` property of `SqliteIndexStore` and `PostgreSqlIndexStore`.
 - Signed editions with facts are refused by the `EditionVerifier` of 0.1.0-preview.4 and older. Editions without facts keep their format.

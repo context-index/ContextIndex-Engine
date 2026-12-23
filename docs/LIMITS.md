@@ -69,9 +69,16 @@ complete answer. Lengths are UTF-16 code units (`FactRules`).
 | `FactRules.MaxAttributes` | 32 for each fact | `FactInvalid` |
 | `FactRules.MaxAttributeCharacters` | 16,384 in all names and values of a fact | `FactInvalid` |
 | `FactRules.MaxFactsPerSet` | 1,000,000 | `FactsTooMany` |
+| `IndexPipelineOptions.MaxFactsPerDocument` | 50,000 for each producer in an index run | `FactsTooMany` |
+| `IndexPipelineOptions.MaxAnalysisTime` | 2 minutes for each extractor and document | `FactsTimeout`; asked again by the next run |
+| `IndexPipelineOptions.MaxBufferedBytes` | a larger document is streamed and gets no facts | `FactsTextTooLarge` |
+| `FactWalk.Start` | 1,000 things | `ArgumentException` |
+| `FactWalk.MaxDepth` | 1; at most 8 | `ArgumentOutOfRangeException` |
+| `FactWalk.MaxRelations` | 1,000; at most 10,000 | the walk ends with `FactGraph.IsTruncated` |
 
 A producer id has 1 to 64 characters of `a-z 0-9 . _ -`, its version 1 to 256. No text may contain U+0000 or an unpaired surrogate. A query may
-name 1,000 keys and 1,000 targets, and a page has at most `IndexStoreBase.MaxListLimit` (10,000) facts.
+name 1,000 keys and 1,000 targets, and a page has at most `IndexStoreBase.MaxListLimit` (10,000) facts. A walk also ends with
+`IsTruncated` when it has read ten times as many relations as it may return (at least 10,000), because most of them lead elsewhere.
 
 ## Web
 

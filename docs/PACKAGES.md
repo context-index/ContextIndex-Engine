@@ -42,7 +42,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)) | none |
-| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document) | none |
+| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync` (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
@@ -165,10 +165,11 @@ checks that. The public API of every package is frozen and compared at every rel
 
 ## Samples
 
-`samples/` has six small console programs that a newcomer can copy, each with its own README: [IndexAndSearch](../samples/IndexAndSearch/README.md)
+`samples/` has seven small console programs that a newcomer can copy, each with its own README: [IndexAndSearch](../samples/IndexAndSearch/README.md)
 (`Abstractions`, `Engine`, `Store.Sqlite`), [SignedEdition](../samples/SignedEdition/README.md) (`Store.Sqlite`), [SemanticSearch](../samples/SemanticSearch/README.md) (`Embeddings.Onnx`),
-[ChatWithApproval](../samples/ChatWithApproval/README.md) (`Chat`), [ScheduledReindex](../samples/ScheduledReindex/README.md) (`Scheduling`) and
-[DocumentsAndCode](../samples/DocumentsAndCode/README.md) (`Analyzers.Documents`, `Analyzers.Pdf`, `Analyzers.Code`). They are in the solution, tested by
+[ChatWithApproval](../samples/ChatWithApproval/README.md) (`Chat`), [ScheduledReindex](../samples/ScheduledReindex/README.md) (`Scheduling`),
+[DocumentsAndCode](../samples/DocumentsAndCode/README.md) (`Analyzers.Documents`, `Analyzers.Pdf`, `Analyzers.Code`) and
+[Facts](../samples/Facts/README.md) (`Engine`, `Store.Sqlite`). They are in the solution, tested by
 `tests/ContextIndex.Engine.Samples.Tests`, and never packed. The overview is [samples/README.md](../samples/README.md).
 
 ## Planned (names only; no project yet)
@@ -1516,31 +1517,75 @@ keyword tokens and the Base64 cipher texts (`docs/MEASUREMENTS.md`, "Value prote
 
 A fact is something a document *states*: that a thing exists, or that one thing relates to another. The index stores facts with the document they
 come from, and they change and go with it in one transaction. The application defines what they mean; the engine knows no kinds and compares
-keys as they are. The design is in `proposals/FACTS.md`. This version has the types, the store members and both stores. Not there yet: producing
-facts during an index run, asking for them through `IndexEngine`, and copying the facts of an application in `RebuildAsync`. After a rebuild they
-are pending, and the application writes them again.
+keys as they are. The design is in `proposals/FACTS.md`; a small program that uses all of it is [samples/Facts](../samples/Facts/README.md).
+
+**Facts from the index run.** An `IFactExtractor` of the application finds facts in the text of a document. The run calls it after the analyzer
+and stores what it finds with the document:
 
 ```csharp
-await using var store = new SqliteIndexStore(path);
-await store.OpenAsync(cancellationToken: ct);
-
-// What is missing: documents without the facts of this producer in this version.
-var pending = await store.GetPendingFactsPageAsync("recipes", "kitchen", "1", null, 100, ct);
-foreach (var document in pending.Items)
+public sealed class RecipeFacts : IFactExtractor
 {
-    DocumentFact[] facts =
+    public string Id => "kitchen";                  // the producer
+    public string Version => "1";                   // change it when the same text gives other facts
+    public bool Reads(string kind) => kind == DocumentKind.Markdown;
+
+    public ValueTask<IReadOnlyList<DocumentFact>> ExtractAsync(FactDocument document, CancellationToken ct) => ValueTask.FromResult<IReadOnlyList<DocumentFact>>(
     [
         new("recipe", "soup/lentil") { Name = "Lentil soup", Lines = new LineRange(1, 12) },
-        new("uses", "soup/lentil") { Target = "ingredient/cumin", Certainty = 80 },
-    ];
-    // The content hash says which text the facts were made from.
-    await store.ReplaceFactSetsAsync(
-        "recipes", [new FactSetWrite(document.SourceId, document.Key, document.ContentHash, new FactSet("kitchen", "1", facts))], ct);
+        new("uses", "soup/lentil") { Target = "ingredient/cumin", Lines = new LineRange(4, 4), Certainty = 80 },
+    ]);
 }
 
-var users = await store.FindFactsAsync(
-    new FactQuery(new SearchFilter(["recipes"])) { Kinds = ["uses"], Targets = ["ingredient/cumin"] }, ct);
+await using var engine = await EngineBuilder.Create()
+    .UseStore(new SqliteIndexStore(path))
+    .AddFactExtractors([new RecipeFacts()])
+    .OpenAsync(ct);
 ```
+
+- Give lines of `FactDocument.Text`. The run adds the passage and the page, and removes the lines when they are not lines of the source (a PDF or
+  Word file), so every fact with a place leads to a citation.
+- An analyzer that sees facts while it parses gives them in `AnalyzedDocument.Facts` and sets `IDocumentAnalyzer.FactsVersion`. The analyzers of
+  the engine give none.
+- Every producer needs an id of its own; two with the same id are an `ArgumentException` when the engine opens.
+
+| Document | The run |
+|---|---|
+| unchanged, all sets there in the current version | skips it without reading, as without facts |
+| unchanged, a set is missing or has another version | reads it and asks only the producers whose set is missing; passages and vectors stay |
+| changed | writes text and facts together; all older sets go, those of the application too |
+| cannot be read now | keeps the older version with its facts |
+
+A new extractor, or a new version of one, therefore reads the documents of its kinds once and never costs a vector. The sets of an extractor that
+is no longer configured stay until their document changes; `DeleteFactSetsAsync` removes them at once.
+
+**Problems with facts do not make a run fail**, and the text of the document is indexed. `SyncResult.FactProblems` names the document and the code,
+`SyncResult.FactSets` counts the sets that were written.
+
+| Code | When | The next run |
+|---|---|---|
+| `FactsFailed`, `FactsTimeout` | the extractor threw, or took longer than `IndexPipelineOptions.MaxAnalysisTime` | asks again |
+| `FactInvalid`, `FactsTooMany` | a rule of `FactRules` is broken, a kind begins with `engine.`, or there are more than `IndexPipelineOptions.MaxFactsPerDocument` facts | does not ask again until the document or the version changes |
+| `FactsTextTooLarge` | the document is above `MaxBufferedBytes` and never complete in memory, or too large for its analyzer | the same |
+
+A store without the feature, or one that may not create the tables, is indexed without facts, and `StoreFeatureUnavailable` says so once.
+
+**Facts from the application.** What needs several documents, a model or much time is written later, straight into the store:
+
+```csharp
+// The store has its own id for a collection after a rebuild.
+var recipes = await engine.GetStoredCollectionIdAsync("recipes", cancellationToken: ct);
+// What is missing: documents without the facts of this producer in this version.
+var pending = await engine.Store!.GetPendingFactsPageAsync(recipes, "tasters", "1", null, 100, ct);
+foreach (var document in pending.Items)
+{
+    // The content hash says which text the facts were made from.
+    var set = new FactSet("tasters", "1", [new DocumentFact("verdict", "soup/lentil") { Name = "good" }]);
+    await engine.Store.ReplaceFactSetsAsync(recipes, [new FactSetWrite(document.SourceId, document.Key, document.ContentHash, set)], ct);
+}
+```
+
+`RebuildAsync` makes the facts of extractors and analyzers again, but does not copy those of the application yet: after a rebuild they are pending, and
+so are the links it has set.
 
 **A set belongs to a producer and a document.** `ReplaceFactSetsAsync` replaces the set of that producer and leaves those of others alone. Write in
 batches of documents: every write is one transaction and raises the generation of the collection. A set is refused as a whole, and the older one
@@ -1553,13 +1598,48 @@ An empty set says "read, found nothing", so the document is no longer pending. T
 | the same, with sets | the given sets replace those of the same producers; passages and vectors stay |
 | another content hash or fingerprint | all old sets go, only the given ones remain |
 
-**Queries.** All conditions of `FactQuery` must hold; the values inside a list are alternatives. Facts come in the order of their ids, in pages
+**Queries.** `IndexEngine.FindFactsAsync` takes and returns the collection ids of the application, also after a rebuild; the member of the store with the
+same name uses stored ids.
+
+```csharp
+var kitchen = new SearchFilter(["recipes", "suppliers"]);      // the collections the reader may see
+var users = await engine.FindFactsAsync(new FactQuery(kitchen) { Kinds = ["uses"], Targets = ["ingredient/cumin"] }, cancellationToken: ct);
+```
+
+All conditions of `FactQuery` must hold; the values inside a list are alternatives. Facts come in the order of their ids, in pages
 (`FactPage.NextCursor`). Keys, targets, parents, whole names and beginnings of names use an index. `FactNameMatch.Contains` reads the names of all
 facts that match the other conditions.
 
-**Links.** Where a text names something else than its key, the application decides what is meant and records it with `SetFactLinksAsync`.
-`FactQuery.Unlinked` lists what is undecided. A link can lead to another collection. Give a query the collections the reader may see: a link that
-leads elsewhere is left out (`StoredFact.IsLinkHidden`) and matches no condition, because its key alone can tell something.
+**Walks.** `IndexEngine.WalkFactsAsync` follows relations level by level, forwards, backwards or both, also from one collection into another:
+
+```csharp
+var graph = await engine.WalkFactsAsync(
+    new FactWalk(kitchen, [new FactNode("suppliers", "supplier/spice-market")]) { Kinds = ["sells", "uses"], MaxDepth = 2 }, cancellationToken: ct);
+foreach (var node in graph.Nodes)                              // nearest first, with depth and the certainty of the path
+```
+
+- A relation leads to its link. Without one it leads to the declarations of its target in its own collection, and when there are none, to those in the
+  other collections of the filter. A target that nothing declares is reported and not followed.
+- A walk has at most 8 levels and 10,000 relations (`MaxDepth`, `MaxRelations`; 1 and 1,000 without a value). A common key can have far more: the
+  walk then ends with `FactGraph.IsTruncated`, and all levels before the last one are complete. Filter by `Kinds` and `MinCertainty` to stay below.
+- It reads one state of a store with native read snapshots, which both stores of the engine have.
+- The nodes are keys. One query with `Keys` and `Shape = FactShape.Declarations` gives their names. Times are in `MEASUREMENTS.md`, "Facts of a
+  document".
+
+**Links.** Where a text names something else than its key (a short name, an alias), the application decides what is meant and records it on the
+relation:
+
+```csharp
+var open = await engine.FindFactsAsync(new FactQuery(kitchen) { Unlinked = true }, cancellationToken: ct);      // the work list
+var link = new FactLink("alias") { CollectionId = "suppliers", Key = "ingredient/turmeric" };
+await engine.Store!.SetFactLinksAsync(recipes, [new FactLinkUpdate(open.Items[0].Id, link)], ct);
+```
+
+- An extractor can give links too (`DocumentFact.Link`). A changed document has new, undecided relations, so a linker only looks at those.
+- A link names the collection as the application does, so it stays right when the target is rebuilt. When the target is deleted, the link leads to
+  nothing; `FactQuery.LinkedCollectionIds` finds the links to a removed collection.
+- **Give a query or a walk the collections the reader may see.** A link that leads elsewhere is left out (`StoredFact.IsLinkHidden`), matches no condition
+  and is not followed, because its key alone can tell something.
 
 **An index without facts does not change.** The first write of facts creates the tables, with a version of their own (`facts_version` in
 `store_props`); the schema version stays and no index is built again. A store opened with `StoreUpgradePolicy.NoUpgrades` never creates them: writing
