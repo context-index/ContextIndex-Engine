@@ -20,6 +20,8 @@ ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.DeviceId.get -> str
 ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule.UsesBatches.get -> bool
 ContextIndex.Engine.Embeddings.Onnx.IModelFileRecords
 ContextIndex.Engine.Embeddings.Onnx.IModelFileRecords.ReadAsync(string! modelId, string! folder, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord!>?>
+ContextIndex.Engine.Embeddings.Onnx.IModelGraphSource
+ContextIndex.Engine.Embeddings.Onnx.IModelGraphSource.OpenGraphAsync(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel! model, ContextIndex.Engine.Embeddings.ModelFolderLease! folder, string! deviceId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.Onnx.ModelGraphLease?>
 ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore
 ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore.JsonHardwareProfileStore(string! path) -> void
 ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.HardwareProfile!>!>
@@ -39,6 +41,10 @@ ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.Sha256.get -> string!
 ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.Sha256.init -> void
 ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.SizeBytes.get -> long
 ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord.SizeBytes.init -> void
+ContextIndex.Engine.Embeddings.Onnx.ModelGraphLease
+ContextIndex.Engine.Embeddings.Onnx.ModelGraphLease.Dispose() -> void
+ContextIndex.Engine.Embeddings.Onnx.ModelGraphLease.ModelGraphLease(string! path, System.IDisposable? hold = null) -> void
+ContextIndex.Engine.Embeddings.Onnx.ModelGraphLease.Path.get -> string!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.CutDimensions.get -> int?
@@ -86,6 +92,8 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceVectors.init -> v
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Equals(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? other) -> bool
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Events.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Graphs.get -> ContextIndex.Engine.Embeddings.Onnx.IModelGraphSource?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Graphs.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.HardwareProfiles.get -> ContextIndex.Engine.Embeddings.IHardwareProfileStore?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.HardwareProfiles.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxBatchTokens.get -> int
@@ -150,7 +158,8 @@ static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModels.All.get -> System
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModels.Find(string! id) -> ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel?
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.operator !=(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.operator ==(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? left, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? right) -> bool
-static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.OpenAsync(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel! model, ContextIndex.Engine.Embeddings.ModelFolderLease! folder, ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule! device, ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer! tokenizer, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession!>!
+static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.OpenAsync(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel! model, ContextIndex.Engine.Embeddings.ModelFolderLease! folder, ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule! device, ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer! tokenizer, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession!>!
+static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.OpenAsync(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel! model, ContextIndex.Engine.Embeddings.ModelFolderLease! folder, ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule! device, ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer! tokenizer, ContextIndex.Engine.Embeddings.Onnx.IModelGraphSource? graphs = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession!>!
 static ContextIndex.Engine.Embeddings.Onnx.OnnxRuntimeSetup.Prepare() -> void
 static ContextIndex.Engine.Embeddings.Onnx.VectorPooling.CosineSimilarity(System.ReadOnlySpan<float> first, System.ReadOnlySpan<float> second) -> double
 static ContextIndex.Engine.Embeddings.Onnx.VectorPooling.Finish(System.ReadOnlySpan<float> vector, int dimensions, ContextIndex.Engine.Embeddings.EmbeddingNormalization normalization) -> float[]?
