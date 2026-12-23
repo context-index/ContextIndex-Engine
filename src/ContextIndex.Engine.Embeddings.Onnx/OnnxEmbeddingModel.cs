@@ -49,11 +49,30 @@ public sealed record OnnxEmbeddingModel
     /// <summary>The name of the tokenizer file (Hugging Face <c>tokenizer.json</c>) in the folder of the model.</summary>
     public string TokenizerFile { get; init; } = "tokenizer.json";
 
-    /// <summary>The space of the vectors. The passage prefix and the token limit are part of it, because they change the vectors.</summary>
+    /// <summary>
+    /// Separates vectors that must not meet those of the same model, for example the ones of a device that computes other vectors: a
+    /// definition with a variant has a <see cref="Space"/> of its own. Letters, digits, <c>.</c>, <c>-</c> and <c>_</c> (ASCII), at most 64.
+    /// Null: the space without a variant.
+    /// </summary>
+    public string? SpaceVariant { get; init; }
+
+    /// <summary>
+    /// The space of the vectors. The passage prefix and the token limit are part of it, because they change the vectors, and so is the
+    /// <see cref="SpaceVariant"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">A name or the <see cref="SpaceVariant"/> is not valid.</exception>
     public VectorSpace Space => new(
         Id, Revision, CutDimensions ?? ModelDimensions, Pooling, Normalization,
         string.Create(CultureInfo.InvariantCulture,
-            $"t{MaxInputTokens}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(PassagePrefix)))[..8]}"));
+            $"t{MaxInputTokens}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(PassagePrefix)))[..8]}{VariantSuffix()}"));
+
+    /// <summary>What the variant adds to the id. Nothing without one: applications have stored that id.</summary>
+    private string VariantSuffix() => SpaceVariant switch
+    {
+        null => "",
+        { Length: > 0 and <= 64 } variant when variant.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') => $"-{variant}",
+        _ => throw new ArgumentException("A space variant has 1 to 64 letters, digits, '.', '-' or '_'."),
+    };
 
     internal void Validate()
     {

@@ -145,7 +145,11 @@ internal sealed class ModelSession : IDisposable
 }
 
 /// <summary>A device that is in use, with the inferences it may run at the same time.</summary>
-internal sealed record PooledDevice(IExecutionProviderModule Module, ModelSession Session, int Slots, bool PadsBatches);
+internal sealed record PooledDevice(IExecutionProviderModule Module, ModelSession Session, int Slots, bool PadsBatches)
+{
+    /// <summary>Its vectors differ from the stored ones, and its results say so.</summary>
+    public bool Deviates { get; init; }
+}
 
 /// <summary>A loaded model: its tokenizer and its devices.</summary>
 internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<PooledDevice> devices) : IDisposable
@@ -168,6 +172,9 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
 
     /// <summary>Loaded without the GPUs of the devices, because the resource budget did not allow them.</summary>
     public bool WithoutGpu { get; init; }
+
+    /// <summary>Why the device may not compute passages; null when it may.</summary>
+    public EngineMessage? PassagesRefused { get; init; }
 
     public async ValueTask<PooledDevice> RentAsync(CancellationToken cancellationToken)
     {

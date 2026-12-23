@@ -46,6 +46,8 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Revision.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ShorterDimensions.get -> System.Collections.Generic.IReadOnlyList<int>!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.ShorterDimensions.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Space.get -> ContextIndex.Engine.Embeddings.VectorSpace!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.SpaceVariant.get -> string?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.SpaceVariant.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.TokenizerFile.get -> string!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.TokenizerFile.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModels
@@ -59,6 +61,8 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceUse.get -> Contex
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceUse.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!>!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Devices.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceVectors.get -> ContextIndex.Engine.Embeddings.IDeviceVectorPolicy!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.DeviceVectors.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Equals(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? other) -> bool
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Events.init -> void

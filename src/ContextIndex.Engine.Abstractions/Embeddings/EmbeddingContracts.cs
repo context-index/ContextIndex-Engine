@@ -130,6 +130,15 @@ public sealed record EmbeddingResult
     /// <summary>Why the text has no vector, or null. It never contains the text.</summary>
     public EngineMessage? Error { get; private init; }
 
+    /// <summary>The device that computed the text, or failed at it; null when it is not known.</summary>
+    public string? DeviceId { get; init; }
+
+    /// <summary>
+    /// The vector comes from a device whose vectors differ from those the index was built with (<see cref="DeviceVectorDecision.UseAndMark"/>).
+    /// The engine does not store this: an application that wants to embed such passages again later records them.
+    /// </summary>
+    public bool Deviates { get; init; }
+
     /// <summary>A computed vector.</summary>
     public static EmbeddingResult Success(ReadOnlyMemory<float> vector, int tokens = 0) =>
         vector.IsEmpty ? throw new ArgumentException("The vector is empty.", nameof(vector)) : new() { Vector = vector, Tokens = tokens };

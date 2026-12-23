@@ -60,12 +60,20 @@ public sealed record OnnxEmbeddingOptions
     public IHardwareProfileStore? HardwareProfiles { get; init; }
 
     /// <summary>
-    /// Keeps the vectors of three short texts. A device whose vectors differ from the stored ones (cosine below 0.99) is refused with
-    /// <see cref="EngineMessageCodes.EmbeddingDeviceMismatch"/>, and the next device is tried. The first load stores them; a failure to
-    /// store never fails a call, a failure to read does. Null: devices are compared with each other only. Use <c>StoreProbeVectors</c> for
-    /// an index store.
+    /// Keeps the vectors of three short texts. <see cref="DeviceVectors"/> decides about a device whose vectors differ from the stored ones;
+    /// by default (cosine below 0.99) it is refused with <see cref="EngineMessageCodes.EmbeddingDeviceMismatch"/>, and the next device is
+    /// tried. The first load stores them; a failure to store never fails a call, a failure to read does. Null: devices are compared with each
+    /// other only. Use <c>StoreProbeVectors</c> for an index store.
     /// </summary>
     public IProbeVectorStore? ProbeVectors { get; init; }
+
+    /// <summary>
+    /// Decides about every device that is compared with the stored vectors of <see cref="ProbeVectors"/>; not asked without them. A device
+    /// that fits always wins over one that deviates, whatever its place in <see cref="Devices"/>. Only when none fits, the first one with
+    /// <see cref="DeviceVectorDecision.QueriesOnly"/> or <see cref="DeviceVectorDecision.UseAndMark"/> works, alone, also with
+    /// <see cref="EmbeddingDeviceUse.All"/>. Default: <see cref="DeviceVectorPolicies.Default"/>, which refuses a device below 0.99.
+    /// </summary>
+    public IDeviceVectorPolicy DeviceVectors { get; init; } = DeviceVectorPolicies.Default;
 
     /// <summary>
     /// Receives one <see cref="ModelLoadMeasured"/> per load and one <see cref="ModelUnloaded"/> when the model leaves the memory
@@ -111,7 +119,6 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 {
     private const double MinDeviceCosine = 0.999;
     private const double MinBatchCosine = 0.99999;
-    private const double MinStoredCosine = 0.99;
 
     /// <summary>The version of the stored probes; a change of <see cref="ProbeTexts"/> or <see cref="StoredProbes"/> needs a new one.</summary>
     private const string ProbeVersion = "p1";
@@ -157,6 +164,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MaxBatchTokens, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MemoryBudgetBytes, 1, nameof(options));
         ArgumentNullException.ThrowIfNull(_options.Budget, nameof(options));
+        ArgumentNullException.ThrowIfNull(_options.DeviceVectors, nameof(options));
         if (_options.Devices.Count == 0)
         {
             throw new ArgumentException("At least one device is needed.", nameof(options));
@@ -220,6 +228,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     }
 
     /// <inheritdoc/>
+    /// <exception cref="EmbeddingException">
+    /// The model cannot be used, or the texts are passages and the device may only compute queries
+    /// (<see cref="DeviceVectorDecision.QueriesOnly"/>, code <see cref="EngineMessageCodes.EmbeddingDeviceMismatch"/>).
+    /// </exception>
     public async ValueTask<IReadOnlyList<EmbeddingResult>> EmbedAsync(
         IReadOnlyList<string> inputs, EmbeddingPurpose purpose, CancellationToken cancellationToken = default)
     {
@@ -237,6 +249,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         var loaded = await AcquireAsync(WithoutGpu(limits), cancellationToken);
         try
         {
+            if (purpose == EmbeddingPurpose.Passage && loaded.PassagesRefused is { } refused)
+            {
+                throw new EmbeddingException(refused);
+            }
             var started = _options.TimeProvider.GetTimestamp();
             var results = await Task.Run(() => EmbedAllAsync(loaded, inputs, purpose, limits, cancellationToken), cancellationToken);
             if (purpose == EmbeddingPurpose.Passage)
@@ -476,47 +492,62 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
         var (tokenizer, probes) = LoadTokenizer(tokenizerPath);
 
+        var modules = withoutGpu ? ProcessorOnly() : _options.Devices;
         var devices = new List<PooledDevice>();
         var statuses = new List<EmbeddingDeviceStatus>();
+        // Devices that deviate and may work when no other one fits, as places in the list of statuses.
+        var deviating = new List<(IExecutionProviderModule Module, int Place)>();
         float[]?[]? reference = null;
         Exception? failure = null;
-        EmbeddingException? mismatch = null;
+        EngineMessage? mismatch = null;
+        EngineMessage? passagesRefused = null;
         var stored = _options.ProbeVectors is { } probeStore ? await probeStore.ReadAsync(ProbeKey, cancellationToken) : null;
         try
         {
-            foreach (var module in withoutGpu ? ProcessorOnly() : _options.Devices)
+            for (var i = 0; i < modules.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var module = modules[i];
                 InferenceSession? opened = null;
                 try
                 {
                     opened = _options.OpenSession(module, modelPath);
                     var session = new ModelSession(opened, _model, tokenizer.PadId);
-                    float[]?[] vectors = [.. probes.Select(probe => session.Run([probe], probe.Length, cancellationToken)[0])];
-                    if (stored is not null && StoredCosine(stored, vectors) is var storedCosine && !(storedCosine >= MinStoredCosine))
+                    var vectors = RunProbes(session, probes, cancellationToken);
+                    var status = new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Active);
+                    if (stored is not null)
                     {
-                        opened.Dispose();
-                        mismatch ??= new EmbeddingException(EngineMessage.Create(
-                            EngineMessageCodes.EmbeddingDeviceMismatch, ("Device", module.DeviceId), ("Cosine", Math.Round(storedCosine, 4))));
-                        statuses.Add(new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Inconsistent)
+                        status = await CompareAsync(status, stored, vectors, cancellationToken);
+                        if (status.Decision != DeviceVectorDecision.Use)
                         {
-                            Error = EngineMessageCodes.EmbeddingDeviceMismatch,
-                        });
-                        continue;
+                            // Nothing is left that could fit better: the session stays open instead of being opened a second time.
+                            if (status.Decision != DeviceVectorDecision.Refuse && i == modules.Count - 1 && devices.Count == 0 && deviating.Count == 0)
+                            {
+                                Add(module, session, vectors, status);
+                                break;
+                            }
+                            opened.Dispose();
+                            if (status.Decision == DeviceVectorDecision.Refuse)
+                            {
+                                mismatch ??= Mismatch(status);
+                            }
+                            else
+                            {
+                                deviating.Add((module, statuses.Count));
+                            }
+                            statuses.Add(status with { State = EmbeddingDeviceState.Inconsistent, Error = EngineMessageCodes.EmbeddingDeviceMismatch });
+                            continue;
+                        }
                     }
-                    var cosine = reference is null ? (double?)null : MinCosine(reference, vectors);
-                    if (cosine < MinDeviceCosine)
+                    status = status with { MinCosine = reference is null ? null : MinCosine(reference, vectors) };
+                    if (status.MinCosine < MinDeviceCosine)
                     {
                         opened.Dispose();
-                        statuses.Add(new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Inconsistent) { MinCosine = cosine });
+                        statuses.Add(status with { State = EmbeddingDeviceState.Inconsistent });
                         continue;
                     }
-                    var independent = !module.UsesBatches
-                        || MinCosine(vectors, session.Run(probes, Padded(probes.Max(probe => probe.Length)), cancellationToken)) >= MinBatchCosine;
+                    Add(module, session, vectors, status);
                     reference ??= vectors;
-                    devices.Add(new PooledDevice(
-                        module, session, module.UsesBatches ? _options.BatchesPerDevice : _options.Parallelism, module.UsesBatches && independent));
-                    statuses.Add(new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Active) { MinCosine = cosine, BatchIndependent = independent });
                 }
                 catch (Exception exception)
                 {
@@ -526,10 +557,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                         throw;
                     }
                     failure ??= exception;
-                    statuses.Add(new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Failed)
-                    {
-                        Error = exception is EmbeddingException engineError ? engineError.ErrorCode : exception.GetType().Name,
-                    });
+                    statuses.Add(FailedDevice(module, exception));
                     continue;
                 }
                 if (_options.DeviceUse == EmbeddingDeviceUse.First)
@@ -537,17 +565,21 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                     break;
                 }
             }
+            if (devices.Count == 0)
+            {
+                ReopenDeviating();
+            }
             Volatile.Write(ref _devices, statuses.AsReadOnly());
             await SaveProfileAsync(statuses);
             if (devices.Count == 0)
             {
-                throw mismatch ?? Unusable(failure!);
+                throw mismatch is null ? Unusable(failure!) : new EmbeddingException(mismatch);
             }
             if (stored is null)
             {
                 await SaveProbesAsync(reference![StoredProbes]);
             }
-            return new LoadedModel(tokenizer, devices) { WithoutGpu = withoutGpu };
+            return new LoadedModel(tokenizer, devices) { WithoutGpu = withoutGpu, PassagesRefused = passagesRefused };
         }
         catch
         {
@@ -557,15 +589,103 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             }
             throw;
         }
+
+        // Puts a device to work. The last step for a device: nothing after it may fail.
+        void Add(IExecutionProviderModule module, ModelSession session, float[]?[] vectors, EmbeddingDeviceStatus status, int? place = null)
+        {
+            var independent = !module.UsesBatches
+                || MinCosine(vectors, session.Run(probes, Padded(probes.Max(probe => probe.Length)), cancellationToken)) >= MinBatchCosine;
+            status = status with { State = EmbeddingDeviceState.Active, Error = null, BatchIndependent = independent };
+            devices.Add(new PooledDevice(
+                module, session, module.UsesBatches ? _options.BatchesPerDevice : _options.Parallelism, module.UsesBatches && independent)
+            {
+                Deviates = status.Decision == DeviceVectorDecision.UseAndMark,
+            });
+            if (status.Decision == DeviceVectorDecision.QueriesOnly)
+            {
+                passagesRefused = Mismatch(status);
+            }
+            if (place is { } index)
+            {
+                statuses[index] = status;
+            }
+            else
+            {
+                statuses.Add(status);
+            }
+        }
+
+        // The first deviating device that opens again. It was closed so that two models were never in memory for it.
+        void ReopenDeviating()
+        {
+            foreach (var (module, place) in deviating)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                InferenceSession? opened = null;
+                try
+                {
+                    opened = _options.OpenSession(module, modelPath);
+                    var session = new ModelSession(opened, _model, tokenizer.PadId);
+                    Add(module, session, RunProbes(session, probes, cancellationToken), statuses[place], place);
+                    return;
+                }
+                catch (Exception exception)
+                {
+                    opened?.Dispose();
+                    if (exception is OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    failure ??= exception;
+                    statuses[place] = FailedDevice(module, exception) with
+                    {
+                        StoredCosine = statuses[place].StoredCosine, Decision = statuses[place].Decision,
+                    };
+                }
+            }
+        }
     }
 
-    /// <summary>The smallest similarity with the stored vectors; 0 when they cannot be compared.</summary>
+    private static float[]?[] RunProbes(ModelSession session, int[][] probes, CancellationToken cancellationToken) =>
+        [.. probes.Select(probe => session.Run([probe], probe.Length, cancellationToken)[0])];
+
+    private static EmbeddingDeviceStatus FailedDevice(IExecutionProviderModule module, Exception exception) =>
+        new(module.DeviceId, EmbeddingDeviceState.Failed)
+        {
+            Error = exception is EmbeddingException engineError ? engineError.ErrorCode : exception.GetType().Name,
+        };
+
+    private static EngineMessage Mismatch(EmbeddingDeviceStatus status) => EngineMessage.Create(
+        EngineMessageCodes.EmbeddingDeviceMismatch, ("Device", status.DeviceId), ("Cosine", Math.Round(status.StoredCosine ?? 0, 4)));
+
+    /// <summary>The status with the comparison of the device with the stored vectors and the decision of the policy.</summary>
+    private async ValueTask<EmbeddingDeviceStatus> CompareAsync(
+        EmbeddingDeviceStatus status, IReadOnlyList<ReadOnlyMemory<float>> stored, float[]?[] vectors, CancellationToken cancellationToken)
+    {
+        var cosine = StoredCosine(stored, vectors);
+        DeviceVectorDecision decision;
+        try
+        {
+            decision = await _options.DeviceVectors.DecideAsync(
+                new DeviceVectorComparison(status.DeviceId, Space.Id, cosine, DeviceVectorReference.Stored), cancellationToken);
+        }
+        catch (Exception)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // Without a decision the index is protected.
+            decision = DeviceVectorDecision.Refuse;
+        }
+        return status with { StoredCosine = cosine, Decision = Enum.IsDefined(decision) ? decision : DeviceVectorDecision.Refuse };
+    }
+
+    /// <summary>The smallest similarity with the stored vectors; 0 when they cannot be compared, also when a stored value is not a number.</summary>
     private static double StoredCosine(IReadOnlyList<ReadOnlyMemory<float>> stored, float[]?[] vectors)
     {
         var current = vectors[StoredProbes];
-        return stored.Count != current.Length
+        var cosine = stored.Count != current.Length
             ? 0
             : stored.Zip(current, (a, b) => b is null || a.Length != b.Length ? 0 : PoolingMath.Cosine(a.Span, b)).Min();
+        return double.IsNaN(cosine) ? 0 : cosine;
     }
 
     private ValueTask SaveProbesAsync(float[]?[] vectors) => _options.ProbeVectors is not { } store || vectors.Contains(null)
@@ -731,9 +851,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
         for (var i = 0; i < texts.Length; i++)
         {
-            results[texts[i]] = failure is not null ? Failed(failure)
+            var result = failure is not null ? Failed(failure)
                 : vectors![i] is { } vector ? EmbeddingResult.Success(vector, ids[i].Length)
                 : EmbeddingResult.Failure(EngineMessage.Create(EngineMessageCodes.EmbeddingTextFailed, ("Error", "VectorNotUsable")));
+            results[texts[i]] = result with { DeviceId = device.Module.DeviceId, Deviates = device.Deviates && result.Error is null };
         }
     }
 

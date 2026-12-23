@@ -356,12 +356,13 @@ lines can differ in their non-ASCII characters.
 | Part | Job |
 |---|---|
 | `IEmbeddingProvider` | turns texts into vectors; a text that fails gets an error, the others their vectors |
-| `VectorSpace` | the identity of the vectors: model, revision, length, pooling, normalisation, passage prefix, token limit and format of the embedded text. Its `Id` is the model name in the store |
+| `VectorSpace` | the identity of the vectors: model, revision, length, pooling, normalisation, passage prefix, token limit, variant and format of the embedded text. Its `Id` is the model name in the store |
 | `EmbeddingText` | the text embedded for a passage: title, headings and passage, at most 4,000 characters. `EmbeddingText.Format` is its version |
 | `IEmbeddingModelSource` | says in which folder the files of a model are; `FolderModelSource` expects `<root>/<model id>/`, the layout in which `ContextIndex.Engine.Models` installs models. `OpenModelAsync` checks the files and keeps them unchanged while a model is loaded; `ModelInstaller` implements the port too |
 | `CollectionEmbedder` (in `Engine`) | gives the pending passages of a collection their vectors, page by page; failed passages stay pending |
 | `VectorSpaceGuard` (in `Engine`) | records the space of a collection in the store. Another model fails with `VectorSpaceMismatch` until the host sets `AllowSpaceChange`; a search with another model gets a warning |
 | `IProbeVectorStore` | keeps the vectors of three texts to check devices against; `StoreProbeVectors` (in `Engine`) keeps them in the index |
+| `IDeviceVectorPolicy` | decides what happens with a device that does not fit those vectors; `DeviceVectorPolicies` has the usual rules |
 | `ISpeedSampleStore`, `IHardwareProfileStore` | measured speeds and the devices that were found; `JsonSpeedSampleStore` and `JsonHardwareProfileStore` keep them in files |
 
 **Devices.** The processor is the default. `ExecutionProviders.DirectMl()` and `Cuda()` need the matching native package from the host; a
@@ -370,10 +371,29 @@ works that returns the same vectors as the first one (cosine 0.999 over five sho
 became of each.
 
 With `OnnxEmbeddingOptions.ProbeVectors = new StoreProbeVectors(store)`, the first load of a model stores the vectors of three short texts in
-the index. Every later load compares each device with them. A device below cosine 0.99 is refused with `EmbeddingDeviceMismatch` and the next
-one is tried, so a fallback never mixes unlike vectors in one index. To embed an index again with a refused device, call
+the index. Every later load compares each device it tries with them. By default a device below cosine 0.99 is refused with
+`EmbeddingDeviceMismatch` and the next one is tried, so a fallback never mixes unlike vectors in one index. To embed an index again with a refused device, call
 `StoreProbeVectors.RemoveAsync(provider.ProbeKey)` and remove the old vectors. A provider for several stores needs one `IProbeVectorStore`
 of the host. Without the option, devices are compared with each other only.
+
+**A device that does not fit.** `OnnxEmbeddingOptions.DeviceVectors` changes that rule:
+
+| Policy | A device below the limit |
+|---|---|
+| `DeviceVectorPolicies.Default` | the same as `RefuseBelow(0.99)` |
+| `RefuseBelow(limit)` | is not used |
+| `QueriesOnlyBelow(limit)` | computes queries. A call for passages fails with `EmbeddingDeviceMismatch`; in an index they stay pending |
+| `UseAndMarkBelow(limit)` | computes everything; its results have `EmbeddingResult.Deviates` |
+| a class of your own (`IDeviceVectorPolicy`) | what it decides, for example from a setting or per model. When it throws, the device is refused |
+
+A device that fits always wins, whatever its place in the list. Only when none fits, the first deviating one that the policy allows works, alone.
+`EmbeddingDeviceStatus.StoredCosine` and `Decision` say what was found, and `EmbeddingResult.DeviceId` names the device of each result. The
+engine does not store `Deviates`: `CollectionEmbedder` keeps such vectors like all others, so an application that wants to replace them later
+records the passages itself.
+
+To keep the vectors of such a device apart instead, create a second provider for the model with another `OnnxEmbeddingModel.SpaceVariant`. It is
+added to `VectorSpace.Id`, so the two kinds of vectors never meet in one ranking, and the passages are embedded again. Without a variant the id
+stays as it was.
 
 **Memory.** The model is loaded by the first call and unloaded after `UnloadAfter` (10 minutes) without use. `MemoryBudgetBytes` limits the
 working memory of the inferences that run at the same time. It works with an estimate, not with measured memory, and does not include the
