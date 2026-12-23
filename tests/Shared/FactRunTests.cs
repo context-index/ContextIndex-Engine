@@ -666,6 +666,13 @@ public abstract class FactRunTests<TFactory> : StoreTestBase<TFactory>
         Assert.Equal(keys, _connector.TakeReads());
         string[] sets = [.. keys.Select(key => key + ":lines 2")];
         Assert.Equal(sets, await SetsAsync(open.Store));
+
+        // Nor does that of a run with one more, although no set is missing now.
+        options = options with { FactExtractors = [extractor, new LineFactExtractor("other")] };
+        await InterruptAsync();
+        options = options with { FactExtractors = [extractor] };
+        Assert.Equal(0, (await RunAsync(Pipeline(open, options))).Resumed);
+        Assert.Equal(keys, _connector.TakeReads());
     }
 
     /// <summary>
