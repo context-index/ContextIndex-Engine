@@ -79,6 +79,7 @@ public sealed class ModelGraphLease : IDisposable
     /// <exception cref="ArgumentException">The graph is empty, or the path is not a full one.</exception>
     public ModelGraphLease(ReadOnlyMemory<byte> graph, string weightsFolder, IDisposable? hold = null)
     {
+        ArgumentNullException.ThrowIfNull(weightsFolder);
         if (graph.IsEmpty)
         {
             throw new ArgumentException("The graph is empty.", nameof(graph));

@@ -807,7 +807,8 @@ computes on another one, because measured speeds and a stored choice would then 
 - **One card per process.** The provider has one device for all sessions. While a session is open on one card, a session for the other one fails.
 - **Sessions take turns.** With most versions of ONNX Runtime before 1.31, the provider leaves it to its caller that two sessions do not use the GPU at the
   same time. The engine does that for all its sessions on WebGPU in the process: opening, inferences and closing. So the device has one session, and
-  `BatchesPerDevice` or more `ParallelBatches` bring nothing. Sessions that the application creates itself are not covered.
+  `BatchesPerDevice` or more `ParallelBatches` bring nothing. Not covered are sessions that the application
+  creates itself, and a device class of the application around this one; `ExecutionProviders.WithTuning` keeps the turns.
 - A model with 16-bit numbers can need another graph on this provider: "A graph per device" in [Search by meaning](#search-by-meaning). The engine
   brings none. The device check refuses a device whose vectors do not fit.
 
