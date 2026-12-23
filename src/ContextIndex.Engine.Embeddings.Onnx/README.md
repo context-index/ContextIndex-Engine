@@ -30,6 +30,28 @@ await using var engine = await EngineBuilder.Create().UseStore(store).UseEmbeddi
 Without `IndexEngine`, call `CollectionEmbedder` after an index run and set `HybridSearchOptions.EmbedderFor` to
 `provider.ToQueryEmbedder()`.
 
+## Another device, or a lost one
+
+`provider.ChangeDevices(devices)` replaces the devices for the next call; running calls finish on the old ones. When a GPU stops working during a
+call, its texts fail and `provider.Devices` says `Lost`. No other device takes over by itself, so the application decides:
+
+<!-- snippet: params OnnxEmbeddingProvider provider, IReadOnlyList<string> passages -->
+```csharp
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+var results = await provider.EmbedAsync(passages, EmbeddingPurpose.Passage);
+if (provider.Devices.Any(device => device.State == EmbeddingDeviceState.Lost))
+{
+    provider.ChangeDevices([ExecutionProviders.Cpu]);
+    string[] failed = [.. passages.Where((_, index) => results[index].Error is not null)];
+    var repaired = await provider.EmbedAsync(failed, EmbeddingPurpose.Passage);
+}
+```
+
+Set `OnnxEmbeddingOptions.ProbeVectors`, so that the other device is compared with the vectors the index has. Details:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
+
 ## Below the provider
 
 An application that runs a model itself can use parts alone. The first two need no native library and load no model.
@@ -87,28 +109,6 @@ using (session)
 - `ComputeProbes` gives the vectors an index keeps to check other devices against. For an index that has vectors but none of these, save them
   with a session on the device that made it, under `EmbeddingProbes.KeyFor(model.Space)`, before a provider loads the model.
 - Before an `InferenceSession` of your own, call `OnnxRuntimeSetup.Prepare()`: it switches the telemetry off and checks the native library.
-
-## Another device, or a lost one
-
-`provider.ChangeDevices(devices)` replaces the devices for the next call; running calls finish on the old ones. When a GPU stops working during a
-call, its texts fail and `provider.Devices` says `Lost`. No other device takes over by itself, so the application decides:
-
-<!-- snippet: params OnnxEmbeddingProvider provider, IReadOnlyList<string> passages -->
-```csharp
-using ContextIndex.Engine.Embeddings;
-using ContextIndex.Engine.Embeddings.Onnx;
-
-var results = await provider.EmbedAsync(passages, EmbeddingPurpose.Passage);
-if (provider.Devices.Any(device => device.State == EmbeddingDeviceState.Lost))
-{
-    provider.ChangeDevices([ExecutionProviders.Cpu]);
-    string[] failed = [.. passages.Where((_, index) => results[index].Error is not null)];
-    var repaired = await provider.EmbedAsync(failed, EmbeddingPurpose.Passage);
-}
-```
-
-Set `OnnxEmbeddingOptions.ProbeVectors`, so that the other device is compared with the vectors the index has. Details:
-[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
 
 ## The native library
 

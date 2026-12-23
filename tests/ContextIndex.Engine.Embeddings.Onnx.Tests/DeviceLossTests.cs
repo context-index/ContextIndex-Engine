@@ -115,6 +115,10 @@ public sealed class DeviceLossTests : StoreTestBase<InMemoryStoreFactory>, IAsyn
         AssertDevice(provider, EmbeddingDeviceState.Active);
         // The texts (with batches also the batch that failed) and one probe text, for the one inference that failed alone.
         Assert.Equal(batches ? 6 : 5, provider.Memory.Entries);
+
+        // Alone in its call: no other text can show afterwards that the device works.
+        AssertFailed((await PassagesAsync(provider, TestModel.FailingWord))[0]);
+        AssertDevice(provider, EmbeddingDeviceState.Active);
     }
 
     [Fact]
