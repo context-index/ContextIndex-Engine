@@ -7,9 +7,11 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
-## Unreleased
+## 0.1.0-preview.4 (2026-12-23)
 
 New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
+
+Known limit: the DirectML build of ONNX Runtime 1.24.4 on Windows sends one start-up event (runtime version, processor, memory) before the engine can switch its telemetry off. The engine cannot stop it; see `OnnxTelemetry.cs` and the README of `ContextIndex.Engine.Embeddings.Onnx`.
 
 - Tuning and measuring per device (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.WithTuning` gives one device its own
   `MaxBatchTokens` and `ParallelBatches` (`EmbeddingDeviceTuning`), and `OnnxEmbeddingSession.Measure` returns the speed of a device with such
