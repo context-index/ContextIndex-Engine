@@ -280,7 +280,7 @@ internal sealed class AnswerReader(IReadOnlyList<string> stops, string prompt, b
 
     private static ChatModelUpdate[] Text(string text) => text.Length > 0 ? [new ChatModelText(text)] : [];
 
-    private List<ChatModelUpdate> Filter(IReadOnlyList<ChatModelUpdate> updates)
+    private ChatModelUpdate[] Filter(IReadOnlyList<ChatModelUpdate> updates)
     {
         var filtered = new List<ChatModelUpdate>();
         foreach (var update in updates)
@@ -299,6 +299,6 @@ internal sealed class AnswerReader(IReadOnlyList<string> stops, string prompt, b
                 filtered.Add(update);
             }
         }
-        return filtered;
+        return [.. filtered];
     }
 }
