@@ -307,4 +307,28 @@ public abstract class IndexEngineTests<TFactory> : StoreTestBase<TFactory>
         await Assert.ThrowsAsync<InvalidOperationException>(
             async () => await engine.SearchStoresAsync(new SearchQuery("alpha", [CollectionA]), cancellationToken: Ct));
     }
+
+    [Fact]
+    public async Task A_monitor_ends_with_the_numbers_of_the_result()
+    {
+        var connector = Connector("a", "cat");
+        connector.Set("b", "pet");
+        connector.Set("c", "stone");
+        var monitor = new IndexRunMonitor();
+        await using var engine = await EngineBuilder.Create().UseStore(Factory.Create("main")).UseEmbeddings(new MeaningProvider()).OpenAsync(Ct);
+        engine.SetCollection(Collection(connector));
+
+        for (var run = 0; run < 2; run++)
+        {
+            var result = await engine.SyncAsync(CollectionA, run: new IndexRunOptions { Monitor = monitor }, cancellationToken: Ct);
+            var end = monitor.GetSnapshot();
+            Assert.Equal((result.Run.Id, RunProgressState.Completed, result.Run.Counts), (end.RunId, end.State, end.Counts));
+            Assert.All(end.Stages, stage => Assert.Equal((RunProgressState.Completed, 0), (stage.State, stage.Workers)));
+            var parse = end.Find(EngineStage.Parse)!;
+            Assert.Equal((3L, 3L, true), (parse.Done, parse.Total, parse.IsTotalFinal));
+            var embed = end.Find(EngineStage.Embed)!;
+            var done = result.Embeddings!.Embedded + result.Embeddings.Reused + result.Embeddings.Failed;
+            Assert.Equal((done, done, run == 0 ? 3 : 0), (embed.Done, embed.Total, done));
+        }
+    }
 }

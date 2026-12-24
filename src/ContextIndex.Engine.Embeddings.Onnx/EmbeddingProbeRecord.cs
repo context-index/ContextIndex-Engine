@@ -7,7 +7,8 @@ namespace ContextIndex.Engine.Embeddings.Onnx;
 
 /// <summary>
 /// Texts of an application and the vectors a device computed for them earlier: what an application with a device check of its own has kept, so
-/// that the engine can continue it (<see cref="OnnxEmbeddingOptions.ImportedProbes"/>). It is copied and does not change.
+/// that the engine can continue it (<see cref="OnnxEmbeddingOptions.ImportedProbes"/>) or compare a device with it
+/// (<see cref="OnnxEmbeddingSession.CheckDevice"/>). It is copied and does not change.
 /// </summary>
 /// <remarks>It needs no native library.</remarks>
 public sealed class EmbeddingProbeRecord
@@ -55,6 +56,29 @@ public sealed class EmbeddingProbeRecord
 
     /// <summary>The vectors in the order of the texts.</summary>
     public IReadOnlyList<ReadOnlyMemory<float>> Vectors { get; }
+
+    /// <summary>
+    /// Compares the vectors of two records of the same texts, for example those of two devices. It opens no device.
+    /// </summary>
+    /// <param name="other">A record of the same texts in the same order, with vectors of the same length.</param>
+    /// <exception cref="ArgumentException">The texts or the lengths of the vectors differ, so the numbers would say nothing about the devices.</exception>
+    public EmbeddingCosines CompareWith(EmbeddingProbeRecord other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (!Texts.SequenceEqual(other.Texts, StringComparer.Ordinal))
+        {
+            throw new ArgumentException("The records have different texts.", nameof(other));
+        }
+        if (Vectors[0].Length != other.Vectors[0].Length)
+        {
+            throw new ArgumentException("The vectors of the records have different lengths.", nameof(other));
+        }
+        return Compare(other.Vectors.Select(vector => (ReadOnlyMemory<float>?)vector));
+    }
+
+    /// <summary>The cosines with vectors in the order of the texts and of the same length; null, a vector that cannot be used, counts 0.</summary>
+    internal EmbeddingCosines Compare(IEnumerable<ReadOnlyMemory<float>?> current) => EmbeddingCosines.Of(
+        [.. Vectors.Zip(current, (stored, vector) => vector is { } usable ? PoolingMath.Cosine(stored.Span, usable.Span) : 0)])!;
 
     /// <summary>The token ids of the texts; null when the tokenizer cannot encode one of them, so the record was made with another one.</summary>
     internal int[][]? Encode(IEmbeddingTokenizer tokenizer, int maxTokens)

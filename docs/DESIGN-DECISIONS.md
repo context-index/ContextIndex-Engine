@@ -130,6 +130,19 @@ revision includes them.
 | Q2 | Probe vectors an application has kept for texts of its own | It hands them over (`ImportedProbes`). The engine does not read files of applications and does not take the vectors for its own: a device that fits them stores the engine's. |
 | Q3 | A tokenizer that cannot encode the probe texts | The model loads and the provider reports it. Without any text to compare, only the processor works: wrong vectors of another device would go unnoticed. |
 
+## 2026-12-24: a device check with texts of the application
+
+| # | Question | Decision |
+|---|---|---|
+| DC1 | Who has the limits | The application. `CheckDevice` returns cosines and no verdict; `ToComparison` makes the bridge to `IDeviceVectorPolicy`, with the reference `Imported`: a new value would break a `switch` of an application. |
+| DC2 | The form of texts and stored vectors | `EmbeddingProbeRecord`, which exists. The texts are passed too, and a record with other texts is refused: after a change of its texts an application would otherwise compare vectors of different texts. |
+| DC3 | A text without a usable vector | It counts as 0, and there is no new record. Left out, it would make a broken device look good. An inference that fails is an error, not a number. |
+| DC4 | A text that is alone in its batch | It does not count, and without any batch of two texts the result is null. Its cosine is always 1 and would say that batches are fine. |
+| DC5 | Batches on a device that gets single texts from the provider | Only when the application names a size. |
+| DC6 | What belongs to the identity | What changes vectors without a change of the model or the device: native ONNX Runtime, operating system, driver, `DirectML.dll` and the instruction set. Two identities are compared as a whole. |
+| DC7 | The identity of the computer | Not in it: the engine keeps names of machines out of its records. The application adds its own when its data can move. |
+| DC8 | An unknown driver | Null and documented, not guessed from the list of adapters: with two cards the wrong one could be named. |
+
 ## 2026-12-24: many collections in one PostgreSQL schema
 
 | # | Question | Decision |
@@ -194,6 +207,20 @@ revision includes them.
 | VP11 | `TrustedSchema` | True by default, which leaves the setting of SQLite as it is. |
 | VP12 | `BeforeReset` | A callback under the write lock with a copy as the only operation. When it throws, nothing is discarded: losing data is worse than a failed open. |
 
+## 2026-12-24: write lease between processes
+
+| # | Question | Decision |
+|---|---|---|
+| WL1 | Where the lease lives | `FileWriteLease` in `ContextIndex.Engine`, next to `InProcessWriteLease`: it needs nothing but .NET, and every file-based store can use it. The default stays inside the process. |
+| WL2 | What says that a lease is held | The lock of the operating system on an open file, nothing else. A process id or a time in the file would have to be judged after a crash, and process ids are used again. |
+| WL3 | Lock files after the release | They stay, empty. Deleting one lets two processes hold the same lease on Linux and macOS: one locks the deleted file, the other a new one. |
+| WL4 | A file system without locks | Refused (`WriteLeaseUnavailable`). .NET opens the file without a word there, so the lease opens it a second time, which must fail. Running without protection would be worse than an error. |
+| WL5 | A folder that cannot be written | The same error, not "busy": a scheduler would try again for ever. |
+| WL6 | Waiting | A method of the class, `AcquireAsync` with a time limit; the port `IWriteLease` stays without waiting. The end of the time is the answer "busy" and no exception. |
+| WL7 | Names of the files | The SHA-256 of both ids, so that no id becomes part of a path. |
+| WL8 | A lease that is never disposed | Held until the process ends. The garbage collector would otherwise free it at any time. |
+| WL9 | Who holds the lease | Not told (`Holder` is null). It would need a second file that can be out of date, and would show process ids or computer names. |
+
 ## 2026-12-24: share of a GPU in the resource budget
 
 Decided while it was built, each time with the safest default.
@@ -208,6 +235,7 @@ Decided while it was built, each time with the safest default.
 | G6 | A limit changes while an answer runs | The answer goes on. The next answer that finds the model free loads it again: a second copy would take more memory than allowed. |
 | G7 | 1 to 99 percent for embeddings | Limits only the working memory, and only on a GPU whose memory is known. Leaving out every other GPU would turn off CUDA for applications that set one percentage for all. 0 percent and the choice of a GPU are exact. |
 | G8 | `MaxMemoryBytes` and `Background` for a chat model | No effect, and documented so. The weights cannot be made smaller, and an answer is work somebody waits for. |
+
 ## 2026-12-24: token ids of 0.1.0-preview.4 for BPE files
 
 | # | Question | Decision |
@@ -216,6 +244,33 @@ Decided while it was built, each time with the safest default.
 | TI2 | `Preview4` for a file that version refused | The reference ids, not an error. No vectors were made with such a file, and an application can then use one value for all its models. |
 | TI3 | How exact the old ids are | Exact for every file and text, also where the old result makes no sense (a token for a text of which the normalizer leaves nothing). The tests compare with the released tokenizer, kept unchanged in the test project. |
 | TI4 | A model that already had `Preview4` with 0.1.0-preview.5 | Its BPE ids change, and the changelog says so. There the value had no effect, against its name; a third value for one preview would keep that mistake. |
+
+## 2026-12-24: live progress of a run
+
+| # | Question | Decision |
+|---|---|---|
+| LP1 | Callback or snapshot | A snapshot the application asks for (`IndexRunMonitor`). A callback for every document or batch would run application code on the threads of the engine, and would have to be throttled by everybody. |
+| LP2 | The existing `IndexProgress` | Unchanged: one call after every commit. A new type with another name, because changing the record would break its users. |
+| LP3 | Who writes | `IndexRunReporter`, one for each run. A late report of an old run therefore cannot change the next one. It is public, because applications with an index loop of their own use the same building blocks. |
+| LP4 | Two runs with one monitor | The second one throws `InvalidOperationException` and does not start. Mixing the numbers of two runs would be worse than an error. |
+| LP5 | Thread safety and cost | One lock for each run; the values of a snapshot are of one moment. No allocation for each report (tested). A snapshot is an object, made only when it is asked for and something has changed. |
+| LP6 | Totals nobody knows | Null, or marked as not final. No estimate: a bar that goes back is worse than none. |
+| LP7 | The total of the embedding | The pending passages are counted by reading them, only with a monitor. That is little beside computing their vectors, and the stores have no count of their own. |
+| LP8 | The embedding after a completed run | Shown as part of the run. The end in the monitor is the state in the journal; a failed embedding is seen at its stage. |
+| LP9 | Where the monitor is given | For each run (`IndexRunOptions`, `RebuildOptions`), not for the engine: an engine can run several collections at once. |
+| LP10 | Times, speed and time left | Not part of it. The application has a clock and the numbers; the measured times are in `StageMeasured`. |
+## 2026-12-24: options for comparing devices
+
+Decided while it was built, each time with the safest default.
+
+| # | Question | Decision |
+|---|---|---|
+| CD1 | How the time limit begins after the warm-up | A second limit, `WarmUpTimeLimit`, and not a switch: with a switch, a device that hangs in the warm-up would never be stopped. Null keeps one limit for everything. |
+| CD2 | The warm-up takes longer than its limit | As when `TimeLimit` ends the comparison: a result without rounds, and the device does not count as failed. |
+| CD3 | Which failures `StopAtFirstFailure` means | All that would be in `Failures`, also in the warm-up and also an error for one text. The round in which it happens does not count. |
+| CD4 | A winner after such a stop | None, also when three or more devices were compared and enough rounds were complete: the application asked for all devices or no choice. The complete rounds of the others stay in the result. |
+| CD5 | Where the original exception is | In `EmbeddingCalibration.Exceptions`, by the id of the device. `EmbeddingDeviceStatus` is also used for pools and events, which must not carry a message with private values. |
+| CD6 | Exceptions in a stored result | Left out by `System.Text.Json`, and so by `JsonCalibrationStore`. A message can contain paths, and an exception cannot be read back. |
 
 ## 2026-12-24: reference speeds of embedding models
 

@@ -32,9 +32,23 @@ public sealed record EmbeddingCalibrationOptions
     public TimeSpan MinRoundTime { get; init; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
-    /// The longest time of the whole comparison, warm-up included, up to a day. Afterwards only the complete rounds count. Default: 90 seconds.
+    /// The longest time of the whole comparison, warm-up included, up to a day. With a <see cref="WarmUpTimeLimit"/> it begins after the warm-up.
+    /// Afterwards only the complete rounds count. Default: 90 seconds.
     /// </summary>
     public TimeSpan TimeLimit { get; init; } = TimeSpan.FromSeconds(90);
+
+    /// <summary>
+    /// A limit of its own for the warm-up of all devices together, up to a day, so that a slow load takes no time from the rounds:
+    /// <see cref="TimeLimit"/> then begins after the warm-up. When the warm-up takes longer, the comparison ends without a round. Null, the
+    /// default: <see cref="TimeLimit"/> includes the warm-up.
+    /// </summary>
+    public TimeSpan? WarmUpTimeLimit { get; init; }
+
+    /// <summary>
+    /// Ends the comparison when a device fails, also in the warm-up: no other device is measured after it. The complete rounds of the other devices are in
+    /// the result, but there is no <see cref="EmbeddingCalibration.Fastest"/>. False, the default: the other devices go on.
+    /// </summary>
+    public bool StopAtFirstFailure { get; init; }
 
     /// <summary>
     /// Texts per call of a device, from 1 to 1,000. Take the value of the index run (<see cref="EmbeddingPoolPlan.BatchTexts"/>): the speed depends
@@ -73,8 +87,8 @@ public static class EmbeddingCalibrator
     /// <param name="options">The options; null: the default values.</param>
     /// <param name="cancellationToken">Stops the comparison; there is no result then.</param>
     /// <returns>
-    /// The result, also when devices failed (<see cref="EmbeddingCalibration.Failures"/>) or the time was too short. It comes after the devices have
-    /// returned: one that ignores its token holds it up.
+    /// The result, also when devices failed (<see cref="EmbeddingCalibration.Failures"/>, <see cref="EmbeddingCalibration.Exceptions"/>) or the time was
+    /// too short. It comes after the devices have returned: one that ignores its token holds it up.
     /// </returns>
     /// <exception cref="ArgumentException">
     /// There is no device or text, one of them is null, two devices have the same id, or an option is out of its range.
@@ -100,11 +114,14 @@ public static class EmbeddingCalibrator
         Check(options.Rounds >= EmbeddingCalibrationOptions.MinRounds, nameof(options.Rounds));
         Check(options.MinLead >= 0.01 && double.IsFinite(options.MinLead), nameof(options.MinLead));
         Check(options.MinRoundTime >= TimeSpan.Zero, nameof(options.MinRoundTime));
-        Check(options.TimeLimit > TimeSpan.Zero && options.TimeLimit <= TimeSpan.FromDays(1), nameof(options.TimeLimit));
+        Check(IsLimit(options.TimeLimit), nameof(options.TimeLimit));
+        Check(options.WarmUpTimeLimit is not { } warmUp || IsLimit(warmUp), nameof(options.WarmUpTimeLimit));
         Check(options.BatchTexts is >= 1 and <= 1_000, nameof(options.BatchTexts));
         ArgumentNullException.ThrowIfNull(options.TimeProvider, nameof(options));
         // On the thread pool: a device may compute before it returns its task, and the caller may be a user interface.
         return Task.Run(() => new DeviceComparison(compared, measured, options).RunAsync(cancellationToken), cancellationToken);
+
+        static bool IsLimit(TimeSpan time) => time > TimeSpan.Zero && time <= TimeSpan.FromDays(1);
 
         static void Check(bool valid, string option)
         {
