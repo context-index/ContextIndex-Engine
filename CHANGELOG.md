@@ -56,6 +56,13 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   copy. When it throws, nothing is discarded.
 - **`StoreCapabilityChecks`** (`ContextIndex.Engine.Testing`): a decorator may report less than the store below it, never more.
 
+### Write lease between processes
+
+- **`FileWriteLease`** (`ContextIndex.Engine`): one index run per store and collection across all processes that use the same folder. The lock is
+  one of the operating system, so the lease of a process that crashed or was killed is free at once. `TryAcquireAsync` does not wait,
+  `AcquireAsync` waits up to a time limit. Pass it to `UseWriteLease`; the default still works inside one process. The new code
+  `WriteLeaseUnavailable` says that the folder cannot be written or its file system does not lock files. `docs/PACKAGES.md`, "Several processes".
+
 ## 0.1.0-preview.5 (2026-12-24)
 
 New public API, no change of existing signatures, stored data or schema versions. An index rebuild is required only for the models under

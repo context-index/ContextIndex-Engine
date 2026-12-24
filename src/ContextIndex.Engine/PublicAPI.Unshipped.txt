@@ -502,6 +502,12 @@ ContextIndex.Engine.Rebuilding.RebuildResult.PendingFactSets.init -> void
 ContextIndex.Engine.Rebuilding.RebuildResult.RebuildResult(ContextIndex.Engine.Indexing.IndexRunResult! Run) -> void
 ContextIndex.Engine.Rebuilding.RebuildResult.Run.get -> ContextIndex.Engine.Indexing.IndexRunResult!
 ContextIndex.Engine.Rebuilding.RebuildResult.Run.init -> void
+ContextIndex.Engine.Runs.FileWriteLease
+ContextIndex.Engine.Runs.FileWriteLease.AcquireAsync(string! storeId, string! collectionId, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.WriteLeaseResult!>
+ContextIndex.Engine.Runs.FileWriteLease.FileWriteLease(string! directory) -> void
+ContextIndex.Engine.Runs.FileWriteLease.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Runs.FileWriteLease.TimeProvider.init -> void
+ContextIndex.Engine.Runs.FileWriteLease.TryAcquireAsync(string! storeId, string! collectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.WriteLeaseResult!>
 ContextIndex.Engine.Runs.InMemoryRunJournal
 ContextIndex.Engine.Runs.InMemoryRunJournal.FinishAsync(ContextIndex.Engine.Runs.IndexRun! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.Runs.InMemoryRunJournal.GetAsync(System.Guid runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.IndexRun?>

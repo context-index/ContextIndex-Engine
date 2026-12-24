@@ -5,6 +5,7 @@ const ContextIndex.Engine.EngineMessageCodes.FactsOutdated = "FactsOutdated" -> 
 const ContextIndex.Engine.EngineMessageCodes.FactsTextTooLarge = "FactsTextTooLarge" -> string!
 const ContextIndex.Engine.EngineMessageCodes.FactsTimeout = "FactsTimeout" -> string!
 const ContextIndex.Engine.EngineMessageCodes.FactsTooMany = "FactsTooMany" -> string!
+const ContextIndex.Engine.EngineMessageCodes.WriteLeaseUnavailable = "WriteLeaseUnavailable" -> string!
 const ContextIndex.Engine.Facts.DocumentFact.MaxCertainty = 100 -> int
 const ContextIndex.Engine.Facts.FactRules.MaxAttributeCharacters = 16384 -> int
 const ContextIndex.Engine.Facts.FactRules.MaxAttributes = 32 -> int
