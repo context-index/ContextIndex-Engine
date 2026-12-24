@@ -105,7 +105,7 @@ public sealed class FileWriteLeaseTests : IDisposable
         Assert.Equal("ready", await other.ReadAsync());
         Assert.False(await IsFreeAsync(lease));
         other.Continue();
-        await other.EndAsync();
+        other.WaitForEnd();
         Assert.True(await IsFreeAsync(lease));
     }
 
@@ -325,7 +325,10 @@ public sealed class FileWriteLeaseTests : IDisposable
 
         public Task<string?> ReadAsync() => _process.StandardOutput.ReadLineAsync(Ct).AsTask().WaitAsync(Soon, Ct);
 
-        public Task EndAsync() => _process.WaitForExitAsync(Ct).WaitAsync(Soon, Ct);
+        /// <summary>
+        /// Not WaitForExitAsync: on Windows it can return as soon as the process has an exit code, up to 0.1 s before its files are closed.
+        /// </summary>
+        public void WaitForEnd() => Assert.True(_process.WaitForExit(Soon));
 
         public void Kill()
         {

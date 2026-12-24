@@ -188,6 +188,9 @@ file in the folder. What it cannot do:
   mounted. The lease notices when a folder has no locks at all, not when they count on one computer only.
 - **Other programs.** Only processes that use the same folder keep each other out; the lease does not lock the index itself. On Windows a program
   that has a lock file open, such as a backup, makes the lease look held for that time.
+- **The moment a process ends.** Windows gives a process its exit code a little before it closes its files. A program that sees another one end
+  through `Process.HasExited` or `WaitForExitAsync` can find the lease still held, measured up to 0.1 s; after `WaitForExit()` it was always
+  free. Use `AcquireAsync` with a short time there.
 - **Order.** `AcquireAsync` tries again every 100 ms. Who waits longest is not first.
 - **Deleted files.** On Linux and macOS a lock file can be deleted while it is held, and the next process then gets the same lease. Do not
   use a folder for temporary files.
