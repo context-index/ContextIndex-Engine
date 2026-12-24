@@ -26,10 +26,10 @@ public interface IStoreValueCodec
     byte[] Protect(ReadOnlySpan<byte> value, bool deterministic);
 
     /// <summary>
-    /// Decrypts a value of <see cref="Protect"/>. Throws <see cref="CryptographicException"/> when the value was protected with another key
+    /// Decrypts a value of <see cref="Protect(ReadOnlySpan{byte}, bool)"/>. Throws <see cref="CryptographicException"/> when the value was protected with another key
     /// or was changed, and <see cref="ArgumentException"/> when it is not a protected value at all.
     /// </summary>
-    /// <param name="protectedValue">A result of <see cref="Protect"/>.</param>
+    /// <param name="protectedValue">A result of <see cref="Protect(ReadOnlySpan{byte}, bool)"/>.</param>
     byte[] Unprotect(ReadOnlySpan<byte> protectedValue);
 
     /// <summary>
