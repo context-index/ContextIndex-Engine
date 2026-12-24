@@ -28,6 +28,13 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   uploads, sets `MaxDocumentsPerHelper = 1`.
 - `PdfHelperCommand.ThisApplication` is tested in CI on Linux and macOS too, published as a single file and packed with Velopack. A Velopack
   app calls `PdfHelper.RunIfRequested` before `VelopackApp.Build().Run()`. `docs/PACKAGES.md`, "PDF".
+- Ranking of hybrid searches (`ContextIndex.Engine`): the constant of the rank fusion is 10 instead of 60. A passage that is high in one of
+  the two searches is no longer passed by passages that are low in both, so queries of unconnected words find the right passage more often.
+  The order of hybrid results can differ from before, and `SearchHit.Score` falls faster from the first hit on, in every search mode: a host
+  that compares it with a fixed limit chooses a new one.
+- Search over several stores (`ContextIndex.Engine`, `StoreSet`): the keyword hits of all stores are fused as one ranking. Before, every store's
+  keyword ranking counted by itself, so with six stores six keyword hits stood as high as the best hit found by its meaning, and pages whose
+  words are spread over many pages were found much less often than in one store. A store searched alone ranks as before.
 - Smaller SQLite index files (`ContextIndex.Engine.Store.Sqlite`): a new file holds the text of a passage once less, because the keyword index reads
   it from the passages, and a vector no longer takes pages of its own. A file of documentation is 42 % smaller with 384 dimensions, 23 % with
   768 and 19 % with 1,024 (`docs/MEASUREMENTS.md`, "Size of a SQLite index"). Search results and scores are the same. Nothing is rebuilt: an existing file

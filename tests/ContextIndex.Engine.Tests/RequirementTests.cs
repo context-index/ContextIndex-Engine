@@ -15,6 +15,8 @@ namespace ContextIndex.Engine.Tests;
 
 public sealed class InMemoryStoreSetTests : StoreSetTests<InMemoryStoreFactory>;
 
+public sealed class InMemoryRankingQualityTests : RankingQualityTests<InMemoryStoreFactory>;
+
 public sealed class CoreEngineExceptionTests : EngineExceptionTests
 {
     protected override Assembly[] Assemblies => [typeof(IndexStoreBase).Assembly, typeof(EngineStoreOpener).Assembly];

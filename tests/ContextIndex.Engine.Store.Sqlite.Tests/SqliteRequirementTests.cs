@@ -14,6 +14,9 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 [RequiresNative("SQLite")]
+public sealed class SqliteRankingQualityTests : RankingQualityTests<SqliteStoreFactory>;
+
+[RequiresNative("SQLite")]
 public sealed class SqliteStoreSetTests : StoreSetTests<SqliteStoreFactory>
 {
     protected override IndexStoreBase CreateFor(string storage, InMemoryVectorIndexOptions options) =>

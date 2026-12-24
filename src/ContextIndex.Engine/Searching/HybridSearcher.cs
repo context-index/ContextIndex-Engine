@@ -135,7 +135,7 @@ public sealed class HybridSearcher : IDisposable
     {
         var rankings = await RankAsync(query, filter, CandidatesOf(query), _options.EmbedderFor, cancellationToken);
         var (keyword, vectors, warnings) = rankings;
-        var ranked = RankFusion.Fuse([(0, keyword)], vectors.Select(ranking => (IReadOnlyList<(int, VectorHit)>)[.. ranking.Hits.Select(hit => (0, hit))]));
+        var ranked = RankFusion.Fuse([.. keyword.Select(hit => (0, hit))], vectors.Select(ranking => (IReadOnlyList<(int, VectorHit)>)[.. ranking.Hits.Select(hit => (0, hit))]));
         if (query.GroupByDocument)
         {
             ranked = RankFusion.GroupByDocument(ranked);
