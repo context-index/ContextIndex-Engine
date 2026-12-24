@@ -172,7 +172,8 @@ public sealed class EmbeddingDispatcherTests
             {
                 pool.Change(standIn);
             }
-            return Task.CompletedTask;
+            // Later it is busy most of the time, so the other one would get work if it were allowed to.
+            return call.Number > 2 ? Task.Delay(20, call.Token) : Task.CompletedTask;
         };
         planned = new TestExecutor("a", before);
         standIn = new TestExecutor("other", call =>
