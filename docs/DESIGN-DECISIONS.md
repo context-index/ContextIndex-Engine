@@ -130,6 +130,19 @@ revision includes them.
 | Q2 | Probe vectors an application has kept for texts of its own | It hands them over (`ImportedProbes`). The engine does not read files of applications and does not take the vectors for its own: a device that fits them stores the engine's. |
 | Q3 | A tokenizer that cannot encode the probe texts | The model loads and the provider reports it. Without any text to compare, only the processor works: wrong vectors of another device would go unnoticed. |
 
+## 2026-12-24: a device check with texts of the application
+
+| # | Question | Decision |
+|---|---|---|
+| DC1 | Who has the limits | The application. `CheckDevice` returns cosines and no verdict; `ToComparison` makes the bridge to `IDeviceVectorPolicy`, with the reference `Imported`: a new value would break a `switch` of an application. |
+| DC2 | The form of texts and stored vectors | `EmbeddingProbeRecord`, which exists. The texts are passed too, and a record with other texts is refused: after a change of its texts an application would otherwise compare vectors of different texts. |
+| DC3 | A text without a usable vector | It counts as 0, and there is no new record. Left out, it would make a broken device look good. An inference that fails is an error, not a number. |
+| DC4 | A text that is alone in its batch | It does not count, and without any batch of two texts the result is null. Its cosine is always 1 and would say that batches are fine. |
+| DC5 | Batches on a device that gets single texts from the provider | Only when the application names a size. |
+| DC6 | What belongs to the identity | What changes vectors without a change of the model or the device: native ONNX Runtime, operating system, driver, `DirectML.dll` and the instruction set. Two identities are compared as a whole. |
+| DC7 | The identity of the computer | Not in it: the engine keeps names of machines out of its records. The application adds its own when its data can move. |
+| DC8 | An unknown driver | Null and documented, not guessed from the list of adapters: with two cards the wrong one could be named. |
+
 ## 2026-12-24: many collections in one PostgreSQL schema
 
 | # | Question | Decision |

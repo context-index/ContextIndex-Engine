@@ -527,3 +527,78 @@ static ContextIndex.Engine.Embeddings.Onnx.OnnxModelPreparation.Find(ContextInde
 static ContextIndex.Engine.Embeddings.Onnx.OnnxModelPreparation.RunAsync(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel! model, ContextIndex.Engine.Embeddings.ModelFolderLease! folder, ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget! target, ContextIndex.Engine.Embeddings.Onnx.ModelPreparationOptions! options, System.IProgress<ContextIndex.Engine.Embeddings.Onnx.ModelPreparationProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Embeddings.Onnx.ModelPreparation!>!
 static ContextIndex.Engine.Embeddings.Onnx.PreparedShape.operator !=(ContextIndex.Engine.Embeddings.Onnx.PreparedShape? left, ContextIndex.Engine.Embeddings.Onnx.PreparedShape? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.PreparedShape.operator ==(ContextIndex.Engine.Embeddings.Onnx.PreparedShape? left, ContextIndex.Engine.Embeddings.Onnx.PreparedShape? right) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.Deconstruct(out double Min, out double Mean, out int Texts) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.EmbeddingCosines(double Min, double Mean, int Texts) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.Equals(ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.Mean.get -> double
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.Mean.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.Min.get -> double
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.Min.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.Texts.get -> int
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.Texts.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.Batched.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.Batched.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.Current.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.Current.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.Deconstruct(out string! DeviceId, out string! SpaceId, out ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity! Identity) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.DeviceId.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.DeviceId.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.EmbeddingDeviceCheck(string! DeviceId, string! SpaceId, ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity! Identity) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.Equals(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.Identity.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.Identity.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.SpaceId.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.SpaceId.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.Stored.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.Stored.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.ToComparison() -> ContextIndex.Engine.Embeddings.DeviceVectorComparison?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.EmbeddingDeviceCheckOptions() -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.Equals(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.MaxBatchTokens.get -> int?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.MaxBatchTokens.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.MaxTokens.get -> int?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.MaxTokens.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.Deconstruct(out string! RuntimeVersion, out string! OperatingSystem, out string! InstructionSet) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.DirectMlVersion.get -> string?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.DirectMlVersion.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.DriverVersion.get -> string?
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.DriverVersion.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.EmbeddingProbeIdentity(string! RuntimeVersion, string! OperatingSystem, string! InstructionSet) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.Equals(ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.InstructionSet.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.InstructionSet.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.OperatingSystem.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.OperatingSystem.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.RuntimeVersion.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.RuntimeVersion.init -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord.CompareWith(ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord! other) -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.CheckDevice(System.Collections.Generic.IReadOnlyList<string!>! texts, ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord? stored = null, ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.ProbeIdentity.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity!
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.ToString() -> string!
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.ToString() -> string!
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.ToString() -> string!
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.ToString() -> string!
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.operator !=(ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingCosines? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.operator !=(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheck? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.operator !=(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.operator !=(ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity? right) -> bool
