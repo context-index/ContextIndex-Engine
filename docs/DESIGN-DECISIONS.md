@@ -171,11 +171,28 @@ revision includes them.
 | K1 | How a query says that a term is the beginning of a word | A second list, `KeywordQuery.PrefixTerms`. A flag for each term would change the type of `Terms`, and a "*" in the text would make text syntax. |
 | K2 | How beginnings are ranked and counted | As one term, whatever the number of different words: BM25 in both stores, and the rule for common words. |
 | K3 | Beginnings and word stems in PostgreSQL | Beginnings find exact words only. A stem is stored as `de/haus`, so the beginnings `d` and `de` would find every German passage: for such beginnings the store reads the words without the stems. The schema stays as it is. |
-| K4 | Beginnings behind `ValueProtectingIndexStore` | They find the whole word. An error would break the search of a host that encrypts, and tokens for every beginning would show more about the words. `IStoreFactory.FindsWordsByPrefix` tells the contract tests. |
+| K4 | Beginnings behind `ValueProtectingIndexStore` | They find the whole word. An error would break the search of a host that encrypts, and tokens for every beginning would show more about the words. With the keyword index in memory (VP7) they work as beginnings. `IStoreFactory.FindsWordsByPrefix` tells the contract tests. |
 | K5 | Smallest length of a beginning | None; `LIMITS.md` says what a short one costs. |
 | K6 | Switch for common words | `LeaveOutCommonTerms` turns off everything that leaves out words and is on, as before. `IsCommonTerm` adds the words of the application, also in a keyword search. |
 | K7 | Lists of stop words in the engine | None. They depend on the language and the subject, and the engine does not guess the language of a query. |
 | K8 | Order of equal scores | The order the engine had is now promised: store id, document id, passage id. An order by key or title would need another read before the page is cut. |
+
+## 2026-12-24: protection of stored values, second part
+
+| # | Question | Decision |
+|---|---|---|
+| VP1 | Vectors, meta values and document keys | Options of `ValueProtectingIndexStore`, all off. A store without them is written as in 0.1.0-preview.5. |
+| VP2 | A store that is opened with other options | Refused (`StoreProtectionMismatch`). The options are part of the check value of the key, so an older engine refuses the store too instead of reading cipher texts as values. No conversion in place: it would leave old plain pages behind. |
+| VP3 | The context of a value | Two members of `IStoreValueCodec` with default implementations, so that an existing codec keeps working. Used for the new kinds only: with it on texts and hashes, every existing store would need a new index. |
+| VP4 | How a store keeps an encrypted vector | As finite float32 numbers with three bytes each, so that any store, also PostgreSQL with pgvector, keeps them without a new column type. `VectorSearch` is reported as not supported, because a store would rank noise. |
+| VP5 | Document keys | Deterministic: the store must find a document by its key. That equal keys are visible as equal is documented. |
+| VP6 | Names of meta values | Plain. The store and the engine find values by the beginning of the name. |
+| VP7 | Keyword index in memory: where | In `Store.Sqlite`, not in the decorator: search, filters and scores are the code of the store and stay equal. The decorator gives it the decrypted texts through the port `IMemoryKeywordIndexStore`. |
+| VP8 | How a file says that its keyword index is in memory | It has no table for it. A note in meta could be ignored by an older engine, which would then write words into the file. |
+| VP9 | Changing the location of an existing index | Only without passages; otherwise `StoreKeywordIndexMismatch`. A silent change would leave words in free pages. |
+| VP10 | `SecureDelete` and the keyword index | Also sets the `secure-delete` setting of FTS5: `PRAGMA secure_delete` alone leaves the words of deleted passages in the index until a merge. |
+| VP11 | `TrustedSchema` | True by default, which leaves the setting of SQLite as it is. |
+| VP12 | `BeforeReset` | A callback under the write lock with a copy as the only operation. When it throws, nothing is discarded: losing data is worse than a failed open. |
 
 ## 2026-12-24: share of a GPU in the resource budget
 

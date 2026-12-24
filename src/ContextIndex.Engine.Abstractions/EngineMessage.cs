@@ -164,6 +164,15 @@ public static class EngineMessageCodes
     /// key, or it is damaged.
     /// </summary>
     public const string StoreValueUnreadable = "StoreValueUnreadable";
+    /// <summary>
+    /// The index store was made with other settings of <see cref="Storage.ValueProtectingIndexStore"/> (<see cref="Storage.ValueProtectionOptions"/>, or
+    /// a keyword index in memory).
+    /// </summary>
+    public const string StoreProtectionMismatch = "StoreProtectionMismatch";
+    /// <summary>
+    /// The store keeps its keyword index in memory and the file has one, or the store expects it in the file and the file has none.
+    /// </summary>
+    public const string StoreKeywordIndexMismatch = "StoreKeywordIndexMismatch";
     /// <summary>A file with the name of the new edition already exists.</summary>
     public const string EditionExists = "EditionExists";
     /// <summary>The edition is larger than the limit for reading from a stream.</summary>
@@ -396,6 +405,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreNotSealed] = "The data is not a sealed edition of an index store.",
         [EngineMessageCodes.StoreKeyMismatch] = "The values of the index store were protected with another key.",
         [EngineMessageCodes.StoreValueUnreadable] = "A stored value cannot be read: it was written without protection or with another key, or it is damaged.",
+        [EngineMessageCodes.StoreProtectionMismatch] = "The index store was made with other settings for the protection of its values.",
+        [EngineMessageCodes.StoreKeywordIndexMismatch] = "The index store keeps its keyword index in another place (file or memory) than this setting says.",
         [EngineMessageCodes.EditionExists] = "A file with the name of the new edition already exists.",
         [EngineMessageCodes.EditionTooLarge] = "The edition is larger than the limit of {MaxBytes} bytes for reading from a stream.",
         [EngineMessageCodes.StoreIdInUse] = "Another writable store has the same store id; give the copy a new one.",

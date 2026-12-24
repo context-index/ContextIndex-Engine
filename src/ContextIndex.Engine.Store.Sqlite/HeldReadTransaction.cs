@@ -43,10 +43,11 @@ internal sealed class HeldReadTransaction : IAsyncDisposable
     /// <summary>Starts the transaction. SQLite pins the state at the first read, not at BEGIN: the caller reads at once.</summary>
     /// <param name="storeConnectionString">The connection string of the store.</param>
     /// <param name="image">The edition the store reads from memory, or null.</param>
+    /// <param name="settings">Statements that every connection of the store runs first.</param>
     /// <param name="options">Idle time and clock.</param>
     /// <param name="cancellationToken">Cancels the open.</param>
     public static async ValueTask<HeldReadTransaction> BeginAsync(
-        string storeConnectionString, EditionImage? image, SqliteReadSnapshotOptions options, CancellationToken cancellationToken)
+        string storeConnectionString, EditionImage? image, string settings, SqliteReadSnapshotOptions options, CancellationToken cancellationToken)
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder(storeConnectionString)
         {
@@ -59,7 +60,7 @@ internal sealed class HeldReadTransaction : IAsyncDisposable
             image?.Attach(connection);
             await using var command = connection.CreateCommand();
             // SQL instead of BeginTransaction(): the store's commands then need no transaction object.
-            command.CommandText = "BEGIN DEFERRED;";
+            command.CommandText = settings + "BEGIN DEFERRED;";
             await command.ExecuteNonQueryAsync(cancellationToken);
             return new HeldReadTransaction(connection, image, options);
         }

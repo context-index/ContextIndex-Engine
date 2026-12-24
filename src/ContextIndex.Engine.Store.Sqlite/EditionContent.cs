@@ -17,8 +17,11 @@ namespace ContextIndex.Engine.Store.Sqlite;
 /// <param name="Order">Its key, so the rows come in one order wherever they lie in the file.</param>
 internal sealed record EditionTable(string Name, string[] Columns, string Order)
 {
-    /// <summary>Not in every index: SQLite creates the table when it needs it.</summary>
-    public bool IsOptional => Name.StartsWith("sqlite_", StringComparison.Ordinal);
+    /// <summary>
+    /// Not in every index: SQLite creates the table when it needs it, or the keyword index is in memory. The hash of the definitions tells when
+    /// somebody removed one.
+    /// </summary>
+    public bool IsOptional => Name.StartsWith("sqlite_", StringComparison.Ordinal) || Name.StartsWith("chunks_fts_", StringComparison.Ordinal);
 
     public string Select => $"SELECT {string.Join(", ", Columns)} FROM {Name} ORDER BY {Order};";
 }
