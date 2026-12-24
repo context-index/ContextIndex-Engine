@@ -30,6 +30,28 @@ public sealed record HybridSearchOptions
     public Func<string, IReadOnlyList<string>> KeywordTerms { get; init; } =
         static text => QueryTerms.Split(KeywordText.Normalize(text));
 
+    /// <summary>
+    /// The beginnings of words to search for besides <see cref="KeywordTerms"/> (<see cref="KeywordQuery.PrefixTerms"/>), for example the last
+    /// word while the user still types it. They need the same normalisation. Default: none.
+    /// </summary>
+    public Func<string, IReadOnlyList<string>> KeywordPrefixTerms { get; init; } = static _ => [];
+
+    /// <summary>
+    /// Whether common words of a query are left out of the keyword search, unless it has no others. True (default): a hybrid search
+    /// leaves out words that are in more than a tenth of the passages (<see cref="KeywordQuery.LeaveOutCommonTerms"/>), and every search those
+    /// of <see cref="IsCommonTerm"/>. False: every word is searched.
+    /// </summary>
+    public bool LeaveOutCommonTerms { get; init; } = true;
+
+    /// <summary>
+    /// Says of a term of <see cref="KeywordTerms"/> that it is common, for example with a list of stop words of the application. It gets the
+    /// term as <see cref="KeywordTerms"/> returned it: by default in the case the user typed. Such a term is left out of every keyword and
+    /// hybrid search, also where the store would not find it common; when all terms are common and there are no
+    /// <see cref="KeywordPrefixTerms"/>, all are searched. It is not asked about beginnings of words. Not used when
+    /// <see cref="LeaveOutCommonTerms"/> is false. Default: null, no such words. The engine has no list of its own.
+    /// </summary>
+    public Func<string, bool>? IsCommonTerm { get; init; }
+
     /// <summary>Options of the in-memory vector indexes (stores without native vector search).</summary>
     public InMemoryVectorIndexOptions VectorIndex { get; init; } = InMemoryVectorIndexOptions.Default;
 
@@ -49,7 +71,10 @@ public sealed record HybridSearchOptions
 /// <item>Both searches run at the same time and are fused by rank (reciprocal rank fusion). Collections with different embedding
 /// models are ranked per model, because their vector scores are not comparable.</item>
 /// <item>A hybrid search leaves out words that are in more than a tenth of the passages (<see cref="KeywordQuery.LeaveOutCommonTerms"/>),
-/// unless the query has no others or some passages can be found by keywords only.</item>
+/// unless the query has no others or some passages can be found by keywords only. <see cref="HybridSearchOptions.LeaveOutCommonTerms"/>
+/// turns it off, <see cref="HybridSearchOptions.IsCommonTerm"/> adds words of the application.</item>
+/// <item>The order is stable: equal scores are ordered by document id, then by passage id, and inside the keyword and the vector ranking by
+/// passage id. The same index and query always give the same order, whatever the order of the collections.</item>
 /// <item>Vectors are ranked by the store when <see cref="StoreFeature.VectorSearch"/> is callable, otherwise in memory
 /// (<see cref="InMemoryVectorIndex"/>).</item>
 /// <item>A missing model or a failing embedder does not fail the search: the result has a warning, and a hybrid search uses
@@ -171,7 +196,7 @@ public sealed class HybridSearcher : IDisposable
         CancellationToken cancellationToken)
     {
         // A passage with only common words of the query would be moved above one that is found by its meaning alone.
-        var withoutCommon = query.Mode == SearchMode.Hybrid && filter.CollectionIds.All(collectionId => embedderFor(collectionId) is not null);
+        var withoutCommon = _options.LeaveOutCommonTerms && query.Mode == SearchMode.Hybrid && filter.CollectionIds.All(collectionId => embedderFor(collectionId) is not null);
         // Each search starts on its own thread-pool task: stores and local models may work synchronously.
         var keywordTask = query.Mode == SearchMode.Semantic
             ? Task.FromResult<IReadOnlyList<KeywordHit>>([])
@@ -238,13 +263,26 @@ public sealed class HybridSearcher : IDisposable
     private async Task<IReadOnlyList<KeywordHit>> KeywordSearchAsync(
         SearchQuery query, SearchFilter filter, int limit, bool withoutCommon, CancellationToken cancellationToken) =>
         await _store.KeywordSearchAsync(
-            new KeywordQuery(query.Text, _options.KeywordTerms(query.Text), filter)
+            CreateKeywordQuery(query.Text, filter) with
             {
                 Language = query.TextLanguage,
                 Limit = limit,
                 LeaveOutCommonTerms = withoutCommon,
             },
             cancellationToken);
+
+    private KeywordQuery CreateKeywordQuery(string text, SearchFilter filter)
+    {
+        var terms = _options.KeywordTerms(text);
+        var prefixTerms = _options.KeywordPrefixTerms(text);
+        if (_options is { LeaveOutCommonTerms: true, IsCommonTerm: { } isCommon })
+        {
+            IReadOnlyList<string> others = [.. terms.Where(term => !isCommon(term))];
+            // A beginning without a word (the text ends with a space) finds nothing: it is no reason to leave out all terms.
+            terms = others.Count > 0 || prefixTerms.Any(term => QueryTerms.Split(term).Count > 0) ? others : terms;
+        }
+        return new KeywordQuery(text, terms, filter) { PrefixTerms = prefixTerms };
+    }
 
     private async Task<StoreRankings> SemanticSearchAsync(
         string text,

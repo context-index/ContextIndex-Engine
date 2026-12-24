@@ -718,6 +718,81 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
         Assert.Empty(await store.KeywordSearchAsync(new KeywordQuery("الكتب", ["الكتب"], new SearchFilter([CollectionA])), Ct));
     }
 
+    [Fact]
+    public async Task Keyword_search_finds_words_by_their_beginning()
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store,
+            Doc("word", ["an order here"]), Doc("longer", ["two orders here"]), Doc("inside", ["reorder it"]), Doc("other", ["nothing"]),
+            Doc("elsewhere", ["orders"], CollectionB));
+        var query = new KeywordQuery("order", [], new SearchFilter([CollectionA]));
+        async Task<string[]> FindAsync(string[] terms, params string[] prefixTerms) =>
+            [.. (await store.KeywordSearchAsync(query with { Terms = terms, PrefixTerms = prefixTerms }, Ct)).Select(hit => hit.DocumentKey).Order(StringComparer.Ordinal)];
+
+        // A store that cannot compare beginnings finds the whole word.
+        var byPrefix = Factory.FindsWordsByPrefix;
+        Assert.Equal(byPrefix ? ["longer", "word"] : (string[])["word"], await FindAsync([], "order"));
+        Assert.Equal(byPrefix ? ["longer", "word"] : (string[])[], await FindAsync([], "ord"));
+        Assert.Equal(byPrefix ? ["longer", "other", "word"] : (string[])["other"], await FindAsync(["nothing"], "ord"));
+        // A term without the property is still a whole word.
+        Assert.Equal((string[])["word"], await FindAsync(["order", "ord"]));
+        Assert.Empty(await FindAsync([], "ordering"));
+        Assert.Empty(await FindAsync([]));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await store.KeywordSearchAsync(query with { PrefixTerms = null! }, Ct));
+    }
+
+    [Fact]
+    public async Task Words_with_the_same_beginning_count_as_one_term()
+    {
+        Assert.SkipUnless(Factory.FindsWordsByPrefix, "The store finds only whole words.");
+        // Many different words with one beginning rank as one word in their place would.
+        var random = new Random(5);
+        string[] words = ["order", "orders", "ordering", "orderly", .. Enumerable.Range(0, 60).Select(i => "filler" + i)];
+        string[] texts = [.. Enumerable.Range(0, 60).Select(_ => string.Join(' ', Enumerable.Range(0, 1 + random.Next(12)).Select(_ => words[random.Next(words.Length)])))];
+        var different = await OpenStoreAsync("different");
+        var same = await OpenStoreAsync("same");
+        await WriteAsync(different, [.. texts.Select((text, i) => Doc($"d{i}", [text]))]);
+        await WriteAsync(same, [.. texts.Select((text, i) => Doc($"d{i}", [string.Join(' ', text.Split(' ').Select(word => word.StartsWith("ord", StringComparison.Ordinal) ? "order" : word))]))]);
+        var query = new KeywordQuery("order", ["order"], new SearchFilter([CollectionA])) { Limit = 50 };
+        static (string, double)[] Ranking(IReadOnlyList<KeywordHit> hits) => [.. hits.Select(hit => (hit.DocumentKey, Math.Round(hit.Score, 9)))];
+
+        var expected = Ranking(await same.KeywordSearchAsync(query, Ct));
+        Assert.True(expected.Length > 10);
+        Assert.Equal(expected, Ranking(await different.KeywordSearchAsync(query with { Terms = [], PrefixTerms = ["ord"] }, Ct)));
+
+        // It is as common as all of its words together.
+        await WriteAsync(different, Doc("rare", ["kelvano"]));
+        var common = query with { Terms = ["kelvano"], PrefixTerms = ["ord"], LeaveOutCommonTerms = true };
+        Assert.Equal("rare", Assert.Single(await different.KeywordSearchAsync(common, Ct)).DocumentKey);
+        Assert.Equal(expected.Length, (await different.KeywordSearchAsync(common with { Terms = [] }, Ct)).Count);
+        Assert.Equal(expected.Length + 1, (await different.KeywordSearchAsync(common with { LeaveOutCommonTerms = false }, Ct)).Count);
+    }
+
+    /// <summary>What would be an operator in the query language of a full-text index is only text: nothing fails, nothing else is found.</summary>
+    [Theory]
+    [InlineData("*")]
+    [InlineData("\"")]
+    [InlineData("'")]
+    [InlineData(" ")]
+    [InlineData("\0")]
+    [InlineData("zzz\" OR \"two")]
+    [InlineData("zzz\"* OR two")]
+    [InlineData("zzz' | 'two")]
+    [InlineData("zzz':* | two")]
+    [InlineData("zzz\\' | two")]
+    [InlineData("zzz) OR (two")]
+    [InlineData("NOT zzz")]
+    [InlineData("search_text : two")]
+    public async Task Keyword_search_reads_every_term_as_text(string term)
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, Doc("one", ["one two three"]), Doc("two", ["two"]));
+        var query = new KeywordQuery(term, [], new SearchFilter([CollectionA]));
+        Assert.Empty(await store.KeywordSearchAsync(query with { Terms = [term] }, Ct));
+        Assert.Empty(await store.KeywordSearchAsync(query with { PrefixTerms = [term] }, Ct));
+        Assert.Equal(2, (await store.KeywordSearchAsync(query with { Terms = ["two"], PrefixTerms = [term] }, Ct)).Count);
+    }
+
     // ---------------------------------------------------------------- vectors
 
     [Fact]

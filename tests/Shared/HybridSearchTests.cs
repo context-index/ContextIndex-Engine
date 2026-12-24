@@ -144,6 +144,92 @@ public abstract class HybridSearchTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task Leaving_out_common_words_can_be_turned_off()
+    {
+        var store = await OpenStoreWithCommonWordsAsync();
+        using var searcher = Searcher(store, new HybridSearchOptions
+        {
+            EmbedderFor = static _ => Embedder(),
+            LeaveOutCommonTerms = false,
+            IsCommonTerm = static _ => throw new InvalidOperationException("Not asked when nothing is left out."),
+        });
+
+        var result = await searcher.SearchAsync(new SearchQuery("the harvest of apples", [CollectionA]) { Limit = 50 }, Ct);
+        Assert.Equal(41, result.Hits.Count(hit => hit.KeywordScore is not null));
+    }
+
+    [Theory]
+    [InlineData(SearchMode.Hybrid)]
+    [InlineData(SearchMode.Keyword)]
+    public async Task Words_the_application_calls_common_are_left_out_unless_the_query_has_no_others(SearchMode mode)
+    {
+        var store = await OpenStoreAsync();
+        // Too few passages for the rule of the store: only the application says that "the" is common.
+        await WriteAsync(store, Doc("both", "the kelvano"), Doc("common", "the the the"), Doc("rare", "kelvano"));
+        await EmbedAsync(store, new() { ["the kelvano"] = 0.5, ["the the the"] = 0.5, ["kelvano"] = 0.5 });
+        async Task<string[]> FindAsync(string text, HybridSearchOptions options)
+        {
+            using var searcher = Searcher(store, options with { EmbedderFor = static _ => Embedder() });
+            var result = await searcher.SearchAsync(new SearchQuery(text, [CollectionA], mode), Ct);
+            return [.. result.Hits.Where(hit => hit.KeywordScore is not null).Select(hit => hit.Citation.Passage.DocumentKey).Order(StringComparer.Ordinal)];
+        }
+        var options = new HybridSearchOptions { IsCommonTerm = new HashSet<string>(["the", "of"], StringComparer.OrdinalIgnoreCase).Contains };
+
+        Assert.Equal((string[])["both", "common", "rare"], await FindAsync("the kelvano", new HybridSearchOptions()));
+        Assert.Equal((string[])["both", "rare"], await FindAsync("the kelvano", options));
+        Assert.Equal((string[])["both", "common"], await FindAsync("of the", options));
+        Assert.Equal((string[])["both", "common"], await FindAsync("of the ", options with { KeywordPrefixTerms = static _ => [""] }));
+        Assert.Equal((string[])["both", "common", "rare"], await FindAsync("the kelvano", options with { LeaveOutCommonTerms = false }));
+        // The beginning of a word is another word than the common one, and it is enough to leave the common ones out.
+        var typing = options with { KeywordTerms = static _ => ["the"], KeywordPrefixTerms = static _ => ["kelvano"] };
+        Assert.Equal((string[])["both", "rare"], await FindAsync("the kelvano", typing));
+        Assert.Equal((string[])["both", "common"], await FindAsync("the", options with { KeywordTerms = static _ => [], KeywordPrefixTerms = static _ => ["the"] }));
+    }
+
+    [Theory]
+    [InlineData(SearchMode.Hybrid)]
+    [InlineData(SearchMode.Keyword)]
+    public async Task Beginnings_of_words_are_searched_besides_the_terms(SearchMode mode)
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, Doc("longer", "open orders"), Doc("word", "open"), Doc("other", "closed"));
+        await EmbedAsync(store, new() { ["open orders"] = 0.5, ["open"] = 0.5, ["closed"] = 0.5 });
+        async Task<string[]> FindAsync(HybridSearchOptions options)
+        {
+            using var searcher = Searcher(store, options with { EmbedderFor = static _ => Embedder() });
+            var result = await searcher.SearchAsync(new SearchQuery("ord", [CollectionA], mode), Ct);
+            return [.. result.Hits.Where(hit => hit.KeywordScore is not null).Select(hit => hit.Citation.Passage.DocumentKey)];
+        }
+
+        Assert.Empty(await FindAsync(new HybridSearchOptions()));
+        var typing = new HybridSearchOptions { KeywordPrefixTerms = static text => [text] };
+        Assert.Equal(Factory.FindsWordsByPrefix ? ["longer"] : (string[])[], await FindAsync(typing));
+        Assert.Contains("word", await FindAsync(typing with { KeywordTerms = static _ => ["open"] }));
+    }
+
+    [Fact]
+    public async Task Equal_scores_are_ordered_by_document_and_passage_also_after_a_change()
+    {
+        var store = await OpenStoreAsync();
+        // The document that only the vectors find was written first, so the order is not that of the rankings (keywords first).
+        await WriteAsync(store, Doc("meaning", "gamma"), Doc("words", "alpha"), Doc("twins", ["delta", "delta"]));
+        await EmbedAsync(store, new() { ["gamma"] = 0.8, ["delta"] = 0.5 });
+        using var searcher = Searcher(store);
+        var query = new SearchQuery("alpha", [CollectionA]) { GroupByDocument = false };
+
+        var result = await searcher.SearchAsync(query, Ct);
+        Assert.Equal((string[])["meaning", "words", "twins", "twins"], Keys(result));
+        Assert.Equal(result.Hits[0].Score, result.Hits[1].Score);
+        Assert.Equal(result.Hits[2].VectorScore, result.Hits[3].VectorScore);
+        Assert.Equal([0, 1], result.Hits.Skip(2).Select(hit => hit.Citation.Passage.Ordinal));
+
+        // A changed document keeps its document id, and with it its place among equal scores.
+        await WriteAsync(store, Doc("meaning", "gamma ray"));
+        await EmbedAsync(store, new() { ["gamma ray"] = 0.8 });
+        Assert.Equal((string[])["meaning", "words", "twins", "twins"], Keys(await searcher.SearchAsync(query, Ct)));
+    }
+
+    [Fact]
     public async Task Keyword_and_semantic_mode_use_one_search()
     {
         var store = await OpenStoreAsync();

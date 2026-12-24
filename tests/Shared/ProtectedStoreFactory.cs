@@ -31,6 +31,9 @@ public class ProtectedStoreFactory<TInner> : IStoreFactory
     /// <summary>The options of every store of the factory.</summary>
     public virtual ValueProtectionOptions Options => ValueProtectionOptions.Default;
 
+    /// <summary>The token of a word says nothing about its beginning; an index in memory has the words.</summary>
+    public bool FindsWordsByPrefix => Inner is IMemoryKeywordStoreFactory;
+
     public IndexStoreBase Create(string storage) => Create(storage, _codec);
 
     /// <summary>A protected store on the same storage with another codec.</summary>
@@ -59,6 +62,9 @@ public sealed class FullyProtectedStoreFactory<TInner> : ProtectedStoreFactory<T
 
     public override ValueProtectionOptions Options => Everything;
 }
+
+/// <summary>A factory of stores that keep their keyword index in memory.</summary>
+public interface IMemoryKeywordStoreFactory : IStoreFactory;
 
 /// <summary>Known vectors for the tests of protected stores.</summary>
 internal static class KnownVectors

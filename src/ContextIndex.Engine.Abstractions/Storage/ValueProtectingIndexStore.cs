@@ -24,7 +24,8 @@ namespace ContextIndex.Engine.Storage;
 /// that match its other conditions.</item>
 /// <item>Replaced by keyed tokens: the keyword text. Every word (letters, digits, marks; lower case) becomes a token of
 /// <see cref="IStoreValueCodec.KeywordToken"/>, and the query terms are turned into the same tokens, so the store's own full-text index
-/// and its ranking work unchanged, without plain text. Stemming and language rules of the store no longer apply: only whole words match.</item>
+/// and its ranking work unchanged, without plain text. Stemming, language rules and prefix terms of the store no longer apply: only whole
+/// words match.</item>
 /// <item>Plain, because the store filters, joins or orders by them: collection ids, source ids, document keys, kinds, languages, change
 /// tokens, analyzer fingerprints, attribute names, ordinals, lines, pages, store ids, meta values, graph node ids and kinds, of a fact the
 /// kind, producer, version, problem, certainty and the state and collection of its link, and the vectors (the store and the engine rank
@@ -368,17 +369,20 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         return Options.ProtectDocumentKeys ? [.. hits.Select(hit => hit with { DocumentKey = UnprotectKey(hit.DocumentKey) })] : hits;
     }
 
+    /// <summary>
+    /// The token of a word says nothing about its beginning, so a term of <see cref="KeywordQuery.PrefixTerms"/> is searched as a whole word.
+    /// </summary>
     private KeywordQuery ProtectQuery(KeywordQuery query)
     {
-        var terms = new List<string>(query.Terms.Count);
-        foreach (var term in query.Terms)
+        var terms = new List<string>(query.Terms.Count + query.PrefixTerms.Count);
+        foreach (var term in query.Terms.Concat(query.PrefixTerms))
         {
             if (term is not null && Tokens(term) is { Length: > 0 } tokens)
             {
                 terms.Add(tokens);
             }
         }
-        return query with { OriginalText = string.Join(' ', terms), Terms = terms };
+        return query with { OriginalText = string.Join(' ', terms), Terms = terms, PrefixTerms = [] };
     }
 
     /// <inheritdoc/>

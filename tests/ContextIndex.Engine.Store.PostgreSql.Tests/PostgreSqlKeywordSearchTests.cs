@@ -62,6 +62,21 @@ public sealed class PostgreSqlKeywordSearchTests : IAsyncDisposable
                         actual.Select(hit => (hit.DocumentKey, Math.Round(hit.Score, 9)))),
                     $"The results for {string.Join(' ', terms)} differ.");
             }
+            // "d" and "de" are also the beginning of the index terms of German stems, which a third of the documents have.
+            string[] beginnings = ["al", "a", "d", "de", "str", "ΣΊΣ", "الك", "customer_i", "System.Te", "missing", "gamma - al", "!"];
+            foreach (var beginning in beginnings)
+            {
+                var query = new KeywordQuery(beginning, ["beta"], new SearchFilter(["c"])) { PrefixTerms = [beginning], Limit = 200 };
+                foreach (var asked in new[] { query, query with { Terms = [] }, query with { LeaveOutCommonTerms = true } })
+                {
+                    var expected = await sqlite.KeywordSearchAsync(asked, Ct);
+                    var actual = await store.KeywordSearchAsync(asked, Ct);
+                    Assert.True(
+                        expected.Select(hit => (hit.DocumentKey, Math.Round(hit.Score, 9))).SequenceEqual(
+                            actual.Select(hit => (hit.DocumentKey, Math.Round(hit.Score, 9)))),
+                        $"The results for the beginning {beginning} differ.");
+                }
+            }
         }
         finally
         {
@@ -85,6 +100,17 @@ public sealed class PostgreSqlKeywordSearchTests : IAsyncDisposable
         var found = await store.KeywordSearchAsync(query with { Language = language.Split('-')[0].ToUpperInvariant() }, Ct);
         Assert.Contains("form", Keys(found));
         Assert.Contains("exact", Keys(found));
+    }
+
+    [Fact]
+    public async Task The_beginning_of_a_word_never_finds_the_language_of_a_stem()
+    {
+        await using var store = await OpenAsync("beginnings");
+        await store.UpsertDocumentsAsync([Document("stems", ["Häuser am See"], "de"), Document("word", ["Dezember"], "de")], Ct);
+        var query = new KeywordQuery("de", [], new SearchFilter(["c"])) { Language = "de" };
+        Assert.Equal(["word"], Keys(await store.KeywordSearchAsync(query with { PrefixTerms = ["de"] }, Ct)));
+        Assert.Equal(["stems"], Keys(await store.KeywordSearchAsync(query with { PrefixTerms = ["häus"] }, Ct)));
+        Assert.Equal(["stems"], Keys(await store.KeywordSearchAsync(query with { PrefixTerms = ["am se"] }, Ct)));
     }
 
     [Fact]

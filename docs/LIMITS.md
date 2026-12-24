@@ -144,8 +144,27 @@ A subject and a conversation id of the `SqliteConversationStore` have 1 to 256 (
 surrogate pair; others are refused with `ArgumentException`. The number of conversations and the length of a turn have no limit: delete what is no
 longer needed.
 
-Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A value in an index that the engine did not
+Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A longer term of `KeywordQuery.PrefixTerms` ends with
+its 64th word as a whole word. The beginning of a word has no smallest length: one letter is allowed, but the store then reads the entries of
+every word with it, in PostgreSQL for one or two letters also the words of every such passage. Ask from two or three letters on when the
+index is large. Behind `ValueProtectingIndexStore` a beginning finds only the whole word, unless the keyword index is in memory. A value in an index that the engine did not
 write that way fails with the code `StoreDamaged`.
+
+**Keyword index in memory** (`SqliteIndexStore.KeywordIndex`). There is no limit, but every open reads, and with `ValueProtectingIndexStore`
+decrypts, every passage. Measured with passages of about 1,300 characters (`docs/MEASUREMENTS.md`, "Keyword index in memory"):
+
+| Passages | Open | Memory as long as the store is open |
+|---:|---:|---:|
+| 10,000 | 1 s | 34 MiB |
+| 100,000 | 11 to 12 s | 304 MiB |
+
+So count about 0.1 s and 3 MiB for every 1,000 passages; both grow with the length of the texts. Every open store has an index of its own: keep a
+store open instead of opening it for each search, and use the index in the file for collections of several hundred thousand passages. A search after
+a write adds the new passages first. A read snapshot uses the index of its store until that has to follow a later write; then its own searches
+build one more, with the same time and memory, until the snapshot ends. Searches of one store run one after the other.
+
+**Protected document keys and vectors** (`ValueProtectionOptions`). A protected key has up to about 4,200 characters. A protected vector has about
+1.4 times as many numbers; PostgreSQL (pgvector) keeps at most 16,000 numbers in one vector.
 
 ## What the limits do not cover
 

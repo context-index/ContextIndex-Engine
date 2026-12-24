@@ -10,7 +10,7 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 /// <summary>SQLite stores whose keyword index is in memory, and which use the other options too.</summary>
-public sealed class MemoryKeywordSqliteStoreFactory : IStoreFactory
+public sealed class MemoryKeywordSqliteStoreFactory : IMemoryKeywordStoreFactory
 {
     public SqliteStoreFactory Files { get; } = new();
 
