@@ -51,6 +51,16 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   of its inferences within the share. A device says which GPU it is with the new `EmbeddingDeviceInfo.GpuId`; `ExecutionProviders.DirectMlAdapter(id)`
   does, and knows its memory once it was loaded. `ToString()`, the equality and the JSON of `EmbeddingDeviceInfo` include the new member.
 
+### Checking a device with texts of the application
+
+- **`OnnxEmbeddingSession.CheckDevice`** (`ContextIndex.Engine.Embeddings.Onnx`): computes up to 64 texts of the application on the device and returns numbers:
+  the lowest and the mean cosine against a stored `EmbeddingProbeRecord`, the same for each text alone against the text in a batch, and the
+  vectors as a new record. The limits and the decision stay with the application; `EmbeddingDeviceCheck.ToComparison` hands the result to an
+  `IDeviceVectorPolicy`.
+- **`OnnxEmbeddingSession.ProbeIdentity`**: the versions of the driver, of ONNX Runtime, of DirectML and of the operating system, and the instruction set.
+  An application that stores it knows when to check again. The driver is known for DirectML devices only (`docs/LIMITS.md`).
+- **`EmbeddingProbeRecord.CompareWith`** compares two records, for example of two devices, without opening one.
+
 ### Protection of stored values
 
 - **`ValueProtectingIndexStore.Options`** (`ContextIndex.Engine.Abstractions`, `ValueProtectionOptions`): also encrypts the vectors, the values of

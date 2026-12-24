@@ -628,7 +628,7 @@ weights of the model.
 |---|---|
 | `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid`. A second argument, `EmbeddingTokenizerIds`, keeps the ids of older versions ("Token ids of older versions") |
 | `VectorPooling` | `Pool` (mean, first or last token), `Finish` (cut, then normalise; null for a vector that cannot be used) and `CosineSimilarity`, with checked arguments |
-| `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`, `Measure` the speed of the device. The application chooses the device, the batches and the memory; errors have the codes of the provider |
+| `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`, `CheckDevice` compares the device with vectors of the application ("A device check with texts of the application"), `Measure` the speed of the device. The application chooses the device, the batches and the memory; errors have the codes of the provider |
 | `EmbeddingProbes` | `KeyFor` (the key of the probe vectors of a space) and `Compare` (the smallest cosine; 0 when they cannot be compared) |
 | `OnnxRuntimeSetup.Prepare` | for an `InferenceSession` of the application: switches the telemetry off and checks the native library. Call it before every session |
 
@@ -649,6 +649,27 @@ The building blocks give the same ids and vectors as the provider. Only the sess
 in the changelog under "Index rebuild required". The provider also cuts a text at 256 characters per allowed token before it encodes it;
 `Encode` does not, so an application cuts very long texts itself. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#below-the-provider) of the package.
+
+**A device check with texts of the application.** An application that chooses its devices itself can check one with texts like those it embeds.
+`session.CheckDevice(texts, stored)` computes them and returns an `EmbeddingDeviceCheck`. It blocks the calling thread, stores nothing and decides nothing.
+
+| Member | What it says |
+|---|---|
+| `Stored` | the lowest and the mean cosine of the vectors of the device, each text alone, against those of the `EmbeddingProbeRecord`. Null without a record |
+| `Batched` | the same for the vector of a text alone against the one it gets in a batch, on this device. Null when no two texts shared a batch |
+| `Current` | the texts with the vectors of this device, to be stored as the next record. Null when a text has no usable vector |
+| `Identity` | the versions of ONNX Runtime, the operating system, the driver and DirectML, and the instruction set of the processor. `OnnxEmbeddingSession.ProbeIdentity` has it without a check |
+
+- Both cosines come with the number of texts behind them. Put the limit on `Min`: one wrong vector hardly changes `Mean`.
+- `ToComparison()` hands `Stored` to an `IDeviceVectorPolicy`, for example `DeviceVectorPolicies.RefuseBelow(0.999)`.
+- A device that fits in `Stored` and not in `Batched` gives other vectors in batches: embed one text at a time there. The provider asks for 0.99999.
+- **When to check again** is up to the application: for example when the stored `Identity` is no longer equal to `ProbeIdentity`, or after some time.
+  The identity does not say which computer it is, and the driver is known for DirectML devices only ([LIMITS.md](LIMITS.md)).
+- The record must have the same texts in the same order, otherwise the call is refused. A text without a usable vector counts as 0.
+- `EmbeddingDeviceCheckOptions.MaxTokens` cuts long texts where the application cut them when it stored the vectors; `MaxBatchTokens` is the size of the batches.
+- With records of several devices, compare `Current` with each one (`EmbeddingProbeRecord.CompareWith`). That needs no further inference.
+
+Example: the [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#checking-a-device-with-your-own-texts) of the package.
 
 **One inference at a time.** DirectML does not support several inferences of one session at the same time. `IExecutionProviderModule` says so with
 `AllowsConcurrentRuns`; a device of the host that does not have the member allows them. Where it is false, the inferences of an

@@ -119,6 +119,10 @@ batch for 2 seconds; `EmbeddingSchedulers.FastDevices` holds one for up to four 
 It judges a device by its 5 latest batches, starts with batches of at most 32 texts, and gives a device that it leaves out at most 5 % of the time. An
 `EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load. A comparison of devices ends after
 `EmbeddingCalibrationOptions.TimeLimit` (90 seconds, at most a day; with a `WarmUpTimeLimit`, also at most a day, it begins after the warm-up) and gives a device at most 64 calls at the same time; a `JsonCalibrationStore` keeps the
+`EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load; `OnnxEmbeddingSession.CheckDevice` takes as many.
+`EmbeddingProbeIdentity` knows the version of the driver for DirectML devices only. For CUDA, WebGPU, other providers and devices of the application it
+is null, so a new driver is not noticed there unless the application adds the version. Another computer with the same software is not noticed either. A comparison of devices ends after
+`EmbeddingCalibrationOptions.TimeLimit` (90 seconds, at most a day) and gives a device at most 64 calls at the same time; a `JsonCalibrationStore` keeps the
 results of at most 100 keys and drops the one that was saved longest ago. A pattern in a
 `tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
 
