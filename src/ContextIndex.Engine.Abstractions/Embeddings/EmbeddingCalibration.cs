@@ -36,8 +36,8 @@ public sealed record EmbeddingCalibration(IReadOnlyList<EmbeddingDeviceMeasureme
     /// The original exception of each device in <see cref="Failures"/>, by the id of the device: the one that the device threw first, or an
     /// <see cref="EmbeddingException"/> when it returned an error for a text.
     /// <para>
-    /// Its message can contain paths and other private values, so decide what of it goes into a log or to a user. It is never written as JSON: a
-    /// result that comes from an <see cref="IEmbeddingCalibrationStore"/> usually has none.
+    /// Its message can contain paths and other private values, so decide what of it goes into a log or to a user. <c>System.Text.Json</c> leaves
+    /// it out, so a result that was stored with it has none.
     /// </para>
     /// </summary>
     [JsonIgnore]

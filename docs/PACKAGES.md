@@ -627,7 +627,7 @@ decides and stores nothing here: both records can be written as JSON to a store 
   that takes longer ends the comparison without a round.
 - A device that fails, or returns an error for one of the texts, is in `Failures`, and the others go on. With `StopAtFirstFailure` the comparison ends
   there and has no winner. `Exceptions` has the original exception by the id of the device. Its message can contain paths and other private values: decide what
-  of it goes into a log. It is not written as JSON, so a stored result has none.
+  of it goes into a log. `System.Text.Json` and `JsonCalibrationStore` leave it out.
 
 | Not part of it | Who does it |
 |---|---|

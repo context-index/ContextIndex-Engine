@@ -78,7 +78,7 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - `EmbeddingCalibrationOptions.StopAtFirstFailure`: the comparison ends when a device fails, and names no fastest device. Off by default: the other
   devices go on, as before.
 - `EmbeddingCalibration.Exceptions` (`ContextIndex.Engine.Abstractions`): the original exception of each device that failed. Its message can contain private
-  values, so it is never written as JSON, and `Failures` still has only the code or the type. The equality of `EmbeddingCalibration` includes the
+  values, so `System.Text.Json` leaves it out, and `Failures` still has only the code or the type. The equality of `EmbeddingCalibration` includes the
   new member. `docs/PACKAGES.md`, "Search by meaning".
 
 ## 0.1.0-preview.5 (2026-12-24)

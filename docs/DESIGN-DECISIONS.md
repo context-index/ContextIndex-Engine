@@ -228,7 +228,7 @@ Decided while it was built, each time with the safest default.
 | CD3 | Which failures `StopAtFirstFailure` means | All that would be in `Failures`, also in the warm-up and also an error for one text. The round in which it happens does not count. |
 | CD4 | A winner after such a stop | None, also when three or more devices were compared and enough rounds were complete: the application asked for all devices or no choice. The complete rounds of the others stay in the result. |
 | CD5 | Where the original exception is | In `EmbeddingCalibration.Exceptions`, by the id of the device. `EmbeddingDeviceStatus` is also used for pools and events, which must not carry a message with private values. |
-| CD6 | Exceptions in a stored result | Left out of the JSON. A message can contain paths, and an exception cannot be read back. |
+| CD6 | Exceptions in a stored result | Left out by `System.Text.Json`, and so by `JsonCalibrationStore`. A message can contain paths, and an exception cannot be read back. |
 
 ## Proposals without a decision
 
