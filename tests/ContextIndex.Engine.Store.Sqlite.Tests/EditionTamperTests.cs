@@ -36,6 +36,8 @@ public sealed class EditionTamperTests : IAsyncDisposable
 
         // What the searches read instead of the rows.
         ["a passage hidden from the keyword search, its text unchanged"] = Sql("UPDATE chunks_fts SET search_text = 'zzz' WHERE rowid = 1;"),
+        ["another text for the keyword index to read"] = Sql(
+            "DROP VIEW chunk_search; CREATE VIEW chunk_search(id, search_text) AS SELECT id, 'zzz' FROM chunks;"),
         ["a keyword index without entries"] = Sql("DELETE FROM chunks_fts_data WHERE id > 10;"),
         ["another ranking of the keyword search"] = Sql("INSERT INTO chunks_fts(chunks_fts, rank) VALUES('rank', 'bm25(10.0)');"),
         ["an index that misses a row"] = (EditionStatus.ContentChanged, (_, path) => EmptyIndexAsync(path)),
