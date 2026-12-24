@@ -2787,3 +2787,27 @@ ContextIndex.Engine.Storage.AesGcmStoreValueCodec.Protect(System.ReadOnlySpan<by
 ContextIndex.Engine.Storage.AesGcmStoreValueCodec.Unprotect(System.ReadOnlySpan<byte> protectedValue, string! context) -> byte[]!
 const ContextIndex.Engine.EngineMessageCodes.StoreProtectionMismatch = "StoreProtectionMismatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.StoreKeywordIndexMismatch = "StoreKeywordIndexMismatch" -> string!
+ContextIndex.Engine.Resources.GpuLimit
+ContextIndex.Engine.Resources.GpuLimit.<Clone>$() -> ContextIndex.Engine.Resources.GpuLimit!
+ContextIndex.Engine.Resources.GpuLimit.Deconstruct(out string! GpuId, out int MaxMemoryPercent) -> void
+ContextIndex.Engine.Resources.GpuLimit.Equals(ContextIndex.Engine.Resources.GpuLimit? other) -> bool
+ContextIndex.Engine.Resources.GpuLimit.GpuId.get -> string!
+ContextIndex.Engine.Resources.GpuLimit.GpuId.init -> void
+ContextIndex.Engine.Resources.GpuLimit.GpuLimit(string! GpuId, int MaxMemoryPercent) -> void
+ContextIndex.Engine.Resources.GpuLimit.MaxMemoryPercent.get -> int
+ContextIndex.Engine.Resources.GpuLimit.MaxMemoryPercent.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.GetMaxGpuMemoryPercent(string? gpuId) -> int
+ContextIndex.Engine.Resources.ResourceLimits.GpuId.get -> string?
+ContextIndex.Engine.Resources.ResourceLimits.GpuId.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.GpuLimits.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.GpuLimit!>!
+ContextIndex.Engine.Resources.ResourceLimits.GpuLimits.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.MaxGpuMemoryPercent.get -> int?
+ContextIndex.Engine.Resources.ResourceLimits.MaxGpuMemoryPercent.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.GpuId.get -> string?
+ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.GpuId.init -> void
+const ContextIndex.Engine.EngineMessageCodes.ChatGpuLimited = "ChatGpuLimited" -> string!
+override ContextIndex.Engine.Resources.GpuLimit.Equals(object? obj) -> bool
+override ContextIndex.Engine.Resources.GpuLimit.GetHashCode() -> int
+override ContextIndex.Engine.Resources.GpuLimit.ToString() -> string!
+static ContextIndex.Engine.Resources.GpuLimit.operator !=(ContextIndex.Engine.Resources.GpuLimit? left, ContextIndex.Engine.Resources.GpuLimit? right) -> bool
+static ContextIndex.Engine.Resources.GpuLimit.operator ==(ContextIndex.Engine.Resources.GpuLimit? left, ContextIndex.Engine.Resources.GpuLimit? right) -> bool
