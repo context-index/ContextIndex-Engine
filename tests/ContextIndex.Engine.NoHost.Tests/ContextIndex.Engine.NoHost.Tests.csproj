@@ -25,6 +25,7 @@
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Pdf\ContextIndex.Engine.Analyzers.Pdf.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Chat\ContextIndex.Engine.Chat.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Chat.LlamaCpp\ContextIndex.Engine.Chat.LlamaCpp.csproj" />
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Chat.OpenAICompatible\ContextIndex.Engine.Chat.OpenAICompatible.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Embeddings.Onnx\ContextIndex.Engine.Embeddings.Onnx.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Models\ContextIndex.Engine.Models.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Scheduling\ContextIndex.Engine.Scheduling.csproj" />

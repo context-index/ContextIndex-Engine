@@ -96,7 +96,7 @@ public sealed class RealToolTests
     {
         var backend = new LlamaSharpBackend();
         using var vocabulary = backend.OpenVocabulary(options);
-        using var weights = backend.LoadWeights(options, Model.Ct);
+        using var weights = backend.LoadWeights(options, LlamaTarget.Processor, _ => { }, Model.Ct);
         var prompt = vocabulary.Render(ToolPrompt.Render([new ChatMessage(ChatRole.User, "Use the tool.")], [tool])) + ToolCallReader.Start;
         var outputs = new List<(string, bool)>();
         for (var run = 0; run < 4; run++)

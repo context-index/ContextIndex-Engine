@@ -15,7 +15,7 @@ brings. This page lists them and says what is tested and what is only expected.
 | `ContextIndex.Engine.Analyzers.Documents` | yes | yes | yes | yes | yes | yes | none |
 | `ContextIndex.Engine.Analyzers.Pdf` | yes | yes | yes | yes | yes | yes | none (PdfPig is managed) |
 | `ContextIndex.Engine.Analyzers.Code` | yes | yes | yes | yes | yes | yes | TreeSitter, comes with the package |
-| `ContextIndex.Engine.Models`, `ContextIndex.Engine.Chat`, `ContextIndex.Engine.Scheduling`, `ContextIndex.Engine.Hosting`, `ContextIndex.Engine.WebSearch`, `ContextIndex.Engine.Testing` | yes | yes | yes | yes | yes | yes | none |
+| `ContextIndex.Engine.Models`, `ContextIndex.Engine.Chat`, `ContextIndex.Engine.Chat.OpenAICompatible`, `ContextIndex.Engine.Scheduling`, `ContextIndex.Engine.Hosting`, `ContextIndex.Engine.WebSearch`, `ContextIndex.Engine.Testing` | yes | yes | yes | yes | yes | yes | none |
 | `ContextIndex.Engine.Store.Sqlite` | yes | yes | yes | yes | yes | yes | SQLite, comes with the package |
 | `ContextIndex.Engine.Starter` | yes | yes | yes | yes | yes | yes | those of the Sqlite store and the code analyzers (TreeSitter), which come with it |
 | `ContextIndex.Engine.Store.PostgreSql` | yes | yes | yes | yes | yes | yes | none (the database server is separate) |

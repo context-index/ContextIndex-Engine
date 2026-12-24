@@ -220,6 +220,11 @@ public static class EngineMessageCodes
     public const string EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch";
     /// <summary>The device stopped working after the model was loaded, for example because its driver was reset or the card was removed.</summary>
     public const string EmbeddingDeviceLost = "EmbeddingDeviceLost";
+
+    /// <summary>
+    /// The tokenizer cannot encode some or all of the short texts that devices are checked with. Arguments: <c>Failed</c>, <c>Total</c>.
+    /// </summary>
+    public const string EmbeddingProbeTextsFailed = "EmbeddingProbeTextsFailed";
     /// <summary>The scheduler of a device pool threw or named a device that cannot take the work; the run went on without its answer.</summary>
     public const string EmbeddingSchedulerFailed = "EmbeddingSchedulerFailed";
     /// <summary>The device has fixed input sizes, and the longest one is shorter than the texts the model takes; the application can give it a longer one.</summary>
@@ -280,6 +285,8 @@ public static class EngineMessageCodes
     public const string ChatTemplateUnsupported = "ChatTemplateUnsupported";
     /// <summary>No graphics processor is available to the chat model; it runs on the processor.</summary>
     public const string ChatGpuUnavailable = "ChatGpuUnavailable";
+    /// <summary>A graphics processor of the chat model failed while loading or computing; the model runs on another device.</summary>
+    public const string ChatGpuFailed = "ChatGpuFailed";
     /// <summary>The chat model asked for more tool calls than allowed; they did not run.</summary>
     public const string ChatToolLimitReached = "ChatToolLimitReached";
     /// <summary>The audit of a tool call failed.</summary>
@@ -296,6 +303,12 @@ public static class EngineMessageCodes
     public const string ChatProjectorNotFound = "ChatProjectorNotFound";
     /// <summary>The image projector of the chat model cannot be loaded: the file is damaged, of another kind or does not fit the model.</summary>
     public const string ChatProjectorLoadFailed = "ChatProjectorLoadFailed";
+    /// <summary>The server of the chat model refused the API key, or needs one.</summary>
+    public const string ChatServerKeyRefused = "ChatServerKeyRefused";
+    /// <summary>The server of the chat model does not know the model, or its address is wrong.</summary>
+    public const string ChatServerModelNotFound = "ChatServerModelNotFound";
+    /// <summary>The server of the chat model sent an answer that is not of its protocol; often the address is wrong.</summary>
+    public const string ChatServerAnswerInvalid = "ChatServerAnswerInvalid";
     /// <summary>The web address may not be requested: scheme, port, sign-in data or length.</summary>
     public const string WebUrlNotAllowed = "WebUrlNotAllowed";
     /// <summary>The web address leads to this computer, a private network or another address that is not public.</summary>
@@ -411,6 +424,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.GpuAdapterMissing] = "The chosen graphics adapter is not available.",
         [EngineMessageCodes.EmbeddingDeviceMismatch] = "The device {Device} computes other vectors than the ones the index was built with (cosine {Cosine}).",
         [EngineMessageCodes.EmbeddingDeviceLost] = "The device that computes the vectors stopped working.",
+        [EngineMessageCodes.EmbeddingProbeTextsFailed] = "The tokenizer of the model cannot encode {Failed} of the {Total} test texts for devices.",
         [EngineMessageCodes.EmbeddingSchedulerFailed] = "The scheduler of the embedding devices made a mistake; the run went on without its answer.",
         [EngineMessageCodes.EmbeddingDeviceShapesTooShort] =
             "The device {Device} computes at most {Longest} tokens per text, but the embedding model takes {Needed}.",
@@ -437,6 +451,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatNativeFolderTooLate] = "The folders for the native runtime of the chat model cannot change any more; restart the application.",
         [EngineMessageCodes.ChatTemplateUnsupported] = "The chat model has no chat template that its runtime knows.",
         [EngineMessageCodes.ChatGpuUnavailable] = "No graphics processor is available to the chat model; it runs on the processor.",
+        [EngineMessageCodes.ChatGpuFailed] = "A graphics processor of the chat model failed ({Error}); the model runs on another device.",
         [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",
         [EngineMessageCodes.ChatToolAuditFailed] = "The audit of a tool call failed ({Error}).",
         [EngineMessageCodes.ChatImageUnsupported] = "The chat model cannot read this image.",
@@ -445,6 +460,9 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatTooManyImages] = "A question can have at most {MaxImages} images.",
         [EngineMessageCodes.ChatProjectorNotFound] = "The image projector file of the chat model does not exist.",
         [EngineMessageCodes.ChatProjectorLoadFailed] = "The image projector of the chat model cannot be loaded ({Error}).",
+        [EngineMessageCodes.ChatServerKeyRefused] = "The server of the chat model refused the API key, or needs one.",
+        [EngineMessageCodes.ChatServerModelNotFound] = "The server of the chat model does not know the model, or its address is wrong.",
+        [EngineMessageCodes.ChatServerAnswerInvalid] = "The answer of the server of the chat model cannot be read.",
         [EngineMessageCodes.WebUrlNotAllowed] = "The web address is not allowed: {Reason}.",
         [EngineMessageCodes.WebAddressBlocked] = "The web address does not lead to a public internet address.",
         [EngineMessageCodes.WebTooManyRedirects] = "The web server redirected more than {MaxRedirects} times.",

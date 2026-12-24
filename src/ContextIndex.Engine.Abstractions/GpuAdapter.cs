@@ -5,6 +5,19 @@
 
 namespace ContextIndex.Engine;
 
+/// <summary>Whether a graphics adapter has memory of its own.</summary>
+public enum GpuKind
+{
+    /// <summary>Not known.</summary>
+    Unknown,
+
+    /// <summary>A card or chip with fast memory of its own.</summary>
+    Discrete,
+
+    /// <summary>A part of the processor. It computes in the memory of the computer, also where a part of that is set aside for it.</summary>
+    Integrated,
+}
+
 /// <summary>A graphics adapter (GPU) of this machine, as a package that computes on it lists it.</summary>
 /// <param name="Id">
 /// <c>gpu-</c> and 20 hexadecimal digits, to be stored in settings. It stays the same after a restart, a driver update and a change of the
@@ -29,7 +42,13 @@ public sealed record GpuAdapter(string Id, string Name)
     /// <summary>The version of the driver; null: not known.</summary>
     public string? DriverVersion { get; init; }
 
-    /// <summary>The memory of the adapter in bytes: its own memory, or for llama.cpp all it can use; 0: not known.</summary>
+    /// <summary>Discrete or integrated, as the runtime or the operating system says.</summary>
+    public GpuKind Kind { get; init; }
+
+    /// <summary>
+    /// The memory of the adapter in bytes; 0: not known. For an integrated GPU this is only the part of the computer's memory that is set aside
+    /// for it, never all it can use: see <see cref="SharedMemoryBytes"/>.
+    /// </summary>
     public long MemoryBytes { get; init; }
 
     /// <summary>

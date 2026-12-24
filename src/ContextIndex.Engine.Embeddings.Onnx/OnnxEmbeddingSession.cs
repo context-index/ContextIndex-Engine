@@ -148,7 +148,8 @@ public sealed class OnnxEmbeddingSession : IDisposable
 
     /// <summary>
     /// The vectors an <see cref="IProbeVectorStore"/> keeps under <see cref="EmbeddingProbes.KeyFor"/>: the same ones the provider stores and
-    /// compares. Null when one of them cannot be used; such a device is no reference.
+    /// compares. Null when one of them cannot be used; such a device is no reference. A vector of zeros stands for a text the tokenizer cannot
+    /// encode; null also when it can encode none of them.
     /// </summary>
     /// <remarks>
     /// An index that has vectors but no probe vectors gets those of the device that loads the model first. To avoid it, save the result of a
@@ -157,7 +158,7 @@ public sealed class OnnxEmbeddingSession : IDisposable
     /// <param name="cancellationToken">Stops the inferences.</param>
     /// <exception cref="EmbeddingException">
     /// <see cref="EngineMessageCodes.EmbeddingTextFailed"/>: an inference failed; <see cref="EngineMessageCodes.EmbeddingModelInvalid"/>: the
-    /// tokenizer cannot encode the texts.
+    /// tokenizer is damaged.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The session was disposed before the call.</exception>
     public IReadOnlyList<ReadOnlyMemory<float>>? ComputeProbes(CancellationToken cancellationToken = default)
@@ -165,9 +166,20 @@ public sealed class OnnxEmbeddingSession : IDisposable
         Enter();
         try
         {
-            var probes = new List<ReadOnlyMemory<float>>();
-            foreach (var probe in EmbeddingProbes.Encode(_tokenizer, Model.MaxInputTokens, EmbeddingProbes.Stored))
+            var encoded = EmbeddingProbes.Encode(_tokenizer, Model.MaxInputTokens, storedOnly: true);
+            if (!encoded.Comparable)
             {
+                return null;
+            }
+            var probes = new List<ReadOnlyMemory<float>>();
+            foreach (var place in encoded.Stored)
+            {
+                if (place is not { } index)
+                {
+                    probes.Add(new float[Model.Space.Dimensions]);
+                    continue;
+                }
+                var probe = encoded.Texts[index];
                 // Alone and without padding, as the provider does.
                 if (Infer([probe], probe.Length, cancellationToken)[0] is not { } vector)
                 {
@@ -287,7 +299,7 @@ public sealed class OnnxEmbeddingSession : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             if (shapes is not null)
             {
-                session.CheckShapes(EmbeddingProbes.Encode(tokenizer, model.MaxInputTokens, ..), cancellationToken);
+                session.CheckShapes(EmbeddingProbes.Encode(tokenizer, model.MaxInputTokens).Texts, cancellationToken);
             }
             return new OnnxEmbeddingSession(model, device, session, tokenizer);
         }

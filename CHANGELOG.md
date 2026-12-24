@@ -39,6 +39,29 @@ New public API, no change of existing signatures, stored data or schema versions
 
 ### Changes
 
+- Local chat models on graphics processors (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelOptions.GpuFallback` loads the model on the next graphics
+  processor or on the processor when one fails; an answer that has not begun yet starts again there. The default is no fallback, as before.
+  Without `GpuIndex` and `GpuId` the first discrete GPU is used, an integrated one only when there is no other. `LlamaCppModelStatus` says which
+  adapter is used, how many layers are on it and how much of its memory the weights take. New:
+  `EngineMessageCodes.ChatGpuFailed`; the unload event says `ModelUnloadReason.DeviceLost`. `docs/PACKAGES.md`, "Local chat models".
+- `LlamaCppModelOptions.LoadProgress` and `LlamaCppChatModel.LoadAsync` (`ContextIndex.Engine.Chat.LlamaCpp`): the progress of a load, and loading before the
+  first answer.
+- `LlamaCppModelOptions.BeforeToken` (`ContextIndex.Engine.Chat.LlamaCpp`): the application decides before every token whether an answer goes on, and can
+  slow it down.
+- `ModelCatalog.BuiltInChat` and `ModelFormats.GgufChat` (`ContextIndex.Engine.Models`): four chat models as GGUF files with pinned checksums, for the
+  installer and `ContextIndex.Engine.Chat.LlamaCpp`. `BuiltIn` and the formats an installer takes by default are unchanged.
+- `LlamaCppTestRuntime` (`ContextIndex.Engine.Chat.LlamaCpp`): a made-up llama.cpp for the tests of an application, with GPUs that can be lost. No native
+  library, model file or GPU is needed.
+- Reasoning (`ContextIndex.Engine.Chat` and both packages with chat models): with `ChatOptions.IncludeReasoning` a turn passes on what the model reasons as
+  `ChatReasoningDelta`. For a model of your own the switch is `ChatModelRequest.IncludeReasoning` and the update `ChatModelReasoning`. Off by default.
+- `LlamaCppGpus.ListInstalled` (`ContextIndex.Engine.Chat.LlamaCpp`) lists the graphics cards without loading the native library, with the same ids as
+  `List`. On Windows, `GpuAdapter.Kind` comes from DXCore, also for `ExecutionProviders.DirectMlAdapters`.
+- Choosing the native build (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppNativeLibrary.ChooseGpuBuild` lets the application decide between Vulkan and
+  CUDA builds, also in folders of its own. `GpuBuilds` lists what is there and `LoadedGpuBuild` says what is used. Without a call LLamaSharp
+  chooses, as before.
+- `GpuAdapter.Kind` (`ContextIndex.Engine.Abstractions`) says whether a GPU is discrete or integrated. **Changed value:** for an integrated GPU,
+  `LlamaCppGpus.List` no longer reports the memory of the computer as `MemoryBytes`; it is in `SharedMemoryBytes`. The ids stay. `ToString()`, the
+  equality and the JSON of `GpuAdapter` and `LlamaCppModelStatus` include the new members.
 - A lost GPU (`ContextIndex.Engine.Embeddings.Onnx`): with `OnnxEmbeddingOptions.DeviceLoss = EmbeddingDeviceLoss.UseNextDevice` the next device of
   the list takes over the unfinished texts of the call, after it was compared with the stored vectors or with those of the lost device. The
   lost device is not tried again before `Unload` or `ChangeDevices`. The default stays `FailTexts`: the texts fail, and the application decides.
@@ -48,6 +71,15 @@ New public API, no change of existing signatures, stored data or schema versions
   takes texts and vectors the application has kept. Devices are compared with them until one fits and stores the vectors of the engine
   (`DeviceVectorReference.Imported`). `VectorSpaceGuard.ImportAsync` (`ContextIndex.Engine`) records the vector space of a collection and never
   replaces another one. `docs/PACKAGES.md`, "Search by meaning".
+- Fixed in `ContextIndex.Engine.Embeddings.Onnx`: a model whose tokenizer has no tokens for one of the short test texts for devices could not be
+  loaded at all (`EmbeddingModelInvalid`). Now such a text is left out and reported: `OnnxEmbeddingProvider.ProbeProblem` with the new code
+  `EmbeddingProbeTextsFailed`, and `HardwareProfile.SkippedProbeTexts`. When no text is left to compare a device with an index, only the
+  processor works, or a device that fits `ImportedProbes`. `EmbeddingProbes.Compare` leaves out a pair with a vector that is all zero.
+  `docs/PACKAGES.md`, "Search by meaning".
+- New package `ContextIndex.Engine.Chat.OpenAICompatible`: chat models on a server as `IChatModel`. `OpenAICompatibleChatModel` for every server with the
+  OpenAI-compatible interface, `OllamaChatModel` for Ollama; streamed answers, tool calls, images, sampling with a seed, reasoning on and off, time limits
+  and repetitions. Addresses in the own network need `AllowInternalAddress`, public ones https. New codes in `EngineMessageCodes`: `ChatServerKeyRefused`,
+  `ChatServerModelNotFound`, `ChatServerAnswerInvalid`. `docs/PACKAGES.md`, "Chat models on a server".
 - Tokenizers (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingTokenizer.Load` and the provider now read byte-level BPE files with `use_regex`, the form
   of GPT-2, RoBERTa and ModernBERT, also the older files that name neither `use_regex` nor the type of the model. The token ids are those of the
   `tokenizers` library of Hugging Face. `docs/PACKAGES.md`, "Search by meaning".

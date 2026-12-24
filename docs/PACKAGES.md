@@ -4,10 +4,10 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Packages
 
-All packages are named `ContextIndex.Engine.*` and share one version (lockstep, SemVer, `0.x` previews first). There are 16: 15 with code and
+All packages are named `ContextIndex.Engine.*` and share one version (lockstep, SemVer, `0.x` previews first). There are 17: 16 with code and
 the meta-package `ContextIndex.Engine.Starter`. They are published on nuget.org as pre-releases.
 
-## All 16 packages at a glance
+## All 17 packages at a glance
 
 One row per package. "Needs" lists the engine packages it references directly (`Abstractions` is behind every one of them and not repeated; NuGet
 restores all of them for you). "Your application provides" is what the package does not bring and a program must supply: a native library, a
@@ -33,6 +33,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Models` | installs and verifies model files (download or folder), pinned SHA-256 | `Abstractions` | the user's consent to a download; a models folder | none | 130 KiB / 441 KiB |
 | `ContextIndex.Engine.Chat` | answers from the index with citations; tools that run only after approval | `Engine` | a model behind `IChatModel`, an approval port | none | 135 KiB / 735 KiB |
 | `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 0.30.0 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 112 KiB / 6.79 MiB |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | a chat model on a server as `IChatModel`: OpenAI-compatible, or Ollama | `Chat` | a server with the model, its address and, if it needs one, an API key | none | not measured yet |
 | `ContextIndex.Engine.WebSearch` | web search through SearXNG, reads the best pages, marks the text untrusted | `Abstractions` | a SearXNG instance with the `json` format enabled | none | 129 KiB / 4.02 MiB |
 | `ContextIndex.Engine.Testing` | contract tests for your own store or run journal, an in-memory store, a scripted chat model, a virtual clock | `Engine`, `Chat` | an xunit.v3 test runner | none | 200 KiB / 1.66 MiB |
 <!-- at-a-glance:end -->
@@ -54,6 +55,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `DirectMlLibrary` (which `DirectML.dll` is used), `IModelGraphSource` (a graph per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | net11.0 | `OpenAICompatibleChatModel` and `OllamaChatModel`: models on a server as `IChatModel`, streamed, with tools, images, time limits and repetitions; reaches only the server the application names, see [Chat models on a server](#chat-models-on-a-server) | none |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
 | `ContextIndex.Engine.WebSearch` | net11.0 | `SearxngSearchProvider` (`IWebSearchProvider`), `WebPageFetcher` (`IWebPageFetcher`), `WebSearchService` (search, then read the best pages), `WebOperationMeasured`. It references only Abstractions | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), contract tests for run journals (`RunJournalContractTests`) and conversation stores (`ConversationStoreContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`FakeChatModel`, `CallCountingIndexStore`, `FaultyRunJournal`, `RecordingEventSink`), a virtual clock (`VirtualTimeProvider`), the event checks (`EngineEventContract`, `ContentScanningEventSink`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
@@ -68,7 +70,8 @@ library), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
 `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` (the llama.cpp adapter with a fake runtime; with a real model when
 `CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model, and with a vision model when `CONTEXTINDEX_ENGINE_TEST_VISION_GGUF` and
 `CONTEXTINDEX_ENGINE_TEST_VISION_MMPROJ` name one and its projector; it starts `tests/ContextIndex.Engine.Chat.LlamaCpp.BareApp`, an
-application without the native library), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
+application without the native library), `tests/ContextIndex.Engine.Chat.OpenAICompatible.Tests` (chat models on a server, against a
+fake HTTP server in the test process), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
 fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine),
 `tests/ContextIndex.Engine.Hosting.Tests` (the engine in a generic host) and `tests/ContextIndex.Engine.NoHost.Tests` (every other package
 without one). The first three run the contract suites of
@@ -124,7 +127,7 @@ program of the README and runs it on a folder with a text, a Markdown and a C# f
 | `ContextIndex.Engine.Hosting` (with `Scheduling`) | the engine in a generic host; Hosting depends on Scheduling, which has no third-party dependency |
 
 Left out: `Embeddings.Onnx` (the host adds the native ONNX Runtime), `Chat`, `Chat.LlamaCpp` (the host adds the native llama.cpp backend),
-`Models`, `WebSearch`, `Store.PostgreSql` (needs a server) and `Testing`. The README of the Starter says how to add each in one line. A
+`Chat.OpenAICompatible`, `Models`, `WebSearch`, `Store.PostgreSql` (needs a server) and `Testing`. The README of the Starter says how to add each in one line. A
 test (`StarterPackageTests`) fails when the closure of the Starter contains any of them, or any third-party package that its six packages do
 not bring.
 
@@ -421,6 +424,17 @@ await VectorSpaceGuard.ImportAsync(store, collectionId, provider.Space);
   (`Decision`, `State`, `Error`). `OnnxEmbeddingOptions.HardwareProfiles` receives it after every load, so an application can keep it.
 - The vectors themselves are moved with `ImportAsync` of the store, under `VectorSpace.Id` as the name of the model.
 
+**A tokenizer without tokens for the test texts.** The texts devices are checked with are in English, German, Arabic and SQL. A tokenizer with a
+small vocabulary and no token for unknown characters cannot encode all of them. The model works all the same, as far as that is safe:
+
+| The tokenizer can encode | What happens |
+|---|---|
+| some of the texts that are stored | devices are checked with them. In `ProbeVectors` a vector of zeros stands for a text that was left out |
+| none of them | the processor works. Another device is refused (`Failed`, `EmbeddingProbeTextsFailed`), because nothing could tell that its vectors are wrong; `ImportedProbes` with texts the model knows makes it possible |
+
+`OnnxEmbeddingProvider.ProbeProblem` has the code `EmbeddingProbeTextsFailed` and the number of texts, `HardwareProfile.SkippedProbeTexts` the
+number. A damaged `tokenizer.json` still fails with `EmbeddingModelInvalid`.
+
 **Token ids of older versions.** Up to 0.1.0-preview.4, Unigram tokenizers whose file splits at white space first (`pre_tokenizer`:
 `WhitespaceSplit`, then `Metaspace`; for example gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-large) gave extra
 or other tokens for several spaces in a row, line breaks and white space at the start or the end of a text. Now their ids are those of the
@@ -701,7 +715,11 @@ GpuAdapter? current = ExecutionProviders.DirectMlAdapters().FirstOrDefault(adapt
 ```
 
 `LlamaCppGpus.List()` and `LlamaCppModelOptions.GpuId` do the same for local chat models. The packages give a card the same id where the last
-column of the second table says so.
+column of the second table says so. With `GpuFallback = NextGpu` a chat model may use another card than the chosen one.
+
+`LlamaCppGpus.ListInstalled()` lists the cards **before any native library is loaded**: from Windows, or from `/sys/bus/pci` on Linux. The ids are those of
+`List()`, so an application can show a stored choice, or find the card for an id of its own by vendor, device and PCI address, at its start. It
+says what is built in, not what llama.cpp can use. On Linux it has neither names nor memory sizes, and on macOS it is empty.
 
 | What happens | The id |
 |---|---|
@@ -742,7 +760,9 @@ profiles name the device `directml:<storedId>`.
 
 `GpuAdapter.AdapterLuid` (Windows) finds the same card in the list of another Windows API or of another runtime in the same process. Windows
 assigns it anew at every start: never store it. `GpuAdapter.SharedMemoryBytes` is the memory of the computer the adapter may use besides its
-own, which for an integrated GPU is most of it. llama.cpp's adapters have both values on Windows when the card was found in DXGI. Neither
+own, which for an integrated GPU is most of it. llama.cpp's adapters have both values on Windows when the card was found in DXGI. For an
+integrated GPU (`GpuAdapter.Kind`), llama.cpp itself reports all the memory it can use as if it were its own; the engine reports that as
+`SharedMemoryBytes`, and as `MemoryBytes` only the part that is set aside for it (0 when the system does not say). Neither
 is part of the id. Both take part in the equality of the record, so compare cards by `Id`.
 
 The id is the same on every start of the machine. It contains no serial number, but it can recognise a machine: keep it local.
@@ -1341,10 +1361,29 @@ and time limits, belongs to the host.
 **Catalog.** `ModelCatalog.BuiltIn` has the embedding models of ContextIndex. Vector size, pooling and prefixes are
 not part of it: `OnnxEmbeddingModels` of the embeddings package has them.
 
+`ModelCatalog.BuiltInChat` has a few chat models for `ContextIndex.Engine.Chat.LlamaCpp`, from 0.5 to 5 GB, each one GGUF file under Apache-2.0. An
+installer takes them only when the application names their format:
+
+```csharp
+var installer = await ModelInstaller.OpenAsync(new ModelInstallerOptions
+{
+    ModelsFolder = folder,
+    Catalog = new ModelCatalog([.. ModelCatalog.BuiltIn.Models, .. ModelCatalog.BuiltInChat.Models]),
+    SupportedEngineFormats = [ModelFormats.OnnxEmbedding, ModelFormats.GgufChat],
+}, ct);
+ModelInstallResult installed = await installer.InstallAsync("qwen3-4b-q4km", new HuggingFaceClient(http), progress, ct);    // downloads and verifies
+await using var model = await LlamaCppChatModel.OpenAsync(
+    new LlamaCppModelOptions(Path.Combine(installed.Folder, "model.gguf")) { GpuLayers = LlamaCppModelOptions.AllGpuLayers }, ct);
+```
+
+For another GGUF file, write a `ModelManifest` with the format `ModelFormats.GgufChat`; `ListFilesAsync` gives its size and checksum. A model in
+several parts works too: open the first part.
+
 ## Chat
 
 `ChatOrchestrator.AnswerAsync(ChatTurnRequest)` runs one turn while the host reads its events: `ChatSourcesFound`, then `ChatTextDelta` and
-`ChatToolCallFinished`, at the end `ChatTurnCompleted` with the whole `ChatAnswer`.
+`ChatToolCallFinished`, at the end `ChatTurnCompleted` with the whole `ChatAnswer`. With `ChatOptions.IncludeReasoning`, what a model reasons before it
+answers arrives as `ChatReasoningDelta`. It is no part of the answer: it is not stored, not given to the model again, and its citations are not checked.
 
 **Model.** The host implements `IChatModel`: context size, token count, streamed generation. The implementation applies the chat template and
 turns the model's own tool-call format into `ChatModelToolCall`.
@@ -1467,7 +1506,7 @@ Errors of the search and the model arrive as `ChatFailureException` with `ChatRe
 of text, tool calls, an exception after some pieces, or silence until the cancellation) or from a function of the request, and keeps the
 requests it got. `Info` and `TokenCounter` set its context window and tokenizer.
 
-**Not included:** a model runtime (see "Local chat models"), the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
+**Not included:** a model runtime (see "Local chat models" and "Chat models on a server"), the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
 sets `ChatOptions.ReplyLanguage` or `ChatTurnRequest.ReplyLanguage`).
 
 ## Local chat models
@@ -1504,6 +1543,16 @@ await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptio
 - Several folders are searched in their order, all of them before the folder of the application. What they do not have is taken from the
   application: a Vulkan pack still needs the files of `LLamaSharp.Backend.Cpu` there or in one of the folders.
 - The folders say where to look, not what to take: a Vulkan or CUDA build is used only when the first model asks for `GpuLayers`.
+- **Choosing the build.** LLamaSharp takes CUDA before Vulkan. `LlamaCppNativeLibrary.ChooseGpuBuild` asks the application instead, once, when the library
+  is loaded for a graphics processor. It gets the complete builds that were found (`GpuBuilds()`) and returns those to try, best first; a build may
+  also lie in a folder with a layout of its own. When none can be loaded, the build for the processor is used. `LoadedGpuBuild` says afterwards
+  which one it is. The processor part (`ggml-cpu`) still comes from the files of `LLamaSharp.Backend.Cpu`.
+  Keep all its folders (`avx`, `avx2`, `avx512`, `noavx`): without the one for this processor, no build for graphics processors can be loaded. The
+  model then runs on the processor, `Status.Warning` says so, and `LoadedGpuBuild` is null.
+
+  ```csharp
+  LlamaCppNativeLibrary.ChooseGpuBuild(found => [new LlamaCppBuild(LlamaCppBuildKind.Vulkan, @"C:\ProgramData\MyApp\packs\vulkan-1")]);
+  ```
 - The call counts for the whole process, also for `NativeLibraryConfig.Mtmd` of LLamaSharp. The last call before the first model wins; without
   folders it takes back an earlier one. A pack installed later is used after a restart.
 - The files run as code in the process. The engine checks that they are there, not what is in them and not their version: verify a download
@@ -1511,12 +1560,38 @@ await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptio
 
 **Residency.** `OpenAsync` checks the file, the runtime and the chat template and reads the vocabulary, so that tokens can be counted. The
 first answer loads the weights. Answers share them; each has its own context, only as large as its prompt and longest answer need.
-`IdleUnloadDelay` after the last answer, or with `UnloadAsync`, the weights are released. `Status` says whether the model is loaded.
+`IdleUnloadDelay` after the last answer, or with `UnloadAsync`, the weights are released. `Status` says whether the model is loaded. `LoadAsync` loads
+the weights before the first answer needs them, and `LlamaCppModelOptions.LoadProgress` receives the share that is loaded, also when an answer starts
+the load.
+
+**A budget per token.** `LlamaCppModelOptions.BeforeToken` is called before every token with the tokens and the time the answer has used. `false` ends
+the answer as its maximum would; what came so far stays, and the usage is reported. It may also wait, to slow an answer down or to pause it:
+
+```csharp
+BeforeToken = (budget, ct) => ValueTask.FromResult(budget.Elapsed < TimeSpan.FromSeconds(30))
+```
 
 **Graphics processor.** `GpuLayers` sets how many layers run there (`AllGpuLayers`: all). If none is available, the model runs on the processor and
 `Status.Warning` carries `ChatGpuUnavailable`. The native library is chosen once per process, by the first model: if that one asks for no
-graphics processor, later ones get none from Vulkan or CUDA either. `GpuIndex` counts in the current order of llama.cpp; to store a choice, use
-`GpuId` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)).
+graphics processor, later ones get none from Vulkan or CUDA either.
+
+- Without a choice the first **discrete** one is used, and an integrated one only when there is no other. `GpuIndex` counts in the current order of
+  llama.cpp; to store a choice, use `GpuId` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)).
+- `Status` says what the loaded model really uses: `Gpu` (the adapter, with `Kind` discrete or integrated), `GpuLayers` of `ModelLayers` (counted as
+  llama.cpp does, the output is one more layer), and `GpuMemoryBytes`, what the weights take of its memory as llama.cpp reports it. Each running
+  answer needs memory for its context besides. `GpuMemoryBytes` is null with `ConfigureNativeLibrary = false`: it is read from the native log.
+- `GpuFallback` says what happens when a graphics processor fails, because its driver was reset, it was removed or its memory is not enough:
+
+| `GpuFallback` | After a failure |
+|---|---|
+| `None` (default) | the answer fails with its code, and the next one tries the same graphics processor again |
+| `Processor` | the model is loaded again on the processor |
+| `NextGpu` | the model is loaded again on the next graphics processor, discrete ones first, and at last on the processor. This also replaces a missing `GpuId` |
+
+An answer that has not passed on anything yet begins again on the other device, and its caller notices only the time. An answer that has begun fails
+with `ChatModelFailed` or `ChatModelOutOfMemory`; the next one runs on the other device. `Status.Warning` then carries `ChatGpuFailed`. A failed
+graphics processor is left out until `UnloadAsync` is called; an idle unload does not bring it back. When the context of a second answer does
+not fit beside a running one, only that second answer fails.
 
 | Code | Meaning |
 |---|---|
@@ -1524,11 +1599,24 @@ graphics processor, later ones get none from Vulkan or CUDA either. `GpuIndex` c
 | `ChatModelLoadFailed` | the file is damaged, not readable or of an architecture this llama.cpp does not know |
 | `ChatModelOutOfMemory` | not enough memory for the weights or the context: a smaller model, a smaller `ContextTokens` or fewer `GpuLayers` can help |
 | `ChatRuntimeMissing` | no backend package for this platform, or its files cannot be loaded; on Linux often because the system package `libgomp1` is missing. The process must be restarted after installing one |
-| `ChatNativeFolderInvalid` | a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform (`Reason`; the folder is not named). The folders of an earlier call stay |
-| `ChatNativeFolderTooLate` | `UseFolders` was called with other folders after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` and the first model |
+| `ChatNativeFolderInvalid` | a build that `ChooseGpuBuild` returned is not complete, or a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform (`Reason`; the folder is not named). The folders of an earlier call stay |
+| `ChatNativeFolderTooLate` | `ChooseGpuBuild` was called, or `UseFolders` with other folders, after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` and the first model |
 | `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise |
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
 | `ChatModelFailed` | the generation failed |
+
+**Tests of an application.** `LlamaCppTestRuntime` opens a real `LlamaCppChatModel` without a native library, a model file or a graphics processor. The test
+says which GPUs there are and what the model writes; device choice, fallback, idle unloading, events and tool calls are the production code.
+
+```csharp
+var card = new GpuAdapter("gpu-1", "Test card") { Kind = GpuKind.Discrete };
+var runtime = new LlamaCppTestRuntime { Gpus = [card], Answer = _ => ["It", " works."] };
+await using var model = await runtime.OpenAsync(new LlamaCppModelOptions("none.gguf")
+{
+    GpuLayers = LlamaCppModelOptions.AllGpuLayers, GpuFallback = LlamaCppGpuFallback.Processor,
+});
+runtime.LoseGpu(card.Id);   // the next answer runs on the processor, and model.Status.Warning says so
+```
 
 **Tools.** `Info.SupportsTools` says whether the model can ask for tools; the orchestrator offers none to other models. It is true when the chat
 template in the file writes a call as JSON between `<tool_call>` and `</tool_call>` and the model has a token of its own for the beginning: Qwen 2.5,
@@ -1553,6 +1641,7 @@ Values out of range are refused with `ArgumentException` before anything is load
 `Info.SupportsReasoning` is true when the chat template writes a reasoning block between `<think>` and `</think>` (Qwen 3, DeepSeek-R1 and
 their distillations). `Thinking = false` then ends the prompt with an empty block, as these templates do when reasoning is turned off; `null`
 and `true` leave the prompt as the template writes it. `Thinking = true` on a model without reasoning is refused; `false` changes nothing there.
+The block is left out of the answer; with `ChatModelRequest.IncludeReasoning` its text arrives as `ChatModelReasoning`, piece by piece, before the answer.
 
 **Images.** `ProjectorPath` names the image projector of a vision model, its `mmproj` GGUF file; then `Info.SupportsImages` is true and
 `Info.ImageTokens` is `ImageTokens` (1024), the room the orchestrator keeps per image. Nothing of the projector is loaded by `OpenAsync` or
@@ -1574,8 +1663,8 @@ does not change, and answers to text go on.
 
 **Limits.**
 
-- Images: the path of a projector with letters other than ASCII is passed on by LLamaSharp as it is; whether llama.cpp opens it on Windows is
-  not tested. A model whose projector needs all tokens of an image in one batch (non-causal attention) can take images of at most 512 tokens.
+- Images: by their source code, LLamaSharp and llama.cpp open a projector whose path has letters other than ASCII on Windows too; this is not
+  tested. A model whose projector needs all tokens of an image in one batch (non-causal attention) can take images of at most 512 tokens.
   Tested with SmolVLM-256M-Instruct (Q8_0) on the processor only.
 - Tool calls in other formats are not read (Llama, Mistral, Gemma, Phi, models that write calls as XML). Such models get no tools.
 - A reasoning block is left out of the answer when it is written as `<think>...</think>` at the beginning. Other formats appear as text.
@@ -1584,10 +1673,76 @@ does not change, and answers to text go on.
 - Cancelling interrupts the processor at once. A graphics processor finishes its current work first: with Vulkan that usually took less than
   0.1 s; two slow cases (8 s and 44 s) are not explained yet.
 - `MaxParallelGenerations` lets answers take turns token by token: LLamaSharp computes one step at a time in the whole process.
+- `GpuFallback` needs a failure that llama.cpp reports. When a driver or llama.cpp itself ends the process, nothing can be caught; an application that
+  must survive this runs the model in a process of its own.
 - A context that does not fit into graphics memory is reported. A lack of memory during a generation could end the process inside the driver or
   llama.cpp; this is not tested.
 - The native log is not shown. An application that wants it configures `NativeLibraryConfig` of LLamaSharp and sets
   `ConfigureNativeLibrary = false`; `UseFolders` then has no effect.
+
+## Chat models on a server
+
+`ContextIndex.Engine.Chat.OpenAICompatible` has two models. Both send the whole prompt to the server the application names, stream the answer and need no
+third-party package.
+
+| | `OpenAICompatibleChatModel` | `OllamaChatModel` |
+|---|---|---|
+| Request | `POST {BaseUrl}/chat/completions`, server-sent events | `POST {BaseUrl}/api/chat`, one JSON object per line |
+| `BaseUrl`, for example | `https://llm.example/v1` | `http://localhost:11434` with `AllowInternalAddress` |
+| Context window | the server decides; `ContextTokens` must match it | `ContextTokens` is sent as `num_ctx` |
+| Prompt above the window | an error of most servers (`ChatPromptTooLong`); some cut it | `ChatPromptTooLong`; the package turns the cutting off |
+| `TopP`, `Seed` | yes | yes |
+| `TopK`, `MinP`, `RepeatPenalty` | refused: the interface has no such fields | yes |
+| `Thinking` with `SupportsReasoning` | `reasoning_effort`: `medium` or `none` | `think`: true or false |
+| Memory of the server | not changed | `KeepAlive` |
+
+Ollama also has an OpenAI-compatible interface, but it cannot set the context window there. Its default can be as small as 4,096 tokens, less than a prompt
+with passages often needs. Use `OllamaChatModel` for Ollama.
+
+**What a model can do** comes from the application: `ContextTokens`, `SupportsTools`, `SupportsReasoning`, `SupportsImages`. The server is not asked. A
+request that needs more is refused with `ArgumentException` before anything is sent. Reasoning is never part of the answer, neither
+from the separate fields of the servers nor from a leading `<think>...</think>` block. With `ChatModelRequest.IncludeReasoning` it arrives as
+`ChatModelReasoning` before the answer, as far as the server sends it.
+
+**Seed.** The seed is sent, but the server decides what it does with it: some ignore it, and answers computed together with others can differ. Do
+not rely on the same answer.
+
+**Token counts.** The tokenizer is on the server, so `CountTokens` estimates: about half too high for English text, so that a prompt rather has
+too few passages than too many. `ChatOrchestrator.MeasurePromptAsync` uses the same estimate. Give `TokenCounter` to count exactly. The counts of the server arrive as `ChatModelUsage`.
+
+**Differences between OpenAI-compatible servers.** `UseMaxCompletionTokens` sends the newer name of the length limit, `SendTemperature = false`
+leaves out the temperature for models that accept only their own, `RequestUsage = false` leaves out `stream_options`. A model that always reasons
+can refuse `reasoning_effort: none`; leave `SupportsReasoning` off for it.
+
+**Addresses.** The rules are those of the web search package. Without `AllowInternalAddress` only public addresses are reached, and only with
+https. With it, loopback, private and carrier-grade NAT addresses are allowed too, there also with http; a public address still needs https.
+Link-local addresses and cloud metadata services are always refused. The addresses of a name are checked when the connection is opened, and the
+connection goes to a checked one. No redirect is followed and no proxy is used. Set `AllowInternalAddress` only when somebody who may decide
+that named the address.
+
+**API key.** `GetApiKeyAsync` is asked once per answer. The key is sent as a bearer token to `BaseUrl` only. It is not part of the options, so
+`ToString()` cannot show it. What a server writes about an error is never passed on, because it can repeat parts of the key or the prompt: the
+code and the HTTP status say what happened.
+
+**Time limits and repetitions.** `ConnectTimeout` (15 seconds), `ResponseTimeout` until the first data (5 minutes, because a local server may load the
+model first), `StallTimeout` for a silence after that (2 minutes). The time the application takes between two updates does not count. A
+request is sent again up to `MaxRetries` (2) times when no connection was possible or the status was 408, 429, 500, 502, 503 or 504, after
+`RetryDelay` (1 second, doubled each time) or the `Retry-After` of the server; one above `MaxRetryDelay` (30 seconds) ends the attempts. A
+timeout and an answer that has begun are never repeated. Cancelling, leaving the loop over the updates and disposing the model close the
+connection, which ends the generation on most servers.
+
+| Code | When |
+|---|---|
+| `ChatServerKeyRefused` | status 401 or 403, or a key with characters that cannot be sent |
+| `ChatServerModelNotFound` | status 404: the model or the address is wrong |
+| `ChatServerAnswerInvalid` | the answer is not of the protocol, for example a web page |
+| `ChatPromptTooLong`, `ChatImageUnsupported` | the server says so; recognised by known words, because servers have no common codes |
+| `ChatModelFailed` | an error inside an answer that has begun, or an answer the server ended because of its content |
+| `WebAddressBlocked`, `WebUrlNotAllowed` | the address is not public and not allowed, or public without https |
+| `WebRateLimited`, `WebHttpError`, `WebRequestFailed`, `WebTimeout`, `WebResponseTooLarge` | the request failed; `WebHttpError` has the status |
+
+**Not tested** with real servers: the tests use a fake one that follows their documentation. `ChatImage` allows BMP files, which many servers do
+not read.
 
 ## Scheduling index runs
 
@@ -1670,6 +1825,7 @@ container: its objects are made with `new` or a static factory, take their ports
 | `Embeddings.Onnx` | `new OnnxEmbeddingProvider(model, source)` | Microsoft.ML.OnnxRuntime.Managed |
 | `Chat` | `new ChatOrchestrator(model, options)` | none |
 | `Chat.LlamaCpp` | `LlamaCppChatModel.OpenAsync(options)` | LLamaSharp |
+| `Chat.OpenAICompatible` | `new OpenAICompatibleChatModel(options)`, `new OllamaChatModel(options)` | none |
 | `Scheduling` | `new RunScheduler(new EngineRunExecutor(engine))`, then `RunAsync(ct)` | none |
 | `WebSearch` | `new SearxngSearchProvider(options)`, `new WebPageFetcher(options)`, `new WebSearchService(provider, fetcher)` | AngleSharp |
 | `Testing` | `new InMemoryIndexStore()` | xunit.v3.assert, xunit.v3.extensibility.core |

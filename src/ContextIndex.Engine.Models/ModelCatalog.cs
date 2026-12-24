@@ -26,7 +26,8 @@ public sealed class ModelCatalog : IModelCatalog
     /// <summary>The id of the default model for search by meaning.</summary>
     public const string DefaultSearchModelId = "multilingual-e5-small";
 
-    private static readonly Lazy<ModelCatalog> BuiltInCatalog = new(ReadBuiltIn);
+    private static readonly Lazy<ModelCatalog> BuiltInCatalog = new(() => Read("catalog.json"));
+    private static readonly Lazy<ModelCatalog> BuiltInChatCatalog = new(() => Read("chat-catalog.json"));
     private readonly Dictionary<string, ModelManifest> _byId = new(StringComparer.Ordinal);
 
     /// <summary>Creates a catalog and checks its models.</summary>
@@ -48,6 +49,12 @@ public sealed class ModelCatalog : IModelCatalog
     /// <summary>The models that come with this version of the engine.</summary>
     public static ModelCatalog BuiltIn => BuiltInCatalog.Value;
 
+    /// <summary>
+    /// Chat models for local use, smallest first, each one GGUF file (<see cref="ModelFormats.GgufChat"/>). They are a catalog of their own, so that
+    /// a list of <see cref="BuiltIn"/> keeps showing only models for search.
+    /// </summary>
+    public static ModelCatalog BuiltInChat => BuiltInChatCatalog.Value;
+
     /// <inheritdoc/>
     public IReadOnlyList<ModelManifest> Models { get; }
 
@@ -58,9 +65,9 @@ public sealed class ModelCatalog : IModelCatalog
         return _byId.GetValueOrDefault(id);
     }
 
-    private static ModelCatalog ReadBuiltIn()
+    private static ModelCatalog Read(string resource)
     {
-        using var stream = typeof(ModelCatalog).Assembly.GetManifestResourceStream("catalog.json")!;
+        using var stream = typeof(ModelCatalog).Assembly.GetManifestResourceStream(resource)!;
         return new ModelCatalog(JsonSerializer.Deserialize(stream, ModelJson.Default.ModelManifestArray)!);
     }
 }

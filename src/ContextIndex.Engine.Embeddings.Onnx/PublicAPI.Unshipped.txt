@@ -192,6 +192,7 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.MaxInputTokens.get -> 
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.OnnxEmbeddingProvider(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel! model, ContextIndex.Engine.Embeddings.IEmbeddingModelSource! source, ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions? options = null) -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.PreferredBatchSize.get -> int
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.ProbeKey.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.ProbeProblem.get -> ContextIndex.Engine.EngineMessage?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Space.get -> ContextIndex.Engine.Embeddings.VectorSpace!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.Unload() -> bool
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession

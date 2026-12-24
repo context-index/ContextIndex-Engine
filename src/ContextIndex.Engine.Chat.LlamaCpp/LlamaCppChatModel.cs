@@ -17,7 +17,8 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// JSON between <c>&lt;tool_call&gt;</c> and <c>&lt;/tool_call&gt;</c> (<see cref="ChatModelInfo.SupportsTools"/>); a grammar keeps a call to the
 /// offered names and their schemas. Models whose chat template writes a reasoning block between <c>&lt;think&gt;</c> and <c>&lt;/think&gt;</c>
 /// (<see cref="ChatModelInfo.SupportsReasoning"/>) can answer without reasoning (<see cref="ChatModelRequest.Thinking"/> false): the prompt then
-/// ends with an empty block, as the templates of these models write it when reasoning is turned off.
+/// ends with an empty block, as the templates of these models write it when reasoning is turned off. The block is left out of the answer and
+/// passed on as <see cref="ChatModelReasoning"/> when the request asks for it.
 /// </summary>
 public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 {
@@ -35,9 +36,14 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 
     // Guards the fields below, also while the weights are loaded.
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private ILlamaWeights? _weights;
-    private int _users;
+    private LoadedModel? _loaded;
     private long _lastUse;
+
+    // Weights whose graphics processor failed, as long as other answers still hold them.
+    private int _retired;
+
+    // The graphics processors that failed (LlamaTarget.Key), with the code of the failure.
+    private readonly Dictionary<string, string> _failed = new(StringComparer.Ordinal);
 
     private volatile LlamaCppModelStatus _status = new(false, false, TimeSpan.Zero);
     private int _disposed;
@@ -127,7 +133,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfLessThan(request.MaxOutputTokens, 1);
         ObjectDisposedException.ThrowIf(_disposed != 0, this);
-        CheckSampling(request);
+        SamplingRules.Check(request);
         if (request.Thinking == true && !Info.SupportsReasoning)
         {
             throw new ArgumentException("The model cannot reason: Thinking must not be true.", nameof(request));
@@ -154,7 +160,31 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         return GenerateCoreAsync(request, usesTools, grammar, images, cancellationToken);
     }
 
-    /// <summary>Releases the memory of the weights now, unless an answer is being generated. The next answer loads them again.</summary>
+    /// <summary>
+    /// Loads the weights now, so that the first answer does not wait for them; returns at once when they are in memory. They stay for
+    /// <see cref="LlamaCppModelOptions.IdleUnloadDelay"/>: with <see cref="TimeSpan.Zero"/> they leave again at once.
+    /// </summary>
+    /// <param name="cancellationToken">Ends the load.</param>
+    /// <exception cref="ChatFailureException">With one of the codes of <see cref="OpenAsync(LlamaCppModelOptions, CancellationToken)"/>.</exception>
+    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposing.Token);
+        await UnlessDisposedAsync(_slots.WaitAsync(linked.Token), cancellationToken);
+        try
+        {
+            await ReleaseAsync(await AcquireAsync(cancellationToken, linked.Token));
+        }
+        finally
+        {
+            _slots.Release();
+        }
+    }
+
+    /// <summary>
+    /// Releases the memory of the weights now, unless an answer is being generated. The next answer loads them again, and also tries a graphics
+    /// processor again that failed before.
+    /// </summary>
     /// <returns>Whether the weights are out of memory.</returns>
     public Task<bool> UnloadAsync(CancellationToken cancellationToken = default) => UnloadAsync(ModelUnloadReason.Requested, cancellationToken);
 
@@ -164,11 +194,12 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            if (_users > 0)
+            if (_loaded is { Users: > 0 } || _retired > 0)
             {
                 return false;
             }
             unloaded = Unload();
+            _failed.Clear();
             return true;
         }
         finally
@@ -198,43 +229,6 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         lock (_vocabularyLock)
         {
             _vocabulary.Dispose();
-        }
-    }
-
-    /// <summary>
-    /// Refuses sampling values the runtime cannot honour, so that none is silently ignored. A temperature of 0 always takes the most likely
-    /// token: top-p, top-k and min-p would have no effect, the repeat penalty still has one.
-    /// </summary>
-    private static void CheckSampling(ChatModelRequest request)
-    {
-        if (double.IsNaN(request.Temperature))
-        {
-            throw new ArgumentException("The temperature is not a number.", nameof(request));
-        }
-        if (request.TopP is { } topP && !(topP > 0 && topP <= 1))
-        {
-            throw new ArgumentException("TopP must be above 0 and at most 1.", nameof(request));
-        }
-        if (request.TopK is < 1)
-        {
-            throw new ArgumentException("TopK must be at least 1.", nameof(request));
-        }
-        if (request.MinP is { } minP && !(minP >= 0 && minP <= 1))
-        {
-            throw new ArgumentException("MinP must be from 0 to 1.", nameof(request));
-        }
-        if (request.RepeatPenalty is { } penalty && !(penalty > 0 && double.IsFinite(penalty)))
-        {
-            throw new ArgumentException("RepeatPenalty must be a finite number above 0.", nameof(request));
-        }
-        if (request.Seed is < 0)
-        {
-            throw new ArgumentException("Seed must be 0 or more.", nameof(request));
-        }
-        if (request.Temperature <= 0 && (request.TopP is not null || request.TopK is not null || request.MinP is not null))
-        {
-            throw new ArgumentException(
-                "TopP, TopK and MinP need a temperature above 0: with 0 the most likely token is always taken.", nameof(request));
         }
     }
 
@@ -338,64 +332,165 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     EngineMessageCodes.ChatPromptTooLong, ("Tokens", promptTokens), ("MaxTokens", Info.ContextTokens - 1)));
             }
 
-            var weights = await AcquireAsync(cancellationToken, token);
-            try
+            bool again;
+            do
             {
-                // The images are counted once the projector has read them; a failure leaves the weights loaded and usable for text.
-                using var imagePrompt = images.Count == 0 ? null : await RunAsync(() => Vision(weights).Prepare(prompt, images, token), cancellationToken, token);
-                if (imagePrompt is not null)
+                var attempt = new Attempt();
+                await foreach (var update in AnswerAsync(attempt, request, prompt, promptTokens, maxTokens, usesTools, grammar, images, token, cancellationToken))
                 {
-                    promptTokens = imagePrompt.Tokens;
-                    maxTokens = Math.Min(request.MaxOutputTokens, Info.ContextTokens - promptTokens);
-                    if (maxTokens <= 0)
-                    {
-                        throw new ChatFailureException(EngineMessage.Create(
-                            EngineMessageCodes.ChatPromptTooLong, ("Tokens", promptTokens), ("MaxTokens", Info.ContextTokens - 1)));
-                    }
-                }
-                var settings = new GenerationSettings(promptTokens + maxTokens, _options.EffectiveThreads, request.Temperature)
-                {
-                    TopP = request.TopP, TopK = request.TopK, MinP = request.MinP, RepeatPenalty = request.RepeatPenalty,
-                    Seed = request.Seed,
-                };
-                using var generation = await RunAsync(
-                    () => imagePrompt is null ? weights.Start(prompt, settings) : Vision(weights).Start(imagePrompt, settings), cancellationToken, token);
-                var reader = new AnswerReader(_options.StopSequences, prompt, usesTools);
-                var constrained = false;
-                var outputTokens = 0;
-                while (outputTokens < maxTokens && !reader.Ended)
-                {
-                    var piece = await RunAsync(() => generation.Next(token), cancellationToken, token);
-                    if (piece is null)
-                    {
-                        break;
-                    }
-                    outputTokens++;
-                    foreach (var update in reader.Add(piece))
-                    {
-                        yield return update;
-                    }
-                    if (grammar is not null && constrained != reader.InCall)
-                    {
-                        constrained = reader.InCall;
-                        var next = constrained ? grammar : null;
-                        await RunAsync(() => { generation.Constrain(next); return true; }, cancellationToken, token);
-                    }
-                }
-                foreach (var update in reader.Finish())
-                {
+                    attempt.HasOutput = true;
                     yield return update;
                 }
-                yield return new ChatModelUsage(promptTokens, outputTokens);
+                again = attempt.BeginAgain;
             }
-            finally
-            {
-                await ReleaseAsync();
-            }
+            while (again);
         }
         finally
         {
             _slots.Release();
+        }
+    }
+
+    /// <summary>
+    /// One try to answer. When the graphics processor fails before anything was passed on, it ends with <see cref="Attempt.BeginAgain"/>; the
+    /// memory is free by then, and the next try gets another device.
+    /// </summary>
+    private async IAsyncEnumerable<ChatModelUpdate> AnswerAsync(
+        Attempt attempt, ChatModelRequest request, string prompt, int promptTokens, int maxTokens, bool usesTools, string? grammar,
+        IReadOnlyList<ChatImage> images, CancellationToken token, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var loaded = await AcquireAsync(cancellationToken, token);
+        var weights = loaded.Weights;
+        try
+        {
+            // The images are counted once the projector has read them; a failure leaves the weights loaded and usable for text.
+            using var imagePrompt = images.Count == 0 ? null : await RunAsync(() => Vision(weights).Prepare(prompt, images, token), cancellationToken, token);
+            if (imagePrompt is not null)
+            {
+                promptTokens = imagePrompt.Tokens;
+                maxTokens = Math.Min(request.MaxOutputTokens, Info.ContextTokens - promptTokens);
+                if (maxTokens <= 0)
+                {
+                    throw new ChatFailureException(EngineMessage.Create(
+                        EngineMessageCodes.ChatPromptTooLong, ("Tokens", promptTokens), ("MaxTokens", Info.ContextTokens - 1)));
+                }
+            }
+            var started = _options.TimeProvider.GetTimestamp();
+            var settings = new GenerationSettings(promptTokens + maxTokens, _options.EffectiveThreads, request.Temperature)
+            {
+                TopP = request.TopP, TopK = request.TopK, MinP = request.MinP, RepeatPenalty = request.RepeatPenalty,
+                Seed = request.Seed,
+            };
+            using var generation = await UnlessDeviceFailsAsync(
+                () => imagePrompt is null ? weights.Start(prompt, settings) : Vision(weights).Start(imagePrompt, settings),
+                loaded, attempt, starting: true, cancellationToken, token);
+            if (generation is null)
+            {
+                yield break;
+            }
+            var reader = new AnswerReader(_options.StopSequences, prompt, usesTools, request.IncludeReasoning);
+            var constrained = false;
+            var outputTokens = 0;
+            while (outputTokens < maxTokens && !reader.Ended)
+            {
+                if (_options.BeforeToken is { } beforeToken)
+                {
+                    var budget = new LlamaCppTokenBudget(promptTokens, outputTokens, maxTokens, _options.TimeProvider.GetElapsedTime(started));
+                    var goOn = beforeToken(budget, token).AsTask();
+                    await UnlessDisposedAsync(goOn, cancellationToken);
+                    if (!await goOn)
+                    {
+                        break;
+                    }
+                }
+                var piece = await UnlessDeviceFailsAsync(
+                    () => generation.Next(token), loaded, attempt, starting: false, cancellationToken, token);
+                if (attempt.BeginAgain)
+                {
+                    yield break;
+                }
+                if (piece is null)
+                {
+                    break;
+                }
+                outputTokens++;
+                foreach (var update in reader.Add(piece))
+                {
+                    yield return update;
+                }
+                if (grammar is not null && constrained != reader.InCall)
+                {
+                    constrained = reader.InCall;
+                    var next = constrained ? grammar : null;
+                    await RunAsync(() => { generation.Constrain(next); return true; }, cancellationToken, token);
+                }
+            }
+            foreach (var update in reader.Finish())
+            {
+                yield return update;
+            }
+            yield return new ChatModelUsage(promptTokens, outputTokens);
+        }
+        finally
+        {
+            await ReleaseAsync(loaded);
+        }
+    }
+
+    /// <summary>
+    /// Runs work on the device of the weights. When it fails and the options allow another device, the weights are given up. Null with
+    /// <see cref="Attempt.BeginAgain"/> then says that the answer can begin again; otherwise the failure is passed on.
+    /// </summary>
+    private async Task<T?> UnlessDeviceFailsAsync<T>(
+        Func<T?> work, LoadedModel loaded, Attempt attempt, bool starting, CancellationToken caller, CancellationToken token)
+        where T : class
+    {
+        try
+        {
+            return await RunAsync(work, caller, token);
+        }
+        catch (ChatFailureException failure) when (loaded.Target.IsGpu && MayRunElsewhere(failure))
+        {
+            if (!await GiveUpAsync(loaded, failure, starting) || attempt.HasOutput)
+            {
+                throw;
+            }
+            attempt.BeginAgain = true;
+            return null;
+        }
+    }
+
+    /// <summary>Whether the failure can be one of the device: a missing file or runtime is missing everywhere.</summary>
+    private bool MayRunElsewhere(ChatFailureException failure) =>
+        _options.GpuFallback != LlamaCppGpuFallback.None && failure.ErrorCode
+            is EngineMessageCodes.ChatModelFailed or EngineMessageCodes.ChatModelLoadFailed or EngineMessageCodes.ChatModelOutOfMemory;
+
+    /// <summary>Gives up weights whose graphics processor failed: the next answer loads the model elsewhere. The last user releases them.</summary>
+    /// <returns>Whether another device is used from now on.</returns>
+    private async Task<bool> GiveUpAsync(LoadedModel loaded, ChatFailureException failure, bool starting)
+    {
+        await _gate.WaitAsync(CancellationToken.None);
+        try
+        {
+            if (loaded.IsRetired)
+            {
+                return true;
+            }
+            // Another answer took the memory; the graphics processor is well, and this one can be asked again later.
+            if (starting && failure.ErrorCode == EngineMessageCodes.ChatModelOutOfMemory && loaded.Users > 1)
+            {
+                return false;
+            }
+            loaded.IsRetired = true;
+            _retired++;
+            _failed[loaded.Target.Key] = failure.ErrorCode;
+            _loaded = null;
+            _status = NotLoaded(_status);
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -411,65 +506,104 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         }
     }
 
-    private async Task<ILlamaWeights> AcquireAsync(CancellationToken caller, CancellationToken token)
+    private async Task<LoadedModel> AcquireAsync(CancellationToken caller, CancellationToken token)
     {
         await UnlessDisposedAsync(_gate.WaitAsync(token), caller);
-        ModelLoadMeasured? measured = null;
+        var measured = new List<ModelLoadMeasured>();
         try
         {
-            if (_weights is null)
-            {
-                var started = _options.TimeProvider.GetTimestamp();
-                try
-                {
-                    _weights = await RunAsync(() => _backend.LoadWeights(_options, token), caller, token);
-                }
-                catch (Exception exception)
-                {
-                    var duration = _options.TimeProvider.GetElapsedTime(started);
-                    measured = exception is OperationCanceledException
-                        ? new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Cancelled, duration)
-                        : new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Failed, duration)
-                        {
-                            ErrorCode = exception is IEngineMessageException engine ? engine.ErrorCode : exception.GetType().Name,
-                        };
-                    throw;
-                }
-                _status = new LlamaCppModelStatus(true, _weights.UsesGpu, _options.TimeProvider.GetElapsedTime(started))
-                {
-                    Warning = _options.GpuLayers > 0 && !_weights.UsesGpu
-                        ? new EngineMessage(_options.GpuId is null ? EngineMessageCodes.ChatGpuUnavailable : EngineMessageCodes.GpuAdapterMissing)
-                        : null,
-                };
-                measured = new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Loaded, _status.LoadTime) { Devices = 1, UsesGpu = _weights.UsesGpu };
-            }
-            _users++;
-            return _weights;
+            _loaded ??= await LoadWeightsAsync(measured, caller, token);
+            _loaded.Users++;
+            return _loaded;
         }
         finally
         {
             _gate.Release();
-            if (measured is not null)
+            foreach (var load in measured)
             {
-                _options.Events?.Publish(measured);
+                _options.Events?.Publish(load);
             }
         }
     }
 
-    private async Task ReleaseAsync()
+    /// <summary>Loads the weights on the first device that takes them. Called while <see cref="_gate"/> is held.</summary>
+    private async Task<LoadedModel> LoadWeightsAsync(List<ModelLoadMeasured> measured, CancellationToken caller, CancellationToken token)
     {
-        var unloaded = false;
+        GpuPlan? plan = null;
+        var failedNow = new List<string>();
+        for (var attempt = 0; ; attempt++)
+        {
+            var started = _options.TimeProvider.GetTimestamp();
+            try
+            {
+                plan ??= await RunAsync(
+                    () => GpuChoice.Plan(_options, _options.GpuLayers > 0 ? _backend.Gpus(_options) : [], _failed.Keys), caller, token);
+                var target = plan.Targets[attempt];
+                var progress = new LoadReporter(_options.LoadProgress, target.Gpu);
+                progress.Report(0);
+                var weights = await RunAsync(() => _backend.LoadWeights(_options, target, progress.Report, token), caller, token);
+                progress.Report(1);
+                var usesGpu = weights.GpuLayers > 0;
+                _status = new LlamaCppModelStatus(true, usesGpu, _options.TimeProvider.GetElapsedTime(started))
+                {
+                    Warning = _failed.Count > 0 && _options.GpuLayers > 0
+                        ? EngineMessage.Create(EngineMessageCodes.ChatGpuFailed, ("Error", _failed.Values.Last()))
+                        : plan.Warning is { } code ? new EngineMessage(code) : null,
+                    Gpu = usesGpu ? target.Gpu : null,
+                    GpuLayers = weights.GpuLayers,
+                    ModelLayers = weights.Layers,
+                    GpuMemoryBytes = weights.GpuMemoryBytes,
+                };
+                measured.Add(new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Loaded, _status.LoadTime) { Devices = 1, UsesGpu = usesGpu });
+                return new LoadedModel(weights, target);
+            }
+            catch (Exception exception)
+            {
+                var duration = _options.TimeProvider.GetElapsedTime(started);
+                measured.Add(exception is OperationCanceledException
+                    ? new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Cancelled, duration)
+                    : new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Failed, duration)
+                    {
+                        ErrorCode = exception is IEngineMessageException engine ? engine.ErrorCode : exception.GetType().Name,
+                    });
+                if (exception is ChatFailureException failure && MayRunElsewhere(failure) && plan is not null && attempt + 1 < plan.Targets.Count)
+                {
+                    _failed[plan.Targets[attempt].Key] = failure.ErrorCode;
+                    failedNow.Add(plan.Targets[attempt].Key);
+                    continue;
+                }
+                // It loads nowhere, or was cancelled: that says nothing about the graphics processors.
+                failedNow.ForEach(key => _failed.Remove(key));
+                throw;
+            }
+        }
+    }
+
+    private async Task ReleaseAsync(LoadedModel loaded)
+    {
+        ModelUnloadReason? reason = null;
         await _gate.WaitAsync();
         try
         {
             _lastUse = _options.TimeProvider.GetTimestamp();
-            if (--_users > 0 || _options.IdleUnloadDelay == Timeout.InfiniteTimeSpan)
+            loaded.Users--;
+            if (loaded.IsRetired)
+            {
+                if (loaded.Users == 0)
+                {
+                    _retired--;
+                    reason = ModelUnloadReason.DeviceLost;
+                    loaded.Weights.Dispose();
+                }
+                return;
+            }
+            if (loaded.Users > 0 || _options.IdleUnloadDelay == Timeout.InfiniteTimeSpan)
             {
                 return;
             }
             if (_options.IdleUnloadDelay == TimeSpan.Zero)
             {
-                unloaded = Unload();
+                reason = Unload() ? ModelUnloadReason.Idle : null;
             }
             else
             {
@@ -479,7 +613,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         finally
         {
             _gate.Release();
-            PublishUnloaded(unloaded, ModelUnloadReason.Idle);
+            PublishUnloaded(reason is not null, reason ?? ModelUnloadReason.Idle);
         }
     }
 
@@ -490,7 +624,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         try
         {
             // An answer may have ended after this timer fired: it started the timer again.
-            if (_users == 0 && _options.TimeProvider.GetElapsedTime(_lastUse) >= _options.IdleUnloadDelay)
+            if (_loaded is { Users: 0 } && _options.TimeProvider.GetElapsedTime(_lastUse) >= _options.IdleUnloadDelay)
             {
                 unloaded = Unload();
             }
@@ -505,12 +639,15 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// <summary>Returns whether weights were in memory.</summary>
     private bool Unload()
     {
-        var loaded = _weights is not null;
-        _weights?.Dispose();
-        _weights = null;
-        _status = _status with { IsLoaded = false, UsesGpu = false };
-        return loaded;
+        var loaded = _loaded;
+        _loaded = null;
+        _status = NotLoaded(_status);
+        loaded?.Weights.Dispose();
+        return loaded is not null;
     }
+
+    private static LlamaCppModelStatus NotLoaded(LlamaCppModelStatus status) =>
+        status with { IsLoaded = false, UsesGpu = false, Gpu = null, GpuLayers = 0, GpuMemoryBytes = null };
 
     private void PublishUnloaded(bool unloaded, ModelUnloadReason reason)
     {
@@ -541,5 +678,53 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             ObjectDisposedException.ThrowIf(_disposed != 0, this);
             throw;
         }
+    }
+
+    /// <summary>Weights in memory. The fields that change are guarded by <see cref="_gate"/>.</summary>
+    private sealed class LoadedModel(ILlamaWeights weights, LlamaTarget target)
+    {
+        public ILlamaWeights Weights => weights;
+
+        public LlamaTarget Target => target;
+
+        /// <summary>The answers that use them now.</summary>
+        public int Users { get; set; }
+
+        /// <summary>The graphics processor failed: no new answer gets them.</summary>
+        public bool IsRetired { get; set; }
+    }
+
+    /// <summary>Passes on the progress of one load in steps of a percent. llama.cpp calls it, and no exception may go through native code.</summary>
+    private sealed class LoadReporter(IProgress<LlamaCppLoadProgress>? receiver, GpuAdapter? gpu)
+    {
+        private int _percent = -1;
+
+        public void Report(double share)
+        {
+            var percent = double.IsNaN(share) ? 0 : (int)(Math.Clamp(share, 0, 1) * 100);
+            if (receiver is null || percent <= _percent)
+            {
+                return;
+            }
+            _percent = percent;
+            try
+            {
+                receiver.Report(new LlamaCppLoadProgress(percent / 100.0) { Gpu = gpu });
+            }
+            catch (Exception)
+            {
+                // A display that fails does not end the load.
+            }
+        }
+    }
+
+    /// <summary>One try to generate an answer.</summary>
+    private sealed class Attempt
+    {
+        /// <summary>Something was passed on, so the answer cannot begin again.</summary>
+        public bool HasOutput { get; set; }
+
+        /// <summary>The device failed before that; another one is used now.</summary>
+        public bool BeginAgain { get; set; }
     }
 }

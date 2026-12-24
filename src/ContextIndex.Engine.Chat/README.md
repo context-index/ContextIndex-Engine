@@ -100,13 +100,14 @@ Details: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine
 
 ## What it needs
 
-- A model behind `IChatModel`: write the adapter, or use `ContextIndex.Engine.Chat.LlamaCpp` for a local GGUF file. The package contains no model and no model runtime.
+- A model behind `IChatModel`: write the adapter, or use `ContextIndex.Engine.Chat.LlamaCpp` for a local GGUF file or `ContextIndex.Engine.Chat.OpenAICompatible` for a model on a server. The package contains no model and no model runtime.
 - `ContextIndex.Engine` and a store package with an index to search.
 - An approval port (`IToolApproval`) when you register tools. No native file, no network access.
 
 ## Related packages
 
 - [`ContextIndex.Engine.Chat.LlamaCpp`](https://www.nuget.org/packages/ContextIndex.Engine.Chat.LlamaCpp): a local GGUF chat model as `IChatModel`
+- [`ContextIndex.Engine.Chat.OpenAICompatible`](https://www.nuget.org/packages/ContextIndex.Engine.Chat.OpenAICompatible): a chat model on a server (OpenAI-compatible, Ollama) as `IChatModel`
 - [`ContextIndex.Engine`](https://www.nuget.org/packages/ContextIndex.Engine): the index the answers come from
 - [`ContextIndex.Engine.Embeddings.Onnx`](https://www.nuget.org/packages/ContextIndex.Engine.Embeddings.Onnx): search by meaning, so that the retrieval finds more
 - [`ContextIndex.Engine.Store.Sqlite`](https://www.nuget.org/packages/ContextIndex.Engine.Store.Sqlite): `SqliteConversationStore`, conversations that survive a restart

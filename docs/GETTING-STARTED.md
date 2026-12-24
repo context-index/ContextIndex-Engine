@@ -153,7 +153,7 @@ The sample [SemanticSearch](../samples/SemanticSearch/README.md) is this, comple
 | You want | Read |
 |---|---|
 | to see more complete programs | [samples/](../samples/README.md): index and search, search by meaning, chat with tool approval, a scheduled reindex, documents and code |
-| answers with citations from a language model | `ContextIndex.Engine.Chat` (the orchestrator, you bring the model) and `ContextIndex.Engine.Chat.LlamaCpp` (a local GGUF model); [PACKAGES.md#chat](PACKAGES.md#chat) |
+| answers with citations from a language model | `ContextIndex.Engine.Chat` (the orchestrator, you bring the model) and `ContextIndex.Engine.Chat.LlamaCpp` (a local GGUF model) or `ContextIndex.Engine.Chat.OpenAICompatible` (a model on a server); [PACKAGES.md#chat](PACKAGES.md#chat) |
 | the index kept up to date while the app runs | `ContextIndex.Engine.Scheduling` (file watching, rescans, retries) and `ContextIndex.Engine.Hosting` (the engine in a .NET generic host) |
 | a shared index in a server database | `ContextIndex.Engine.Store.PostgreSql` (needs pgvector) |
 | to download and check model files | `ContextIndex.Engine.Models` |
