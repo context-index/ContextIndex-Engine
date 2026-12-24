@@ -24,6 +24,7 @@ internal static partial class ManifestRules
     /// <summary>Far above every model.</summary>
     private const int MaxContextTokens = 100_000_000;
     private const int MaxModelDimension = 10_000;
+    private const int MaxEmbeddingLength = 1_000_000;
 
     public static bool IsValidId(string? id) => id is not null && Id().IsMatch(id) && IsValidName(id);
 
@@ -65,7 +66,9 @@ internal static partial class ManifestRules
         }
         if (manifest.Chat is { } chat
             && !(IsWithin(chat.ContextTokens, MaxContextTokens) && IsWithin(chat.Layers, MaxModelDimension)
-                && IsWithin(chat.KeyValueHeads, MaxModelDimension) && IsWithin(chat.HeadSize, MaxModelDimension)))
+                && IsWithin(chat.KeyValueHeads, MaxModelDimension) && IsWithin(chat.HeadSize, MaxModelDimension)
+                && IsWithin(chat.AttentionHeads, MaxModelDimension) && IsWithin(chat.EmbeddingLength, MaxEmbeddingLength)
+                && IsWithin(chat.VocabularyTokens, MaxContextTokens)))
         {
             throw ModelException.InvalidManifest("a number of the chat model is not possible");
         }
@@ -96,6 +99,27 @@ internal static partial class ManifestRules
         {
             throw ModelException.InvalidManifest("a file has the name of a folder");
         }
+        CheckRoles(manifest);
+    }
+
+    /// <summary>A runtime gets one model and at most one projector, so a manifest that names more, or a projector alone, is a mistake.</summary>
+    private static void CheckRoles(ModelManifest manifest)
+    {
+        if (manifest.Files.Any(file => file.Role is { } role && !Role().IsMatch(role)))
+        {
+            throw ModelException.InvalidManifest("the role of a file is not allowed");
+        }
+        var models = manifest.Files.Where(file => file.Role == ModelFileRoles.Model).ToList();
+        var projectors = manifest.Files.Where(file => file.Role == ModelFileRoles.Projector).ToList();
+        if (models.Count > 1 || projectors.Count > models.Count)
+        {
+            throw ModelException.InvalidManifest("it names two models or projectors, or a projector without the model");
+        }
+        if (manifest.EngineFormat == ModelFormats.GgufChat
+            && models.Concat(projectors).Any(file => !file.Path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw ModelException.InvalidManifest("the model or its projector is no GGUF file");
+        }
     }
 
     /// <summary>Both manifests pin the same content at the same places.</summary>
@@ -121,6 +145,9 @@ internal static partial class ManifestRules
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}\z")]
     private static partial Regex Application();
+
+    [GeneratedRegex(@"^[a-z][a-z0-9-]{0,31}\z")]
+    private static partial Regex Role();
 
     [GeneratedRegex(@"^[0-9a-f]{40}\z")]
     private static partial Regex Commit();

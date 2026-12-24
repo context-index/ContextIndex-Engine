@@ -15,6 +15,8 @@
   <ItemGroup>
     <Compile Include="..\Shared\Hardware\*.cs" LinkBase="Hardware" />
     <Compile Include="..\Shared\Chat\*.cs" LinkBase="Chat" />
+    <!-- The same estimate as in ContextIndex.Engine.Models, which knows a model before its download. -->
+    <Compile Include="..\Shared\ChatMemoryRules.cs" LinkBase="Chat" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="LLamaSharp" />

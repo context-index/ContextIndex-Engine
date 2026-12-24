@@ -4,7 +4,8 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Models: chat models, records, adoption, removal
 
-Status: proposal. Nothing on this page is implemented, and the open questions are not decided. The code was read at commit `4d79e7f` (after
+Status: proposal. Implemented are only the format `gguf-chat-1`, `ModelCatalog.BuiltInChat`, and roles, facts and a memory estimate in the form
+of [GGUF chat models](GGUF-CATALOG.md). The rest is not, and the open questions are not decided. The code was read at commit `4d79e7f` (after
 0.1.0-preview.4). Statements about Hugging Face were checked against its public API on 2026-12-23.
 
 `ContextIndex.Engine.Models` installs embedding models in ONNX form into a folder of its own layout. An application that also runs chat models,

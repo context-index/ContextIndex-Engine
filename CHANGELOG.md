@@ -136,6 +136,18 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   and with `CacheBytes` the memory of an answer, all known before the download. The models of `ModelCatalog.BuiltInChat` have them.
   `ToString()`, the equality and the JSON of `ModelManifest` include the new member; older versions of the engine ignore it in `model.json`.
 
+### Local chat models: the image projector and the memory in the catalog
+
+New in `ContextIndex.Engine.Models`; nothing is changed or removed, and older versions ignore the new values in `model.json`.
+
+- `ModelFile.Role` with `ModelFileRoles` (`Model`, `Projector`) and `ModelManifest.FileOf`: a manifest names the file to open and the image projector of a
+  vision model. Both are downloaded, checked and installed together. Manifests without roles stay valid.
+- `ModelManifest.EstimateChatMemory` with `ChatModelMemory`: the memory for weights, answers, buffers and projector, known before the download, by the rules the
+  loader of `ContextIndex.Engine.Chat.LlamaCpp` uses. `ChatModelMemory.FitsOn` says whether the whole model fits on a GPU under the `ResourceLimits` it will
+  run with.
+- `ChatModelFacts.AttentionHeads`, `EmbeddingLength` and `VocabularyTokens`: the facts the estimate needs besides. The models of `ModelCatalog.BuiltInChat` have
+  them. `docs/PACKAGES.md`, "Installing models".
+
 ## 0.1.0-preview.5 (2026-12-24)
 
 New public API, no change of existing signatures, stored data or schema versions. An index rebuild is required only for the models under

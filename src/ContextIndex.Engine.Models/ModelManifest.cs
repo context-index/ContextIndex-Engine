@@ -21,6 +21,16 @@ public static class ModelFormats
     public const string GgufChat = "gguf-chat-1";
 }
 
+/// <summary>What a file of a model is for (<see cref="ModelFile.Role"/>). An application can use other names of its own.</summary>
+public static class ModelFileRoles
+{
+    /// <summary>The file a runtime opens; of a model in several parts the first one.</summary>
+    public const string Model = "model";
+
+    /// <summary>The image projector of a chat model that reads images (its <c>mmproj</c> file).</summary>
+    public const string Projector = "projector";
+}
+
 /// <summary>A file of a model, pinned by its checksum.</summary>
 /// <param name="Path">Where the file lies in the folder of the model: relative, with <c>/</c> between the parts.</param>
 /// <param name="Sha256">The SHA-256 of the content, 64 hexadecimal digits.</param>
@@ -29,6 +39,12 @@ public sealed record ModelFile(string Path, string Sha256, long SizeBytes)
 {
     /// <summary>The path in the repository; null when it is the same as <see cref="Path"/>.</summary>
     public string? RemotePath { get; init; }
+
+    /// <summary>
+    /// What the file is for (<see cref="ModelFileRoles"/>): 1 to 32 lower-case letters, digits and <c>-</c>, starting with a letter. Null: not said. It is
+    /// no part of what is installed: a manifest with other roles pins the same files.
+    /// </summary>
+    public string? Role { get; init; }
 }
 
 /// <summary>The licence of a model.</summary>
@@ -62,6 +78,15 @@ public sealed record ChatModelFacts
 
     /// <summary>The size of one head.</summary>
     public int? HeadSize { get; init; }
+
+    /// <summary>The attention heads of one layer; when the layers differ, the largest number.</summary>
+    public int? AttentionHeads { get; init; }
+
+    /// <summary>The numbers that stand for one token between the layers (the embedding length).</summary>
+    public int? EmbeddingLength { get; init; }
+
+    /// <summary>The tokens of the vocabulary.</summary>
+    public int? VocabularyTokens { get; init; }
 
     /// <summary>
     /// The memory of the keys and values of one answer with a context window of this size, stored with 16 bits as
@@ -110,6 +135,36 @@ public sealed record ModelManifest
     /// <summary>The size of all files.</summary>
     [JsonIgnore]
     public long TotalBytes => Files.Sum(file => file.SizeBytes);
+
+    /// <summary>The first file with this role (<see cref="ModelFile.Role"/>); null: no file says it has it.</summary>
+    /// <param name="role">For example <see cref="ModelFileRoles.Projector"/>.</param>
+    public ModelFile? FileOf(string role)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(role);
+        return Files.FirstOrDefault(file => file.Role == role);
+    }
+
+    /// <summary>
+    /// What a chat model needs in memory when <c>ContextIndex.Engine.Chat.LlamaCpp</c> runs it whole on one device, estimated without its files. Null: this
+    /// is no chat model, or one of its facts for the estimate is missing (all of <see cref="Chat"/> but <see cref="ChatModelFacts.ContextTokens"/>).
+    /// </summary>
+    /// <param name="contextTokens">The context window of an answer. A model trained for less is counted with its own maximum.</param>
+    /// <param name="parallelAnswers">The answers at the same time, each with a context of its own.</param>
+    public ChatModelMemory? EstimateChatMemory(int contextTokens, int parallelAnswers = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(contextTokens, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(parallelAnswers, 1);
+        if (Chat is not { Layers: { } layers, KeyValueHeads: { } pairs, HeadSize: { } size, AttentionHeads: { } heads, EmbeddingLength: { } width,
+            VocabularyTokens: { } vocabulary })
+        {
+            return null;
+        }
+        var cells = ChatMemoryRules.Cells(Math.Min(contextTokens, Chat.ContextTokens ?? int.MaxValue));
+        var cache = (Int128)(2 * sizeof(short)) * pairs * size * layers * cells * parallelAnswers;
+        var overhead = ChatMemoryRules.RuntimeBytes + ChatMemoryRules.ComputeBytes(cells, vocabulary, heads, width, parallelAnswers);
+        var projector = FileOf(ModelFileRoles.Projector)?.SizeBytes ?? 0;
+        return new ChatModelMemory(TotalBytes - projector, ChatModelMemory.Limited(cache), ChatModelMemory.Limited(overhead), projector);
+    }
 
     /// <summary>Reads a manifest from JSON (camelCase names) and checks it.</summary>
     /// <exception cref="ModelException">The manifest is invalid (<see cref="EngineMessageCodes.ModelManifestInvalid"/>).</exception>

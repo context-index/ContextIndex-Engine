@@ -335,8 +335,19 @@ Decided while it was built, each time with the safest default.
 | CF1 | A catalog of GGUF models | `ModelCatalog.BuiltInChat` stays the only one. A type of its own would repeat the checks, the installer and the records. What was missing are facts of a chat model, an optional part of the manifest. |
 | CF2 | Which facts | Numbers from the header that are needed before the download: context window, layers, heads, head size. Their names are those of the [proposal](proposals/MODELS-API.md), whose other facts can be added later. Tools and reasoning come from the open model, and texts, recommendations and sampling values from the application. |
 
+## 2026-12-24: projector and memory in the catalog of chat models
+
+The reasons and what existed before are in [GGUF chat models](proposals/GGUF-CATALOG.md), GC1 to GC13. The main ones:
+
+| # | Question | Decision |
+|---|---|---|
+| GC1 | Where the image projector is named | A file of the same manifest with the role `projector`. It is installed and checked with the model, never without it. |
+| GC4 | Manifests without roles | Stay valid. `FileOf` returns null instead of guessing from names. |
+| GC8 | An estimate when a fact is missing | None. Without the buffers to compute in it could be a gigabyte too low. |
+| GC9 | A placement of models | No second one. `LlamaCppModelOptions.GpuId` and `Budget` place a model; `FitsOn` answers before the download, with the same rules and limits. |
+
 ## Proposals without a decision
 
 | Proposal | State |
 |---|---|
-| [Models: chat models, records, adoption, removal](proposals/MODELS-API.md) | Nine open questions, each with a recommendation. The answers will be recorded here. |
+| [Models: chat models, records, adoption, removal](proposals/MODELS-API.md) | Nine open questions, each with a recommendation. Roles, facts and the memory estimate are [implemented](proposals/GGUF-CATALOG.md). The answers will be recorded here. |

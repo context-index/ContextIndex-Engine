@@ -261,9 +261,12 @@ snapshots is only in their numbers, and the times are in `StageMeasured`. These 
 
 ## Facts of a chat model
 
-`ModelManifest.Chat` takes a context window of at most 100,000,000 tokens and at most 10,000 for each other number. The installer does not compare the
+`ModelManifest.Chat` takes a context window of at most 100,000,000 tokens and at most 10,000 for each other number, but 1,000,000 for
+`EmbeddingLength` and 100,000,000 for `VocabularyTokens`. The installer does not compare the
 facts with the GGUF file: for a model of your own they are as right as its manifest. `CacheBytes` is an estimate of the keys and values alone. It is too
 high for a model with a sliding window or with layers that keep no such cache, and it does not count the buffers to compute in.
+`EstimateChatMemory` counts them, and has the same limits otherwise. It assumes that no flash attention is used, so with a long context window it can be more than a
+gigabyte too high, and it does not count what a projector needs beside its file. `FitsOn` does not know what other programs use.
 
 ## What the limits do not cover
 
