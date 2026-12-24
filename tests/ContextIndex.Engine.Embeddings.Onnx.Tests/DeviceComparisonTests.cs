@@ -58,6 +58,8 @@ public sealed class DeviceComparisonTests : IDisposable
     {
         public string DeviceId => id;
 
+        public bool UsesBatches => true;
+
         public void Configure(Microsoft.ML.OnnxRuntime.SessionOptions options)
         {
             if (fails)
