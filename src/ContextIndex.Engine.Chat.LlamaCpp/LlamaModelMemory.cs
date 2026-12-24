@@ -18,12 +18,10 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 internal sealed record LlamaModelMemory(IReadOnlyList<long> LayerBytes, long OutputBytes, long ContextBytesPerLayer, long FixedBytes)
 {
     /// <summary>The prompt is read in parts of this size (<see cref="LlamaSharpBackend"/>).</summary>
-    internal const int BatchTokens = 512;
+    internal const int BatchTokens = ChatMemoryRules.BatchTokens;
 
-    /// <summary>
-    /// For the driver and what llama.cpp needs beside its large buffers. Measured: up to 260 MiB with CUDA, 50 MiB with Vulkan (docs/MEASUREMENTS.md).
-    /// </summary>
-    internal const long RuntimeBytes = 300L << 20;
+    /// <summary><see cref="ChatMemoryRules.RuntimeBytes"/>.</summary>
+    internal const long RuntimeBytes = ChatMemoryRules.RuntimeBytes;
 
     /// <summary>All layers, counted as llama.cpp does: the output is one.</summary>
     public int Layers => LayerBytes.Count + 1;
@@ -145,14 +143,12 @@ internal sealed record LlamaModelMemory(IReadOnlyList<long> LayerBytes, long Out
             output += hasOutput ? 0 : embeddings;
 
             // Of the keys and values llama.cpp keeps 16-bit numbers, for a multiple of 256 tokens.
-            var cells = (contextTokens + 255L) / 256 * 256;
+            var cells = ChatMemoryRules.Cells(contextTokens);
             var pairs = NumberOr("attention.head_count_kv", heads);
             var key = NumberOr("attention.key_length", (width + heads - 1) / heads);
             var value = NumberOr("attention.value_length", (width + heads - 1) / heads);
             var context = cells * pairs * (key + value) * 2 * parallel;
-            // The largest results of a batch in 32-bit numbers: a number per token of the vocabulary, or the attention where it is not computed in parts.
-            // llama.cpp decides that when it makes the context (flash attention), so the larger one counts.
-            var compute = BatchTokens * 4L * (Math.Max(sizes.Tokens, cells * heads) + (8 * width)) * parallel;
+            var compute = (long)ChatMemoryRules.ComputeBytes(cells, sizes.Tokens, heads, width, parallel);
             return new LlamaModelMemory(weights, output, context, RuntimeBytes + compute + projectorBytes);
         }
 

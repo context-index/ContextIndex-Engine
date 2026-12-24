@@ -22,6 +22,8 @@
     <!-- The locks of a shared models folder: the installer and the loader need the same ones, and neither package references the other. -->
     <Compile Include="..\Shared\ModelFolderUse.cs" LinkBase="Shared" />
     <Compile Include="..\Shared\LanguageTags.cs" LinkBase="Shared" />
+    <!-- The estimate of the memory of a chat model, the same one ContextIndex.Engine.Chat.LlamaCpp makes from the file. -->
+    <Compile Include="..\Shared\ChatMemoryRules.cs" LinkBase="Shared" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ContextIndex.Engine.Models.Tests" />

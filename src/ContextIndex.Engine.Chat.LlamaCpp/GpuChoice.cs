@@ -84,7 +84,7 @@ internal static class GpuChoice
                 return percent == 0 ? null : target;
             }
             var wanted = Math.Min(options.GpuLayers, memory?.Layers ?? 0);
-            var layers = Math.Min(wanted, memory?.LayersWithin(MemoryOf(target.Gpu) / 100 * percent) ?? 0);
+            var layers = Math.Min(wanted, memory?.LayersWithin(ChatMemoryRules.ShareOf(target.Gpu, percent)) ?? 0);
             isShort |= layers < wanted || layers == 0;
             return layers == 0 ? null : layers < wanted ? target with { MaxLayers = layers } : target;
         }
@@ -99,10 +99,6 @@ internal static class GpuChoice
     /// <summary>Whether a plan needs to know what the model takes.</summary>
     public static bool NeedsMemory(ResourceLimits limits) =>
         limits.AllowGpu && (limits.MaxGpuMemoryPercent is > 0 and < 100 || limits.GpuLimits.Any(limit => limit.MaxMemoryPercent is > 0 and < 100));
-
-    /// <summary>All the memory a graphics processor has, or can use when it works in that of the computer; 0: not known.</summary>
-    private static long MemoryOf(GpuAdapter? gpu) =>
-        gpu is null ? 0 : gpu.Kind == GpuKind.Integrated && gpu.SharedMemoryBytes > 0 ? gpu.SharedMemoryBytes : gpu.MemoryBytes;
 
     /// <returns>The device that was asked for, null when it is missing, and what the limits leave of it, null for nothing.</returns>
     private static (LlamaTarget? Found, LlamaTarget? Usable) Chosen(

@@ -42,6 +42,40 @@ public sealed class HuggingFaceClientTests : ModelFixture
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_vision_model_is_installed_with_its_projector_or_not_at_all(bool damaged)
+    {
+        var projector = "a projector"u8.ToArray();
+        Model = Model with
+        {
+            EngineFormat = ModelFormats.GgufChat,
+            Files =
+            [
+                FileOf("model.gguf", Weights) with { RemotePath = "x-Q4_K_M.gguf", Role = ModelFileRoles.Model },
+                FileOf("mmproj.gguf", projector) with { RemotePath = "mmproj-x-f16.gguf", Role = ModelFileRoles.Projector },
+            ],
+        };
+        var folder = $"/owner/name/resolve/{Model.Revision}/";
+        _server.Files[folder + "x-Q4_K_M.gguf"] = Weights;
+        _server.Files[folder + "mmproj-x-f16.gguf"] = damaged ? "A projector"u8.ToArray() : projector;
+        var options = Options() with { SupportedEngineFormats = [ModelFormats.GgufChat] };
+
+        if (damaged)
+        {
+            await FailsAsync(EngineMessageCodes.ModelFileCorrupt, async () => await InstallAsync(options: options));
+            Assert.False(Directory.Exists(Installed));
+            return;
+        }
+        var result = await InstallAsync(options: options);
+
+        Assert.Equal(projector, File.ReadAllBytes(Path.Combine(result.Folder, result.Model.FileOf(ModelFileRoles.Projector)!.Path)));
+        using var lease = await (await OpenAsync(options)).OpenModelAsync(Id, Ct);
+        Assert.Equal(["mmproj.gguf", "model.gguf"], lease!.CheckedFiles!.Order(StringComparer.Ordinal));
+        AssertNoLeftovers();
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task A_truncated_download_is_continued_also_after_a_restart(bool throws)

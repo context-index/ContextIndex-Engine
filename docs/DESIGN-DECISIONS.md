@@ -348,9 +348,19 @@ All seventeen decisions with their reasons are in [Reply language](proposals/REP
 | RL12 | How the language of a question is recognised | Own code in the chat package: script, frequent words, letters. No dependency, no model, no request. |
 | RL14 | Whether the prompt names the recognised language | No. The default prompt stays byte for byte, and a wrong guess between close languages would spoil a right answer. |
 | RL15, RL16 | A question whose language is not clear | It is answered. A refusal needs evidence. |
+## 2026-12-24: projector and memory in the catalog of chat models
+
+The reasons and what existed before are in [GGUF chat models](proposals/GGUF-CATALOG.md), GC1 to GC13. The main ones:
+
+| # | Question | Decision |
+|---|---|---|
+| GC1 | Where the image projector is named | A file of the same manifest with the role `projector`. It is installed and checked with the model, never without it. |
+| GC4 | Manifests without roles | Stay valid. `FileOf` returns null instead of guessing from names. |
+| GC8 | An estimate when a fact is missing | None. Without the buffers to compute in it could be a gigabyte too low. |
+| GC9 | A placement of models | No second one. `LlamaCppModelOptions.GpuId` and `Budget` place a model; `FitsOn` answers before the download, with the same rules and limits. |
 
 ## Proposals without a decision
 
 | Proposal | State |
 |---|---|
-| [Models: chat models, records, adoption, removal](proposals/MODELS-API.md) | Nine open questions, each with a recommendation. The answers will be recorded here. |
+| [Models: chat models, records, adoption, removal](proposals/MODELS-API.md) | Nine open questions, each with a recommendation. Roles, facts and the memory estimate are [implemented](proposals/GGUF-CATALOG.md). The answers will be recorded here. |

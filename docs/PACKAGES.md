@@ -1740,16 +1740,48 @@ var installer = await ModelInstaller.OpenAsync(new ModelInstallerOptions
 }, ct);
 ModelInstallResult installed = await installer.InstallAsync("qwen3-4b-q4km", new HuggingFaceClient(http), progress, ct);    // downloads and verifies
 await using var model = await LlamaCppChatModel.OpenAsync(
-    new LlamaCppModelOptions(Path.Combine(installed.Folder, "model.gguf")) { GpuLayers = LlamaCppModelOptions.AllGpuLayers }, ct);
+    new LlamaCppModelOptions(Path.Combine(installed.Folder, installed.Model.FileOf(ModelFileRoles.Model)!.Path))
+    {
+        GpuLayers = LlamaCppModelOptions.AllGpuLayers,
+        ProjectorPath = installed.Model.FileOf(ModelFileRoles.Projector) is { } projector ? Path.Combine(installed.Folder, projector.Path) : null,
+    }, ct);
 ```
 
 `ModelManifest.Chat` says before the download what such a model is like: `ContextTokens` (the largest window it was trained for), `Layers`,
-`KeyValueHeads` and `HeadSize`. `TotalBytes` and `Chat.CacheBytes(contextTokens)` together estimate the memory for the weights and one answer. Whether
-a model can use tools or reasons is known when it is open (`LlamaCppChatModel.Info`).
+`KeyValueHeads`, `HeadSize`, `AttentionHeads`, `EmbeddingLength` and `VocabularyTokens`. Whether a model can use tools or reasons is known when it is open
+(`LlamaCppChatModel.Info`).
+
+**Does it fit?** `EstimateChatMemory` estimates the memory from these facts and the sizes of the files, `FitsOn` compares it with a GPU and the limits the model
+will run with:
+
+```csharp
+var limits = new ResourceLimits { MaxGpuMemoryPercent = 70 };                       // the limits your IResourceBudget gives for WorkKind.Chat
+var choices = from model in ModelCatalog.BuiltInChat.Models
+              from gpu in LlamaCppGpus.List()
+              where model.EstimateChatMemory(contextTokens: 16_384)?.FitsOn(gpu, limits) == true
+              select (Model: model.Id, Gpu: gpu.Id);                                // GpuId of LlamaCppModelOptions
+```
+
+`FitsOn` is null when the memory of the GPU is not known, for example for `LlamaCppGpus.ListInstalled()` on Linux. All memory of the GPU counts; if you know what is
+free, pass `gpu with { MemoryBytes = free }` (for an integrated GPU `SharedMemoryBytes`). For the processor, compare `TotalBytes` with the free memory of the computer.
+It is advice: the installer refuses nothing because of it. A model that does not fit whole runs partly on the processor when its limit is a share below 100
+percent (`LlamaCppModelOptions.Budget`).
+
+**A vision model** has two files in one manifest, and both are downloaded, checked and installed together:
+
+```csharp
+Files =
+[
+    new ModelFile("model.gguf", sha256, size) { RemotePath = "name-Q4_K_M.gguf", Role = ModelFileRoles.Model },
+    new ModelFile("mmproj.gguf", projectorSha256, projectorSize) { RemotePath = "mmproj-name-f16.gguf", Role = ModelFileRoles.Projector },
+],
+```
+
+A manifest names at most one model and one projector, both ending in `.gguf`. Roles are optional; without them `FileOf` returns null.
 
 For another GGUF file, write a `ModelManifest` with the format `ModelFormats.GgufChat`; `ListFilesAsync` gives its size and checksum. `Chat` is optional;
 take its values from the header of the file, for example as its page on Hugging Face shows them. A model in
-several parts works too: open the first part.
+several parts works too: open the first part, and give only that one the role `ModelFileRoles.Model`.
 
 ## Chat
 
