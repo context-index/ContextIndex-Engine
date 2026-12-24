@@ -12,8 +12,9 @@
 An in-process .NET library that indexes documents and searches them by keyword and by meaning. Your application gives it a store (where
 the index lives) and sources (folders or your own connector), then asks it to synchronise and search.
 
-The engine has no UI, no server and no accounts, and it makes no network calls. Only two separate packages do, when your application calls
-them: `ContextIndex.Engine.Models` to download a model and `ContextIndex.Engine.WebSearch` to search the web. It comes from
+The engine has no UI, no server and no accounts, and it makes no network calls. Only three separate packages do, when your application calls
+them: `ContextIndex.Engine.Models` to download a model, `ContextIndex.Engine.WebSearch` to search the web and
+`ContextIndex.Engine.Chat.OpenAICompatible` to ask a chat model on a server. It comes from
 [ContextIndex](https://github.com/context-index/ContextIndex) and is made for other applications.
 
 > [!IMPORTANT]
@@ -31,6 +32,7 @@ them: `ContextIndex.Engine.Models` to download a model and `ContextIndex.Engine.
 | `ContextIndex.Engine.Embeddings.Onnx` | search by meaning with a local model |
 | `ContextIndex.Engine.Chat` | answers with citations from your own chat model, tools with approval |
 | `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF model for the chat; you add the native backend |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | a chat model on a server: OpenAI-compatible, or Ollama |
 | `ContextIndex.Engine.Scheduling` | synchronising by itself: after file changes, periodically, with retries and pauses |
 | `ContextIndex.Engine.WebSearch` | searching the web with your SearXNG instance and reading pages |
 | `ContextIndex.Engine.Hosting` | running the engine and the scheduler in a .NET generic host |
@@ -106,7 +108,7 @@ foreach (var hit in result.Hits)
 | PDF | text with pages, with the package `ContextIndex.Engine.Analyzers.Pdf`; scans without a text layer have no text |
 | Keyword search | works without any model |
 | Search by meaning | with `ContextIndex.Engine.Embeddings.Onnx` and a model folder you provide, or with your own `IEmbeddingProvider` |
-| Chat over the index | a local GGUF model with `ContextIndex.Engine.Chat.LlamaCpp`, or your own model (`IChatModel`) |
+| Chat over the index | a local GGUF model with `ContextIndex.Engine.Chat.LlamaCpp`, a model on a server with `ContextIndex.Engine.Chat.OpenAICompatible`, or your own model (`IChatModel`) |
 | Web search | with your own SearXNG instance, with the package `ContextIndex.Engine.WebSearch` |
 | Several stores searched together, read-only editions, resumable runs | available |
 | Synchronising after file changes, periodic rescans | available with `ContextIndex.Engine.Scheduling` |

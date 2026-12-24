@@ -48,6 +48,10 @@ New public API, no change of existing signatures, stored data or schema versions
   takes texts and vectors the application has kept. Devices are compared with them until one fits and stores the vectors of the engine
   (`DeviceVectorReference.Imported`). `VectorSpaceGuard.ImportAsync` (`ContextIndex.Engine`) records the vector space of a collection and never
   replaces another one. `docs/PACKAGES.md`, "Search by meaning".
+- New package `ContextIndex.Engine.Chat.OpenAICompatible`: chat models on a server as `IChatModel`. `OpenAICompatibleChatModel` for every server with the
+  OpenAI-compatible interface, `OllamaChatModel` for Ollama; streamed answers, tool calls, images, sampling with a seed, reasoning on and off, time limits
+  and repetitions. Addresses in the own network need `AllowInternalAddress`, public ones https. New codes in `EngineMessageCodes`: `ChatServerKeyRefused`,
+  `ChatServerModelNotFound`, `ChatServerAnswerInvalid`. `docs/PACKAGES.md`, "Chat models on a server".
 - Tokenizers (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingTokenizer.Load` and the provider now read byte-level BPE files with `use_regex`, the form
   of GPT-2, RoBERTa and ModernBERT, also the older files that name neither `use_regex` nor the type of the model. The token ids are those of the
   `tokenizers` library of Hugging Face. `docs/PACKAGES.md`, "Search by meaning".

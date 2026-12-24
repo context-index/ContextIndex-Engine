@@ -9,6 +9,7 @@ using ContextIndex.Engine.Analyzers.Documents;
 using ContextIndex.Engine.Analyzers.Pdf;
 using ContextIndex.Engine.Chat;
 using ContextIndex.Engine.Chat.LlamaCpp;
+using ContextIndex.Engine.Chat.OpenAICompatible;
 using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Embeddings.Onnx;
 using ContextIndex.Engine.Files;
@@ -131,6 +132,14 @@ public sealed class ConstructionTests : IDisposable
         var failure = await Assert.ThrowsAsync<ChatFailureException>(
             () => LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(Path.Combine(_folder, "none.gguf")), Cancellation));
         Assert.Equal(EngineMessageCodes.ChatModelNotFound, failure.ErrorCode);
+    }
+
+    [Fact]
+    public void Chat_OpenAICompatible_without_a_request()
+    {
+        using var model = new OpenAICompatibleChatModel(new OpenAICompatibleChatOptions(new Uri("https://llm.example/v1"), "model", 8000));
+        using var ollama = new OllamaChatModel(new OllamaChatOptions(new Uri("http://localhost:11434"), "model", 8000));
+        Assert.Equal(model.Info, ollama.Info);
     }
 
     [Fact]

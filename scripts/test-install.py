@@ -49,6 +49,7 @@ foreach (var file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(pat
     "Embeddings.Onnx": ("ContextIndex.Engine.Embeddings.Onnx", 'Console.WriteLine(ExecutionProviders.Cpu is not null ? "OK" : "FAIL");'),
     "Chat": ("ContextIndex.Engine.Chat", 'Console.WriteLine(new ChatToolRegistry() is not null ? "OK" : "FAIL");'),
     "Chat.LlamaCpp": ("ContextIndex.Engine.Chat.LlamaCpp", 'Console.WriteLine(typeof(LlamaCppChatModel).Assembly.GetName().Name == "ContextIndex.Engine.Chat.LlamaCpp" ? "OK" : "FAIL");'),
+    "Chat.OpenAICompatible": ("ContextIndex.Engine.Chat.OpenAICompatible", 'using var model = new OllamaChatModel(new OllamaChatOptions(new Uri("http://localhost:11434"), "model", 8000)); Console.WriteLine(model.CountTokens("Hello") > 0 ? "OK" : "FAIL");'),
     "Scheduling": ("ContextIndex.Engine.Scheduling", 'Console.WriteLine(typeof(RunScheduler).Assembly.GetName().Name == "ContextIndex.Engine.Scheduling" ? "OK" : "FAIL");'),
     "Hosting": ("ContextIndex.Engine.Hosting", 'Console.WriteLine(typeof(EngineHost).Assembly.GetName().Name == "ContextIndex.Engine.Hosting" ? "OK" : "FAIL");'),
     "WebSearch": ("ContextIndex.Engine.WebSearch", 'Console.WriteLine(typeof(SearxngSearchProvider).Assembly.GetName().Name == "ContextIndex.Engine.WebSearch" ? "OK" : "FAIL");'),

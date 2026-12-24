@@ -92,6 +92,19 @@ name 1,000 keys and 1,000 targets, and a page has at most `IndexStoreBase.MaxLis
 | `WebPageFetcherOptions.MaxTextLength` | 100,000 characters | the text is cut |
 | `WebPageFetcherOptions.MaxRedirects` | 5 | an error |
 
+## Chat models on a server
+
+| Option | Default | Above it |
+|---|---|---|
+| `ChatServerOptions.ConnectTimeout` | 15 seconds for each attempt | `WebTimeout` |
+| `ChatServerOptions.ResponseTimeout` | 5 minutes until the first data | `WebTimeout` |
+| `ChatServerOptions.StallTimeout` | 2 minutes without data | `WebTimeout` |
+| `ChatServerOptions.MaxRetries` | 2; at most 10 | the last failure is reported |
+| `ChatServerOptions.MaxRetryDelay` | 30 seconds | a server that asks for a longer wait is not asked again |
+| `ChatServerOptions.MaxResponseBytes` | 16 MiB for the whole answer, with the protocol | `WebResponseTooLarge` |
+
+Fixed limits: of an error answer 64 KiB are looked at; the name of a model has at most 256 characters, an API key 8,192.
+
 ## Models
 
 | Option | Default | Above it |

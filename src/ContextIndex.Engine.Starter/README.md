@@ -68,6 +68,7 @@ They carry large native files or are optional, so each is one more line:
 | search by meaning (local embeddings) | `dotnet add package ContextIndex.Engine.Embeddings.Onnx --prerelease` |
 | answers with citations over your files | `dotnet add package ContextIndex.Engine.Chat --prerelease` |
 | a local chat model (llama.cpp) | `dotnet add package ContextIndex.Engine.Chat.LlamaCpp --prerelease` |
+| a chat model on a server (OpenAI-compatible, Ollama) | `dotnet add package ContextIndex.Engine.Chat.OpenAICompatible --prerelease` |
 | download and verify model files | `dotnet add package ContextIndex.Engine.Models --prerelease` |
 | search on the web | `dotnet add package ContextIndex.Engine.WebSearch --prerelease` |
 | the index in PostgreSQL instead of SQLite | `dotnet add package ContextIndex.Engine.Store.PostgreSql --prerelease` |

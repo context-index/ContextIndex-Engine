@@ -140,6 +140,17 @@ revision includes them.
 | CH5 | The seed | A number from 0, not the unsigned range of llama.cpp, whose highest value means "random". |
 | CH6 | The fake chat model | In `Testing`, which therefore references the chat package: it is managed and has no dependency of its own. |
 
+## 2026-12-24: chat models on a server
+
+| # | Question | Decision |
+|---|---|---|
+| C1 | Name of the package | `ContextIndex.Engine.Chat.OpenAICompatible`: it follows `Chat.LlamaCpp` and names the protocol, not a company. |
+| C2 | Ollama as a second package, or in this one | In this one, as a class of its own (`OllamaChatModel`). Neither needs a third-party package, and address check, key, time limits, repetitions and errors are the same code. |
+| C3 | Ollama through its OpenAI-compatible interface | No, through its own: only there can a request set the context window and forbid the cutting of a prompt that does not fit. |
+| C4 | Servers in the own network | Refused unless `AllowInternalAddress` is set, also `localhost`. The web search allows the address of its server by itself, but here the prompt and a key are sent. Metadata services stay refused, and a public address needs https. |
+| C5 | The API key | A function, never a value in the options, so no text of a type can show it. The error text of a server is never passed on. |
+| C6 | What a model can do | The application says it. The package does not ask the server and does not guess from the name. |
+
 ## Proposals without a decision
 
 | Proposal | State |
