@@ -7,7 +7,7 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
-## Unreleased
+## 0.1.0-preview.6 (2026-12-24)
 
 New public API, no change of existing signatures. Only PostgreSQL indexes are built again.
 
