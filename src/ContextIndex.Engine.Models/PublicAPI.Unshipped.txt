@@ -301,3 +301,23 @@ static ContextIndex.Engine.Models.ModelStatus.operator !=(ContextIndex.Engine.Mo
 static ContextIndex.Engine.Models.ModelStatus.operator ==(ContextIndex.Engine.Models.ModelStatus? left, ContextIndex.Engine.Models.ModelStatus? right) -> bool
 const ContextIndex.Engine.Models.ModelFormats.GgufChat = "gguf-chat-1" -> string!
 static ContextIndex.Engine.Models.ModelCatalog.BuiltInChat.get -> ContextIndex.Engine.Models.ModelCatalog!
+ContextIndex.Engine.Models.ChatModelFacts
+ContextIndex.Engine.Models.ChatModelFacts.<Clone>$() -> ContextIndex.Engine.Models.ChatModelFacts!
+ContextIndex.Engine.Models.ChatModelFacts.CacheBytes(int contextTokens) -> long?
+ContextIndex.Engine.Models.ChatModelFacts.ChatModelFacts() -> void
+ContextIndex.Engine.Models.ChatModelFacts.Equals(ContextIndex.Engine.Models.ChatModelFacts? other) -> bool
+ContextIndex.Engine.Models.ChatModelFacts.ContextTokens.get -> int?
+ContextIndex.Engine.Models.ChatModelFacts.ContextTokens.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.HeadSize.get -> int?
+ContextIndex.Engine.Models.ChatModelFacts.HeadSize.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.KeyValueHeads.get -> int?
+ContextIndex.Engine.Models.ChatModelFacts.KeyValueHeads.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.Layers.get -> int?
+ContextIndex.Engine.Models.ChatModelFacts.Layers.init -> void
+ContextIndex.Engine.Models.ModelManifest.Chat.get -> ContextIndex.Engine.Models.ChatModelFacts?
+ContextIndex.Engine.Models.ModelManifest.Chat.init -> void
+override ContextIndex.Engine.Models.ChatModelFacts.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ChatModelFacts.GetHashCode() -> int
+override ContextIndex.Engine.Models.ChatModelFacts.ToString() -> string!
+static ContextIndex.Engine.Models.ChatModelFacts.operator !=(ContextIndex.Engine.Models.ChatModelFacts? left, ContextIndex.Engine.Models.ChatModelFacts? right) -> bool
+static ContextIndex.Engine.Models.ChatModelFacts.operator ==(ContextIndex.Engine.Models.ChatModelFacts? left, ContextIndex.Engine.Models.ChatModelFacts? right) -> bool

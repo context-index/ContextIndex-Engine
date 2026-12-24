@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Reflection;
+using System.Text;
 using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Models.Tests;
@@ -113,9 +114,47 @@ public sealed class ManifestTests : ModelFixture
             Assert.Equal(ModelFormats.GgufChat, model.EngineFormat);
             Assert.Equal("model.gguf", Assert.Single(model.Files).Path);
             Assert.Null(ModelCatalog.BuiltIn.Find(model.Id));
+            Assert.True(model.Chat is { ContextTokens: >= 32768, Layers: > 0, KeyValueHeads: > 0, HeadSize: > 0 });
         });
+        Assert.All(ModelCatalog.BuiltIn.Models, model => Assert.Null(model.Chat));
         // Both can be offered together.
         Assert.Equal(11, new ModelCatalog([.. ModelCatalog.BuiltIn.Models, .. catalog.Models]).Models.Count);
+    }
+}
+
+public sealed class ChatModelFactsTests
+{
+    private static ModelManifest Model(string chat) => ModelManifest.Parse(Encoding.UTF8.GetBytes(
+        $$"""{"id":"a","engineFormat":"gguf-chat-1","licence":{"name":"MIT"},"files":[{"path":"model.gguf","sizeBytes":1,"sha256":"{{new string('0', 64)}}"}]{{chat}}}"""));
+
+    [Fact]
+    public void The_facts_are_optional_and_every_value_can_be_missing()
+    {
+        Assert.Null(Model("").Chat);
+        Assert.Equal(new ChatModelFacts { ContextTokens = 4096 }, Model(""","chat":{"contextTokens":4096}""").Chat);
+        Assert.Null(Model(""","chat":{"contextTokens":4096,"layers":2,"headSize":64}""").Chat!.CacheBytes(4096));
+    }
+
+    [Theory]
+    [InlineData("contextTokens", "0")]
+    [InlineData("contextTokens", "100000001")]
+    [InlineData("layers", "-1")]
+    [InlineData("keyValueHeads", "10001")]
+    [InlineData("headSize", "0")]
+    [InlineData("headSize", "\"64\"")]
+    public void Impossible_facts_are_refused(string name, string value) =>
+        Assert.Equal(
+            EngineMessageCodes.ModelManifestInvalid, Assert.Throws<ModelException>(() => Model($$""","chat":{"{{name}}":{{value}}}""")).ErrorCode);
+
+    [Fact]
+    public void The_memory_of_an_answer_follows_from_the_facts()
+    {
+        // Two values of 16 bits for each of 8 heads of 128 in 36 layers: 144 KiB for a token.
+        var chat = ModelCatalog.BuiltInChat.Find("qwen3-4b-q4km")!.Chat!;
+        Assert.Equal(4096 * 144L * 1024, chat.CacheBytes(4096));
+        Assert.Equal(0, chat.CacheBytes(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => chat.CacheBytes(-1));
+        Assert.Equal(long.MaxValue, new ChatModelFacts { Layers = int.MaxValue, KeyValueHeads = int.MaxValue, HeadSize = int.MaxValue }.CacheBytes(int.MaxValue));
     }
 }
 

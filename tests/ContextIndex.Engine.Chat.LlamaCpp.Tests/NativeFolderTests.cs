@@ -177,6 +177,84 @@ public sealed class NativeFolderTests : IDisposable
         Assert.Equal([Ok, Ok], output.Where(line => !line.StartsWith("gpu ", StringComparison.Ordinal)));
     }
 
+    /// <summary>A folder without the layout of LLamaSharp. No other file is taken, although there is a complete pack and a build to choose.</summary>
+    [Fact]
+    public async Task The_named_library_is_used_before_everything_else()
+    {
+        CopyPack();
+        var own = Path.Combine(_folder, "my build");
+        CopyBuild(own);
+        foreach (var open in new[] { "open", "open-gpu" })
+        {
+            var output = await RunAsync("folder=" + Pack, "choose=" + _folder, "library=" + Library(own), open, "library=" + Library(own), "build");
+            // "asked with" would be the function of ChooseGpuBuild. The same library again is no change.
+            Assert.Equal([Ok, Ok, Ok, Ok, Ok, "no build", Ok], output.Take(7));
+            if (!OperatingSystem.IsMacOS()) // .NET does not list the libraries of a process there.
+            {
+                var libraries = output.Skip(7).ToList();
+                Assert.All(libraries, file => Assert.Equal(own, Path.GetDirectoryName(file), ignoreCase: true));
+                Assert.All(["llama", "ggml", "ggml-base", "ggml-cpu"], name => Assert.Contains(LlamaCppNativeLibrary.FileName(name), libraries.Select(Path.GetFileName)));
+            }
+        }
+        Assert.Equal([Ok, Ok], (await RunAsync("library=" + Library(own), "open")).Take(2));
+    }
+
+    [Fact]
+    public async Task The_named_library_can_be_a_build_for_graphics_processors()
+    {
+        Assert.SkipUnless(LlamaCppNativeLibrary.Runtime is "win-x64" or "linux-x64", "There are no builds for graphics processors.");
+        var own = Path.Combine(_folder, "my build");
+        CopyBuild(own);
+        CopyGpuBuild(own);
+        Assert.Equal(
+            [Ok, Ok, new LlamaCppBuild(LlamaCppBuildKind.Vulkan, own).ToString(), Ok], (await RunAsync("library=" + Library(own), "open", "build")).Take(4));
+    }
+
+    [Fact]
+    public async Task A_named_library_that_cannot_be_loaded_is_not_replaced_by_another_build()
+    {
+        CopyPack();
+        var own = Path.Combine(_folder, "damaged");
+        CopyBuild(own);
+        await File.WriteAllTextAsync(Library(own), "damaged", Ct);
+        Assert.Equal([Ok, Ok, EngineMessageCodes.ChatRuntimeMissing], (await RunAsync("folder=" + Pack, "library=" + Library(own), "open")).Take(3));
+        Assert.Equal([Ok, Ok, Ok, Ok], (await RunAsync("folder=" + Pack, "library=" + Library(own), "no-library", "open")).Take(4));
+    }
+
+    [Fact]
+    public async Task A_library_named_too_late_or_wrongly_is_refused()
+    {
+        CopyPack();
+        var own = Path.Combine(_folder, "my build");
+        CopyBuild(own);
+        Assert.Equal(
+            [Ok, Ok, EngineMessageCodes.ChatNativeFolderTooLate, Ok], (await RunAsync("folder=" + Pack, "open", "library=" + Library(own), "no-library")).Take(4));
+        Assert.Equal(
+            [Ok, "LLamaSharp found no library", EngineMessageCodes.ChatNativeFolderTooLate], await RunAsync("library=" + Library(own), "llamasharp", "open"));
+        // The library of the last call that was accepted stays.
+        Assert.Equal(
+            [Ok, EngineMessageCodes.ChatNativeFolderInvalid, Ok],
+            (await RunAsync("library=" + Library(own), "library=" + Library(Path.Combine(_folder, "missing")), "open")).Take(3));
+    }
+
+    [Fact]
+    public void A_named_library_needs_its_name_and_its_companions()
+    {
+        var file = Library(Pack);
+        Assert.Equal("the library in it does not exist", LlamaCppNativeLibrary.LibraryProblem(file));
+        Assert.Equal("the library in it must be named " + LlamaCppNativeLibrary.FileName("llama"), LlamaCppNativeLibrary.LibraryProblem(_model));
+        Directory.CreateDirectory(Pack);
+        foreach (var name in new[] { "llama", "ggml", "ggml-base" })
+        {
+            File.WriteAllText(Path.Combine(Pack, LlamaCppNativeLibrary.FileName(name)), "");
+            Assert.Equal(name == "ggml-base" ? null : "the build of llama.cpp in it is not complete", LlamaCppNativeLibrary.LibraryProblem(file));
+        }
+        foreach (var path in new[] { "", " ", LlamaCppNativeLibrary.FileName("llama") })
+        {
+            Assert.Throws<ArgumentException>(() => LlamaCppNativeLibrary.UseLibrary(path));
+        }
+    }
+
     [Fact]
     public void Complete_builds_are_found_without_loading_them()
     {
@@ -237,6 +315,21 @@ public sealed class NativeFolderTests : IDisposable
         }
     }
 
+    private static string Library(string folder) => Path.Combine(folder, LlamaCppNativeLibrary.FileName("llama"));
+
+    /// <summary>The build for the processor of this machine, all its files in one folder.</summary>
+    private static void CopyBuild(string target)
+    {
+        var native = Path.Combine(AppContext.BaseDirectory, "runtimes", LlamaCppNativeLibrary.Runtime, "native");
+        Directory.CreateDirectory(target);
+        // Only on x64 there are several, one for each kind of processor; every test machine has AVX2.
+        var source = Path.Combine(native, "avx2");
+        foreach (var file in Directory.GetFiles(Directory.Exists(source) ? source : native))
+        {
+            File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+        }
+    }
+
     /// <summary>A build that calls itself one for Vulkan: its library for that is a copy of another one.</summary>
     private static void CopyGpuBuild(string target)
     {
@@ -245,7 +338,7 @@ public sealed class NativeFolderTests : IDisposable
         Directory.CreateDirectory(target);
         foreach (var name in new[] { "llama", "ggml", "ggml-base" })
         {
-            File.Copy(Path.Combine(source, LlamaCppNativeLibrary.FileName(name)), Path.Combine(target, LlamaCppNativeLibrary.FileName(name)));
+            File.Copy(Path.Combine(source, LlamaCppNativeLibrary.FileName(name)), Path.Combine(target, LlamaCppNativeLibrary.FileName(name)), true);
         }
         File.Copy(
             Path.Combine(source, LlamaCppNativeLibrary.FileName("ggml-base")), Path.Combine(target, LlamaCppNativeLibrary.FileName("ggml-vulkan")));

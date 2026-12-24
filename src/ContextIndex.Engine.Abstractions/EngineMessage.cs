@@ -290,9 +290,9 @@ public static class EngineMessageCodes
     public const string ChatModelOutOfMemory = "ChatModelOutOfMemory";
     /// <summary>The native runtime of the chat model is not installed or cannot be loaded.</summary>
     public const string ChatRuntimeMissing = "ChatRuntimeMissing";
-    /// <summary>A folder the application named for the native runtime of the chat model cannot be used.</summary>
+    /// <summary>A folder or library the application named for the native runtime of the chat model cannot be used.</summary>
     public const string ChatNativeFolderInvalid = "ChatNativeFolderInvalid";
-    /// <summary>The folders for the native runtime of the chat model were named after this process had loaded it, or had tried to.</summary>
+    /// <summary>The folders or the library for the native runtime of the chat model were named after this process had loaded it, or had tried to.</summary>
     public const string ChatNativeFolderTooLate = "ChatNativeFolderTooLate";
     /// <summary>The chat model has no chat template, or one its runtime does not know.</summary>
     public const string ChatTemplateUnsupported = "ChatTemplateUnsupported";

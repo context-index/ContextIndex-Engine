@@ -1743,7 +1743,12 @@ await using var model = await LlamaCppChatModel.OpenAsync(
     new LlamaCppModelOptions(Path.Combine(installed.Folder, "model.gguf")) { GpuLayers = LlamaCppModelOptions.AllGpuLayers }, ct);
 ```
 
-For another GGUF file, write a `ModelManifest` with the format `ModelFormats.GgufChat`; `ListFilesAsync` gives its size and checksum. A model in
+`ModelManifest.Chat` says before the download what such a model is like: `ContextTokens` (the largest window it was trained for), `Layers`,
+`KeyValueHeads` and `HeadSize`. `TotalBytes` and `Chat.CacheBytes(contextTokens)` together estimate the memory for the weights and one answer. Whether
+a model can use tools or reasons is known when it is open (`LlamaCppChatModel.Info`).
+
+For another GGUF file, write a `ModelManifest` with the format `ModelFormats.GgufChat`; `ListFilesAsync` gives its size and checksum. `Chat` is optional;
+take its values from the header of the file, for example as its page on Hugging Face shows them. A model in
 several parts works too: open the first part.
 
 ## Chat
@@ -1920,6 +1925,17 @@ await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptio
   ```csharp
   LlamaCppNativeLibrary.ChooseGpuBuild(found => [new LlamaCppBuild(LlamaCppBuildKind.Vulkan, @"C:\ProgramData\MyApp\packs\vulkan-1")]);
   ```
+- **Naming the library.** For a build of its own, the application can name the file instead of folders to search:
+
+  ```csharp
+  LlamaCppNativeLibrary.UseLibrary(@"C:\Program Files\MyApp\llama\llama.dll");    // before the first model; null takes it back
+  ```
+
+  The folder needs no special layout. `ggml` and `ggml-base` must lie beside the file, and so must what the build computes with (`ggml-cpu`, `ggml-vulkan`,
+  `ggml-cuda`, `ggml-metal`, `ggml-blas`) and `mtmd` for images. It is used with and without `GpuLayers`, and before everything else: `UseFolders`,
+  `ChooseGpuBuild` and the files of the application have no effect. When it cannot be loaded, `OpenAsync` fails with `ChatRuntimeMissing`; no other
+  build is taken. The file keeps its name (`llama.dll`, `libllama.so`, `libllama.dylib`), because the other libraries ask for it by name. It must be
+  the version of llama.cpp that LLamaSharp 0.30.0 was made for.
 - The call counts for the whole process, also for `NativeLibraryConfig.Mtmd` of LLamaSharp. The last call before the first model wins; without
   folders it takes back an earlier one. A pack installed later is used after a restart.
 - The files run as code in the process. The engine checks that they are there, not what is in them and not their version: verify a download
@@ -1969,8 +1985,8 @@ not fit beside a running one, only that second answer fails.
 | `ChatModelLoadFailed` | the file is damaged, not readable or of an architecture this llama.cpp does not know |
 | `ChatModelOutOfMemory` | not enough memory for the weights or the context: a smaller model, a smaller `ContextTokens` or fewer `GpuLayers` can help |
 | `ChatRuntimeMissing` | no backend package for this platform, or its files cannot be loaded; on Linux often because the system package `libgomp1` is missing. The process must be restarted after installing one |
-| `ChatNativeFolderInvalid` | a build that `ChooseGpuBuild` returned is not complete, or a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform (`Reason`; the folder is not named). The folders of an earlier call stay |
-| `ChatNativeFolderTooLate` | `ChooseGpuBuild` was called, or `UseFolders` with other folders, after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` and the first model |
+| `ChatNativeFolderInvalid` | a build that `ChooseGpuBuild` returned is not complete, or a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform, or the file of `UseLibrary` does not exist, has another name or lacks a library beside it (`Reason`; the folder is not named). What an earlier call named stays |
+| `ChatNativeFolderTooLate` | `ChooseGpuBuild` was called, `UseFolders` with other folders or `UseLibrary` with another library, after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` or `UseLibrary` and the first model |
 | `ChatGpuLimited` | only in `Status.Warning`: the resource budget leaves fewer layers on the graphics processor than `GpuLayers` asks for, or none |
 | `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise |
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
@@ -2049,7 +2065,7 @@ does not change, and answers to text go on.
 - A context that does not fit into graphics memory is reported. A lack of memory during a generation could end the process inside the driver or
   llama.cpp; this is not tested.
 - The native log is not shown. An application that wants it configures `NativeLibraryConfig` of LLamaSharp and sets
-  `ConfigureNativeLibrary = false`; `UseFolders` then has no effect.
+  `ConfigureNativeLibrary = false`; `UseFolders` and `UseLibrary` then have no effect.
 
 ## Chat models on a server
 

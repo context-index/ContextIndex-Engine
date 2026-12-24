@@ -45,6 +45,38 @@ public sealed record ModelLicence(string Name)
     public bool RequiresAcceptance { get; init; }
 }
 
+/// <summary>
+/// What a chat model is like, known before its files are there: for the choice of a model and of the options it is opened with. The values are
+/// those of the header of its GGUF file; null: not known. The installer does not compare them with the file.
+/// </summary>
+public sealed record ChatModelFacts
+{
+    /// <summary>The largest context window the model was trained for, in tokens. A model is opened with less when memory is short.</summary>
+    public int? ContextTokens { get; init; }
+
+    /// <summary>The layers without the output, which llama.cpp counts as one more.</summary>
+    public int? Layers { get; init; }
+
+    /// <summary>The heads for keys and values of one layer; when the layers differ, the largest number.</summary>
+    public int? KeyValueHeads { get; init; }
+
+    /// <summary>The size of one head.</summary>
+    public int? HeadSize { get; init; }
+
+    /// <summary>
+    /// The memory of the keys and values of one answer with a context window of this size, stored with 16 bits as
+    /// <c>ContextIndex.Engine.Chat.LlamaCpp</c> does; an estimate that comes on top of the weights (<see cref="ModelManifest.TotalBytes"/>). Null: a value is missing.
+    /// </summary>
+    /// <param name="contextTokens">The context window in tokens.</param>
+    public long? CacheBytes(int contextTokens)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(contextTokens);
+        return Layers is { } layers && KeyValueHeads is { } heads && HeadSize is { } size
+            ? (long)Int128.Min(long.MaxValue, (Int128)(2 * sizeof(short)) * heads * size * layers * contextTokens)
+            : null;
+    }
+}
+
 /// <summary>A model: its files with checksums, its licence and the engine format it needs.</summary>
 public sealed record ModelManifest
 {
@@ -68,6 +100,9 @@ public sealed record ModelManifest
 
     /// <summary>The commit of <see cref="Repository"/> the files come from, 40 hexadecimal digits.</summary>
     public string? Revision { get; init; }
+
+    /// <summary>What a chat model is like; null: not a chat model, or not known.</summary>
+    public ChatModelFacts? Chat { get; init; }
 
     /// <summary>The files.</summary>
     public required IReadOnlyList<ModelFile> Files { get; init; }

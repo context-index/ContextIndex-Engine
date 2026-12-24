@@ -127,6 +127,15 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   values, so `System.Text.Json` leaves it out, and `Failures` still has only the code or the type. The equality of `EmbeddingCalibration` includes the
   new member. `docs/PACKAGES.md`, "Search by meaning".
 
+### Local chat models: a named native library, and facts in the catalog
+
+- `LlamaCppNativeLibrary.UseLibrary` (`ContextIndex.Engine.Chat.LlamaCpp`): names the one `llama` library this process uses, in a folder of any
+  layout, for the processor or for graphics processors. It comes before `UseFolders`, `ChooseGpuBuild` and the files of the application, and is
+  not replaced by another build when it cannot be loaded. Without a call nothing changes. `docs/PACKAGES.md`, "Local chat models".
+- `ModelManifest.Chat` (`ContextIndex.Engine.Models`) with the new `ChatModelFacts`: the context window a chat model was trained for, its layers and heads,
+  and with `CacheBytes` the memory of an answer, all known before the download. The models of `ModelCatalog.BuiltInChat` have them.
+  `ToString()`, the equality and the JSON of `ModelManifest` include the new member; older versions of the engine ignore it in `model.json`.
+
 ## 0.1.0-preview.5 (2026-12-24)
 
 New public API, no change of existing signatures, stored data or schema versions. An index rebuild is required only for the models under

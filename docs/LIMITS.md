@@ -259,10 +259,18 @@ snapshots is only in their numbers, and the times are in `StageMeasured`. These 
 - how far a single large document is: a document counts when it is done;
 - the work of other processes on the same index.
 
+## Facts of a chat model
+
+`ModelManifest.Chat` takes a context window of at most 100,000,000 tokens and at most 10,000 for each other number. The installer does not compare the
+facts with the GGUF file: for a model of your own they are as right as its manifest. `CacheBytes` is an estimate of the keys and values alone. It is too
+high for a model with a sliding window or with layers that keep no such cache, and it does not count the buffers to compute in.
+
 ## What the limits do not cover
 
 Only PDF files are read in a process of their own. TreeSitter, SQLite, ONNX Runtime and llama.cpp are native code inside the host process:
 no limit and no `catch` stops a crash there, and `LlamaCppModelOptions.GpuFallback` helps only against failures that llama.cpp reports. The header of a GGUF file is checked before llama.cpp reads it, because llama.cpp ends the
-process for some damaged headers; this is no protection against a file made to attack it. Load model files only from a source you trust and
+process for some damaged headers; this is no protection against a file made to attack it. A native library
+named with `LlamaCppNativeLibrary` runs as code: neither its content nor its version is checked, and a build for another version of llama.cpp can end
+the process. Load model files only from a source you trust and
 check them against the SHA-256 of their manifest; the installer does that. A host that indexes code of strangers and must not stop runs the
 indexing in a process of its own.

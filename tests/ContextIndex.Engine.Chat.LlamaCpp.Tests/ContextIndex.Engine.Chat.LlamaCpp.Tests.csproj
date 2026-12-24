@@ -26,6 +26,8 @@
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Chat\ContextIndex.Engine.Chat.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Chat.LlamaCpp\ContextIndex.Engine.Chat.LlamaCpp.csproj" />
+    <!-- Only for the way from the catalog to an open model (ChatCatalogTests); the package itself does not need it. -->
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Models\ContextIndex.Engine.Models.csproj" />
     <!-- Built with the tests, but not part of them: NativeFolderTests starts it from its own output folder. -->
     <ProjectReference Include="..\ContextIndex.Engine.Chat.LlamaCpp.BareApp\ContextIndex.Engine.Chat.LlamaCpp.BareApp.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />

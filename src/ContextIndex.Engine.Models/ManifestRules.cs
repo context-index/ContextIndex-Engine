@@ -21,6 +21,10 @@ internal static partial class ManifestRules
     private const long MaxTotalBytes = 1L << 50;
     private const int MaxPathLength = 200;
 
+    /// <summary>Far above every model.</summary>
+    private const int MaxContextTokens = 100_000_000;
+    private const int MaxModelDimension = 10_000;
+
     public static bool IsValidId(string? id) => id is not null && Id().IsMatch(id) && IsValidName(id);
 
     /// <summary>A relative path with <c>/</c> between its parts that stays in its folder on every platform.</summary>
@@ -59,6 +63,12 @@ internal static partial class ManifestRules
         {
             throw ModelException.InvalidManifest("it has no files or too many");
         }
+        if (manifest.Chat is { } chat
+            && !(IsWithin(chat.ContextTokens, MaxContextTokens) && IsWithin(chat.Layers, MaxModelDimension)
+                && IsWithin(chat.KeyValueHeads, MaxModelDimension) && IsWithin(chat.HeadSize, MaxModelDimension)))
+        {
+            throw ModelException.InvalidManifest("a number of the chat model is not possible");
+        }
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { RecordFileName };
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long total = 0;
@@ -94,6 +104,8 @@ internal static partial class ManifestRules
         && first.Files.Select(Pin).ToHashSet().SetEquals(second.Files.Select(Pin));
 
     private static (string, string, long) Pin(ModelFile file) => (file.Path, file.Sha256.ToUpperInvariant(), file.SizeBytes);
+
+    private static bool IsWithin(int? value, int most) => value is null or > 0 && value.GetValueOrDefault() <= most;
 
     private static bool IsValidName(string name) =>
         name.Length > 0

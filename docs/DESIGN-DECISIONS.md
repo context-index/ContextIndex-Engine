@@ -325,6 +325,16 @@ Decided while it was built, each time with the safest default.
 | PS9 | Rebuilds | Without a cursor. A document that is gone, or could not be read before the interruption, would otherwise be wrong in the new version without a notice. |
 | PS10 | Texts on a page | Optional, `SourcePage.Texts`: a database gives the rows with the listing. `ReadAsync` must still read every document, because `ReadLinesAsync` uses it. |
 
+## 2026-12-24: a named native library, and facts of chat models
+
+| # | Question | Decision |
+|---|---|---|
+| NL1 | Where an application names its own llama.cpp library | `LlamaCppNativeLibrary.UseLibrary`, beside `UseFolders`, not a property of `LlamaCppModelOptions`. The library is loaded once per process: with a path for each model, only the first would count. |
+| NL2 | What happens when the named library cannot be loaded | The load fails. Taking another build would hide that the application runs a version it did not choose. `UseFolders` still falls back, because it says where to look, not what to take. |
+| NL3 | A delegate that returns the path | None. The application can compute the path before it calls `UseLibrary`; for a choice among the builds that were found there is `ChooseGpuBuild`. |
+| CF1 | A catalog of GGUF models | `ModelCatalog.BuiltInChat` stays the only one. A type of its own would repeat the checks, the installer and the records. What was missing are facts of a chat model, an optional part of the manifest. |
+| CF2 | Which facts | Numbers from the header that are needed before the download: context window, layers, heads, head size. Their names are those of the [proposal](proposals/MODELS-API.md), whose other facts can be added later. Tools and reasoning come from the open model, and texts, recommendations and sampling values from the application. |
+
 ## Proposals without a decision
 
 | Proposal | State |

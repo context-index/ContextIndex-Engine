@@ -110,7 +110,8 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// asks for them, and the native log kept in memory to recognise a lack of memory. This counts for the whole process, so the first model
     /// decides. Set it to <c>false</c> when the application configures <c>NativeLibraryConfig</c> itself; a lack of memory while loading is then
     /// reported as <see cref="EngineMessageCodes.ChatModelLoadFailed"/>.
-    /// For native files in a folder of their own, <see cref="LlamaCppNativeLibrary.UseFolders"/> is enough.
+    /// For native files in a folder of their own, <see cref="LlamaCppNativeLibrary.UseFolders"/> or
+    /// <see cref="LlamaCppNativeLibrary.UseLibrary"/> is enough.
     /// </summary>
     public bool ConfigureNativeLibrary { get; init; } = true;
 
