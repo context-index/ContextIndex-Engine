@@ -24,14 +24,17 @@ public sealed partial class PostgreSqlIndexStore
     /// <summary>
     /// Finds the chunks with at least one of the terms and ranks them by the BM25 of SQLite's FTS5 over the whole index, so both
     /// stores give the same order and scores. With a <see cref="KeywordQuery.Language"/> the server can stem, chunks of documents
-    /// in that language are also found by other forms of a word; such an occurrence counts half as much as the exact word.
+    /// in that language are also found by other forms of a word; such an occurrence counts half as much as the exact word. The beginning of
+    /// a word (<see cref="KeywordQuery.PrefixTerms"/>) finds exact words only, whatever the language.
     /// </summary>
     protected override async ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(
         KeywordQuery query, CancellationToken cancellationToken)
     {
         var terms = query.Terms.Where(term => !string.IsNullOrWhiteSpace(term)).Distinct(StringComparer.Ordinal)
             .Select(FullText.Words).ToArray();
-        if (terms.All(words => words.Count == 0))
+        var prefixes = query.PrefixTerms.Where(term => !string.IsNullOrWhiteSpace(term)).Distinct(StringComparer.Ordinal)
+            .Select(FullText.Words).ToArray();
+        if (terms.Concat(prefixes).All(words => words.Count == 0))
         {
             return [];
         }
@@ -42,6 +45,7 @@ public sealed partial class PostgreSqlIndexStore
         var exact = new List<string>();
         var stemmed = new List<string?>();
         var either = new List<string>();
+        var withoutStems = new List<bool>();
         foreach (var words in terms)
         {
             if (FullText.Phrase(words, stems: null) is { } phrase)
@@ -50,27 +54,68 @@ public sealed partial class PostgreSqlIndexStore
                 exact.Add(phrase);
                 stemmed.Add(stem);
                 either.Add(stem is null ? phrase : $"({phrase}) | ({stem})");
+                withoutStems.Add(false);
+            }
+        }
+        foreach (var words in prefixes)
+        {
+            if (FullText.Phrase(words, stems: null, prefix: true) is { } phrase)
+            {
+                exact.Add(phrase);
+                stemmed.Add(null);
+                either.Add(phrase);
+                withoutStems.Add(TextLanguage.BeginsStems(words[^1]));
             }
         }
         if (exact.Count == 0)
         {
             return [];
         }
-        // ts_rank_cd with every weight 1 counts the occurrences of a word or phrase. The stem's occurrences include the exact ones.
-        // The sum is ordered, so equal chunks get exactly equal scores.
         await using var command = read.Connection.Command(string.Empty, exact.ToArray(), stemmed.ToArray(), either.ToArray(), query.Limit);
+        var hidesStems = withoutStems.Contains(true);
+        if (hidesStems)
+        {
+            command.Parameters.Add([withoutStems.ToArray()]);
+        }
+        command.CommandText = KeywordSql(_t.Chunks, _t.Corpus, _t.Documents, query.LeaveOutCommonTerms, hidesStems, Filter(command, query.Filter));
+        return await ReadListAsync(command, static reader => new KeywordHit(
+            reader.GetInt64(0), reader.GetInt64(1), reader.GetGuid(2), reader.GetString(3), reader.GetString(4), reader.GetDouble(5)),
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// The statement of a keyword search. It holds no text of the query: <c>$1</c> to <c>$3</c> are the tsquery literals of the terms (exact,
+    /// stem, either), <c>$4</c> is the limit. With <paramref name="hidesStems"/>, <c>$5</c> marks the terms that must not see the stems: the
+    /// beginning "de" is also that of the index term <c>de/haus</c>, so these terms read the words of a chunk without its stems.
+    /// </summary>
+    internal static string KeywordSql(string chunks, string corpus, string documents, bool leaveOutCommon, bool hidesStems, string filter)
+    {
         // The rule of KeywordQuery.CommonTermLimit; a term in no chunk is not common. Neither subquery depends on the row, so each runs once.
-        var (common, notCommon) = query.LeaveOutCommonTerms
-            ? ($", common AS (SELECT DISTINCT c.no FROM counted c CROSS JOIN {_t.Corpus} t WHERE c.n > greatest(10, t.chunks / 10))",
+        var (common, notCommon) = leaveOutCommon
+            ? ($", common AS (SELECT DISTINCT c.no FROM counted c CROSS JOIN {corpus} t WHERE c.n > greatest(10, t.chunks / 10))",
                 "(f.no NOT IN (SELECT no FROM common) OR (SELECT count(*) FROM common) = cardinality($1)) AND ")
             : (string.Empty, string.Empty);
-        command.CommandText = $$"""
+        // The join finds the chunks with the index; OFFSET 0 keeps the server from computing the shorter vector once per use.
+        var (terms, vector, exactWords) = hidesStems
+            ? ("unnest($1, $2, $3, $5) WITH ORDINALITY AS t(exact, stem, either, bare, no)", "v.words",
+                $"""
+
+                CROSS JOIN LATERAL (
+                    SELECT CASE WHEN t.bare
+                        THEN ts_delete(c.words, ARRAY(SELECT w.lexeme FROM unnest(c.words) AS w WHERE strpos(w.lexeme, '{TextLanguage.Separator}') > 0))
+                        ELSE c.words END AS words OFFSET 0) v
+                WHERE v.words @@ t.either::tsquery
+                """)
+            : ("unnest($1, $2, $3) WITH ORDINALITY AS t(exact, stem, either, no)", "c.words", string.Empty);
+        // ts_rank_cd with every weight 1 counts the occurrences of a word or phrase. The stem's occurrences include the exact ones.
+        // The sum is ordered, so equal chunks get exactly equal scores.
+        return $$"""
             WITH found AS (
                 SELECT t.no, c.id, c.document_id, c.word_count,
-                    ts_rank_cd('{1,1,1,1}', c.words, t.exact::tsquery, 0)::float8 AS exact,
-                    coalesce(ts_rank_cd('{1,1,1,1}', c.words, t.stem::tsquery, 0)::float8, 0) AS stem
-                FROM unnest($1, $2, $3) WITH ORDINALITY AS t(exact, stem, either, no)
-                JOIN {{_t.Chunks}} c ON c.words @@ t.either::tsquery),
+                    ts_rank_cd('{1,1,1,1}', {{vector}}, t.exact::tsquery, 0)::float8 AS exact,
+                    coalesce(ts_rank_cd('{1,1,1,1}', {{vector}}, t.stem::tsquery, 0)::float8, 0) AS stem
+                FROM {{terms}}
+                JOIN {{chunks}} c ON c.words @@ t.either::tsquery{{exactWords}}),
             counted AS (
                 SELECT no, id, document_id, word_count, exact + greatest(stem - exact, 0) / 2 AS frequency, count(*) OVER (PARTITION BY no) AS n
                 FROM found){{common}}
@@ -79,14 +124,11 @@ public sealed partial class PostgreSqlIndexStore
                 * f.frequency * 2.2::float8
                 / (f.frequency + 1.2::float8 * (0.25::float8 + 0.75::float8 * f.word_count * t.chunks / greatest(t.words, 1)))
                 ORDER BY f.no) AS score
-            FROM counted f CROSS JOIN {{_t.Corpus}} t JOIN {{_t.Documents}} d ON d.id = f.document_id
-            WHERE {{notCommon}}{{Filter(command, query.Filter)}}
+            FROM counted f CROSS JOIN {{corpus}} t JOIN {{documents}} d ON d.id = f.document_id
+            WHERE {{notCommon}}{{filter}}
             GROUP BY f.id, f.document_id, d.source_id, d.doc_key, d.kind
             ORDER BY score DESC, f.id LIMIT $4
             """;
-        return await ReadListAsync(command, static reader => new KeywordHit(
-            reader.GetInt64(0), reader.GetInt64(1), reader.GetGuid(2), reader.GetString(3), reader.GetString(4), reader.GetDouble(5)),
-            cancellationToken);
     }
 
     /// <summary>The conditions of a filter on the documents <c>d</c>; adds the parameters.</summary>

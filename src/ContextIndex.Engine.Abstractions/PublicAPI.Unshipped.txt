@@ -1094,6 +1094,8 @@ ContextIndex.Engine.KeywordQuery.Limit.get -> int
 ContextIndex.Engine.KeywordQuery.Limit.init -> void
 ContextIndex.Engine.KeywordQuery.OriginalText.get -> string!
 ContextIndex.Engine.KeywordQuery.OriginalText.init -> void
+ContextIndex.Engine.KeywordQuery.PrefixTerms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.KeywordQuery.PrefixTerms.init -> void
 ContextIndex.Engine.KeywordQuery.Terms.get -> System.Collections.Generic.IReadOnlyList<string!>!
 ContextIndex.Engine.KeywordQuery.Terms.init -> void
 ContextIndex.Engine.LineRange

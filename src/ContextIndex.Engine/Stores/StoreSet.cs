@@ -53,6 +53,9 @@ public sealed partial class StoreSet : IAsyncDisposable
         _searchOptions = new HybridSearchOptions
         {
             KeywordTerms = options.KeywordTerms,
+            KeywordPrefixTerms = options.KeywordPrefixTerms,
+            LeaveOutCommonTerms = options.LeaveOutCommonTerms,
+            IsCommonTerm = options.IsCommonTerm,
             VectorIndex = _vectorOptions,
             TimeProvider = options.TimeProvider,
         };

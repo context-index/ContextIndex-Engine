@@ -159,7 +159,10 @@ A subject and a conversation id of the `SqliteConversationStore` have 1 to 256 (
 surrogate pair; others are refused with `ArgumentException`. The number of conversations and the length of a turn have no limit: delete what is no
 longer needed.
 
-Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A value in an index that the engine did not
+Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A longer term of `KeywordQuery.PrefixTerms` ends with
+its 64th word as a whole word. The beginning of a word has no smallest length: one letter is allowed, but the store then reads the entries of
+every word with it, in PostgreSQL for one or two letters also the words of every such passage. Ask from two or three letters on when the
+index is large. Behind `ValueProtectingIndexStore` a beginning finds only the whole word. A value in an index that the engine did not
 write that way fails with the code `StoreDamaged`.
 
 ## What the limits do not cover

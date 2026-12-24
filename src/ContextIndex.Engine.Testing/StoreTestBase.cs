@@ -20,6 +20,12 @@ public interface IStoreFactory : IAsyncDisposable
     /// storage. Stores on the storage may be open. Returns false when the storage cannot be reset (the reset tests then do nothing).
     /// </summary>
     ValueTask<bool> MarkSchemaOutdatedAsync(string storage, CancellationToken cancellationToken) => ValueTask.FromResult(false);
+
+    /// <summary>
+    /// Whether the stores find words by their beginning (<see cref="KeywordQuery.PrefixTerms"/>). A store that keeps only keyed tokens of the
+    /// words cannot, and says false: the tests then check that it finds the whole word.
+    /// </summary>
+    bool FindsWordsByPrefix => true;
 }
 
 /// <summary>Shared helpers of the store contract tests.</summary>

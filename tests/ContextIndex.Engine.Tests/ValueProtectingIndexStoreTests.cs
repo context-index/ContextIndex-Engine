@@ -92,6 +92,13 @@ public sealed class ValueProtectingIndexStoreTests : StoreTestBase<ProtectedStor
         // Only whole words match: the store's stemming does not apply to tokens.
         Assert.Empty(await store.KeywordSearchAsync(new KeywordQuery("zanzi", ["zanzi"], new SearchFilter([CollectionA])), Ct));
         Assert.Empty(await store.KeywordSearchAsync(new KeywordQuery("?!", ["?!"], new SearchFilter([CollectionA])), Ct));
+        // A beginning is searched as a whole word, and it is not sent in plain text either.
+        recorder.Queries.Clear();
+        var typed = new KeywordQuery("zanzibar", [], new SearchFilter([CollectionA])) { PrefixTerms = ["zanzibar"] };
+        Assert.NotEmpty(await store.KeywordSearchAsync(typed, Ct));
+        Assert.Empty(await store.KeywordSearchAsync(typed with { PrefixTerms = ["zanzi"] }, Ct));
+        Assert.All(recorder.Queries, stored => Assert.Empty(stored.PrefixTerms));
+        Assert.DoesNotContain(recorder.Queries, stored => stored.Terms.Append(stored.OriginalText).Any(text => text.Contains("zanzi", StringComparison.OrdinalIgnoreCase)));
     }
 
     [Fact]

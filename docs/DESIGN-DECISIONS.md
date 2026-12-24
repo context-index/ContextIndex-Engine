@@ -152,6 +152,19 @@ revision includes them.
 | C5 | The API key | A function, never a value in the options, so no text of a type can show it. The error text of a server is never passed on. |
 | C6 | What a model can do | The application says it. The package does not ask the server and does not guess from the name. |
 
+## 2026-12-24: keyword search for applications
+
+| # | Question | Decision |
+|---|---|---|
+| K1 | How a query says that a term is the beginning of a word | A second list, `KeywordQuery.PrefixTerms`. A flag for each term would change the type of `Terms`, and a "*" in the text would make text syntax. |
+| K2 | How beginnings are ranked and counted | As one term, whatever the number of different words: BM25 in both stores, and the rule for common words. |
+| K3 | Beginnings and word stems in PostgreSQL | Beginnings find exact words only. A stem is stored as `de/haus`, so the beginnings `d` and `de` would find every German passage: for such beginnings the store reads the words without the stems. The schema stays as it is. |
+| K4 | Beginnings behind `ValueProtectingIndexStore` | They find the whole word. An error would break the search of a host that encrypts, and tokens for every beginning would show more about the words. `IStoreFactory.FindsWordsByPrefix` tells the contract tests. |
+| K5 | Smallest length of a beginning | None; `LIMITS.md` says what a short one costs. |
+| K6 | Switch for common words | `LeaveOutCommonTerms` turns off everything that leaves out words and is on, as before. `IsCommonTerm` adds the words of the application, also in a keyword search. |
+| K7 | Lists of stop words in the engine | None. They depend on the language and the subject, and the engine does not guess the language of a query. |
+| K8 | Order of equal scores | The order the engine had is now promised: store id, document id, passage id. An order by key or title would need another read before the page is cut. |
+
 ## 2026-12-24: share of a GPU in the resource budget
 
 Decided while it was built, each time with the safest default.
