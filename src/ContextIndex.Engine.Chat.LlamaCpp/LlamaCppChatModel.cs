@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Resources;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
@@ -173,7 +174,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         await UnlessDisposedAsync(_slots.WaitAsync(linked.Token), cancellationToken);
         try
         {
-            await ReleaseAsync(await AcquireAsync(cancellationToken, linked.Token));
+            var limits = await LimitsAsync(cancellationToken, linked.Token);
+            await ReleaseAsync(await AcquireAsync(limits, cancellationToken, linked.Token));
         }
         finally
         {
@@ -359,7 +361,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         Attempt attempt, ChatModelRequest request, string prompt, int promptTokens, int maxTokens, bool usesTools, string? grammar,
         IReadOnlyList<ChatImage> images, CancellationToken token, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var loaded = await AcquireAsync(cancellationToken, token);
+        var limits = await LimitsAsync(cancellationToken, token);
+        var loaded = await AcquireAsync(limits, cancellationToken, token);
         var weights = loaded.Weights;
         try
         {
@@ -376,7 +379,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 }
             }
             var started = _options.TimeProvider.GetTimestamp();
-            var settings = new GenerationSettings(promptTokens + maxTokens, _options.EffectiveThreads, request.Temperature)
+            var settings = new GenerationSettings(promptTokens + maxTokens, ThreadsWithin(limits), request.Temperature)
             {
                 TopP = request.TopP, TopK = request.TopK, MinP = request.MinP, RepeatPenalty = request.RepeatPenalty,
                 Seed = request.Seed,
@@ -393,6 +396,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             var outputTokens = 0;
             while (outputTokens < maxTokens && !reader.Ended)
             {
+                await WaitWhilePausedAsync(cancellationToken, token);
                 if (_options.BeforeToken is { } beforeToken)
                 {
                     var budget = new LlamaCppTokenBudget(promptTokens, outputTokens, maxTokens, _options.TimeProvider.GetElapsedTime(started));
@@ -506,19 +510,67 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         }
     }
 
-    private async Task<LoadedModel> AcquireAsync(CancellationToken caller, CancellationToken token)
+    /// <summary>Waits while the budget pauses the work.</summary>
+    private async Task WaitWhilePausedAsync(CancellationToken caller, CancellationToken token)
+    {
+        var pause = _options.Budget.WaitAsync(WorkKind.Chat, token);
+        if (!pause.IsCompletedSuccessfully)
+        {
+            await UnlessDisposedAsync(pause.AsTask(), caller);
+        }
+    }
+
+    /// <summary>The limits for the work that begins now, once it is not paused.</summary>
+    private async Task<ResourceLimits> LimitsAsync(CancellationToken caller, CancellationToken token)
+    {
+        await WaitWhilePausedAsync(caller, token);
+        return _options.Budget.GetLimits(WorkKind.Chat);
+    }
+
+    private int ThreadsWithin(ResourceLimits limits) => Math.Min(_options.EffectiveThreads, limits.MaxThreads ?? int.MaxValue);
+
+    /// <summary>Chooses the devices of a load. Called while <see cref="_gate"/> is held.</summary>
+    private Task<GpuPlan> PlanAsync(ResourceLimits limits, CancellationToken caller, CancellationToken token) => RunAsync(
+        () => GpuChoice.Plan(
+            _options,
+            _options.GpuLayers > 0 && limits.AllowGpu ? _backend.Gpus(_options) : [],
+            _failed.Keys,
+            limits,
+            _options.GpuLayers > 0 && GpuChoice.NeedsMemory(limits) ? _backend.Memory(_options, Info.ContextTokens) : null),
+        caller, token);
+
+    private async Task<LoadedModel> AcquireAsync(ResourceLimits limits, CancellationToken caller, CancellationToken token)
     {
         await UnlessDisposedAsync(_gate.WaitAsync(token), caller);
         var measured = new List<ModelLoadMeasured>();
+        var unloaded = false;
         try
         {
-            _loaded ??= await LoadWeightsAsync(measured, caller, token);
+            GpuPlan? plan = null;
+            var relevant = GpuChoice.Relevant(_options, limits);
+            // While another answer uses the weights they stay where they are: a second copy would take more memory than the limits allow.
+            if (_loaded is { Users: 0 } ready && ready.Limits != relevant)
+            {
+                plan = await PlanAsync(limits, caller, token);
+                if (plan.Targets[0].Key == ready.Target.Key && plan.Targets[0].MaxLayers == ready.Target.MaxLayers)
+                {
+                    ready.Limits = relevant;
+                    _status = _status with { Warning = WarningOf(plan) };
+                }
+                else
+                {
+                    unloaded = Unload();
+                }
+            }
+            _loaded ??= await LoadWeightsAsync(plan, limits, measured, caller, token);
             _loaded.Users++;
             return _loaded;
         }
         finally
         {
             _gate.Release();
+            // The host changed the limits of the budget: it asked for the other place.
+            PublishUnloaded(unloaded, ModelUnloadReason.Requested);
             foreach (var load in measured)
             {
                 _options.Events?.Publish(load);
@@ -527,35 +579,33 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     }
 
     /// <summary>Loads the weights on the first device that takes them. Called while <see cref="_gate"/> is held.</summary>
-    private async Task<LoadedModel> LoadWeightsAsync(List<ModelLoadMeasured> measured, CancellationToken caller, CancellationToken token)
+    private async Task<LoadedModel> LoadWeightsAsync(
+        GpuPlan? plan, ResourceLimits limits, List<ModelLoadMeasured> measured, CancellationToken caller, CancellationToken token)
     {
-        GpuPlan? plan = null;
         var failedNow = new List<string>();
         for (var attempt = 0; ; attempt++)
         {
             var started = _options.TimeProvider.GetTimestamp();
             try
             {
-                plan ??= await RunAsync(
-                    () => GpuChoice.Plan(_options, _options.GpuLayers > 0 ? _backend.Gpus(_options) : [], _failed.Keys), caller, token);
+                plan ??= await PlanAsync(limits, caller, token);
                 var target = plan.Targets[attempt];
                 var progress = new LoadReporter(_options.LoadProgress, target.Gpu);
                 progress.Report(0);
-                var weights = await RunAsync(() => _backend.LoadWeights(_options, target, progress.Report, token), caller, token);
+                var options = target.MaxLayers is { } layers ? _options with { GpuLayers = layers } : _options;
+                var weights = await RunAsync(() => _backend.LoadWeights(options, target, progress.Report, token), caller, token);
                 progress.Report(1);
                 var usesGpu = weights.GpuLayers > 0;
                 _status = new LlamaCppModelStatus(true, usesGpu, _options.TimeProvider.GetElapsedTime(started))
                 {
-                    Warning = _failed.Count > 0 && _options.GpuLayers > 0
-                        ? EngineMessage.Create(EngineMessageCodes.ChatGpuFailed, ("Error", _failed.Values.Last()))
-                        : plan.Warning is { } code ? new EngineMessage(code) : null,
+                    Warning = WarningOf(plan),
                     Gpu = usesGpu ? target.Gpu : null,
                     GpuLayers = weights.GpuLayers,
                     ModelLayers = weights.Layers,
                     GpuMemoryBytes = weights.GpuMemoryBytes,
                 };
                 measured.Add(new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Loaded, _status.LoadTime) { Devices = 1, UsesGpu = usesGpu });
-                return new LoadedModel(weights, target);
+                return new LoadedModel(weights, target) { Limits = GpuChoice.Relevant(_options, limits) };
             }
             catch (Exception exception)
             {
@@ -578,6 +628,11 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             }
         }
     }
+
+    private EngineMessage? WarningOf(GpuPlan plan) =>
+        _failed.Count > 0 && _options.GpuLayers > 0
+            ? EngineMessage.Create(EngineMessageCodes.ChatGpuFailed, ("Error", _failed.Values.Last()))
+            : plan.Warning is { } code ? new EngineMessage(code) : null;
 
     private async Task ReleaseAsync(LoadedModel loaded)
     {
@@ -686,6 +741,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         public ILlamaWeights Weights => weights;
 
         public LlamaTarget Target => target;
+
+        /// <summary>The limits they were loaded for, as far as they matter for the place (<see cref="GpuChoice.Relevant"/>).</summary>
+        public required ResourceLimits Limits { get; set; }
 
         /// <summary>The answers that use them now.</summary>
         public int Users { get; set; }

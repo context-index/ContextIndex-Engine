@@ -164,6 +164,15 @@ public static class EngineMessageCodes
     /// key, or it is damaged.
     /// </summary>
     public const string StoreValueUnreadable = "StoreValueUnreadable";
+    /// <summary>
+    /// The index store was made with other settings of <see cref="Storage.ValueProtectingIndexStore"/> (<see cref="Storage.ValueProtectionOptions"/>, or
+    /// a keyword index in memory).
+    /// </summary>
+    public const string StoreProtectionMismatch = "StoreProtectionMismatch";
+    /// <summary>
+    /// The store keeps its keyword index in memory and the file has one, or the store expects it in the file and the file has none.
+    /// </summary>
+    public const string StoreKeywordIndexMismatch = "StoreKeywordIndexMismatch";
     /// <summary>A file with the name of the new edition already exists.</summary>
     public const string EditionExists = "EditionExists";
     /// <summary>The edition is larger than the limit for reading from a stream.</summary>
@@ -287,6 +296,8 @@ public static class EngineMessageCodes
     public const string ChatGpuUnavailable = "ChatGpuUnavailable";
     /// <summary>A graphics processor of the chat model failed while loading or computing; the model runs on another device.</summary>
     public const string ChatGpuFailed = "ChatGpuFailed";
+    /// <summary>The resource budget keeps layers of the chat model, or all of them, off the graphics processor.</summary>
+    public const string ChatGpuLimited = "ChatGpuLimited";
     /// <summary>The chat model asked for more tool calls than allowed; they did not run.</summary>
     public const string ChatToolLimitReached = "ChatToolLimitReached";
     /// <summary>The audit of a tool call failed.</summary>
@@ -394,6 +405,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreNotSealed] = "The data is not a sealed edition of an index store.",
         [EngineMessageCodes.StoreKeyMismatch] = "The values of the index store were protected with another key.",
         [EngineMessageCodes.StoreValueUnreadable] = "A stored value cannot be read: it was written without protection or with another key, or it is damaged.",
+        [EngineMessageCodes.StoreProtectionMismatch] = "The index store was made with other settings for the protection of its values.",
+        [EngineMessageCodes.StoreKeywordIndexMismatch] = "The index store keeps its keyword index in another place (file or memory) than this setting says.",
         [EngineMessageCodes.EditionExists] = "A file with the name of the new edition already exists.",
         [EngineMessageCodes.EditionTooLarge] = "The edition is larger than the limit of {MaxBytes} bytes for reading from a stream.",
         [EngineMessageCodes.StoreIdInUse] = "Another writable store has the same store id; give the copy a new one.",
@@ -452,6 +465,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatTemplateUnsupported] = "The chat model has no chat template that its runtime knows.",
         [EngineMessageCodes.ChatGpuUnavailable] = "No graphics processor is available to the chat model; it runs on the processor.",
         [EngineMessageCodes.ChatGpuFailed] = "A graphics processor of the chat model failed ({Error}); the model runs on another device.",
+        [EngineMessageCodes.ChatGpuLimited] = "The resource budget leaves the chat model too little memory of the graphics processor; the rest of it, or all of it, runs on the processor.",
         [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",
         [EngineMessageCodes.ChatToolAuditFailed] = "The audit of a tool call failed ({Error}).",
         [EngineMessageCodes.ChatImageUnsupported] = "The chat model cannot read this image.",

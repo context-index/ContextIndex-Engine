@@ -1,0 +1,490 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace ContextIndex.Engine.Embeddings.Onnx.Tests;
+
+/// <summary>
+/// The BPE tokenizer of 0.1.0-preview.4 as it was released (tag <c>v0.1.0-preview.4</c>); only its name and namespace are new. It says what
+/// <see cref="EmbeddingTokenizerIds.Preview4"/> has to give. <b>Never correct it</b>: applications have stored vectors made with these ids.
+/// </summary>
+internal sealed class Preview4BpeTokenizer : IEmbeddingTokenizer
+{
+    private readonly Dictionary<string, int> vocab;
+    private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> vocabLookup;
+    private readonly Dictionary<long, (int Rank, int NewId)> merges;
+    private readonly int? unknownId;
+    private readonly bool fuseUnknown;
+    private readonly bool byteFallback;
+    private readonly bool ignoreMerges;
+    private readonly int[] byteTokens;
+    private readonly AddedTokenMatcher addedTokens;
+    private readonly List<Func<string, string>> normalizers;
+    private readonly List<Func<List<string>, List<string>>> preTokenizers;
+    private readonly int[] prefix;
+    private readonly int[] suffix;
+
+    private Preview4BpeTokenizer(Dictionary<string, int> vocab, Dictionary<long, (int Rank, int NewId)> merges, int? unknownId, bool fuseUnknown, bool byteFallback,
+        bool ignoreMerges, AddedTokenMatcher addedTokens, List<Func<string, string>> normalizers, List<Func<List<string>, List<string>>> preTokenizers,
+        int[] prefix, int[] suffix, int padId)
+    {
+        this.vocab = vocab;
+        vocabLookup = vocab.GetAlternateLookup<ReadOnlySpan<char>>();
+        this.merges = merges;
+        this.unknownId = unknownId;
+        this.fuseUnknown = fuseUnknown;
+        this.byteFallback = byteFallback;
+        this.ignoreMerges = ignoreMerges;
+        this.addedTokens = addedTokens;
+        this.normalizers = normalizers;
+        this.preTokenizers = preTokenizers;
+        this.prefix = prefix;
+        this.suffix = suffix;
+        PadId = padId;
+        byteTokens = new int[256];
+        for (var b = 0; b < 256; b++)
+            byteTokens[b] = vocab.TryGetValue(string.Create(CultureInfo.InvariantCulture, $"<0x{b:X2}>"), out var id) ? id : -1;
+    }
+
+    public int PadId { get; }
+
+    /// <summary>Number of special tokens the post-processor adds to every text.</summary>
+    public int SpecialTokenCount => prefix.Length + suffix.Length;
+
+    public static Preview4BpeTokenizer Load(string tokenizerJsonPath)
+    {
+        using var stream = File.OpenRead(tokenizerJsonPath);
+        using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 256 });
+        return FromJson(document.RootElement);
+    }
+
+    /// <summary>Creates the tokenizer from the parsed root of a <c>tokenizer.json</c>.</summary>
+    public static Preview4BpeTokenizer FromJson(JsonElement root)
+    {
+        var model = root.GetProperty("model");
+        if (model.GetProperty("type").GetString() != "BPE") throw new InvalidDataException("Not a BPE tokenizer.");
+        if (Text(model, "continuing_subword_prefix") is { Length: > 0 } || Text(model, "end_of_word_suffix") is { Length: > 0 })
+            throw new InvalidDataException("BPE tokenizers with subword prefixes or word suffixes are not supported.");
+
+        var vocab = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var entry in model.GetProperty("vocab").EnumerateObject()) vocab[entry.Name] = entry.Value.GetInt32();
+        var added = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (root.TryGetProperty("added_tokens", out var addedTokens))
+        {
+            foreach (var token in addedTokens.EnumerateArray())
+            {
+                var content = token.GetProperty("content").GetString() ?? "";
+                if (content.Length == 0) continue;
+                var id = token.GetProperty("id").GetInt32();
+                added[content] = id;
+                vocab.TryAdd(content, id);
+            }
+        }
+
+        var merges = new Dictionary<long, (int Rank, int NewId)>();
+        var rank = 0;
+        foreach (var merge in model.GetProperty("merges").EnumerateArray())
+        {
+            string left, right;
+            if (merge.ValueKind == JsonValueKind.Array)
+            {
+                left = merge[0].GetString() ?? "";
+                right = merge[1].GetString() ?? "";
+            }
+            else
+            {
+                var text = merge.GetString() ?? "";
+                var space = text.IndexOf(' ', 1);
+                if (space < 0) throw new InvalidDataException($"Invalid merge '{text}'.");
+                left = text[..space];
+                right = text[(space + 1)..];
+            }
+            if (vocab.TryGetValue(left, out var a) && vocab.TryGetValue(right, out var b) && vocab.TryGetValue(left + right, out var merged))
+                merges.TryAdd(Key(a, b), (rank, merged));
+            rank++;
+        }
+
+        int? unknownId = Text(model, "unk_token") is { } unk && vocab.TryGetValue(unk, out var unkId) ? unkId : null;
+        var (prefix, suffix) = ParsePostProcessor(root.TryGetProperty("post_processor", out var post) ? post : default, vocab);
+        var pad = added.TryGetValue("<pad>", out var p) ? p
+            : added.TryGetValue("[PAD]", out p) ? p
+            : added.TryGetValue("<|endoftext|>", out p) ? p
+            : 0;
+        return new Preview4BpeTokenizer(vocab, merges, unknownId,
+            Flag(model, "fuse_unk"), Flag(model, "byte_fallback"), Flag(model, "ignore_merges"),
+            new AddedTokenMatcher(added),
+            ParseNormalizers(root.TryGetProperty("normalizer", out var normalizer) ? normalizer : default),
+            ParsePreTokenizers(root.TryGetProperty("pre_tokenizer", out var preTokenizer) ? preTokenizer : default),
+            prefix, suffix, pad);
+    }
+
+    public int[] Encode(string text, int maxTokens)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxTokens);
+        try
+        {
+            return EncodeText(text, maxTokens);
+        }
+        catch (RegexMatchTimeoutException exception)
+        {
+            throw new InvalidDataException("A pattern of the tokenizer takes too long on this text.", exception);
+        }
+    }
+
+    private int[] EncodeText(string text, int maxTokens)
+    {
+        var budget = Math.Max(0, maxTokens - prefix.Length - suffix.Length);
+        var ids = new List<int>(Math.Min(budget, 256) + prefix.Length + suffix.Length);
+        ids.AddRange(prefix);
+        var limit = prefix.Length + budget;
+        foreach (var (segment, addedId) in addedTokens.Split(text))
+        {
+            if (ids.Count >= limit) break;
+            if (addedId >= 0)
+            {
+                ids.Add(addedId);
+                continue;
+            }
+            var normalized = segment;
+            foreach (var normalize in normalizers) normalized = normalize(normalized);
+            var pieces = new List<string> { normalized };
+            foreach (var preTokenize in preTokenizers) pieces = preTokenize(pieces);
+            foreach (var piece in pieces)
+            {
+                if (piece.Length == 0) continue;
+                EncodeWord(piece, ids);
+                if (ids.Count >= limit) break;
+            }
+        }
+        if (ids.Count > limit) ids.RemoveRange(limit, ids.Count - limit);
+        ids.AddRange(suffix);
+        return [.. ids];
+    }
+
+    /// <summary>BPE of one pre-tokenized word: characters (or byte tokens) merged by ascending merge rank, leftmost first.</summary>
+    private void EncodeWord(string word, List<int> output)
+    {
+        if (ignoreMerges && vocabLookup.TryGetValue(word.AsSpan(), out var whole))
+        {
+            output.Add(whole);
+            return;
+        }
+
+        // Initial symbols: one per Unicode scalar value; characters outside the vocabulary become byte tokens or <unk>.
+        var ids = new List<int>(word.Length);
+        var unknownRun = false;
+        Span<byte> bytes = stackalloc byte[4];
+        for (var i = 0; i < word.Length;)
+        {
+            var length = char.IsHighSurrogate(word[i]) && i + 1 < word.Length && char.IsLowSurrogate(word[i + 1]) ? 2 : 1;
+            var character = word.AsSpan(i, length);
+            i += length;
+            if (vocabLookup.TryGetValue(character, out var id))
+            {
+                ids.Add(id);
+                unknownRun = false;
+                continue;
+            }
+            if (byteFallback)
+            {
+                var count = Encoding.UTF8.GetBytes(character, bytes);
+                var all = true;
+                for (var b = 0; b < count; b++) all &= byteTokens[bytes[b]] >= 0;
+                if (all)
+                {
+                    for (var b = 0; b < count; b++) ids.Add(byteTokens[bytes[b]]);
+                    unknownRun = false;
+                    continue;
+                }
+            }
+            if (unknownId is not { } unk) throw new InvalidDataException("Character not in the vocabulary and no unknown token defined.");
+            if (!(fuseUnknown && unknownRun)) ids.Add(unk);
+            unknownRun = true;
+        }
+        if (ids.Count < 2)
+        {
+            output.AddRange(ids);
+            return;
+        }
+
+        // Doubly linked list of symbols plus a priority queue of candidate merges (rank, position).
+        var count2 = ids.Count;
+        var symbols = ids.ToArray();
+        var next = new int[count2];
+        var previous = new int[count2];
+        var alive = new bool[count2];
+        for (var i = 0; i < count2; i++)
+        {
+            next[i] = i + 1 < count2 ? i + 1 : -1;
+            previous[i] = i - 1;
+            alive[i] = true;
+        }
+        var queue = new PriorityQueue<(int Position, int NewId), (int Rank, int Position)>();
+        for (var i = 0; i + 1 < count2; i++)
+            if (merges.TryGetValue(Key(symbols[i], symbols[i + 1]), out var m)) queue.Enqueue((i, m.NewId), (m.Rank, i));
+        while (queue.TryDequeue(out var candidate, out _))
+        {
+            var position = candidate.Position;
+            if (!alive[position] || next[position] < 0) continue;
+            var right = next[position];
+            if (!merges.TryGetValue(Key(symbols[position], symbols[right]), out var current) || current.NewId != candidate.NewId) continue;
+            symbols[position] = current.NewId;
+            alive[right] = false;
+            next[position] = next[right];
+            if (next[right] >= 0) previous[next[right]] = position;
+            if (previous[position] >= 0 && merges.TryGetValue(Key(symbols[previous[position]], symbols[position]), out var left))
+                queue.Enqueue((previous[position], left.NewId), (left.Rank, previous[position]));
+            if (next[position] >= 0 && merges.TryGetValue(Key(symbols[position], symbols[next[position]]), out var after))
+                queue.Enqueue((position, after.NewId), (after.Rank, position));
+        }
+        for (var i = 0; i >= 0; i = next[i]) output.Add(symbols[i]);
+    }
+
+    private static long Key(int left, int right) => ((long)left << 32) | (uint)right;
+
+    private static string? Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static bool Flag(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+
+    private static List<JsonElement> Steps(JsonElement element, string sequenceProperty)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return [];
+        return element.GetProperty("type").GetString() == "Sequence"
+            ? element.GetProperty(sequenceProperty).EnumerateArray().SelectMany(e => Steps(e, sequenceProperty)).ToList()
+            : [element];
+    }
+
+    /// <summary>A pattern of the model file runs no longer than this on one text: a bad one could otherwise take years.</summary>
+    private static readonly TimeSpan PatternTimeout = TimeSpan.FromSeconds(5);
+
+    private static Regex Pattern(JsonElement pattern) =>
+        pattern.TryGetProperty("Regex", out var regex)
+            ? new Regex(regex.GetString() ?? "", RegexOptions.CultureInvariant | RegexOptions.Compiled, PatternTimeout)
+            : new Regex(Regex.Escape(pattern.GetProperty("String").GetString() ?? ""), RegexOptions.CultureInvariant | RegexOptions.Compiled, PatternTimeout);
+
+    private static List<Func<string, string>> ParseNormalizers(JsonElement normalizer)
+    {
+        var result = new List<Func<string, string>>();
+        foreach (var step in Steps(normalizer, "normalizers"))
+        {
+            switch (step.GetProperty("type").GetString())
+            {
+                case "NFC": result.Add(s => s.Normalize(NormalizationForm.FormC)); break;
+                case "NFKC": result.Add(s => s.Normalize(NormalizationForm.FormKC)); break;
+                case "NFD": result.Add(s => s.Normalize(NormalizationForm.FormD)); break;
+                case "NFKD": result.Add(s => s.Normalize(NormalizationForm.FormKD)); break;
+                case "Lowercase": result.Add(s => s.ToLowerInvariant()); break;
+                case "Prepend":
+                    var prepend = Text(step, "prepend") ?? "";
+                    result.Add(s => s.Length == 0 ? s : prepend + s);
+                    break;
+                case "Replace":
+                    var regex = Pattern(step.GetProperty("pattern"));
+                    var content = Text(step, "content") ?? "";
+                    result.Add(s => regex.Replace(s, content.Replace("$", "$$", StringComparison.Ordinal)));
+                    break;
+                case var other:
+                    throw new InvalidDataException($"Unsupported normalizer '{other}'.");
+            }
+        }
+        return result;
+    }
+
+    private static List<Func<List<string>, List<string>>> ParsePreTokenizers(JsonElement preTokenizer)
+    {
+        var result = new List<Func<List<string>, List<string>>>();
+        foreach (var step in Steps(preTokenizer, "pretokenizers"))
+        {
+            switch (step.GetProperty("type").GetString())
+            {
+                case "Split":
+                    if (Flag(step, "invert")) throw new InvalidDataException("Inverted Split pre-tokenizers are not supported.");
+                    var regex = Pattern(step.GetProperty("pattern"));
+                    var behavior = Text(step, "behavior") ?? "Isolated";
+                    result.Add(pieces => pieces.SelectMany(p => Split(p, regex, behavior)).ToList());
+                    break;
+                case "ByteLevel":
+                    if (Flag(step, "use_regex")) throw new InvalidDataException("ByteLevel pre-tokenizers with their own regex are not supported.");
+                    var addPrefixSpace = Flag(step, "add_prefix_space");
+                    result.Add(pieces => pieces.Select((p, i) => ByteLevel(i == 0 && addPrefixSpace && !p.StartsWith(' ') ? " " + p : p)).ToList());
+                    break;
+                case "Metaspace":
+                    var replacement = Text(step, "replacement") ?? "▁";
+                    var scheme = Text(step, "prepend_scheme") ?? "always";
+                    var split = !step.TryGetProperty("split", out var s) || s.ValueKind != JsonValueKind.False;
+                    result.Add(pieces => pieces.SelectMany((p, i) =>
+                    {
+                        var replaced = p.Replace(" ", replacement, StringComparison.Ordinal);
+                        if ((scheme == "always" || (scheme == "first" && i == 0)) && !replaced.StartsWith(replacement, StringComparison.Ordinal)) replaced = replacement + replaced;
+                        return split ? SplitBefore(replaced, replacement) : [replaced];
+                    }).ToList());
+                    break;
+                case var other:
+                    throw new InvalidDataException($"Unsupported pre-tokenizer '{other}'.");
+            }
+        }
+        return result;
+    }
+
+    private static IEnumerable<string> Split(string text, Regex regex, string behavior)
+    {
+        var pieces = new List<string>();
+        var last = 0;
+        var pendingMergeNext = (string?)null;
+        foreach (Match match in regex.Matches(text))
+        {
+            if (match.Length == 0) continue;
+            var gap = text[last..match.Index];
+            switch (behavior)
+            {
+                case "Isolated":
+                    if (gap.Length > 0) pieces.Add(gap);
+                    pieces.Add(match.Value);
+                    break;
+                case "Removed":
+                    if (gap.Length > 0) pieces.Add(gap);
+                    break;
+                case "MergedWithPrevious":
+                    pieces.Add(gap + match.Value);
+                    break;
+                case "MergedWithNext":
+                    if (pendingMergeNext is not null || gap.Length > 0) pieces.Add((pendingMergeNext ?? "") + gap);
+                    pendingMergeNext = match.Value;
+                    break;
+                default:
+                    throw new InvalidDataException($"Unsupported split behavior '{behavior}'.");
+            }
+            last = match.Index + match.Length;
+        }
+        var rest = text[last..];
+        if (behavior == "MergedWithNext") rest = (pendingMergeNext ?? "") + rest;
+        if (rest.Length > 0) pieces.Add(rest);
+        return pieces.Where(p => p.Length > 0);
+    }
+
+    private static IEnumerable<string> SplitBefore(string text, string marker)
+    {
+        var start = 0;
+        for (var i = text.IndexOf(marker, 1, StringComparison.Ordinal); i > 0; i = text.IndexOf(marker, i + 1, StringComparison.Ordinal))
+        {
+            yield return text[start..i];
+            start = i;
+        }
+        if (start < text.Length) yield return text[start..];
+    }
+
+    /// <summary>GPT-2 byte-to-unicode table: every UTF-8 byte becomes one printable character.</summary>
+    private static readonly char[] ByteToChar = BuildByteTable();
+
+    private static char[] BuildByteTable()
+    {
+        var table = new char[256];
+        var printable = new bool[256];
+        for (var b = '!'; b <= '~'; b++) printable[b] = true;
+        for (var b = '¡'; b <= '¬'; b++) printable[b] = true;
+        for (var b = '®'; b <= 'ÿ'; b++) printable[b] = true;
+        var extra = 0;
+        for (var b = 0; b < 256; b++) table[b] = printable[b] ? (char)b : (char)(256 + extra++);
+        return table;
+    }
+
+    private static string ByteLevel(string text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        return string.Create(bytes.Length, bytes, static (span, source) =>
+        {
+            for (var i = 0; i < source.Length; i++) span[i] = ByteToChar[source[i]];
+        });
+    }
+
+    internal static (int[] Prefix, int[] Suffix) ParsePostProcessor(JsonElement post, Dictionary<string, int> vocab)
+    {
+        foreach (var step in Steps(post, "processors"))
+        {
+            switch (step.GetProperty("type").GetString())
+            {
+                case "TemplateProcessing":
+                    var prefix = new List<int>();
+                    var suffix = new List<int>();
+                    var seenSequence = false;
+                    foreach (var item in step.GetProperty("single").EnumerateArray())
+                    {
+                        if (item.TryGetProperty("Sequence", out _))
+                        {
+                            seenSequence = true;
+                            continue;
+                        }
+                        var name = item.GetProperty("SpecialToken").GetProperty("id").GetString() ?? "";
+                        var ids = step.GetProperty("special_tokens").TryGetProperty(name, out var special)
+                            ? special.GetProperty("ids").EnumerateArray().Select(i => i.GetInt32())
+                            : [vocab[name]];
+                        (seenSequence ? suffix : prefix).AddRange(ids);
+                    }
+                    return ([.. prefix], [.. suffix]);
+                case "RobertaProcessing":
+                case "BertProcessing":
+                    var cls = step.GetProperty("cls")[1].GetInt32();
+                    var sep = step.GetProperty("sep")[1].GetInt32();
+                    return ([cls], [sep]);
+                case "ByteLevel":
+                    break;
+                case var other:
+                    throw new InvalidDataException($"Unsupported post-processor '{other}'.");
+            }
+        }
+        return ([], []);
+    }
+
+    /// <summary>Splits text at added tokens (leftmost-longest match), like the reference added-vocabulary split.</summary>
+    internal sealed class AddedTokenMatcher
+    {
+        private readonly Dictionary<char, (string Content, int Id)[]> byFirstChar;
+
+        public AddedTokenMatcher(Dictionary<string, int> tokens)
+        {
+            byFirstChar = tokens.GroupBy(t => t.Key[0])
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(t => t.Key.Length).Select(t => (t.Key, t.Value)).ToArray());
+        }
+
+        /// <summary>Segments of plain text (id -1) and added tokens (their id), in order.</summary>
+        public IEnumerable<(string Text, int Id)> Split(string text)
+        {
+            if (byFirstChar.Count == 0)
+            {
+                if (text.Length > 0) yield return (text, -1);
+                yield break;
+            }
+            var start = 0;
+            var i = 0;
+            while (i < text.Length)
+            {
+                if (byFirstChar.TryGetValue(text[i], out var candidates))
+                {
+                    var matched = false;
+                    foreach (var (content, id) in candidates)
+                    {
+                        if (!text.AsSpan(i).StartsWith(content, StringComparison.Ordinal)) continue;
+                        if (i > start) yield return (text[start..i], -1);
+                        yield return (content, id);
+                        i += content.Length;
+                        start = i;
+                        matched = true;
+                        break;
+                    }
+                    if (matched) continue;
+                }
+                i++;
+            }
+            if (start < text.Length) yield return (text[start..], -1);
+        }
+    }
+}

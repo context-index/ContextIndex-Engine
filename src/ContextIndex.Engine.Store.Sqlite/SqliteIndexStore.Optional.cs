@@ -214,7 +214,7 @@ public sealed partial class SqliteIndexStore
         }
         await using var connection = await OpenConnectionAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(
-            "INSERT INTO chunks_fts(chunks_fts) VALUES('optimize'); PRAGMA optimize;", cancellationToken: cancellationToken));
+            (HasKeywordsInFile ? "INSERT INTO chunks_fts(chunks_fts) VALUES('optimize'); " : "") + "PRAGMA optimize;", cancellationToken: cancellationToken));
     }
 
     /// <inheritdoc/>
@@ -430,7 +430,7 @@ public sealed partial class SqliteIndexStore
             {
                 long documentId;
                 await PrepareFactsAsync(facts, [document], cancellationToken);
-                var writer = new DocumentWriter(connection, transaction, facts);
+                var writer = new DocumentWriter(connection, transaction, facts, HasKeywordsInFile);
                 await using (writer)
                 {
                     documentId = await writer.WriteAsync(document, document.Chunks, cancellationToken);

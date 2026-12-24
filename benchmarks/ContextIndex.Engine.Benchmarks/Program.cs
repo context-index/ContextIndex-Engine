@@ -33,6 +33,11 @@ switch (args)
             scale.Length > 0 ? int.Parse(scale[0], CultureInfo.InvariantCulture) : 10_000,
             scale.Length > 1 ? int.Parse(scale[1], CultureInfo.InvariantCulture) : 3);
         return 0;
+    case ["memory-keywords", .. var size]:
+        await ValueProtection.RunMemoryKeywordsAsync(
+            size.Length > 0 ? int.Parse(size[0], CultureInfo.InvariantCulture) : 10_000,
+            size.Length > 1 ? int.Parse(size[1], CultureInfo.InvariantCulture) : 3);
+        return 0;
     case ["postgres-collections", .. var amount]:
         await PostgreSqlCollections.RunAsync(
             amount.Length > 0 ? int.Parse(amount[0], CultureInfo.InvariantCulture) : 24,
@@ -49,6 +54,6 @@ switch (args)
         Console.Error.WriteLine(
             "Usage: all [--only <areas>] [--work <folder>] [--results <folder>] [--repetitions <n>] [--max-count <n>] "
             + "[--max-memory-load <percent>] | summary [<folder>] | search-quality <models folder> | value-protection [<passages> [<repetitions>]] | "
-            + "facts [<facts> [<collections>]] | facts-runs [<documents>] | postgres-collections [<collections> [<documents> [<repetitions>]]] | [--large]");
+            + "memory-keywords [<passages> [<repetitions>]] | facts [<facts> [<collections>]] | facts-runs [<documents>] | postgres-collections [<collections> [<documents> [<repetitions>]]] | [--large]");
         return 2;
 }

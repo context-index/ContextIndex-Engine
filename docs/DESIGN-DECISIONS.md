@@ -171,24 +171,64 @@ revision includes them.
 | K1 | How a query says that a term is the beginning of a word | A second list, `KeywordQuery.PrefixTerms`. A flag for each term would change the type of `Terms`, and a "*" in the text would make text syntax. |
 | K2 | How beginnings are ranked and counted | As one term, whatever the number of different words: BM25 in both stores, and the rule for common words. |
 | K3 | Beginnings and word stems in PostgreSQL | Beginnings find exact words only. A stem is stored as `de/haus`, so the beginnings `d` and `de` would find every German passage: for such beginnings the store reads the words without the stems. The schema stays as it is. |
-| K4 | Beginnings behind `ValueProtectingIndexStore` | They find the whole word. An error would break the search of a host that encrypts, and tokens for every beginning would show more about the words. `IStoreFactory.FindsWordsByPrefix` tells the contract tests. |
+| K4 | Beginnings behind `ValueProtectingIndexStore` | They find the whole word. An error would break the search of a host that encrypts, and tokens for every beginning would show more about the words. With the keyword index in memory (VP7) they work as beginnings. `IStoreFactory.FindsWordsByPrefix` tells the contract tests. |
 | K5 | Smallest length of a beginning | None; `LIMITS.md` says what a short one costs. |
 | K6 | Switch for common words | `LeaveOutCommonTerms` turns off everything that leaves out words and is on, as before. `IsCommonTerm` adds the words of the application, also in a keyword search. |
 | K7 | Lists of stop words in the engine | None. They depend on the language and the subject, and the engine does not guess the language of a query. |
 | K8 | Order of equal scores | The order the engine had is now promised: store id, document id, passage id. An order by key or title would need another read before the page is cut. |
 
+## 2026-12-24: protection of stored values, second part
+
+| # | Question | Decision |
+|---|---|---|
+| VP1 | Vectors, meta values and document keys | Options of `ValueProtectingIndexStore`, all off. A store without them is written as in 0.1.0-preview.5. |
+| VP2 | A store that is opened with other options | Refused (`StoreProtectionMismatch`). The options are part of the check value of the key, so an older engine refuses the store too instead of reading cipher texts as values. No conversion in place: it would leave old plain pages behind. |
+| VP3 | The context of a value | Two members of `IStoreValueCodec` with default implementations, so that an existing codec keeps working. Used for the new kinds only: with it on texts and hashes, every existing store would need a new index. |
+| VP4 | How a store keeps an encrypted vector | As finite float32 numbers with three bytes each, so that any store, also PostgreSQL with pgvector, keeps them without a new column type. `VectorSearch` is reported as not supported, because a store would rank noise. |
+| VP5 | Document keys | Deterministic: the store must find a document by its key. That equal keys are visible as equal is documented. |
+| VP6 | Names of meta values | Plain. The store and the engine find values by the beginning of the name. |
+| VP7 | Keyword index in memory: where | In `Store.Sqlite`, not in the decorator: search, filters and scores are the code of the store and stay equal. The decorator gives it the decrypted texts through the port `IMemoryKeywordIndexStore`. |
+| VP8 | How a file says that its keyword index is in memory | It has no table for it. A note in meta could be ignored by an older engine, which would then write words into the file. |
+| VP9 | Changing the location of an existing index | Only without passages; otherwise `StoreKeywordIndexMismatch`. A silent change would leave words in free pages. |
+| VP10 | `SecureDelete` and the keyword index | Also sets the `secure-delete` setting of FTS5: `PRAGMA secure_delete` alone leaves the words of deleted passages in the index until a merge. |
+| VP11 | `TrustedSchema` | True by default, which leaves the setting of SQLite as it is. |
+| VP12 | `BeforeReset` | A callback under the write lock with a copy as the only operation. When it throws, nothing is discarded: losing data is worse than a failed open. |
+
+## 2026-12-24: share of a GPU in the resource budget
+
+Decided while it was built, each time with the safest default.
+
+| # | Question | Decision |
+|---|---|---|
+| G1 | Percent of what | Of all the memory of the GPU. No runtime can limit the computing time, and a share of the free memory would change with every other program. |
+| G2 | How a GPU is named | By `GpuAdapter.Id`, never by its place: the order can change, and a limit would then hit another card. |
+| G3 | How `LlamaCppChatModel` keeps the limit | By the number of layers. llama.cpp has no limit for memory, and no native call is added. The sizes come from the header of the file; contexts are counted for all parallel answers with the whole context window, because layers cannot move while an answer runs. |
+| G4 | The memory of the GPU or the sizes of the model are not known | The GPU is not used and the status says so. A limit that cannot be checked would only look like one. |
+| G5 | The limit leaves no layer on a GPU the application chose | The processor, not another GPU: that needs `GpuFallback = NextGpu`, as after a failure. Without a choice, the next GPU that has room is used. |
+| G6 | A limit changes while an answer runs | The answer goes on. The next answer that finds the model free loads it again: a second copy would take more memory than allowed. |
+| G7 | 1 to 99 percent for embeddings | Limits only the working memory, and only on a GPU whose memory is known. Leaving out every other GPU would turn off CUDA for applications that set one percentage for all. 0 percent and the choice of a GPU are exact. |
+| G8 | `MaxMemoryBytes` and `Background` for a chat model | No effect, and documented so. The weights cannot be made smaller, and an answer is work somebody waits for. |
+## 2026-12-24: token ids of 0.1.0-preview.4 for BPE files
+
+| # | Question | Decision |
+|---|---|---|
+| TI1 | A value of its own for BPE, or the one there is | `EmbeddingTokenizerIds.Preview4` for both kinds: it names a version, and an application wants all ids of that version. |
+| TI2 | `Preview4` for a file that version refused | The reference ids, not an error. No vectors were made with such a file, and an application can then use one value for all its models. |
+| TI3 | How exact the old ids are | Exact for every file and text, also where the old result makes no sense (a token for a text of which the normalizer leaves nothing). The tests compare with the released tokenizer, kept unchanged in the test project. |
+| TI4 | A model that already had `Preview4` with 0.1.0-preview.5 | Its BPE ids change, and the changelog says so. There the value had no effect, against its name; a third value for one preview would keep that mistake. |
+
 ## 2026-12-24: a plan that changes during an embedding run
 
 | # | Question | Decision |
 |---|---|---|
-| D1 | How a run gets another plan | `EmbeddingDispatcher.ChangePlan`, from any thread, for this run and later ones. The application knows when its devices are ready; a scheduler that is asked again and again would only guess. Without a call nothing changes. |
-| D2 | Another plan or another pool | Only another plan. A pool can already get devices during a run, and two pools in one dispatcher would need rules for ids, for the check of the vectors and for the end of the run. |
-| D3 | The devices of the earlier plan | They get no more work, but stay in reserve while the pool lists them, as every device outside the plan does. So a run goes on until the new devices are there, and after all of them have failed. They keep their batch size, because a larger one may not fit into their memory. |
-| D4 | A device that failed, named again by a new plan | It stays out until the run ends. Otherwise a run could fail for ever. |
-| D5 | A second try on the same device | `DeviceRetryDelay`, off by default: one more call after a fixed time, for devices behind a connection. A lost device does not try again, and neither does one that returns the wrong number of results. |
-| D6 | Where the rule for the last batches belongs | In the scheduler (`IEmbeddingScheduler.Repeat`, with a default). It has the speeds, and the engine already handles its mistakes. `RepeatLastBatches` stays the switch, so a scheduler alone cannot cause double work. |
-| D7 | The number of passages that are left | The dispatcher counts what it has read (`QueuedPassages`, `UnfinishedPassages`). It does not ask for a total: that can grow during a run, and the application knows it. |
-| D8 | `FastDevices` after a new plan | It keeps what it measured of a device with the same batch size and measures the others anew. |
+| DP1 | How a run gets another plan | `EmbeddingDispatcher.ChangePlan`, from any thread, for this run and later ones. The application knows when its devices are ready; a scheduler that is asked again and again would only guess. Without a call nothing changes. |
+| DP2 | Another plan or another pool | Only another plan. A pool can already get devices during a run, and two pools in one dispatcher would need rules for ids, for the check of the vectors and for the end of the run. |
+| DP3 | The devices of the earlier plan | They get no more work, but stay in reserve while the pool lists them, as every device outside the plan does. So a run goes on until the new devices are there, and after all of them have failed. They keep their batch size, because a larger one may not fit into their memory. |
+| DP4 | A device that failed, named again by a new plan | It stays out until the run ends. Otherwise a run could fail for ever. |
+| DP5 | A second try on the same device | `DeviceRetryDelay`, off by default: one more call after a fixed time, for devices behind a connection. A lost device does not try again, and neither does one that returns the wrong number of results. |
+| DP6 | Where the rule for the last batches belongs | In the scheduler (`IEmbeddingScheduler.Repeat`, with a default). It has the speeds, and the engine already handles its mistakes. `RepeatLastBatches` stays the switch, so a scheduler alone cannot cause double work. |
+| DP7 | The number of passages that are left | The dispatcher counts what it has read (`QueuedPassages`, `UnfinishedPassages`). It does not ask for a total: that can grow during a run, and the application knows it. |
+| DP8 | `FastDevices` after a new plan | It keeps what it measured of a device with the same batch size and measures the others anew. |
 
 ## Proposals without a decision
 

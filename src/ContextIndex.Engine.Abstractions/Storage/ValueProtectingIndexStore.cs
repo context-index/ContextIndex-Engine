@@ -29,8 +29,10 @@ namespace ContextIndex.Engine.Storage;
 /// <item>Plain, because the store filters, joins or orders by them: collection ids, source ids, document keys, kinds, languages, change
 /// tokens, analyzer fingerprints, attribute names, ordinals, lines, pages, store ids, meta values, graph node ids and kinds, of a fact the
 /// kind, producer, version, problem, certainty and the state and collection of its link, and the vectors (the store and the engine rank
-/// them).</item>
+/// them). <see cref="Options"/> protects vectors, meta values and document keys too.</item>
 /// </list>
+/// Over a store that keeps its keyword index in memory (<see cref="IMemoryKeywordIndexStore"/>) no keyword tokens are written: the store builds the
+/// index from the decrypted texts, and its own language rules apply.
 /// The first writable open stores a check value in meta (<see cref="KeyCheckMetaKey"/>); an open with another key fails with
 /// <see cref="EngineMessageCodes.StoreKeyMismatch"/>. A value that cannot be decrypted fails the read with
 /// <see cref="EngineMessageCodes.StoreValueUnreadable"/>. Reads through a held read snapshot are decrypted as well. To change the key,
@@ -58,7 +60,21 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
 
     private static readonly byte[] KeyCheckValue = Encoding.ASCII.GetBytes("ContextIndex.Engine value protection check");
 
+    private const string KeyContext = "document-key";
+    private const string MetaContextPrefix = "meta:";
+    private const string VectorContextPrefix = "vector:";
+
+    /// <summary>
+    /// Bytes of a protected vector in one number. A whole number below 2^24 is exact in a float32 and always finite, so every store keeps it
+    /// unchanged; the raw bytes could be NaN, which PostgreSQL refuses.
+    /// </summary>
+    private const int BytesPerNumber = 3;
+    private const int NumberLimit = 1 << (8 * BytesPerNumber);
+
     private readonly IStoreValueCodec _codec;
+
+    // The store below whose keyword index is in memory, or null.
+    private readonly IMemoryKeywordIndexStore? _memoryKeywords;
 
     /// <summary>
     /// Decorates <paramref name="inner"/>, which must not be open yet; it is disposed with the decorator unless <paramref
@@ -72,23 +88,69 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     {
         ArgumentNullException.ThrowIfNull(codec);
         _codec = codec;
+        for (var store = inner; ; store = ((DelegatingIndexStore)store).Inner)
+        {
+            if (store is IMemoryKeywordIndexStore { KeepsKeywordIndexInMemory: true } memory)
+            {
+                _memoryKeywords = memory;
+            }
+            if (_memoryKeywords is not null || store is not DelegatingIndexStore)
+            {
+                break;
+            }
+        }
     }
+
+    /// <summary>What is protected besides the texts. The store must always be opened with the options it was made with.</summary>
+    public ValueProtectionOptions Options
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value;
+        }
+    } = ValueProtectionOptions.Default;
+
+    /// <summary>Those of the inner store; without <see cref="StoreFeature.VectorSearch"/> when the vectors are protected.</summary>
+    public override StoreCapabilities Capabilities => Options.ProtectVectors
+        ? Inner.Capabilities with { VectorSearch = CapabilityLevel.NotSupported }
+        : Inner.Capabilities;
 
     // ---------------------------------------------------------------- open
 
-    /// <summary>Opens the inner store and checks the key against the stored check value; the first writable open stores it.</summary>
+    /// <summary>
+    /// Opens the inner store and checks the key and the options against the stored check value; the first writable open stores it. A keyword index
+    /// in memory is built after the check, so a wrong key is reported as one.
+    /// </summary>
     protected internal override async ValueTask<StoreInfo> OpenCoreAsync(
         StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken)
     {
+        _memoryKeywords?.UseKeywordTextReader((text, _) =>
+        {
+            var (plain, searchText) = UnprotectPassage(text);
+            return searchText ?? plain;
+        });
         var info = await base.OpenCoreAsync(mode, policy, cancellationToken);
+        await CheckKeyAsync(mode, cancellationToken);
+        if (_memoryKeywords is not null)
+        {
+            await _memoryKeywords.LoadKeywordIndexAsync(cancellationToken);
+        }
+        return info;
+    }
+
+    private async ValueTask CheckKeyAsync(StoreOpenMode mode, CancellationToken cancellationToken)
+    {
+        var expected = CheckValue();
         var check = await Inner.GetMetaCoreAsync(KeyCheckMetaKey, cancellationToken);
         if (check is null)
         {
             if (mode == StoreOpenMode.ReadWrite)
             {
-                await Inner.SetMetaCoreAsync(KeyCheckMetaKey, ToText(_codec.Protect(KeyCheckValue, deterministic: false)), cancellationToken);
+                await Inner.SetMetaCoreAsync(KeyCheckMetaKey, ToText(_codec.Protect(expected, deterministic: false)), cancellationToken);
             }
-            return info;
+            return;
         }
         byte[] plain;
         try
@@ -101,10 +163,50 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         {
             throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreKeyMismatch));
         }
-        return plain.AsSpan().SequenceEqual(KeyCheckValue)
-            ? info
-            : throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreKeyMismatch));
+        if (!plain.AsSpan().SequenceEqual(expected))
+        {
+            throw new StoreUnavailableException(new EngineMessage(plain.AsSpan().StartsWith(KeyCheckValue)
+                ? EngineMessageCodes.StoreProtectionMismatch
+                : EngineMessageCodes.StoreKeyMismatch));
+        }
     }
+
+    /// <summary>
+    /// The check value with the names of the options that are on. Without one it is the value of an engine that has no options; such an engine
+    /// refuses a store with options because of its key check.
+    /// </summary>
+    private byte[] CheckValue() =>
+    [
+        .. KeyCheckValue,
+        .. Encoding.ASCII.GetBytes(string.Concat(
+            Options.ProtectVectors ? " vectors" : "",
+            Options.ProtectMetaValues ? " meta" : "",
+            Options.ProtectDocumentKeys ? " keys" : "",
+            _memoryKeywords is not null ? " memory-keywords" : "")),
+    ];
+
+    // ---------------------------------------------------------------- meta
+
+    /// <inheritdoc/>
+    protected internal override async ValueTask<string?> GetMetaCoreAsync(string key, CancellationToken cancellationToken)
+    {
+        var value = await base.GetMetaCoreAsync(key, cancellationToken);
+        return value is not null && IsProtectedMeta(key) ? Decode(UnprotectBytes(value, MetaContextPrefix + key)) : value;
+    }
+
+    /// <inheritdoc/>
+    protected internal override ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken) =>
+        base.SetMetaCoreAsync(
+            key,
+            value is not null && IsProtectedMeta(key)
+                ? ToText(_codec.Protect(Encode(value), deterministic: false, MetaContextPrefix + key))
+                : value,
+            cancellationToken);
+
+    /// <summary>The defaults of the inner store read the generations and the store id themselves.</summary>
+    private bool IsProtectedMeta(string key) =>
+        Options.ProtectMetaValues && key != KeyCheckMetaKey && key != InstanceIdMetaKey
+        && !key.StartsWith(GenerationMetaKeyPrefix, StringComparison.Ordinal);
 
     // ---------------------------------------------------------------- writes
 
@@ -113,28 +215,72 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         base.UpsertDocumentsCoreAsync([.. documents.Select(document => ProtectDocument(document, withChunks: true))], cancellationToken);
 
     /// <inheritdoc/>
-    protected internal override ValueTask<UpsertResult> UpsertStreamedDocumentCoreAsync(
-        IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken) =>
-        base.UpsertStreamedDocumentCoreAsync(ProtectDocument(document, withChunks: false), ProtectChunks(chunks, cancellationToken), cancellationToken);
+    protected internal override async ValueTask<UpsertResult> UpsertStreamedDocumentCoreAsync(
+        IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken)
+    {
+        var result = await base.UpsertStreamedDocumentCoreAsync(
+            ProtectDocument(document, withChunks: false), ProtectChunks(chunks, cancellationToken), cancellationToken);
+        return result with { Rejected = UnprotectRejected(result.Rejected) };
+    }
 
     /// <inheritdoc/>
-    protected internal override ValueTask<ImportResult> ImportCoreAsync(IStoreImportReader reader, CancellationToken cancellationToken) =>
-        base.ImportCoreAsync(new ProtectingImportReader(this, reader), cancellationToken);
+    protected internal override ValueTask<int> UpdateRevisionsCoreAsync(
+        string collectionId, IReadOnlyList<RevisionUpdate> updates, CancellationToken cancellationToken) =>
+        base.UpdateRevisionsCoreAsync(
+            collectionId,
+            Options.ProtectDocumentKeys ? [.. updates.Select(update => update with { Key = ProtectKey(update.Key) })] : updates,
+            cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<int> DeleteDocumentsCoreAsync(
+        string collectionId, Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken) =>
+        base.DeleteDocumentsCoreAsync(collectionId, sourceId, ProtectKeys(keys), cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken) =>
+        base.MarkSeenCoreAsync(run, ProtectKeys(keys), cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask StoreEmbeddingsCoreAsync(
+        string collectionId, string model, IReadOnlyList<ChunkEmbedding> embeddings, CancellationToken cancellationToken) =>
+        base.StoreEmbeddingsCoreAsync(
+            collectionId, model,
+            Options.ProtectVectors ? [.. embeddings.Select(embedding => embedding with { Vector = ProtectVector(model, embedding.Vector) })] : embeddings,
+            cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override async ValueTask<ImportResult> ImportCoreAsync(IStoreImportReader reader, CancellationToken cancellationToken)
+    {
+        var result = await base.ImportCoreAsync(new ProtectingImportReader(this, reader), cancellationToken);
+        return result with { Rejected = UnprotectRejected(result.Rejected) };
+    }
 
     /// <inheritdoc/>
     protected internal override ValueTask ReplaceGraphCoreAsync(string collectionId, GraphData graph, CancellationToken cancellationToken) =>
         base.ReplaceGraphCoreAsync(collectionId, graph with
         {
-            Nodes = [.. graph.Nodes.Select(node => node is null ? node! : node with { Label = Protect(node.Label, deterministic: false) })],
+            Nodes = [.. graph.Nodes.Select(node => node is null ? node! : node with
+            {
+                Label = Protect(node.Label, deterministic: false),
+                DocumentKey = node.DocumentKey is null ? null : ProtectKey(node.DocumentKey),
+            })],
         }, cancellationToken);
 
     /// <inheritdoc/>
-    protected internal override ValueTask<FactWriteResult> ReplaceFactSetsCoreAsync(
-        string collectionId, IReadOnlyList<FactSetWrite> writes, CancellationToken cancellationToken) =>
-        base.ReplaceFactSetsCoreAsync(
+    protected internal override async ValueTask<FactWriteResult> ReplaceFactSetsCoreAsync(
+        string collectionId, IReadOnlyList<FactSetWrite> writes, CancellationToken cancellationToken)
+    {
+        var result = await base.ReplaceFactSetsCoreAsync(
             collectionId,
-            [.. writes.Select(write => write with { ContentHash = Protect(write.ContentHash, deterministic: true), Set = ProtectSet(write.Set) })],
+            [.. writes.Select(write => write with
+            {
+                Key = ProtectKey(write.Key),
+                ContentHash = Protect(write.ContentHash, deterministic: true),
+                Set = ProtectSet(write.Set),
+            })],
             cancellationToken);
+        return result with { Rejected = UnprotectRejected(result.Rejected) };
+    }
 
     /// <inheritdoc/>
     protected internal override ValueTask<int> SetFactLinksCoreAsync(
@@ -147,7 +293,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     protected internal override async ValueTask<IReadOnlyList<DocumentState>> GetDocumentStatesCoreAsync(
         string collectionId, Guid sourceId, CancellationToken cancellationToken) =>
         [.. (await base.GetDocumentStatesCoreAsync(collectionId, sourceId, cancellationToken))
-            .Select(state => state with { ContentHash = Unprotect(state.ContentHash) })];
+            .Select(state => state with { Key = UnprotectKey(state.Key), ContentHash = Unprotect(state.ContentHash) })];
 
     /// <inheritdoc/>
     protected internal override async ValueTask<IReadOnlyList<StoredDocument>> GetDocumentsCoreAsync(
@@ -157,7 +303,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     /// <inheritdoc/>
     protected internal override async ValueTask<StoredDocument?> FindDocumentCoreAsync(
         string collectionId, Guid sourceId, string key, CancellationToken cancellationToken) =>
-        await base.FindDocumentCoreAsync(collectionId, sourceId, key, cancellationToken) is { } document ? UnprotectDocument(document) : null;
+        await base.FindDocumentCoreAsync(collectionId, sourceId, ProtectKey(key), cancellationToken) is { } document ? UnprotectDocument(document) : null;
 
     /// <inheritdoc/>
     protected internal override async ValueTask<DocumentPage> ListDocumentsCoreAsync(DocumentListQuery query, CancellationToken cancellationToken)
@@ -213,10 +359,20 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     }
 
     /// <summary>
-    /// The terms are turned into keyword tokens; the store never sees the words of the query. The token of a word says nothing about its
-    /// beginning, so a term of <see cref="KeywordQuery.PrefixTerms"/> is searched as a whole word.
+    /// The terms are turned into keyword tokens; the store never sees the words of the query. A store with its keyword index in memory has the
+    /// words themselves and gets the query as it is.
     /// </summary>
-    protected internal override ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(KeywordQuery query, CancellationToken cancellationToken)
+    protected internal override async ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(
+        KeywordQuery query, CancellationToken cancellationToken)
+    {
+        var hits = await base.KeywordSearchCoreAsync(_memoryKeywords is null ? ProtectQuery(query) : query, cancellationToken);
+        return Options.ProtectDocumentKeys ? [.. hits.Select(hit => hit with { DocumentKey = UnprotectKey(hit.DocumentKey) })] : hits;
+    }
+
+    /// <summary>
+    /// The token of a word says nothing about its beginning, so a term of <see cref="KeywordQuery.PrefixTerms"/> is searched as a whole word.
+    /// </summary>
+    private KeywordQuery ProtectQuery(KeywordQuery query)
     {
         var terms = new List<string>(query.Terms.Count + query.PrefixTerms.Count);
         foreach (var term in query.Terms.Concat(query.PrefixTerms))
@@ -226,8 +382,40 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
                 terms.Add(tokens);
             }
         }
-        return base.KeywordSearchCoreAsync(query with { OriginalText = string.Join(' ', terms), Terms = terms, PrefixTerms = [] }, cancellationToken);
+        return query with { OriginalText = string.Join(' ', terms), Terms = terms, PrefixTerms = [] };
     }
+
+    /// <inheritdoc/>
+    protected internal override async ValueTask<VectorPage> ReadVectorsCoreAsync(
+        string collectionId, string model, long? afterChunkId, int limit, CancellationToken cancellationToken)
+    {
+        var page = await base.ReadVectorsCoreAsync(collectionId, model, afterChunkId, limit, cancellationToken);
+        return Options.ProtectVectors ? page with { Items = [.. page.Items.Select(vector => UnprotectVector(model, vector))] } : page;
+    }
+
+    /// <inheritdoc/>
+    protected internal override async ValueTask<IReadOnlyList<StoredVector>> GetVectorsCoreAsync(
+        string collectionId, string model, IReadOnlyList<long> chunkIds, CancellationToken cancellationToken)
+    {
+        var vectors = await base.GetVectorsCoreAsync(collectionId, model, chunkIds, cancellationToken);
+        return Options.ProtectVectors ? [.. vectors.Select(vector => UnprotectVector(model, vector))] : vectors;
+    }
+
+    /// <inheritdoc/>
+    protected internal override async IAsyncEnumerable<StoredVector> LoadVectorsCoreAsync(
+        string collectionId, string model, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var vector in base.LoadVectorsCoreAsync(collectionId, model, cancellationToken).WithCancellation(cancellationToken))
+        {
+            yield return Options.ProtectVectors ? UnprotectVector(model, vector) : vector;
+        }
+    }
+
+    /// <summary>Not available with protected vectors: the inner store would rank cipher texts.</summary>
+    protected internal override ValueTask<IReadOnlyList<VectorHit>> SearchVectorsCoreAsync(
+        VectorQuery query, CancellationToken cancellationToken) => Options.ProtectVectors
+        ? throw new StoreFeatureNotSupportedException(StoreFeature.VectorSearch)
+        : base.SearchVectorsCoreAsync(query, cancellationToken);
 
     /// <inheritdoc/>
     protected internal override async ValueTask<PendingChunkPage> GetPendingEmbeddingsPageCoreAsync(
@@ -259,7 +447,22 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     protected internal override async ValueTask<GraphData> GetGraphCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
         var graph = await base.GetGraphCoreAsync(collectionId, cancellationToken);
-        return graph.Nodes.Count == 0 ? graph : graph with { Nodes = [.. graph.Nodes.Select(node => node with { Label = Unprotect(node.Label) })] };
+        return graph.Nodes.Count == 0 ? graph : graph with
+        {
+            Nodes = [.. graph.Nodes.Select(node => node with
+            {
+                Label = Unprotect(node.Label),
+                DocumentKey = node.DocumentKey is null ? null : UnprotectKey(node.DocumentKey),
+            })],
+        };
+    }
+
+    /// <inheritdoc/>
+    protected internal override async ValueTask<IReadOnlyList<FactSetState>> GetFactSetStatesCoreAsync(
+        string collectionId, Guid sourceId, CancellationToken cancellationToken)
+    {
+        var states = await base.GetFactSetStatesCoreAsync(collectionId, sourceId, cancellationToken);
+        return Options.ProtectDocumentKeys ? [.. states.Select(state => state with { Key = UnprotectKey(state.Key) })] : states;
     }
 
     /// <inheritdoc/>
@@ -267,7 +470,11 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         string collectionId, string producer, string version, long? afterDocumentId, int limit, CancellationToken cancellationToken)
     {
         var page = await base.GetPendingFactsPageCoreAsync(collectionId, producer, version, afterDocumentId, limit, cancellationToken);
-        return page with { Items = [.. page.Items.Select(pending => pending with { ContentHash = Unprotect(pending.ContentHash) })] };
+        return page with { Items = [.. page.Items.Select(pending => pending with
+        {
+            Key = UnprotectKey(pending.Key),
+            ContentHash = Unprotect(pending.ContentHash),
+        })] };
     }
 
     /// <summary>
@@ -281,6 +488,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
             Keys = query.Keys?.Select(key => Protect(key, deterministic: true)).ToArray(),
             Targets = query.Targets?.Select(key => Protect(key, deterministic: true)).ToArray(),
             Parent = ProtectNullable(query.Parent),
+            Document = query.Document is { } document ? document with { Key = ProtectKey(document.Key) } : null,
         };
         if (query.Name is null || query.NameMatch == FactNameMatch.Exact)
         {
@@ -328,7 +536,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         {
             return snapshot.WithReader(this);
         }
-        var reader = new ValueProtectingIndexStore(snapshot.Reader, _codec, leaveInnerOpen: true);
+        var reader = new ValueProtectingIndexStore(snapshot.Reader, _codec, leaveInnerOpen: true) { Options = Options };
         reader.MarkOpenOver(snapshot.Reader);
         return new ReadSnapshot(snapshot.CollectionId, snapshot.Generation, reader, snapshot.IsCurrentAsync, async () =>
         {
@@ -348,6 +556,8 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         }
         return document with
         {
+            Key = ProtectKey(document.Key),
+            IsKeyProtected = Options.ProtectDocumentKeys,
             ContentHash = Protect(document.ContentHash, deterministic: true),
             Title = document.Title is null ? null : Protect(document.Title, deterministic: true),
             Attributes = document.Attributes?.ToDictionary(pair => pair.Key, pair => pair.Value is null ? pair.Value! : Protect(pair.Value, deterministic: false), StringComparer.Ordinal),
@@ -371,7 +581,8 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
 
     private FactLink? ProtectLink(FactLink? link) => link is null ? null : link with { Key = ProtectNullable(link.Key) };
 
-    private StoredFact UnprotectFact(StoredFact stored) => stored with { Fact = UnprotectFact(stored.Fact) };
+    private StoredFact UnprotectFact(StoredFact stored) =>
+        stored with { DocumentKey = UnprotectKey(stored.DocumentKey), Fact = UnprotectFact(stored.Fact) };
 
     private DocumentFact UnprotectFact(DocumentFact fact) => fact with
     {
@@ -384,7 +595,10 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     };
 
     private DocumentChunk ProtectChunk(DocumentChunk chunk) => new(
-        chunk.Ordinal, ProtectPassage(chunk.Text, chunk.SearchText), Tokens(chunk.SearchText ?? chunk.Text), Protect(chunk.TextHash, deterministic: true))
+        chunk.Ordinal,
+        ProtectPassage(chunk.Text, chunk.SearchText),
+        _memoryKeywords is null ? Tokens(chunk.SearchText ?? chunk.Text) : null,
+        Protect(chunk.TextHash, deterministic: true))
     {
         Lines = chunk.Lines,
         Page = chunk.Page,
@@ -403,6 +617,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
 
     private StoredDocument UnprotectDocument(StoredDocument document) => document with
     {
+        Key = UnprotectKey(document.Key),
         ContentHash = Unprotect(document.ContentHash),
         Title = UnprotectNullable(document.Title),
         Attributes = document.Attributes.ToDictionary(pair => pair.Key, pair => Unprotect(pair.Value), StringComparer.Ordinal),
@@ -422,6 +637,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
 
     private IndexDocument UnprotectExported(IndexDocument document) => document with
     {
+        Key = UnprotectKey(document.Key),
         ContentHash = Unprotect(document.ContentHash),
         Title = UnprotectNullable(document.Title),
         Attributes = document.Attributes?.ToDictionary(pair => pair.Key, pair => Unprotect(pair.Value), StringComparer.Ordinal),
@@ -442,6 +658,98 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         path is null ? null : [.. path.Select(heading => Protect(heading, deterministic: true))];
 
     private List<string>? UnprotectPath(IReadOnlyList<string>? path) => path is null ? null : [.. path.Select(Unprotect)];
+
+    // ---------------------------------------------------------------- document keys
+
+    private string ProtectKey(string key) =>
+        Options.ProtectDocumentKeys ? ToText(_codec.Protect(Encode(key), deterministic: true, KeyContext)) : key;
+
+    private IReadOnlyCollection<string> ProtectKeys(IReadOnlyCollection<string> keys) =>
+        Options.ProtectDocumentKeys ? [.. keys.Select(ProtectKey)] : keys;
+
+    private string UnprotectKey(string stored) => Options.ProtectDocumentKeys ? Decode(UnprotectBytes(stored, KeyContext)) : stored;
+
+    /// <summary>A document that broke the rules went to the inner store with its plain key, so a key that is no cipher text stays as it is.</summary>
+    private IReadOnlyList<DocumentRejection> UnprotectRejected(IReadOnlyList<DocumentRejection> rejected)
+    {
+        if (!Options.ProtectDocumentKeys || rejected.Count == 0)
+        {
+            return rejected;
+        }
+        return [.. rejected.Select(rejection =>
+        {
+            try
+            {
+                return rejection.Key is null ? rejection : rejection with { Key = UnprotectKey(rejection.Key) };
+            }
+            catch (StoreUnavailableException)
+            {
+                return rejection;
+            }
+        })];
+    }
+
+    // ---------------------------------------------------------------- vectors
+
+    /// <summary>
+    /// The protected bytes of a vector as numbers: first the count of bytes, then <see cref="BytesPerNumber"/> bytes in each. It has about 1.4 times
+    /// as many numbers as the vector.
+    /// </summary>
+    private float[] ProtectVector(string model, ReadOnlyMemory<float> vector)
+    {
+        var plain = new byte[vector.Length * sizeof(float)];
+        for (var i = 0; i < vector.Length; i++)
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(plain.AsSpan(i * sizeof(float)), vector.Span[i]);
+        }
+        var bytes = _codec.Protect(plain, deterministic: false, VectorContextPrefix + model);
+        if (bytes.Length >= NumberLimit)
+        {
+            throw new ArgumentException("The vector is too long to be protected.", nameof(vector));
+        }
+        var numbers = new float[1 + (bytes.Length + BytesPerNumber - 1) / BytesPerNumber];
+        numbers[0] = bytes.Length;
+        for (var i = 0; i < bytes.Length; i += BytesPerNumber)
+        {
+            numbers[1 + i / BytesPerNumber] =
+                bytes[i] | (i + 1 < bytes.Length ? bytes[i + 1] << 8 : 0) | (i + 2 < bytes.Length ? bytes[i + 2] << 16 : 0);
+        }
+        return numbers;
+    }
+
+    private StoredVector UnprotectVector(string model, StoredVector stored) => stored with { Vector = UnprotectVector(model, stored.Vector.Span) };
+
+    private float[] UnprotectVector(string model, ReadOnlySpan<float> numbers)
+    {
+        if (numbers.IsEmpty || !IsNumber(numbers[0]) || numbers.Length != 1 + ((int)numbers[0] + BytesPerNumber - 1) / BytesPerNumber)
+        {
+            throw Unreadable();
+        }
+        var bytes = new byte[(int)numbers[0]];
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var number = numbers[1 + i / BytesPerNumber];
+            if (!IsNumber(number))
+            {
+                throw Unreadable();
+            }
+            bytes[i] = (byte)((int)number >> (8 * (i % BytesPerNumber)));
+        }
+        var plain = UnprotectBytes(bytes, VectorContextPrefix + model);
+        if (plain.Length % sizeof(float) != 0)
+        {
+            throw Unreadable();
+        }
+        var vector = new float[plain.Length / sizeof(float)];
+        for (var i = 0; i < vector.Length; i++)
+        {
+            vector[i] = BinaryPrimitives.ReadSingleLittleEndian(plain.AsSpan(i * sizeof(float)));
+        }
+        return vector;
+    }
+
+    /// <summary>Whether <see cref="ProtectVector"/> writes such a number. False for NaN.</summary>
+    private static bool IsNumber(float value) => value is >= 0 and < NumberLimit && value == MathF.Truncate(value);
 
     // ---------------------------------------------------------------- values
 
@@ -482,19 +790,33 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
 
     private string? UnprotectNullable(string? stored) => stored is null ? null : Unprotect(stored);
 
-    private byte[] UnprotectBytes(string stored)
+    private byte[] UnprotectBytes(string stored, string? context = null)
     {
         if (!stored.StartsWith(Prefix, StringComparison.Ordinal))
         {
             throw Unreadable();
         }
+        byte[] bytes;
         try
         {
-            return _codec.Unprotect(Convert.FromBase64String(stored[Prefix.Length..]));
+            bytes = Convert.FromBase64String(stored[Prefix.Length..]);
+        }
+        catch (FormatException)
+        {
+            throw Unreadable();
+        }
+        return UnprotectBytes(bytes, context);
+    }
+
+    private byte[] UnprotectBytes(byte[] stored, string? context)
+    {
+        try
+        {
+            return context is null ? _codec.Unprotect(stored) : _codec.Unprotect(stored, context);
         }
         catch (Exception exception) when (exception is CryptographicException or FormatException or ArgumentException)
         {
-            throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreValueUnreadable));
+            throw Unreadable();
         }
     }
 
@@ -620,14 +942,29 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         {
             await foreach (var exported in inner.ReadAsync(cancellationToken).WithCancellation(cancellationToken))
             {
-                yield return exported?.Document is null ? exported! : exported with { Document = owner.ProtectDocument(exported.Document, withChunks: true) };
+                yield return exported?.Document is null ? exported! : exported with
+                {
+                    Document = owner.ProtectDocument(exported.Document, withChunks: true),
+                    Vectors = owner.Options.ProtectVectors ? [.. exported.Vectors.Select(Protect)] : exported.Vectors,
+                };
             }
         }
+
+        /// <summary>A vector without numbers or without a model goes on unchanged: the inner store leaves it out.</summary>
+        private ExportedVector Protect(ExportedVector vector) => vector.Vector.IsEmpty || string.IsNullOrEmpty(vector.Model)
+            ? vector
+            : vector with { Vector = owner.ProtectVector(vector.Model, vector.Vector) };
     }
 
     private sealed class UnprotectingExportWriter(ValueProtectingIndexStore owner, IStoreExportWriter inner) : IStoreExportWriter
     {
         public ValueTask WriteAsync(ExportedDocument document, CancellationToken cancellationToken) =>
-            inner.WriteAsync(document with { Document = owner.UnprotectExported(document.Document) }, cancellationToken);
+            inner.WriteAsync(document with
+            {
+                Document = owner.UnprotectExported(document.Document),
+                Vectors = owner.Options.ProtectVectors
+                    ? [.. document.Vectors.Select(vector => vector with { Vector = owner.UnprotectVector(vector.Model, vector.Vector.Span) })]
+                    : document.Vectors,
+            }, cancellationToken);
     }
 }

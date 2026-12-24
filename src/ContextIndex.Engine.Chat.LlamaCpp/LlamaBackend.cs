@@ -39,7 +39,12 @@ internal interface ILlamaBackend
     /// </summary>
     IReadOnlyList<GpuAdapter>? Gpus(LlamaCppModelOptions options);
 
+    /// <summary>What the model takes of the memory of a graphics processor. Null: not known.</summary>
     /// <param name="options">The options of the model.</param>
+    /// <param name="contextTokens">The context window of an answer.</param>
+    LlamaModelMemory? Memory(LlamaCppModelOptions options, int contextTokens);
+
+    /// <param name="options">The options of the model, with the layers for this load.</param>
     /// <param name="target">Where the weights go. The backend uses no other device.</param>
     /// <param name="progress">Takes the share that is loaded, from 0 to 1, on the thread of the load. It must not throw.</param>
     /// <param name="cancellationToken">Ends the load.</param>

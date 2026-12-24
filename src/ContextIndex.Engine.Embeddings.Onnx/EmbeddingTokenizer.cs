@@ -35,9 +35,14 @@ public interface IEmbeddingTokenizer
 
 /// <summary>Which token ids a tokenizer gives where a correction has changed them.</summary>
 /// <remarks>
-/// It makes a difference only for Unigram files whose <c>pre_tokenizer</c> is <c>WhitespaceSplit</c> followed by <c>Metaspace</c>, for example
+/// It makes a difference only for some files. None of the built-in <see cref="OnnxEmbeddingModels"/> is one of them.
+/// <list type="bullet">
+/// <item><description>Unigram files whose <c>pre_tokenizer</c> is <c>WhitespaceSplit</c> followed by <c>Metaspace</c>, for example
 /// gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-base and -large, and there only for texts with more than single
-/// spaces between words. None of the built-in <see cref="OnnxEmbeddingModels"/> is one of them.
+/// spaces between words.</description></item>
+/// <item><description>BPE files with a <c>ByteLevel</c> step that does not name <c>use_regex</c>, with <c>add_prefix_space</c> after another
+/// step, or with an added token that has <c>lstrip</c>, <c>rstrip</c>, <c>single_word</c> or <c>normalized</c>.</description></item>
+/// </list>
 /// </remarks>
 public enum EmbeddingTokenizerIds
 {
@@ -45,8 +50,9 @@ public enum EmbeddingTokenizerIds
     Reference = 0,
 
     /// <summary>
-    /// The ids up to 0.1.0-preview.4, for vectors that are stored and shall not be computed again: several spaces in a row, and white space at the
-    /// end of a text, give tokens the reference does not have.
+    /// The ids up to 0.1.0-preview.4, for vectors that are stored and shall not be computed again. They differ from those the model was trained
+    /// with. A file that 0.1.0-preview.4 refused, such as one with <c>use_regex</c>, has no such vectors and gives the ids of
+    /// <see cref="Reference"/>, so an application can use this value for all its models.
     /// </summary>
     Preview4 = 1,
 }
@@ -100,7 +106,7 @@ public static class EmbeddingTokenizer
         return type switch
         {
             "Unigram" => UnigramTokenizer.FromJson(root, ids),
-            "BPE" => BpeTokenizer.FromJson(root),
+            "BPE" => BpeTokenizer.FromJson(root, ids),
             "WordPiece" => WordPieceTokenizer.FromJson(root),
             _ => throw new InvalidDataException($"Unsupported tokenizer model type '{type ?? "(none)"}'."),
         };

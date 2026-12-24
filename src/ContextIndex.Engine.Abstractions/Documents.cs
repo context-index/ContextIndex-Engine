@@ -53,6 +53,12 @@ public sealed record IndexDocument
     /// and only these remain. A store without <see cref="Storage.StoreFeature.Facts"/> refuses a write with sets; an import leaves them out.
     /// </summary>
     public IReadOnlyList<FactSet>? FactSets { get; init; }
+
+    /// <summary>
+    /// Set by <see cref="Storage.ValueProtectingIndexStore"/>: <see cref="Key"/> is the cipher text of a key that was already checked, and may be
+    /// longer than <see cref="DocumentKey.MaxLength"/>.
+    /// </summary>
+    internal bool IsKeyProtected { get; init; }
 }
 
 /// <summary>A chunk (passage) of a document. <see cref="Lines"/>, <see cref="HeadingPath"/> and <see cref="Page"/> are optional.</summary>

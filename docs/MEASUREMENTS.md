@@ -153,6 +153,30 @@ The extra time is the encryption of every value and the keyed token of every wor
 about the same, because the store ranks the tokens as it ranks words; the lower p95 with protection is within the noise of this machine. The
 file is larger because a cipher text is Base64 with 29 bytes of nonce and tag, and a token has 24 letters where a word has about 6.
 
+## Keyword index in memory
+
+How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- memory-keywords 10000 5`, then `100000 3`, on 2026-12-24.
+The generated documents of "Value protection" are written to a new SQLite file for each row. Then the store is opened 5 (3) times; every time the open
+is timed, the memory that SQLite holds more than before is read (`sqlite3_memory_used`), and 200 keyword searches of two words are timed one after
+the other. The time of an open and the memory are the median, smallest and largest in brackets. "Protected" is `ValueProtectingIndexStore` with its
+default options.
+
+Machine (2026-12-24): Intel Core i5-6500 (4 cores), 15.4 GB RAM, Windows 10 (10.0.19045), .NET 11, x64, Release build.
+
+| Passages | Keyword index | Open (ms) | SQLite memory (MiB) | Search p50 (ms) | Search p95 (ms) | File (MiB) |
+|---:|---|---:|---:|---:|---:|---:|
+| 10,000 | file | 2.7 (2.6-13.6) | 0.2 | 2.1 | 22.4 | 55 |
+| 10,000 | memory | 929 (923-975) | 34 | 0.9 | 5.0 | 26 |
+| 10,000 | file, protected | 2.7 (2.7-6.8) | 0.2 | 2.4 | 18.3 | 130 |
+| 10,000 | memory, protected | 1,009 (1,006-1,027) | 34 | 0.8 | 4.9 | 35 |
+| 100,000 | file | 4.0 (3.4-12.8) | 0.2 | 22.9 | 222 | 540 |
+| 100,000 | memory | 11,110 (11,013-11,122) | 304 | 3.5 | 46 | 260 |
+| 100,000 | file, protected | 3.6 (2.7-6.7) | 0.2 | 25.1 | 181 | 1,264 |
+| 100,000 | memory, protected | 12,022 (11,903-12,076) | 304 | 3.5 | 45 | 345 |
+
+All four stores of one size gave the same passages in the same order. A search is faster in memory because the ranking reads no pages of the file;
+decryption adds less than a tenth to the open.
+
 ## Many collections in PostgreSQL
 
 How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- postgres-collections 24 40 3` on 2026-12-24, once with

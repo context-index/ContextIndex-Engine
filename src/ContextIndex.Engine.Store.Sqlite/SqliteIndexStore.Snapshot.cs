@@ -29,11 +29,14 @@ public sealed partial class SqliteIndexStore
         _held = held;
         VectorIndexOptions = live.VectorIndexOptions;
         ReadSnapshotOptions = live.ReadSnapshotOptions;
+        KeywordIndex = live.KeywordIndex;
+        _keywords = HasKeywordsInFile ? null : new MemoryKeywordIndex(live._readKeywordText);
         live._snapshotReaders[this] = 0;
         held.Closed = () =>
         {
             live._snapshotReaders.TryRemove(this, out _);
             TrimVectorIndexes(VectorIndexTrimReason.MemoryPressure);
+            _keywords?.Dispose();
         };
     }
 
@@ -52,7 +55,7 @@ public sealed partial class SqliteIndexStore
             var same = await ReadSnapshotStampAsync(collectionId, cancellationToken);
             return new ReadSnapshot(collectionId, same.Generation, this, ct => IsSnapshotCurrentAsync(collectionId, same, ct));
         }
-        var held = await HeldReadTransaction.BeginAsync(_connectionString, _image, ReadSnapshotOptions, cancellationToken);
+        var held = await HeldReadTransaction.BeginAsync(_connectionString, _image, ConnectionSettings, ReadSnapshotOptions, cancellationToken);
         var reader = new SqliteIndexStore(this, held);
         try
         {

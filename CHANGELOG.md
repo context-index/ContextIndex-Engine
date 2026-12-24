@@ -29,7 +29,8 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   collections, order and scores are as before and equal to those of the SQLite store. `docs/PACKAGES.md`, "PostgreSQL store".
 - Beginnings of words in the keyword search: `KeywordQuery.PrefixTerms` (`ContextIndex.Engine.Abstractions`) finds *order* and *orders* for `ord` in the
   SQLite, PostgreSQL and in-memory stores; `HybridSearchOptions.KeywordPrefixTerms` and `StoreSetOptions.KeywordPrefixTerms`
-  (`ContextIndex.Engine`) pass them on. Behind `ValueProtectingIndexStore` they find only whole words. `docs/PACKAGES.md`, "Search by words".
+  (`ContextIndex.Engine`) pass them on. Behind `ValueProtectingIndexStore` they find only whole words, unless the
+  keyword index is in memory. `docs/PACKAGES.md`, "Search by words".
 - Common words (`ContextIndex.Engine`): `LeaveOutCommonTerms` of `HybridSearchOptions` and `StoreSetOptions` turns off that a hybrid search leaves them
   out, and `IsCommonTerm` lets the application name such words, for hybrid and keyword searches. The defaults search as before.
 - Embedding on several devices (`ContextIndex.Engine`): `EmbeddingDispatcher.ChangePlan` gives a run other devices and batch sizes while it goes on. The devices of
@@ -41,6 +42,40 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - The order of equal scores is documented and tested: store id, document id, passage id.
 - Contract tests (`ContextIndex.Engine.Testing`): the required tests now check `KeywordQuery.PrefixTerms`. A store of your own that does not
   search them fails these tests until it does, or its factory says `IStoreFactory.FindsWordsByPrefix => false` when it finds whole words only.
+- A share of a GPU in the resource budget (`ContextIndex.Engine.Abstractions`): `ResourceLimits.GpuLimits` (`GpuLimit`: at most this percentage of the
+  memory of one GPU), `MaxGpuMemoryPercent` for all other GPUs, and `GpuId` for the GPU to use. `ToString()`, the equality and the JSON of
+  `ResourceLimits` include the new members. `docs/PACKAGES.md`, "Resource budget"; what the limits do not cover: `docs/LIMITS.md`, "Share of a GPU".
+- `LlamaCppModelOptions.Budget` (`ContextIndex.Engine.Chat.LlamaCpp`): a local chat model now follows `WorkKind.Chat`. It takes the chosen GPU, puts only as
+  many layers on it as its share of memory holds, limits its threads, and waits while the work is paused. New: `EngineMessageCodes.ChatGpuLimited`, and
+  `LlamaCppTestRuntime.LayerMemoryBytes` to test limits without a GPU. Without a budget nothing changes.
+- `OnnxEmbeddingProvider` (`ContextIndex.Engine.Embeddings.Onnx`) leaves out GPUs with 0 percent and those that were not chosen, and keeps the working memory
+  of its inferences within the share. A device says which GPU it is with the new `EmbeddingDeviceInfo.GpuId`; `ExecutionProviders.DirectMlAdapter(id)`
+  does, and knows its memory once it was loaded. `ToString()`, the equality and the JSON of `EmbeddingDeviceInfo` include the new member.
+
+### Protection of stored values
+
+- **`ValueProtectingIndexStore.Options`** (`ContextIndex.Engine.Abstractions`, `ValueProtectionOptions`): also encrypts the vectors, the values of
+  meta (the checkpoint of a run has a document key) and the document keys. All off by default, and a store without them is written as before.
+  With protected vectors the store reports no vector search and the engine ranks the decrypted vectors in memory. The first writable open
+  records the choice; an open with another one fails with the new code `StoreProtectionMismatch`.
+- **`IStoreValueCodec`** has two methods with a context (what a value is for), both with a default implementation, so that an existing codec
+  still compiles and works. `AesGcmStoreValueCodec` binds the context: a value moved to another place cannot be decrypted there. It is used for the
+  new kinds of values only; texts and hashes stay as they were written.
+- **`SqliteIndexStore.KeywordIndex`** (`ContextIndex.Engine.Store.Sqlite`): with `SqliteKeywordIndexLocation.Memory` no word and no token of the
+  keyword index is in the file. It is built when the store opens, below the protecting decorator from the decrypted texts. A file is made for
+  one location; the new code is `StoreKeywordIndexMismatch`. `docs/LIMITS.md` has the cost. 0.1.0-preview.5 cannot open such a file. The port for
+  other stores is `IMemoryKeywordIndexStore`.
+- **`SqliteIndexStore.SecureDelete`** and **`TrustedSchema`**: deleted content is overwritten with zeros; SQLite does not trust definitions in the
+  file. Both are as before by default.
+- **`SqliteIndexStore.BeforeReset`**: called before the content of an older schema version is discarded; `SqliteOutdatedIndex.CopyToAsync` keeps a
+  copy. When it throws, nothing is discarded.
+- **`StoreCapabilityChecks`** (`ContextIndex.Engine.Testing`): a decorator may report less than the store below it, never more.
+- `EmbeddingTokenizerIds.Preview4` (`ContextIndex.Engine.Embeddings.Onnx`) now also works for BPE files, not only for Unigram files: the ids are
+  then exactly those of 0.1.0-preview.4, so an application can keep the vectors it stored for a model named under "Some models with a byte-level
+  BPE tokenizer" of 0.1.0-preview.5. A file that 0.1.0-preview.4 refused has no such vectors and gives the reference ids with both values, so
+  an application can use `Preview4` for all its models. **Changed:** if you already set `Preview4` for such a BPE model with 0.1.0-preview.5,
+  it had no effect there, and the vectors made since then have the reference ids: remove the setting, or embed the passages again.
+  The default stays `Reference`. `docs/PACKAGES.md`, "Token ids of older versions".
 
 ## 0.1.0-preview.5 (2026-12-24)
 

@@ -1241,7 +1241,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         {
             return collectionReason;
         }
-        if (DocumentKey.Validate(document.Key) is { } keyReason)
+        if (!document.IsKeyProtected && DocumentKey.Validate(document.Key) is { } keyReason)
         {
             return keyReason;
         }
