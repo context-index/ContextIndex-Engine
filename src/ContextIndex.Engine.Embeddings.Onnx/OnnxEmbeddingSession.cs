@@ -166,7 +166,7 @@ public sealed class OnnxEmbeddingSession : IDisposable
         Enter();
         try
         {
-            var encoded = EmbeddingProbes.Encode(_tokenizer, Model.MaxInputTokens);
+            var encoded = EmbeddingProbes.Encode(_tokenizer, Model.MaxInputTokens, storedOnly: true);
             if (!encoded.Comparable)
             {
                 return null;

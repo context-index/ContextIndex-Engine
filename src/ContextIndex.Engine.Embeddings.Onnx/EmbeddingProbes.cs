@@ -75,12 +75,16 @@ public static class EmbeddingProbes
     /// The token ids of the texts. A text the tokenizer has no tokens for is left out: that says nothing about the texts of the application, which
     /// get their own errors.
     /// </summary>
+    /// <param name="tokenizer">The tokenizer of the model.</param>
+    /// <param name="maxTokens">The longest input of the model.</param>
+    /// <param name="storedOnly">Only the texts whose vectors are stored; the others are not looked at.</param>
     /// <exception cref="EmbeddingException">The tokenizer fails in a way it does not have for a text: its file is damaged.</exception>
-    internal static EncodedProbes Encode(IEmbeddingTokenizer tokenizer, int maxTokens)
+    internal static EncodedProbes Encode(IEmbeddingTokenizer tokenizer, int maxTokens, bool storedOnly = false)
     {
         var encoded = new List<int[]>();
         var places = new int?[Texts.Length];
-        for (var i = 0; i < Texts.Length; i++)
+        var (start, count) = (storedOnly ? Stored : ..).GetOffsetAndLength(Texts.Length);
+        for (var i = start; i < start + count; i++)
         {
             try
             {
@@ -96,23 +100,24 @@ public static class EmbeddingProbes
                 throw EmbeddingTokenizer.InvalidFile(exception);
             }
         }
-        return new EncodedProbes([.. encoded], places[Stored]);
+        return new EncodedProbes([.. encoded], places[Stored], count - encoded.Count, count);
     }
 }
 
 /// <summary>The probe texts a tokenizer can encode.</summary>
 /// <param name="Texts">Their token ids.</param>
 /// <param name="Stored">The place in <paramref name="Texts"/> of each text whose vector is stored; null for one that is left out.</param>
-internal sealed record EncodedProbes(int[][] Texts, int?[] Stored)
+/// <param name="Skipped">How many were left out.</param>
+/// <param name="Total">How many were asked for.</param>
+internal sealed record EncodedProbes(int[][] Texts, int?[] Stored, int Skipped, int Total)
 {
     /// <summary>At least one of the stored texts is there, so a device can be compared with an index.</summary>
     public bool Comparable => Stored.Any(place => place is not null);
 
     /// <summary>What was left out; null when nothing was.</summary>
-    public EngineMessage? Problem => Texts.Length == EmbeddingProbes.Texts.Length
+    public EngineMessage? Problem => Skipped == 0
         ? null
-        : EngineMessage.Create(
-            EngineMessageCodes.EmbeddingProbeTextsFailed, ("Failed", EmbeddingProbes.Texts.Length - Texts.Length), ("Total", EmbeddingProbes.Texts.Length));
+        : EngineMessage.Create(EngineMessageCodes.EmbeddingProbeTextsFailed, ("Failed", Skipped), ("Total", Total));
 
     /// <summary>The vectors to store, out of those of <see cref="Texts"/>. Zeros for a text that was left out, so the others keep their places.</summary>
     public float[]?[] StoredOf(float[]?[] vectors, int dimensions) =>

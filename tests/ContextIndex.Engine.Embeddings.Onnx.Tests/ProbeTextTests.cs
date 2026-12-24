@@ -188,6 +188,24 @@ public sealed class ProbeTextTests : IDisposable
     }
 
     [Fact]
+    public void Only_the_stored_texts_are_encoded_when_no_other_is_needed()
+    {
+        var seen = new List<string>();
+        var tokenizer = new Tokenizer(text =>
+        {
+            seen.Add(text);
+            return [1];
+        });
+        var encoded = EmbeddingProbes.Encode(tokenizer, 32, storedOnly: true);
+        Assert.Equal(EmbeddingProbes.Texts[EmbeddingProbes.Stored], seen);
+        Assert.Equal(new int?[] { 0, 1, 2 }, encoded.Stored);
+        Assert.Null(encoded.Problem);
+        seen.Clear();
+        Assert.Null(EmbeddingProbes.Encode(tokenizer, 32).Problem);
+        Assert.Equal(EmbeddingProbes.Texts, seen);
+    }
+
+    [Fact]
     public void Zeros_stand_for_a_text_that_was_left_out()
     {
         ReadOnlyMemory<float> x = new float[] { 1, 0 }, y = new float[] { 1, 1 }, zero = new float[2], longer = new float[3];

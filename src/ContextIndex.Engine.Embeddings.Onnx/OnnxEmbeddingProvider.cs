@@ -781,7 +781,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             var found = statuses.AsReadOnly();
             Volatile.Write(ref _devices, found);
             Volatile.Write(ref _probeProblem, probes.Problem);
-            await SaveProfileAsync(statuses, EmbeddingProbes.Texts.Length - probes.Texts.Length);
+            await SaveProfileAsync(statuses, probes.Skipped);
             if (devices.Count == 0)
             {
                 throw mismatch is not null ? new EmbeddingException(mismatch)
