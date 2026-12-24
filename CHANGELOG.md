@@ -21,6 +21,10 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 
 ### Changes
 
+- Ranking of hybrid searches (`ContextIndex.Engine`): the constant of the rank fusion is 10 instead of 60. A passage that is high in one of
+  the two searches is no longer passed by passages that are low in both, so queries of unconnected words find the right passage more often.
+  The order of hybrid results can differ from before, and `SearchHit.Score` falls faster from the first hit on, in every search mode: a host
+  that compares it with a fixed limit chooses a new one.
 - Search over several stores (`ContextIndex.Engine`, `StoreSet`): the keyword hits of all stores are fused as one ranking. Before, every store's
   keyword ranking counted by itself, so with six stores six keyword hits stood as high as the best hit found by its meaning, and pages whose
   words are spread over many pages were found much less often than in one store. A store searched alone ranks as before.

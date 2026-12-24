@@ -49,8 +49,8 @@ public sealed class RankFusionTests
             [(0, Keyword(9, 3)), (0, Keyword(5, 1))],
             [[(0, Semantic(7, 2)), (0, Semantic(5, 1))], [(0, Semantic(4, 2))]]);
         Assert.Equal([5L, 4L, 7L, 9L], fused.Select(hit => hit.ChunkId));
-        Assert.Equal(2.0 / 62, fused[0].Score, 15);
-        Assert.All(fused[1..], hit => Assert.Equal(1.0 / 61, hit.Score, 15));
+        Assert.Equal(2.0 / (RankFusion.K + 2), fused[0].Score, 15);
+        Assert.All(fused[1..], hit => Assert.Equal(1.0 / (RankFusion.K + 1), hit.Score, 15));
 
         var grouped = RankFusion.GroupByDocument(fused);
         Assert.Equal([5L, 4L, 9L], grouped.Select(hit => hit.ChunkId));

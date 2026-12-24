@@ -5,11 +5,15 @@
 
 namespace ContextIndex.Engine.Searching;
 
-/// <summary>Reciprocal rank fusion: a passage scores 1 / (60 + rank) in every ranking that contains it, ranks from 1.</summary>
+/// <summary>Reciprocal rank fusion: a passage scores 1 / (<see cref="K"/> + rank) in every ranking that contains it, ranks from 1.</summary>
 internal static class RankFusion
 {
-    /// <summary>The constant of reciprocal rank fusion.</summary>
-    public const int K = 60;
+    /// <summary>
+    /// The constant of reciprocal rank fusion. The larger it is, the more being in two rankings counts against being high in one: with 60,
+    /// often used elsewhere, a passage at rank 40 of both came before the first of only one, and queries of unconnected words, which one
+    /// search answers far better than the other, lost the right passage (<c>docs/MEASUREMENTS.md</c>).
+    /// </summary>
+    public const int K = 10;
 
     /// <summary>
     /// Fuses the rankings, best first: one keyword ranking and one vector ranking per model, each over all searched stores. A ranking

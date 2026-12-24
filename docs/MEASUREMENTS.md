@@ -49,7 +49,24 @@ A slot is one right passage: a query with four right passages has four, and coun
 The limit of a tenth was chosen with `cross`. 5 % and 15 % give the same numbers there and in `cross-held-out`; from 20 % on, the common words
 of one of four languages are no longer common in a mixed index, and most of the gain is lost. Tried with the same rankings and worse: another
 constant of the rank fusion (5 to 20), fewer candidates, less weight for keywords, leaving out keyword hits far below the best one, and a
-fixed list of stop words.
+fixed list of stop words. The constant was chosen later, together with the words left out: see below.
+
+## Queries of unconnected words, and search over several stores
+
+Measured on 2026-12-24 with `multilingual-e5-small`, on 1,023 pages of about 150 words cut from English Markdown documentation, in one store
+and cut into eight. Each query was built from one page, which is the right answer: 200 queries of a word only that page has, 200 of ten words
+that follow each other, and 200 of five words that are each in six pages or more, in no order. Right page first / among the first five:
+
+| Pages in | Fusion | One rare word | Ten words | Five words |
+|---|---|---:|---:|---:|
+| one store | constant 60 | 156 / 198 | 111 / 170 | 93 / 146 |
+| one store | constant 10 | 156 / 198 | 114 / 180 | 96 / 186 |
+| eight stores | 60, one keyword ranking per store | 157 / 198 | 100 / 149 | 74 / 126 |
+| eight stores | 60, one keyword ranking over all stores | 156 / 198 | 116 / 166 | 102 / 154 |
+| eight stores | 10, one keyword ranking over all stores | 156 / 198 | 119 / 171 | 109 / 179 |
+
+The sets of the table above give the same numbers with 60 and with 10. `RankingQualityTests` repeats the comparison on every store type with
+invented words and without a model.
 
 ## Structured records (JSON, JSON Lines, CSV)
 

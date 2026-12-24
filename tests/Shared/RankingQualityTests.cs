@@ -130,7 +130,7 @@ public abstract class RankingQualityTests<TFactory> : StoreTestBase<TFactory>
 
         var all = string.Join("; ", found.Select(kind => $"{kind.Key}: {kind.Value.One} and {kind.Value.Several}"));
         // At least this many of the 25 right pages are among the first 5 hits, in one store and in several.
-        foreach (var (kind, least) in new[] { ("marker", 24), ("phrase", 23), ("random words", 15) })
+        foreach (var (kind, least) in new[] { ("marker", 24), ("phrase", 23), ("random words", 18) })
         {
             Assert.True(found[kind].One >= least && found[kind].Several >= least, $"{kind}: at least {least} expected. Found {all}");
         }
