@@ -51,7 +51,7 @@ await foreach (var item in chat.AnswerAsync(request, cancellationToken))
 ```
 
 `InMemoryConversationStore` forgets when the process ends. `SqliteConversationStore` of `ContextIndex.Engine.Store.Sqlite` keeps the conversations of
-each user in a file.
+each user in a file. Both list, count and delete them (`IManagedConversationStore`), also those not answered since a given moment.
 
 `ChatOptions.Sampling` sets temperature, top-p, top-k, min-p, repeat penalty and a seed. `MeasurePromptAsync` counts the tokens of the prompt of a
 turn before it runs:

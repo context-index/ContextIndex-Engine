@@ -12,12 +12,12 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 [RequiresNative("SQLite")]
-public sealed class SqliteConversationStoreContractTests : ConversationStoreContractTests, IAsyncDisposable
+public sealed class SqliteConversationStoreContractTests : ManagedConversationStoreContractTests, IAsyncDisposable
 {
     private readonly SqliteStoreFactory _files = new();
     private SqliteConversationStore? _store;
 
-    protected override IConversationStore CreateStore() => _store = new SqliteConversationStore(_files.PathOf("chat"), "user-1");
+    protected override IManagedConversationStore CreateManagedStore() => _store = new SqliteConversationStore(_files.PathOf("chat"), "user-1");
 
     public async ValueTask DisposeAsync()
     {
@@ -177,6 +177,82 @@ public sealed class SqliteConversationStoreTests : IAsyncDisposable
         await ((SqliteIndexStore)index).SealAsync(edition, Ct);
         Assert.DoesNotContain("MARKER-private", Encoding.Latin1.GetString(await File.ReadAllBytesAsync(edition, Ct)), StringComparison.Ordinal);
         Assert.Single(await store.LoadAsync("c", 1, Ct));
+    }
+
+    [Fact]
+    public async Task Counting_and_deleting_by_age_reach_only_the_own_subject()
+    {
+        await using var ann = new SqliteConversationStore(_path, "ann");
+        await using var ben = new SqliteConversationStore(_path, "ben");
+        await ann.AppendAsync("c", Turn("old of ann", 1), Ct);
+        await ben.AppendAsync("c", Turn("new of ben", 9), Ct);
+        await ben.AppendAsync("d", Turn("old of ben", 1), Ct);
+        // The newer answer of another subject with the same conversation id does not keep it.
+        Assert.Equal(1, await ann.DeleteOlderThanAsync(Turn("", 5).FinishedAt, Ct));
+        Assert.Equal((0, 2), (await ann.CountAsync(Ct), await ben.CountAsync(Ct)));
+        Assert.False(await ann.ExistsAsync("c", Ct));
+        Assert.True(await ben.ExistsAsync("c", Ct));
+    }
+
+    [Fact]
+    public async Task A_delete_by_age_leaves_no_text_in_the_files()
+    {
+        const string secret = "MARKER-the-old-question";
+        await using (var store = new SqliteConversationStore(_path, "u"))
+        {
+            await store.AppendAsync("old", Turn(secret, 1), Ct);
+            await store.AppendAsync("new", Turn("kept-question", 9), Ct);
+            Assert.Equal(1, await store.DeleteOlderThanAsync(Turn("", 5).FinishedAt, Ct));
+        }
+        var content = string.Concat(Directory.GetFiles(Path.GetDirectoryName(_path)!, Path.GetFileName(_path) + "*").Select(file => Encoding.Latin1.GetString(File.ReadAllBytes(file))));
+        Assert.Contains("kept-question", content, StringComparison.Ordinal);
+        Assert.DoesNotContain(secret, content, StringComparison.Ordinal);
+    }
+
+    /// <summary>The statements of 0.1.0-preview.5, written out: the table of a file from then is used as it is, and a new file gets the same one.</summary>
+    [Fact]
+    public async Task A_file_of_the_first_release_is_used_without_a_change_of_its_schema()
+    {
+        const string schema = "SELECT group_concat(sql, ';') FROM (SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name);";
+        await ExecuteAsync(_path, """
+            CREATE TABLE IF NOT EXISTS chat_turn_1(
+                id INTEGER PRIMARY KEY,
+                subject TEXT NOT NULL,
+                conversation_id TEXT NOT NULL,
+                number INTEGER NOT NULL,
+                finished_ticks INTEGER NOT NULL,
+                question TEXT NOT NULL,
+                answer TEXT NOT NULL,
+                citations TEXT NOT NULL,
+                UNIQUE(subject, conversation_id, number));
+            CREATE INDEX IF NOT EXISTS chat_turn_1_finished ON chat_turn_1(subject, conversation_id, finished_ticks);
+            INSERT INTO chat_turn_1(subject, conversation_id, number, finished_ticks, question, answer, citations) VALUES('u', 'c', 1, 5, 'q', 'a', '[]');
+            """);
+        var before = await ScalarAsync(_path, schema);
+
+        await using var store = new SqliteConversationStore(_path, "u");
+        Assert.Equal(new ConversationSummary("c", 1, new DateTimeOffset(5, TimeSpan.Zero)), Assert.Single(await store.ListPageAsync(10, cancellationToken: Ct)));
+        await store.AppendAsync("c", Turn("second"), Ct);
+        Assert.Equal(["q", "second"], (await store.LoadAsync("c", 10, Ct)).Select(turn => turn.Question));
+        Assert.Equal(before, await ScalarAsync(_path, schema));
+
+        var fresh = _files.PathOf("fresh");
+        await using var created = new SqliteConversationStore(fresh, "u");
+        Assert.Equal(0, await created.CountAsync(Ct));
+        Assert.Equal(Normalized(before), Normalized(await ScalarAsync(fresh, schema)));
+
+        static string Normalized(string sql) => string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    private static async Task ExecuteAsync(string path, string sql) => await ScalarAsync(path, sql + " SELECT '';");
+
+    private static async Task<string> ScalarAsync(string path, string sql)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        await connection.OpenAsync(Ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return (string)(await command.ExecuteScalarAsync(Ct))!;
     }
 
     public ValueTask DisposeAsync() => _files.DisposeAsync();

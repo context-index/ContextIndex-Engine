@@ -21,6 +21,9 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 
 ### Changes
 
+- Listing and deleting conversations: the new port `IManagedConversationStore` (`ContextIndex.Engine.Abstractions`), implemented by
+  `SqliteConversationStore` and `InMemoryConversationStore`, adds pages of conversations, count, exists and delete by age (`DeleteOlderThanAsync`) to
+  what the SQLite store already had. The stored table is unchanged. `ManagedConversationStoreContractTests` checks a store of your own.
 - Smaller SQLite index files (`ContextIndex.Engine.Store.Sqlite`): a new file holds the text of a passage once less, because the keyword index reads
   it from the passages, and a vector no longer takes pages of its own. A file of documentation is 42 % smaller with 384 dimensions, 23 % with
   768 and 19 % with 1,024 (`docs/MEASUREMENTS.md`, "Size of a SQLite index"). Search results and scores are the same. Nothing is rebuilt: an existing file
