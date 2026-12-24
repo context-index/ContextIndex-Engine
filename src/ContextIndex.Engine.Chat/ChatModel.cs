@@ -115,6 +115,13 @@ public sealed record ChatModelRequest(IReadOnlyList<ChatMessage> Messages)
     public double? RepeatPenalty { get; init; }
 
     /// <summary>
+    /// The start of the random numbers of the draw, 0 or more. The same request with the same seed gives the same answer on the same model,
+    /// runtime and device; another device can round differently. Null: another start every time. With a <see cref="Temperature"/> of 0 nothing
+    /// is drawn, so the answer is the same with any seed.
+    /// </summary>
+    public int? Seed { get; init; }
+
+    /// <summary>
     /// Whether a model with <see cref="ChatModelInfo.SupportsReasoning"/> reasons before it answers. Null: as the model does by default.
     /// True with a model that cannot reason is refused; false with such a model changes nothing.
     /// </summary>

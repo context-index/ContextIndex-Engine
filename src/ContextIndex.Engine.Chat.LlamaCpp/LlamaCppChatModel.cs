@@ -258,6 +258,10 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         {
             throw new ArgumentException("RepeatPenalty must be a finite number above 0.", nameof(request));
         }
+        if (request.Seed is < 0)
+        {
+            throw new ArgumentException("Seed must be 0 or more.", nameof(request));
+        }
         if (request.Temperature <= 0 && (request.TopP is not null || request.TopK is not null || request.MinP is not null))
         {
             throw new ArgumentException(
@@ -412,6 +416,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             var settings = new GenerationSettings(promptTokens + maxTokens, _options.EffectiveThreads, request.Temperature)
             {
                 TopP = request.TopP, TopK = request.TopK, MinP = request.MinP, RepeatPenalty = request.RepeatPenalty,
+                Seed = request.Seed,
             };
             using var generation = await UnlessDeviceFailsAsync(
                 () => imagePrompt is null ? weights.Start(prompt, settings) : Vision(weights).Start(imagePrompt, settings),

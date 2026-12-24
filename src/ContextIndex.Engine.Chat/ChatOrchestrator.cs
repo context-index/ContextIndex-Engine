@@ -39,6 +39,11 @@ public sealed class ChatOrchestrator
         {
             throw new ArgumentException("A limit is out of range.", nameof(options));
         }
+        if (_options.Sampling is { IsValid: false })
+        {
+            throw new ArgumentException(
+                "A sampling value is out of range, or top-p, top-k or min-p is set with a temperature of 0, where nothing is drawn.", nameof(options));
+        }
         var prompts = _options.Prompts;
         if (!IsPrefix(prompts.PassageIdPrefix) || !IsPrefix(prompts.ToolResultIdPrefix) || prompts.PassageIdPrefix == prompts.ToolResultIdPrefix)
         {
@@ -73,6 +78,29 @@ public sealed class ChatOrchestrator
     /// <exception cref="ChatFailureException">The question does not fit into the prompt, or the search or the model failed.</exception>
     public IAsyncEnumerable<ChatEvent> AnswerAsync(ChatTurnRequest request, CancellationToken cancellationToken = default)
     {
+        Check(request);
+        return MeasureAsync(request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Builds the prompt a turn would begin with and counts its tokens; the model generates nothing. It loads the conversation, runs the search
+    /// and asks for the host's sections as <see cref="AnswerAsync"/> does, and stores and publishes nothing. The number holds as long as the
+    /// conversation, the index and the sections stay the same. Tool calls make the prompts of later rounds longer.
+    /// </summary>
+    /// <exception cref="ChatFailureException">As for <see cref="AnswerAsync"/>: the question does not fit into the prompt
+    /// (<see cref="EngineMessageCodes.ChatPromptTooLong"/> names both numbers), or the search failed.</exception>
+    public async Task<ChatPromptSize> MeasurePromptAsync(ChatTurnRequest request, CancellationToken cancellationToken = default)
+    {
+        Check(request);
+        var (prompt, _, _, _) = await PrepareAsync(request, new TurnMeter(_options.TimeProvider, _model), cancellationToken);
+        return new ChatPromptSize(prompt.Tokens, prompt.Budget)
+        {
+            Sources = prompt.Sources, OmittedSources = prompt.OmittedSources, OmittedTurns = prompt.OmittedTurns,
+        };
+    }
+
+    private void Check(ChatTurnRequest request)
+    {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.Question))
         {
@@ -95,7 +123,6 @@ public sealed class ChatOrchestrator
         {
             throw new ArgumentException("The reply language is not an English language name.", nameof(request));
         }
-        return MeasureAsync(request, cancellationToken);
     }
 
     private static bool IsPrefix(string prefix) => prefix.Length is > 0 and <= 4 && prefix.All(char.IsAsciiLetterUpper);
@@ -134,12 +161,12 @@ public sealed class ChatOrchestrator
         }
     }
 
-    private async IAsyncEnumerable<ChatEvent> RunAsync(
-        ChatTurnRequest request, TurnMeter meter, [EnumeratorCancellation] CancellationToken cancellationToken)
+    /// <summary>Everything before the first generation: earlier turns, search, sections, prompt.</summary>
+    private async Task<(ChatPrompt Prompt, ChatRetrievalResult? Retrieved, IReadOnlyList<ChatToolDefinition> Tools, bool HasHistory)> PrepareAsync(
+        ChatTurnRequest request, TurnMeter meter, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var limits = _options.Limits;
-        var warnings = new List<EngineMessage>();
         if (request.Attachments.Count > 0)
         {
             // Before the search: a turn the model cannot answer costs nothing.
@@ -156,13 +183,20 @@ public sealed class ChatOrchestrator
             ? await _options.Conversations!.LoadAsync(conversationId, limits.MaxHistoryTurns, cancellationToken)
             : [];
         var retrieved = request.Search is null ? null : await RetrieveAsync(request, request.Search, meter, cancellationToken);
-        warnings.AddRange(retrieved?.Warnings ?? []);
         IReadOnlyList<ChatToolDefinition> tools =
             request.AllowTools && _model.Info.SupportsTools && limits.MaxToolRounds > 0 ? [.. _options.Tools?.Definitions ?? []] : [];
         IReadOnlyList<ChatPromptSection> sections = _options.PromptSections is { } provider
             ? await provider.GetSectionsAsync(request, cancellationToken) ?? []
             : [];
-        var prompt = new ChatPrompt(_model, _options, _citations, request, retrieved?.Passages, history, tools, sections);
+        return (new ChatPrompt(_model, _options, _citations, request, retrieved?.Passages, history, tools, sections), retrieved, tools, history.Count > 0);
+    }
+
+    private async IAsyncEnumerable<ChatEvent> RunAsync(
+        ChatTurnRequest request, TurnMeter meter, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var limits = _options.Limits;
+        var (prompt, retrieved, tools, hasHistory) = await PrepareAsync(request, meter, cancellationToken);
+        var warnings = new List<EngineMessage>(retrieved?.Warnings ?? []);
         if (retrieved is not null)
         {
             yield return new ChatSourcesFound(prompt.Sources, retrieved.Warnings);
@@ -172,11 +206,12 @@ public sealed class ChatOrchestrator
         var answer = new StringBuilder();
         var results = new List<ChatToolResult>();
         var refusedCalls = 0;
-        var untrusted = prompt.Sources.Count > 0 || history.Count > 0;
+        var untrusted = prompt.Sources.Count > 0 || hasHistory;
         for (var round = 0; ; round++)
         {
             var offered = round < limits.MaxToolRounds ? tools : [];
             var generation = new ChatModelRequest(prompt.Messages()) { Tools = offered, MaxOutputTokens = limits.MaxOutputTokens, IncludeReasoning = _options.IncludeReasoning };
+            generation = _options.Sampling?.ApplyTo(generation) ?? generation;
             var calls = new List<ChatToolCall>();
             var text = new StringBuilder();
             await foreach (var update in GenerateAsync(generation, prompt.Tokens, meter, cancellationToken))
