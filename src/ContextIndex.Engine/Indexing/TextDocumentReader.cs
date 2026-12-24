@@ -82,7 +82,8 @@ internal sealed class TextDocumentReader(
         AnalyzedDocument? analyzed = null;
         long? exceeded = null;
         LargeText large = default;
-        using (var parse = run.Measure(EngineStage.Parse))
+        // The synchronizer counts the documents, because it also knows those that are not read.
+        using (var parse = run.MeasureTime(EngineStage.Parse, showsWorker: true))
         {
             parse.Count = 1;
             if (analyzers.Find(KindOf(entry, null)) is { } found)

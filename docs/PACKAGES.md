@@ -42,11 +42,11 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
-| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, `IndexRunMonitor` (the live progress of a run, see [Watching a run](#watching-a-run)), the source connector contracts (`ISourceConnector`, and `IPagedSourceConnector` for [sources page by page](#sources-page-by-page)), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
+| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `FileWriteLease` (one run per collection across processes), `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
-| `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file; `SqliteConversationStore`: conversations of the chat in an SQLite file (see [Chat](#chat)) | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
+| `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); optional: keyword index in memory only, secure delete, untrusted schema, a copy before a reset (see [Nothing readable in the file](#nothing-readable-in-the-file)); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file; `SqliteConversationStore`: conversations of the chat in an SQLite file (see [Chat](#chat)) | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Store.PostgreSql` | net11.0 | `PostgreSqlIndexStore`: the index in a schema of a PostgreSQL database, every feature native; `PostgreSqlRunJournal`; `PostgreSqlWriteLease`: one run per collection across processes. No other package refers to it | Npgsql (the server needs the pgvector extension) |
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; `ImageAttachmentAnalyzer`: format, width, height and size of PNG, JPEG, GIF, WebP and BMP pictures from their headers | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
@@ -69,7 +69,8 @@ a server, see below), `tests/ContextIndex.Engine.Analyzers.Documents.Tests`,
 library), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
 `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` (the llama.cpp adapter with a fake runtime; with a real model when
 `CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model, and with a vision model when `CONTEXTINDEX_ENGINE_TEST_VISION_GGUF` and
-`CONTEXTINDEX_ENGINE_TEST_VISION_MMPROJ` name one and its projector; it starts `tests/ContextIndex.Engine.Chat.LlamaCpp.BareApp`, an
+`CONTEXTINDEX_ENGINE_TEST_VISION_MMPROJ` name one and its projector; `RealGpuShareTests` measures the share of a real GPU and says which variables it
+needs; it starts `tests/ContextIndex.Engine.Chat.LlamaCpp.BareApp`, an
 application without the native library), `tests/ContextIndex.Engine.Chat.OpenAICompatible.Tests` (chat models on a server, against a
 fake HTTP server in the test process), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
 fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine),
@@ -80,7 +81,7 @@ without one). The first three run the contract suites of
 
 ## Pack sizes
 
-Sizes of the packages of `0.1.0-preview.5`, from `python3 scripts/pack-sizes.py artifacts/packages --write` (release step; they change
+Sizes of the packages of `0.1.0-preview.6`, from `python3 scripts/pack-sizes.py artifacts/packages --write` (release step; they change
 with every version). "Package" is the compressed `.nupkg` of the engine package itself; the third-party dependencies are the compressed
 `.nupkg` files an application restores for all platforms, and an application publishes only the native files of its own platform
 (`natives.json` lists them). The engine packages bring no native file themselves.
@@ -88,22 +89,23 @@ with every version). "Package" is the compressed `.nupkg` of the engine package 
 <!-- pack-sizes:begin -->
 | Package | Package (compressed) | Third-party dependencies (compressed, all platforms) | Native files of the dependencies | Total | Whole closure (with the engine packages it needs) |
 |---|---|---|---|---|---|
-| `ContextIndex.Engine` | 290 KiB | none | 0 | 290 KiB | 600 KiB |
-| `ContextIndex.Engine.Abstractions` | 310 KiB | none | 0 | 310 KiB | 310 KiB |
-| `ContextIndex.Engine.Analyzers.Code` | 106 KiB | 69.56 MiB | 257 | 69.67 MiB | 70.25 MiB |
-| `ContextIndex.Engine.Analyzers.Documents` | 94 KiB | 3.60 MiB | 0 | 3.69 MiB | 4.27 MiB |
-| `ContextIndex.Engine.Analyzers.Pdf` | 104 KiB | 15.94 MiB | 0 | 16.04 MiB | 16.34 MiB |
-| `ContextIndex.Engine.Chat` | 135 KiB | none | 0 | 135 KiB | 735 KiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | 112 KiB | 5.96 MiB | 0 | 6.07 MiB | 6.79 MiB |
-| `ContextIndex.Engine.Embeddings.Onnx` | 130 KiB | 998 KiB | 0 | 1.10 MiB | 1.40 MiB |
-| `ContextIndex.Engine.Hosting` | 83 KiB | none | 0 | 83 KiB | 807 KiB |
-| `ContextIndex.Engine.Models` | 130 KiB | none | 0 | 130 KiB | 441 KiB |
-| `ContextIndex.Engine.Scheduling` | 124 KiB | none | 0 | 124 KiB | 724 KiB |
-| `ContextIndex.Engine.Starter` | 76 KiB | 116.25 MiB | 288 | 116.32 MiB | 117.59 MiB |
-| `ContextIndex.Engine.Store.PostgreSql` | 170 KiB | 629 KiB | 0 | 799 KiB | 1.08 MiB |
-| `ContextIndex.Engine.Store.Sqlite` | 190 KiB | 27.15 MiB | 31 | 27.34 MiB | 27.92 MiB |
-| `ContextIndex.Engine.Testing` | 200 KiB | 902 KiB | 0 | 1.08 MiB | 1.66 MiB |
-| `ContextIndex.Engine.WebSearch` | 129 KiB | 3.60 MiB | 0 | 3.72 MiB | 4.02 MiB |
+| `ContextIndex.Engine` | 402 KiB | none | 0 | 402 KiB | 917 KiB |
+| `ContextIndex.Engine.Abstractions` | 515 KiB | none | 0 | 515 KiB | 515 KiB |
+| `ContextIndex.Engine.Analyzers.Code` | 95 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.55 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` | 91 KiB | 3.60 MiB | 0 | 3.68 MiB | 4.58 MiB |
+| `ContextIndex.Engine.Analyzers.Pdf` | 96 KiB | 15.94 MiB | 0 | 16.03 MiB | 16.53 MiB |
+| `ContextIndex.Engine.Chat` | 166 KiB | none | 0 | 166 KiB | 1.06 MiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | 153 KiB | 5.96 MiB | 0 | 6.11 MiB | 7.17 MiB |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | 95 KiB | none | 0 | 95 KiB | 1.15 MiB |
+| `ContextIndex.Engine.Embeddings.Onnx` | 308 KiB | 998 KiB | 0 | 1.28 MiB | 1.78 MiB |
+| `ContextIndex.Engine.Hosting` | 72 KiB | none | 0 | 72 KiB | 1.08 MiB |
+| `ContextIndex.Engine.Models` | 146 KiB | none | 0 | 146 KiB | 661 KiB |
+| `ContextIndex.Engine.Scheduling` | 113 KiB | none | 0 | 113 KiB | 1.01 MiB |
+| `ContextIndex.Engine.Starter` | 61 KiB | 116.25 MiB | 288 | 116.31 MiB | 117.89 MiB |
+| `ContextIndex.Engine.Store.PostgreSql` | 187 KiB | 629 KiB | 0 | 816 KiB | 1.30 MiB |
+| `ContextIndex.Engine.Store.Sqlite` | 232 KiB | 27.15 MiB | 31 | 27.38 MiB | 28.27 MiB |
+| `ContextIndex.Engine.Testing` | 242 KiB | 902 KiB | 0 | 1.12 MiB | 2.18 MiB |
+| `ContextIndex.Engine.WebSearch` | 119 KiB | 3.60 MiB | 0 | 3.71 MiB | 4.22 MiB |
 <!-- pack-sizes:end -->
 
 Every package also contains its licence, `THIRD-PARTY-NOTICES.md`, an SPDX SBOM (`_manifest/spdx_2.3/manifest.spdx.json`) and `natives.json`,
@@ -152,7 +154,7 @@ the most common documents, so the Starter keeps it. An application that wants le
 dependency group of `net11.0` and keeps `NU5128` from appearing; no symbol package; no package validation (nothing to compare);
 `CentralPackageTransitivePinningEnabled=false`, because a pinned transitive package would otherwise be listed as a direct dependency (AngleSharp,
 Dapper, PdfPig and the others) beside the six. The dependencies are the project references, so the nuspec gets the range every package gets
-for a project reference of the same version: that version or higher (`0.1.0-preview.5` as a minimum). `check-packages.py` compares them with
+for a project reference of the same version: that version or higher (`0.1.0-preview.6` as a minimum). `check-packages.py` compares them with
 the project references and fails on an assembly, a native file or a symbol package in a meta-package.
 
 **Icon.** Every package has its own icon, `docs/brand/icons/<package id>.png` (the Starter: `docs/brand/icons/ContextIndex.Engine.Starter.png`),
@@ -256,7 +258,7 @@ the collection id as always; calls such as `ListDocumentsAsync` need the id of `
 counts as rebuilt when all collections set in the engine are.
 
 **Not covered:** a change of the database schema. `SqliteIndexStore` still empties an index with an older schema when it opens it
-(`IndexReset`), so there is no old version to search during that rebuild.
+(`IndexReset`), so there is no old version to search during that rebuild. `SqliteIndexStore.BeforeReset` lets the host keep a copy first.
 
 ## Indexing a collection
 
@@ -279,6 +281,7 @@ counts as rebuilt when all collections set in the engine are.
 | An analyzer refuses a document or fails: too large, too complex, over the time limit, or damaged | reported in `Rejected`; its indexed version stays, and the next run tries it again |
 | A document is protected by a password | reported in `Rejected`; an older indexed text is removed |
 | Larger than the limit of the source, or only in the cloud | reported in `Skipped`; its indexed version stays |
+| A part of the source cannot be read and the connector names it in `UnreadParts` | reported, `IsComplete = false`; the documents whose keys begin with its `KeyPrefix` stay, missing documents of the other parts are removed |
 | A source fails as a whole | reported in `FailedSources`; the other sources are processed, then the run ends `Failed` with the first error |
 | The store fails | the run ends `Failed` with the error code at once; committed documents stay |
 | A source is no longer listed | its documents are removed and reported in `RemovedSources`, unless `KeepUnlistedSources` is set |
@@ -313,6 +316,34 @@ var source = FileSource.Create(sourceId, folder, ScanPolicy.Documents)
 `StructuredTextChunker.Chunk(text, format, options)` and `TryChunk` can also be called directly, for example for rows a host exports from a
 database as CSV or JSON Lines. `FormatOfKind` and `FormatOfFileName` select the format. Measured effect: `docs/MEASUREMENTS.md`.
 
+`TryChunkJson` returns the same passages of JSON and JSON Lines with JSON Pointers (RFC 6901), so that an application can show the exact element:
+
+```csharp
+if (StructuredTextChunker.TryChunkJson(text, StructuredFormat.Json, options, out var passages))
+{
+    foreach (var passage in passages)
+    {
+        // For example: /orders, from /orders/17 to /orders/21
+        Console.WriteLine($"{passage.Pointer}, from {passage.FirstPointer} to {passage.LastPointer}");
+    }
+}
+```
+
+| Passage | `Pointer` | `FirstPointer`, `LastPointer` |
+|---|---|---|
+| several records | the smallest element that contains all of them | the first and the last record |
+| one record, or a part of a long value | the record or the value | the same |
+| the whole document | the empty string | the same |
+
+- Member names are complete and without the escapes of JSON (`\u00fc` is `ü`); `/` is written as `~1` and `~` as `~0`. `HeadingPath` stays as it is: it is
+  made for search and people, and cuts a name after 80 characters.
+- In JSON Lines, a pointer begins with the index of the record, counted from 0 without blank lines: `/2/user`. A `.json` text with one value per
+  line is read the same way.
+- The pointers are not stored in an index. For a passage of an index, cut the same text with the same `ChunkerOptions` again and take the passage with the
+  same `Ordinal`. Compare the two texts to see whether the document changed: the index keeps every passage but the last one without its final `\n`, so
+  their `TextHash` differs. This works for documents that the pipeline cut with `StructuredRecords`.
+- CSV, TSV and texts that are not JSON return false.
+
 **Resuming.** The next run continues after an interrupted one. Documents with change tokens need nothing for that. For the others the store's
 meta keeps the last committed key (`engine.run.<source>.checkpoint`) until a run finishes. A resumed run does not read the documents
 before it again (`SyncResult.Resumed`), so a change made to one of them after the interruption is found by the run after it.
@@ -320,13 +351,114 @@ before it again (`SyncResult.Resumed`), so a change made to one of them after th
 **Sources of a collection.** The store's meta keeps the ids of the sources that were synchronised (`engine.collection.<id>.sources`). A run gets
 all sources of its collection. For a run over a part of them, set `IndexRunOptions.KeepUnlistedSources`.
 
-**Several processes.** The default write lease works inside one process. When several processes open the same index, the host sets
-`IndexPipelineOptions.WriteLease`.
+**Several processes.** The default write lease works inside one process. When several processes open the same index, every one of them sets
+`IndexPipelineOptions.WriteLease`, or calls `UseWriteLease` of the builder, with a `FileWriteLease` on the same folder:
+
+```csharp
+var lease = new FileWriteLease(Path.Combine(indexFolder, "leases"));
+await using var engine = await EngineBuilder.Create().UseStore(store).UseWriteLease(lease).OpenAsync();
+```
+
+A second run on a collection then ends `Cancelled` with `IndexingElsewhere`, also when the first one is in another process. The lease is a lock
+of the operating system on an open file. It is free as soon as the holder disposes it or its process ends, also after a crash. The
+empty files stay in the folder and mean nothing without a lock; do not delete them while a process may use the folder. A host can use the lease
+for its own work too:
+
+```csharp
+var result = await lease.AcquireAsync("my-app", "settings", TimeSpan.FromSeconds(10), ct);   // TryAcquireAsync does not wait
+if (result.Lease is null) { return; }                                                       // still held by another process
+await using (result.Lease) { /* the only writer */ }
+```
+
+A folder that cannot be written, or a file system without locks, is the error `WriteLeaseUnavailable` and never a granted lease. Limits:
+`docs/LIMITS.md`, "Write lease between processes". With PostgreSQL use `PostgreSqlWriteLease`, which also works between computers.
 
 **Not part of the run:** embeddings. New passages are pending in the store (`GetPendingEmbeddingsPageAsync`). With
 `EngineBuilder.UseEmbeddings(provider)`, `IndexEngine.SyncAsync` embeds them after a completed run. When that fails, the run stays
 completed: `IndexRunResult.Warnings` has `EmbeddingIncomplete`, and the next call tries again. Without it, the host calls
-`CollectionEmbedder` itself or searches by words only.
+`CollectionEmbedder` itself or searches by words only. A paged source can be embedded during the run, see below.
+
+### Sources page by page
+
+A connector for a large source, for example a database, implements `IPagedSourceConnector`. `ConnectorSource.Create` takes it like any other;
+nothing else has to be set.
+
+```csharp
+public async ValueTask<SourcePage> ReadPageAsync(string? cursor, CancellationToken cancellationToken = default)
+{
+    var rows = await ReadRowsAsync(afterId: cursor, count: 500, cancellationToken);   // your query
+    return new SourcePage(
+        [.. rows.Select(row => new SourceEntry("orders/" + row.Id, row.Version))],
+        nextCursor: rows.Count == 500 ? rows[^1].Id : null)
+    {
+        Texts = rows.ToDictionary(row => "orders/" + row.Id, row => row.Text),        // optional: saves one ReadAsync for each document
+    };
+}
+```
+
+- **Pages.** After each page its documents are committed and the cursor of the next page is stored. The order of the documents does not matter,
+  but the listing must reach every document once. A key that comes twice in a run is reported in `Rejected` (`DuplicateKeyInBatch`).
+  Only the current page is in memory, with the keys of the source (`docs/LIMITS.md`).
+- **Cursor.** Only the connector knows what it means. It is stored in the meta of the store (`engine.run.<source>.checkpoint`), so it must not hold
+  a secret; `ValueProtectingIndexStore` can encrypt it. Throw `SourceCursorException` for a cursor that is no longer usable: the run starts
+  with the first page. Put into the cursor what it depends on, for example a number for the selected tables: the engine only
+  sees a change of the connector `Id`, the chunking, the analyzers and the extractors. After any other exception the next run asks for
+  the same page again.
+- **After an interruption.** The next run goes on at the stored cursor and does not list the pages before it. It cannot know what is missing, so it
+  removes nothing, and it does not find changes on those pages. The report has `ResumedAtCursor = true` and `IsComplete = false`.
+  The run after it lists everything: call `SyncAsync` again when removed documents must leave the index soon. The cursor is not used
+  when the store has fewer documents of the source than were committed, or in another kind of run (`IgnoreChangeTokens`).
+- **A part that cannot be read.** Name it in `SourcePage.UnreadParts` with the beginning of its keys (`sales/`) and go on with the other parts. Its
+  documents stay. `Problems` keeps the documents of the whole source, and an exception fails the source. `SourceScan.UnreadParts` does the
+  same for a connector without pages. A rebuild fails with `RebuildSourceIncomplete`, because the new version would not have the part.
+- **Embedding.** With `IndexRunOptions.EmbedAfterEachPage`, `IndexEngine.SyncAsync` embeds the new passages after each page. After the first failure the
+  other pages are only indexed, and the embedding at the end of the run tries all pending passages again. Each page starts an embedding of
+  its own, with a scheduler also a pool, so use pages of some hundred documents. A host with an embedder of its own uses
+  `IndexRunOptions.PageCommitted`; the run waits for it.
+- **Rebuild.** It always lists from the first page and stores no cursor, so that the new version is complete. After an interrupted rebuild, documents
+  without a change token are read again.
+
+## Watching a run
+
+`IndexRunMonitor` shows how far a run is while it works. The application creates one, gives it to the run and reads it whenever it wants to,
+for example four times a second from a timer of its window:
+
+```csharp
+var monitor = new IndexRunMonitor();
+var run = engine.SyncAsync("notes", run: new IndexRunOptions { Monitor = monitor }, cancellationToken: ct);
+...
+IndexRunSnapshot now = monitor.GetSnapshot();                       // from any thread, at any time
+StageProgress? embedding = now.Find(EngineStage.Embed);             // Done, Total, State, Workers
+```
+
+| Value | Meaning |
+|---|---|
+| `State` | `Waiting` (no run yet), `Working`, `Paused` (the resource budget makes it wait), `Completed`, `Failed`, `Cancelled` |
+| `Stage` | the stage that started work last. Documents are read, cut and written in turn, so it changes often between these |
+| `SourceId`, `SourceNumber`, `SourceCount` | the source it works on, "2 of 5" |
+| `Counts` | what is committed (`RunCounts`) |
+| `Stages` | for every stage of the run: state, `Done`, `Total`, `Unit` (documents or passages) and `Workers`, the pieces of work that run now |
+| `Devices` | for every device that computed vectors: passages, running batches, and whether it still works |
+
+- **Totals.** `Parse` counts every document the run is finished with, also unchanged ones, and has a total as soon as a source is listed. With
+  several sources, and with a source [page by page](#sources-page-by-page), it grows until the last one is listed (`IsTotalFinal`). With
+  `EmbedAfterEachPage` the total of `Embed` grows too, and a passage that is tried again counts again. `Embed` counts the passages that have a vector or failed; its total is
+  known when it starts. For `Chunk`, `Write` and `Facts` nobody can know the total before the end: it is null.
+- **One picture.** With `EngineBuilder.UseEmbeddings` the monitor shows the run and the embedding after it as one, and so it does for a rebuild
+  (`RebuildOptions.Monitor`). When the embedding stops early, its stage is `Failed` and the run `Completed`, as in the journal.
+- **Cost.** A report of the engine takes a short lock and allocates nothing. The engine calls nothing of the application, so a slow window cannot slow
+  a run down. `GetSnapshot` makes an object only when something has changed since the last call. For the total of `Embed`, the pending passages are
+  read once more; without a monitor they are not.
+- **One run at a time.** A monitor can be used again after a run and shows its end until then. A run whose monitor is in use throws
+  `InvalidOperationException` and does not start. With the scheduler, wrap `EngineRunExecutor` and set the monitor in `ScheduledRun.Options`.
+- **Devices.** The ids are those of the application. With a pool ([Several devices](#several-devices)) each device shows its running batches. A provider
+  that spreads the work itself says only afterwards which device it was: then `DeviceProgress.Workers` is 0.
+- **An index loop of the application.** `IndexRunner.RunMonitoredAsync` starts and ends the run in the monitor; `IndexRunContext.Progress` takes the
+  totals. Without a runner: `monitor.Start(runId, collectionId)`, give the reporter to `CollectionEmbedderOptions.Progress` or
+  `EmbeddingDispatcherOptions.Progress`, and call `End` in any case.
+
+A snapshot holds the ids of the application, numbers and states, and no document key, path or text. `IProgress<IndexProgress>` stays: it calls the
+application after every commit.
 
 ## Reading sections and lines
 
@@ -351,6 +483,62 @@ without the source being asked.
 
 A large document that is not valid UTF-8 only after the asked lines is read as UTF-8, while the index read all of it as Windows-1252: such
 lines can differ in their non-ASCII characters.
+
+## Search by words
+
+The keyword search finds whole words. Three options of `HybridSearchOptions` change which words are searched; `StoreSetOptions` has the same:
+
+| Option | Default | Effect |
+|---|---|---|
+| `KeywordPrefixTerms` | none | beginnings of words, searched besides `KeywordTerms`: `ord` finds *ord*, *order* and *orders* |
+| `LeaveOutCommonTerms` | on | leaves out common words, unless the query has no others. Off: every word is searched |
+| `IsCommonTerm` | none | the application says which words are common, for example with its list of stop words |
+
+```csharp
+var stopWords = new HashSet<string>(["the", "of", "and"], StringComparer.OrdinalIgnoreCase);
+var options = new EngineOptions
+{
+    Search = new HybridSearchOptions
+    {
+        // The user may still be typing the last word; after a space it is finished, and the empty text finds nothing.
+        KeywordPrefixTerms = text => [text.Split(' ')[^1]],
+        IsCommonTerm = stopWords.Contains,
+    },
+};
+```
+
+**Beginnings of words.** A host that calls the store itself sets `KeywordQuery.PrefixTerms`.
+
+- A passage needs only one term of either list. All words with the beginning count as occurrences of one term, and the ranking is the one a
+  single word in their place would have. A word in both lists counts in both, so the whole word scores higher than a longer one.
+- Of a term with several words only the last one is a beginning: `new ord` finds *new orders*, not *newest orders*.
+- The text is never query syntax. `*`, `"`, `'`, `:` and every other character that is not part of a word separates words.
+- Give the terms the normalisation of `KeywordTerms`: for Arabic text, `KeywordText.Normalize`.
+- `SqliteIndexStore` and `PostgreSqlIndexStore` find the same passages with the same scores. In PostgreSQL a beginning finds exact words only, not
+  their stems, also with a language. `ValueProtectingIndexStore` finds only whole words, because a keyed token says nothing about the beginning of
+  its word.
+- A store of your own that does not know `PrefixTerms` finds nothing for them; the contract tests of `ContextIndex.Engine.Testing` check it.
+
+**Common words.** Two rules, both off with `LeaveOutCommonTerms = false`:
+
+- The rule of the store counts passages: a word in more than a tenth of them, and in more than 10, is common. It is used only in a hybrid
+  search in which every passage can also be found by its meaning. A beginning is as common as all its words together.
+- `IsCommonTerm` is asked in every hybrid and keyword search, about the terms of `KeywordTerms` and never about beginnings of words. It gets a term
+  as `KeywordTerms` returned it, by default in the case the user typed, so compare without case.
+
+When nothing else is left, the common words are searched after all: *to be or not to be* finds its passages.
+
+**Order of equal scores.** The order of the results is stable: the same index and the same query always give the same order.
+
+1. Inside the keyword ranking and inside each vector ranking, equal scores are ordered by passage id (`ChunkId`), the lowest first. A search with
+   both fuses the ranks, so this order also decides which of two equal passages gets the better rank.
+2. In the results, equal scores are ordered by document id, then by passage id.
+3. In a `StoreSet`, the store id (compared ordinal) comes before both.
+
+The order of the collections, of the sources and of the stores in the query never matters. A document keeps its id when its content changes, and
+its new passages get higher ids than all others. Ids say in which order the index was written, not more: after `RebuildAsync`, or in
+an index that was built again, equal scores can be in another order. Two scores are equal when their numbers are; `SearchHit.Score` is relative to
+the best hit.
 
 ## Search by meaning
 
@@ -435,19 +623,26 @@ small vocabulary and no token for unknown characters cannot encode all of them. 
 `OnnxEmbeddingProvider.ProbeProblem` has the code `EmbeddingProbeTextsFailed` and the number of texts, `HardwareProfile.SkippedProbeTexts` the
 number. A damaged `tokenizer.json` still fails with `EmbeddingModelInvalid`.
 
-**Token ids of older versions.** Up to 0.1.0-preview.4, Unigram tokenizers whose file splits at white space first (`pre_tokenizer`:
-`WhitespaceSplit`, then `Metaspace`; for example gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-large) gave extra
-or other tokens for several spaces in a row, line breaks and white space at the start or the end of a text. Now their ids are those of the
-reference. The built-in models are not affected. The engine cannot see in an index which ids its vectors were made from, so an application
-that has vectors of such a model chooses:
+**Token ids of older versions.** Up to 0.1.0-preview.4, some tokenizer files gave other ids than the reference. Now their ids are those of the
+reference. The built-in models are not affected.
+
+| Kind | Which files | Which texts |
+|---|---|---|
+| Unigram | the file splits at white space first (`pre_tokenizer`: `WhitespaceSplit`, then `Metaspace`), for example gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-large | several spaces in a row, line breaks, white space at the start or the end |
+| BPE | a `ByteLevel` step that does not name `use_regex`, for example all-distilroberta-v1 | nearly all |
+| BPE | a `ByteLevel` step with `add_prefix_space` after another step | nearly all |
+| BPE | added tokens with `lstrip`, `rstrip`, `single_word` or `normalized` | those with such a token |
+
+The engine cannot see in an index which ids its vectors were made from, so an application that has vectors of such a model chooses:
 
 | Choice | Setting |
 |---|---|
 | embed the passages again (recommended) | a new `OnnxEmbeddingModel.SpaceVariant`; old and new vectors never meet |
 | keep the stored vectors | `OnnxEmbeddingModel.TokenizerIds = EmbeddingTokenizerIds.Preview4`, for passages and queries; `ToJson` stores it with the definition |
 
-Some byte-level BPE files of an application's own model also gave wrong ids up to that version (the changelog says which). For them there is no
-such choice: embed the passages again.
+`Preview4` changes nothing for all other files. That includes files 0.1.0-preview.4 refused, such as BPE files with `use_regex` or without the type of the
+model: no vectors were made with them, so they give the reference ids. An application can therefore set it for all models it had before.
+In 0.1.0-preview.5 the setting had no effect on BPE files.
 
 **Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
 its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still
@@ -505,7 +700,7 @@ weights of the model.
 |---|---|
 | `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid`. A second argument, `EmbeddingTokenizerIds`, keeps the ids of older versions ("Token ids of older versions") |
 | `VectorPooling` | `Pool` (mean, first or last token), `Finish` (cut, then normalise; null for a vector that cannot be used) and `CosineSimilarity`, with checked arguments |
-| `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`, `Measure` the speed of the device. The application chooses the device, the batches and the memory; errors have the codes of the provider |
+| `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`, `CheckDevice` compares the device with vectors of the application ("A device check with texts of the application"), `Measure` the speed of the device. The application chooses the device, the batches and the memory; errors have the codes of the provider |
 | `EmbeddingProbes` | `KeyFor` (the key of the probe vectors of a space) and `Compare` (the smallest cosine; 0 when they cannot be compared) |
 | `OnnxRuntimeSetup.Prepare` | for an `InferenceSession` of the application: switches the telemetry off and checks the native library. Call it before every session |
 
@@ -526,6 +721,27 @@ The building blocks give the same ids and vectors as the provider. Only the sess
 in the changelog under "Index rebuild required". The provider also cuts a text at 256 characters per allowed token before it encodes it;
 `Encode` does not, so an application cuts very long texts itself. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#below-the-provider) of the package.
+
+**A device check with texts of the application.** An application that chooses its devices itself can check one with texts like those it embeds.
+`session.CheckDevice(texts, stored)` computes them and returns an `EmbeddingDeviceCheck`. It blocks the calling thread, stores nothing and decides nothing.
+
+| Member | What it says |
+|---|---|
+| `Stored` | the lowest and the mean cosine of the vectors of the device, each text alone, against those of the `EmbeddingProbeRecord`. Null without a record |
+| `Batched` | the same for the vector of a text alone against the one it gets in a batch, on this device. Null when no two texts shared a batch |
+| `Current` | the texts with the vectors of this device, to be stored as the next record. Null when a text has no usable vector |
+| `Identity` | the versions of ONNX Runtime, the operating system, the driver and DirectML, and the instruction set of the processor. `OnnxEmbeddingSession.ProbeIdentity` has it without a check |
+
+- Both cosines come with the number of texts behind them. Put the limit on `Min`: one wrong vector hardly changes `Mean`.
+- `ToComparison()` hands `Stored` to an `IDeviceVectorPolicy`, for example `DeviceVectorPolicies.RefuseBelow(0.999)`.
+- A device that fits in `Stored` and not in `Batched` gives other vectors in batches: embed one text at a time there. The provider asks for 0.99999.
+- **When to check again** is up to the application: for example when the stored `Identity` is no longer equal to `ProbeIdentity`, or after some time.
+  The identity does not say which computer it is, and the driver is known for DirectML devices only ([LIMITS.md](LIMITS.md)).
+- The record must have the same texts in the same order, otherwise the call is refused. A text without a usable vector counts as 0.
+- `EmbeddingDeviceCheckOptions.MaxTokens` cuts long texts where the application cut them when it stored the vectors; `MaxBatchTokens` is the size of the batches.
+- With records of several devices, compare `Current` with each one (`EmbeddingProbeRecord.CompareWith`). That needs no further inference.
+
+Example: the [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#checking-a-device-with-your-own-texts) of the package.
 
 **One inference at a time.** DirectML does not support several inferences of one session at the same time. `IExecutionProviderModule` says so with
 `AllowsConcurrentRuns`; a device of the host that does not have the member allows them. Where it is false, the inferences of an
@@ -560,7 +776,11 @@ decides and stores nothing here: both records can be written as JSON to a store 
 - **`Fastest` is null when there is no clear winner**: keep the device in use. Two devices of about the same speed usually give null.
 - The comparison ends after `TimeLimit` (90 seconds, the loading of the models included). The complete rounds count then; with fewer than three there is no winner. On
   a slow device take fewer or shorter texts, or a longer limit.
-- A device that fails, or returns an error for one of the texts, is in `Failures`, and the others go on.
+- With `WarmUpTimeLimit` the warm-up has a limit of its own, and `TimeLimit` begins after it. A slow load then takes no time from the rounds. A warm-up
+  that takes longer ends the comparison without a round.
+- A device that fails, or returns an error for one of the texts, is in `Failures`, and the others go on. With `StopAtFirstFailure` the comparison ends
+  there and has no winner. `Exceptions` has the original exception by the id of the device. Its message can contain paths and other private values: decide what
+  of it goes into a log. `System.Text.Json` and `JsonCalibrationStore` leave it out.
 
 | Not part of it | Who does it |
 |---|---|
@@ -699,9 +919,9 @@ has an example of both: an integrated GPU and the processor were 12 % faster tog
 | `IEmbeddingPoolSource` | lists the devices and opens some of them as a pool |
 | `IEmbeddingPool` | the devices that work now. Others can join during a run (`WaitForChangeAsync`) |
 | `IEmbeddingExecutor` | one device with the whole model: turns passages into vectors, up to `MaxConcurrentBatches` calls at the same time |
-| `IEmbeddingScheduler` | `PlanAsync` chooses the devices before a run; `Route` can choose the device of each batch or hold it; `Completed` tells it what a batch took |
+| `IEmbeddingScheduler` | `PlanAsync` chooses the devices before a run; `Route` can choose the device of each batch or hold it; `Repeat` can choose which of the last batches is computed twice; `Completed` tells it what a batch took |
 | `EmbeddingSchedulers` (in `Engine`) | `AllDevices`: every device that can run the model. `Only(ids)`: a selection. With both, a free device takes the next batch. `FastDevices()`: without the devices that are much slower than the fastest one |
-| `EmbeddingDispatcher` (in `Engine`) | one run: `RunAsync` takes `EmbeddingWork` and returns `EmbeddedWork` in batches |
+| `EmbeddingDispatcher` (in `Engine`) | one run: `RunAsync` takes `EmbeddingWork` and returns `EmbeddedWork` in batches. `ChangePlan` gives it another plan, also during the run |
 
 ```csharp
 var plan = await scheduler.PlanAsync(new EmbeddingPoolRequest(modelId, pending, await source.ListPoolDevicesAsync()));
@@ -722,7 +942,8 @@ if (plan is { Devices.Count: > 0 })
   one it is.
 - A text that fails comes back with its error and is not tried on another device.
 - A device that throws gets no more work in this run, and its batch goes to another device: `EmbeddingDeviceLost` for a device that stopped working,
-  any other exception for one that failed. When no device is left and none will join, the finished results come first and then an
+  any other exception for one that failed. With `EmbeddingDispatcherOptions.DeviceRetryDelay` a device that failed tries the batch once more
+  after that time, before it leaves the run; a lost one does not. When no device is left and none will join, the finished results come first and then an
   `EmbeddingException`.
 - Memory is bounded: at most `MaxWaitingBatches` (4) batches of texts and vectors besides those that run. When the caller stores slowly, reading
   stops. Each device holds a copy of the model; that is not part of it.
@@ -734,6 +955,25 @@ if (plan is { Devices.Count: > 0 })
 `PreferredBatchSize` of the provider, because small batches slow a GPU down. `MaxBatchTexts` is a smaller one for single devices. With
 `RepeatLastBatches`, a free device also computes the last batches of a slower one at the end of a run; the first result counts, the other attempt is
 cancelled.
+
+**Another plan during a run.** `EmbeddingDispatcher.ChangePlan` replaces the devices, the batch sizes and `RepeatLastBatches` from the next batch on. For
+example, a run begins at once on the device that is open and goes on with more when they are ready:
+
+```csharp
+var dispatcher = new EmbeddingDispatcher(pool, scheduler, new EmbeddingPoolPlan([new("own")]) { BatchTexts = 16 });
+// Later, from any thread. The pool lists the new devices as soon as they are open.
+dispatcher.ChangePlan(new EmbeddingPoolPlan([new("gpu-0"), new("gpu-1")]) { BatchTexts = 64, RepeatLastBatches = true });
+```
+
+- The plan opens no device. The pool must list the devices, and `WaitForChangeAsync` must report them. The pools of `OnnxEmbeddingProvider` have the
+  devices they were opened with; to add others, write an `IEmbeddingPool` of your own that lists the executors of both. It returns true from
+  `WaitForChangeAsync` as long as a device can join.
+- Running batches are finished where they are. Until a device of the new plan is in the pool, the earlier ones go on.
+- The earlier devices stay in reserve as long as the pool lists them: they take over, with their own batch size, when all devices of the new plan have failed
+  or left the pool.
+- A device that failed gets no more work in this run, whatever a new plan says.
+- `FastDevices` measures a device anew when its batch size changes.
+- An index run of the engine has one plan: this is for an application with a loop of its own.
 
 **`EmbeddingSchedulers.FastDevices(minShare)`** is for a computer with one fast GPU, where `AllDevices` makes a run slower. A device needs a part of the
 speed of the fastest one, 0.3 by default:
@@ -755,7 +995,33 @@ speed of the fastest one, 0.3 by default:
 
 **A scheduler of your own** cannot damage an index: it only names devices. When it throws, or names a device that is unknown or busy, the free device
 with the fewest batches gets the batch, and one `EmbeddingSchedulerIssue` per run and kind of mistake says so. `EmbeddingRoute.Hold` keeps a batch for a
-busy device, for at most 2 seconds. The engine sets no time limit for the scheduler: `Route` and `Completed` have to return at once.
+busy device, for at most 2 seconds. The engine sets no time limit for the scheduler: `Route`, `Repeat` and `Completed` have to return at once.
+
+`EmbeddingRouteRequest` says how much is left: `QueuedPassages` wait behind the batch, `RemainingPassages` have not been started, and `UnfinishedPassages` have no
+result yet. The last two are null while the source may give more; an application that knows its total counts for itself.
+
+**The last batches by a rule of your own.** With `RepeatLastBatches` the dispatcher asks `IEmbeddingScheduler.Repeat` when nothing waits, a device is free and a
+batch runs on one device only. The request has these batches, with the time each has taken, and the speed of the devices. The answers:
+`Automatic` (the default: the fastest free device repeats the oldest batch of a slower one), `On(batch, deviceId)`, `None`, and `NotBefore(time)` to be asked
+again later. A wrong answer counts as `Automatic`. This one repeats a batch only when that saves a third of the time or more:
+
+```csharp
+public EmbeddingRepeat Repeat(EmbeddingRepeatRequest request)
+{
+    var speeds = request.Devices.ToDictionary(device => device.DeviceId, device => device.PassagesPerSecond / device.MaxConcurrentBatches);
+    var free = request.Devices.Where(device => device.Running == 0 && device.PassagesPerSecond > 0).MaxBy(device => speeds[device.DeviceId]);
+    for (var i = 0; free is not null && i < request.Batches.Count; i++)
+    {
+        var batch = request.Batches[i];
+        var left = batch.Texts / speeds.GetValueOrDefault(batch.DeviceId) - batch.Elapsed.TotalSeconds;
+        if (left > 1.5 * batch.Texts / speeds[free.DeviceId])
+        {
+            return EmbeddingRepeat.On(i, free.DeviceId);
+        }
+    }
+    return EmbeddingRepeat.NotBefore(TimeSpan.FromMilliseconds(200));
+}
+```
 
 **An executor of your own** finds out itself whether a text or the device is to blame, for example with a short text that is known to work. It returns
 an error for the text and throws for the device. All devices of a pool must compute the same vectors; the pool checks that before it lists a device.
@@ -1160,7 +1426,31 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowG
 | `CollectionEmbedder` (`CollectionEmbedderOptions.Budget`; the engine passes its own) | before every page; with a scheduler as `EmbeddingDispatcher`, and before the pool is opened | met already: one call at a time; with a scheduler as `EmbeddingDispatcher` | the provider's | the provider's | the provider's |
 | `EmbeddingDispatcher` (`EmbeddingDispatcherOptions.Budget`) | before every batch; the running ones go on | at most this many batches at the same time, on all devices together | the pool's | the pool's: it closes the devices of that kind | the pool's |
 | `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time, a pool on all its devices together | the estimated working memory stays within it too | the devices of that kind are left out; without another one the processor works. The model is loaded again at the next call when its devices change | passages at a thread priority below normal |
-| `LlamaCppChatModel` | not yet | not yet | not yet | not yet | not yet |
+| `LlamaCppChatModel` (`LlamaCppModelOptions.Budget`) | before an answer, before a load and before every token | at most this many threads for an answer | no effect | the model runs on the processor; it uses no NPU | no effect |
+
+**One GPU, or a part of it.** Three limits are for GPUs, with the ids of `GpuAdapter.Id` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)):
+
+```csharp
+var gpus = LlamaCppGpus.List();
+budget.SetLimits(WorkKind.Chat, new ResourceLimits { GpuLimits = [new GpuLimit(gpus[1].Id, 70)] });   // at most 70 percent of this GPU
+budget.SetLimits(WorkKind.Embedding, new ResourceLimits { GpuId = gpus[0].Id });                       // work on this one
+```
+
+| Limit | `LlamaCppChatModel` | `OnnxEmbeddingProvider` |
+|---|---|---|
+| `GpuId` | the model uses this GPU, before `LlamaCppModelOptions.GpuId` and `GpuIndex`. When it is missing, as with the option: `GpuAdapterMissing` | the GPUs with another id are left out |
+| `GpuLimits`, or `MaxGpuMemoryPercent` for all others: 0 | this GPU is not used. When the application chose it, the model runs on the processor, or on the next GPU with `GpuFallback = NextGpu` | this GPU is left out |
+| the same, 1 to 99 | only as many layers go to the GPU as fit into this share of its memory; the processor computes the others | the estimated working memory of the inferences stays within the share, when the memory of the GPU is known. The weights are not counted |
+
+- The percentage is a share of **all the memory** of the GPU, for this model alone. It says nothing about the computing time, and memory that other
+  programs use is not subtracted. For an integrated GPU it is a share of the memory of the computer that the GPU can use.
+- `LlamaCppChatModel` reads the size of every layer from the GGUF file and estimates the contexts of `MaxParallelGenerations` answers with the whole
+  context window. When fewer layers fit than `GpuLayers` asks for, `Status.Warning` has `ChatGpuLimited` and `Status.GpuLayers` the number. When
+  the memory of the GPU or the sizes are not known, the GPU is not used. What the estimate leaves out: [LIMITS.md](LIMITS.md), "Share of a GPU".
+- A changed limit counts from the next answer. The model is loaded again only when its GPU or its number of layers changes, and not while another
+  answer uses it. To free the memory at once, call `UnloadAsync`.
+- A device for embeddings needs an id: `ExecutionProviders.DirectMlAdapter(id)` has one, a device of your own says it with `EmbeddingDeviceInfo.GpuId`.
+  Without an id (`DirectMl(0)`, `Cuda(0)`, `WebGpu`) only `AllowGpu` and `MaxGpuMemoryPercent` reach it.
 
 **GPU or NPU?** Without a value, `AllowNpu` follows `AllowGpu`. `new ResourceLimits { AllowGpu = false, AllowNpu = true }` leaves the GPU to other
 programs while an NPU goes on. The kind of a device comes from `IExecutionProviderModule.Info` (`EmbeddingDeviceInfo`). A device of your own that
@@ -1451,11 +1741,48 @@ var installer = await ModelInstaller.OpenAsync(new ModelInstallerOptions
 }, ct);
 ModelInstallResult installed = await installer.InstallAsync("qwen3-4b-q4km", new HuggingFaceClient(http), progress, ct);    // downloads and verifies
 await using var model = await LlamaCppChatModel.OpenAsync(
-    new LlamaCppModelOptions(Path.Combine(installed.Folder, "model.gguf")) { GpuLayers = LlamaCppModelOptions.AllGpuLayers }, ct);
+    new LlamaCppModelOptions(Path.Combine(installed.Folder, installed.Model.FileOf(ModelFileRoles.Model)!.Path))
+    {
+        GpuLayers = LlamaCppModelOptions.AllGpuLayers,
+        ProjectorPath = installed.Model.FileOf(ModelFileRoles.Projector) is { } projector ? Path.Combine(installed.Folder, projector.Path) : null,
+    }, ct);
 ```
 
-For another GGUF file, write a `ModelManifest` with the format `ModelFormats.GgufChat`; `ListFilesAsync` gives its size and checksum. A model in
-several parts works too: open the first part.
+`ModelManifest.Chat` says before the download what such a model is like: `ContextTokens` (the largest window it was trained for), `Layers`,
+`KeyValueHeads`, `HeadSize`, `AttentionHeads`, `EmbeddingLength` and `VocabularyTokens`. Whether a model can use tools or reasons is known when it is open
+(`LlamaCppChatModel.Info`).
+
+**Does it fit?** `EstimateChatMemory` estimates the memory from these facts and the sizes of the files, `FitsOn` compares it with a GPU and the limits the model
+will run with:
+
+```csharp
+var limits = new ResourceLimits { MaxGpuMemoryPercent = 70 };                       // the limits your IResourceBudget gives for WorkKind.Chat
+var choices = from model in ModelCatalog.BuiltInChat.Models
+              from gpu in LlamaCppGpus.List()
+              where model.EstimateChatMemory(contextTokens: 16_384)?.FitsOn(gpu, limits) == true
+              select (Model: model.Id, Gpu: gpu.Id);                                // GpuId of LlamaCppModelOptions
+```
+
+`FitsOn` is null when the memory of the GPU is not known, for example for `LlamaCppGpus.ListInstalled()` on Linux. All memory of the GPU counts; if you know what is
+free, pass `gpu with { MemoryBytes = free }` (for an integrated GPU `SharedMemoryBytes`). For the processor, compare `TotalBytes` with the free memory of the computer.
+It is advice: the installer refuses nothing because of it. A model that does not fit whole runs partly on the processor when its limit is a share below 100
+percent (`LlamaCppModelOptions.Budget`).
+
+**A vision model** has two files in one manifest, and both are downloaded, checked and installed together:
+
+```csharp
+Files =
+[
+    new ModelFile("model.gguf", sha256, size) { RemotePath = "name-Q4_K_M.gguf", Role = ModelFileRoles.Model },
+    new ModelFile("mmproj.gguf", projectorSha256, projectorSize) { RemotePath = "mmproj-name-f16.gguf", Role = ModelFileRoles.Projector },
+],
+```
+
+A manifest names at most one model and one projector, both ending in `.gguf`. Roles are optional; without them `FileOf` returns null.
+
+For another GGUF file, write a `ModelManifest` with the format `ModelFormats.GgufChat`; `ListFilesAsync` gives its size and checksum. `Chat` is optional;
+take its values from the header of the file, for example as its page on Hugging Face shows them. A model in
+several parts works too: open the first part, and give only that one the role `ModelFileRoles.Model`.
 
 ## Chat
 
@@ -1518,15 +1845,45 @@ them set, the prompt is byte for byte the one of earlier versions (a test compar
   turn with the same name (ignoring case) fail the turn with `InvalidOperationException`. Null entries and sections whose text is empty are left
   out. The text is trusted like `Role`, but goes through `PromptText.Neutralize`, so names taken from foreign data cannot imitate a token of
   the chat template. Exceptions of the provider end the turn as they are.
-- *Reply language.* `ChatOptions.ReplyLanguage` (an English name, for example `German`) makes every answer use that language, whatever the
-  language of the question; `ChatTurnRequest.ReplyLanguage` overrides it for one turn. Without both the model answers in the language of the
-  question, as before.
+- *Reply language.* `ChatOptions.ReplyLanguage` or `ChatTurnRequest.ReplyLanguage` fixes the language of the answers; see "Reply language" below.
 - *Citations.* `ChatOptions.CitationFormatter` takes a subclass of `ChatCitationFormatter`. `PassageAttributes` gives the attributes of a
   passage's element in the prompt after `id` and `type` (default: `document`, `title`, `section`); names are checked (1 to 32 lower-case
   letters, digits and `-`, each once), values are neutralised, escaped and cut to 300 code units. `FormatMark` decides what
   `ChatOrchestrator.FormatAnswer(answer)` writes in place of each citation mark (`[P1, D2]`), with the ids and the answer to look them up in;
   the default keeps the mark, so `FormatAnswer` returns `ChatAnswer.Text`. The ids, the marks the model is asked for, the streamed text,
   `ChatAnswer.Text` and the stored conversation do not change.
+
+**Reply language.** Without a setting, each message is answered in the language it is written in. `ChatOptions.ReplyLanguage` fixes one language for
+every answer, whatever the language of the question; `ChatTurnRequest.ReplyLanguage` overrides it for one turn. Both take a language tag (`de`, `pt-BR`)
+or an English name (`German`); null is automatic.
+
+Which languages an application can offer depends on the model. `ChatModelInfo.SupportedReplyLanguages` lists them as tags. The application says so when it
+opens the model, for example with what the catalog knows:
+
+```csharp
+var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(path)
+{
+    SupportedReplyLanguages = manifest.Chat?.SupportedReplyLanguages,                     // ["en", "de", "fr", "ar"], or null
+}, ct);
+
+IReadOnlyList<string>? choices = model.Info.SupportedReplyLanguages;                      // null: no list, offer any language
+bool stillPossible = model.Info.SupportsReplyLanguage(rememberedLanguage);                // after a change of the model
+var request = new ChatTurnRequest(question) { ReplyLanguage = stillPossible ? rememberedLanguage : null };
+```
+
+| | Model without a list (null) | Model with a list |
+|---|---|---|
+| Automatic | answered, as before | the language of the question must be in the list; a question whose language is not clear is answered |
+| Fixed language | accepted | must be in the list; the language of the question does not matter |
+
+A turn that is not possible fails with `ChatFailureException` and the code `ChatLanguageUnsupported`, before the search and without a request to the model;
+`MeasurePromptAsync` does the same. The argument `Language` is the tag, or the name that was asked for when the engine has no tag for it. An empty list
+supports no language. `de` in a list also stands for `de-AT`, and `pt-BR` for `pt`, but not for `pt-PT`.
+
+For automatic turns with a list the engine recognises the language of the question itself, by script, frequent words and letters; nothing is sent anywhere.
+Code in backquotes, addresses, names of files and words in capitals do not count. What it cannot tell: `docs/LIMITS.md`, "Language of a question". The engine tells the model
+which language to use; it does not check the language of the answer. The built-in catalog has no lists yet. Why it works this way:
+[Reply language](proposals/REPLY-LANGUAGE.md).
 
 **Token budget.** The context window minus `MaxOutputTokens` is the room for the prompt.
 
@@ -1584,8 +1941,8 @@ Errors of the search and the model arrive as `ChatFailureException` with `ChatRe
 of text, tool calls, an exception after some pieces, or silence until the cancellation) or from a function of the request, and keeps the
 requests it got. `Info` and `TokenCounter` set its context window and tokenizer.
 
-**Not included:** a model runtime (see "Local chat models" and "Chat models on a server"), the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
-sets `ChatOptions.ReplyLanguage` or `ChatTurnRequest.ReplyLanguage`).
+**Not included:** a model runtime (see "Local chat models" and "Chat models on a server"), the recognition of follow-up questions (the host can set `SearchText`), and remembering a
+reply language for a conversation.
 
 ## Local chat models
 
@@ -1631,6 +1988,17 @@ await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptio
   ```csharp
   LlamaCppNativeLibrary.ChooseGpuBuild(found => [new LlamaCppBuild(LlamaCppBuildKind.Vulkan, @"C:\ProgramData\MyApp\packs\vulkan-1")]);
   ```
+- **Naming the library.** For a build of its own, the application can name the file instead of folders to search:
+
+  ```csharp
+  LlamaCppNativeLibrary.UseLibrary(@"C:\Program Files\MyApp\llama\llama.dll");    // before the first model; null takes it back
+  ```
+
+  The folder needs no special layout. `ggml` and `ggml-base` must lie beside the file, and so must what the build computes with (`ggml-cpu`, `ggml-vulkan`,
+  `ggml-cuda`, `ggml-metal`, `ggml-blas`) and `mtmd` for images. It is used with and without `GpuLayers`, and before everything else: `UseFolders`,
+  `ChooseGpuBuild` and the files of the application have no effect. When it cannot be loaded, `OpenAsync` fails with `ChatRuntimeMissing`; no other
+  build is taken. The file keeps its name (`llama.dll`, `libllama.so`, `libllama.dylib`), because the other libraries ask for it by name. It must be
+  the version of llama.cpp that LLamaSharp 0.30.0 was made for.
 - The call counts for the whole process, also for `NativeLibraryConfig.Mtmd` of LLamaSharp. The last call before the first model wins; without
   folders it takes back an earlier one. A pack installed later is used after a restart.
 - The files run as code in the process. The engine checks that they are there, not what is in them and not their version: verify a download
@@ -1648,6 +2016,9 @@ the answer as its maximum would; what came so far stays, and the usage is report
 ```csharp
 BeforeToken = (budget, ct) => ValueTask.FromResult(budget.Elapsed < TimeSpan.FromSeconds(30))
 ```
+
+**Resource budget.** `LlamaCppModelOptions.Budget` limits the threads and the share of a graphics processor, and pauses answers
+([Resource budget](#resource-budget)).
 
 **Graphics processor.** `GpuLayers` sets how many layers run there (`AllGpuLayers`: all). If none is available, the model runs on the processor and
 `Status.Warning` carries `ChatGpuUnavailable`. The native library is chosen once per process, by the first model: if that one asks for no
@@ -1677,8 +2048,9 @@ not fit beside a running one, only that second answer fails.
 | `ChatModelLoadFailed` | the file is damaged, not readable or of an architecture this llama.cpp does not know |
 | `ChatModelOutOfMemory` | not enough memory for the weights or the context: a smaller model, a smaller `ContextTokens` or fewer `GpuLayers` can help |
 | `ChatRuntimeMissing` | no backend package for this platform, or its files cannot be loaded; on Linux often because the system package `libgomp1` is missing. The process must be restarted after installing one |
-| `ChatNativeFolderInvalid` | a build that `ChooseGpuBuild` returned is not complete, or a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform (`Reason`; the folder is not named). The folders of an earlier call stay |
-| `ChatNativeFolderTooLate` | `ChooseGpuBuild` was called, or `UseFolders` with other folders, after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` and the first model |
+| `ChatNativeFolderInvalid` | a build that `ChooseGpuBuild` returned is not complete, or a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform, or the file of `UseLibrary` does not exist, has another name or lacks a library beside it (`Reason`; the folder is not named). What an earlier call named stays |
+| `ChatNativeFolderTooLate` | `ChooseGpuBuild` was called, `UseFolders` with other folders or `UseLibrary` with another library, after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` or `UseLibrary` and the first model |
+| `ChatGpuLimited` | only in `Status.Warning`: the resource budget leaves fewer layers on the graphics processor than `GpuLayers` asks for, or none |
 | `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise |
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
 | `ChatModelFailed` | the generation failed |
@@ -1756,7 +2128,7 @@ does not change, and answers to text go on.
 - A context that does not fit into graphics memory is reported. A lack of memory during a generation could end the process inside the driver or
   llama.cpp; this is not tested.
 - The native log is not shown. An application that wants it configures `NativeLibraryConfig` of LLamaSharp and sets
-  `ConfigureNativeLibrary = false`; `UseFolders` then has no effect.
+  `ConfigureNativeLibrary = false`; `UseFolders` and `UseLibrary` then have no effect.
 
 ## Chat models on a server
 
@@ -1777,7 +2149,8 @@ third-party package.
 Ollama also has an OpenAI-compatible interface, but it cannot set the context window there. Its default can be as small as 4,096 tokens, less than a prompt
 with passages often needs. Use `OllamaChatModel` for Ollama.
 
-**What a model can do** comes from the application: `ContextTokens`, `SupportsTools`, `SupportsReasoning`, `SupportsImages`. The server is not asked. A
+**What a model can do** comes from the application: `ContextTokens`, `SupportsTools`, `SupportsReasoning`, `SupportsImages`,
+`SupportedReplyLanguages`. The server is not asked. A
 request that needs more is refused with `ArgumentException` before anything is sent. Reasoning is never part of the answer, neither
 from the separate fields of the servers nor from a leading `<think>...</think>` block. With `ChatModelRequest.IncludeReasoning` it arrives as
 `ChatModelReasoning` before the answer, as far as the server sends it.
@@ -1996,6 +2369,13 @@ allows requests to this host and port, also in the own network. Redirects of the
   that changes its address between check and use (DNS rebinding) therefore gains nothing.
 - A host name in `InternalTargets` opens loopback and private addresses, never link-local ones and metadata services. An IP address opens
   exactly itself. There are no wildcards and no ranges.
+- `ConnectionFilter` of `WebPageFetcherOptions` and `SearxngOptions` lets the application refuse connections the rules allow, for example to public
+  addresses of its own company. It gets host, port and address of every new connection, also after a redirect, and can only refuse
+  (`WebAddressBlocked`); `InternalTargets` is what opens a server. When it throws, nothing is connected (`WebRequestFailed`).
+- `SearxngOptions.BaseUrl` may lie in the own network. If somebody names it who may not decide that, set
+  `ConnectionFilter = target => WebAddresses.IsPublic(target.Address)`.
+- `WebAddresses.IsPublic(address)` is the same rule for the connections an application opens itself. Check in
+  `SocketsHttpHandler.ConnectCallback` and connect to the checked address, not to the name; turn the proxy off (`UseProxy = false`).
 - No proxy is used, because it would resolve the name itself. On a computer that reaches the internet only through a proxy, pages cannot be read.
 
 **Limits of the page fetcher**
@@ -2113,12 +2493,17 @@ everything, so a signature over its rows would prove nothing the next moment; th
 
 ## PostgreSQL store
 
-`PostgreSqlIndexStore` keeps one index in one schema. It passes the same contract tests as the SQLite store and gives the same keyword
-order and scores for a query without a language. The data source belongs to the host: the store never sees a connection string, and
+`PostgreSqlIndexStore` keeps one index, with any number of collections, in one schema. It passes the same contract tests as the SQLite store and
+ranks keywords by the same formula for a query without a language. The data source belongs to the host: the store never sees a connection string, and
 several stores can share one pool.
 
 **Words.** The store splits text into words itself, at the same places as the SQLite store, and writes them into a `tsvector` column with a
-GIN index. PostgreSQL's own parser would keep paths, host names and versions as one word. Hits are ranked by BM25 over the whole index.
+GIN index. PostgreSQL's own parser would keep paths, host names and versions as one word. Hits are ranked by BM25.
+
+**What counts for the ranking.** How rare a word is, how long a passage is on average and which words are common
+(`KeywordQuery.LeaveOutCommonTerms`) are counted over the searched collections (`SearchFilter.CollectionIds`), taken together. Another
+collection in the same index changes nothing. The SQLite store counts over its whole file, so the two give the same scores when the index has one
+collection or the search names all of them.
 
 **Languages.** The text search configuration is chosen by a language code, never guessed from the text:
 
@@ -2133,6 +2518,7 @@ GIN index. PostgreSQL's own parser would keep paths, host names and versions as 
 - Without a language, with an unknown one, or with one the server has no dictionary for, only exact words are searched.
 - Languages: ar, ca, da, de, el, en, es, et, eu, fi, fr, ga, hi, hu, hy, id, it, lt, ne, nl, no (nb, nn), pt, ro, ru, sr, sv, ta, tr, yi. Older servers
   have fewer dictionaries.
+- The beginning of a word (`KeywordQuery.PrefixTerms`) finds exact words, never stems.
 - Arabic marks and the tatweel are removed by the engine before the store sees the words (`KeywordText`), as for every store.
 - A language that changes while the text stays the same rewrites only the stems; chunks and vectors stay.
 
@@ -2142,7 +2528,10 @@ only vectors of the model in the query; no language takes part. The vector space
 vector, so results are exact. `ApproximateVectorSearchThreshold` allows an HNSW index for models with more vectors than the threshold,
 built by `MaintainVectorIndexAsync`: faster on large indexes, but it can miss near hits. It needs pgvector 0.8 and at most 2,000 dimensions.
 
-**Writes.** One writer at a time per schema, in all processes; a second one waits up to `WriteLockTimeout` and then fails with `StoreBusy`. Pass
+**Writes.** One writer at a time per collection, in all processes; writes to different collections run at the same time. A write that has to wait
+longer than `WriteLockTimeout` fails with `StoreBusy`. Some writes concern the whole index and wait for all others: `PruneEmbeddingsAsync`,
+`SetFormatFingerprintAsync`, a reset, the first facts of an index and building an HNSW index. Every running write holds one connection of the
+pool. Dozens of collections belong in one schema; what a schema for each costs is in `docs/LIMITS.md`, "Many collections in PostgreSQL". Pass
 a `PostgreSqlWriteLease` to `EngineBuilder.UseWriteLease` when several processes index the same collections.
 
 **Read snapshots.** A snapshot holds a `REPEATABLE READ` transaction on one connection. Each read of it uses another connection, so reads run
@@ -2178,17 +2567,62 @@ await using var engine = await EngineBuilder.Create()
 | facts: key, target, parent, name, the lower case form of the name, key of a link | encrypted deterministically | the store finds facts by whole values |
 | facts: attribute values | encrypted, a new random nonce per write | nothing in the store reads them |
 | facts: kind, producer, version, problem, certainty, ordinal, lines, page, attribute names, state and collection of a link | plain | the store filters by them |
-| collection, source and store ids, document keys, kinds, languages, change tokens, analyzer fingerprints, attribute names, ordinals, lines, pages, meta values, graph node ids and kinds | plain | the store filters, joins, orders, sweeps or finds by them |
-| vectors | plain | the store and the engine rank them; an encrypted vector cannot be compared |
+| collection, source and store ids, document keys, kinds, languages, change tokens, analyzer fingerprints, attribute names, ordinals, lines, pages, names of meta values, graph node ids and kinds | plain | the store filters, joins, orders, sweeps or finds by them |
+| document keys | plain; with `ProtectDocumentKeys` encrypted deterministically | the store finds and sweeps documents by the whole key |
+| meta values | plain; with `ProtectMetaValues` encrypted, a new random nonce per write | nothing in the store reads them, except its id and the generations, which stay plain |
+| vectors | plain; with `ProtectVectors` encrypted, a new random nonce per write | the store cannot rank an encrypted vector; the engine then ranks the decrypted ones in memory |
 
 So a file or a schema shows which documents exist (their keys), their sizes and how many passages they have, which passages share a heading or a
 hash, and how often each keyword token is used, but not the words. Choose document keys that are not secret themselves (for example an id
-instead of a name). Vectors are plain numbers: an attacker with the same embedding model can test guesses against them. Use whole-disk or
-database encryption as well when that matters.
+instead of a name), or protect them. Vectors are plain numbers: an attacker with the same embedding model can test guesses against them.
+Protect them as well, or use whole-disk or database encryption, when that matters.
 
-**Search.** Keyword search finds whole words (letters, digits and marks; any case), ranks them as the store does without the decorator, and
-never sends a word of the query to the store. The store's stemming and language rules no longer apply: PostgreSQL finds *Häuser* only for
-*Häuser*, not for *Haus*. Vector search, hybrid search, filters and read snapshots work as without the decorator; the reader of a held
+### Nothing readable in the file
+
+```csharp
+var store = new SqliteIndexStore(path)
+{
+    KeywordIndex = SqliteKeywordIndexLocation.Memory,    // no words and no tokens in the file
+    SecureDelete = true,                                 // deleted content is overwritten with zeros
+    TrustedSchema = false,                               // SQLite does not trust definitions somebody added to the file
+    BeforeReset = async (old, ct) => await old.CopyToAsync(backupPath, ct),
+};
+var protecting = new ValueProtectingIndexStore(store, codec)
+{
+    Options = new ValueProtectionOptions { ProtectVectors = true, ProtectMetaValues = true, ProtectDocumentKeys = true },
+};
+```
+
+- **The options are part of the store.** The first writable open records them with the check value of the key. An open with other options
+  fails with `StoreProtectionMismatch`, and an engine older than the options refuses the store too. To change them, export the collections into a
+  new store or index them again. All are off by default, and such a store has the format it had before.
+- **Vectors.** The store keeps opaque numbers, a third more of them than the vector has, and reports `VectorSearch` as not supported.
+  `InMemoryVectorIndex` reads and decrypts them like any other vectors, so ranking and results are the same. An approximate index of the
+  PostgreSQL store has no use for them: leave `ApproximateVectorSearchThreshold` unset.
+- **Meta values.** The checkpoint of a run has the key of a document; this option hides it. The *names* of the values stay plain, so choose
+  collection ids that are not secret.
+- **Document keys.** Equal keys give equal cipher texts within one key of the codec, also across collections. `ListDocumentsAsync`, the sweep,
+  deletes and imports take and give the plain keys.
+- **What stays visible:** how many documents and passages there are, their sizes, kinds, languages, change tokens, attribute *names*, times and
+  ordinals, the ids of collections and sources, and which passages share a hash or a heading.
+- **Keyword index in memory.** It is built from every passage when the store opens and follows later writes, also those of another process, at the
+  next search. Hits, order and scores are those of the index in the file. `docs/LIMITS.md` has the time and memory for large
+  collections. With the protecting decorator the tokens are not needed and not written; the store below then ranks real words, and its language
+  rules apply again. A file is made for one location: an index without passages is changed when it opens, any other fails with
+  `StoreKeywordIndexMismatch`. A read-only open may build the index in memory over a file that has one.
+- **`SecureDelete`** sets `PRAGMA secure_delete` and the same setting of the keyword index. Older pages can stay in the write-ahead log until the last
+  connection closes, and a drive keeps its own copies: use disk encryption as well. The side files (`SqliteRunJournal`,
+  `SqliteConversationStore`) do not have these options.
+- **`BeforeReset`** runs before an index of an older schema version is emptied, while the write lock is held. `CopyToAsync` writes one complete file and
+  never replaces one. When the callback throws, the index stays as it is and the open fails with that exception. The copy is as protected as the
+  index was. Open it with the version of the engine that wrote it: this one would empty it as well.
+- **A codec of your own** can implement `Protect` and `Unprotect` with a context (`vector:<model>`, `meta:<name>`, `document-key`) and bind it, so
+  that a value copied to another place is refused. The default implementations ignore the context.
+
+**Search.** With the keyword index in the store, keyword search finds whole words (letters, digits and marks; any case), ranks them as the store
+does without the decorator, and never sends a word of the query to the store. The store's stemming and language rules no longer apply: PostgreSQL
+finds *Häuser* only for *Häuser*, not for *Haus*, and a term of `KeywordQuery.PrefixTerms` finds only the whole word. With the keyword index in memory
+the store searches the words themselves, also by their beginnings. Vector search, hybrid search, filters and read snapshots work as without the decorator; the reader of a held
 snapshot decrypts too. The test projects run the contract tests of `ContextIndex.Engine.Testing` through the decorator over all three stores
 (`Protected…ContractTests`); use the same pattern for a decorator of your own.
 

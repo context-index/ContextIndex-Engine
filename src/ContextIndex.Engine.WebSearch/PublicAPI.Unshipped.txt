@@ -1,4 +1,20 @@
 #nullable enable
+ContextIndex.Engine.WebSearch.SearxngOptions.ConnectionFilter.get -> System.Func<ContextIndex.Engine.WebSearch.WebConnectionTarget!, bool>?
+ContextIndex.Engine.WebSearch.SearxngOptions.ConnectionFilter.init -> void
+ContextIndex.Engine.WebSearch.WebAddresses
+ContextIndex.Engine.WebSearch.WebConnectionTarget
+ContextIndex.Engine.WebSearch.WebConnectionTarget.<Clone>$() -> ContextIndex.Engine.WebSearch.WebConnectionTarget!
+ContextIndex.Engine.WebSearch.WebConnectionTarget.Address.get -> System.Net.IPAddress!
+ContextIndex.Engine.WebSearch.WebConnectionTarget.Address.init -> void
+ContextIndex.Engine.WebSearch.WebConnectionTarget.Deconstruct(out string! Host, out int Port, out System.Net.IPAddress! Address) -> void
+ContextIndex.Engine.WebSearch.WebConnectionTarget.Equals(ContextIndex.Engine.WebSearch.WebConnectionTarget? other) -> bool
+ContextIndex.Engine.WebSearch.WebConnectionTarget.Host.get -> string!
+ContextIndex.Engine.WebSearch.WebConnectionTarget.Host.init -> void
+ContextIndex.Engine.WebSearch.WebConnectionTarget.Port.get -> int
+ContextIndex.Engine.WebSearch.WebConnectionTarget.Port.init -> void
+ContextIndex.Engine.WebSearch.WebConnectionTarget.WebConnectionTarget(string! Host, int Port, System.Net.IPAddress! Address) -> void
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.ConnectionFilter.get -> System.Func<ContextIndex.Engine.WebSearch.WebConnectionTarget!, bool>?
+ContextIndex.Engine.WebSearch.WebPageFetcherOptions.ConnectionFilter.init -> void
 const ContextIndex.Engine.WebSearch.WebSearchQuery.MaxTextLength = 400 -> int
 ContextIndex.Engine.WebSearch.InternalWebTarget
 ContextIndex.Engine.WebSearch.InternalWebTarget.<Clone>$() -> ContextIndex.Engine.WebSearch.InternalWebTarget!
@@ -201,6 +217,9 @@ override ContextIndex.Engine.WebSearch.InternalWebTarget.ToString() -> string!
 override ContextIndex.Engine.WebSearch.SearxngOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.WebSearch.SearxngOptions.GetHashCode() -> int
 override ContextIndex.Engine.WebSearch.SearxngOptions.ToString() -> string!
+override ContextIndex.Engine.WebSearch.WebConnectionTarget.Equals(object? obj) -> bool
+override ContextIndex.Engine.WebSearch.WebConnectionTarget.GetHashCode() -> int
+override ContextIndex.Engine.WebSearch.WebConnectionTarget.ToString() -> string!
 override ContextIndex.Engine.WebSearch.WebOperationMeasured.<Clone>$() -> ContextIndex.Engine.WebSearch.WebOperationMeasured!
 override ContextIndex.Engine.WebSearch.WebOperationMeasured.Equals(object? obj) -> bool
 override ContextIndex.Engine.WebSearch.WebOperationMeasured.GetHashCode() -> int
@@ -231,6 +250,9 @@ static ContextIndex.Engine.WebSearch.InternalWebTarget.operator !=(ContextIndex.
 static ContextIndex.Engine.WebSearch.InternalWebTarget.operator ==(ContextIndex.Engine.WebSearch.InternalWebTarget? left, ContextIndex.Engine.WebSearch.InternalWebTarget? right) -> bool
 static ContextIndex.Engine.WebSearch.SearxngOptions.operator !=(ContextIndex.Engine.WebSearch.SearxngOptions? left, ContextIndex.Engine.WebSearch.SearxngOptions? right) -> bool
 static ContextIndex.Engine.WebSearch.SearxngOptions.operator ==(ContextIndex.Engine.WebSearch.SearxngOptions? left, ContextIndex.Engine.WebSearch.SearxngOptions? right) -> bool
+static ContextIndex.Engine.WebSearch.WebAddresses.IsPublic(System.Net.IPAddress! address) -> bool
+static ContextIndex.Engine.WebSearch.WebConnectionTarget.operator !=(ContextIndex.Engine.WebSearch.WebConnectionTarget? left, ContextIndex.Engine.WebSearch.WebConnectionTarget? right) -> bool
+static ContextIndex.Engine.WebSearch.WebConnectionTarget.operator ==(ContextIndex.Engine.WebSearch.WebConnectionTarget? left, ContextIndex.Engine.WebSearch.WebConnectionTarget? right) -> bool
 static ContextIndex.Engine.WebSearch.WebOperationMeasured.operator !=(ContextIndex.Engine.WebSearch.WebOperationMeasured? left, ContextIndex.Engine.WebSearch.WebOperationMeasured? right) -> bool
 static ContextIndex.Engine.WebSearch.WebOperationMeasured.operator ==(ContextIndex.Engine.WebSearch.WebOperationMeasured? left, ContextIndex.Engine.WebSearch.WebOperationMeasured? right) -> bool
 static ContextIndex.Engine.WebSearch.WebPage.operator !=(ContextIndex.Engine.WebSearch.WebPage? left, ContextIndex.Engine.WebSearch.WebPage? right) -> bool

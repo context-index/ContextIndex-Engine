@@ -47,19 +47,24 @@ internal static partial class LlamaNative
                 if (configure && !NativeLibraryConfig.LLama.LibraryHasLoaded)
                 {
                     // First, because it can fail: nothing is set up then.
-                    var chosen = gpu ? LlamaCppNativeLibrary.ChosenGpuBuilds() : null;
+                    var named = LlamaCppNativeLibrary.Library;
+                    var chosen = gpu && named is null ? LlamaCppNativeLibrary.ChosenGpuBuilds() : null;
                     LoadVulkanLoaderFromSystemFolder();
-                    var config = NativeLibraryConfig.All.WithLogCallback(Log).WithCuda(gpu).WithVulkan(gpu).WithAutoFallback(true)
+                    var config = NativeLibraryConfig.All.WithLogCallback(Log).WithCuda(gpu).WithVulkan(gpu).WithAutoFallback(named is null)
                         .WithSearchDirectories(LlamaCppNativeLibrary.Folders);
-                    if (chosen is not null)
+                    if (named is not null)
+                    {
+                        config.WithSelectingPolicy(new NamedLibrary(named));
+                    }
+                    else if (chosen is not null)
                     {
                         config.WithSelectingPolicy(new ChosenBuilds(chosen));
                     }
                     _configured = true;
                 }
-                else if (configure && !_configured && LlamaCppNativeLibrary.Folders.Count > 0)
+                else if (configure && !_configured && (LlamaCppNativeLibrary.Library is not null || LlamaCppNativeLibrary.Folders.Count > 0))
                 {
-                    // The application used LLamaSharp before, which then did not look into the folders.
+                    // The application used LLamaSharp before, which then did not look where it was told to.
                     throw LlamaCppNativeLibrary.TooLate();
                 }
                 _ = NativeApi.llama_max_devices();

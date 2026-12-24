@@ -118,7 +118,7 @@ public sealed record ChatPromptProfile
 
     /// <summary>
     /// The rule when <see cref="ChatOptions.ReplyLanguage"/> or <see cref="ChatTurnRequest.ReplyLanguage"/> fixes the language; <c>{language}</c>
-    /// becomes its name.
+    /// becomes its English name.
     /// </summary>
     public string ReplyLanguageRule { get; init; } = "- Write the whole answer in {language}.";
 
@@ -202,8 +202,10 @@ public sealed record ChatOptions
     public IPromptSectionProvider? PromptSections { get; init; }
 
     /// <summary>
-    /// The English name of the language of every answer, for example <c>German</c>, whatever the language of the question;
-    /// <see cref="ChatTurnRequest.ReplyLanguage"/> overrides it. Null: the language of the question.
+    /// The language of every answer, whatever the language of the question: a language tag (BCP 47) such as <c>de</c> or <c>pt-BR</c>, or an English
+    /// name such as <c>German</c>. <see cref="ChatTurnRequest.ReplyLanguage"/> overrides it. Null: the language of the question, message by message.
+    /// When <see cref="ChatModelInfo.SupportedReplyLanguages"/> does not have the language, the turn fails with
+    /// <see cref="EngineMessageCodes.ChatLanguageUnsupported"/>.
     /// </summary>
     public string? ReplyLanguage { get; init; }
 

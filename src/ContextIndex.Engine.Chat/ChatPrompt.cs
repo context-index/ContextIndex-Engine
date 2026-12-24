@@ -273,7 +273,7 @@ internal sealed class ChatPrompt
         var rules = new List<string>
         {
             prompts.AnswerRules,
-            language is null ? prompts.QuestionLanguageRule : prompts.ReplyLanguageRule.Replace("{language}", language, StringComparison.Ordinal),
+            language is null ? prompts.QuestionLanguageRule : prompts.ReplyLanguageRule.Replace("{language}", ReplyLanguages.PromptName(language), StringComparison.Ordinal),
         };
         if (hasSearch || hasTools)
         {

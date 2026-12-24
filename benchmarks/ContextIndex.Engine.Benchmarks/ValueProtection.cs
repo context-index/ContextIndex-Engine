@@ -63,6 +63,77 @@ internal static class ValueProtection
         }
     }
 
+    /// <summary>
+    /// The cost of the keyword index in memory: the time of an open that builds it, the memory SQLite holds for it, and the searches, beside the
+    /// same passages with the index in the file (docs/MEASUREMENTS.md, "Keyword index in memory").
+    /// </summary>
+    public static async Task RunMemoryKeywordsAsync(int passages, int repetitions)
+    {
+        var count = passages / PassageConnector.PassagesPerDocument;
+        var queries = Queries([.. Enumerable.Range(0, Math.Min(count, 1_000)).Select(Document)]);
+        var key = RandomNumberGenerator.GetBytes(AesGcmStoreValueCodec.KeySize);
+        using var codec = new AesGcmStoreValueCodec(key);
+        CryptographicOperations.ZeroMemory(key);
+        Console.WriteLine("| Passages | Index | Open (ms) | SQLite memory (MiB) | Search p50 (ms) | Search p95 (ms) | Hits, checksum | File (MiB) |\n|---:|---|---:|---:|---:|---:|---|---:|");
+        foreach (var (mode, location, cipher) in new (string, SqliteKeywordIndexLocation, IStoreValueCodec?)[]
+        {
+            ("file", SqliteKeywordIndexLocation.File, null),
+            ("memory", SqliteKeywordIndexLocation.Memory, null),
+            ("file, protected", SqliteKeywordIndexLocation.File, codec),
+            ("memory, protected", SqliteKeywordIndexLocation.Memory, codec),
+        })
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "contextindex-memory-keywords", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, "index.db");
+            try
+            {
+                await using (var store = Open(path, cipher, location))
+                {
+                    await store.OpenAsync();
+                    foreach (var batch in Enumerable.Range(0, count).Chunk(DocumentsPerWrite))
+                    {
+                        await store.UpsertDocumentsAsync([.. batch.Select(Document)]);
+                    }
+                }
+                SqliteConnection.ClearAllPools();
+                var (opens, times, memory, hits, checksum) = (new List<double>(), new List<double>(), new List<double>(), 0L, 17L);
+                for (var repetition = 0; repetition < repetitions; repetition++)
+                {
+                    var before = SQLitePCL.raw.sqlite3_memory_used();
+                    await using var store = Open(path, cipher, location);
+                    var watch = Stopwatch.StartNew();
+                    await store.OpenAsync();
+                    opens.Add(watch.Elapsed.TotalMilliseconds);
+                    memory.Add((SQLitePCL.raw.sqlite3_memory_used() - before) / 1_048_576.0);
+                    (hits, checksum) = (0, 17);
+                    foreach (var query in queries)
+                    {
+                        watch.Restart();
+                        var found = await store.KeywordSearchAsync(Query(query, new SearchFilter([Collection])));
+                        times.Add(watch.Elapsed.TotalMilliseconds);
+                        hits += found.Count;
+                        foreach (var hit in found)
+                        {
+                            checksum = unchecked(checksum * 31 + hit.ChunkId) % 1_000_000_007;
+                        }
+                    }
+                }
+                opens.Sort();
+                times.Sort();
+                memory.Sort();
+                SqliteConnection.ClearAllPools();
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"| {count * PassageConnector.PassagesPerDocument} | {mode} | {Format(opens)} | {Format(memory)} | {times[times.Count / 2]:0.##} | {times[(int)(times.Count * 0.95)]:0.##} | {hits}, {checksum} | {new FileInfo(path).Length / 1_048_576.0:0.#} |"));
+            }
+            finally
+            {
+                SqliteConnection.ClearAllPools();
+                await DeleteAsync(folder);
+            }
+        }
+    }
+
     private static async Task<List<(string Metric, double Value)>> MeasureAsync(
         string path, IStoreValueCodec? codec, List<IndexDocument> documents, List<string> queries)
     {
@@ -157,9 +228,9 @@ internal static class ValueProtection
         }
     }
 
-    private static IndexStoreBase Open(string path, IStoreValueCodec? codec)
+    private static IndexStoreBase Open(string path, IStoreValueCodec? codec, SqliteKeywordIndexLocation location = SqliteKeywordIndexLocation.File)
     {
-        var store = new SqliteIndexStore(path);
+        var store = new SqliteIndexStore(path) { KeywordIndex = location };
         return codec is null ? store : new ValueProtectingIndexStore(store, codec);
     }
 

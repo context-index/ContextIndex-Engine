@@ -77,14 +77,17 @@ public static class ExecutionProviders
     /// old fails with <see cref="EngineMessageCodes.EmbeddingDirectMlTooOld"/> (<see cref="DirectMlLibrary"/>).
     /// </summary>
     public static IExecutionProviderModule DirectMl(int deviceIndex = 0) =>
-        new Module(Id("directml", deviceIndex), new(EmbeddingDeviceKind.Gpu), true, options => AppendDirectMl(options, deviceIndex));
+        new Module(
+            Id("directml", deviceIndex), new(EmbeddingDeviceKind.Gpu), true, options => AppendDirectMl(options, deviceIndex),
+            () => DirectMlVersions(DxgiAdapters.List().FirstOrDefault(gpu => gpu.Index == deviceIndex)?.Adapter.DriverVersion));
 
     /// <summary>
     /// The GPU with this id (<see cref="GpuAdapter.Id"/>) through DirectML. It is looked for whenever the model is loaded. When it is not
     /// there, the device fails with <see cref="EngineMessageCodes.GpuAdapterMissing"/> and the next one is tried, never another GPU in its place.
     /// </summary>
     /// <param name="adapterId">An id of <see cref="DirectMlAdapters"/>, possibly stored in an earlier run.</param>
-    public static IExecutionProviderModule DirectMlAdapter(string adapterId) => DirectMlAdapter(adapterId, DxgiAdapters.List, AppendDirectMl);
+    public static IExecutionProviderModule DirectMlAdapter(string adapterId) =>
+        DirectMlAdapter(adapterId, DxgiAdapters.List, AppendDirectMl);
 
     /// <summary>
     /// The GPU the application picks, through DirectML, under a name of the application. For applications that have stored ids in a format of
@@ -167,7 +170,7 @@ public static class ExecutionProviders
     internal static IExecutionProviderModule DirectMlAdapter(string adapterId, Func<IReadOnlyList<DetectedGpu>> list, Action<SessionOptions, int> append)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(adapterId);
-        return Adapter(adapterId, _ => adapterId, list, append);
+        return Adapter(adapterId, adapterId, _ => adapterId, list, append);
     }
 
     internal static IExecutionProviderModule DirectMlAdapter(
@@ -175,16 +178,22 @@ public static class ExecutionProviders
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostId);
         ArgumentNullException.ThrowIfNull(pick);
-        return Adapter(hostId, gpus => Pick(pick, [.. gpus.Select(gpu => gpu.Adapter)])?.Id, list, append);
+        return Adapter(hostId, null, gpus => Pick(pick, [.. gpus.Select(gpu => gpu.Adapter)])?.Id, list, append);
     }
 
     /// <param name="name">The name of the device after <c>directml:</c>.</param>
+    /// <param name="gpuId">The <see cref="GpuAdapter.Id"/> when it is known before the adapters are listed.</param>
     /// <param name="find">The <see cref="GpuAdapter.Id"/> to use from the list, or null.</param>
     /// <param name="list">The adapters that are there now.</param>
     /// <param name="append">Adds the adapter at a place of the list to the options.</param>
     private static Module Adapter(
-        string name, Func<IReadOnlyList<DetectedGpu>, string?> find, Func<IReadOnlyList<DetectedGpu>> list, Action<SessionOptions, int> append) =>
-        new("directml:" + name, new(EmbeddingDeviceKind.Gpu), true, options =>
+        string name, string? gpuId, Func<IReadOnlyList<DetectedGpu>, string?> find, Func<IReadOnlyList<DetectedGpu>> list,
+        Action<SessionOptions, int> append)
+    {
+        Module? module = null;
+        // That of the adapter that was used, not of one the list or the application would give later.
+        string? driver = null;
+        module = new Module("directml:" + name, new(EmbeddingDeviceKind.Gpu) { GpuId = gpuId }, true, options =>
         {
             // One list for the choice and for the place: the order can be another one a moment later.
             var gpus = list();
@@ -192,7 +201,13 @@ public static class ExecutionProviders
             var gpu = gpus.FirstOrDefault(gpu => gpu.Adapter.Id == id)
                 ?? throw new EmbeddingException(new EngineMessage(EngineMessageCodes.GpuAdapterMissing));
             append(options, gpu.Index);
-        });
+            module!.HasMemoryOf(gpu.Adapter);
+            Volatile.Write(ref driver, gpu.Adapter.DriverVersion);
+        }, () => DirectMlVersions(Volatile.Read(ref driver)));
+        return module;
+    }
+
+    private static DeviceVersions DirectMlVersions(string? driver) => new(driver, DirectMlLibrary.Current().Version?.ToString());
 
     internal static T? Pick<T>(Func<IReadOnlyList<T>, T?> pick, IReadOnlyList<T> devices)
         where T : class
@@ -226,12 +241,15 @@ public static class ExecutionProviders
         return string.Create(CultureInfo.InvariantCulture, $"{name}:{deviceIndex}");
     }
 
-    private sealed class Module(string deviceId, EmbeddingDeviceInfo info, bool usesBatches, Action<SessionOptions> configure)
-        : IExecutionProviderModule
+    private sealed class Module(
+        string deviceId, EmbeddingDeviceInfo info, bool usesBatches, Action<SessionOptions> configure, Func<DeviceVersions>? versions = null)
+        : IExecutionProviderModule, IVersionedDevice
     {
+        private volatile EmbeddingDeviceInfo _info = info;
+
         public string DeviceId => deviceId;
 
-        public EmbeddingDeviceInfo Info => info;
+        public EmbeddingDeviceInfo Info => _info;
 
         public bool UsesBatches => usesBatches;
 
@@ -240,10 +258,21 @@ public static class ExecutionProviders
         public bool AllowsConcurrentRuns { get; } = !deviceId.StartsWith("directml:", StringComparison.Ordinal);
 
         public void Configure(SessionOptions options) => configure(options);
+
+        public DeviceVersions? Versions => versions?.Invoke();
+
+        /// <summary>The adapter was found: limits in percent need its memory.</summary>
+        public void HasMemoryOf(GpuAdapter adapter)
+        {
+            var shares = adapter.Kind == GpuKind.Integrated;
+            var memory = shares && adapter.SharedMemoryBytes > 0 ? adapter.SharedMemoryBytes : adapter.MemoryBytes;
+            _info = _info with { SharesSystemMemory = shares, MemoryBytes = memory > 0 ? memory : null };
+        }
     }
 
     /// <summary>Passes every member on but the tuning, also those the interface has a default for.</summary>
-    private sealed class TunedModule(IExecutionProviderModule device, EmbeddingDeviceTuning tuning) : IExecutionProviderModule, IProviderLibraryDevice
+    private sealed class TunedModule(IExecutionProviderModule device, EmbeddingDeviceTuning tuning)
+        : IExecutionProviderModule, IProviderLibraryDevice, IVersionedDevice
     {
         public string DeviceId => device.DeviceId;
 
@@ -262,6 +291,8 @@ public static class ExecutionProviders
         public EmbeddingLibraryTelemetry? CheckLibrary() => (device as IProviderLibraryDevice)?.CheckLibrary();
 
         public SemaphoreSlim? Turn => (device as IProviderLibraryDevice)?.Turn;
+
+        public DeviceVersions? Versions => (device as IVersionedDevice)?.Versions;
 
         public PreparedModel? OpenPrepared(DeviceGraph graph, EmbeddingInputShape[]? shapes, CancellationToken cancellationToken) =>
             (device as IProviderLibraryDevice)?.OpenPrepared(graph, shapes, cancellationToken);

@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Diagnostics;
 using System.Globalization;
 using ContextIndex.Engine.Storage;
 using Npgsql;
@@ -11,14 +12,15 @@ namespace ContextIndex.Engine.Store.PostgreSql;
 
 /// <summary>
 /// The index store in a schema of a PostgreSQL database, every feature <see cref="CapabilityLevel.Native"/>. The server ranks: keywords by
-/// BM25 over its full-text index, vectors with the pgvector extension. Writes run one after the other, also across processes,
-/// in transactions that raise the collection's generation counter. Old schemas are reset, never migrated.
+/// BM25 over its full-text index, vectors with the pgvector extension. Writes to one collection run one after the other, also across
+/// processes, in transactions that raise its generation counter; writes to different collections run side by side. Old schemas are reset, never
+/// migrated.
 /// Construction never touches the server; <see cref="IndexStoreBase.OpenAsync"/> opens or creates the schema.
 /// </summary>
 public sealed partial class PostgreSqlIndexStore : IndexStoreBase
 {
     /// <summary>Version of the tables. An index with an older one is reset when it is opened.</summary>
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
 
     /// <summary>The schema a store uses when none is named.</summary>
     public const string DefaultSchema = "contextindex";
@@ -29,7 +31,8 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
     private IReadOnlySet<string> _dictionaries = new HashSet<string>();
 
     /// <summary>
-    /// Creates a store for one schema of the database. The schema belongs to this index alone; two indexes in one database use two.
+    /// Creates a store for one schema of the database. The schema belongs to this index alone; two indexes in one database use two. An index
+    /// holds any number of collections.
     /// </summary>
     /// <param name="dataSource">
     /// The connections. The store never disposes it, and several stores can share it. A read snapshot holds one connection, and
@@ -48,7 +51,10 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
     /// <summary>The schema of this index.</summary>
     public string Schema { get; }
 
-    /// <summary>How long a write waits for another one before it fails with <see cref="EngineMessageCodes.StoreBusy"/>.</summary>
+    /// <summary>
+    /// How long a write waits for others before it fails with <see cref="EngineMessageCodes.StoreBusy"/>: for writes to the same collection, and
+    /// for the few that concern the whole index (<see cref="IndexStoreBase.PruneEmbeddingsAsync"/>, a reset, building a vector index).
+    /// </summary>
     public TimeSpan WriteLockTimeout
     {
         get;
@@ -105,7 +111,7 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
                 await BeforeSchemaReset();
             }
             // Another store may have reset the schema since the read above: the version found under the write lock decides.
-            await using var write = await BeginWriteAsync(cancellationToken);
+            await using var write = await BeginIndexWriteAsync(cancellationToken);
             (version, previousInstanceId) = await _t.ResetIfOlderAsync(write.Connection, cancellationToken);
             if (version is null or < SchemaVersion)
             {
@@ -175,7 +181,8 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
     /// <inheritdoc/>
     protected override async ValueTask SetMetaCoreAsync(string key, string? value, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
+        // Belongs to no collection: writes of the same key wait for each other at its row.
+        await using var write = await OpenWriteAsync([], cancellationToken);
         if (value is null)
         {
             await write.Connection.ExecuteAsync($"DELETE FROM {_t.Meta} WHERE key = $1", [Sql.Encode(key)], cancellationToken);
@@ -196,7 +203,7 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
 
     private async ValueTask WritePropertyAsync(string name, string value, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginIndexWriteAsync(cancellationToken);
         await _t.WritePropertyAsync(write.Connection, name, value, cancellationToken);
         await write.CommitAsync(cancellationToken);
     }
@@ -212,8 +219,19 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
         return new ReadLease(connection, transaction, _held);
     }
 
-    /// <summary>Opens a write transaction that holds the write lock of this index (one writer at a time in all processes).</summary>
-    private async ValueTask<WriteTransaction> BeginWriteAsync(CancellationToken cancellationToken)
+    /// <summary>Opens a write transaction that is the only one of this index in all processes.</summary>
+    private ValueTask<WriteTransaction> BeginIndexWriteAsync(CancellationToken cancellationToken) => OpenWriteAsync(null, cancellationToken);
+
+    /// <summary>Opens a write transaction for one collection: the only one of this collection in all processes.</summary>
+    private ValueTask<WriteTransaction> BeginWriteAsync(string collectionId, CancellationToken cancellationToken) =>
+        OpenWriteAsync([collectionId], cancellationToken);
+
+    /// <summary>
+    /// Opens a write transaction that holds the locks of the collections it writes to; null: the whole index. Every transaction takes its locks in
+    /// one order (the index, the collections by their id, then <see cref="PostgreSqlSchema.FactCleanupLock"/>, then new models by their name), so
+    /// two never wait for each other.
+    /// </summary>
+    private async ValueTask<WriteTransaction> OpenWriteAsync(IEnumerable<string>? collectionIds, CancellationToken cancellationToken)
     {
         if (_held is not null)
         {
@@ -223,10 +241,26 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
         try
         {
             var transaction = await connection.BeginTransactionAsync(cancellationToken);
-            await connection.ExecuteAsync(
-                "SELECT set_config('lock_timeout', $1, true)",
-                [((int)WriteLockTimeout.TotalMilliseconds).ToString(CultureInfo.InvariantCulture)], cancellationToken);
-            await connection.ExecuteAsync("SELECT pg_advisory_xact_lock($1)", [_t.WriteLock], cancellationToken);
+            var started = Stopwatch.GetTimestamp();
+            async Task LockAsync(string function, long key)
+            {
+                // The server counts every wait on its own; together they last no longer than WriteLockTimeout. 0 would mean no limit.
+                var left = Math.Max(1, (int)(WriteLockTimeout - Stopwatch.GetElapsedTime(started)).TotalMilliseconds);
+                await using var batch = new NpgsqlBatch(connection);
+                var timeout = new NpgsqlBatchCommand("SELECT set_config('lock_timeout', $1, true)");
+                timeout.Parameters.Add([left.ToString(CultureInfo.InvariantCulture)]);
+                var take = new NpgsqlBatchCommand($"SELECT {function}($1)");
+                take.Parameters.Add([key]);
+                batch.BatchCommands.Add(timeout);
+                batch.BatchCommands.Add(take);
+                await batch.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await LockAsync(collectionIds is null ? "pg_advisory_xact_lock" : "pg_advisory_xact_lock_shared", _t.WriteLock);
+            foreach (var collectionId in (collectionIds ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+            {
+                await LockAsync("pg_advisory_xact_lock", _t.CollectionLock(collectionId));
+            }
             return new WriteTransaction(connection, transaction, new FactWriter(this, connection));
         }
         catch

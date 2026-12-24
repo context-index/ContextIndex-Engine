@@ -16,6 +16,9 @@ namespace ContextIndex.Engine.Store.PostgreSql;
 /// <param name="Dictionary">The dictionary in <c>pg_catalog</c>.</param>
 internal sealed record TextLanguage(string Code, string Dictionary)
 {
+    /// <summary>Between the language and the stem of an index term; in no word.</summary>
+    public const string Separator = "/";
+
     private static readonly Dictionary<string, TextLanguage> All = new (string Code, string Name)[]
     {
         ("ar", "arabic"), ("hy", "armenian"), ("eu", "basque"), ("ca", "catalan"), ("da", "danish"), ("nl", "dutch"), ("en", "english"),
@@ -58,7 +61,13 @@ internal sealed record TextLanguage(string Code, string Dictionary)
     }
 
     /// <summary>The index term of a stem.</summary>
-    public string Term(string stem) => Code + "/" + stem;
+    public string Term(string stem) => Code + Separator + stem;
+
+    /// <summary>
+    /// Whether index terms of stems begin with <paramref name="word"/>: "de" is the beginning of every German one (<c>de/haus</c>), "d" of
+    /// the Danish ones too. No longer word is, because the separator is in no word.
+    /// </summary>
+    public static bool BeginsStems(string word) => All.Values.Any(language => language.Code.StartsWith(word, StringComparison.Ordinal));
 
     /// <summary>The index terms of the stems of <paramref name="words"/>; words without a stem (stop words) are missing.</summary>
     public async Task<IReadOnlyDictionary<string, string>> StemsAsync(

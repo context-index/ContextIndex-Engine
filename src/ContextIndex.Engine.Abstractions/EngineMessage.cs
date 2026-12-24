@@ -101,6 +101,8 @@ public static class EngineMessageCodes
     public const string SourceDocumentChanged = "SourceDocumentChanged";
     /// <summary>The content of the document is only in the cloud and the source does not download it.</summary>
     public const string SourceDocumentNotDownloaded = "SourceDocumentNotDownloaded";
+    /// <summary>The source does not accept the place where the listing was to go on (any more).</summary>
+    public const string SourceCursorRefused = "SourceCursorRefused";
     /// <summary>The key does not name a document of this source.</summary>
     public const string SourceKeyInvalid = "SourceKeyInvalid";
     /// <summary>Two sources overlap: one folder is the other one or lies inside it.</summary>
@@ -164,6 +166,15 @@ public static class EngineMessageCodes
     /// key, or it is damaged.
     /// </summary>
     public const string StoreValueUnreadable = "StoreValueUnreadable";
+    /// <summary>
+    /// The index store was made with other settings of <see cref="Storage.ValueProtectingIndexStore"/> (<see cref="Storage.ValueProtectionOptions"/>, or
+    /// a keyword index in memory).
+    /// </summary>
+    public const string StoreProtectionMismatch = "StoreProtectionMismatch";
+    /// <summary>
+    /// The store keeps its keyword index in memory and the file has one, or the store expects it in the file and the file has none.
+    /// </summary>
+    public const string StoreKeywordIndexMismatch = "StoreKeywordIndexMismatch";
     /// <summary>A file with the name of the new edition already exists.</summary>
     public const string EditionExists = "EditionExists";
     /// <summary>The edition is larger than the limit for reading from a stream.</summary>
@@ -178,6 +189,8 @@ public static class EngineMessageCodes
     public const string TemporaryFolderMissing = "TemporaryFolderMissing";
     /// <summary>Another index run writes to the collection.</summary>
     public const string IndexingElsewhere = "IndexingElsewhere";
+    /// <summary>The write lease cannot be taken: its folder cannot be written, or its file system does not lock files.</summary>
+    public const string WriteLeaseUnavailable = "WriteLeaseUnavailable";
     /// <summary>The model manifest is invalid, or it contradicts the catalog.</summary>
     public const string ModelManifestInvalid = "ModelManifestInvalid";
     /// <summary>The model is not in the catalog.</summary>
@@ -277,9 +290,9 @@ public static class EngineMessageCodes
     public const string ChatModelOutOfMemory = "ChatModelOutOfMemory";
     /// <summary>The native runtime of the chat model is not installed or cannot be loaded.</summary>
     public const string ChatRuntimeMissing = "ChatRuntimeMissing";
-    /// <summary>A folder the application named for the native runtime of the chat model cannot be used.</summary>
+    /// <summary>A folder or library the application named for the native runtime of the chat model cannot be used.</summary>
     public const string ChatNativeFolderInvalid = "ChatNativeFolderInvalid";
-    /// <summary>The folders for the native runtime of the chat model were named after this process had loaded it, or had tried to.</summary>
+    /// <summary>The folders or the library for the native runtime of the chat model were named after this process had loaded it, or had tried to.</summary>
     public const string ChatNativeFolderTooLate = "ChatNativeFolderTooLate";
     /// <summary>The chat model has no chat template, or one its runtime does not know.</summary>
     public const string ChatTemplateUnsupported = "ChatTemplateUnsupported";
@@ -287,6 +300,8 @@ public static class EngineMessageCodes
     public const string ChatGpuUnavailable = "ChatGpuUnavailable";
     /// <summary>A graphics processor of the chat model failed while loading or computing; the model runs on another device.</summary>
     public const string ChatGpuFailed = "ChatGpuFailed";
+    /// <summary>The resource budget keeps layers of the chat model, or all of them, off the graphics processor.</summary>
+    public const string ChatGpuLimited = "ChatGpuLimited";
     /// <summary>The chat model asked for more tool calls than allowed; they did not run.</summary>
     public const string ChatToolLimitReached = "ChatToolLimitReached";
     /// <summary>The audit of a tool call failed.</summary>
@@ -299,6 +314,8 @@ public static class EngineMessageCodes
     public const string ChatImageTooLarge = "ChatImageTooLarge";
     /// <summary>A question has more images than allowed.</summary>
     public const string ChatTooManyImages = "ChatTooManyImages";
+    /// <summary>The chat model does not support the language of the question, or the reply language that was asked for.</summary>
+    public const string ChatLanguageUnsupported = "ChatLanguageUnsupported";
     /// <summary>The image projector file of the chat model does not exist.</summary>
     public const string ChatProjectorNotFound = "ChatProjectorNotFound";
     /// <summary>The image projector of the chat model cannot be loaded: the file is damaged, of another kind or does not fit the model.</summary>
@@ -364,6 +381,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.SourceDocumentMoved] = "The document is not at its place in the source, or a link that is not followed leads to it.",
         [EngineMessageCodes.SourceDocumentChanged] = "The document changed while it was read.",
         [EngineMessageCodes.SourceDocumentNotDownloaded] = "The content of the document is only in the cloud and the source does not download it.",
+        [EngineMessageCodes.SourceCursorRefused] = "The source does not accept the place where the listing was to go on (any more).",
         [EngineMessageCodes.SourceKeyInvalid] = "The key does not name a document of this source.",
         [EngineMessageCodes.SourcesOverlap] = "Two sources overlap: one folder is the other one or lies inside it.",
         [EngineMessageCodes.IgnoreFileUnreadable] = "An ignore file of the source cannot be read.",
@@ -394,6 +412,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreNotSealed] = "The data is not a sealed edition of an index store.",
         [EngineMessageCodes.StoreKeyMismatch] = "The values of the index store were protected with another key.",
         [EngineMessageCodes.StoreValueUnreadable] = "A stored value cannot be read: it was written without protection or with another key, or it is damaged.",
+        [EngineMessageCodes.StoreProtectionMismatch] = "The index store was made with other settings for the protection of its values.",
+        [EngineMessageCodes.StoreKeywordIndexMismatch] = "The index store keeps its keyword index in another place (file or memory) than this setting says.",
         [EngineMessageCodes.EditionExists] = "A file with the name of the new edition already exists.",
         [EngineMessageCodes.EditionTooLarge] = "The edition is larger than the limit of {MaxBytes} bytes for reading from a stream.",
         [EngineMessageCodes.StoreIdInUse] = "Another writable store has the same store id; give the copy a new one.",
@@ -401,6 +421,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreSetBusy] = "Too many stores are open and in use.",
         [EngineMessageCodes.TemporaryFolderMissing] = "The folder for the temporary files does not exist.",
         [EngineMessageCodes.IndexingElsewhere] = "Another index run writes to the collection.",
+        [EngineMessageCodes.WriteLeaseUnavailable] = "The write lease cannot be taken: its folder cannot be written, or its file system does not lock files.",
         [EngineMessageCodes.ModelManifestInvalid] = "The model manifest is invalid: {Reason}.",
         [EngineMessageCodes.ModelUnknown] = "The model is not in the catalog.",
         [EngineMessageCodes.ModelLicenceNotAccepted] = "The licence of the model was not accepted.",
@@ -452,12 +473,14 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatTemplateUnsupported] = "The chat model has no chat template that its runtime knows.",
         [EngineMessageCodes.ChatGpuUnavailable] = "No graphics processor is available to the chat model; it runs on the processor.",
         [EngineMessageCodes.ChatGpuFailed] = "A graphics processor of the chat model failed ({Error}); the model runs on another device.",
+        [EngineMessageCodes.ChatGpuLimited] = "The resource budget leaves the chat model too little memory of the graphics processor; the rest of it, or all of it, runs on the processor.",
         [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",
         [EngineMessageCodes.ChatToolAuditFailed] = "The audit of a tool call failed ({Error}).",
         [EngineMessageCodes.ChatImageUnsupported] = "The chat model cannot read this image.",
         [EngineMessageCodes.ChatImageInvalid] = "The image is not a PNG, JPEG, GIF or BMP file of the stated type, or it is damaged.",
         [EngineMessageCodes.ChatImageTooLarge] = "The image is too large: at most {MaxBytes} bytes and {MaxPixels} pixels are allowed.",
         [EngineMessageCodes.ChatTooManyImages] = "A question can have at most {MaxImages} images.",
+        [EngineMessageCodes.ChatLanguageUnsupported] = "The chat model does not support the language {Language}.",
         [EngineMessageCodes.ChatProjectorNotFound] = "The image projector file of the chat model does not exist.",
         [EngineMessageCodes.ChatProjectorLoadFailed] = "The image projector of the chat model cannot be loaded ({Error}).",
         [EngineMessageCodes.ChatServerKeyRefused] = "The server of the chat model refused the API key, or needs one.",

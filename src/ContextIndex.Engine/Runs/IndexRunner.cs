@@ -64,11 +64,34 @@ public sealed class IndexRunner
     /// cannot be written, the work does not run. The run is Cancelled when it stops because of
     /// <paramref name="cancellationToken"/>, and Failed for any other exception, also a timeout inside the work.
     /// </summary>
-    public async ValueTask<IndexRunOutcome> RunAsync(
+    public ValueTask<IndexRunOutcome> RunAsync(
         string collectionId,
         Guid? sourceId,
         Func<IndexRunContext, CancellationToken, ValueTask> work,
+        CancellationToken cancellationToken = default) =>
+        RunCoreAsync(collectionId, sourceId, null, work, null, cancellationToken);
+
+    /// <summary>As <see cref="RunAsync"/>, and shows the run in <paramref name="monitor"/> while it works (<see cref="IndexRunContext.Progress"/>).</summary>
+    /// <exception cref="InvalidOperationException">The monitor shows another run that has not ended. Nothing was started.</exception>
+    public ValueTask<IndexRunOutcome> RunMonitoredAsync(
+        string collectionId,
+        Guid? sourceId,
+        IndexRunMonitor monitor,
+        Func<IndexRunContext, CancellationToken, ValueTask> work,
         CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(monitor);
+        return RunCoreAsync(collectionId, sourceId, monitor, work, null, cancellationToken);
+    }
+
+    /// <summary>With <paramref name="embedding"/>, the monitor shows the run until that is disposed.</summary>
+    internal async ValueTask<IndexRunOutcome> RunCoreAsync(
+        string collectionId,
+        Guid? sourceId,
+        IndexRunMonitor? monitor,
+        Func<IndexRunContext, CancellationToken, ValueTask> work,
+        EmbeddingAfterRun? embedding,
+        CancellationToken cancellationToken)
     {
         CollectionId.ThrowIfInvalid(collectionId);
         ArgumentNullException.ThrowIfNull(work);
@@ -82,7 +105,9 @@ public sealed class IndexRunner
             StartedAt = time.GetUtcNow(),
         };
         var started = time.GetTimestamp();
-        var context = new IndexRunContext(run.Id, time);
+        var progress = monitor?.Start(run.Id, collectionId);
+        embedding?.Begin(progress);
+        var context = new IndexRunContext(run.Id, time, progress);
         var state = IndexRunState.Failed;
         Exception? failure = null;
         Exception? journalFailure = null;
@@ -120,6 +145,14 @@ public sealed class IndexRunner
             };
             journalFailure = await WriteEndAsync(run);
             Active.TryRemove(run.Id, out _);
+            if (embedding is null)
+            {
+                progress?.End(ProgressOf(state));
+            }
+            else
+            {
+                embedding.State = ProgressOf(state);
+            }
         }
         foreach (var stage in run.Stages)
         {
@@ -156,6 +189,13 @@ public sealed class IndexRunner
         }
         return recovered;
     }
+
+    private static RunProgressState ProgressOf(IndexRunState state) => state switch
+    {
+        IndexRunState.Completed => RunProgressState.Completed,
+        IndexRunState.Cancelled => RunProgressState.Cancelled,
+        _ => RunProgressState.Failed,
+    };
 
     private bool MayStillWork(IndexRun run) => run.Owner switch
     {

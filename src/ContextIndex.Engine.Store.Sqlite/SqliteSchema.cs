@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Collections.Concurrent;
 using Dapper;
 using Microsoft.Data.Sqlite;
 
@@ -17,7 +18,14 @@ internal static class SqliteSchema
     /// </summary>
     public const string InstanceProperty = "instance_id";
 
-    private const string Create = """
+    /// <summary>The keyword index. A file whose keyword index is in memory does not have it (<see cref="MemoryKeywordIndex"/> creates it there).</summary>
+    public const string CreateKeywordIndex = """
+        CREATE VIRTUAL TABLE chunks_fts USING fts5(
+            search_text,
+            tokenize = "unicode61 remove_diacritics 0 categories 'L* N* Co M*'");
+        """;
+
+    private const string CreateTables = """
         CREATE TABLE store_props(name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE generations(collection_id TEXT PRIMARY KEY, generation INTEGER NOT NULL) WITHOUT ROWID;
@@ -55,9 +63,6 @@ internal static class SqliteSchema
             page INTEGER,
             UNIQUE(document_id, ordinal));
         CREATE INDEX chunks_text_hash ON chunks(text_hash);
-        CREATE VIRTUAL TABLE chunks_fts USING fts5(
-            search_text,
-            tokenize = "unicode61 remove_diacritics 0 categories 'L* N* Co M*'");
         CREATE TABLE embeddings(
             chunk_id INTEGER NOT NULL,
             model TEXT NOT NULL,
@@ -93,10 +98,11 @@ internal static class SqliteSchema
     /// open stores and processes still compare with them: generations rise by one, so none returns to a value from before the
     /// reset, and chunk ids are not reused, so an incremental refresh cannot keep an old vector under a new chunk's id.
     /// The version is read under the write lock. Nothing is dropped when it is already current or newer: another store reset the
-    /// file first and may have written to it. Returns the version that was found (0: no schema yet) and the instance id before the reset.
+    /// file first and may have written to it. <paramref name="beforeDrop"/> gets the version of older content before it goes; an exception
+    /// of it keeps the content. Returns the version that was found (0: no schema yet) and the instance id before the reset.
     /// </summary>
     public static async Task<(long Found, string? PreviousInstanceId)> ResetIfOlderAsync(
-        SqliteConnection connection, CancellationToken cancellationToken)
+        SqliteConnection connection, Func<long, Task>? beforeDrop, CancellationToken cancellationToken)
     {
         // journal_mode cannot change inside a transaction: set it first.
         await connection.ExecuteAsync(new CommandDefinition("PRAGMA journal_mode = WAL;", cancellationToken: cancellationToken));
@@ -106,6 +112,10 @@ internal static class SqliteSchema
         if (found >= SqliteIndexStore.SchemaVersion)
         {
             return (found, null);
+        }
+        if (found > 0 && beforeDrop is not null)
+        {
+            await beforeDrop(found);
         }
         var previousInstanceId = await TableExistsAsync(connection, transaction, "store_props")
             ? await connection.ExecuteScalarAsync<string?>(
@@ -124,7 +134,7 @@ internal static class SqliteSchema
         {
             await connection.ExecuteAsync($"DROP TABLE IF EXISTS {table};", transaction: transaction);
         }
-        await connection.ExecuteAsync(Create, transaction: transaction);
+        await connection.ExecuteAsync(CreateTables + CreateKeywordIndex, transaction: transaction);
         await connection.ExecuteAsync(
             "INSERT INTO generations(collection_id, generation) VALUES(@Collection, @Generation);",
             generations.Select(g => new { g.Collection, Generation = g.Generation + 1 }), transaction);
@@ -148,16 +158,50 @@ internal static class SqliteSchema
     public static async Task<bool> IsUnchangedAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
         // The tables of the facts are not in every index. Those of a newer engine are further tables: nothing here reads them.
-        var expected = await SqliteFactSchema.ReadLayoutAsync(connection, null, cancellationToken) == FactLayout.Current
-            ? _expectedWithFacts ??= await ReadExpectedAsync(Create + SqliteFactSchema.Create, cancellationToken)
-            : _expected ??= await ReadExpectedAsync(Create, cancellationToken);
+        // An index whose keyword index is in memory has no table for it.
+        var create = CreateTables
+            + (await HasKeywordIndexAsync(connection, null) ? CreateKeywordIndex : "")
+            + (await SqliteFactSchema.ReadLayoutAsync(connection, null, cancellationToken) == FactLayout.Current ? SqliteFactSchema.Create : "");
+        if (!Expected.TryGetValue(create, out var expected))
+        {
+            Expected[create] = expected = await ReadExpectedAsync(create, cancellationToken);
+        }
         var found = await ReadAsync(connection, cancellationToken);
         return expected.IsSubsetOf(found) && found.Except(expected).All(extra =>
             extra.Type == "table" || (extra.Type == "index" && !expected.Any(own => own.Table.Equals(extra.Table, StringComparison.OrdinalIgnoreCase))));
     }
 
-    private static HashSet<SchemaObject>? _expected;
-    private static HashSet<SchemaObject>? _expectedWithFacts;
+    /// <summary>Whether the file has the table of the keyword index.</summary>
+    public static Task<bool> HasKeywordIndexAsync(SqliteConnection connection, SqliteTransaction? transaction) =>
+        TableExistsAsync(connection, transaction, "chunks_fts");
+
+    /// <summary>
+    /// Creates or drops the table of the keyword index in an index without passages. False when there are passages: their words would have to be
+    /// added, or would stay readable in the free pages of the file.
+    /// </summary>
+    public static async Task<bool> TryMoveKeywordIndexAsync(SqliteConnection connection, bool intoFile, CancellationToken cancellationToken)
+    {
+        await using var transaction = connection.BeginTransaction(deferred: false);
+        // Another store may have done it since the caller looked.
+        if (await HasKeywordIndexAsync(connection, transaction) == intoFile)
+        {
+            return true;
+        }
+        if (await connection.ExecuteScalarAsync<long>("SELECT EXISTS(SELECT 1 FROM chunks);", transaction: transaction) != 0)
+        {
+            return false;
+        }
+        await connection.ExecuteAsync(intoFile ? CreateKeywordIndex : "DROP TABLE chunks_fts;", transaction: transaction);
+        await transaction.CommitAsync(cancellationToken);
+        if (!intoFile)
+        {
+            // Words of earlier passages (before a reset, or deleted since) can be in the free pages. The file has no passages: this is quick.
+            await connection.ExecuteAsync(new CommandDefinition("VACUUM;", commandTimeout: 0, cancellationToken: cancellationToken));
+        }
+        return true;
+    }
+
+    private static readonly ConcurrentDictionary<string, HashSet<SchemaObject>> Expected = new(StringComparer.Ordinal);
 
     private static async Task<HashSet<SchemaObject>> ReadExpectedAsync(string create, CancellationToken cancellationToken)
     {
@@ -178,7 +222,7 @@ internal static class SqliteSchema
 
     private sealed record SchemaObject(string Type, string Name, string Table, string Sql);
 
-    private static async Task<bool> TableExistsAsync(SqliteConnection connection, SqliteTransaction transaction, string table) =>
+    private static async Task<bool> TableExistsAsync(SqliteConnection connection, SqliteTransaction? transaction, string table) =>
         await connection.ExecuteScalarAsync<long>(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @table;", new { table }, transaction) > 0;
 }

@@ -102,7 +102,8 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
                 await BeforeSchemaReset();
             }
             // Another store may have reset the file since the read above: the version found under the write lock decides.
-            (version, previousInstanceId) = await SqliteSchema.ResetIfOlderAsync(connection, cancellationToken);
+            (version, previousInstanceId) = await SqliteSchema.ResetIfOlderAsync(
+                connection, BeforeReset is null ? null : found => OfferOldContentAsync(found, cancellationToken), cancellationToken);
         }
         if (version > SchemaVersion)
         {
@@ -113,6 +114,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         {
             throw new StoreFailureException(new EngineMessage(EngineMessageCodes.StoreDamaged));
         }
+        await PrepareKeywordIndexAsync(connection, mode, policy, cancellationToken);
         var wasReset = version != 0 && version < SchemaVersion;
         if (mode == StoreOpenMode.ReadWrite)
         {
@@ -122,12 +124,34 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
                 "WHERE NOT EXISTS (SELECT 1 FROM store_props WHERE name = @name) ON CONFLICT(name) DO NOTHING;",
                 new { name = SqliteSchema.InstanceProperty, value = NewInstanceId() }, cancellationToken: cancellationToken));
         }
-        return new StoreInfo(await ReadFingerprintAsync(connection, cancellationToken), SchemaVersion, wasReset)
+        var info = new StoreInfo(await ReadFingerprintAsync(connection, cancellationToken), SchemaVersion, wasReset)
         {
             InstanceId = await ReadInstanceIdAsync(connection, cancellationToken),
             PreviousInstanceId = previousInstanceId,
             IsSealed = _sealed,
         };
+        if (!HasKeywordsInFile)
+        {
+            _keywords = new MemoryKeywordIndex(_readKeywordText);
+            if (!_loadsKeywordsLater)
+            {
+                await _keywords.LoadAsync(connection, cancellationToken);
+            }
+        }
+        return info;
+    }
+
+    private async Task OfferOldContentAsync(long version, CancellationToken cancellationToken)
+    {
+        var old = new SqliteOutdatedIndex(Path.GetFullPath(_path), version);
+        try
+        {
+            await BeforeReset!(old, cancellationToken);
+        }
+        finally
+        {
+            old.End();
+        }
     }
 
     /// <summary>Native: the id in <c>store_props</c>, written when the schema is created.</summary>
@@ -187,6 +211,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             index.Dispose();
         }
         _vectorIndexes.Clear();
+        _keywords?.Dispose();
         if (_connectionString.Length > 0)
         {
             using var connection = new SqliteConnection(_connectionString);
@@ -237,6 +262,10 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         {
             await connection.OpenAsync(cancellationToken);
             _image?.Attach(connection);
+            if (ConnectionSettings is { Length: > 0 } settings)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(settings, cancellationToken: cancellationToken));
+            }
             return connection;
         }
         catch
@@ -311,7 +340,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
     /// <summary>
     /// Deletes the documents matching <paramref name="where"/> with their chunks, search rows, vectors and facts. Returns the count.
     /// </summary>
-    private static async Task<int> DeleteDocumentsWhereAsync(
+    private async Task<int> DeleteDocumentsWhereAsync(
         SqliteConnection connection, SqliteTransaction transaction, FactWriter facts, string where, object parameters)
     {
         await connection.ExecuteAsync("DROP TABLE IF EXISTS temp.doomed;", transaction: transaction);
@@ -319,7 +348,10 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             $"CREATE TEMP TABLE doomed AS SELECT id FROM documents WHERE {where};", parameters, transaction);
         const string chunkIds = "SELECT c.id FROM chunks c WHERE c.document_id IN (SELECT id FROM temp.doomed)";
         await connection.ExecuteAsync($"DELETE FROM embeddings WHERE chunk_id IN ({chunkIds});", transaction: transaction);
-        await connection.ExecuteAsync($"DELETE FROM chunks_fts WHERE rowid IN ({chunkIds});", transaction: transaction);
+        if (HasKeywordsInFile)
+        {
+            await connection.ExecuteAsync($"DELETE FROM chunks_fts WHERE rowid IN ({chunkIds});", transaction: transaction);
+        }
         await connection.ExecuteAsync("DELETE FROM chunks WHERE document_id IN (SELECT id FROM temp.doomed);", transaction: transaction);
         await facts.DeleteDoomedAsync();
         var deleted = await connection.ExecuteAsync(

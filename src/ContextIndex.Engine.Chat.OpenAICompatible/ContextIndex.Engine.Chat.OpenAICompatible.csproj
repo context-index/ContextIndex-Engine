@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Shared\Chat\*.cs" LinkBase="Chat" />
+    <Compile Include="..\Shared\LanguageTags.cs" LinkBase="Shared" />
     <Compile Include="..\Shared\Web\*.cs" LinkBase="Web" />
   </ItemGroup>
   <ItemGroup>

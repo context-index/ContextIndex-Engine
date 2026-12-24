@@ -301,3 +301,58 @@ static ContextIndex.Engine.Models.ModelStatus.operator !=(ContextIndex.Engine.Mo
 static ContextIndex.Engine.Models.ModelStatus.operator ==(ContextIndex.Engine.Models.ModelStatus? left, ContextIndex.Engine.Models.ModelStatus? right) -> bool
 const ContextIndex.Engine.Models.ModelFormats.GgufChat = "gguf-chat-1" -> string!
 static ContextIndex.Engine.Models.ModelCatalog.BuiltInChat.get -> ContextIndex.Engine.Models.ModelCatalog!
+ContextIndex.Engine.Models.ChatModelFacts
+ContextIndex.Engine.Models.ChatModelFacts.<Clone>$() -> ContextIndex.Engine.Models.ChatModelFacts!
+ContextIndex.Engine.Models.ChatModelFacts.CacheBytes(int contextTokens) -> long?
+ContextIndex.Engine.Models.ChatModelFacts.ChatModelFacts() -> void
+ContextIndex.Engine.Models.ChatModelFacts.Equals(ContextIndex.Engine.Models.ChatModelFacts? other) -> bool
+ContextIndex.Engine.Models.ChatModelFacts.ContextTokens.get -> int?
+ContextIndex.Engine.Models.ChatModelFacts.ContextTokens.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.HeadSize.get -> int?
+ContextIndex.Engine.Models.ChatModelFacts.HeadSize.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.KeyValueHeads.get -> int?
+ContextIndex.Engine.Models.ChatModelFacts.KeyValueHeads.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.Layers.get -> int?
+ContextIndex.Engine.Models.ChatModelFacts.Layers.init -> void
+ContextIndex.Engine.Models.ModelManifest.Chat.get -> ContextIndex.Engine.Models.ChatModelFacts?
+ContextIndex.Engine.Models.ModelManifest.Chat.init -> void
+override ContextIndex.Engine.Models.ChatModelFacts.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ChatModelFacts.GetHashCode() -> int
+override ContextIndex.Engine.Models.ChatModelFacts.ToString() -> string!
+static ContextIndex.Engine.Models.ChatModelFacts.operator !=(ContextIndex.Engine.Models.ChatModelFacts? left, ContextIndex.Engine.Models.ChatModelFacts? right) -> bool
+static ContextIndex.Engine.Models.ChatModelFacts.operator ==(ContextIndex.Engine.Models.ChatModelFacts? left, ContextIndex.Engine.Models.ChatModelFacts? right) -> bool
+ContextIndex.Engine.Models.ChatModelFacts.SupportedReplyLanguages.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Models.ChatModelFacts.SupportedReplyLanguages.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.AttentionHeads.get -> int?
+ContextIndex.Engine.Models.ChatModelFacts.AttentionHeads.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.EmbeddingLength.get -> int?
+ContextIndex.Engine.Models.ChatModelFacts.EmbeddingLength.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.VocabularyTokens.get -> int?
+ContextIndex.Engine.Models.ChatModelFacts.VocabularyTokens.init -> void
+ContextIndex.Engine.Models.ChatModelMemory
+ContextIndex.Engine.Models.ChatModelMemory.<Clone>$() -> ContextIndex.Engine.Models.ChatModelMemory!
+ContextIndex.Engine.Models.ChatModelMemory.ChatModelMemory(long WeightsBytes, long CacheBytes, long OverheadBytes, long ProjectorBytes) -> void
+ContextIndex.Engine.Models.ChatModelMemory.Deconstruct(out long WeightsBytes, out long CacheBytes, out long OverheadBytes, out long ProjectorBytes) -> void
+ContextIndex.Engine.Models.ChatModelMemory.Equals(ContextIndex.Engine.Models.ChatModelMemory? other) -> bool
+ContextIndex.Engine.Models.ChatModelMemory.FitsOn(ContextIndex.Engine.GpuAdapter! gpu, ContextIndex.Engine.Resources.ResourceLimits? limits = null) -> bool?
+ContextIndex.Engine.Models.ChatModelMemory.TotalBytes.get -> long
+ContextIndex.Engine.Models.ChatModelMemory.WeightsBytes.get -> long
+ContextIndex.Engine.Models.ChatModelMemory.WeightsBytes.init -> void
+ContextIndex.Engine.Models.ChatModelMemory.CacheBytes.get -> long
+ContextIndex.Engine.Models.ChatModelMemory.CacheBytes.init -> void
+ContextIndex.Engine.Models.ChatModelMemory.OverheadBytes.get -> long
+ContextIndex.Engine.Models.ChatModelMemory.OverheadBytes.init -> void
+ContextIndex.Engine.Models.ChatModelMemory.ProjectorBytes.get -> long
+ContextIndex.Engine.Models.ChatModelMemory.ProjectorBytes.init -> void
+ContextIndex.Engine.Models.ModelFile.Role.get -> string?
+ContextIndex.Engine.Models.ModelFile.Role.init -> void
+ContextIndex.Engine.Models.ModelFileRoles
+const ContextIndex.Engine.Models.ModelFileRoles.Model = "model" -> string!
+const ContextIndex.Engine.Models.ModelFileRoles.Projector = "projector" -> string!
+ContextIndex.Engine.Models.ModelManifest.EstimateChatMemory(int contextTokens, int parallelAnswers = 1) -> ContextIndex.Engine.Models.ChatModelMemory?
+ContextIndex.Engine.Models.ModelManifest.FileOf(string! role) -> ContextIndex.Engine.Models.ModelFile?
+override ContextIndex.Engine.Models.ChatModelMemory.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ChatModelMemory.GetHashCode() -> int
+override ContextIndex.Engine.Models.ChatModelMemory.ToString() -> string!
+static ContextIndex.Engine.Models.ChatModelMemory.operator !=(ContextIndex.Engine.Models.ChatModelMemory? left, ContextIndex.Engine.Models.ChatModelMemory? right) -> bool
+static ContextIndex.Engine.Models.ChatModelMemory.operator ==(ContextIndex.Engine.Models.ChatModelMemory? left, ContextIndex.Engine.Models.ChatModelMemory? right) -> bool

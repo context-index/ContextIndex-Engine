@@ -153,6 +153,64 @@ The extra time is the encryption of every value and the keyed token of every wor
 about the same, because the store ranks the tokens as it ranks words; the lower p95 with protection is within the noise of this machine. The
 file is larger because a cipher text is Base64 with 29 bytes of nonce and tag, and a token has 24 letters where a word has about 6.
 
+## Keyword index in memory
+
+How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- memory-keywords 10000 5`, then `100000 3`, on 2026-12-24.
+The generated documents of "Value protection" are written to a new SQLite file for each row. Then the store is opened 5 (3) times; every time the open
+is timed, the memory that SQLite holds more than before is read (`sqlite3_memory_used`), and 200 keyword searches of two words are timed one after
+the other. The time of an open and the memory are the median, smallest and largest in brackets. "Protected" is `ValueProtectingIndexStore` with its
+default options.
+
+Machine (2026-12-24): Intel Core i5-6500 (4 cores), 15.4 GB RAM, Windows 10 (10.0.19045), .NET 11, x64, Release build.
+
+| Passages | Keyword index | Open (ms) | SQLite memory (MiB) | Search p50 (ms) | Search p95 (ms) | File (MiB) |
+|---:|---|---:|---:|---:|---:|---:|
+| 10,000 | file | 2.7 (2.6-13.6) | 0.2 | 2.1 | 22.4 | 55 |
+| 10,000 | memory | 929 (923-975) | 34 | 0.9 | 5.0 | 26 |
+| 10,000 | file, protected | 2.7 (2.7-6.8) | 0.2 | 2.4 | 18.3 | 130 |
+| 10,000 | memory, protected | 1,009 (1,006-1,027) | 34 | 0.8 | 4.9 | 35 |
+| 100,000 | file | 4.0 (3.4-12.8) | 0.2 | 22.9 | 222 | 540 |
+| 100,000 | memory | 11,110 (11,013-11,122) | 304 | 3.5 | 46 | 260 |
+| 100,000 | file, protected | 3.6 (2.7-6.7) | 0.2 | 25.1 | 181 | 1,264 |
+| 100,000 | memory, protected | 12,022 (11,903-12,076) | 304 | 3.5 | 45 | 345 |
+
+All four stores of one size gave the same passages in the same order. A search is faster in memory because the ranking reads no pages of the file;
+decryption adds less than a tenth to the open.
+
+## Many collections in PostgreSQL
+
+How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- postgres-collections 24 40 3` on 2026-12-24, once with
+one write lock and one row of totals for each collection, and once with the store of 0.1.0-preview.5, which had one for the whole schema. 24
+collections of 40 generated documents with 10 passages each are written in writes of 10 documents: into one schema by one writer, into one schema by
+24 writers, and by 24 writers into a schema each. The connections are open before the clock starts. Then 100 keyword searches of two words each
+(after 10 that are not counted) are asked in the first collection. No vectors. Median of three runs, smallest and largest in brackets.
+
+Machine (2026-12-24): AMD Ryzen AI 9 HX 370 (24 logical CPUs), 32 GB RAM, Windows 11 (10.0.26300), .NET 11, x64, Release build, PostgreSQL 18 on the same
+machine, other work running at the same time.
+
+| A lock for each collection | one schema, one writer | one schema, 24 writers | 24 schemas, 24 writers |
+|---|---:|---:|---:|
+| create the schemas (ms) | 122 (64-663) | 77 (69-91) | 2,095 (1,745-4,201) |
+| write all (ms) | 5,498 (5,298-5,756) | 2,758 (2,639-2,845) | 898 (824-932) |
+| one write, p50 (ms) | 41 (36-41) | 260 (216-360) | 152 (147-178) |
+| longest write (ms) | 216 (194-232) | 1,827 (1,606-2,029) | 606 (385-723) |
+| connections of the writers at most | 1 | 24 | 24 |
+| tables, indexes and sequences | 35 | 35 | 840 |
+| keyword search in one collection, p50 (ms) | 4.4 (4.4-8.4) | 5.4 (4.7-5.6) | 4.4 (4.0-4.5) |
+| keyword search in one collection, p95 (ms) | 9.2 (8.7-14.1) | 9.9 (7.8-10.7) | 7.5 (6.6-9.2) |
+
+| A lock for the whole schema (preview.5) | one schema, one writer | one schema, 24 writers | 24 schemas, 24 writers |
+|---|---:|---:|---:|
+| write all (ms) | 5,620 (5,133-5,849) | 6,371 (6,057-11,081) | 1,429 (1,200-1,960) |
+| one write, p50 (ms) | 39 (34-45) | 1,446 (1,400-2,484) | 111 (98-200) |
+| longest write (ms) | 196 (179-830) | 1,997 (1,735-4,720) | 919 (814-1,708) |
+| keyword search in one collection, p50 (ms) | 17.3 (17.2-18.9) | 17.3 (17.2-20.2) | 3.7 (3.7-3.8) |
+| keyword search in one collection, p95 (ms) | 98.9 (98.5-99.1) | 94.8 (93.3-105.4) | 6.4 (6.1-6.4) |
+
+The search is faster because it ranks only the hits of its own collection. In an index with one collection it costs the same as before: 10,000 passages in
+one collection, p50 of three runs, 112 to 133 ms, and 119 to 131 ms with preview.5. The 24 schemas have the same code path in both versions; the
+difference between their columns is the noise of this machine.
+
 ## Facts of a document
 
 How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- facts 1000000 <collections>` on 2026-12-23, one run per
@@ -218,3 +276,39 @@ model.
 
 An unchanged document is still skipped without being read; the look at the versions of its sets costs 0.04 ms for each document. Writing a million
 facts is nearly all of the time of the other runs.
+
+## Share of a GPU
+
+How measured: `RealGpuShareTests` of `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` on 2026-12-24, one process for each run, with the Vulkan and the CUDA 12
+build of LLamaSharp 0.30.0. Two chat models are loaded one after the other with the same limit (`GpuLimits`), all layers asked for and a context window of
+16,384 tokens. Each begins an answer that may fill the window and stays open, so that the weights and contexts of both are in memory at the same time.
+"Measured" is what Windows counts for the process (`GPU Process Memory`, `Dedicated Usage`); what the driver takes for the process counts with the
+first model. For the first pair, `nvidia-smi` showed the same for the whole card, within 20 MiB. "Estimate" is what the engine expects for the layers it chose.
+
+Machine (2026-12-24): NVIDIA GeForce RTX 5080 Laptop GPU (16 GB; 16,003 MiB for Vulkan, 16,303 MiB for CUDA; driver 591.84), Windows 11, 32 GB RAM, Debug
+build, other programs open.
+
+| Limit | Model | Layers, Vulkan / CUDA | Limit (MiB) | Estimate (MiB) | Measured (MiB) |
+|---:|---|---:|---:|---:|---:|
+| 30 % | Llama 3.1 8B Q6_K | 13 / 13 of 33 | 4,801 / 4,891 | 4,679 / 4,679 | 3,537 / 3,715 |
+| 30 % | Ministral 3 3B Q4_K_M | 24 / 25 of 27 | 4,801 / 4,891 | 4,737 / 4,871 | 3,573 / 3,701 |
+| 50 % | Llama 3.1 8B Q6_K | 27 / 27 of 33 | 8,001 / 8,151 | 7,964 / 7,964 | 6,820 / 6,996 |
+| 50 % | Ministral 3 3B Q4_K_M | all 27 | 8,001 / 8,151 | 5,076 / 5,076 | 3,978 / 3,971 |
+| 70 % | Llama 3.1 8B Q6_K | all 33 | 11,202 / 11,412 | 9,308 / 9,308 | 8,226 / 8,400 |
+| 70 % | Ministral 3 3B Q4_K_M | all 27 | 11,202 / 11,412 | 5,076 / 5,076 | 3,978 / 3,971 |
+| 70 % | DeepSeek R1 Distill Qwen 14B Q4_K_M | 41 / 42 of 49 | 11,202 / 11,412 | 11,138 / 11,350 | 9,785 / 10,159 |
+| 70 % | Gemma 3 1B Q4_0, beside it | all 27 | 11,202 / 11,412 | 1,927 / 1,927 | 1,647 / 1,645 |
+
+Where the difference comes from:
+
+- **Weights and contexts** agree with the buffers llama.cpp reports, except that one layer of contexts too many is counted when not all layers are on the GPU,
+  because the output counts as a layer.
+- **The buffer to compute in** was 259 to 541 MiB with flash attention; the estimate has 530 to 1,360 MiB, because it counts the attention as without it.
+- **The driver.** A process with CUDA has 194 MiB before the first model, one with Vulkan 2 MiB. Until 2026-12-24 the estimate did not have it. Gemma 3 4B Q6_K
+  with 4,096 tokens and CUDA then took 3,871, 4,051 and 4,231 MiB with limits of 3,750, 3,913 and 4,076 MiB (23, 24 and 25 percent). With 300 MiB counted for
+  it, 3,602, 3,781 and 3,871 MiB.
+- **Without flash attention** (turned off for this measurement, 16,384 tokens, 32 heads) the buffer took 1,088 MiB with CUDA, as estimated, and 2,116 MiB with
+  Vulkan. With 8,192 tokens Vulkan took 564 MiB, as estimated.
+
+Gemma 2 9B, Gemma 3 4B, Gemma 3n E4B, Phi 4 mini, Qwen 3.5 9B, Nemotron 3 Nano 4B and Granite 4.0 H Tiny were measured once each with Vulkan before the
+change: at most 13 MiB above the estimate of that time and up to 587 MiB below it. Flash attention was on for all of them.

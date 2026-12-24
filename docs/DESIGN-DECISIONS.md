@@ -130,6 +130,31 @@ revision includes them.
 | Q2 | Probe vectors an application has kept for texts of its own | It hands them over (`ImportedProbes`). The engine does not read files of applications and does not take the vectors for its own: a device that fits them stores the engine's. |
 | Q3 | A tokenizer that cannot encode the probe texts | The model loads and the provider reports it. Without any text to compare, only the processor works: wrong vectors of another device would go unnoticed. |
 
+## 2026-12-24: a device check with texts of the application
+
+| # | Question | Decision |
+|---|---|---|
+| DC1 | Who has the limits | The application. `CheckDevice` returns cosines and no verdict; `ToComparison` makes the bridge to `IDeviceVectorPolicy`, with the reference `Imported`: a new value would break a `switch` of an application. |
+| DC2 | The form of texts and stored vectors | `EmbeddingProbeRecord`, which exists. The texts are passed too, and a record with other texts is refused: after a change of its texts an application would otherwise compare vectors of different texts. |
+| DC3 | A text without a usable vector | It counts as 0, and there is no new record. Left out, it would make a broken device look good. An inference that fails is an error, not a number. |
+| DC4 | A text that is alone in its batch | It does not count, and without any batch of two texts the result is null. Its cosine is always 1 and would say that batches are fine. |
+| DC5 | Batches on a device that gets single texts from the provider | Only when the application names a size. |
+| DC6 | What belongs to the identity | What changes vectors without a change of the model or the device: native ONNX Runtime, operating system, driver, `DirectML.dll` and the instruction set. Two identities are compared as a whole. |
+| DC7 | The identity of the computer | Not in it: the engine keeps names of machines out of its records. The application adds its own when its data can move. |
+| DC8 | An unknown driver | Null and documented, not guessed from the list of adapters: with two cards the wrong one could be named. |
+
+## 2026-12-24: many collections in one PostgreSQL schema
+
+| # | Question | Decision |
+|---|---|---|
+| PG1 | A schema for each collection, or many collections in one | One index stays one schema (decision 21), and an index holds any number of collections. A schema for each collection costs about 35 relations, its own opening and its own instance id; nothing is gained but separate deletion. |
+| PG2 | The write lock | One for each collection. A write shares the lock of the index and holds that of its collections alone; a write that concerns the whole index holds the lock of the index alone. The latter is the lock older engines take, so an older engine and this one never write at the same time. |
+| PG3 | Deadlocks | All locks are taken in one order: index, collections by id, removal of orphaned facts, new models by name. Tables for facts are created in a transaction of their own, before the one that writes. |
+| PG4 | The totals of the ranking | One row for each collection. A single row would make all writes wait for each other again, whatever the lock. |
+| PG5 | What a search counts | The searched collections together, not the whole index. Otherwise the content of one collection would change the order in another, and a search in one would rank the hits of all. The formula stays that of decision 23. The price: with several collections in an index, the scores differ from those of the SQLite store, which can only count its whole file. |
+| PG6 | The order of ids | The ids of passages and facts become visible in their order within a collection, no longer across the index. Every page of a collection relies only on the first. A walk through facts of several collections in pages can miss what is written meanwhile; a read snapshot does not. |
+| PG7 | Additional tables or a new schema version | A new schema version, so the index is built again. An older engine keeps one total for the whole index and would leave wrong ones. The old tables are emptied, because they hold text, and not dropped, because that would wait for their readers. The facts get new tables too: their rows name documents by number. |
+
 ## 2026-12-24: chat for applications
 
 | # | Question | Decision |
@@ -152,8 +177,190 @@ revision includes them.
 | C5 | The API key | A function, never a value in the options, so no text of a type can show it. The error text of a server is never passed on. |
 | C6 | What a model can do | The application says it. The package does not ask the server and does not guess from the name. |
 
+## 2026-12-24: keyword search for applications
+
+| # | Question | Decision |
+|---|---|---|
+| K1 | How a query says that a term is the beginning of a word | A second list, `KeywordQuery.PrefixTerms`. A flag for each term would change the type of `Terms`, and a "*" in the text would make text syntax. |
+| K2 | How beginnings are ranked and counted | As one term, whatever the number of different words: BM25 in both stores, and the rule for common words. |
+| K3 | Beginnings and word stems in PostgreSQL | Beginnings find exact words only. A stem is stored as `de/haus`, so the beginnings `d` and `de` would find every German passage: for such beginnings the store reads the words without the stems. The schema stays as it is. |
+| K4 | Beginnings behind `ValueProtectingIndexStore` | They find the whole word. An error would break the search of a host that encrypts, and tokens for every beginning would show more about the words. With the keyword index in memory (VP7) they work as beginnings. `IStoreFactory.FindsWordsByPrefix` tells the contract tests. |
+| K5 | Smallest length of a beginning | None; `LIMITS.md` says what a short one costs. |
+| K6 | Switch for common words | `LeaveOutCommonTerms` turns off everything that leaves out words and is on, as before. `IsCommonTerm` adds the words of the application, also in a keyword search. |
+| K7 | Lists of stop words in the engine | None. They depend on the language and the subject, and the engine does not guess the language of a query. |
+| K8 | Order of equal scores | The order the engine had is now promised: store id, document id, passage id. An order by key or title would need another read before the page is cut. |
+
+## 2026-12-24: protection of stored values, second part
+
+| # | Question | Decision |
+|---|---|---|
+| VP1 | Vectors, meta values and document keys | Options of `ValueProtectingIndexStore`, all off. A store without them is written as in 0.1.0-preview.5. |
+| VP2 | A store that is opened with other options | Refused (`StoreProtectionMismatch`). The options are part of the check value of the key, so an older engine refuses the store too instead of reading cipher texts as values. No conversion in place: it would leave old plain pages behind. |
+| VP3 | The context of a value | Two members of `IStoreValueCodec` with default implementations, so that an existing codec keeps working. Used for the new kinds only: with it on texts and hashes, every existing store would need a new index. |
+| VP4 | How a store keeps an encrypted vector | As finite float32 numbers with three bytes each, so that any store, also PostgreSQL with pgvector, keeps them without a new column type. `VectorSearch` is reported as not supported, because a store would rank noise. |
+| VP5 | Document keys | Deterministic: the store must find a document by its key. That equal keys are visible as equal is documented. |
+| VP6 | Names of meta values | Plain. The store and the engine find values by the beginning of the name. |
+| VP7 | Keyword index in memory: where | In `Store.Sqlite`, not in the decorator: search, filters and scores are the code of the store and stay equal. The decorator gives it the decrypted texts through the port `IMemoryKeywordIndexStore`. |
+| VP8 | How a file says that its keyword index is in memory | It has no table for it. A note in meta could be ignored by an older engine, which would then write words into the file. |
+| VP9 | Changing the location of an existing index | Only without passages; otherwise `StoreKeywordIndexMismatch`. A silent change would leave words in free pages. |
+| VP10 | `SecureDelete` and the keyword index | Also sets the `secure-delete` setting of FTS5: `PRAGMA secure_delete` alone leaves the words of deleted passages in the index until a merge. |
+| VP11 | `TrustedSchema` | True by default, which leaves the setting of SQLite as it is. |
+| VP12 | `BeforeReset` | A callback under the write lock with a copy as the only operation. When it throws, nothing is discarded: losing data is worse than a failed open. |
+
+## 2026-12-24: write lease between processes
+
+| # | Question | Decision |
+|---|---|---|
+| WL1 | Where the lease lives | `FileWriteLease` in `ContextIndex.Engine`, next to `InProcessWriteLease`: it needs nothing but .NET, and every file-based store can use it. The default stays inside the process. |
+| WL2 | What says that a lease is held | The lock of the operating system on an open file, nothing else. A process id or a time in the file would have to be judged after a crash, and process ids are used again. |
+| WL3 | Lock files after the release | They stay, empty. Deleting one lets two processes hold the same lease on Linux and macOS: one locks the deleted file, the other a new one. |
+| WL4 | A file system without locks | Refused (`WriteLeaseUnavailable`). .NET opens the file without a word there, so the lease opens it a second time, which must fail. Running without protection would be worse than an error. |
+| WL5 | A folder that cannot be written | The same error, not "busy": a scheduler would try again for ever. |
+| WL6 | Waiting | A method of the class, `AcquireAsync` with a time limit; the port `IWriteLease` stays without waiting. The end of the time is the answer "busy" and no exception. |
+| WL7 | Names of the files | The SHA-256 of both ids, so that no id becomes part of a path. |
+| WL8 | A lease that is never disposed | Held until the process ends. The garbage collector would otherwise free it at any time. |
+| WL9 | Who holds the lease | Not told (`Holder` is null). It would need a second file that can be out of date, and would show process ids or computer names. |
+
+## 2026-12-24: share of a GPU in the resource budget
+
+Decided while it was built, each time with the safest default.
+
+| # | Question | Decision |
+|---|---|---|
+| G1 | Percent of what | Of all the memory of the GPU. No runtime can limit the computing time, and a share of the free memory would change with every other program. |
+| G2 | How a GPU is named | By `GpuAdapter.Id`, never by its place: the order can change, and a limit would then hit another card. |
+| G3 | How `LlamaCppChatModel` keeps the limit | By the number of layers. llama.cpp has no limit for memory, and no native call is added. The sizes come from the header of the file; contexts are counted for all parallel answers with the whole context window, because layers cannot move while an answer runs. |
+| G4 | The memory of the GPU or the sizes of the model are not known | The GPU is not used and the status says so. A limit that cannot be checked would only look like one. |
+| G5 | The limit leaves no layer on a GPU the application chose | The processor, not another GPU: that needs `GpuFallback = NextGpu`, as after a failure. Without a choice, the next GPU that has room is used. |
+| G6 | A limit changes while an answer runs | The answer goes on. The next answer that finds the model free loads it again: a second copy would take more memory than allowed. |
+| G7 | 1 to 99 percent for embeddings | Limits only the working memory, and only on a GPU whose memory is known. Leaving out every other GPU would turn off CUDA for applications that set one percentage for all. 0 percent and the choice of a GPU are exact. |
+| G8 | `MaxMemoryBytes` and `Background` for a chat model | No effect, and documented so. The weights cannot be made smaller, and an answer is work somebody waits for. |
+| G9 | The estimate of a chat model after measuring it on a GPU | 300 MiB more for the driver and the runtime. Without them, a model took 121 to 155 MiB more than its limit with CUDA. One number for Vulkan and CUDA: Vulkan needs less, which costs a layer or two and is on the safe side. |
+| G10 | The buffer to compute in, which is much smaller with flash attention | Still counted without it, although that is 0.8 to 1.0 GiB too much for models with 32 to 40 heads and 16,384 tokens. Whether the GPU can do flash attention is known only when the context is made, after the layers were placed. |
+| G11 | Vulkan without flash attention takes a buffer of 1 GiB or more twice | Documented, not counted. It was seen only with flash attention turned off by hand; counting it would take another GiB from every GPU that has it. |
+
+## 2026-12-24: token ids of 0.1.0-preview.4 for BPE files
+
+| # | Question | Decision |
+|---|---|---|
+| TI1 | A value of its own for BPE, or the one there is | `EmbeddingTokenizerIds.Preview4` for both kinds: it names a version, and an application wants all ids of that version. |
+| TI2 | `Preview4` for a file that version refused | The reference ids, not an error. No vectors were made with such a file, and an application can then use one value for all its models. |
+| TI3 | How exact the old ids are | Exact for every file and text, also where the old result makes no sense (a token for a text of which the normalizer leaves nothing). The tests compare with the released tokenizer, kept unchanged in the test project. |
+| TI4 | A model that already had `Preview4` with 0.1.0-preview.5 | Its BPE ids change, and the changelog says so. There the value had no effect, against its name; a third value for one preview would keep that mistake. |
+
+## 2026-12-24: live progress of a run
+
+| # | Question | Decision |
+|---|---|---|
+| LP1 | Callback or snapshot | A snapshot the application asks for (`IndexRunMonitor`). A callback for every document or batch would run application code on the threads of the engine, and would have to be throttled by everybody. |
+| LP2 | The existing `IndexProgress` | Unchanged: one call after every commit. A new type with another name, because changing the record would break its users. |
+| LP3 | Who writes | `IndexRunReporter`, one for each run. A late report of an old run therefore cannot change the next one. It is public, because applications with an index loop of their own use the same building blocks. |
+| LP4 | Two runs with one monitor | The second one throws `InvalidOperationException` and does not start. Mixing the numbers of two runs would be worse than an error. |
+| LP5 | Thread safety and cost | One lock for each run; the values of a snapshot are of one moment. No allocation for each report (tested). A snapshot is an object, made only when it is asked for and something has changed. |
+| LP6 | Totals nobody knows | Null, or marked as not final. No estimate: a bar that goes back is worse than none. |
+| LP7 | The total of the embedding | The pending passages are counted by reading them, only with a monitor. That is little beside computing their vectors, and the stores have no count of their own. |
+| LP8 | The embedding after a completed run | Shown as part of the run. The end in the monitor is the state in the journal; a failed embedding is seen at its stage. |
+| LP9 | Where the monitor is given | For each run (`IndexRunOptions`, `RebuildOptions`), not for the engine: an engine can run several collections at once. |
+| LP10 | Times, speed and time left | Not part of it. The application has a clock and the numbers; the measured times are in `StageMeasured`. |
+
+## 2026-12-24: options for comparing devices
+
+Decided while it was built, each time with the safest default.
+
+| # | Question | Decision |
+|---|---|---|
+| CD1 | How the time limit begins after the warm-up | A second limit, `WarmUpTimeLimit`, and not a switch: with a switch, a device that hangs in the warm-up would never be stopped. Null keeps one limit for everything. |
+| CD2 | The warm-up takes longer than its limit | As when `TimeLimit` ends the comparison: a result without rounds, and the device does not count as failed. |
+| CD3 | Which failures `StopAtFirstFailure` means | All that would be in `Failures`, also in the warm-up and also an error for one text. The round in which it happens does not count. |
+| CD4 | A winner after such a stop | None, also when three or more devices were compared and enough rounds were complete: the application asked for all devices or no choice. The complete rounds of the others stay in the result. |
+| CD5 | Where the original exception is | In `EmbeddingCalibration.Exceptions`, by the id of the device. `EmbeddingDeviceStatus` is also used for pools and events, which must not carry a message with private values. |
+| CD6 | Exceptions in a stored result | Left out by `System.Text.Json`, and so by `JsonCalibrationStore`. A message can contain paths, and an exception cannot be read back. |
+
+## 2026-12-24: a plan that changes during an embedding run
+
+| # | Question | Decision |
+|---|---|---|
+| DP1 | How a run gets another plan | `EmbeddingDispatcher.ChangePlan`, from any thread, for this run and later ones. The application knows when its devices are ready; a scheduler that is asked again and again would only guess. Without a call nothing changes. |
+| DP2 | Another plan or another pool | Only another plan. A pool can already get devices during a run, and two pools in one dispatcher would need rules for ids, for the check of the vectors and for the end of the run. |
+| DP3 | The devices of the earlier plan | They get no more work, but stay in reserve while the pool lists them, as every device outside the plan does. So a run goes on until the new devices are there, and after all of them have failed. They keep their batch size, because a larger one may not fit into their memory. |
+| DP4 | A device that failed, named again by a new plan | It stays out until the run ends. Otherwise a run could fail for ever. |
+| DP5 | A second try on the same device | `DeviceRetryDelay`, off by default: one more call after a fixed time, for devices behind a connection. A lost device does not try again, and neither does one that returns the wrong number of results. |
+| DP6 | Where the rule for the last batches belongs | In the scheduler (`IEmbeddingScheduler.Repeat`, with a default). It has the speeds, and the engine already handles its mistakes. `RepeatLastBatches` stays the switch, so a scheduler alone cannot cause double work. |
+| DP7 | The number of passages that are left | The dispatcher counts what it has read (`QueuedPassages`, `UnfinishedPassages`). It does not ask for a total: that can grow during a run, and the application knows it. |
+| DP8 | `FastDevices` after a new plan | It keeps what it measured of a device with the same batch size and measures the others anew. |
+
+## 2026-12-24: addresses of the web search
+
+| # | Question | Decision |
+|---|---|---|
+| W1 | A rule in the engine, or a callback of the application | Both. The rule was there and stays the default: only public addresses, checked when the connection is opened and for every redirect. `ConnectionFilter` is asked after it. |
+| W2 | May the callback open an address the rule refuses | No, it can only refuse. A function that forgets one range would open metadata services and the own network to every search result. Servers in the own network are opened by name and port in `InternalTargets`, as before. |
+| W3 | A switch that opens the whole own network | None. A search result comes from a stranger and would reach every device there. |
+| W4 | When the callback is asked | For each new connection with the checked address, so an answer of the name server cannot change afterwards. Not for each request on an open connection: host and address are the same. |
+| W5 | A callback that throws | Nothing is connected, and the request fails with `WebRequestFailed`. |
+| W6 | The rule for other connections of an application | `WebAddresses.IsPublic`, in the web search package. The lists of ranges stay internal, so that they can grow. |
+
+## 2026-12-24: JSON Pointers of passages
+
+| # | Question | Decision |
+|---|---|---|
+| JP1 | Where a passage says its JSON Pointer | In a result of its own, `JsonPassage` from `StructuredTextChunker.TryChunkJson`. A property of `DocumentChunk` would be lost in every store without a word, and storing it would need a new schema and a new index. The passages depend only on the text and the sizes, so the pointers can be made again at any time. |
+| JP2 | A passage with several records | Three pointers: the smallest element around all records, the first and the last record. The first alone would hide the others, the common one alone would often be a whole array. |
+| JP3 | Member names | Complete and with the JSON escapes resolved, as RFC 6901 needs them. `HeadingPath` keeps its shortened names, because it is part of search texts and embeddings. |
+| JP4 | JSON Lines | The records count as elements of one array, as in `HeadingPath`. RFC 6901 knows only one document. |
+| JP5 | Very long pointers | Above 4,096 characters the closest element around it is named. It still contains the record, and the memory stays bounded. |
+| JP6 | Escapes that JSON does not know | They stay as they are written. The chunker accepts such texts, so asking for pointers must not fail. |
+## 2026-12-24: sources page by page
+
+| # | Question | Decision |
+|---|---|---|
+| PS1 | How a connector offers pages | A second interface, `IPagedSourceConnector`, that extends `ISourceConnector`. Existing connectors do not change, and their runs are the same. Decision 2 stays: the pages need no order. |
+| PS2 | What a run after an interruption removes | Nothing. It does not see the pages before the cursor, and deleting a document that still exists is worse than keeping one that is gone. The report says `ResumedAtCursor` and is not complete; the next run sees everything. Storing the keys of all pages would make the checkpoint as large as the source. |
+| PS3 | When a stored cursor counts | Only for the same collection, reading, connector id and kind of run, and only while the store has at least as many documents of the source as were committed. Otherwise a deleted collection would stay empty before the cursor. |
+| PS4 | A cursor the source no longer accepts | `SourceCursorException`: the run starts again with the first page. After every other exception the cursor stays, because a server that is away for a moment must not cost the progress. |
+| PS5 | How an unread part is named | By the beginning of its keys. It can be reported and compared without calling the connector again. Keys without a common beginning: `Problems`, which keeps the whole source. |
+| PS6 | Whether a scan with unread parts is complete | No. A host that deletes missing documents itself after a complete scan would otherwise delete those of the part. |
+| PS7 | Embedding after each page | Off by default. Each page would start an embedding, and with several devices load the model again. After a failure the pages wait for the end of the run, because each of them would try the failed passages again. |
+| PS8 | Order of the steps after a page | Documents, cursor, then embedding. Passages without a vector are pending in the store, so a crash before the embedding loses nothing. |
+| PS9 | Rebuilds | Without a cursor. A document that is gone, or could not be read before the interruption, would otherwise be wrong in the new version without a notice. |
+| PS10 | Texts on a page | Optional, `SourcePage.Texts`: a database gives the rows with the listing. `ReadAsync` must still read every document, because `ReadLinesAsync` uses it. |
+
+## 2026-12-24: a named native library, and facts of chat models
+
+| # | Question | Decision |
+|---|---|---|
+| NL1 | Where an application names its own llama.cpp library | `LlamaCppNativeLibrary.UseLibrary`, beside `UseFolders`, not a property of `LlamaCppModelOptions`. The library is loaded once per process: with a path for each model, only the first would count. |
+| NL2 | What happens when the named library cannot be loaded | The load fails. Taking another build would hide that the application runs a version it did not choose. `UseFolders` still falls back, because it says where to look, not what to take. |
+| NL3 | A delegate that returns the path | None. The application can compute the path before it calls `UseLibrary`; for a choice among the builds that were found there is `ChooseGpuBuild`. |
+| CF1 | A catalog of GGUF models | `ModelCatalog.BuiltInChat` stays the only one. A type of its own would repeat the checks, the installer and the records. What was missing are facts of a chat model, an optional part of the manifest. |
+| CF2 | Which facts | Numbers from the header that are needed before the download: context window, layers, heads, head size. Their names are those of the [proposal](proposals/MODELS-API.md), whose other facts can be added later. Tools and reasoning come from the open model, and texts, recommendations and sampling values from the application. |
+
+## 2026-12-24: reply language of the chat
+
+All seventeen decisions with their reasons are in [Reply language](proposals/REPLY-LANGUAGE.md). The ones an application notices:
+
+| # | Question | Decision |
+|---|---|---|
+| RL1, RL2 | How a language is fixed | With the existing `ReplyLanguage`, now also as a language tag. Null stays automatic. A second option for the same thing could contradict the first. |
+| RL3, RL4 | Where a model says its languages | `ChatModelFacts` in the catalog and `ChatModelInfo` at the open model; the application passes the list on. Null means "not restricted", so existing models go on as before. |
+| RL5, RL6 | Lists for the built-in models, or from the GGUF header | None. Publishers name examples, not complete lists, and a list that is too short refuses questions the model can answer. |
+| RL7, RL8 | What happens with another language | The turn fails with `ChatLanguageUnsupported`, for a fixed language and for that of the question. A warning would come with an answer in the wrong language. |
+| RL12 | How the language of a question is recognised | Own code in the chat package: script, frequent words, letters. No dependency, no model, no request. |
+| RL14 | Whether the prompt names the recognised language | No. The default prompt stays byte for byte, and a wrong guess between close languages would spoil a right answer. |
+| RL15, RL16 | A question whose language is not clear | It is answered. A refusal needs evidence. |
+## 2026-12-24: projector and memory in the catalog of chat models
+
+The reasons and what existed before are in [GGUF chat models](proposals/GGUF-CATALOG.md), GC1 to GC13. The main ones:
+
+| # | Question | Decision |
+|---|---|---|
+| GC1 | Where the image projector is named | A file of the same manifest with the role `projector`. It is installed and checked with the model, never without it. |
+| GC4 | Manifests without roles | Stay valid. `FileOf` returns null instead of guessing from names. |
+| GC8 | An estimate when a fact is missing | None. Without the buffers to compute in it could be a gigabyte too low. |
+| GC9 | A placement of models | No second one. `LlamaCppModelOptions.GpuId` and `Budget` place a model; `FitsOn` answers before the download, with the same rules and limits. |
+
 ## Proposals without a decision
 
 | Proposal | State |
 |---|---|
-| [Models: chat models, records, adoption, removal](proposals/MODELS-API.md) | Nine open questions, each with a recommendation. The answers will be recorded here. |
+| [Models: chat models, records, adoption, removal](proposals/MODELS-API.md) | Nine open questions, each with a recommendation. Roles, facts and the memory estimate are [implemented](proposals/GGUF-CATALOG.md). The answers will be recorded here. |

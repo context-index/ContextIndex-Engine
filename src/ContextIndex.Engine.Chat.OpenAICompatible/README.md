@@ -47,7 +47,7 @@ using var model = new OllamaChatModel(new OllamaChatOptions(new Uri("http://loca
 });
 ```
 
-The package does not ask the server what a model can do. `ContextTokens`, `SupportsTools`, `SupportsReasoning` and `SupportsImages` come from you; a
+The package does not ask the server what a model can do. `ContextTokens`, `SupportsTools`, `SupportsReasoning`, `SupportsImages` and `SupportedReplyLanguages` come from you; a
 request that needs more is refused with `ArgumentException` before anything is sent.
 
 ## Safety

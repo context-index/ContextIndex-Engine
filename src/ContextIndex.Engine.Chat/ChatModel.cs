@@ -75,6 +75,25 @@ public sealed record ChatModelInfo(int ContextTokens)
     /// whose images take a different number of tokens reports the exact count in <see cref="ChatModelUsage"/>.
     /// </summary>
     public int ImageTokens { get; init; }
+
+    /// <summary>
+    /// The languages the model can answer in, as language tags (BCP 47) such as <c>de</c> or <c>pt-BR</c>: what an application offers as reply
+    /// languages. A turn in another language fails with <see cref="EngineMessageCodes.ChatLanguageUnsupported"/>. Null: there is no such list, and every
+    /// language is accepted.
+    /// </summary>
+    public IReadOnlyList<string>? SupportedReplyLanguages { get; init; }
+
+    /// <summary>
+    /// Whether a turn with this <see cref="ChatTurnRequest.ReplyLanguage"/> would be accepted, for example to grey out a choice after a change of the
+    /// model. A tag also stands for its regions, and a region for its language: <c>de-AT</c> and <c>de</c> match, <c>pt-PT</c> and <c>pt-BR</c> do not.
+    /// </summary>
+    /// <param name="language">A language tag or an English name.</param>
+    public bool SupportsReplyLanguage(string language)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(language);
+        return SupportedReplyLanguages is not { } supported
+            || (ReplyLanguages.TagOf(language) is { } tag && supported.Any(entry => entry is not null && ReplyLanguages.Match(entry, tag)));
+    }
 }
 
 /// <summary>One generation.</summary>

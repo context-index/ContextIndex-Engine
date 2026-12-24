@@ -28,10 +28,14 @@ public sealed record LlamaCppBuild(LlamaCppBuildKind Kind, string Folder);
 public static class LlamaCppNativeLibrary
 {
     private static string[] _folders = [];
+    private static string? _library;
     private static Func<IReadOnlyList<LlamaCppBuild>, IReadOnlyList<LlamaCppBuild>>? _choose;
 
     /// <summary>The chosen folders. Read and written under <see cref="LlamaNative.Setup"/>.</summary>
     internal static IReadOnlyList<string> Folders => _folders;
+
+    /// <summary>The library of <see cref="UseLibrary"/>. Read and written under <see cref="LlamaNative.Setup"/>.</summary>
+    internal static string? Library => _library;
 
     /// <summary>The name LLamaSharp gives the folder of this platform.</summary>
     internal static string Runtime
@@ -88,6 +92,55 @@ public static class LlamaCppNativeLibrary
                 throw new ChatFailureException(EngineMessage.Create(EngineMessageCodes.ChatNativeFolderInvalid, ("Reason", reason)));
             }
             _folders = chosen;
+        }
+    }
+
+    /// <summary>
+    /// Names the one build of llama.cpp this process uses, for example a build of the application's own, for the processor or for graphics
+    /// processors. Its folder needs no special layout. Nothing is searched then: <see cref="UseFolders"/>, <see cref="ChooseGpuBuild"/> and the files
+    /// of the application have no effect, and when the library cannot be loaded, the load fails with
+    /// <see cref="EngineMessageCodes.ChatRuntimeMissing"/> instead of taking another build.
+    /// <para>
+    /// The native library is loaded once per process, so call this before the first model is opened. The last call counts; null takes back an
+    /// earlier one. After loading only the same library is accepted. It has no effect when
+    /// <see cref="LlamaCppModelOptions.ConfigureNativeLibrary"/> is <c>false</c>.
+    /// </para>
+    /// <para>
+    /// The files run as code in this process. Neither their content nor their version is checked: the build must fit LLamaSharp 0.30.0, and the
+    /// application must have verified the folder.
+    /// </para>
+    /// </summary>
+    /// <param name="path">The full path of <c>llama.dll</c>, <c>libllama.so</c> or <c>libllama.dylib</c>. The other libraries of the build lie beside
+    /// it: <c>ggml</c>, <c>ggml-base</c>, those it computes with (such as <c>ggml-cpu</c> and <c>ggml-vulkan</c>), and <c>mtmd</c> for models that
+    /// read images. Null: search, as without a call.</param>
+    /// <exception cref="ArgumentException">The path is empty or not a full path.</exception>
+    /// <exception cref="ChatFailureException">
+    /// <see cref="EngineMessageCodes.ChatNativeFolderInvalid"/>: the file does not exist or has another name, or <c>ggml</c> or <c>ggml-base</c> is
+    /// not beside it; the library of the last call stays. <see cref="EngineMessageCodes.ChatNativeFolderTooLate"/>: the process has loaded a library
+    /// already, or has tried to.
+    /// </exception>
+    public static void UseLibrary(string? path)
+    {
+        if (path is not null && !Path.IsPathFullyQualified(path))
+        {
+            throw new ArgumentException("A native library needs a full path.", nameof(path));
+        }
+        var library = path is null ? null : Path.GetFullPath(path);
+        lock (LlamaNative.Setup)
+        {
+            if (NativeLibraryConfig.LLama.LibraryHasLoaded)
+            {
+                if (!string.Equals(library, _library, StringComparison.Ordinal))
+                {
+                    throw TooLate();
+                }
+                return;
+            }
+            if (library is not null && LibraryProblem(library) is { } reason)
+            {
+                throw new ChatFailureException(EngineMessage.Create(EngineMessageCodes.ChatNativeFolderInvalid, ("Reason", reason)));
+            }
+            _library = library;
         }
     }
 
@@ -202,6 +255,20 @@ public static class LlamaCppNativeLibrary
         {
             return "it cannot be read";
         }
+    }
+
+    /// <summary>
+    /// Why the library cannot be used, or null. Other libraries of llama.cpp ask for <c>llama</c> by its name, so it cannot have another one. The text
+    /// does not name the file: its path can contain the name of a user.
+    /// </summary>
+    internal static string? LibraryProblem(string library)
+    {
+        var folder = Path.GetDirectoryName(library);
+        return !string.Equals(
+                Path.GetFileName(library), FileName("llama"), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+                ? "the library in it must be named " + FileName("llama")
+            : folder is null || !File.Exists(library) ? "the library in it does not exist"
+            : Has(folder, "ggml") && Has(folder, "ggml-base") ? null : "the build of llama.cpp in it is not complete";
     }
 
     private static bool IsComplete(string build)

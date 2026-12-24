@@ -783,3 +783,6 @@ ContextIndex.Engine.Chat.ChatPromptSize.OmittedTurns.init -> void
 ContextIndex.Engine.Chat.ChatPromptSize.Sources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSource!>!
 ContextIndex.Engine.Chat.ChatPromptSize.Sources.init -> void
 ContextIndex.Engine.Chat.ChatOrchestrator.MeasurePromptAsync(ContextIndex.Engine.Chat.ChatTurnRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.ChatPromptSize!>!
+ContextIndex.Engine.Chat.ChatModelInfo.SupportedReplyLanguages.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Chat.ChatModelInfo.SupportedReplyLanguages.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo.SupportsReplyLanguage(string! language) -> bool

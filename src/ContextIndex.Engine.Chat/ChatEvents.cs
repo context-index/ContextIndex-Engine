@@ -24,8 +24,10 @@ public sealed record ChatTurnRequest(string Question)
     public string? SearchText { get; init; }
 
     /// <summary>
-    /// The English name of the language to answer in, for example <c>German</c>; null: <see cref="ChatOptions.ReplyLanguage"/>, and without
-    /// that the language of the question.
+    /// The language to answer in, whatever the language of the question: a language tag (BCP 47) such as <c>de</c> or <c>pt-BR</c>, or an English name
+    /// such as <c>German</c>. Null: <see cref="ChatOptions.ReplyLanguage"/>, and without that the language of the question. When
+    /// <see cref="ChatModelInfo.SupportedReplyLanguages"/> does not have the language, the turn fails with
+    /// <see cref="EngineMessageCodes.ChatLanguageUnsupported"/>.
     /// </summary>
     public string? ReplyLanguage { get; init; }
 

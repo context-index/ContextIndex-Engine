@@ -7,6 +7,157 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
+## 0.1.0-preview.6 (2026-12-24)
+
+New public API, no change of existing signatures. Only PostgreSQL indexes are built again.
+
+### Index rebuild required
+
+- **Every PostgreSQL index** (`ContextIndex.Engine.Store.PostgreSql`): `PostgreSqlIndexStore.SchemaVersion` is 2. The first `OpenAsync` that may
+  upgrade creates new tables and reports `WasReset`; the host indexes again. Nothing is migrated: passages, vectors, facts and meta values of the
+  old index are gone. The generation counters and the run journal stay. The old tables (`documents_1`, `chunks_1` and the others
+  that end in `_1`) are emptied and stay in the schema. An administrator can drop them, but not `run_journal_1`, which is still used. A process with an
+  older engine must not use the schema any more: it finds an empty index, or refuses to open it with `StoreSchemaNewer`. SQLite indexes are not affected.
+
+### Changes
+
+- Many collections in one PostgreSQL schema (`ContextIndex.Engine.Store.PostgreSql`): writes to different collections run at the same time. Only writes
+  to the same collection wait for each other, and all wait for the few that concern the whole index. Before, one write at a time ran in the
+  whole schema. `docs/LIMITS.md`, "Many collections in PostgreSQL".
+- Keyword scores of the PostgreSQL store count only the searched collections, and so does the rule for common words. Before, every other collection in
+  the schema changed them, and a search ranked the hits of all collections. For one collection in an index, and for a search in all
+  collections, order and scores are as before and equal to those of the SQLite store. `docs/PACKAGES.md`, "PostgreSQL store".
+- Beginnings of words in the keyword search: `KeywordQuery.PrefixTerms` (`ContextIndex.Engine.Abstractions`) finds *order* and *orders* for `ord` in the
+  SQLite, PostgreSQL and in-memory stores; `HybridSearchOptions.KeywordPrefixTerms` and `StoreSetOptions.KeywordPrefixTerms`
+  (`ContextIndex.Engine`) pass them on. Behind `ValueProtectingIndexStore` they find only whole words, unless the
+  keyword index is in memory. `docs/PACKAGES.md`, "Search by words".
+- Common words (`ContextIndex.Engine`): `LeaveOutCommonTerms` of `HybridSearchOptions` and `StoreSetOptions` turns off that a hybrid search leaves them
+  out, and `IsCommonTerm` lets the application name such words, for hybrid and keyword searches. The defaults search as before.
+- Embedding on several devices (`ContextIndex.Engine`): `EmbeddingDispatcher.ChangePlan` gives a run other devices and batch sizes while it goes on. The devices of
+  the earlier plan take over when all of the new one have failed. `EmbeddingDispatcherOptions.DeviceRetryDelay` lets a device that failed
+  try its batch once more. Both only when they are used. `docs/PACKAGES.md`, "Several devices".
+- Schedulers of an application (`ContextIndex.Engine.Abstractions`): `IEmbeddingScheduler.Repeat` chooses which of the last batches a free device computes as well;
+  by default the rule stays as it was. `EmbeddingRouteRequest` has `QueuedPassages` and `UnfinishedPassages`. New values of
+  `EmbeddingSchedulerProblem`: `RepeatFailed` and `RepeatInvalid`.
+- The order of equal scores is documented and tested: store id, document id, passage id.
+- Live progress of a run: `IndexRunMonitor` (`ContextIndex.Engine.Abstractions`) shows at any moment the stages with their state, what is done and the
+  total, the running workers, the devices, the source and the pauses. Give one to `IndexRunOptions.Monitor` or `RebuildOptions.Monitor`
+  (`ContextIndex.Engine`); an index loop of the application uses `IndexRunner.RunMonitoredAsync`, `CollectionEmbedderOptions.Progress` or
+  `EmbeddingDispatcherOptions.Progress`. The existing `IProgress<IndexProgress>` reports after every commit as before. `docs/PACKAGES.md`, "Watching a
+  run".
+- JSON Pointers of passages (`ContextIndex.Engine`): `StructuredTextChunker.TryChunkJson` cuts JSON and JSON Lines as `TryChunk` does and returns a
+  `JsonPassage` for each passage, with the pointers (RFC 6901) of its first and last record and of the smallest element around them. `Chunk`,
+  `TryChunk`, the other formats and the index are as before. `docs/PACKAGES.md`, "Indexing a collection".
+- Sources page by page: a connector that implements `IPagedSourceConnector` (`ContextIndex.Engine.Abstractions`) lists its documents in pages with a
+  cursor only it understands. The run commits each page and stores the cursor; a run after an interrupted one asks for the next page only,
+  removes nothing and says so (`SourceRunReport.ResumedAtCursor`). New code: `SourceCursorRefused`. Other connectors work as before.
+  `docs/PACKAGES.md`, "Sources page by page".
+- A part of a source that cannot be read: `UnreadParts` of `SourceScan` and `SourcePage` names it by the beginning of its keys. Its documents
+  stay, missing documents of the other parts are removed. `SourceScan.IsComplete` is then false, as with `Problems`.
+- `IndexRunOptions.EmbedAfterEachPage` (`ContextIndex.Engine`) embeds the new passages after each page of a paged source instead of after the run;
+  `IndexRunOptions.PageCommitted` tells the application that a page is in the store.
+- Contract tests (`ContextIndex.Engine.Testing`): the required tests now check `KeywordQuery.PrefixTerms`. A store of your own that does not
+  search them fails these tests until it does, or its factory says `IStoreFactory.FindsWordsByPrefix => false` when it finds whole words only.
+- A share of a GPU in the resource budget (`ContextIndex.Engine.Abstractions`): `ResourceLimits.GpuLimits` (`GpuLimit`: at most this percentage of the
+  memory of one GPU), `MaxGpuMemoryPercent` for all other GPUs, and `GpuId` for the GPU to use. `ToString()`, the equality and the JSON of
+  `ResourceLimits` include the new members. `docs/PACKAGES.md`, "Resource budget"; what the limits do not cover: `docs/LIMITS.md`, "Share of a GPU".
+- `LlamaCppModelOptions.Budget` (`ContextIndex.Engine.Chat.LlamaCpp`): a local chat model now follows `WorkKind.Chat`. It takes the chosen GPU, puts only as
+  many layers on it as its share of memory holds, limits its threads, and waits while the work is paused. New: `EngineMessageCodes.ChatGpuLimited`, and
+  `LlamaCppTestRuntime.LayerMemoryBytes` to test limits without a GPU. Without a budget nothing changes.
+- `OnnxEmbeddingProvider` (`ContextIndex.Engine.Embeddings.Onnx`) leaves out GPUs with 0 percent and those that were not chosen, and keeps the working memory
+  of its inferences within the share. A device says which GPU it is with the new `EmbeddingDeviceInfo.GpuId`; `ExecutionProviders.DirectMlAdapter(id)`
+  does, and knows its memory once it was loaded. `ToString()`, the equality and the JSON of `EmbeddingDeviceInfo` include the new member.
+- The share of a GPU for a chat model (`ContextIndex.Engine.Chat.LlamaCpp`) counts 300 MiB for the driver and the runtime. Measured on a real GPU: without
+  them a model could take more than its limit with CUDA, now none of those measured with flash attention does. `docs/LIMITS.md`, "Share of a GPU", has the numbers.
+
+### Checking a device with texts of the application
+
+- **`OnnxEmbeddingSession.CheckDevice`** (`ContextIndex.Engine.Embeddings.Onnx`): computes up to 64 texts of the application on the device and returns numbers:
+  the lowest and the mean cosine against a stored `EmbeddingProbeRecord`, the same for each text alone against the text in a batch, and the
+  vectors as a new record. The limits and the decision stay with the application; `EmbeddingDeviceCheck.ToComparison` hands the result to an
+  `IDeviceVectorPolicy`.
+- **`OnnxEmbeddingSession.ProbeIdentity`**: the versions of the driver, of ONNX Runtime, of DirectML and of the operating system, and the instruction set.
+  An application that stores it knows when to check again. The driver is known for DirectML devices only (`docs/LIMITS.md`).
+- **`EmbeddingProbeRecord.CompareWith`** compares two records, for example of two devices, without opening one.
+
+### Addresses of the web search
+
+- Addresses of the web search (`ContextIndex.Engine.WebSearch`): `ConnectionFilter` of `WebPageFetcherOptions` and `SearxngOptions` lets the application
+  refuse connections the address rules allow, also after redirects. It cannot open an address they refuse. `WebAddresses.IsPublic` is the
+  rule for connections an application opens itself. The defaults are as before: only public addresses. `docs/PACKAGES.md`, "Web search".
+
+### Protection of stored values
+
+- **`ValueProtectingIndexStore.Options`** (`ContextIndex.Engine.Abstractions`, `ValueProtectionOptions`): also encrypts the vectors, the values of
+  meta (the checkpoint of a run has a document key) and the document keys. All off by default, and a store without them is written as before.
+  With protected vectors the store reports no vector search and the engine ranks the decrypted vectors in memory. The first writable open
+  records the choice; an open with another one fails with the new code `StoreProtectionMismatch`.
+- **`IStoreValueCodec`** has two methods with a context (what a value is for), both with a default implementation, so that an existing codec
+  still compiles and works. `AesGcmStoreValueCodec` binds the context: a value moved to another place cannot be decrypted there. It is used for the
+  new kinds of values only; texts and hashes stay as they were written.
+- **`SqliteIndexStore.KeywordIndex`** (`ContextIndex.Engine.Store.Sqlite`): with `SqliteKeywordIndexLocation.Memory` no word and no token of the
+  keyword index is in the file. It is built when the store opens, below the protecting decorator from the decrypted texts. A file is made for
+  one location; the new code is `StoreKeywordIndexMismatch`. `docs/LIMITS.md` has the cost. 0.1.0-preview.5 cannot open such a file. The port for
+  other stores is `IMemoryKeywordIndexStore`.
+- **`SqliteIndexStore.SecureDelete`** and **`TrustedSchema`**: deleted content is overwritten with zeros; SQLite does not trust definitions in the
+  file. Both are as before by default.
+- **`SqliteIndexStore.BeforeReset`**: called before the content of an older schema version is discarded; `SqliteOutdatedIndex.CopyToAsync` keeps a
+  copy. When it throws, nothing is discarded.
+- **`StoreCapabilityChecks`** (`ContextIndex.Engine.Testing`): a decorator may report less than the store below it, never more.
+- `EmbeddingTokenizerIds.Preview4` (`ContextIndex.Engine.Embeddings.Onnx`) now also works for BPE files, not only for Unigram files: the ids are
+  then exactly those of 0.1.0-preview.4, so an application can keep the vectors it stored for a model named under "Some models with a byte-level
+  BPE tokenizer" of 0.1.0-preview.5. A file that 0.1.0-preview.4 refused has no such vectors and gives the reference ids with both values, so
+  an application can use `Preview4` for all its models. **Changed:** if you already set `Preview4` for such a BPE model with 0.1.0-preview.5,
+  it had no effect there, and the vectors made since then have the reference ids: remove the setting, or embed the passages again.
+  The default stays `Reference`. `docs/PACKAGES.md`, "Token ids of older versions".
+
+### Write lease between processes
+
+- **`FileWriteLease`** (`ContextIndex.Engine`): one index run per store and collection across all processes that use the same folder. The lock is
+  one of the operating system, so the lease of a process that crashed or was killed is free at once. `TryAcquireAsync` does not wait,
+  `AcquireAsync` waits up to a time limit. Pass it to `UseWriteLease`; the default still works inside one process. The new code
+  `WriteLeaseUnavailable` says that the folder cannot be written or its file system does not lock files. `docs/PACKAGES.md`, "Several processes".
+### Comparing devices
+
+- `EmbeddingCalibrationOptions.WarmUpTimeLimit` (`ContextIndex.Engine`): a limit of its own for the warm-up. `TimeLimit` then begins after it, so a slow
+  load takes no time from the rounds. Without it `TimeLimit` includes the warm-up, as before.
+- `EmbeddingCalibrationOptions.StopAtFirstFailure`: the comparison ends when a device fails, and names no fastest device. Off by default: the other
+  devices go on, as before.
+- `EmbeddingCalibration.Exceptions` (`ContextIndex.Engine.Abstractions`): the original exception of each device that failed. Its message can contain private
+  values, so `System.Text.Json` leaves it out, and `Failures` still has only the code or the type. The equality of `EmbeddingCalibration` includes the
+  new member. `docs/PACKAGES.md`, "Search by meaning".
+
+### Reply language of the chat
+
+- **Languages of a model**: `ChatModelInfo.SupportedReplyLanguages` (`ContextIndex.Engine.Chat`) lists the languages a model can answer in, as language tags. It
+  comes from `LlamaCppModelOptions.SupportedReplyLanguages` or `ChatServerOptions.SupportedReplyLanguages`; a catalog names it in
+  `ChatModelFacts.SupportedReplyLanguages` (`ContextIndex.Engine.Models`). Null, the default: no list, and turns are as before. The built-in models have none.
+- **`ChatLanguageUnsupported`**, a new code: with a list, a turn fails before the search when the model does not support the reply language that was asked for
+  or, without one, the language of the question. The engine recognises about 80 languages itself; an unclear question is answered.
+- `ChatOptions.ReplyLanguage` and `ChatTurnRequest.ReplyLanguage` also take language tags such as `de` or `pt-BR`; English names work as before.
+  `ChatModelInfo.SupportsReplyLanguage` says beforehand whether a language would be accepted. `docs/PACKAGES.md`, "Reply language".
+
+### Local chat models: a named native library, and facts in the catalog
+
+- `LlamaCppNativeLibrary.UseLibrary` (`ContextIndex.Engine.Chat.LlamaCpp`): names the one `llama` library this process uses, in a folder of any
+  layout, for the processor or for graphics processors. It comes before `UseFolders`, `ChooseGpuBuild` and the files of the application, and is
+  not replaced by another build when it cannot be loaded. Without a call nothing changes. `docs/PACKAGES.md`, "Local chat models".
+- `ModelManifest.Chat` (`ContextIndex.Engine.Models`) with the new `ChatModelFacts`: the context window a chat model was trained for, its layers and heads,
+  and with `CacheBytes` the memory of an answer, all known before the download. The models of `ModelCatalog.BuiltInChat` have them.
+  `ToString()`, the equality and the JSON of `ModelManifest` include the new member; older versions of the engine ignore it in `model.json`.
+
+### Local chat models: the image projector and the memory in the catalog
+
+New in `ContextIndex.Engine.Models`; nothing is changed or removed, and older versions ignore the new values in `model.json`.
+
+- `ModelFile.Role` with `ModelFileRoles` (`Model`, `Projector`) and `ModelManifest.FileOf`: a manifest names the file to open and the image projector of a
+  vision model. Both are downloaded, checked and installed together. Manifests without roles stay valid.
+- `ModelManifest.EstimateChatMemory` with `ChatModelMemory`: the memory for weights, answers, buffers and projector, known before the download, by the rules the
+  loader of `ContextIndex.Engine.Chat.LlamaCpp` uses. `ChatModelMemory.FitsOn` says whether the whole model fits on a GPU under the `ResourceLimits` it will
+  run with.
+- `ChatModelFacts.AttentionHeads`, `EmbeddingLength` and `VocabularyTokens`: the facts the estimate needs besides. The models of `ModelCatalog.BuiltInChat` have
+  them. `docs/PACKAGES.md`, "Installing models".
+
 ## 0.1.0-preview.5 (2026-12-24)
 
 New public API, no change of existing signatures, stored data or schema versions. An index rebuild is required only for the models under

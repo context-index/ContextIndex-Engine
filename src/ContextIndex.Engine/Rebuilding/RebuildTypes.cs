@@ -5,6 +5,7 @@
 
 using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Indexing;
+using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Rebuilding;
@@ -51,6 +52,12 @@ public sealed record RebuildOptions
     /// then needs the space of both. Default: false, and the old version is deleted as soon as the store confirms the new one.
     /// </summary>
     public bool KeepPrevious { get; init; }
+
+    /// <summary>
+    /// Shows the rebuild while it works, like <see cref="IndexRunOptions.Monitor"/>. Set it for one rebuild, not in
+    /// <see cref="EngineOptions.Rebuild"/>: a monitor shows one run at a time.
+    /// </summary>
+    public IndexRunMonitor? Monitor { get; init; }
 }
 
 /// <summary>How a rebuild ended.</summary>

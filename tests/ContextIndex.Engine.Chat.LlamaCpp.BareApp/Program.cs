@@ -24,6 +24,12 @@ foreach (var step in args.Skip(1))
             case "no-folder":
                 LlamaCppNativeLibrary.UseFolders();
                 break;
+            case "library":
+                LlamaCppNativeLibrary.UseLibrary(parts[1]);
+                break;
+            case "no-library":
+                LlamaCppNativeLibrary.UseLibrary(null);
+                break;
             case "choose":
                 LlamaCppNativeLibrary.ChooseGpuBuild(builds =>
                 {

@@ -88,3 +88,5 @@ static ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.ope
 virtual ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.EqualityContract.get -> System.Type!
 virtual ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.Equals(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions? other) -> bool
 virtual ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.PrintMembers(System.Text.StringBuilder! builder) -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.SupportedReplyLanguages.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.SupportedReplyLanguages.init -> void

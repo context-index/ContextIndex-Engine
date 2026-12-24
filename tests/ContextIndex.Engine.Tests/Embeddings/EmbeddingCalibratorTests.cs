@@ -327,6 +327,58 @@ public sealed class EmbeddingCalibratorTests
         Assert.Equal((0, 2), (running, failing.Calls.Count));
     }
 
+    [Fact(Timeout = Limit)]
+    public async Task The_original_exception_of_each_failed_device_is_in_the_result_but_not_in_its_text()
+    {
+        var thrown = new InvalidDataException("secret path");
+        var broken = new TestExecutor("broken", _ => throw thrown);
+        var error = new EngineMessage(EngineMessageCodes.EmbeddingTextFailed);
+        var refusing = new TestExecutor("refusing") { Result = _ => EmbeddingResult.Failure(error) };
+        var result = await CompareAsync(OnePass, 5, broken, Device("a", 1), refusing);
+        Assert.Equal(["broken", "refusing"], result.Exceptions.Keys.Order());
+        Assert.Same(thrown, result.Exceptions["broken"]);
+        Assert.Equal(error.Code, Assert.IsType<EmbeddingException>(result.Exceptions["refusing"]).ErrorCode);
+        Assert.Equal(nameof(InvalidDataException), result.Failures[0].Error);
+        Assert.DoesNotContain("secret", result.ToString() + string.Concat(result.Failures));
+
+        Assert.Empty((await CompareAsync(OnePass, 5, Device("a", 1))).Exceptions);
+        Assert.Equal(new EmbeddingCalibration([], null), new EmbeddingCalibration([], null));
+    }
+
+    /// <summary>The device fails in call <paramref name="at"/>; the devices before it in that round were measured, the ones after it were not.</summary>
+    [Theory(Timeout = Limit)]
+    [InlineData(1, 0, 1, 0)]
+    [InlineData(WarmUp, 0, 2, 1)]
+    [InlineData(WarmUp + 1, 0, 3, 2)]
+    [InlineData(WarmUp + 2, 1, 3, 4)]
+    [InlineData(WarmUp + 5, 4, 7, 6)]
+    public async Task With_StopAtFirstFailure_no_device_is_measured_after_a_failure(int at, int complete, int before, int after)
+    {
+        var failing = new TestExecutor("failing", call =>
+        {
+            _clock.Advance(TimeSpan.FromSeconds(1));
+            return call.Number == at ? throw TestExecutor.Lost() : Task.CompletedTask;
+        });
+        var (first, last) = (Device("first", 1), Device("last", 2));
+        var options = OnePass with { Rounds = 5, StopAtFirstFailure = true };
+        var result = await CompareAsync(options, 10, first, failing, last);
+
+        Assert.Equal((before, at, after), (first.Calls.Count, failing.Calls.Count, last.Calls.Count));
+        Assert.Equal(EmbeddingDeviceState.Lost, Assert.Single(result.Failures).State);
+        Assert.Equal("failing", Assert.Single(result.Exceptions).Key);
+        // Four complete rounds would be enough for "first" to win.
+        Assert.Equal((null, complete), (result.Fastest, result.Rounds));
+        string[] measured = complete == 0 ? [] : ["first", "last"];
+        Assert.Equal(measured, result.Devices.Select(device => device.DeviceId));
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task StopAtFirstFailure_changes_nothing_without_a_failure()
+    {
+        var result = await CompareAsync(OnePass with { StopAtFirstFailure = true }, 10, Device("cpu", 4, 5, 8), Device("gpu", 2.5, 2, 1));
+        Assert.Equal(("gpu", 3, 2), (result.Fastest, result.Rounds, result.Devices.Count));
+    }
+
     // Time limit and cancellation.
 
     [Theory(Timeout = Limit)]
@@ -367,6 +419,46 @@ public sealed class EmbeddingCalibratorTests
         Assert.Empty(result.Devices);
         Assert.Empty(result.Failures);
         Assert.Equal(0, _clock.ActiveTimers);
+    }
+
+    /// <summary>The warm-up of both devices takes 160 seconds, more than the 90 seconds of the rounds; a round takes 20.</summary>
+    [Theory(Timeout = Limit)]
+    [InlineData(null, 0)]
+    [InlineData(159, 0)]
+    [InlineData(200, 4)]
+    public async Task With_WarmUpTimeLimit_the_time_limit_begins_after_the_warm_up(int? warmUpSeconds, int complete)
+    {
+        var result = await CompareAsync(
+            OnePass with { Rounds = 9, WarmUpTimeLimit = warmUpSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null }, 10, Slow("a"), Slow("b"));
+        Assert.Equal(complete, result.Rounds);
+        Assert.Equal(complete == 0 ? 0 : 2, result.Devices.Count);
+        Assert.Empty(result.Failures);
+        Assert.Empty(result.Exceptions);
+        Assert.Equal(0, _clock.ActiveTimers);
+
+        TestExecutor Slow(string id) => new(id, call =>
+        {
+            _clock.Advance(TimeSpan.FromSeconds(call.Number <= WarmUp ? 40 : 10));
+            call.Token.ThrowIfCancellationRequested();
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_device_that_hangs_in_the_warm_up_is_stopped_by_its_limit()
+    {
+        var started = _clock.GetUtcNow();
+        var hanging = new TestExecutor("hanging", call =>
+        {
+            _clock.Advance(TimeSpan.FromSeconds(10));
+            return TestExecutor.UntilCancelled(call);
+        });
+        var next = Device("next", 1);
+        var options = OnePass with { WarmUpTimeLimit = TimeSpan.FromSeconds(10), StopAtFirstFailure = true };
+        var result = await CompareAsync(options, 10, hanging, next);
+        Assert.Equal((null, 0, 0), (result.Fastest, result.Rounds, result.Failures.Count));
+        Assert.Equal((1, 0), (hanging.Calls.Count, next.Calls.Count));
+        Assert.Equal(started + TimeSpan.FromSeconds(10), result.MeasuredAt);
     }
 
     [Theory(Timeout = Limit)]
@@ -413,7 +505,8 @@ public sealed class EmbeddingCalibratorTests
         [
             new() { Rounds = 2 }, new() { MinLead = 0.009 }, new() { MinLead = double.NaN }, new() { MinLead = double.PositiveInfinity },
             new() { MinRoundTime = TimeSpan.FromTicks(-1) }, new() { TimeLimit = TimeSpan.Zero }, new() { TimeLimit = Timeout.InfiniteTimeSpan },
-            new() { TimeLimit = TimeSpan.FromDays(1.1) }, new() { BatchTexts = 0 }, new() { BatchTexts = 1_001 },
+            new() { TimeLimit = TimeSpan.FromDays(1.1) }, new() { WarmUpTimeLimit = TimeSpan.Zero },
+            new() { WarmUpTimeLimit = Timeout.InfiniteTimeSpan }, new() { WarmUpTimeLimit = TimeSpan.FromDays(1.1) }, new() { BatchTexts = 0 }, new() { BatchTexts = 1_001 },
         ];
         Assert.All(outside, options => Refused<ArgumentOutOfRangeException>([device], ["x"], options));
         Assert.Empty(device.Calls);

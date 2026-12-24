@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
 
 namespace ContextIndex.Engine.Embeddings.Onnx;
@@ -33,6 +34,12 @@ public sealed class OnnxEmbeddingSession : IDisposable
         _tokenizer = tokenizer;
         _batches = device.UsesBatches;
         Turn = device.AllowsConcurrentRuns ? null : new SemaphoreSlim(1, 1);
+        var versions = (device as IVersionedDevice)?.Versions;
+        ProbeIdentity = new EmbeddingProbeIdentity(
+            OnnxProviderLibraries.Registry.RuntimeVersion(), RuntimeInformation.OSDescription.Trim(), OnnxEmbeddingProvider.InstructionSet())
+        {
+            DriverVersion = versions?.Driver, DirectMlVersion = versions?.DirectMl,
+        };
     }
 
     /// <summary>The definition of the model.</summary>
@@ -40,6 +47,12 @@ public sealed class OnnxEmbeddingSession : IDisposable
 
     /// <summary>The device, from <see cref="IExecutionProviderModule.DeviceId"/>.</summary>
     public string DeviceId { get; }
+
+    /// <summary>
+    /// What the vectors of this session are computed with: driver, ONNX Runtime and operating system. It costs no inference. When it is not equal to the
+    /// one stored with the vectors of the probe texts, the application checks the device again (<see cref="CheckDevice"/>).
+    /// </summary>
+    public EmbeddingProbeIdentity ProbeIdentity { get; }
 
     /// <summary>Held by the inference that runs; null on a device that runs several at the same time.</summary>
     internal SemaphoreSlim? Turn { get; }
@@ -196,6 +209,80 @@ public sealed class OnnxEmbeddingSession : IDisposable
     }
 
     /// <summary>
+    /// Checks the device with texts of the application: computes every text alone and compares the vectors with stored ones, then computes the texts in
+    /// batches and compares each vector with the one the text had alone. It blocks the calling thread, and decides and stores nothing.
+    /// </summary>
+    /// <remarks>
+    /// The texts of the engine are checked with <see cref="ComputeProbes"/>. To compare with more than one record, compare
+    /// <see cref="EmbeddingDeviceCheck.Current"/> with the others (<see cref="EmbeddingProbeRecord.CompareWith"/>): that needs no inference.
+    /// </remarks>
+    /// <param name="texts">
+    /// The texts, 1 to <see cref="EmbeddingProbeRecord.MaxTexts"/>, exactly as the tokenizer shall get them: the engine adds no prefix. Take short and
+    /// long ones: a mistake of a device can concern long texts only.
+    /// </param>
+    /// <param name="stored">
+    /// The record to compare with: the same texts in the same order, with the vectors of the device that made the index. Null: none, for the first
+    /// check of an application.
+    /// </param>
+    /// <param name="options">Limits for the tokens. Null: the defaults.</param>
+    /// <param name="cancellationToken">Stops the inferences; there is no result then.</param>
+    /// <exception cref="ArgumentException">
+    /// There is no text or too many, a text is null, a limit is not positive, or <paramref name="stored"/> has other texts or vectors of another length than
+    /// <see cref="VectorSpace.Dimensions"/>.
+    /// </exception>
+    /// <exception cref="EmbeddingException">
+    /// <see cref="EngineMessageCodes.EmbeddingTextFailed"/>: an inference failed, for example because the memory of the device has no room for a batch; the
+    /// session stays usable. <see cref="EngineMessageCodes.EmbeddingModelInvalid"/>: the tokenizer is damaged. A text that the tokenizer cannot
+    /// encode is no error: it has no usable vector.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed before the call.</exception>
+    public EmbeddingDeviceCheck CheckDevice(
+        IReadOnlyList<string> texts, EmbeddingProbeRecord? stored = null, EmbeddingDeviceCheckOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+        string[] probes = [.. texts];
+        if (probes.Length is 0 or > EmbeddingProbeRecord.MaxTexts || probes.Contains(null))
+        {
+            throw new ArgumentException($"A check has 1 to {EmbeddingProbeRecord.MaxTexts} texts, none of them null.", nameof(texts));
+        }
+        if (stored is not null && !stored.Texts.SequenceEqual(probes, StringComparer.Ordinal))
+        {
+            throw new ArgumentException("The stored vectors belong to other texts.", nameof(stored));
+        }
+        if (stored is not null && stored.Vectors[0].Length != Model.Space.Dimensions)
+        {
+            throw new ArgumentException("The stored vectors have another length than those of the model.", nameof(stored));
+        }
+        options ??= new EmbeddingDeviceCheckOptions();
+        if (options.MaxTokens is <= 0 || options.MaxBatchTokens is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "A limit must be positive.");
+        }
+        var maxTokens = Math.Min(options.MaxTokens ?? Model.MaxInputTokens, Model.MaxInputTokens);
+        var maxBatchTokens = options.MaxBatchTokens ?? (_batches ? new OnnxEmbeddingOptions().MaxBatchTokens : 1);
+
+        Enter();
+        try
+        {
+            int[]?[] encoded = [.. probes.Select(text => EncodeProbe(text, maxTokens))];
+            // Alone and without padding, as the vectors of a record are made.
+            float[]?[] alone = [.. encoded.Select(ids => ids is null ? null : Infer([ids], ids.Length, cancellationToken)[0])];
+            var vectors = alone.Select(vector => vector is null ? (ReadOnlyMemory<float>?)null : new ReadOnlyMemory<float>(vector));
+            return new EmbeddingDeviceCheck(DeviceId, Model.Space.Id, ProbeIdentity)
+            {
+                Stored = stored?.Compare(vectors),
+                Batched = maxBatchTokens > 1 ? CompareBatches(encoded, alone, maxBatchTokens, cancellationToken) : null,
+                Current = alone.Contains(null) ? null : new EmbeddingProbeRecord(probes, [.. vectors.Select(vector => vector!.Value)]),
+            };
+        }
+        finally
+        {
+            Leave();
+        }
+    }
+
+    /// <summary>
     /// Measures the speed of the device with a tuning: one batch to warm up, then whole passes over the texts until
     /// <paramref name="atLeast"/> is reached. The batches are those <see cref="OnnxEmbeddingProvider"/> forms from the same texts. It blocks the
     /// calling thread, and decides and stores nothing.
@@ -329,6 +416,63 @@ public sealed class OnnxEmbeddingSession : IDisposable
         {
             throw new ArgumentException("At least one text is needed.", argument);
         }
+    }
+
+    /// <summary>
+    /// The token ids of a text of the application, in an array of its own; null when the tokenizer has none for it.
+    /// </summary>
+    /// <exception cref="EmbeddingException">The tokenizer is damaged.</exception>
+    private int[]? EncodeProbe(string text, int maxTokens)
+    {
+        try
+        {
+            int[] ids = [.. _tokenizer.Encode(text, maxTokens)];
+            // A graph reads a negative id as a place from the end of its table.
+            return ids.Length == 0 || ids.AsSpan().ContainsAnyInRange(int.MinValue, -1) ? null : ids;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or ArgumentException)
+        {
+            // The two errors IEmbeddingTokenizer.Encode has for a text.
+            return null;
+        }
+        catch (Exception exception) when (EmbeddingTokenizer.IsInvalidFile(exception))
+        {
+            throw EmbeddingTokenizer.InvalidFile(exception);
+        }
+    }
+
+    /// <summary>The vectors of the texts alone against those in batches; null when no two texts share one.</summary>
+    private EmbeddingCosines? CompareBatches(int[]?[] encoded, float[]?[] alone, int maxBatchTokens, CancellationToken cancellationToken)
+    {
+        var expected = new Dictionary<int[], float[]?>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < encoded.Length; i++)
+        {
+            if (encoded[i] is { } ids)
+            {
+                expected.Add(ids, alone[i]);
+            }
+        }
+        var cosines = new List<double>();
+        // A batch of one text would only repeat the inference before, and its cosine of 1 would hide that nothing was compared.
+        foreach (var batch in BatchMeasuring.Form([.. expected.Keys], maxBatchTokens, _session.PlacesFor).Where(batch => batch.Texts.Length > 1))
+        {
+            foreach (var (ids, vector) in batch.Texts.Zip(Infer(batch.Texts, batch.PaddedLength, cancellationToken)))
+            {
+                switch (expected[ids], vector)
+                {
+                    case (null, null):
+                        // No vector either way: nothing to compare.
+                        break;
+                    case ({ } before, { } together):
+                        cosines.Add(PoolingMath.Cosine(before, together));
+                        break;
+                    default:
+                        cosines.Add(0);
+                        break;
+                }
+            }
+        }
+        return EmbeddingCosines.Of(cosines);
     }
 
     private float[]?[] Infer(int[][] batch, int paddedLength, CancellationToken cancellationToken)

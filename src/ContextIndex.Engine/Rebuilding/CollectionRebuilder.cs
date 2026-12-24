@@ -59,6 +59,10 @@ internal sealed class CollectionRebuilder(
                     progress?.Report(step);
                 }
 
+                if (rebuild.Embeddings is not null)
+                {
+                    context.Progress?.Expect(EngineStage.Embed);
+                }
                 await using var lease = await _pipeline.AcquireAsync(collectionId, token);
                 var versions = await PrepareAsync(collectionId, rebuild, token);
                 var building = versions.Building!;
@@ -67,7 +71,7 @@ internal sealed class CollectionRebuilder(
                     collectionId,
                     building.StoredId,
                     sources,
-                    new IndexRunOptions(),
+                    new IndexRunOptions { ListsFromFirstPage = true },
                     new DocumentProgress(step => Report(RebuildPhase.Documents, step.Processed, step.Total, step.SourceId)),
                     reports,
                     context,
@@ -75,7 +79,7 @@ internal sealed class CollectionRebuilder(
                 if (rebuild.Embeddings is { } provider)
                 {
                     Report(RebuildPhase.Embeddings);
-                    using var measured = context.Measure(EngineStage.Embed);
+                    using var measured = context.MeasureTime(EngineStage.Embed, showsWorker: false);
                     var embedder = new CollectionEmbedder(store, provider, new CollectionEmbedderOptions
                     {
                         // Equal text has equal vectors only within one engine format.
@@ -83,6 +87,7 @@ internal sealed class CollectionRebuilder(
                         Budget = options.Budget,
                         Scheduler = scheduler,
                         PoolEvents = _events,
+                        Progress = context.Progress,
                         PageStored = result =>
                         {
                             measured.Count = result.Embedded;
@@ -113,6 +118,8 @@ internal sealed class CollectionRebuilder(
                     cleanupException = exception;
                 }
             },
+            rebuild.Monitor,
+            null,
             cancellationToken);
         return new RebuildResult(run) { IsSwapped = swapped, Embeddings = embedded, PendingFactSets = pendingFacts, CleanupException = cleanupException };
     }

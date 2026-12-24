@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Resources;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
@@ -109,7 +110,8 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// asks for them, and the native log kept in memory to recognise a lack of memory. This counts for the whole process, so the first model
     /// decides. Set it to <c>false</c> when the application configures <c>NativeLibraryConfig</c> itself; a lack of memory while loading is then
     /// reported as <see cref="EngineMessageCodes.ChatModelLoadFailed"/>.
-    /// For native files in a folder of their own, <see cref="LlamaCppNativeLibrary.UseFolders"/> is enough.
+    /// For native files in a folder of their own, <see cref="LlamaCppNativeLibrary.UseFolders"/> or
+    /// <see cref="LlamaCppNativeLibrary.UseLibrary"/> is enough.
     /// </summary>
     public bool ConfigureNativeLibrary { get; init; } = true;
 
@@ -134,6 +136,26 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// </summary>
     public Func<LlamaCppTokenBudget, CancellationToken, ValueTask<bool>>? BeforeToken { get; init; }
 
+    /// <summary>
+    /// Limits and pauses the model (<see cref="WorkKind.Chat"/>). The limits are read at the start of every answer and by
+    /// <see cref="LlamaCppChatModel.LoadAsync"/>. Default: nothing is limited.
+    /// <list type="bullet">
+    /// <item><see cref="ResourceLimits.AllowGpu"/> false: the model runs on the processor.</item>
+    /// <item><see cref="ResourceLimits.GpuId"/>: the graphics processor to use, instead of <see cref="GpuId"/> and <see cref="GpuIndex"/>.</item>
+    /// <item><see cref="ResourceLimits.GpuLimits"/> and <see cref="ResourceLimits.MaxGpuMemoryPercent"/>: only as many layers run on a graphics
+    /// processor, at most <see cref="GpuLayers"/>, as its share of memory holds with the contexts of <see cref="MaxParallelGenerations"/> answers;
+    /// the others run on the processor. The sizes of the weights come from the file, the rest is an estimate. When not even one layer fits, or the
+    /// memory of the graphics processor or the sizes are not known, it is not used. <see cref="LlamaCppModelStatus.Warning"/> then has
+    /// <see cref="EngineMessageCodes.ChatGpuLimited"/>.</item>
+    /// <item><see cref="ResourceLimits.MaxThreads"/>: at most this many threads of <see cref="Threads"/>.</item>
+    /// <item>While the work is paused, no answer begins, no weights are loaded and running answers wait before their next token.</item>
+    /// <item>The other limits have no effect, and neither has any on the threads of an image projector.</item>
+    /// </list>
+    /// When changed limits ask for another place, the next answer loads the model again, unless another answer is using it: then the first one that
+    /// finds it free does.
+    /// </summary>
+    public IResourceBudget Budget { get; init; } = UnlimitedResourceBudget.Instance;
+
     /// <summary>The clock.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
@@ -151,6 +173,12 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// </summary>
     public int ImageTokens { get; init; } = 1024;
 
+    /// <summary>
+    /// The languages the model can answer in (<see cref="ChatModelInfo.SupportedReplyLanguages"/>), as language tags such as <c>de</c> or <c>pt-BR</c>,
+    /// for example those of the catalog the model comes from. The file is not asked. Null: every language is accepted.
+    /// </summary>
+    public IReadOnlyList<string>? SupportedReplyLanguages { get; init; }
+
     internal int EffectiveThreads =>
         Threads > 0 ? Threads : Math.Clamp(Environment.ProcessorCount > 4 ? Environment.ProcessorCount / 2 : Environment.ProcessorCount, 1, 32);
 
@@ -166,6 +194,7 @@ public sealed record LlamaCppModelOptions(string ModelPath)
         }
         ArgumentOutOfRangeException.ThrowIfNegative(Threads);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxParallelGenerations, 1);
+        ArgumentNullException.ThrowIfNull(Budget);
         ArgumentNullException.ThrowIfNull(TimeProvider);
         ArgumentNullException.ThrowIfNull(StopSequences);
         if (StopSequences.Any(string.IsNullOrEmpty))
@@ -177,6 +206,7 @@ public sealed record LlamaCppModelOptions(string ModelPath)
         {
             throw new ArgumentOutOfRangeException(nameof(IdleUnloadDelay));
         }
+        LanguageTags.CheckList(SupportedReplyLanguages, nameof(SupportedReplyLanguages));
         ProjectorFile.Validate(this);
     }
 }
@@ -190,7 +220,8 @@ public sealed record LlamaCppModelStatus(bool IsLoaded, bool UsesGpu, TimeSpan L
     /// <summary><see cref="EngineMessageCodes.ChatGpuUnavailable"/> when a graphics processor was asked for and none is available;
     /// <see cref="EngineMessageCodes.GpuAdapterMissing"/> when the one of <see cref="LlamaCppModelOptions.GpuId"/> is not;
     /// <see cref="EngineMessageCodes.ChatGpuFailed"/> when one failed and <see cref="LlamaCppModelOptions.GpuFallback"/> chose another
-    /// device.</summary>
+    /// device; <see cref="EngineMessageCodes.ChatGpuLimited"/> when <see cref="LlamaCppModelOptions.Budget"/> leaves it fewer layers than asked
+    /// for, or none.</summary>
     public EngineMessage? Warning { get; init; }
 
     /// <summary>The graphics processor of the loaded model; null: none, or llama.cpp does not describe it.</summary>
