@@ -115,8 +115,22 @@ Fixed limits: of an error answer 64 KiB are looked at; the name of a model has a
 
 Fixed limits: an installation waits at most 30 seconds for applications that use the model (`ModelInUse`); an answer of the model server has at most 8 MiB, a file list at most 50 pages, a manifest at most 1,000 files. A pool of devices looks once
 a second for changed limits of the resource budget; an index run with a scheduler counts the pending passages in pages of 1,000 first. An
-`EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load. A pattern in a
+`EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load. A comparison of devices ends after
+`EmbeddingCalibrationOptions.TimeLimit` (90 seconds, at most a day) and gives a device at most 64 calls at the same time; a `JsonCalibrationStore` keeps the
+results of at most 100 keys and drops the one that was saved longest ago. A pattern in a
 `tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
+
+## Preparing a model for an NPU
+
+| Limit | Default | Above it |
+|---|---|---|
+| `ModelPreparationOptions.Timeout` | 60 minutes for all shapes; at most 7 days | the helper process and what it has started are ended; `EmbeddingPreparationFailed` (`time`) |
+| start of the helper process | 30 seconds | `EmbeddingPreparationFailed` (`start`) |
+| answer of the helper, record of a prepared model | 1,000,000 bytes | refused (`answer`), or it counts as not prepared |
+| files of a prepared model | 10,000, without links | refused (`answer`) |
+
+**The memory of the helper is not limited**: how much a compiler needs is not known in advance. The code of the vendor runs there with the rights of the
+application; the process protects the application from a crash, not from a hostile library.
 
 ## Stores
 

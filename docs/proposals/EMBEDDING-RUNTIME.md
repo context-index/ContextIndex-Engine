@@ -4,7 +4,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Embedding runtime: pools, NPU, WebGPU, calibration, any model
 
-Status: open questions decided on 2026-12-23. Slices R1, R2, R3, R4, R5, R7, R8, R10, R11 and R12 are implemented; the rest of this page is a proposal.
+Status: open questions decided on 2026-12-23. Slices R1 to R12 are implemented; the rest of this page is a proposal.
 
 Some things differ from the text below:
 
@@ -14,8 +14,10 @@ Some things differ from the text below:
 - R4 adds `OnnxProviderLibraries.CheckTelemetry`, `EmbeddingLibraryTelemetry` and the event `EmbeddingLibraryChecked`, because some libraries have
   telemetry that no switch reaches.
 - R5 compares the shapes of a device with each other at each load, because the short probe texts reach only the shortest one.
+- R6: what the implementation decided is listed under [Preparing a model](#preparing-a-model).
 - R7: what the implementation decided is listed under [WebGPU](#5-webgpu).
 - R8: ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another path then.
+- R9: what the implementation decided is listed under [Calibration](#7-calibration).
 - R10: a speed estimate is also null for a device of another computer and for a model of unknown size, and a measurement of the same model with another
   number of threads corrects it like those of other models.
 - R11: the model reader reports a missing `Normalize` module as `Assumed`, also reports steps of a tokenizer that the engine leaves out, allows 8 MB
@@ -431,6 +433,21 @@ public sealed record PreparedShape(EmbeddingInputShape Shape, TimeSpan CompileTi
 **Models that generate text** (with a key/value cache as input) cannot be prepared: the length of the cache is dynamic. The result is
 `Unsuitable`.
 
+What the implementation (R6) decided where this page left it open:
+
+- `OnnxProviderTarget.PreparedModelsFolder` is new: the page did not say how a device learns of the cache. Only a device with it gives
+  `EmbeddingDeviceNotPrepared`; every other one behaves as before.
+- `OnnxProviderTarget.CacheFolderOption` is new, for providers with a cache of their own: the name of the option that takes the folder.
+- `ModelPreparationOptions.MinCosine` is new (0.99, the limit of the default policy), because a policy of the application can accept less.
+- The model is compiled with the compile API of ONNX Runtime into a file with `EPContext` operators. Without such an operator the result is `Unsuitable`
+  (`not-compiled`): the provider would compile in the process of the application at every load.
+- The shapes are compared with each other already here, as at every load.
+- The cache is found by a hash of the graph, its weight files, the library, the version of ONNX Runtime, the settings and the shapes. `Unsuitable` is kept
+  too, `Failed` is not. Each run has a folder of its own, and the record names the one that counts, so a crash or a second process
+  leaves a whole result.
+- The answer of the helper is a file, not its standard output, because libraries of vendors write there. It counts also when the process crashes after it.
+- `EmbeddingPreparationFailed` has reasons for an unsuitable model too.
+
 ## 5. WebGPU
 
 ```csharp
@@ -549,6 +566,18 @@ public static class EmbeddingCalibrationKey
 - The engine measures when it is asked, and never switches a device by itself. A found winner goes to `ChangeDevices` (slice 6).
 - `EmbeddingDeviceMeasurement` moves from the plan of slice 7 to `Abstractions`. This must happen **before** slice 7 is released, otherwise
   it is a break. `JsonCalibrationStore` treats a damaged file as empty, like the other JSON stores.
+
+What the implementation (R9) decided where this page left it open:
+
+- `Rounds` is at least 3 and `MinLead` at least 0.01. When the time limit ends a comparison, the complete rounds count, and fewer than three name no winner.
+  The limit includes the warm-up.
+- `MinRoundTime` (500 milliseconds) is new: a device repeats the texts until a round has lasted that long. `BatchTexts` (32) is the size of a call, as in
+  the dispatcher. A device gets as many calls at the same time as it takes, at most 64.
+- A lead is narrow up to four times `MinLead`. Above that, one round in four may disagree, and one in any case.
+- `Devices` has the median round of each device; of an even number the slower one of the two in the middle, so it is always a measured value.
+- `EmbeddingCalibration` also has `Rounds`, `Failures` and `MeasuredAt`. A device that returns an error for a text counts as failed: by the clock alone it would
+  be the fastest one.
+- A key is a hash that does not depend on the order of the devices. `JsonCalibrationStore` keeps at most 100 keys.
 
 ## 8. Speed estimates
 
@@ -670,7 +699,7 @@ New codes in `EngineMessageCodes`, each with an English default text. An existin
 | `EmbeddingProviderLibraryFailed` | a library cannot be registered, or its name has another path | check path and version |
 | `EmbeddingDeviceNotPrepared` | an NPU without a prepared model | offer the preparation |
 | `EmbeddingDeviceShapesTooShort` | the shapes are shorter than the token limit | other shapes or another device |
-| `EmbeddingPreparationFailed` | the helper crashed, ran out of time or could not start (`Reason`) | try again or leave the NPU out |
+| `EmbeddingPreparationFailed` | the helper crashed, ran out of time or could not start, or the model does not fit (`Reason`) | try again or leave the NPU out |
 | `EmbeddingDirectMlTooOld`, `EmbeddingDirectMlInUse` | section 6 | offer a newer library, or a restart |
 
 Messages carry a device id, a code or a number, never a path, a text of the index or a message of a driver.
@@ -767,13 +796,13 @@ stands for `ContextIndex.Engine.Embeddings.Onnx`.
 | Abstractions | `const EngineMessageCodes.EmbeddingProviderLibraryFailed` | R4 |
 | Onnx | `EmbeddingInputShape`, `EmbeddingInputShapes`, `static .For(int maxInputTokens)`, `IExecutionProviderModule.Shapes.get`, `OnnxProviderTarget.Shapes.get` | R5 |
 | Abstractions | `const EngineMessageCodes.EmbeddingDeviceShapesTooShort` | R5 |
-| Onnx | `OnnxModelPreparation`, `static .RunAsync(…)`, `static .Find(…)`, `ModelPreparation`, `ModelPreparationState` (`Ready = 0`, `Unsuitable = 1`, `Failed = 2`), `ModelPreparationOptions`, `ModelPreparationProgress`, `PreparedShape`, `OnnxHelper`, `OnnxHelperCommand` | R6 |
+| Onnx | `OnnxModelPreparation`, `static .RunAsync(…)`, `static .Find(…)`, `ModelPreparation`, `ModelPreparationState` (`Ready = 0`, `Unsuitable = 1`, `Failed = 2`), `ModelPreparationOptions`, `ModelPreparationProgress`, `PreparedShape`, `OnnxHelper`, `OnnxHelperCommand`, `OnnxProviderTarget.PreparedModelsFolder.get`, `.CacheFolderOption.get` | R6 |
 | Abstractions | `const EngineMessageCodes.EmbeddingDeviceNotPrepared`, `.EmbeddingPreparationFailed` | R6 |
 | Onnx | `static ExecutionProviders.WebGpu(…) -> IExecutionProviderModule!`, `WebGpuOptions`, `WebGpuPower` (`HighPerformance = 0`, `LowPower = 1`), second constructor of `ModelGraphLease` | R7 |
 | Onnx | `DirectMlLibrary`, `static .Current(…)`, `static .Load(string! path) -> void`, `static .ExtractAsync(…) -> Task<string!>!`, `DirectMlLibraryInfo`, `DirectMlLibraryState` (`NotSupported = 0`, `Missing = 1`, `TooOld = 2`, `Usable = 3`) | R8 |
 | Abstractions | `const EngineMessageCodes.EmbeddingDirectMlTooOld`, `.EmbeddingDirectMlInUse` | R8 |
 | Abstractions | `EmbeddingCalibration`, `IEmbeddingCalibrationStore`, `.ReadAsync(…)`, `.SaveAsync(…)`, `EmbeddingCalibrationKey`, `static .For(…) -> string!` | R9 |
-| Engine, Onnx | `EmbeddingCalibrator`, `static .CompareAsync(…)`, `EmbeddingCalibrationOptions`; `JsonCalibrationStore` | R9 |
+| Engine, Onnx | `EmbeddingCalibrator`, `static .CompareAsync(…)`, `EmbeddingCalibrationOptions`, `const .MinRounds = 3`; `JsonCalibrationStore` | R9 |
 | Engine | `EmbeddingSpeedEstimator`, `static .Estimate(…) -> EmbeddingSpeedEstimate?`, `EmbeddingSpeedEstimate`, `.TimeFor(long passages) -> TimeSpan`, `EmbeddingModelCost`, `EmbeddingPrecision`, `SpeedConfidence` | R10 |
 | Onnx | `EmbeddingModelReader`, `static .ReadAsync(…)`, `EmbeddingModelReaderOptions`, `EmbeddingModelReading`, `EmbeddingModelFinding`, `EmbeddingFindingLevel`, `EmbeddingModelAspect`, `OnnxEmbeddingModel.WeightFiles.get`, `.ToJson() -> string!`, `static .Parse(ReadOnlySpan<byte> utf8Json) -> OnnxEmbeddingModel!` | R11 |
 | Models | `HuggingFaceClient.GetRepositoryAsync(…)`, `.ReadFileAsync(…) -> Task<byte[]!>!`, `HuggingFaceRepository` | R12 |

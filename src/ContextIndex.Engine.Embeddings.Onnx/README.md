@@ -172,6 +172,61 @@ if (current is not null && (stored is null || EmbeddingProbes.Compare(stored, cu
   measure them at the same time, and add up `TextsPerSecond`.
 - A tuning changes neither the vectors nor the id of the device. `MemoryBudgetBytes` of the provider can still make a batch smaller.
 
+### Comparing devices
+
+`EmbeddingCalibrator` (in `ContextIndex.Engine`) compares devices that are measured in turns, and names a fastest one only when its lead is larger
+than the noise. Each device is an `IEmbeddingExecutor`; a provider with one device is enough for that:
+
+<!-- snippet: types -->
+```csharp
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+/// <summary>One device to compare: a provider that has only this device.</summary>
+sealed class ComparedDevice(OnnxEmbeddingModel model, IEmbeddingModelSource source, IExecutionProviderModule device)
+    : IEmbeddingExecutor, IAsyncDisposable
+{
+    private readonly OnnxEmbeddingProvider _provider = new(model, source, new OnnxEmbeddingOptions { Devices = [device] });
+
+    public string DeviceId => device.DeviceId;
+    public EmbeddingDeviceInfo Info => device.Info;
+    public int MaxConcurrentBatches => 1; // the provider spreads the texts of a call itself
+
+    public ValueTask<IReadOnlyList<EmbeddingResult>> EmbedPassagesAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default) =>
+        _provider.EmbedAsync(texts, EmbeddingPurpose.Passage, cancellationToken);
+
+    public ValueTask DisposeAsync() => _provider.DisposeAsync();
+}
+```
+
+<!-- snippet: params OnnxEmbeddingProvider provider, IReadOnlyList<IEmbeddingExecutor> compared, IExecutionProviderModule gpu, IReadOnlyList<string> passages, string driverVersion -->
+```csharp
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+IEmbeddingCalibrationStore store = new JsonCalibrationStore("calibrations.json");
+var key = EmbeddingCalibrationKey.For(provider.Space, [.. compared.Select(device => device.DeviceId)], [driverVersion]);
+
+var result = await store.ReadAsync(key);
+if (result is null)
+{
+    // passages: a few dozen texts of your index.
+    result = await EmbeddingCalibrator.CompareAsync(compared, passages);
+    if (result.Rounds >= EmbeddingCalibrationOptions.MinRounds && result.Failures.Count == 0)
+    {
+        await store.SaveAsync(key, result);
+    }
+}
+if (result.Fastest == gpu.DeviceId)
+{
+    provider.ChangeDevices([gpu, ExecutionProviders.Cpu]);
+}
+```
+
+- `Fastest` is null when the lead is too small, the rounds disagree or the time was too short: keep the device you have.
+- Every compared device holds its own copy of the model until it is disposed.
+- It measures speed only. Set `OnnxEmbeddingOptions.ProbeVectors` in the provider of the index: that checks the vectors of a new device.
+
 ## Fixed input sizes
 
 A device that compiles the graph for fixed sizes, such as an NPU, says so in its module. The provider then opens one session per shape, pads every
@@ -204,7 +259,10 @@ sealed class NpuDevice(OnnxEmbeddingModel model, string providerName, Dictionary
 - Tested on the processor only. Rules:
   [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
 
-A device behind a provider library of its vendor needs no class of your own: set `OnnxProviderTarget.Shapes`.
+A device behind a provider library of its vendor needs no class of your own: set `OnnxProviderTarget.Shapes`. `OnnxModelPreparation` compiles a model for
+such a device before it is used, in a helper process, and `OnnxProviderTarget.PreparedModelsFolder` loads only the result. A self-contained or
+single-file application calls `OnnxHelper.RunIfRequested(args)` first in `Main` for it:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#preparing-a-model-for-an-npu).
 
 ## A graph file per device
 

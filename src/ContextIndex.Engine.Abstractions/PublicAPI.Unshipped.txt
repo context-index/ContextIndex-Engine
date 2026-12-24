@@ -202,6 +202,22 @@ ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion.Texts.get -> int
 ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion.Texts.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion.Tokens.get -> long
 ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion.Tokens.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibration
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingCalibration!
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement!>! Devices, out string? Fastest) -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement!>!
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Devices.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.EmbeddingCalibration(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement!>! Devices, string? Fastest) -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Equals(ContextIndex.Engine.Embeddings.EmbeddingCalibration? other) -> bool
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Failures.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus!>!
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Failures.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Fastest.get -> string?
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Fastest.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.MeasuredAt.get -> System.DateTimeOffset
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.MeasuredAt.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Rounds.get -> int
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Rounds.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationKey
 ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo
 ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo!
 ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.Deconstruct(out ContextIndex.Engine.Embeddings.EmbeddingDeviceKind Kind) -> void
@@ -385,6 +401,9 @@ ContextIndex.Engine.Embeddings.HardwareProfile.SkippedProbeTexts.get -> int
 ContextIndex.Engine.Embeddings.HardwareProfile.SkippedProbeTexts.init -> void
 ContextIndex.Engine.Embeddings.IDeviceVectorPolicy
 ContextIndex.Engine.Embeddings.IDeviceVectorPolicy.DecideAsync(ContextIndex.Engine.Embeddings.DeviceVectorComparison! comparison, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.DeviceVectorDecision>
+ContextIndex.Engine.Embeddings.IEmbeddingCalibrationStore
+ContextIndex.Engine.Embeddings.IEmbeddingCalibrationStore.ReadAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.EmbeddingCalibration?>
+ContextIndex.Engine.Embeddings.IEmbeddingCalibrationStore.SaveAsync(string! key, ContextIndex.Engine.Embeddings.EmbeddingCalibration! calibration, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Embeddings.IEmbeddingExecutor
 ContextIndex.Engine.Embeddings.IEmbeddingExecutor.DeviceId.get -> string!
 ContextIndex.Engine.Embeddings.IEmbeddingExecutor.EmbedPassagesAsync(System.Collections.Generic.IReadOnlyList<string!>! texts, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingResult!>!>
@@ -2049,6 +2068,9 @@ override ContextIndex.Engine.Embeddings.DeviceVectorComparison.ToString() -> str
 override ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion.ToString() -> string!
+override ContextIndex.Engine.Embeddings.EmbeddingCalibration.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.EmbeddingCalibration.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.EmbeddingCalibration.ToString() -> string!
 override ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.ToString() -> string!
@@ -2434,6 +2456,9 @@ static ContextIndex.Engine.Embeddings.DeviceVectorPolicies.RefuseBelow(double mi
 static ContextIndex.Engine.Embeddings.DeviceVectorPolicies.UseAndMarkBelow(double minCosine) -> ContextIndex.Engine.Embeddings.IDeviceVectorPolicy!
 static ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion.operator !=(ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion? left, ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion.operator ==(ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion? left, ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingCalibration.operator !=(ContextIndex.Engine.Embeddings.EmbeddingCalibration? left, ContextIndex.Engine.Embeddings.EmbeddingCalibration? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingCalibration.operator ==(ContextIndex.Engine.Embeddings.EmbeddingCalibration? left, ContextIndex.Engine.Embeddings.EmbeddingCalibration? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingCalibrationKey.For(ContextIndex.Engine.Embeddings.VectorSpace! space, System.Collections.Generic.IReadOnlyList<string!>! deviceIds, System.Collections.Generic.IReadOnlyList<string!>! conditions) -> string!
 static ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.operator !=(ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo? left, ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo.operator ==(ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo? left, ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.operator !=(ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus? left, ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus? right) -> bool
@@ -2729,3 +2754,5 @@ static ContextIndex.Engine.Chat.ChatSource.operator !=(ContextIndex.Engine.Chat.
 static ContextIndex.Engine.Chat.ChatSource.operator ==(ContextIndex.Engine.Chat.ChatSource? left, ContextIndex.Engine.Chat.ChatSource? right) -> bool
 static ContextIndex.Engine.Chat.ChatTurn.operator !=(ContextIndex.Engine.Chat.ChatTurn? left, ContextIndex.Engine.Chat.ChatTurn? right) -> bool
 static ContextIndex.Engine.Chat.ChatTurn.operator ==(ContextIndex.Engine.Chat.ChatTurn? left, ContextIndex.Engine.Chat.ChatTurn? right) -> bool
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceNotPrepared = "EmbeddingDeviceNotPrepared" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingPreparationFailed = "EmbeddingPreparationFailed" -> string!

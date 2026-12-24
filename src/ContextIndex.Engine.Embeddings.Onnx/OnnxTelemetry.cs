@@ -52,7 +52,7 @@ internal static class OnnxTelemetry
         return env;
     }
 
-    /// <summary>With the overload the only place of the package that creates a session: the events are switched off directly before it.</summary>
+    /// <summary>With the overload and <see cref="Compile"/> the only place of the package that creates a session: the events are switched off directly before it.</summary>
     internal static InferenceSession CreateSession(string modelPath, SessionOptions options)
     {
         DisableEvents();
@@ -64,6 +64,24 @@ internal static class OnnxTelemetry
     {
         DisableEvents();
         return new InferenceSession(graph, options);
+    }
+
+    /// <summary>
+    /// Compiles a model into a file, for which ONNX Runtime opens a session too. The file is written also when the provider has compiled nothing.
+    /// </summary>
+    /// <param name="modelPath">The model.</param>
+    /// <param name="outputPath">The file to write. The provider puts files of its own next to it.</param>
+    /// <param name="weightFile">The name of a file next to it for weights that were not compiled.</param>
+    /// <param name="weightBytes">The size from which on they go there.</param>
+    /// <param name="options">The options with the provider.</param>
+    internal static void Compile(string modelPath, string outputPath, string weightFile, ulong weightBytes, SessionOptions options)
+    {
+        DisableEvents();
+        using var compilation = new OrtModelCompilationOptions(options);
+        compilation.SetInputModelPath(modelPath);
+        compilation.SetOutputModelPath(outputPath);
+        compilation.SetOutputModelExternalInitializersFile(weightFile, weightBytes);
+        compilation.CompileModel();
     }
 
     private static void Set(string name)

@@ -58,8 +58,8 @@ public sealed class OnnxEmbeddingSession : IDisposable
     /// The model cannot be used on the device, with the codes of the provider: <see cref="EngineMessageCodes.EmbeddingModelMissing"/>,
     /// <see cref="EngineMessageCodes.EmbeddingModelInvalid"/> (also for a file that <see cref="ModelFolderLease.CheckedFiles"/> does not name),
     /// <see cref="EngineMessageCodes.EmbeddingRuntimeMissing"/>, <see cref="EngineMessageCodes.EmbeddingRuntimeTooOld"/>,
-    /// <see cref="EngineMessageCodes.GpuAdapterMissing"/>, <see cref="EngineMessageCodes.EmbeddingDeviceShapesTooShort"/> or
-    /// <see cref="EngineMessageCodes.EmbeddingDeviceUnavailable"/>.
+    /// <see cref="EngineMessageCodes.GpuAdapterMissing"/>, <see cref="EngineMessageCodes.EmbeddingDeviceShapesTooShort"/>,
+    /// <see cref="EngineMessageCodes.EmbeddingDeviceNotPrepared"/> or <see cref="EngineMessageCodes.EmbeddingDeviceUnavailable"/>.
     /// </exception>
     public static Task<OnnxEmbeddingSession> OpenAsync(
         OnnxEmbeddingModel model, ModelFolderLease folder, IExecutionProviderModule device, IEmbeddingTokenizer tokenizer,
@@ -292,7 +292,7 @@ public sealed class OnnxEmbeddingSession : IDisposable
         try
         {
             var shapes = FixedShapes.Of(device, model);
-            using var graph = await DeviceGraph.OpenAsync(graphs, model, folder, modelPath, device.DeviceId, cancellationToken);
+            using var graph = await DeviceGraph.OpenAsync(graphs, model, folder, modelPath, device, shapes, cancellationToken);
             session = ModelSession.Open(
                 (module, opened) => OnnxEmbeddingProvider.OpenSession(module, opened.Path, opened.Bytes, cancellationToken), device, shapes, graph, model,
                 tokenizer.PadId, cancellationToken);

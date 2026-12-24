@@ -43,7 +43,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
-| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
+| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file; `SqliteConversationStore`: conversations of the chat in an SQLite file (see [Chat](#chat)) | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
@@ -52,7 +52,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (data of a repository, file lists and downloads) | none |
-| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `DirectMlLibrary` (which `DirectML.dll` is used), `IModelGraphSource` (a graph per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
+| `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `DirectMlLibrary` (which `DirectML.dll` is used), `IModelGraphSource` (a graph per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds, comparisons of devices and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Chat.OpenAICompatible` | net11.0 | `OpenAICompatibleChatModel` and `OllamaChatModel`: models on a server as `IChatModel`, streamed, with tools, images, time limits and repetitions; reaches only the server the application names, see [Chat models on a server](#chat-models-on-a-server) | none |
@@ -547,6 +547,32 @@ texts, the tokens and the duration. `Measure` does not look at the vectors: comp
 decides and stores nothing here: both records can be written as JSON to a store of the application. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#measuring-a-device) of the package.
 
+**Which device is faster?** One measurement does not say it: the first batches compile shaders, a laptop changes its clock, and other programs run.
+`EmbeddingCalibrator.CompareAsync` (in `Engine`) compares devices with texts of the application. Each one is an `IEmbeddingExecutor`; the
+[README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#comparing-devices) of the package shows one over `OnnxEmbeddingProvider`.
+
+- Every device computes the texts twice to warm up, and then in `Rounds` (3 or more) rounds. The devices work one after the other, never at the same
+  time, and the order alternates, so a slow moment of the computer hits all of them.
+- A round repeats the texts until it has lasted `MinRoundTime` (500 milliseconds), because a very short measurement is mostly noise.
+- `EmbeddingCalibration.Devices` has the median round of each device. `Fastest` is a device that leads every other one by `MinLead` (5 %), both in the
+  median speed and in the median of the ratios of the rounds. Up to four times that lead, all rounds must agree; above it, one round in four may disagree, and one
+  in any case.
+- **`Fastest` is null when there is no clear winner**: keep the device in use. Two devices of about the same speed usually give null.
+- The comparison ends after `TimeLimit` (90 seconds, the loading of the models included). The complete rounds count then; with fewer than three there is no winner. On
+  a slow device take fewer or shorter texts, or a longer limit.
+- A device that fails, or returns an error for one of the texts, is in `Failures`, and the others go on.
+
+| Not part of it | Who does it |
+|---|---|
+| when to measure | the application, while nothing else runs. Nothing in the engine starts a comparison |
+| using the winner | the application, for example with `ChangeDevices`. The engine never changes a device because of a result |
+| the vectors | `ProbeVectors` of the provider, or `ComputeProbes` and `EmbeddingProbes.Compare`. A fast device with other vectors is of no use |
+| several devices together | only a run shows whether they are faster ([Several devices](#several-devices)) |
+
+An `IEmbeddingCalibrationStore` keeps results; `JsonCalibrationStore` does it in a file, with the newest result of each of at most 100 keys. A lost or
+damaged file only costs a new measurement. `EmbeddingCalibrationKey.For(space, deviceIds, conditions)` makes the key: name in `conditions` everything
+that makes an old result wrong, such as the driver version, the version of ONNX Runtime and the tuning. The key is a hash and shows none of the values.
+
 **How long will it take?** `EmbeddingSpeedEstimator.Estimate` (in `Engine`) gives the passages per second of a model on a device, also for a model
 that is not installed yet. It opens no device and no file:
 
@@ -592,7 +618,8 @@ with `IExecutionProviderModule.Shapes`, or `OnnxProviderTarget.Shapes` for a [pr
   file that has the size of the shape already works too. A graph with other fixed sizes, with sizes without a name or with a key/value cache as an input
   makes the device `Failed` with the error `NotSupportedException`.
 
-Tested on the processor. No NPU was tested, and the engine compiles nothing in advance: the provider does it when the session is opened. Example: the
+Tested on the processor. No NPU was tested. The provider compiles when the session is opened, unless the model was
+[prepared](#preparing-a-model-for-an-npu) before. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#fixed-input-sizes) of the package.
 
 **A graph per device.** Some devices need another form of the same graph, for example because they have no kernel for an operator and would
@@ -883,6 +910,7 @@ var options = new OnnxEmbeddingOptions { Devices = [ExecutionProviders.Provider(
   and returns one; without it the device fails with `EmbeddingDeviceUnavailable` (`ambiguous`), and with `missing` when none fits.
 - **`Kind`** also decides which limit of the [resource budget](#resource-budget) applies. Without a kind, the device counts as a GPU.
 - **Defaults are the safe ones**: one text per inference, one inference at a time, one session. `UsesBatches` and `AllowsConcurrentRuns` allow more.
+- **`PreparedModelsFolder`** loads only a model that was [prepared](#preparing-a-model-for-an-npu) for the device.
 - **`Shapes`** names the only input sizes of the device, as many NPUs need ("Fixed input sizes" under "Search by meaning"). Set `UsesBatches` with it:
   otherwise each inference has one text, and the other places of the shape are computed for nothing.
 - **Without `LibraryPath`** the provider is one the application has registered, or a part of ONNX Runtime, for example `CoreML`.
@@ -917,6 +945,72 @@ before the switches were set.
 library loads, its device is listed with the `AdapterLuid` of DXGI, every operator runs on the GPU, and the vectors are those of the processor. The process
 had no network connection four seconds after the load; its traffic was not recorded. The library writes a line to the console of the program, which the
 engine cannot stop. **No NPU and no other provider library has been tested.** The automatic tests use made-up libraries only.
+
+### Preparing a model for an NPU
+
+An NPU runs a graph that was compiled for it. That can take minutes and much memory, and the compiler of a vendor can end its process. So
+`OnnxModelPreparation` does it before the model is used, in a helper process, and tries the result out. The application decides when; the engine
+never starts it by itself.
+
+```csharp
+var target = npu with { Shapes = EmbeddingInputShapes.For(model.MaxInputTokens), UsesBatches = true };
+using ModelFolderLease folder = await source.OpenModelAsync(model.Id, ct) ?? throw new FileNotFoundException(model.Id);
+
+// Reads and compares files: not on the thread of a window.
+ModelPreparation? prepared = await Task.Run(() => OnnxModelPreparation.Find(model, folder, target, cacheFolder));
+prepared ??= await OnnxModelPreparation.RunAsync(model, folder, target, new ModelPreparationOptions(cacheFolder), progress, ct);
+
+if (prepared.State == ModelPreparationState.Ready)
+{
+    devices.Add(ExecutionProviders.Provider(target with { PreparedModelsFolder = cacheFolder }));
+}
+```
+
+**`PreparedModelsFolder` is the switch.** A device with it loads only a prepared model and otherwise fails with `EmbeddingDeviceNotPrepared`; then the
+next device is tried. Without it everything is as before: the provider gets the model as it is and may compile it in your process, at every load.
+
+| Result | Meaning | Kept |
+|---|---|---|
+| `Ready` | every shape was compiled, loaded again and gives the vectors of the processor | yes |
+| `Unsuitable` | the model does not fit the device; the reason is in `Problem`. Trying again gives the same | yes |
+| `Failed` | it could not be found out: the device or the library is missing, or the helper crashed or took too long | no; an older result stays |
+
+`PreparedShape` has the values of each shape: the time to compile, the time of a full batch, the smallest cosine to the processor, and the part of the
+computing time that the provider itself had. The last one matters: a provider can leave most operators to the processor without an error.
+
+| Reason of `EmbeddingPreparationFailed` | Meaning |
+|---|---|
+| `start` | the helper did not start |
+| `crash`, `time`, `answer` | the helper ended without an answer, needed longer than `Timeout` (60 minutes), or its result is damaged |
+| `input` | an input cannot have a fixed size, for example the key/value cache of a model that generates text |
+| `not-compiled` | the provider compiled nothing. It would do so at every load, or needs no preparation at all, as WebGPU |
+| `vectors` | the cosine is below `MinCosine` (0.99). Lower it only when your `IDeviceVectorPolicy` accepts such a device |
+| `provider-share` | the provider had less than `MinProviderShare` (0.5) of the computing time |
+| `shapes` | a text gets another vector in another shape (cosine below 0.999); every load would refuse that |
+
+The vectors are compared with the short test texts of the engine. Texts the tokenizer cannot encode are left out; when none is left, the result is
+`Failed` with `EmbeddingProbeTextsFailed`.
+
+- **The cache folder belongs to the application**, outside the models folder. A compiled model is code that the device runs: only the application may
+  be able to write there. The checksums of all its files are compared before each load. A changed file gives `EmbeddingDeviceNotPrepared` with
+  the reason `changed`; the others are `missing` and `unsuitable`.
+- **When to prepare again.** A result belongs to the bytes of the model and its weights, the provider library, the version of ONNX Runtime, the options
+  and the shapes. When one of them changes, nothing is found. A new driver, or a new version of a file that the library loads in turn, is not
+  noticed; the device check at each load still compares the vectors. Results for older versions stay in the folder: delete them when no model is
+  loaded, or delete the whole folder.
+- **A provider with a cache of its own** (for example `ModelCacheDirectory` of CoreML) does not write a file of ONNX Runtime. Name its option in
+  `OnnxProviderTarget.CacheFolderOption`: it then gets a folder per model and shape. A provider that changes its files at every load cannot be used.
+- **The helper** is this package, started with the .NET host of the app. A self-contained or single-file app has none: set
+  `Helper = OnnxHelperCommand.ThisApplication` and call `OnnxHelper.RunIfRequested(args)` first in `Main`, and return when it is true. Without the call, a
+  second instance of the app starts. An app that uses the PDF helper too calls both.
+- The helper gets data only, no code of the application. So the target must name one device alone: a `pick` function does not reach the helper, and
+  neither does a library that only the application has registered (set `LibraryPath`).
+- An `IModelGraphSource` works with a prepared device when it returns a file. Prepare that file: call `RunAsync` with a definition whose `ModelFile`
+  names it. A graph in memory cannot be prepared.
+- Each shape needs its own copy of the compiled model on the disk.
+
+**No NPU has been tested.** The automatic tests use the processor in place of the NPU, and a made-up helper for crashes, hangs and damaged results.
+
 ## Models of your own
 
 `OnnxEmbeddingModels` has seven definitions. For any other embedding model in ONNX form, `EmbeddingModelReader` reads the definition from the files of the model:

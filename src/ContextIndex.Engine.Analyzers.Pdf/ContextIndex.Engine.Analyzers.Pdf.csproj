@@ -25,6 +25,10 @@
     <PackageReference Include="PdfPig" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The helper process: Embeddings.Onnx starts itself in the same way. -->
+    <Compile Include="..\Shared\DotnetHostCommand.cs;..\Shared\WindowsJob.cs" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="ContextIndex.Engine.Analyzers.Pdf.Tests" />
   </ItemGroup>
 </Project>

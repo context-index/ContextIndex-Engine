@@ -15,6 +15,9 @@ internal interface IProviderRuntime
 
     IReadOnlyList<ProviderDevice> Devices();
 
+    /// <summary>The version of the native ONNX Runtime. It is also that of the providers that are a part of it.</summary>
+    string Version => OnnxTelemetry.DisableEvents().GetVersionString();
+
     /// <summary>Adds a provider that is a part of ONNX Runtime and lists no devices.</summary>
     void AppendBuiltIn(SessionOptions options, string providerName, IReadOnlyDictionary<string, string> providerOptions);
 }
@@ -118,6 +121,8 @@ internal sealed class ProviderLibraryRegistry(IProviderRuntime runtime)
         }
     }
 
+    public string RuntimeVersion() => Use(() => runtime.Version);
+
     /// <summary>What the file says about telemetry. Nothing is loaded.</summary>
     public EmbeddingLibraryTelemetry Telemetry(string path)
     {
@@ -170,7 +175,7 @@ internal sealed class ProviderLibraryRegistry(IProviderRuntime runtime)
         }
     }
 
-    private static FileStream Open(string path)
+    internal static FileStream Open(string path)
     {
         try
         {
