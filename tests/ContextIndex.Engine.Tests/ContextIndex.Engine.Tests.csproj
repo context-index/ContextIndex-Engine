@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine\ContextIndex.Engine.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
+    <ProjectReference Include="..\ContextIndex.Engine.OtherApp\ContextIndex.Engine.OtherApp.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Text\chunking-golden.json" LogicalName="chunking-golden.json" />

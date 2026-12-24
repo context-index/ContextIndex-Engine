@@ -7,6 +7,7 @@ using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Resources;
+using ContextIndex.Engine.Runs;
 
 namespace ContextIndex.Engine.Embeddings;
 
@@ -378,7 +379,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         {
             return false;
         }
-        var wait = _options.Budget.WaitAsync(WorkKind.Embedding, _stop.Token);
+        var wait = _options.Budget.WaitAsync(WorkKind.Embedding, _options.Progress, _stop.Token);
         if (wait.IsCompletedSuccessfully)
         {
             wait.GetAwaiter().GetResult();
@@ -528,6 +529,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         batch.Attempts++;
         device.Begin(attempt.Started);
         _attempts.Add(attempt);
+        _options.Progress?.Enter(EngineStage.Embed, device.Id);
         var executor = device.Executor!;
         // On the thread pool: an executor may compute before it returns its task.
         attempt.Task = Task.Run(() => ComputeAsync(attempt, executor), CancellationToken.None);
@@ -566,6 +568,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         _attempts.Remove(attempt);
         batch.Attempts--;
         device.End(ended);
+        _options.Progress?.Leave(EngineStage.Embed, device.Id);
         _held = false;
         if (attempt.Abandoned)
         {
@@ -587,6 +590,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
                     ? EmbeddingDeviceState.Lost
                     : EmbeddingDeviceState.Failed;
             }
+            _options.Progress?.SetDeviceState(device.Id, device.State);
             _lastFailure = failure;
             if (batch.Attempts == 0)
             {
@@ -610,7 +614,9 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         _untakenTexts += done.Length;
         _results.Writer.TryWrite(done);
         var tokens = done.Sum(item => (long)item.Result.Tokens);
-        device.Count(done.Length, done.Count(item => item.Result.Error is null), tokens);
+        var passages = done.Count(item => item.Result.Error is null);
+        device.Count(done.Length, passages, tokens);
+        _options.Progress?.AdvanceDevice(device.Id, passages);
         Tell(new EmbeddingBatchCompletion(device.Id, done.Length, tokens, duration, null));
     }
 
@@ -669,6 +675,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         foreach (var attempt in _attempts)
         {
             attempt.Device.End(now);
+            _options.Progress?.Leave(EngineStage.Embed, attempt.Device.Id);
         }
         PublishDevices();
         if (_source is not null)
@@ -694,6 +701,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         DeviceWork = work.AsReadOnly();
         foreach (var device in work)
         {
+            _options.Progress?.SetDeviceState(device.DeviceId, device.State);
             _options.Events?.Publish(new EmbeddingDeviceMeasured(device.DeviceId, device.Passages, device.Tokens, device.Busy, device.State));
         }
     }

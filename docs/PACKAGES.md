@@ -42,8 +42,8 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
-| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, `IndexRunMonitor` (the live progress of a run, see [Watching a run](#watching-a-run)), the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
+| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `FileWriteLease` (one run per collection across processes), `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); optional: keyword index in memory only, secure delete, untrusted schema, a copy before a reset (see [Nothing readable in the file](#nothing-readable-in-the-file)); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file; `SqliteConversationStore`: conversations of the chat in an SQLite file (see [Chat](#chat)) | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
@@ -348,13 +348,73 @@ before it again (`SyncResult.Resumed`), so a change made to one of them after th
 **Sources of a collection.** The store's meta keeps the ids of the sources that were synchronised (`engine.collection.<id>.sources`). A run gets
 all sources of its collection. For a run over a part of them, set `IndexRunOptions.KeepUnlistedSources`.
 
-**Several processes.** The default write lease works inside one process. When several processes open the same index, the host sets
-`IndexPipelineOptions.WriteLease`.
+**Several processes.** The default write lease works inside one process. When several processes open the same index, every one of them sets
+`IndexPipelineOptions.WriteLease`, or calls `UseWriteLease` of the builder, with a `FileWriteLease` on the same folder:
+
+```csharp
+var lease = new FileWriteLease(Path.Combine(indexFolder, "leases"));
+await using var engine = await EngineBuilder.Create().UseStore(store).UseWriteLease(lease).OpenAsync();
+```
+
+A second run on a collection then ends `Cancelled` with `IndexingElsewhere`, also when the first one is in another process. The lease is a lock
+of the operating system on an open file. It is free as soon as the holder disposes it or its process ends, also after a crash. The
+empty files stay in the folder and mean nothing without a lock; do not delete them while a process may use the folder. A host can use the lease
+for its own work too:
+
+```csharp
+var result = await lease.AcquireAsync("my-app", "settings", TimeSpan.FromSeconds(10), ct);   // TryAcquireAsync does not wait
+if (result.Lease is null) { return; }                                                       // still held by another process
+await using (result.Lease) { /* the only writer */ }
+```
+
+A folder that cannot be written, or a file system without locks, is the error `WriteLeaseUnavailable` and never a granted lease. Limits:
+`docs/LIMITS.md`, "Write lease between processes". With PostgreSQL use `PostgreSqlWriteLease`, which also works between computers.
 
 **Not part of the run:** embeddings. New passages are pending in the store (`GetPendingEmbeddingsPageAsync`). With
 `EngineBuilder.UseEmbeddings(provider)`, `IndexEngine.SyncAsync` embeds them after a completed run. When that fails, the run stays
 completed: `IndexRunResult.Warnings` has `EmbeddingIncomplete`, and the next call tries again. Without it, the host calls
 `CollectionEmbedder` itself or searches by words only.
+
+## Watching a run
+
+`IndexRunMonitor` shows how far a run is while it works. The application creates one, gives it to the run and reads it whenever it wants to,
+for example four times a second from a timer of its window:
+
+```csharp
+var monitor = new IndexRunMonitor();
+var run = engine.SyncAsync("notes", run: new IndexRunOptions { Monitor = monitor }, cancellationToken: ct);
+...
+IndexRunSnapshot now = monitor.GetSnapshot();                       // from any thread, at any time
+StageProgress? embedding = now.Find(EngineStage.Embed);             // Done, Total, State, Workers
+```
+
+| Value | Meaning |
+|---|---|
+| `State` | `Waiting` (no run yet), `Working`, `Paused` (the resource budget makes it wait), `Completed`, `Failed`, `Cancelled` |
+| `Stage` | the stage that started work last. Documents are read, cut and written in turn, so it changes often between these |
+| `SourceId`, `SourceNumber`, `SourceCount` | the source it works on, "2 of 5" |
+| `Counts` | what is committed (`RunCounts`) |
+| `Stages` | for every stage of the run: state, `Done`, `Total`, `Unit` (documents or passages) and `Workers`, the pieces of work that run now |
+| `Devices` | for every device that computed vectors: passages, running batches, and whether it still works |
+
+- **Totals.** `Parse` counts every document the run is finished with, also unchanged ones, and has a total as soon as a source is listed. With
+  several sources it grows until the last one is listed (`IsTotalFinal`). `Embed` counts the passages that have a vector or failed; its total is
+  known when it starts. For `Chunk`, `Write` and `Facts` nobody can know the total before the end: it is null.
+- **One picture.** With `EngineBuilder.UseEmbeddings` the monitor shows the run and the embedding after it as one, and so it does for a rebuild
+  (`RebuildOptions.Monitor`). When the embedding stops early, its stage is `Failed` and the run `Completed`, as in the journal.
+- **Cost.** A report of the engine takes a short lock and allocates nothing. The engine calls nothing of the application, so a slow window cannot slow
+  a run down. `GetSnapshot` makes an object only when something has changed since the last call. For the total of `Embed`, the pending passages are
+  read once more; without a monitor they are not.
+- **One run at a time.** A monitor can be used again after a run and shows its end until then. A run whose monitor is in use throws
+  `InvalidOperationException` and does not start. With the scheduler, wrap `EngineRunExecutor` and set the monitor in `ScheduledRun.Options`.
+- **Devices.** The ids are those of the application. With a pool ([Several devices](#several-devices)) each device shows its running batches. A provider
+  that spreads the work itself says only afterwards which device it was: then `DeviceProgress.Workers` is 0.
+- **An index loop of the application.** `IndexRunner.RunMonitoredAsync` starts and ends the run in the monitor; `IndexRunContext.Progress` takes the
+  totals. Without a runner: `monitor.Start(runId, collectionId)`, give the reporter to `CollectionEmbedderOptions.Progress` or
+  `EmbeddingDispatcherOptions.Progress`, and call `End` in any case.
+
+A snapshot holds the ids of the application, numbers and states, and no document key, path or text. `IProgress<IndexProgress>` stays: it calls the
+application after every commit.
 
 ## Reading sections and lines
 
@@ -596,7 +656,7 @@ weights of the model.
 |---|---|
 | `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid`. A second argument, `EmbeddingTokenizerIds`, keeps the ids of older versions ("Token ids of older versions") |
 | `VectorPooling` | `Pool` (mean, first or last token), `Finish` (cut, then normalise; null for a vector that cannot be used) and `CosineSimilarity`, with checked arguments |
-| `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`, `Measure` the speed of the device. The application chooses the device, the batches and the memory; errors have the codes of the provider |
+| `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`, `CheckDevice` compares the device with vectors of the application ("A device check with texts of the application"), `Measure` the speed of the device. The application chooses the device, the batches and the memory; errors have the codes of the provider |
 | `EmbeddingProbes` | `KeyFor` (the key of the probe vectors of a space) and `Compare` (the smallest cosine; 0 when they cannot be compared) |
 | `OnnxRuntimeSetup.Prepare` | for an `InferenceSession` of the application: switches the telemetry off and checks the native library. Call it before every session |
 
@@ -617,6 +677,27 @@ The building blocks give the same ids and vectors as the provider. Only the sess
 in the changelog under "Index rebuild required". The provider also cuts a text at 256 characters per allowed token before it encodes it;
 `Encode` does not, so an application cuts very long texts itself. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#below-the-provider) of the package.
+
+**A device check with texts of the application.** An application that chooses its devices itself can check one with texts like those it embeds.
+`session.CheckDevice(texts, stored)` computes them and returns an `EmbeddingDeviceCheck`. It blocks the calling thread, stores nothing and decides nothing.
+
+| Member | What it says |
+|---|---|
+| `Stored` | the lowest and the mean cosine of the vectors of the device, each text alone, against those of the `EmbeddingProbeRecord`. Null without a record |
+| `Batched` | the same for the vector of a text alone against the one it gets in a batch, on this device. Null when no two texts shared a batch |
+| `Current` | the texts with the vectors of this device, to be stored as the next record. Null when a text has no usable vector |
+| `Identity` | the versions of ONNX Runtime, the operating system, the driver and DirectML, and the instruction set of the processor. `OnnxEmbeddingSession.ProbeIdentity` has it without a check |
+
+- Both cosines come with the number of texts behind them. Put the limit on `Min`: one wrong vector hardly changes `Mean`.
+- `ToComparison()` hands `Stored` to an `IDeviceVectorPolicy`, for example `DeviceVectorPolicies.RefuseBelow(0.999)`.
+- A device that fits in `Stored` and not in `Batched` gives other vectors in batches: embed one text at a time there. The provider asks for 0.99999.
+- **When to check again** is up to the application: for example when the stored `Identity` is no longer equal to `ProbeIdentity`, or after some time.
+  The identity does not say which computer it is, and the driver is known for DirectML devices only ([LIMITS.md](LIMITS.md)).
+- The record must have the same texts in the same order, otherwise the call is refused. A text without a usable vector counts as 0.
+- `EmbeddingDeviceCheckOptions.MaxTokens` cuts long texts where the application cut them when it stored the vectors; `MaxBatchTokens` is the size of the batches.
+- With records of several devices, compare `Current` with each one (`EmbeddingProbeRecord.CompareWith`). That needs no further inference.
+
+Example: the [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#checking-a-device-with-your-own-texts) of the package.
 
 **One inference at a time.** DirectML does not support several inferences of one session at the same time. `IExecutionProviderModule` says so with
 `AllowsConcurrentRuns`; a device of the host that does not have the member allows them. Where it is false, the inferences of an
@@ -651,7 +732,11 @@ decides and stores nothing here: both records can be written as JSON to a store 
 - **`Fastest` is null when there is no clear winner**: keep the device in use. Two devices of about the same speed usually give null.
 - The comparison ends after `TimeLimit` (90 seconds, the loading of the models included). The complete rounds count then; with fewer than three there is no winner. On
   a slow device take fewer or shorter texts, or a longer limit.
-- A device that fails, or returns an error for one of the texts, is in `Failures`, and the others go on.
+- With `WarmUpTimeLimit` the warm-up has a limit of its own, and `TimeLimit` begins after it. A slow load then takes no time from the rounds. A warm-up
+  that takes longer ends the comparison without a round.
+- A device that fails, or returns an error for one of the texts, is in `Failures`, and the others go on. With `StopAtFirstFailure` the comparison ends
+  there and has no winner. `Exceptions` has the original exception by the id of the device. Its message can contain paths and other private values: decide what
+  of it goes into a log. `System.Text.Json` and `JsonCalibrationStore` leave it out.
 
 | Not part of it | Who does it |
 |---|---|

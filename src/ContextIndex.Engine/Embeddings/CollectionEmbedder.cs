@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Resources;
+using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Searching;
 using ContextIndex.Engine.Storage;
 
@@ -41,6 +42,13 @@ public sealed record CollectionEmbedderOptions
     /// <see cref="EmbeddingPoolPlan.BatchTexts"/> gets the <see cref="IEmbeddingProvider.PreferredBatchSize"/> of the provider. Null (the default): no pool.
     /// </summary>
     public IEmbeddingScheduler? Scheduler { get; init; }
+
+    /// <summary>
+    /// Shows the run while it works (<see cref="EngineStage.Embed"/>): <see cref="IndexRunContext.Progress"/>, or that of
+    /// <see cref="IndexRunMonitor.Start"/>, which the caller also ends. The embedder then counts the pending passages first, for the total, which reads
+    /// them once more. Null: nobody watches.
+    /// </summary>
+    public IndexRunReporter? Progress { get; init; }
 
     /// <summary>Whether equal passages share their vectors. Off when the stored vectors come from another engine format.</summary>
     internal bool ReuseStoredVectors { get; init; } = true;
@@ -123,6 +131,24 @@ public sealed class CollectionEmbedder
     public async Task<CollectionEmbeddingResult> RunAsync(
         string collectionId, Guid? runId = null, CancellationToken cancellationToken = default)
     {
+        _options.Progress?.BeginStage(EngineStage.Embed);
+        try
+        {
+            var result = await EmbedAsync(collectionId, runId, cancellationToken);
+            _options.Progress?.EndStage(EngineStage.Embed, RunProgressState.Completed);
+            return result;
+        }
+        catch (Exception exception)
+        {
+            _options.Progress?.EndStage(
+                EngineStage.Embed,
+                exception is OperationCanceledException && cancellationToken.IsCancellationRequested ? RunProgressState.Cancelled : RunProgressState.Failed);
+            throw;
+        }
+    }
+
+    private async Task<CollectionEmbeddingResult> EmbedAsync(string collectionId, Guid? runId, CancellationToken cancellationToken)
+    {
         CollectionId.ThrowIfInvalid(collectionId);
         collectionId = await CollectionVersions.ResolveAsync(_store, collectionId, cancellationToken);
         var space = _provider.Space;
@@ -140,8 +166,15 @@ public sealed class CollectionEmbedder
             result = result with { Reused = await _store.ReuseEmbeddingsAsync(collectionId, space.Id, cancellationToken) };
         }
 
+        long? pending = null;
+        if (_options.Progress is { } progress)
+        {
+            pending = await CountPendingAsync(collectionId, cancellationToken);
+            progress.SetTotal(EngineStage.Embed, result.Reused + pending);
+            progress.Advance(EngineStage.Embed, result.Reused);
+        }
         if (_options.Scheduler is { } scheduler && _provider is IEmbeddingPoolSource source
-            && await PlanAsync(scheduler, source, collectionId, cancellationToken) is { } plan)
+            && await PlanAsync(scheduler, source, pending ?? await CountPendingAsync(collectionId, cancellationToken), cancellationToken) is { } plan)
         {
             return await RunPoolAsync(scheduler, source, plan, collectionId, runId, result, cancellationToken);
         }
@@ -152,7 +185,7 @@ public sealed class CollectionEmbedder
             long? cursor = null;
             do
             {
-                await _options.Budget.WaitAsync(WorkKind.Embedding, cancellationToken);
+                await _options.Budget.WaitAsync(WorkKind.Embedding, _options.Progress, cancellationToken);
                 var page = await _store.GetPendingEmbeddingsPageAsync(
                     collectionId, space.Id, cursor, Math.Clamp(_provider.PreferredBatchSize, 1, MaxPageSize), cancellationToken);
                 cursor = page.NextCursor;
@@ -162,6 +195,7 @@ public sealed class CollectionEmbedder
                 }
                 var started = _options.TimeProvider.GetTimestamp();
                 IReadOnlyList<EmbeddingResult> vectors;
+                _options.Progress?.Enter(EngineStage.Embed);
                 try
                 {
                     vectors = await _provider.EmbedAsync(
@@ -172,11 +206,13 @@ public sealed class CollectionEmbedder
                 finally
                 {
                     busy += _options.TimeProvider.GetElapsedTime(started);
+                    _options.Progress?.Leave(EngineStage.Embed);
                 }
                 if (vectors.Count != page.Items.Count)
                 {
                     throw new InvalidOperationException("The embedding provider returned another number of results than texts.");
                 }
+                ReportDevices(vectors);
                 result = await StoreAsync(collectionId, space, [.. page.Items.Select(item => item.ChunkId)], vectors, result, cancellationToken);
                 _options.PageStored?.Invoke(result);
             }
@@ -192,9 +228,23 @@ public sealed class CollectionEmbedder
         return result;
     }
 
-    /// <summary>Asks the scheduler. Null: the run works without a pool, also when nothing is pending or the scheduler threw.</summary>
-    private async ValueTask<EmbeddingPoolPlan?> PlanAsync(
-        IEmbeddingScheduler scheduler, IEmbeddingPoolSource source, string collectionId, CancellationToken cancellationToken)
+    /// <summary>A provider that spreads the work itself says afterwards which device did it. A pool reports its devices itself.</summary>
+    private void ReportDevices(IReadOnlyList<EmbeddingResult> results)
+    {
+        if (_options.Progress is not { } progress)
+        {
+            return;
+        }
+        for (var i = 0; i < results.Count; i++)
+        {
+            if (results[i] is { DeviceId: { } deviceId, Error: null })
+            {
+                progress.AdvanceDevice(deviceId);
+            }
+        }
+    }
+
+    private async ValueTask<long> CountPendingAsync(string collectionId, CancellationToken cancellationToken)
     {
         long pending = 0;
         long? cursor = null;
@@ -205,6 +255,13 @@ public sealed class CollectionEmbedder
             cursor = page.NextCursor;
         }
         while (cursor is not null);
+        return pending;
+    }
+
+    /// <summary>Asks the scheduler. Null: the run works without a pool, also when nothing is pending or the scheduler threw.</summary>
+    private async ValueTask<EmbeddingPoolPlan?> PlanAsync(
+        IEmbeddingScheduler scheduler, IEmbeddingPoolSource source, long pending, CancellationToken cancellationToken)
+    {
         if (pending == 0)
         {
             return null;
@@ -233,14 +290,14 @@ public sealed class CollectionEmbedder
         // The dispatcher reads the passages on another thread than this one, which stores the vectors: the store has one caller at a time.
         using var storeTurn = new SemaphoreSlim(1, 1);
         // Before the pool is opened, as the devices need memory.
-        await _options.Budget.WaitAsync(WorkKind.Embedding, cancellationToken);
+        await _options.Budget.WaitAsync(WorkKind.Embedding, _options.Progress, cancellationToken);
         var started = _options.TimeProvider.GetTimestamp();
         try
         {
             await using var pool = await source.OpenPoolAsync(plan.Devices, cancellationToken);
             var dispatcher = new EmbeddingDispatcher(pool, scheduler, plan, new EmbeddingDispatcherOptions
             {
-                Budget = _options.Budget, Events = PoolEvents, TimeProvider = _options.TimeProvider,
+                Budget = _options.Budget, Events = PoolEvents, TimeProvider = _options.TimeProvider, Progress = _options.Progress,
             });
             await foreach (var batch in dispatcher.RunAsync(ReadPendingAsync(collectionId, space, storeTurn, cancellationToken), cancellationToken))
             {
@@ -316,6 +373,7 @@ public sealed class CollectionEmbedder
             embeddings.Add(new ChunkEmbedding(chunks[i], vectors[i].Vector));
         }
         await _store.StoreEmbeddingsAsync(collectionId, space.Id, embeddings, cancellationToken);
+        _options.Progress?.Advance(EngineStage.Embed, chunks.Count);
         return result with
         {
             Embedded = result.Embedded + embeddings.Count,

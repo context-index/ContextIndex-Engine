@@ -123,7 +123,7 @@ public sealed class IndexEngine : IAsyncDisposable
     /// <item>With <see cref="EngineBuilder.UseEmbeddings"/> the pending passages are embedded after a completed run; the result says what came
     /// of it and the run stays completed.</item>
     /// <item>With <see cref="RebuildPolicy.Automatic"/> a collection of another engine format is rebuilt instead; <paramref name="run"/> and
-    /// <paramref name="progress"/> are then not used.</item>
+    /// <paramref name="progress"/> are then not used, except <see cref="IndexRunOptions.Monitor"/>.</item>
     /// </list>
     /// </summary>
     /// <param name="collectionId">A collection of <see cref="SetCollection"/>.</param>
@@ -146,13 +146,19 @@ public sealed class IndexEngine : IAsyncDisposable
                 if (_options.Rebuild.Policy == RebuildPolicy.Automatic && store.OpenMode == StoreOpenMode.ReadWrite
                     && !IndexPipeline.IsCurrent(await CollectionVersions.ReadOrDefaultAsync(store, collectionId, token)))
                 {
-                    var rebuilt = await RunRebuildAsync(collection, store, opened, _options.Rebuild, null, token);
+                    var rebuilt = await RunRebuildAsync(collection, store, opened, _options.Rebuild with { Monitor = run?.Monitor ?? _options.Rebuild.Monitor }, null, token);
                     return rebuilt is { IsSwapped: true, Embeddings: { } embedded } ? WithEmbeddings(rebuilt.Run, embedded) : rebuilt.Run;
                 }
                 var pipeline = new IndexPipeline(store, opened, _journal, _options.Indexing);
-                var result = await pipeline.RunAsync(collectionId, collection.Sources, run, progress, token);
-                return _embeddings is not null && result.Run.State == IndexRunState.Completed
-                    ? await EmbedAsync(_embeddings, store, collectionId, result, token)
+                if (_embeddings is null)
+                {
+                    return await pipeline.RunAsync(collectionId, collection.Sources, run, progress, token);
+                }
+                using var embedding = new EmbeddingAfterRun();
+                var result = await pipeline.RunAsync(
+                    collectionId, collection.Sources, (run ?? new IndexRunOptions()) with { Embedding = embedding }, progress, token);
+                return result.Run.State == IndexRunState.Completed
+                    ? await EmbedAsync(_embeddings, store, collectionId, result, embedding.Progress, token)
                     : result;
             },
             cancellationToken);
@@ -160,7 +166,8 @@ public sealed class IndexEngine : IAsyncDisposable
 
     /// <summary>The documents are committed already: whatever happens here becomes a warning of the run.</summary>
     private async ValueTask<IndexRunResult> EmbedAsync(
-        IEmbeddingProvider provider, IndexStoreBase store, string collectionId, IndexRunResult result, CancellationToken cancellationToken)
+        IEmbeddingProvider provider, IndexStoreBase store, string collectionId, IndexRunResult result, IndexRunReporter? progress,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -171,6 +178,7 @@ public sealed class IndexEngine : IAsyncDisposable
                 AllowSpaceChange = _allowSpaceChange,
                 Budget = _options.Indexing.Budget,
                 Scheduler = _scheduler,
+                Progress = progress,
             });
             // On the thread pool: a local model may work synchronously.
             var embedded = await Task.Run(() => embedder.RunAsync(collectionId, result.Run.Id, cancellationToken), cancellationToken);
