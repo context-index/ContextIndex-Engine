@@ -118,10 +118,10 @@ internal static class FullText
     }
 
     /// <summary>
-    /// The tsquery literal of one query term: its word, or its words as a phrase. Null when it has none, or when one of them is not in
-    /// the index or has no stem.
+    /// The tsquery literal of one query term: its word, or its words as a phrase. With <paramref name="prefix"/> the last word is the
+    /// beginning of a word. Null when it has none, or when one of them is not in the index or has no stem.
     /// </summary>
-    public static string? Phrase(List<string> words, IReadOnlyDictionary<string, string>? stems)
+    public static string? Phrase(List<string> words, IReadOnlyDictionary<string, string>? stems, bool prefix = false)
     {
         var terms = new List<string>(words.Count);
         foreach (var word in words)
@@ -134,7 +134,7 @@ internal static class FullText
             // A term holds only word characters and the separator of TextLanguage: nothing to escape.
             terms.Add("'" + term + "'");
         }
-        return terms.Count == 0 ? null : string.Join(" <-> ", terms);
+        return terms.Count == 0 ? null : string.Join(" <-> ", terms) + (prefix ? ":*" : "");
     }
 
     private static bool IsIndexable(string term) =>

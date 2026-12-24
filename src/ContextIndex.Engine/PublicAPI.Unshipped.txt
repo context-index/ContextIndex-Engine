@@ -554,8 +554,14 @@ ContextIndex.Engine.Searching.HybridSearchOptions.Equals(ContextIndex.Engine.Sea
 ContextIndex.Engine.Searching.HybridSearchOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
 ContextIndex.Engine.Searching.HybridSearchOptions.Events.init -> void
 ContextIndex.Engine.Searching.HybridSearchOptions.HybridSearchOptions() -> void
+ContextIndex.Engine.Searching.HybridSearchOptions.IsCommonTerm.get -> System.Func<string!, bool>?
+ContextIndex.Engine.Searching.HybridSearchOptions.IsCommonTerm.init -> void
+ContextIndex.Engine.Searching.HybridSearchOptions.KeywordPrefixTerms.get -> System.Func<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+ContextIndex.Engine.Searching.HybridSearchOptions.KeywordPrefixTerms.init -> void
 ContextIndex.Engine.Searching.HybridSearchOptions.KeywordTerms.get -> System.Func<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
 ContextIndex.Engine.Searching.HybridSearchOptions.KeywordTerms.init -> void
+ContextIndex.Engine.Searching.HybridSearchOptions.LeaveOutCommonTerms.get -> bool
+ContextIndex.Engine.Searching.HybridSearchOptions.LeaveOutCommonTerms.init -> void
 ContextIndex.Engine.Searching.HybridSearchOptions.TimeProvider.get -> System.TimeProvider!
 ContextIndex.Engine.Searching.HybridSearchOptions.TimeProvider.init -> void
 ContextIndex.Engine.Searching.HybridSearchOptions.Trimmer.get -> ContextIndex.Engine.Vectors.VectorIndexTrimmer?
@@ -658,8 +664,14 @@ ContextIndex.Engine.Stores.StoreSetOptions.Events.get -> ContextIndex.Engine.Eve
 ContextIndex.Engine.Stores.StoreSetOptions.Events.init -> void
 ContextIndex.Engine.Stores.StoreSetOptions.IdleTimeout.get -> System.TimeSpan
 ContextIndex.Engine.Stores.StoreSetOptions.IdleTimeout.init -> void
+ContextIndex.Engine.Stores.StoreSetOptions.IsCommonTerm.get -> System.Func<string!, bool>?
+ContextIndex.Engine.Stores.StoreSetOptions.IsCommonTerm.init -> void
+ContextIndex.Engine.Stores.StoreSetOptions.KeywordPrefixTerms.get -> System.Func<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+ContextIndex.Engine.Stores.StoreSetOptions.KeywordPrefixTerms.init -> void
 ContextIndex.Engine.Stores.StoreSetOptions.KeywordTerms.get -> System.Func<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
 ContextIndex.Engine.Stores.StoreSetOptions.KeywordTerms.init -> void
+ContextIndex.Engine.Stores.StoreSetOptions.LeaveOutCommonTerms.get -> bool
+ContextIndex.Engine.Stores.StoreSetOptions.LeaveOutCommonTerms.init -> void
 ContextIndex.Engine.Stores.StoreSetOptions.MaxOpenStores.get -> int
 ContextIndex.Engine.Stores.StoreSetOptions.MaxOpenStores.init -> void
 ContextIndex.Engine.Stores.StoreSetOptions.MaxVectorBytes.get -> long

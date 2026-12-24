@@ -9,8 +9,18 @@ All packages share one version. A change of the index format is listed under "In
 
 ## Unreleased
 
-No change of public signatures, stored data or schema versions, and no index rebuild.
+New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
 
+### Changes
+
+- Beginnings of words in the keyword search: `KeywordQuery.PrefixTerms` (`ContextIndex.Engine.Abstractions`) finds *order* and *orders* for `ord` in the
+  SQLite, PostgreSQL and in-memory stores; `HybridSearchOptions.KeywordPrefixTerms` and `StoreSetOptions.KeywordPrefixTerms`
+  (`ContextIndex.Engine`) pass them on. Behind `ValueProtectingIndexStore` they find only whole words. `docs/PACKAGES.md`, "Search by words".
+- Common words (`ContextIndex.Engine`): `LeaveOutCommonTerms` of `HybridSearchOptions` and `StoreSetOptions` turns off that a hybrid search leaves them
+  out, and `IsCommonTerm` lets the application name such words, for hybrid and keyword searches. The defaults search as before.
+- The order of equal scores is documented and tested: store id, document id, passage id.
+- Contract tests (`ContextIndex.Engine.Testing`): the required tests now check `KeywordQuery.PrefixTerms`. A store of your own that does not
+  search them fails these tests until it does, or its factory says `IStoreFactory.FindsWordsByPrefix => false` when it finds whole words only.
 - `EmbeddingTokenizerIds.Preview4` (`ContextIndex.Engine.Embeddings.Onnx`) now also works for BPE files, not only for Unigram files: the ids are
   then exactly those of 0.1.0-preview.4, so an application can keep the vectors it stored for a model named under "Some models with a byte-level
   BPE tokenizer" of 0.1.0-preview.5. A file that 0.1.0-preview.4 refused has no such vectors and gives the reference ids with both values, so

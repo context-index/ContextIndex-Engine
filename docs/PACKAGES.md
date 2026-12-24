@@ -352,6 +352,62 @@ without the source being asked.
 A large document that is not valid UTF-8 only after the asked lines is read as UTF-8, while the index read all of it as Windows-1252: such
 lines can differ in their non-ASCII characters.
 
+## Search by words
+
+The keyword search finds whole words. Three options of `HybridSearchOptions` change which words are searched; `StoreSetOptions` has the same:
+
+| Option | Default | Effect |
+|---|---|---|
+| `KeywordPrefixTerms` | none | beginnings of words, searched besides `KeywordTerms`: `ord` finds *ord*, *order* and *orders* |
+| `LeaveOutCommonTerms` | on | leaves out common words, unless the query has no others. Off: every word is searched |
+| `IsCommonTerm` | none | the application says which words are common, for example with its list of stop words |
+
+```csharp
+var stopWords = new HashSet<string>(["the", "of", "and"], StringComparer.OrdinalIgnoreCase);
+var options = new EngineOptions
+{
+    Search = new HybridSearchOptions
+    {
+        // The user may still be typing the last word; after a space it is finished, and the empty text finds nothing.
+        KeywordPrefixTerms = text => [text.Split(' ')[^1]],
+        IsCommonTerm = stopWords.Contains,
+    },
+};
+```
+
+**Beginnings of words.** A host that calls the store itself sets `KeywordQuery.PrefixTerms`.
+
+- A passage needs only one term of either list. All words with the beginning count as occurrences of one term, and the ranking is the one a
+  single word in their place would have. A word in both lists counts in both, so the whole word scores higher than a longer one.
+- Of a term with several words only the last one is a beginning: `new ord` finds *new orders*, not *newest orders*.
+- The text is never query syntax. `*`, `"`, `'`, `:` and every other character that is not part of a word separates words.
+- Give the terms the normalisation of `KeywordTerms`: for Arabic text, `KeywordText.Normalize`.
+- `SqliteIndexStore` and `PostgreSqlIndexStore` find the same passages with the same scores. In PostgreSQL a beginning finds exact words only, not
+  their stems, also with a language. `ValueProtectingIndexStore` finds only whole words, because a keyed token says nothing about the beginning of
+  its word.
+- A store of your own that does not know `PrefixTerms` finds nothing for them; the contract tests of `ContextIndex.Engine.Testing` check it.
+
+**Common words.** Two rules, both off with `LeaveOutCommonTerms = false`:
+
+- The rule of the store counts passages: a word in more than a tenth of them, and in more than 10, is common. It is used only in a hybrid
+  search in which every passage can also be found by its meaning. A beginning is as common as all its words together.
+- `IsCommonTerm` is asked in every hybrid and keyword search, about the terms of `KeywordTerms` and never about beginnings of words. It gets a term
+  as `KeywordTerms` returned it, by default in the case the user typed, so compare without case.
+
+When nothing else is left, the common words are searched after all: *to be or not to be* finds its passages.
+
+**Order of equal scores.** The order of the results is stable: the same index and the same query always give the same order.
+
+1. Inside the keyword ranking and inside each vector ranking, equal scores are ordered by passage id (`ChunkId`), the lowest first. A search with
+   both fuses the ranks, so this order also decides which of two equal passages gets the better rank.
+2. In the results, equal scores are ordered by document id, then by passage id.
+3. In a `StoreSet`, the store id (compared ordinal) comes before both.
+
+The order of the collections, of the sources and of the stores in the query never matters. A document keeps its id when its content changes, and
+its new passages get higher ids than all others. Ids say in which order the index was written, not more: after `RebuildAsync`, or in
+an index that was built again, equal scores can be in another order. Two scores are equal when their numbers are; `SearchHit.Score` is relative to
+the best hit.
+
 ## Search by meaning
 
 `ContextIndex.Engine.Embeddings.Onnx` computes vectors on the machine of the user. Its parts fit together through small contracts in
@@ -2140,6 +2196,7 @@ GIN index. PostgreSQL's own parser would keep paths, host names and versions as 
 - Without a language, with an unknown one, or with one the server has no dictionary for, only exact words are searched.
 - Languages: ar, ca, da, de, el, en, es, et, eu, fi, fr, ga, hi, hu, hy, id, it, lt, ne, nl, no (nb, nn), pt, ro, ru, sr, sv, ta, tr, yi. Older servers
   have fewer dictionaries.
+- The beginning of a word (`KeywordQuery.PrefixTerms`) finds exact words, never stems.
 - Arabic marks and the tatweel are removed by the engine before the store sees the words (`KeywordText`), as for every store.
 - A language that changes while the text stays the same rewrites only the stems; chunks and vectors stay.
 
@@ -2195,7 +2252,7 @@ database encryption as well when that matters.
 
 **Search.** Keyword search finds whole words (letters, digits and marks; any case), ranks them as the store does without the decorator, and
 never sends a word of the query to the store. The store's stemming and language rules no longer apply: PostgreSQL finds *Häuser* only for
-*Häuser*, not for *Haus*. Vector search, hybrid search, filters and read snapshots work as without the decorator; the reader of a held
+*Häuser*, not for *Haus*. A term of `KeywordQuery.PrefixTerms` finds only the whole word. Vector search, hybrid search, filters and read snapshots work as without the decorator; the reader of a held
 snapshot decrypts too. The test projects run the contract tests of `ContextIndex.Engine.Testing` through the decorator over all three stores
 (`Protected…ContractTests`); use the same pattern for a decorator of your own.
 

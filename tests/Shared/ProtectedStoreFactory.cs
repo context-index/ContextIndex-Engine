@@ -28,6 +28,9 @@ public class ProtectedStoreFactory<TInner> : IStoreFactory
     /// <summary>The codec of the decorators.</summary>
     public IStoreValueCodec Codec => _codec;
 
+    /// <summary>The token of a word says nothing about its beginning.</summary>
+    public bool FindsWordsByPrefix => false;
+
     public IndexStoreBase Create(string storage) => new ValueProtectingIndexStore(Inner.Create(storage), _codec);
 
     /// <summary>A protected store on the same storage with another codec.</summary>

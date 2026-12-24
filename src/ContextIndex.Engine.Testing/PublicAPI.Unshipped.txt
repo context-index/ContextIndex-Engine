@@ -48,6 +48,7 @@ ContextIndex.Engine.Testing.IRunJournalFactory
 ContextIndex.Engine.Testing.IRunJournalFactory.Create(string! storage) -> ContextIndex.Engine.Runs.IRunJournal!
 ContextIndex.Engine.Testing.IStoreFactory
 ContextIndex.Engine.Testing.IStoreFactory.Create(string! storage) -> ContextIndex.Engine.Storage.IndexStoreBase!
+ContextIndex.Engine.Testing.IStoreFactory.FindsWordsByPrefix.get -> bool
 ContextIndex.Engine.Testing.IStoreFactory.MarkSchemaOutdatedAsync(string! storage, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.Testing.InMemoryIndexStore
 ContextIndex.Engine.Testing.InMemoryIndexStore.InMemoryIndexStore() -> void
@@ -130,6 +131,8 @@ ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Invalid_keys_ar
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Invalid_kinds_and_change_tokens_are_rejected() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Keys_that_differ_only_in_case_normalisation_or_spaces_stay_distinct() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Keyword_search_finds_arabic_through_normalised_search_text() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Keyword_search_finds_words_by_their_beginning() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Keyword_search_reads_every_term_as_text(string! term) -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Keyword_search_uses_terms_filters_and_orders_ties_deterministically() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Members_fail_before_open() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Meta_values_round_trip_and_null_removes() -> System.Threading.Tasks.Task!
@@ -146,6 +149,7 @@ ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.The_engine_vect
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Update_revisions_changes_only_the_token() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Upsert_with_identical_content_is_idempotent_and_keeps_chunks_and_vectors() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Valid_keys_are_stored_found_and_deleted_unchanged(string! name) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Words_with_the_same_beginning_count_as_one_term() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>
 ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_cancelled_at_any_stage_is_cancelled(ContextIndex.Engine.Events.EngineStage? stage) -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RunJournalContractTests<TFactory>.A_run_cancelled_while_its_start_is_written_is_cancelled() -> System.Threading.Tasks.Task!
