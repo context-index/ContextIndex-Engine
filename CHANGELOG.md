@@ -7,6 +7,17 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
+## Unreleased
+
+No change of public signatures, stored data or schema versions, and no index rebuild.
+
+- `EmbeddingTokenizerIds.Preview4` (`ContextIndex.Engine.Embeddings.Onnx`) now also works for BPE files, not only for Unigram files: the ids are
+  then exactly those of 0.1.0-preview.4, so an application can keep the vectors it stored for a model named under "Some models with a byte-level
+  BPE tokenizer" of 0.1.0-preview.5. A file that 0.1.0-preview.4 refused has no such vectors and gives the reference ids with both values, so
+  an application can use `Preview4` for all its models. **Changed:** if you already set `Preview4` for such a BPE model with 0.1.0-preview.5,
+  it had no effect there, and the vectors made since then have the reference ids: remove the setting, or embed the passages again.
+  The default stays `Reference`. `docs/PACKAGES.md`, "Token ids of older versions".
+
 ## 0.1.0-preview.5 (2026-12-24)
 
 New public API, no change of existing signatures, stored data or schema versions. An index rebuild is required only for the models under

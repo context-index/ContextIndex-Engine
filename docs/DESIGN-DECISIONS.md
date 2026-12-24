@@ -152,6 +152,15 @@ revision includes them.
 | C5 | The API key | A function, never a value in the options, so no text of a type can show it. The error text of a server is never passed on. |
 | C6 | What a model can do | The application says it. The package does not ask the server and does not guess from the name. |
 
+## 2026-12-24: token ids of 0.1.0-preview.4 for BPE files
+
+| # | Question | Decision |
+|---|---|---|
+| TI1 | A value of its own for BPE, or the one there is | `EmbeddingTokenizerIds.Preview4` for both kinds: it names a version, and an application wants all ids of that version. |
+| TI2 | `Preview4` for a file that version refused | The reference ids, not an error. No vectors were made with such a file, and an application can then use one value for all its models. |
+| TI3 | How exact the old ids are | Exact for every file and text, also where the old result makes no sense (a token for a text of which the normalizer leaves nothing). The tests compare with the released tokenizer, kept unchanged in the test project. |
+| TI4 | A model that already had `Preview4` with 0.1.0-preview.5 | Its BPE ids change, and the changelog says so. There the value had no effect, against its name; a third value for one preview would keep that mistake. |
+
 ## Proposals without a decision
 
 | Proposal | State |
