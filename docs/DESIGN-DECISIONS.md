@@ -259,6 +259,7 @@ Decided while it was built, each time with the safest default.
 | LP8 | The embedding after a completed run | Shown as part of the run. The end in the monitor is the state in the journal; a failed embedding is seen at its stage. |
 | LP9 | Where the monitor is given | For each run (`IndexRunOptions`, `RebuildOptions`), not for the engine: an engine can run several collections at once. |
 | LP10 | Times, speed and time left | Not part of it. The application has a clock and the numbers; the measured times are in `StageMeasured`. |
+
 ## 2026-12-24: options for comparing devices
 
 Decided while it was built, each time with the safest default.
@@ -283,6 +284,17 @@ Decided while it was built, each time with the safest default.
 | DP6 | Where the rule for the last batches belongs | In the scheduler (`IEmbeddingScheduler.Repeat`, with a default). It has the speeds, and the engine already handles its mistakes. `RepeatLastBatches` stays the switch, so a scheduler alone cannot cause double work. |
 | DP7 | The number of passages that are left | The dispatcher counts what it has read (`QueuedPassages`, `UnfinishedPassages`). It does not ask for a total: that can grow during a run, and the application knows it. |
 | DP8 | `FastDevices` after a new plan | It keeps what it measured of a device with the same batch size and measures the others anew. |
+
+## 2026-12-24: addresses of the web search
+
+| # | Question | Decision |
+|---|---|---|
+| W1 | A rule in the engine, or a callback of the application | Both. The rule was there and stays the default: only public addresses, checked when the connection is opened and for every redirect. `ConnectionFilter` is asked after it. |
+| W2 | May the callback open an address the rule refuses | No, it can only refuse. A function that forgets one range would open metadata services and the own network to every search result. Servers in the own network are opened by name and port in `InternalTargets`, as before. |
+| W3 | A switch that opens the whole own network | None. A search result comes from a stranger and would reach every device there. |
+| W4 | When the callback is asked | For each new connection with the checked address, so an answer of the name server cannot change afterwards. Not for each request on an open connection: host and address are the same. |
+| W5 | A callback that throws | Nothing is connected, and the request fails with `WebRequestFailed`. |
+| W6 | The rule for other connections of an application | `WebAddresses.IsPublic`, in the web search package. The lists of ranges stay internal, so that they can grow. |
 
 ## Proposals without a decision
 

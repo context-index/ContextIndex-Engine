@@ -92,6 +92,9 @@ name 1,000 keys and 1,000 targets, and a page has at most `IndexStoreBase.MaxLis
 | `WebPageFetcherOptions.MaxTextLength` | 100,000 characters | the text is cut |
 | `WebPageFetcherOptions.MaxRedirects` | 5 | an error |
 
+Of the addresses of a name, at most 8 are tried. `ConnectionFilter` is asked for each new connection, not for each request: a connection is used
+again for up to 5 minutes, and closed after 30 seconds without a request.
+
 ## Chat models on a server
 
 | Option | Default | Above it |
