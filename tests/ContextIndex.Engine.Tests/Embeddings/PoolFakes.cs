@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using ContextIndex.Engine.Embeddings;
 
@@ -81,6 +82,7 @@ internal sealed class TestPool(IReadOnlyList<IEmbeddingExecutor> executors, bool
     private readonly SemaphoreSlim _changes = new(0);
     private volatile IReadOnlyList<IEmbeddingExecutor> _executors = executors;
     private volatile bool _joining = joining;
+    private int _waits;
 
     public IReadOnlyList<IEmbeddingExecutor> Executors => _executors;
 
@@ -101,8 +103,12 @@ internal sealed class TestPool(IReadOnlyList<IEmbeddingExecutor> executors, bool
         _changes.Release();
     }
 
+    /// <summary>How often a change was waited for. The run has seen a change when it waits for the next one.</summary>
+    public int Waits => Volatile.Read(ref _waits);
+
     public async ValueTask<bool> WaitForChangeAsync(CancellationToken cancellationToken = default)
     {
+        Interlocked.Increment(ref _waits);
         if (WaitFailure is not null)
         {
             throw WaitFailure;
@@ -132,6 +138,11 @@ internal sealed class TestScheduler(Func<EmbeddingRouteRequest, EmbeddingRoute>?
 
     public Action<EmbeddingBatchCompletion>? OnCompleted { get; init; }
 
+    /// <summary>The answers for the end of a run; null: the rule of the dispatcher.</summary>
+    public Func<EmbeddingRepeatRequest, EmbeddingRepeat>? OnRepeat { get; init; }
+
+    public ConcurrentQueue<EmbeddingRepeatRequest> RepeatRequests { get; } = [];
+
     /// <summary>The plan of a run; null: there is none.</summary>
     public Func<EmbeddingPoolRequest, EmbeddingPoolPlan?>? Plan { get; init; }
 
@@ -144,6 +155,12 @@ internal sealed class TestScheduler(Func<EmbeddingRouteRequest, EmbeddingRoute>?
             Requests.Add(request);
         }
         return route?.Invoke(request) ?? EmbeddingRoute.Automatic;
+    }
+
+    public EmbeddingRepeat Repeat(EmbeddingRepeatRequest request)
+    {
+        RepeatRequests.Enqueue(request);
+        return OnRepeat?.Invoke(request) ?? EmbeddingRepeat.Automatic;
     }
 
     public void Completed(EmbeddingBatchCompletion completion)

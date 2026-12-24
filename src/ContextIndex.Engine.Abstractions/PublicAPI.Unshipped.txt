@@ -355,6 +355,22 @@ ContextIndex.Engine.Embeddings.EmbeddingResult.Equals(ContextIndex.Engine.Embedd
 ContextIndex.Engine.Embeddings.EmbeddingResult.Error.get -> ContextIndex.Engine.EngineMessage?
 ContextIndex.Engine.Embeddings.EmbeddingResult.Tokens.get -> int
 ContextIndex.Engine.Embeddings.EmbeddingResult.Vector.get -> System.ReadOnlyMemory<float>
+ContextIndex.Engine.Embeddings.EmbeddingRepeat
+ContextIndex.Engine.Embeddings.EmbeddingRepeat.AskAgainAfter.get -> System.TimeSpan?
+ContextIndex.Engine.Embeddings.EmbeddingRepeat.Batch.get -> int?
+ContextIndex.Engine.Embeddings.EmbeddingRepeat.DeviceId.get -> string?
+ContextIndex.Engine.Embeddings.EmbeddingRepeat.EmbeddingRepeat() -> void
+ContextIndex.Engine.Embeddings.EmbeddingRepeat.Equals(ContextIndex.Engine.Embeddings.EmbeddingRepeat other) -> bool
+ContextIndex.Engine.Embeddings.EmbeddingRepeat.IsNone.get -> bool
+ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest
+ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest!
+ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.Batches.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingRunningBatch!>!
+ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.Batches.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingRunningBatch!>! Batches, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingExecutorLoad!>! Devices) -> void
+ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingExecutorLoad!>!
+ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.Devices.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.EmbeddingRepeatRequest(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingRunningBatch!>! Batches, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingExecutorLoad!>! Devices) -> void
+ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.Equals(ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest? other) -> bool
 ContextIndex.Engine.Embeddings.EmbeddingRoute
 ContextIndex.Engine.Embeddings.EmbeddingRoute.DeviceId.get -> string?
 ContextIndex.Engine.Embeddings.EmbeddingRoute.EmbeddingRoute() -> void
@@ -371,10 +387,27 @@ ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.EmbeddingRouteRequest(int T
 ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.Equals(ContextIndex.Engine.Embeddings.EmbeddingRouteRequest? other) -> bool
 ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.Holds.get -> int
 ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.Holds.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.QueuedPassages.get -> long
+ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.QueuedPassages.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.RemainingPassages.get -> long?
 ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.RemainingPassages.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.Texts.get -> int
 ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.Texts.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.UnfinishedPassages.get -> long?
+ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.UnfinishedPassages.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingRunningBatch!
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.Characters.get -> long
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.Characters.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.Deconstruct(out string! DeviceId, out int Texts, out long Characters, out System.TimeSpan Elapsed) -> void
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.DeviceId.get -> string!
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.DeviceId.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.Elapsed.get -> System.TimeSpan
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.Elapsed.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.EmbeddingRunningBatch(string! DeviceId, int Texts, long Characters, System.TimeSpan Elapsed) -> void
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.Equals(ContextIndex.Engine.Embeddings.EmbeddingRunningBatch? other) -> bool
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.Texts.get -> int
+ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.Texts.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingText
 ContextIndex.Engine.Embeddings.HardwareProfile
 ContextIndex.Engine.Embeddings.HardwareProfile.<Clone>$() -> ContextIndex.Engine.Embeddings.HardwareProfile!
@@ -427,6 +460,7 @@ ContextIndex.Engine.Embeddings.IEmbeddingProvider.Space.get -> ContextIndex.Engi
 ContextIndex.Engine.Embeddings.IEmbeddingScheduler
 ContextIndex.Engine.Embeddings.IEmbeddingScheduler.Completed(ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion! completion) -> void
 ContextIndex.Engine.Embeddings.IEmbeddingScheduler.PlanAsync(ContextIndex.Engine.Embeddings.EmbeddingPoolRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.EmbeddingPoolPlan?>
+ContextIndex.Engine.Embeddings.IEmbeddingScheduler.Repeat(ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest! request) -> ContextIndex.Engine.Embeddings.EmbeddingRepeat
 ContextIndex.Engine.Embeddings.IEmbeddingScheduler.Route(ContextIndex.Engine.Embeddings.EmbeddingRouteRequest! request) -> ContextIndex.Engine.Embeddings.EmbeddingRoute
 ContextIndex.Engine.Embeddings.IHardwareProfileStore
 ContextIndex.Engine.Embeddings.IHardwareProfileStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.HardwareProfile!>!>
@@ -552,6 +586,8 @@ ContextIndex.Engine.Events.EmbeddingSchedulerProblem.CompletedFailed = 2 -> Cont
 ContextIndex.Engine.Events.EmbeddingSchedulerProblem.DeviceBusy = 4 -> ContextIndex.Engine.Events.EmbeddingSchedulerProblem
 ContextIndex.Engine.Events.EmbeddingSchedulerProblem.DeviceUnknown = 3 -> ContextIndex.Engine.Events.EmbeddingSchedulerProblem
 ContextIndex.Engine.Events.EmbeddingSchedulerProblem.PlanFailed = 0 -> ContextIndex.Engine.Events.EmbeddingSchedulerProblem
+ContextIndex.Engine.Events.EmbeddingSchedulerProblem.RepeatFailed = 5 -> ContextIndex.Engine.Events.EmbeddingSchedulerProblem
+ContextIndex.Engine.Events.EmbeddingSchedulerProblem.RepeatInvalid = 6 -> ContextIndex.Engine.Events.EmbeddingSchedulerProblem
 ContextIndex.Engine.Events.EmbeddingSchedulerProblem.RouteFailed = 1 -> ContextIndex.Engine.Events.EmbeddingSchedulerProblem
 ContextIndex.Engine.Events.EngineEvent
 ContextIndex.Engine.Events.EngineEvent.EngineEvent() -> void
@@ -2097,10 +2133,17 @@ override ContextIndex.Engine.Embeddings.EmbeddingPoolRequest.ToString() -> strin
 override ContextIndex.Engine.Embeddings.EmbeddingResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.EmbeddingResult.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.EmbeddingResult.ToString() -> string!
+override ContextIndex.Engine.Embeddings.EmbeddingRepeat.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.ToString() -> string!
 override ContextIndex.Engine.Embeddings.EmbeddingRoute.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.ToString() -> string!
+override ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.ToString() -> string!
 override ContextIndex.Engine.Embeddings.HardwareProfile.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.HardwareProfile.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.HardwareProfile.ToString() -> string!
@@ -2479,6 +2522,14 @@ static ContextIndex.Engine.Embeddings.EmbeddingResult.Failure(ContextIndex.Engin
 static ContextIndex.Engine.Embeddings.EmbeddingResult.Success(System.ReadOnlyMemory<float> vector, int tokens = 0) -> ContextIndex.Engine.Embeddings.EmbeddingResult!
 static ContextIndex.Engine.Embeddings.EmbeddingResult.operator !=(ContextIndex.Engine.Embeddings.EmbeddingResult? left, ContextIndex.Engine.Embeddings.EmbeddingResult? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingResult.operator ==(ContextIndex.Engine.Embeddings.EmbeddingResult? left, ContextIndex.Engine.Embeddings.EmbeddingResult? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingRepeat.Automatic.get -> ContextIndex.Engine.Embeddings.EmbeddingRepeat
+static ContextIndex.Engine.Embeddings.EmbeddingRepeat.None.get -> ContextIndex.Engine.Embeddings.EmbeddingRepeat
+static ContextIndex.Engine.Embeddings.EmbeddingRepeat.NotBefore(System.TimeSpan time) -> ContextIndex.Engine.Embeddings.EmbeddingRepeat
+static ContextIndex.Engine.Embeddings.EmbeddingRepeat.On(int batch, string! deviceId) -> ContextIndex.Engine.Embeddings.EmbeddingRepeat
+static ContextIndex.Engine.Embeddings.EmbeddingRepeat.operator !=(ContextIndex.Engine.Embeddings.EmbeddingRepeat left, ContextIndex.Engine.Embeddings.EmbeddingRepeat right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingRepeat.operator ==(ContextIndex.Engine.Embeddings.EmbeddingRepeat left, ContextIndex.Engine.Embeddings.EmbeddingRepeat right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.operator !=(ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest? left, ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest.operator ==(ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest? left, ContextIndex.Engine.Embeddings.EmbeddingRepeatRequest? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingRoute.Automatic.get -> ContextIndex.Engine.Embeddings.EmbeddingRoute
 static ContextIndex.Engine.Embeddings.EmbeddingRoute.Hold.get -> ContextIndex.Engine.Embeddings.EmbeddingRoute
 static ContextIndex.Engine.Embeddings.EmbeddingRoute.To(string! deviceId) -> ContextIndex.Engine.Embeddings.EmbeddingRoute
@@ -2486,6 +2537,8 @@ static ContextIndex.Engine.Embeddings.EmbeddingRoute.operator !=(ContextIndex.En
 static ContextIndex.Engine.Embeddings.EmbeddingRoute.operator ==(ContextIndex.Engine.Embeddings.EmbeddingRoute left, ContextIndex.Engine.Embeddings.EmbeddingRoute right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.operator !=(ContextIndex.Engine.Embeddings.EmbeddingRouteRequest? left, ContextIndex.Engine.Embeddings.EmbeddingRouteRequest? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingRouteRequest.operator ==(ContextIndex.Engine.Embeddings.EmbeddingRouteRequest? left, ContextIndex.Engine.Embeddings.EmbeddingRouteRequest? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.operator !=(ContextIndex.Engine.Embeddings.EmbeddingRunningBatch? left, ContextIndex.Engine.Embeddings.EmbeddingRunningBatch? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingRunningBatch.operator ==(ContextIndex.Engine.Embeddings.EmbeddingRunningBatch? left, ContextIndex.Engine.Embeddings.EmbeddingRunningBatch? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingText.Compose(string? title, System.Collections.Generic.IReadOnlyList<string!>? headingPath, string! text) -> string!
 static ContextIndex.Engine.Embeddings.EmbeddingText.Format.get -> string!
 static ContextIndex.Engine.Embeddings.HardwareProfile.operator !=(ContextIndex.Engine.Embeddings.HardwareProfile? left, ContextIndex.Engine.Embeddings.HardwareProfile? right) -> bool
@@ -2708,6 +2761,8 @@ virtual ContextIndex.Engine.Storage.IndexStoreBase.SearchVectorsCoreAsync(Contex
 virtual ContextIndex.Engine.Storage.IndexStoreBase.SetFactLinksCoreAsync(string! collectionId, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Facts.FactLinkUpdate!>! updates, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<int>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.TranslateFailure(System.Exception! exception) -> System.Exception?
 virtual ContextIndex.Engine.Storage.IndexStoreBase.UpsertStreamedDocumentCoreAsync(ContextIndex.Engine.IndexDocument! document, System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.DocumentChunk!>! chunks, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.UpsertResult!>
+~override ContextIndex.Engine.Embeddings.EmbeddingRepeat.Equals(object obj) -> bool
+~override ContextIndex.Engine.Embeddings.EmbeddingRepeat.ToString() -> string
 ~override ContextIndex.Engine.Embeddings.EmbeddingRoute.Equals(object obj) -> bool
 ~override ContextIndex.Engine.Embeddings.EmbeddingRoute.ToString() -> string
 ~override ContextIndex.Engine.LineRange.Equals(object obj) -> bool
