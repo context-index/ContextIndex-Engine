@@ -186,7 +186,7 @@ public sealed class Preview4BpeIdsTests : IDisposable
         if (change == "add_prefix_space")
         {
             var preTokenizer = root["pre_tokenizer"]!;
-            IEnumerable<JsonNode?> steps = preTokenizer["pretokenizers"] is JsonArray list ? list : [preTokenizer];
+            JsonNode?[] steps = preTokenizer["pretokenizers"] is JsonArray list ? [.. list] : [preTokenizer];
             foreach (var step in steps.Where(step => (string?)step!["type"] == "ByteLevel")) step!["add_prefix_space"] = true;
         }
         else if (change != "none")
