@@ -623,7 +623,11 @@ decides and stores nothing here: both records can be written as JSON to a store 
 - **`Fastest` is null when there is no clear winner**: keep the device in use. Two devices of about the same speed usually give null.
 - The comparison ends after `TimeLimit` (90 seconds, the loading of the models included). The complete rounds count then; with fewer than three there is no winner. On
   a slow device take fewer or shorter texts, or a longer limit.
-- A device that fails, or returns an error for one of the texts, is in `Failures`, and the others go on.
+- With `WarmUpTimeLimit` the warm-up has a limit of its own, and `TimeLimit` begins after it. A slow load then takes no time from the rounds. A warm-up
+  that takes longer ends the comparison without a round.
+- A device that fails, or returns an error for one of the texts, is in `Failures`, and the others go on. With `StopAtFirstFailure` the comparison ends
+  there and has no winner. `Exceptions` has the original exception by the id of the device. Its message can contain paths and other private values: decide what
+  of it goes into a log. It is not written as JSON, so a stored result has none.
 
 | Not part of it | Who does it |
 |---|---|

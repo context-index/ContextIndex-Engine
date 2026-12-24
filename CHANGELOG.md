@@ -71,6 +71,16 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   it had no effect there, and the vectors made since then have the reference ids: remove the setting, or embed the passages again.
   The default stays `Reference`. `docs/PACKAGES.md`, "Token ids of older versions".
 
+### Comparing devices
+
+- `EmbeddingCalibrationOptions.WarmUpTimeLimit` (`ContextIndex.Engine`): a limit of its own for the warm-up. `TimeLimit` then begins after it, so a slow
+  load takes no time from the rounds. Without it `TimeLimit` includes the warm-up, as before.
+- `EmbeddingCalibrationOptions.StopAtFirstFailure`: the comparison ends when a device fails, and names no fastest device. Off by default: the other
+  devices go on, as before.
+- `EmbeddingCalibration.Exceptions` (`ContextIndex.Engine.Abstractions`): the original exception of each device that failed. Its message can contain private
+  values, so it is never written as JSON, and `Failures` still has only the code or the type. The equality of `EmbeddingCalibration` includes the
+  new member. `docs/PACKAGES.md`, "Search by meaning".
+
 ## 0.1.0-preview.5 (2026-12-24)
 
 New public API, no change of existing signatures, stored data or schema versions. An index rebuild is required only for the models under

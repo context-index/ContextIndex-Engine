@@ -3,8 +3,10 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Serialization;
 using ContextIndex.Engine.Embeddings.Onnx;
 
 namespace ContextIndex.Engine.Embeddings;
@@ -22,13 +24,24 @@ namespace ContextIndex.Engine.Embeddings;
 public sealed record EmbeddingCalibration(IReadOnlyList<EmbeddingDeviceMeasurement> Devices, string? Fastest)
 {
     /// <summary>
-    /// The complete rounds behind the medians. With fewer than asked for, the time limit ended the comparison; with fewer than three there is no
-    /// <see cref="Fastest"/>.
+    /// The complete rounds behind the medians. With fewer than asked for, a time limit or a failure ended the comparison; with fewer than three there
+    /// is no <see cref="Fastest"/>.
     /// </summary>
     public int Rounds { get; init; }
 
     /// <summary>The devices that could not be measured, <see cref="EmbeddingDeviceState.Failed"/> or <see cref="EmbeddingDeviceState.Lost"/>, with the error.</summary>
     public IReadOnlyList<EmbeddingDeviceStatus> Failures { get; init; } = [];
+
+    /// <summary>
+    /// The original exception of each device in <see cref="Failures"/>, by the id of the device: the one that the device threw first, or an
+    /// <see cref="EmbeddingException"/> when it returned an error for a text.
+    /// <para>
+    /// Its message can contain paths and other private values, so decide what of it goes into a log or to a user. It is never written as JSON: a
+    /// result that comes from an <see cref="IEmbeddingCalibrationStore"/> usually has none.
+    /// </para>
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyDictionary<string, Exception> Exceptions { get; init; } = ReadOnlyDictionary<string, Exception>.Empty;
 
     /// <summary>When the comparison ended.</summary>
     public DateTimeOffset MeasuredAt { get; init; }

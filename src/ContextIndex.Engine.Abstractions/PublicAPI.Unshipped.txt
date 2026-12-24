@@ -209,6 +209,8 @@ ContextIndex.Engine.Embeddings.EmbeddingCalibration.Devices.get -> System.Collec
 ContextIndex.Engine.Embeddings.EmbeddingCalibration.Devices.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingCalibration.EmbeddingCalibration(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement!>! Devices, string? Fastest) -> void
 ContextIndex.Engine.Embeddings.EmbeddingCalibration.Equals(ContextIndex.Engine.Embeddings.EmbeddingCalibration? other) -> bool
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Exceptions.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Exception!>!
+ContextIndex.Engine.Embeddings.EmbeddingCalibration.Exceptions.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingCalibration.Failures.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus!>!
 ContextIndex.Engine.Embeddings.EmbeddingCalibration.Failures.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingCalibration.Fastest.get -> string?

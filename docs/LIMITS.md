@@ -118,7 +118,7 @@ a second for changed limits of the resource budget; an index run with a schedule
 batch for 2 seconds; `EmbeddingSchedulers.FastDevices` holds one for up to four times as long as the faster devices need for a batch, and at least 2 seconds.
 It judges a device by its 5 latest batches, starts with batches of at most 32 texts, and gives a device that it leaves out at most 5 % of the time. An
 `EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load. A comparison of devices ends after
-`EmbeddingCalibrationOptions.TimeLimit` (90 seconds, at most a day) and gives a device at most 64 calls at the same time; a `JsonCalibrationStore` keeps the
+`EmbeddingCalibrationOptions.TimeLimit` (90 seconds, at most a day; with a `WarmUpTimeLimit`, also at most a day, it begins after the warm-up) and gives a device at most 64 calls at the same time; a `JsonCalibrationStore` keeps the
 results of at most 100 keys and drops the one that was saved longest ago. A pattern in a
 `tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
 

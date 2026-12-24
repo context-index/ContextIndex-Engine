@@ -55,10 +55,14 @@ ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.MinRoundTime.get -> S
 ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.MinRoundTime.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.Rounds.get -> int
 ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.Rounds.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.StopAtFirstFailure.get -> bool
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.StopAtFirstFailure.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.TimeLimit.get -> System.TimeSpan
 ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.TimeLimit.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.TimeProvider.get -> System.TimeProvider!
 ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.TimeProvider.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.WarmUpTimeLimit.get -> System.TimeSpan?
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.WarmUpTimeLimit.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingCalibrator
 ContextIndex.Engine.Embeddings.EmbeddingDeviceWork
 ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingDeviceWork!
