@@ -7,10 +7,21 @@ using ContextIndex.Engine.Resources;
 
 namespace ContextIndex.Engine.Embeddings.Onnx;
 
-/// <summary>The kinds of devices the limits of the host allow besides the processor.</summary>
+/// <summary>The devices the limits of the host allow besides the processor: the kinds, and of the GPUs which ones.</summary>
 internal readonly record struct AllowedDevices(bool Gpu, bool Npu)
 {
-    public static AllowedDevices By(ResourceLimits limits) => new(limits.AllowGpu, limits.AllowNpu ?? limits.AllowGpu);
+    /// <summary>Of the limits, those that say something about single GPUs; null: every GPU is allowed.</summary>
+    public ResourceLimits? Gpus { get; init; }
+
+    public static AllowedDevices By(ResourceLimits limits) => new(limits.AllowGpu, limits.AllowNpu ?? limits.AllowGpu)
+    {
+        Gpus = limits is { GpuId: null, MaxGpuMemoryPercent: null, GpuLimits.Count: 0 } ? null
+            : new ResourceLimits { GpuId = limits.GpuId, MaxGpuMemoryPercent = limits.MaxGpuMemoryPercent, GpuLimits = limits.GpuLimits },
+    };
+
+    /// <summary>Whether a GPU is allowed besides its kind. One that does not say its id is never excluded by the choice of another one.</summary>
+    public bool AllowsGpu(string? id) => Gpus is not { } gpus
+        || (gpus.GetMaxGpuMemoryPercent(id) > 0 && (gpus.GpuId is not { } chosen || string.IsNullOrWhiteSpace(id) || id == chosen));
 }
 
 /// <summary>The devices of a provider until the application changes them.</summary>
@@ -46,18 +57,34 @@ internal sealed class DeviceChoice
     public static bool IsProcessor(IExecutionProviderModule device) => KindOf(device) == EmbeddingDeviceKind.Cpu;
 
     /// <summary>The part of the limits that matters for these devices: when it is the same, the same devices are loaded.</summary>
-    public AllowedDevices Relevant(AllowedDevices allowed) => new(allowed.Gpu || !Kinds.Gpu, allowed.Npu || !Kinds.Npu);
+    public AllowedDevices Relevant(AllowedDevices allowed) =>
+        new(allowed.Gpu || !Kinds.Gpu, allowed.Npu || !Kinds.Npu) { Gpus = allowed.Gpu ? RelevantGpus(allowed) : null };
+
+    /// <summary>Limits that only say yes or no to each GPU of these devices, so that another percentage does not load the model again.</summary>
+    private ResourceLimits? RelevantGpus(AllowedDevices allowed)
+    {
+        string?[] ids = [.. _devices.Where(device => device.Kind is not (EmbeddingDeviceKind.Cpu or EmbeddingDeviceKind.Npu))
+            .Select(device => string.IsNullOrWhiteSpace(device.Module.Info.GpuId) ? null : device.Module.Info.GpuId).Distinct(StringComparer.Ordinal)];
+        return Array.TrueForAll(ids, allowed.AllowsGpu) ? null : new ResourceLimits
+        {
+            MaxGpuMemoryPercent = ids.Contains(null) && !allowed.AllowsGpu(null) ? 0 : null,
+            GpuLimits = [.. ids.OfType<string>().Select(id => new GpuLimit(id, allowed.AllowsGpu(id) ? 100 : 0))],
+        };
+    }
 
     /// <summary>The devices to load. When none of them is allowed, the processor, also when the devices do not name it.</summary>
     public IReadOnlyList<IExecutionProviderModule> For(AllowedDevices allowed) =>
-        _devices.Where(device => IsAllowed(device.Kind, allowed)).Select(device => device.Module).ToArray() is { Length: > 0 } usable
+        _devices.Where(device => IsAllowed(device.Kind, device.Module.Info.GpuId, allowed)).Select(device => device.Module).ToArray() is { Length: > 0 } usable
             ? usable : [ExecutionProviders.Cpu];
 
-    public static bool IsAllowed(EmbeddingDeviceKind kind, AllowedDevices allowed) => kind switch
+    /// <param name="kind">The kind of the device (<see cref="KindOf"/>).</param>
+    /// <param name="gpuId">Its <see cref="EmbeddingDeviceInfo.GpuId"/>.</param>
+    /// <param name="allowed">What the limits allow.</param>
+    public static bool IsAllowed(EmbeddingDeviceKind kind, string? gpuId, AllowedDevices allowed) => kind switch
     {
         EmbeddingDeviceKind.Cpu => true,
         EmbeddingDeviceKind.Npu => allowed.Npu,
-        _ => allowed.Gpu,
+        _ => allowed.Gpu && allowed.AllowsGpu(gpuId),
     };
 
     public static EmbeddingDeviceKind KindOf(IExecutionProviderModule device) => device.Info.Kind switch
