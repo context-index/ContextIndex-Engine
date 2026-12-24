@@ -408,6 +408,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                         EngineMessageCodes.ChatPromptTooLong, ("Tokens", promptTokens), ("MaxTokens", Info.ContextTokens - 1)));
                 }
             }
+            var started = _options.TimeProvider.GetTimestamp();
             var settings = new GenerationSettings(promptTokens + maxTokens, _options.EffectiveThreads, request.Temperature)
             {
                 TopP = request.TopP, TopK = request.TopK, MinP = request.MinP, RepeatPenalty = request.RepeatPenalty,
@@ -424,6 +425,16 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             var outputTokens = 0;
             while (outputTokens < maxTokens && !reader.Ended)
             {
+                if (_options.BeforeToken is { } beforeToken)
+                {
+                    var budget = new LlamaCppTokenBudget(promptTokens, outputTokens, maxTokens, _options.TimeProvider.GetElapsedTime(started));
+                    var goOn = beforeToken(budget, token).AsTask();
+                    await UnlessDisposedAsync(goOn, cancellationToken);
+                    if (!await goOn)
+                    {
+                        break;
+                    }
+                }
                 var piece = await UnlessDeviceFailsAsync(
                     () => generation.Next(token), loaded, attempt, starting: false, cancellationToken, token);
                 if (attempt.BeginAgain)

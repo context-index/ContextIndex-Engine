@@ -141,3 +141,23 @@ static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress.operator ==(Contex
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.LoadProgress.get -> System.IProgress<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLoadProgress!>?
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.LoadProgress.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.LoadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.Deconstruct(out int PromptTokens, out int OutputTokens, out int MaxOutputTokens, out System.TimeSpan Elapsed) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.LlamaCppTokenBudget(int PromptTokens, int OutputTokens, int MaxOutputTokens, System.TimeSpan Elapsed) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.PromptTokens.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.PromptTokens.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.OutputTokens.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.OutputTokens.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.MaxOutputTokens.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.MaxOutputTokens.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.Elapsed.get -> System.TimeSpan
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.Elapsed.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.BeforeToken.get -> System.Func<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.BeforeToken.init -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget? right) -> bool

@@ -1241,6 +1241,24 @@ and time limits, belongs to the host.
 **Catalog.** `ModelCatalog.BuiltIn` has the embedding models of ContextIndex. Vector size, pooling and prefixes are
 not part of it: `OnnxEmbeddingModels` of the embeddings package has them.
 
+`ModelCatalog.BuiltInChat` has a few chat models for `ContextIndex.Engine.Chat.LlamaCpp`, from 0.5 to 5 GB, each one GGUF file under Apache-2.0. An
+installer takes them only when the application names their format:
+
+```csharp
+var installer = await ModelInstaller.OpenAsync(new ModelInstallerOptions
+{
+    ModelsFolder = folder,
+    Catalog = new ModelCatalog([.. ModelCatalog.BuiltIn.Models, .. ModelCatalog.BuiltInChat.Models]),
+    SupportedEngineFormats = [ModelFormats.OnnxEmbedding, ModelFormats.GgufChat],
+}, ct);
+ModelInstallResult installed = await installer.InstallAsync("qwen3-4b-q4km", new HuggingFaceClient(http), progress, ct);    // downloads and verifies
+await using var model = await LlamaCppChatModel.OpenAsync(
+    new LlamaCppModelOptions(Path.Combine(installed.Folder, "model.gguf")) { GpuLayers = LlamaCppModelOptions.AllGpuLayers }, ct);
+```
+
+For another GGUF file, write a `ModelManifest` with the format `ModelFormats.GgufChat`; `ListFilesAsync` gives its size and checksum. A model in
+several parts works too: open the first part.
+
 ## Chat
 
 `ChatOrchestrator.AnswerAsync(ChatTurnRequest)` runs one turn while the host reads its events: `ChatSourcesFound`, then `ChatTextDelta` and
@@ -1382,6 +1400,13 @@ first answer loads the weights. Answers share them; each has its own context, on
 `IdleUnloadDelay` after the last answer, or with `UnloadAsync`, the weights are released. `Status` says whether the model is loaded. `LoadAsync` loads
 the weights before the first answer needs them, and `LlamaCppModelOptions.LoadProgress` receives the share that is loaded, also when an answer starts
 the load.
+
+**A budget per token.** `LlamaCppModelOptions.BeforeToken` is called before every token with the tokens and the time the answer has used. `false` ends
+the answer as its maximum would; what came so far stays, and the usage is reported. It may also wait, to slow an answer down or to pause it:
+
+```csharp
+BeforeToken = (budget, ct) => ValueTask.FromResult(budget.Elapsed < TimeSpan.FromSeconds(30))
+```
 
 **Graphics processor.** `GpuLayers` sets how many layers run there (`AllGpuLayers`: all). If none is available, the model runs on the processor and
 `Status.Warning` carries `ChatGpuUnavailable`. The native library is chosen once per process, by the first model: if that one asks for no

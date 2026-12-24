@@ -31,6 +31,13 @@ public sealed record LlamaCppLoadProgress(double Share)
     public GpuAdapter? Gpu { get; init; }
 }
 
+/// <summary>What an answer has used so far, before its next token.</summary>
+/// <param name="PromptTokens">The tokens of the prompt, with its images.</param>
+/// <param name="OutputTokens">The tokens generated so far, also those of reasoning and tool calls.</param>
+/// <param name="MaxOutputTokens">The most tokens this answer can have: the maximum of the request, or what the context has left.</param>
+/// <param name="Elapsed">The time since the model began with this answer; loading and waiting for other answers do not count.</param>
+public sealed record LlamaCppTokenBudget(int PromptTokens, int OutputTokens, int MaxOutputTokens, TimeSpan Elapsed);
+
 /// <summary>How a local model is loaded and run.</summary>
 /// <param name="ModelPath">The GGUF file. Of a model in several parts, the first one.</param>
 public sealed record LlamaCppModelOptions(string ModelPath)
@@ -118,6 +125,14 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// device. Called on the thread of the load, which waits for it: return at once. What it throws is ignored. Null: none.
     /// </summary>
     public IProgress<LlamaCppLoadProgress>? LoadProgress { get; init; }
+
+    /// <summary>
+    /// Called before every token of an answer, the first one too. <c>true</c>: go on; <c>false</c>: the answer ends here as if it had reached its
+    /// maximum, and its usage is reported. It may wait, to slow an answer down or to pause it; the model stays in memory and other answers wait for
+    /// the place meanwhile. The token is cancelled with the answer. An exception ends the answer and reaches its caller. Answers at the same time
+    /// call it at the same time. Null: only the maximum counts.
+    /// </summary>
+    public Func<LlamaCppTokenBudget, CancellationToken, ValueTask<bool>>? BeforeToken { get; init; }
 
     /// <summary>The clock.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;

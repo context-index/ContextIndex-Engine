@@ -46,6 +46,10 @@ New public API, no change of existing signatures, stored data or schema versions
   `ModelUnloadReason.DeviceFailed`. `docs/PACKAGES.md`, "Local chat models".
 - `LlamaCppModelOptions.LoadProgress` and `LlamaCppChatModel.LoadAsync` (`ContextIndex.Engine.Chat.LlamaCpp`): the progress of a load, and loading before the
   first answer.
+- `LlamaCppModelOptions.BeforeToken` (`ContextIndex.Engine.Chat.LlamaCpp`): the application decides before every token whether an answer goes on, and can
+  slow it down.
+- `ModelCatalog.BuiltInChat` and `ModelFormats.GgufChat` (`ContextIndex.Engine.Models`): four chat models as GGUF files with pinned checksums, for the
+  installer and `ContextIndex.Engine.Chat.LlamaCpp`. `BuiltIn` and the formats an installer takes by default are unchanged.
 - `LlamaCppTestRuntime` (`ContextIndex.Engine.Chat.LlamaCpp`): a made-up llama.cpp for the tests of an application, with GPUs that can be lost. No native
   library, model file or GPU is needed.
 - Reasoning (`ContextIndex.Engine.Chat`, `ContextIndex.Engine.Chat.LlamaCpp`): with `ChatOptions.IncludeReasoning` a turn passes on what the model reasons as
