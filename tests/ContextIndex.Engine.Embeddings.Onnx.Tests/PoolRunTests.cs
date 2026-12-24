@@ -88,6 +88,40 @@ public sealed class PoolRunTests : PoolTestBase
         await HasAsync(pool, planHasProcessor ? ["gpu:0", "cpu"] : ["gpu:0"]);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_device_that_comes_later_is_compared_with_the_first_one_too(bool inTheSamePool, bool mayDeviateAlone)
+    {
+        var bad = Device("bad:0");
+        await using var provider = Provider(new OnnxEmbeddingOptions
+        {
+            Devices = [bad, ExecutionProviders.Cpu], Budget = _budget, PoolLimitCheck = TimeSpan.FromMilliseconds(5),
+            ProbeVectors = mayDeviateAlone ? Probes : null, DeviceVectors = DeviceVectorPolicies.UseAndMarkBelow(0.99),
+        });
+        _budget.Limits = NoGpu;
+        await using (var before = await OpenAsync(provider, "cpu", "bad:0"))
+        {
+            await HasAsync(before, "cpu");
+            if (inTheSamePool)
+            {
+                _budget.Limits = ResourceLimits.None;
+                await UntilAsync(() => bad.Freed == 1);
+                await SettledAsync(before);
+                AssertDevices(before, ("cpu", EmbeddingDeviceState.Active), ("bad:0", EmbeddingDeviceState.Inconsistent));
+                return;
+            }
+        }
+        // The processor was kept from the last run.
+        _budget.Limits = ResourceLimits.None;
+        await using var pool = await OpenAsync(provider, "cpu", "bad:0");
+        await SettledAsync(pool);
+        AssertDevices(pool, ("cpu", EmbeddingDeviceState.Active), ("bad:0", EmbeddingDeviceState.Inconsistent));
+    }
+
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Kept_devices_a_limit_forbids_are_closed_by_the_next_pool()
@@ -219,7 +253,7 @@ public sealed class PoolRunTests : PoolTestBase
     [InlineData(false)]
     [InlineData(true)]
     [RequiresNative(NativeRuntimeTests.Package)]
-    public async Task A_run_with_a_pool_stores_the_same_vectors_as_one_with_a_device(bool losesOne)
+    public async Task A_pool_stores_the_same_passages_as_one_device(bool losesOne)
     {
         var words = Texts(300).Select((text, i) => $"{text} {(i % 2 == 0 ? "red" : "blue")}").Distinct().ToArray();
         var expected = await OpenStoreAsync("one");

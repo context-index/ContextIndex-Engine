@@ -296,6 +296,29 @@ public sealed class DeviceFallbackTests : StoreTestBase<InMemoryStoreFactory>, I
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task Two_calls_at_once_go_on_together_with_every_text_once(bool concurrent)
     {
+        var opened = await LoseInTwoCallsAsync(concurrent);
+        // One load for both: the second one finds the model of the first one.
+        Assert.Equal(["Loaded", "DeviceLost", "Loaded", "Disposed"], Events());
+        Assert.Equal(concurrent ? 1 : 2, opened);
+    }
+
+    /// <summary>
+    /// Several inferences find the same loss. One that sees it a moment before the device is taken out must not give its text an error. The moment is short,
+    /// so there are many rounds.
+    /// </summary>
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_loss_that_two_calls_find_at_once_gives_no_text_an_error()
+    {
+        for (var round = 0; round < 30; round++)
+        {
+            await LoseInTwoCallsAsync(concurrent: false);
+        }
+    }
+
+    /// <summary>Returns how many sessions the lost device had.</summary>
+    private async Task<int> LoseInTwoCallsAsync(bool concurrent)
+    {
         using var gpu = new SwitchDevice(concurrent: concurrent);
         var allWait = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var provider = Provider(new OnnxEmbeddingOptions
@@ -317,9 +340,7 @@ public sealed class DeviceFallbackTests : StoreTestBase<InMemoryStoreFactory>, I
         var calls = await Task.WhenAll(PassagesAsync(provider, texts), PassagesAsync(provider, texts));
 
         Assert.All(calls, results => AssertComputed(texts, results, "cpu"));
-        // One load for both: the second one finds the model of the first one.
-        Assert.Equal(["Loaded", "DeviceLost", "Loaded"], Events());
-        Assert.Equal(concurrent ? 1 : 2, gpu.Opened);
+        return gpu.Opened;
     }
 
     [Theory]

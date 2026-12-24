@@ -34,7 +34,7 @@ internal sealed class SwitchDevice(string id = "gpu:0", bool batches = true, boo
     public string? Profiles { get; init; }
 
     /// <summary>The inferences of each session that was freed.</summary>
-    public List<List<(long Start, long End)>> Runs => ProfiledDevice.FreedSessions(Profiles!);
+    public List<List<(long Start, long End)>> Runs => Directory.Exists(Profiles) ? ProfiledDevice.FreedSessions(Profiles) : [];
 
     /// <summary>The sessions that were freed.</summary>
     public int Freed => Runs.Count;
