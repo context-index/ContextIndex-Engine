@@ -152,6 +152,23 @@ revision includes them.
 | C5 | The API key | A function, never a value in the options, so no text of a type can show it. The error text of a server is never passed on. |
 | C6 | What a model can do | The application says it. The package does not ask the server and does not guess from the name. |
 
+## 2026-12-24: protection of stored values, second part
+
+| # | Question | Decision |
+|---|---|---|
+| VP1 | Vectors, meta values and document keys | Options of `ValueProtectingIndexStore`, all off. A store without them is written as in 0.1.0-preview.5. |
+| VP2 | A store that is opened with other options | Refused (`StoreProtectionMismatch`). The options are part of the check value of the key, so an older engine refuses the store too instead of reading cipher texts as values. No conversion in place: it would leave old plain pages behind. |
+| VP3 | The context of a value | Two members of `IStoreValueCodec` with default implementations, so that an existing codec keeps working. Used for the new kinds only: with it on texts and hashes, every existing store would need a new index. |
+| VP4 | How a store keeps an encrypted vector | As finite float32 numbers with three bytes each, so that any store, also PostgreSQL with pgvector, keeps them without a new column type. `VectorSearch` is reported as not supported, because a store would rank noise. |
+| VP5 | Document keys | Deterministic: the store must find a document by its key. That equal keys are visible as equal is documented. |
+| VP6 | Names of meta values | Plain. The store and the engine find values by the beginning of the name. |
+| VP7 | Keyword index in memory: where | In `Store.Sqlite`, not in the decorator: search, filters and scores are the code of the store and stay equal. The decorator gives it the decrypted texts through the port `IMemoryKeywordIndexStore`. |
+| VP8 | How a file says that its keyword index is in memory | It has no table for it. A note in meta could be ignored by an older engine, which would then write words into the file. |
+| VP9 | Changing the location of an existing index | Only without passages; otherwise `StoreKeywordIndexMismatch`. A silent change would leave words in free pages. |
+| VP10 | `SecureDelete` and the keyword index | Also sets the `secure-delete` setting of FTS5: `PRAGMA secure_delete` alone leaves the words of deleted passages in the index until a merge. |
+| VP11 | `TrustedSchema` | True by default, which leaves the setting of SQLite as it is. |
+| VP12 | `BeforeReset` | A callback under the write lock with a copy as the only operation. When it throws, nothing is discarded: losing data is worse than a failed open. |
+
 ## Proposals without a decision
 
 | Proposal | State |

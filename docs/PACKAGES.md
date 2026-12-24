@@ -42,11 +42,11 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
-| `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file; `SqliteConversationStore`: conversations of the chat in an SQLite file (see [Chat](#chat)) | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
+| `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); optional: keyword index in memory only, secure delete, untrusted schema, a copy before a reset (see [Nothing readable in the file](#nothing-readable-in-the-file)); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file; `SqliteConversationStore`: conversations of the chat in an SQLite file (see [Chat](#chat)) | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Store.PostgreSql` | net11.0 | `PostgreSqlIndexStore`: the index in a schema of a PostgreSQL database, every feature native; `PostgreSqlRunJournal`; `PostgreSqlWriteLease`: one run per collection across processes. No other package refers to it | Npgsql (the server needs the pgvector extension) |
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; `ImageAttachmentAnalyzer`: format, width, height and size of PNG, JPEG, GIF, WebP and BMP pictures from their headers | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
@@ -256,7 +256,7 @@ the collection id as always; calls such as `ListDocumentsAsync` need the id of `
 counts as rebuilt when all collections set in the engine are.
 
 **Not covered:** a change of the database schema. `SqliteIndexStore` still empties an index with an older schema when it opens it
-(`IndexReset`), so there is no old version to search during that rebuild.
+(`IndexReset`), so there is no old version to search during that rebuild. `SqliteIndexStore.BeforeReset` lets the host keep a copy first.
 
 ## Indexing a collection
 
@@ -2178,16 +2178,60 @@ await using var engine = await EngineBuilder.Create()
 | facts: key, target, parent, name, the lower case form of the name, key of a link | encrypted deterministically | the store finds facts by whole values |
 | facts: attribute values | encrypted, a new random nonce per write | nothing in the store reads them |
 | facts: kind, producer, version, problem, certainty, ordinal, lines, page, attribute names, state and collection of a link | plain | the store filters by them |
-| collection, source and store ids, document keys, kinds, languages, change tokens, analyzer fingerprints, attribute names, ordinals, lines, pages, meta values, graph node ids and kinds | plain | the store filters, joins, orders, sweeps or finds by them |
-| vectors | plain | the store and the engine rank them; an encrypted vector cannot be compared |
+| collection, source and store ids, document keys, kinds, languages, change tokens, analyzer fingerprints, attribute names, ordinals, lines, pages, names of meta values, graph node ids and kinds | plain | the store filters, joins, orders, sweeps or finds by them |
+| document keys | plain; with `ProtectDocumentKeys` encrypted deterministically | the store finds and sweeps documents by the whole key |
+| meta values | plain; with `ProtectMetaValues` encrypted, a new random nonce per write | nothing in the store reads them, except its id and the generations, which stay plain |
+| vectors | plain; with `ProtectVectors` encrypted, a new random nonce per write | the store cannot rank an encrypted vector; the engine then ranks the decrypted ones in memory |
 
 So a file or a schema shows which documents exist (their keys), their sizes and how many passages they have, which passages share a heading or a
 hash, and how often each keyword token is used, but not the words. Choose document keys that are not secret themselves (for example an id
-instead of a name). Vectors are plain numbers: an attacker with the same embedding model can test guesses against them. Use whole-disk or
-database encryption as well when that matters.
+instead of a name), or protect them. Vectors are plain numbers: an attacker with the same embedding model can test guesses against them.
+Protect them as well, or use whole-disk or database encryption, when that matters.
 
-**Search.** Keyword search finds whole words (letters, digits and marks; any case), ranks them as the store does without the decorator, and
-never sends a word of the query to the store. The store's stemming and language rules no longer apply: PostgreSQL finds *Häuser* only for
+### Nothing readable in the file
+
+```csharp
+var store = new SqliteIndexStore(path)
+{
+    KeywordIndex = SqliteKeywordIndexLocation.Memory,    // no words and no tokens in the file
+    SecureDelete = true,                                 // deleted content is overwritten with zeros
+    TrustedSchema = false,                               // SQLite does not trust definitions somebody added to the file
+    BeforeReset = async (old, ct) => await old.CopyToAsync(backupPath, ct),
+};
+var protecting = new ValueProtectingIndexStore(store, codec)
+{
+    Options = new ValueProtectionOptions { ProtectVectors = true, ProtectMetaValues = true, ProtectDocumentKeys = true },
+};
+```
+
+- **The options are part of the store.** The first writable open records them with the check value of the key. An open with other options
+  fails with `StoreProtectionMismatch`, and an engine older than the options refuses the store too. To change them, export the collections into a
+  new store or index them again. All are off by default, and such a store has the format it had before.
+- **Vectors.** The store keeps opaque numbers, a third more of them than the vector has, and reports `VectorSearch` as not supported.
+  `InMemoryVectorIndex` reads and decrypts them like any other vectors, so ranking and results are the same. An approximate index of the
+  PostgreSQL store has no use for them: leave `ApproximateVectorSearchThreshold` unset.
+- **Meta values.** The checkpoint of a run has the key of a document; this option hides it. The *names* of the values stay plain, so choose
+  collection ids that are not secret.
+- **Document keys.** Equal keys give equal cipher texts within one key of the codec, also across collections. `ListDocumentsAsync`, the sweep,
+  deletes and imports take and give the plain keys.
+- **What stays visible:** how many documents and passages there are, their sizes, kinds, languages, change tokens, attribute *names*, times and
+  ordinals, the ids of collections and sources, and which passages share a hash or a heading.
+- **Keyword index in memory.** It is built from every passage when the store opens and follows later writes, also those of another process, at the
+  next search. Hits, order and scores are those of the index in the file. `docs/LIMITS.md` has the time and memory for large
+  collections. With the protecting decorator the tokens are not needed and not written; the store below then ranks real words, and its language
+  rules apply again. A file is made for one location: an index without passages is changed when it opens, any other fails with
+  `StoreKeywordIndexMismatch`. A read-only open may build the index in memory over a file that has one.
+- **`SecureDelete`** sets `PRAGMA secure_delete` and the same setting of the keyword index. Older pages can stay in the write-ahead log until the last
+  connection closes, and a drive keeps its own copies: use disk encryption as well. The side files (`SqliteRunJournal`,
+  `SqliteConversationStore`) do not have these options.
+- **`BeforeReset`** runs before an index of an older schema version is emptied, while the write lock is held. `CopyToAsync` writes one complete file and
+  never replaces one. When the callback throws, the index stays as it is and the open fails with that exception. The copy is as protected as the
+  index was. Open it with the version of the engine that wrote it: this one would empty it as well.
+- **A codec of your own** can implement `Protect` and `Unprotect` with a context (`vector:<model>`, `meta:<name>`, `document-key`) and bind it, so
+  that a value copied to another place is refused. The default implementations ignore the context.
+
+**Search.** With the keyword index in the store, keyword search finds whole words (letters, digits and marks; any case), ranks them as the store
+does without the decorator, and never sends a word of the query to the store. The store's stemming and language rules no longer apply: PostgreSQL finds *Häuser* only for
 *Häuser*, not for *Haus*. Vector search, hybrid search, filters and read snapshots work as without the decorator; the reader of a held
 snapshot decrypts too. The test projects run the contract tests of `ContextIndex.Engine.Testing` through the decorator over all three stores
 (`Protected…ContractTests`); use the same pattern for a decorator of your own.
