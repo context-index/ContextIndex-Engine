@@ -28,10 +28,17 @@ public class ProtectedStoreFactory<TInner> : IStoreFactory
     /// <summary>The codec of the decorators.</summary>
     public IStoreValueCodec Codec => _codec;
 
-    public IndexStoreBase Create(string storage) => new ValueProtectingIndexStore(Inner.Create(storage), _codec);
+    /// <summary>The options of every store of the factory.</summary>
+    public virtual ValueProtectionOptions Options => ValueProtectionOptions.Default;
+
+    public IndexStoreBase Create(string storage) => Create(storage, _codec);
 
     /// <summary>A protected store on the same storage with another codec.</summary>
-    public IndexStoreBase Create(string storage, IStoreValueCodec codec) => new ValueProtectingIndexStore(Inner.Create(storage), codec);
+    public IndexStoreBase Create(string storage, IStoreValueCodec codec) => Create(storage, codec, Options);
+
+    /// <summary>A protected store on the same storage with another codec and other options.</summary>
+    public IndexStoreBase Create(string storage, IStoreValueCodec codec, ValueProtectionOptions options) =>
+        new ValueProtectingIndexStore(Inner.Create(storage), codec) { Options = options };
 
     public ValueTask<bool> MarkSchemaOutdatedAsync(string storage, CancellationToken cancellationToken) =>
         Inner.MarkSchemaOutdatedAsync(storage, cancellationToken);
@@ -42,4 +49,13 @@ public class ProtectedStoreFactory<TInner> : IStoreFactory
         _codec.Dispose();
         GC.SuppressFinalize(this);
     }
+}
+
+/// <summary>As <see cref="ProtectedStoreFactory{TInner}"/>, with every option on: vectors, meta values and document keys are protected too.</summary>
+public sealed class FullyProtectedStoreFactory<TInner> : ProtectedStoreFactory<TInner>
+    where TInner : IStoreFactory, new()
+{
+    public static ValueProtectionOptions Everything { get; } = new() { ProtectVectors = true, ProtectMetaValues = true, ProtectDocumentKeys = true };
+
+    public override ValueProtectionOptions Options => Everything;
 }
