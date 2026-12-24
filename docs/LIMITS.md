@@ -219,6 +219,16 @@ build one more, with the same time and memory, until the snapshot ends. Searches
 **Protected document keys and vectors** (`ValueProtectionOptions`). A protected key has up to about 4,200 characters. A protected vector has about
 1.4 times as many numbers; PostgreSQL (pgvector) keeps at most 16,000 numbers in one vector.
 
+## Progress of a run
+
+`IndexRunMonitor` shows one run at a time; use one for each run that works at the same time. It has no history: what happened between two
+snapshots is only in their numbers, and the times are in `StageMeasured`. These things it cannot know:
+
+- the total of `Chunk`, `Write` and `Facts` before the end, and that of `Parse` before the last source is listed;
+- the total of `Embed` without reading the pending passages once more, which it does (only with a monitor);
+- how far a single large document is: a document counts when it is done;
+- the work of other processes on the same index.
+
 ## What the limits do not cover
 
 Only PDF files are read in a process of their own. TreeSitter, SQLite, ONNX Runtime and llama.cpp are native code inside the host process:

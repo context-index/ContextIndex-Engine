@@ -232,6 +232,21 @@ Decided while it was built, each time with the safest default.
 | TI3 | How exact the old ids are | Exact for every file and text, also where the old result makes no sense (a token for a text of which the normalizer leaves nothing). The tests compare with the released tokenizer, kept unchanged in the test project. |
 | TI4 | A model that already had `Preview4` with 0.1.0-preview.5 | Its BPE ids change, and the changelog says so. There the value had no effect, against its name; a third value for one preview would keep that mistake. |
 
+## 2026-12-24: live progress of a run
+
+| # | Question | Decision |
+|---|---|---|
+| LP1 | Callback or snapshot | A snapshot the application asks for (`IndexRunMonitor`). A callback for every document or batch would run application code on the threads of the engine, and would have to be throttled by everybody. |
+| LP2 | The existing `IndexProgress` | Unchanged: one call after every commit. A new type with another name, because changing the record would break its users. |
+| LP3 | Who writes | `IndexRunReporter`, one for each run. A late report of an old run therefore cannot change the next one. It is public, because applications with an index loop of their own use the same building blocks. |
+| LP4 | Two runs with one monitor | The second one throws `InvalidOperationException` and does not start. Mixing the numbers of two runs would be worse than an error. |
+| LP5 | Thread safety and cost | One lock for each run; the values of a snapshot are of one moment. No allocation for each report (tested). A snapshot is an object, made only when it is asked for and something has changed. |
+| LP6 | Totals nobody knows | Null, or marked as not final. No estimate: a bar that goes back is worse than none. |
+| LP7 | The total of the embedding | The pending passages are counted by reading them, only with a monitor. That is little beside computing their vectors, and the stores have no count of their own. |
+| LP8 | The embedding after a completed run | Shown as part of the run. The end in the monitor is the state in the journal; a failed embedding is seen at its stage. |
+| LP9 | Where the monitor is given | For each run (`IndexRunOptions`, `RebuildOptions`), not for the engine: an engine can run several collections at once. |
+| LP10 | Times, speed and time left | Not part of it. The application has a clock and the numbers; the measured times are in `StageMeasured`. |
+
 ## Proposals without a decision
 
 | Proposal | State |

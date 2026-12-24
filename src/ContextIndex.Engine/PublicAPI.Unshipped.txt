@@ -1158,3 +1158,13 @@ static ContextIndex.Engine.Text.StructuredTextChunker.FormatOfFileName(string! f
 static ContextIndex.Engine.Text.StructuredTextChunker.FormatOfKind(string? kind) -> ContextIndex.Engine.Text.StructuredFormat
 static ContextIndex.Engine.Text.StructuredTextChunker.TryChunk(string! text, ContextIndex.Engine.Text.StructuredFormat format, ContextIndex.Engine.Text.ChunkerOptions? options, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentChunk!>? chunks) -> bool
 const ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.MinRounds = 3 -> int
+ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.Progress.get -> ContextIndex.Engine.Runs.IndexRunReporter?
+ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.Progress.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.Progress.get -> ContextIndex.Engine.Runs.IndexRunReporter?
+ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.Progress.init -> void
+ContextIndex.Engine.Indexing.IndexRunOptions.Monitor.get -> ContextIndex.Engine.Runs.IndexRunMonitor?
+ContextIndex.Engine.Indexing.IndexRunOptions.Monitor.init -> void
+ContextIndex.Engine.Rebuilding.RebuildOptions.Monitor.get -> ContextIndex.Engine.Runs.IndexRunMonitor?
+ContextIndex.Engine.Rebuilding.RebuildOptions.Monitor.init -> void
+ContextIndex.Engine.Runs.IndexRunContext.Progress.get -> ContextIndex.Engine.Runs.IndexRunReporter?
+ContextIndex.Engine.Runs.IndexRunner.RunMonitoredAsync(string! collectionId, System.Guid? sourceId, ContextIndex.Engine.Runs.IndexRunMonitor! monitor, System.Func<ContextIndex.Engine.Runs.IndexRunContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! work, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.IndexRunOutcome!>

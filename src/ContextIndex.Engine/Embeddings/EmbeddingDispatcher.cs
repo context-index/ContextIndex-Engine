@@ -6,6 +6,7 @@
 using System.Runtime.CompilerServices;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Resources;
+using ContextIndex.Engine.Runs;
 
 namespace ContextIndex.Engine.Embeddings;
 
@@ -37,6 +38,12 @@ public sealed record EmbeddingDispatcherOptions
 
     /// <summary>Receives an <see cref="EmbeddingDeviceMeasured"/> per device and run, and the <see cref="EmbeddingSchedulerIssue"/> events.</summary>
     public IEngineEventSink? Events { get; init; }
+
+    /// <summary>
+    /// Shows the running batches, the devices and the pauses while the run works (<see cref="EngineStage.Embed"/>). What the stage has done and its
+    /// total are the caller's to report, because only the caller knows when a vector is stored. Null: nobody watches.
+    /// </summary>
+    public IndexRunReporter? Progress { get; init; }
 
     /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;

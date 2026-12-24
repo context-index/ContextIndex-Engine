@@ -42,7 +42,7 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, `IndexRunMonitor` (the live progress of a run, see [Watching a run](#watching-a-run)), the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `FileWriteLease` (one run per collection across processes), `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
@@ -346,6 +346,47 @@ A folder that cannot be written, or a file system without locks, is the error `W
 `EngineBuilder.UseEmbeddings(provider)`, `IndexEngine.SyncAsync` embeds them after a completed run. When that fails, the run stays
 completed: `IndexRunResult.Warnings` has `EmbeddingIncomplete`, and the next call tries again. Without it, the host calls
 `CollectionEmbedder` itself or searches by words only.
+
+## Watching a run
+
+`IndexRunMonitor` shows how far a run is while it works. The application creates one, gives it to the run and reads it whenever it wants to,
+for example four times a second from a timer of its window:
+
+```csharp
+var monitor = new IndexRunMonitor();
+var run = engine.SyncAsync("notes", run: new IndexRunOptions { Monitor = monitor }, cancellationToken: ct);
+...
+IndexRunSnapshot now = monitor.GetSnapshot();                       // from any thread, at any time
+StageProgress? embedding = now.Find(EngineStage.Embed);             // Done, Total, State, Workers
+```
+
+| Value | Meaning |
+|---|---|
+| `State` | `Waiting` (no run yet), `Working`, `Paused` (the resource budget makes it wait), `Completed`, `Failed`, `Cancelled` |
+| `Stage` | the stage that started work last. Documents are read, cut and written in turn, so it changes often between these |
+| `SourceId`, `SourceNumber`, `SourceCount` | the source it works on, "2 of 5" |
+| `Counts` | what is committed (`RunCounts`) |
+| `Stages` | for every stage of the run: state, `Done`, `Total`, `Unit` (documents or passages) and `Workers`, the pieces of work that run now |
+| `Devices` | for every device that computed vectors: passages, running batches, and whether it still works |
+
+- **Totals.** `Parse` counts every document the run is finished with, also unchanged ones, and has a total as soon as a source is listed. With
+  several sources it grows until the last one is listed (`IsTotalFinal`). `Embed` counts the passages that have a vector or failed; its total is
+  known when it starts. For `Chunk`, `Write` and `Facts` nobody can know the total before the end: it is null.
+- **One picture.** With `EngineBuilder.UseEmbeddings` the monitor shows the run and the embedding after it as one, and so it does for a rebuild
+  (`RebuildOptions.Monitor`). When the embedding stops early, its stage is `Failed` and the run `Completed`, as in the journal.
+- **Cost.** A report of the engine takes a short lock and allocates nothing. The engine calls nothing of the application, so a slow window cannot slow
+  a run down. `GetSnapshot` makes an object only when something has changed since the last call. For the total of `Embed`, the pending passages are
+  read once more; without a monitor they are not.
+- **One run at a time.** A monitor can be used again after a run and shows its end until then. A run whose monitor is in use throws
+  `InvalidOperationException` and does not start. With the scheduler, wrap `EngineRunExecutor` and set the monitor in `ScheduledRun.Options`.
+- **Devices.** The ids are those of the application. With a pool ([Several devices](#several-devices)) each device shows its running batches. A provider
+  that spreads the work itself says only afterwards which device it was: then `DeviceProgress.Workers` is 0.
+- **An index loop of the application.** `IndexRunner.RunMonitoredAsync` starts and ends the run in the monitor; `IndexRunContext.Progress` takes the
+  totals. Without a runner: `monitor.Start(runId, collectionId)`, give the reporter to `CollectionEmbedderOptions.Progress` or
+  `EmbeddingDispatcherOptions.Progress`, and call `End` in any case.
+
+A snapshot holds the ids of the application, numbers and states, and no document key, path or text. `IProgress<IndexProgress>` stays: it calls the
+application after every commit.
 
 ## Reading sections and lines
 

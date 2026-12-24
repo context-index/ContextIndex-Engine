@@ -34,6 +34,11 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - Common words (`ContextIndex.Engine`): `LeaveOutCommonTerms` of `HybridSearchOptions` and `StoreSetOptions` turns off that a hybrid search leaves them
   out, and `IsCommonTerm` lets the application name such words, for hybrid and keyword searches. The defaults search as before.
 - The order of equal scores is documented and tested: store id, document id, passage id.
+- Live progress of a run: `IndexRunMonitor` (`ContextIndex.Engine.Abstractions`) shows at any moment the stages with their state, what is done and the
+  total, the running workers, the devices, the source and the pauses. Give one to `IndexRunOptions.Monitor` or `RebuildOptions.Monitor`
+  (`ContextIndex.Engine`); an index loop of the application uses `IndexRunner.RunMonitoredAsync`, `CollectionEmbedderOptions.Progress` or
+  `EmbeddingDispatcherOptions.Progress`. The existing `IProgress<IndexProgress>` reports after every commit as before. `docs/PACKAGES.md`, "Watching a
+  run".
 - Contract tests (`ContextIndex.Engine.Testing`): the required tests now check `KeywordQuery.PrefixTerms`. A store of your own that does not
   search them fails these tests until it does, or its factory says `IStoreFactory.FindsWordsByPrefix => false` when it finds whole words only.
 - A share of a GPU in the resource budget (`ContextIndex.Engine.Abstractions`): `ResourceLimits.GpuLimits` (`GpuLimit`: at most this percentage of the
