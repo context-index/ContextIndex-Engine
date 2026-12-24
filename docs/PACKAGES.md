@@ -1469,6 +1469,8 @@ await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptio
   is loaded for a graphics processor. It gets the complete builds that were found (`GpuBuilds()`) and returns those to try, best first; a build may
   also lie in a folder with a layout of its own. When none can be loaded, the build for the processor is used. `LoadedGpuBuild` says afterwards
   which one it is. The processor part (`ggml-cpu`) still comes from the files of `LLamaSharp.Backend.Cpu`.
+  Keep all its folders (`avx`, `avx2`, `avx512`, `noavx`): without the one for this processor, no build for graphics processors can be loaded. The
+  model then runs on the processor, `Status.Warning` says so, and `LoadedGpuBuild` is null.
 
   ```csharp
   LlamaCppNativeLibrary.ChooseGpuBuild(found => [new LlamaCppBuild(LlamaCppBuildKind.Vulkan, @"C:\ProgramData\MyApp\packs\vulkan-1")]);

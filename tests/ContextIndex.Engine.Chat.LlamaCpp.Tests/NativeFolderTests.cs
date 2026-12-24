@@ -154,6 +154,20 @@ public sealed class NativeFolderTests : IDisposable
             (await RunAsync("folder=" + Pack, "choose=" + _folder, "open-gpu", "choose=", "open-gpu")).Take(7));
     }
 
+    /// <summary>LLamaSharp leaves the first libraries of such a build in the process and goes on with the build for the processor.</summary>
+    [Fact]
+    public async Task A_chosen_build_that_cannot_be_loaded_is_not_reported_as_used()
+    {
+        Assert.SkipUnless(LlamaCppNativeLibrary.Runtime is "win-x64" or "linux-x64", "There are no builds for graphics processors.");
+        CopyPack();
+        var own = Path.Combine(_folder, "damaged");
+        CopyGpuBuild(own);
+        await File.WriteAllTextAsync(Path.Combine(own, LlamaCppNativeLibrary.FileName("llama")), "damaged", Ct);
+        var output = await RunAsync("folder=" + Pack, "choose=" + own, "open-gpu", "build");
+        Assert.Equal([Ok, Ok, "asked with 0", Ok, "no build", Ok], output.Take(6));
+        Assert.Contains(output, file => Path.GetDirectoryName(file) == own);
+    }
+
     /// <summary>The application adds the native libraries of the process at the end: there are none.</summary>
     [Fact]
     public async Task The_installed_graphics_processors_are_listed_without_a_native_library()

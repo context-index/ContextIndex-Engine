@@ -72,7 +72,10 @@ internal static partial class LlamaNative
         }
     }
 
-    /// <summary>The build for graphics processors in this process, by the library that only such a build has.</summary>
+    /// <summary>
+    /// The build for graphics processors in this process, by the library that only such a build has. LLamaSharp loads that one first and leaves it in
+    /// the process when the rest of the build cannot be loaded: only a build whose <c>llama</c> library is there too is used.
+    /// </summary>
     public static LlamaCppBuild? LoadedGpuBuild()
     {
         lock (Setup)
@@ -82,12 +85,14 @@ internal static partial class LlamaNative
                 return null;
             }
         }
-        foreach (var file in Libraries())
+        var libraries = Libraries();
+        foreach (var file in libraries)
         {
             var name = Path.GetFileName(file);
             LlamaCppBuildKind? kind = name.Contains("ggml-cuda", StringComparison.OrdinalIgnoreCase) ? LlamaCppBuildKind.Cuda
                 : name.Contains("ggml-vulkan", StringComparison.OrdinalIgnoreCase) ? LlamaCppBuildKind.Vulkan : null;
-            if (kind is { } found && Path.GetDirectoryName(file) is { } folder)
+            if (kind is { } found && Path.GetDirectoryName(file) is { } folder
+                && libraries.Contains(Path.Combine(folder, LlamaCppNativeLibrary.FileName("llama")), StringComparer.OrdinalIgnoreCase))
             {
                 return new LlamaCppBuild(found, folder);
             }
