@@ -7,7 +7,7 @@ namespace ContextIndex.Engine.Embeddings;
 
 /// <summary>
 /// Decides which devices work on an index run and which one gets each batch. Without a scheduler there is no pool. An application can write its
-/// own; the engine has <c>EmbeddingSchedulers.AllDevices</c> and <c>EmbeddingSchedulers.Only</c>.
+/// own; the engine has <c>EmbeddingSchedulers.AllDevices</c>, <c>FastDevices</c> and <c>Only</c>.
 /// <para>
 /// A scheduler cannot damage an index: it only names devices, and the pool checks them. What it answers wrongly, and an exception, counts as
 /// <see cref="EmbeddingRoute.Automatic"/> and is reported once per run (<see cref="Events.EmbeddingSchedulerIssue"/>). During a run its members

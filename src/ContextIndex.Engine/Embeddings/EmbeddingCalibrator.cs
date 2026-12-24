@@ -126,7 +126,8 @@ public static class EmbeddingCalibrator
         return devices.All(other => other.DeviceId == best.DeviceId || Leads(best.Speeds, other.Speeds, minLead)) ? best.DeviceId : null;
     }
 
-    private static bool Leads(double[] speeds, double[] others, double minLead)
+    /// <summary>Whether a device leads another one by more than the noise. Both have as many speeds, at least one, in the order they were measured.</summary>
+    internal static bool Leads(double[] speeds, double[] others, double minLead)
     {
         double[] ratios = [.. speeds.Zip(others, (speed, other) => speed / other)];
         var enough = 1 + minLead;
