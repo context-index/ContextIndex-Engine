@@ -138,8 +138,36 @@ using (session)
 - `ComputeProbes` gives the vectors an index keeps to check other devices against. For an index that has vectors but none of these, save them
   with a session on the device that made it, under `EmbeddingProbes.KeyFor(model.Space)`, before a provider loads the model. When the application
   has texts and vectors of a check of its own, set `OnnxEmbeddingOptions.ImportedProbes` instead.
+- `CheckDevice` compares the device with texts and vectors of your own ([below](#checking-a-device-with-your-own-texts)).
 - `Measure` gives the speed of the device ([below](#measuring-a-device)).
 - Before an `InferenceSession` of your own, call `OnnxRuntimeSetup.Prepare()`: it switches the telemetry off and checks the native library.
+
+### Checking a device with your own texts
+
+`CheckDevice` returns numbers; the limits, and when to check again, are yours. Store the result: its vectors are what the next device is compared with.
+
+<!-- snippet: params OnnxEmbeddingSession session, string[] texts, EmbeddingDeviceCheck? stored -->
+```csharp
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+// texts: up to 64, short and long, with the prefix of the model. stored: the last check of the device that made the index.
+if (stored is null || stored.DeviceId != session.DeviceId || stored.Identity != session.ProbeIdentity)
+{
+    var check = session.CheckDevice(texts, stored?.Current);
+    if (check.ToComparison() is { } comparison)
+    {
+        var decision = await DeviceVectorPolicies.RefuseBelow(0.999).DecideAsync(comparison);
+        Console.WriteLine($"{check.DeviceId}: lowest {check.Stored!.Min:F5}, mean {check.Stored.Mean:F5}: {decision}");
+    }
+    // Null: no two texts shared a batch, so nothing is known about batches.
+    var useBatches = check.Batched is { Min: >= 0.99999 };
+}
+```
+
+- Texts and vectors belong together: a record with other texts, or in another order, is refused.
+- A text without a usable vector counts as 0, and `Current` is null: such a device is no reference.
+- The driver is known for DirectML devices only. For others add it: `session.ProbeIdentity with { DriverVersion = "…" }`.
 
 ### Measuring a device
 

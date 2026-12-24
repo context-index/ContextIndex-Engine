@@ -34,6 +34,11 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - Common words (`ContextIndex.Engine`): `LeaveOutCommonTerms` of `HybridSearchOptions` and `StoreSetOptions` turns off that a hybrid search leaves them
   out, and `IsCommonTerm` lets the application name such words, for hybrid and keyword searches. The defaults search as before.
 - The order of equal scores is documented and tested: store id, document id, passage id.
+- Live progress of a run: `IndexRunMonitor` (`ContextIndex.Engine.Abstractions`) shows at any moment the stages with their state, what is done and the
+  total, the running workers, the devices, the source and the pauses. Give one to `IndexRunOptions.Monitor` or `RebuildOptions.Monitor`
+  (`ContextIndex.Engine`); an index loop of the application uses `IndexRunner.RunMonitoredAsync`, `CollectionEmbedderOptions.Progress` or
+  `EmbeddingDispatcherOptions.Progress`. The existing `IProgress<IndexProgress>` reports after every commit as before. `docs/PACKAGES.md`, "Watching a
+  run".
 - Contract tests (`ContextIndex.Engine.Testing`): the required tests now check `KeywordQuery.PrefixTerms`. A store of your own that does not
   search them fails these tests until it does, or its factory says `IStoreFactory.FindsWordsByPrefix => false` when it finds whole words only.
 - A share of a GPU in the resource budget (`ContextIndex.Engine.Abstractions`): `ResourceLimits.GpuLimits` (`GpuLimit`: at most this percentage of the
@@ -45,6 +50,18 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - `OnnxEmbeddingProvider` (`ContextIndex.Engine.Embeddings.Onnx`) leaves out GPUs with 0 percent and those that were not chosen, and keeps the working memory
   of its inferences within the share. A device says which GPU it is with the new `EmbeddingDeviceInfo.GpuId`; `ExecutionProviders.DirectMlAdapter(id)`
   does, and knows its memory once it was loaded. `ToString()`, the equality and the JSON of `EmbeddingDeviceInfo` include the new member.
+
+### Checking a device with texts of the application
+
+- **`OnnxEmbeddingSession.CheckDevice`** (`ContextIndex.Engine.Embeddings.Onnx`): computes up to 64 texts of the application on the device and returns numbers:
+  the lowest and the mean cosine against a stored `EmbeddingProbeRecord`, the same for each text alone against the text in a batch, and the
+  vectors as a new record. The limits and the decision stay with the application; `EmbeddingDeviceCheck.ToComparison` hands the result to an
+  `IDeviceVectorPolicy`.
+- **`OnnxEmbeddingSession.ProbeIdentity`**: the versions of the driver, of ONNX Runtime, of DirectML and of the operating system, and the instruction set.
+  An application that stores it knows when to check again. The driver is known for DirectML devices only (`docs/LIMITS.md`).
+- **`EmbeddingProbeRecord.CompareWith`** compares two records, for example of two devices, without opening one.
+
+### Addresses of the web search
 
 - Addresses of the web search (`ContextIndex.Engine.WebSearch`): `ConnectionFilter` of `WebPageFetcherOptions` and `SearxngOptions` lets the application
   refuse connections the address rules allow, also after redirects. It cannot open an address they refuse. `WebAddresses.IsPublic` is the
@@ -81,6 +98,15 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   one of the operating system, so the lease of a process that crashed or was killed is free at once. `TryAcquireAsync` does not wait,
   `AcquireAsync` waits up to a time limit. Pass it to `UseWriteLease`; the default still works inside one process. The new code
   `WriteLeaseUnavailable` says that the folder cannot be written or its file system does not lock files. `docs/PACKAGES.md`, "Several processes".
+### Comparing devices
+
+- `EmbeddingCalibrationOptions.WarmUpTimeLimit` (`ContextIndex.Engine`): a limit of its own for the warm-up. `TimeLimit` then begins after it, so a slow
+  load takes no time from the rounds. Without it `TimeLimit` includes the warm-up, as before.
+- `EmbeddingCalibrationOptions.StopAtFirstFailure`: the comparison ends when a device fails, and names no fastest device. Off by default: the other
+  devices go on, as before.
+- `EmbeddingCalibration.Exceptions` (`ContextIndex.Engine.Abstractions`): the original exception of each device that failed. Its message can contain private
+  values, so `System.Text.Json` leaves it out, and `Failures` still has only the code or the type. The equality of `EmbeddingCalibration` includes the
+  new member. `docs/PACKAGES.md`, "Search by meaning".
 
 ## 0.1.0-preview.5 (2026-12-24)
 

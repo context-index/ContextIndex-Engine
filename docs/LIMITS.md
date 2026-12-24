@@ -121,6 +121,10 @@ a second for changed limits of the resource budget; an index run with a schedule
 batch for 2 seconds; `EmbeddingSchedulers.FastDevices` holds one for up to four times as long as the faster devices need for a batch, and at least 2 seconds.
 It judges a device by its 5 latest batches, starts with batches of at most 32 texts, and gives a device that it leaves out at most 5 % of the time. An
 `EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load. A comparison of devices ends after
+`EmbeddingCalibrationOptions.TimeLimit` (90 seconds, at most a day; with a `WarmUpTimeLimit`, also at most a day, it begins after the warm-up) and gives a device at most 64 calls at the same time; a `JsonCalibrationStore` keeps the
+`EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load; `OnnxEmbeddingSession.CheckDevice` takes as many.
+`EmbeddingProbeIdentity` knows the version of the driver for DirectML devices only. For CUDA, WebGPU, other providers and devices of the application it
+is null, so a new driver is not noticed there unless the application adds the version. Another computer with the same software is not noticed either. A comparison of devices ends after
 `EmbeddingCalibrationOptions.TimeLimit` (90 seconds, at most a day) and gives a device at most 64 calls at the same time; a `JsonCalibrationStore` keeps the
 results of at most 100 keys and drops the one that was saved longest ago. A pattern in a
 `tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
@@ -221,6 +225,16 @@ build one more, with the same time and memory, until the snapshot ends. Searches
 
 **Protected document keys and vectors** (`ValueProtectionOptions`). A protected key has up to about 4,200 characters. A protected vector has about
 1.4 times as many numbers; PostgreSQL (pgvector) keeps at most 16,000 numbers in one vector.
+
+## Progress of a run
+
+`IndexRunMonitor` shows one run at a time; use one for each run that works at the same time. It has no history: what happened between two
+snapshots is only in their numbers, and the times are in `StageMeasured`. These things it cannot know:
+
+- the total of `Chunk`, `Write` and `Facts` before the end, and that of `Parse` before the last source is listed;
+- the total of `Embed` without reading the pending passages once more, which it does (only with a monitor);
+- how far a single large document is: a document counts when it is done;
+- the work of other processes on the same index.
 
 ## What the limits do not cover
 

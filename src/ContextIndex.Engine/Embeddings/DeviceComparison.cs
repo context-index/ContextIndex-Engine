@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Collections.ObjectModel;
 using ContextIndex.Engine.Embeddings.Onnx;
 
 namespace ContextIndex.Engine.Embeddings;
@@ -18,9 +19,12 @@ internal sealed class DeviceComparison(IReadOnlyList<IEmbeddingExecutor> devices
 
     private IEnumerable<Candidate> Working => _candidates.Where(candidate => candidate.Failure is null);
 
+    /// <summary>Whether a failure ended the comparison for all devices.</summary>
+    private bool IsStopped => options.StopAtFirstFailure && _candidates.Any(candidate => candidate.Failure is not null);
+
     public async Task<EmbeddingCalibration> RunAsync(CancellationToken cancellationToken)
     {
-        using var limit = new CancellationTokenSource(options.TimeLimit, _time);
+        using var limit = new CancellationTokenSource(options.WarmUpTimeLimit ?? options.TimeLimit, _time);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         try
         {
@@ -28,10 +32,19 @@ internal sealed class DeviceComparison(IReadOnlyList<IEmbeddingExecutor> devices
             {
                 await RoundAsync(_candidates, TimeSpan.Zero, stop.Token);
             }
-            for (var round = 0; round < options.Rounds && Working.Any(); round++)
+            if (options.WarmUpTimeLimit is not null)
+            {
+                // Has no effect when the warm-up took too long: the limit stays reached.
+                limit.CancelAfter(options.TimeLimit);
+            }
+            for (var round = 0; round < options.Rounds && Working.Any() && !IsStopped; round++)
             {
                 await RoundAsync(round % 2 == 0 ? _candidates : _candidates.Reverse(), options.MinRoundTime, stop.Token);
-                // Only now: a round that the time limit cuts off would leave some devices with one measurement more than the others.
+                if (IsStopped)
+                {
+                    break;
+                }
+                // Only now: a round that the time limit or a failure cuts off would leave some devices with one measurement more than the others.
                 foreach (var candidate in Working)
                 {
                     candidate.Rounds.Add(candidate.Latest!);
@@ -47,11 +60,13 @@ internal sealed class DeviceComparison(IReadOnlyList<IEmbeddingExecutor> devices
         Candidate[] measured = [.. Working.Where(candidate => candidate.Rounds.Count > 0)];
         return new EmbeddingCalibration(
             Array.AsReadOnly(Array.ConvertAll(measured, candidate => candidate.MedianRound())),
-            EmbeddingCalibrator.FindFastest(
+            IsStopped ? null : EmbeddingCalibrator.FindFastest(
                 Array.ConvertAll(measured, candidate => (candidate.Device.DeviceId, candidate.Rounds.Select(round => round.TextsPerSecond).ToArray())), options.MinLead))
         {
             Rounds = measured.Length == 0 ? 0 : measured[0].Rounds.Count,
             Failures = Array.AsReadOnly(_candidates.Select(candidate => candidate.Failure).OfType<EmbeddingDeviceStatus>().ToArray()),
+            Exceptions = new ReadOnlyDictionary<string, Exception>(_candidates.Where(candidate => candidate.Exception is not null)
+                .ToDictionary(candidate => candidate.Device.DeviceId, candidate => candidate.Exception!, StringComparer.Ordinal)),
             MeasuredAt = _time.GetUtcNow(),
         };
     }
@@ -60,7 +75,7 @@ internal sealed class DeviceComparison(IReadOnlyList<IEmbeddingExecutor> devices
     {
         foreach (var candidate in order)
         {
-            if (candidate.Failure is null)
+            if (candidate.Failure is null && !IsStopped)
             {
                 await MeasureAsync(candidate, atLeast, stop);
             }
@@ -174,8 +189,11 @@ internal sealed class DeviceComparison(IReadOnlyList<IEmbeddingExecutor> devices
 
         public EmbeddingDeviceStatus? Failure { get; private set; }
 
+        public Exception? Exception { get; private set; }
+
         public void Fail(Exception exception)
         {
+            Exception = exception;
             var code = (exception as EmbeddingException)?.ErrorCode;
             Failure = new EmbeddingDeviceStatus(
                 device.DeviceId, code == EngineMessageCodes.EmbeddingDeviceLost ? EmbeddingDeviceState.Lost : EmbeddingDeviceState.Failed)

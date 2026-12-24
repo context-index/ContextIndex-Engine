@@ -242,6 +242,21 @@ public sealed class JsonStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task The_exceptions_of_a_calibration_are_not_stored()
+    {
+        var path = Path.Combine(_folder, "calibrations.json");
+        var store = new JsonCalibrationStore(path);
+        var exceptions = new Dictionary<string, Exception> { ["npu"] = new InvalidDataException("secret path") };
+        await store.SaveAsync("k", Calibration with { Exceptions = exceptions }, Ct);
+        var read = await store.ReadAsync("k", Ct);
+        AssertSame(Calibration, read);
+        Assert.Empty(read!.Exceptions);
+        var json = await File.ReadAllTextAsync(path, Ct);
+        Assert.DoesNotContain("secret", json);
+        Assert.DoesNotContain("exceptions", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task A_calibration_needs_a_key()
     {
         var store = new JsonCalibrationStore(Path.Combine(_folder, "calibrations.json"));
