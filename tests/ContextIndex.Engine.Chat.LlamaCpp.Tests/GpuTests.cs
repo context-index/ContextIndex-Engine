@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Runtime.InteropServices;
 using ContextIndex.Engine.Hardware;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
@@ -45,14 +46,23 @@ public sealed class GpuTests
     {
         GpuAdapter[] hardware = [Hardware[0] with { SharedMemoryBytes = 8 }, Hardware[1] with { MemoryBytes = 2, SharedMemoryBytes = 8 }];
         var known = LlamaCppGpus.List([Nvidia, Amd, Cpu], hardware).Select(gpu => gpu.Adapter).ToList();
-        if (!(OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64))
-        {
-            Assert.Equal((GpuKind.Discrete, 16L, 8L), (known[0].Kind, known[0].MemoryBytes, known[0].SharedMemoryBytes));
-        }
+        Assert.Equal((GpuKind.Discrete, 16L, 8L), (known[0].Kind, known[0].MemoryBytes, known[0].SharedMemoryBytes));
         Assert.Equal((GpuKind.Integrated, 2L, 8L), (known[1].Kind, known[1].MemoryBytes, known[1].SharedMemoryBytes));
         // When the system says nothing, what llama.cpp can use is shared memory and the own part is not known.
         var unknown = LlamaCppGpus.List([Amd], [])[0].Adapter;
         Assert.Equal((GpuKind.Integrated, 0L, 32L), (unknown.Kind, unknown.MemoryBytes, unknown.SharedMemoryBytes));
+    }
+
+    /// <summary>Metal says "GPU" for the chips of Apple and for the card of an Intel Mac; only the computer tells them apart.</summary>
+    [Fact]
+    public void A_chip_of_Apple_shares_the_memory_of_the_computer_and_keeps_its_id()
+    {
+        LlamaDevice metal = new("MTL0", "Apple M4", LlamaDeviceKind.Gpu, null, 16);
+        var chip = LlamaCppGpus.List([metal, Cpu], [], appleSilicon: true)[0].Adapter;
+        Assert.Equal((GpuKind.Integrated, 0L, 16L), (chip.Kind, chip.MemoryBytes, chip.SharedMemoryBytes));
+        var card = LlamaCppGpus.List([metal, Cpu], [], appleSilicon: false)[0].Adapter;
+        Assert.Equal((GpuKind.Discrete, 16L, 0L), (card.Kind, card.MemoryBytes, card.SharedMemoryBytes));
+        Assert.Equal(card.Id, chip.Id);
     }
 
     [Theory]
@@ -112,6 +122,10 @@ public sealed class GpuTests
         Assert.Contains(devices, device => device is { Name: "CPU", Kind: LlamaDeviceKind.Processor, MemoryBytes: > 0 });
         Assert.All(devices, device => Assert.True(Enum.IsDefined(device.Kind)));
         Assert.All(LlamaCppGpus.List(), adapter => Assert.Matches("^gpu-[0-9a-f]{20}$", adapter.Id));
+        if (OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64)
+        {
+            Assert.All(LlamaCppGpus.List(), adapter => Assert.Equal((GpuKind.Integrated, 0L), (adapter.Kind, adapter.MemoryBytes)));
+        }
     }
 
     [Fact]

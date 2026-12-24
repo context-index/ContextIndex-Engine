@@ -27,6 +27,8 @@ public static class LlamaCppGpus
 {
     private const string PciDevices = "/sys/bus/pci/devices";
 
+    private static bool OnAppleSilicon => OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
+
     /// <summary>
     /// The graphics processors of the native backend the application ships, for <see cref="LlamaCppModelOptions.GpuId"/>. Empty: the backend
     /// has none. It loads the native library, with graphics processors, when this process did not load it before; that can take a second.
@@ -37,7 +39,7 @@ public static class LlamaCppGpus
     {
         LlamaNative.EnsureLoaded(gpu: true, configureNativeLibrary);
         var devices = LlamaNative.Devices();
-        return [.. List(devices, FromSystem(devices)).Select(gpu => gpu.Adapter)];
+        return [.. List(devices, FromSystem(devices), OnAppleSilicon).Select(gpu => gpu.Adapter)];
     }
 
     /// <summary>
@@ -65,7 +67,9 @@ public static class LlamaCppGpus
 
     /// <param name="devices">All devices of llama.cpp.</param>
     /// <param name="system">The adapters the operating system knows; llama.cpp does not report the vendor and the model of a card.</param>
-    internal static IReadOnlyList<DetectedGpu> List(IReadOnlyList<LlamaDevice> devices, IReadOnlyList<GpuAdapter> system)
+    /// <param name="appleSilicon">The devices are those of a computer with a chip of Apple. It changes the kind and the memory, never the id.</param>
+    internal static IReadOnlyList<DetectedGpu> List(
+        IReadOnlyList<LlamaDevice> devices, IReadOnlyList<GpuAdapter> system, bool appleSilicon = false)
     {
         var addresses = new HashSet<string>(StringComparer.Ordinal);
         var found = new List<(LlamaDevice Device, string? Address, int Index)>();
@@ -83,7 +87,7 @@ public static class LlamaCppGpus
             {
                 Name = gpu.Device.Description,
             },
-            gpu.Index)).Select(gpu => gpu with { Adapter = WithMemory(gpu.Adapter, devices[gpu.Index]) }));
+            gpu.Index)).Select(gpu => gpu with { Adapter = WithMemory(gpu.Adapter, devices[gpu.Index], appleSilicon) }));
 
         // Not every Vulkan driver reports the address. The name, which both lists have from the driver, then has to be clear.
         GpuAdapter? Known(LlamaDevice device, string? address)
@@ -101,11 +105,10 @@ public static class LlamaCppGpus
     /// llama.cpp reports everything a device can use. For an integrated GPU that is most of the memory of the computer, so it is no memory of
     /// its own.
     /// </summary>
-    private static GpuAdapter WithMemory(GpuAdapter adapter, LlamaDevice device)
+    private static GpuAdapter WithMemory(GpuAdapter adapter, LlamaDevice device, bool appleSilicon)
     {
         // Metal calls every device a GPU; those of Apple's own chips share the memory of the computer.
-        var integrated = device.Kind == LlamaDeviceKind.IntegratedGpu || adapter.Kind == GpuKind.Integrated
-            || (OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64);
+        var integrated = device.Kind == LlamaDeviceKind.IntegratedGpu || adapter.Kind == GpuKind.Integrated || appleSilicon;
         return integrated
             ? adapter with { Kind = GpuKind.Integrated, SharedMemoryBytes = adapter.SharedMemoryBytes > 0 ? adapter.SharedMemoryBytes : device.MemoryBytes }
             : adapter with { Kind = GpuKind.Discrete, MemoryBytes = device.MemoryBytes };
