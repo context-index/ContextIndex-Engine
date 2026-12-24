@@ -121,7 +121,7 @@ public sealed class IndexEngine : IAsyncDisposable
     /// only a store of a set that cannot be opened throws, before the run starts.
     /// <list type="bullet">
     /// <item>With <see cref="EngineBuilder.UseEmbeddings"/> the pending passages are embedded after a completed run; the result says what came
-    /// of it and the run stays completed.</item>
+    /// of it and the run stays completed. <see cref="IndexRunOptions.EmbedAfterEachPage"/> embeds during the run.</item>
     /// <item>With <see cref="RebuildPolicy.Automatic"/> a collection of another engine format is rebuilt instead; <paramref name="run"/> and
     /// <paramref name="progress"/> are then not used.</item>
     /// </list>
@@ -150,13 +150,88 @@ public sealed class IndexEngine : IAsyncDisposable
                     return rebuilt is { IsSwapped: true, Embeddings: { } embedded } ? WithEmbeddings(rebuilt.Run, embedded) : rebuilt.Run;
                 }
                 var pipeline = new IndexPipeline(store, opened, _journal, _options.Indexing);
-                var result = await pipeline.RunAsync(collectionId, collection.Sources, run, progress, token);
-                return _embeddings is not null && result.Run.State == IndexRunState.Completed
-                    ? await EmbedAsync(_embeddings, store, collectionId, result, token)
-                    : result;
+                var pages = _embeddings is not null && run is { EmbedAfterEachPage: true }
+                    ? new PageEmbedding(Embedder(_embeddings, store), run.PageCommitted)
+                    : null;
+                var result = await pipeline.RunAsync(
+                    collectionId, collection.Sources, pages is null ? run : run! with { PageCommitted = pages.EmbedAsync }, progress, token);
+                if (_embeddings is not null && result.Run.State == IndexRunState.Completed)
+                {
+                    result = await EmbedAsync(_embeddings, store, collectionId, result, token);
+                }
+                else if (pages?.Error is { } error)
+                {
+                    result = result with { Warnings = [.. result.Warnings, Incomplete(error)] };
+                }
+                return pages?.Done is { } done ? result with { Embeddings = PageEmbedding.Add(done, result.Embeddings) } : result;
             },
             cancellationToken);
     }
+
+    /// <summary>Embeds the new passages of a run after each of its pages (<see cref="IndexRunOptions.EmbedAfterEachPage"/>).</summary>
+    private sealed class PageEmbedding(CollectionEmbedder embedder, Func<SourcePageCommit, CancellationToken, ValueTask>? next)
+    {
+        private int _reindexed;
+
+        /// <summary>What the pages got together, or null.</summary>
+        public CollectionEmbeddingResult? Done { get; private set; }
+
+        /// <summary>The first failure. After it the pages are not embedded any more: each of them would try the failed passages again.</summary>
+        public string? Error { get; private set; }
+
+        public async ValueTask EmbedAsync(SourcePageCommit page, CancellationToken cancellationToken)
+        {
+            if (Error is null && page.Counts.Reindexed > _reindexed)
+            {
+                _reindexed = page.Counts.Reindexed;
+                try
+                {
+                    var embedded = await embedder.RunAsync(page.CollectionId, page.RunId, cancellationToken);
+                    Done = Done is null ? embedded : Add(Done, embedded);
+                    Error = embedded.FirstError?.Code;
+                }
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    Error = ErrorOf(exception, cancellationToken);
+                }
+            }
+            if (next is not null)
+            {
+                await next(page, cancellationToken);
+            }
+        }
+
+        /// <summary>Two embeddings of one run. A failed passage stays pending and the second one tries it again, so only its failures count.</summary>
+        public static CollectionEmbeddingResult Add(CollectionEmbeddingResult first, CollectionEmbeddingResult? second) => second is null ? first : second with
+        {
+            Embedded = first.Embedded + second.Embedded,
+            Reused = first.Reused + second.Reused,
+            Tokens = first.Tokens + second.Tokens,
+            Devices =
+            [
+                .. first.Devices.Concat(second.Devices).GroupBy(device => device.DeviceId, StringComparer.Ordinal).Select(group => group.Aggregate(
+                    (one, other) => other with
+                    {
+                        Passages = one.Passages + other.Passages, Tokens = one.Tokens + other.Tokens, Busy = one.Busy + other.Busy,
+                    })),
+            ],
+        };
+    }
+
+    private CollectionEmbedder Embedder(IEmbeddingProvider provider, IndexStoreBase store) => new(store, provider, new CollectionEmbedderOptions
+    {
+        Events = _options.Indexing.Runner.Events,
+        TimeProvider = _options.Indexing.Runner.TimeProvider,
+        AllowSpaceChange = _allowSpaceChange,
+        Budget = _options.Indexing.Budget,
+        Scheduler = _scheduler,
+    });
+
+    /// <summary>The exception text may contain a path or a passage: only a code or the type is reported.</summary>
+    private static string ErrorOf(Exception exception, CancellationToken cancellationToken) =>
+        exception is OperationCanceledException && cancellationToken.IsCancellationRequested
+            ? "Cancelled"
+            : (exception as IEngineMessageException)?.ErrorCode ?? exception.GetType().Name;
 
     /// <summary>The documents are committed already: whatever happens here becomes a warning of the run.</summary>
     private async ValueTask<IndexRunResult> EmbedAsync(
@@ -164,25 +239,14 @@ public sealed class IndexEngine : IAsyncDisposable
     {
         try
         {
-            var embedder = new CollectionEmbedder(store, provider, new CollectionEmbedderOptions
-            {
-                Events = _options.Indexing.Runner.Events,
-                TimeProvider = _options.Indexing.Runner.TimeProvider,
-                AllowSpaceChange = _allowSpaceChange,
-                Budget = _options.Indexing.Budget,
-                Scheduler = _scheduler,
-            });
+            var embedder = Embedder(provider, store);
             // On the thread pool: a local model may work synchronously.
             var embedded = await Task.Run(() => embedder.RunAsync(collectionId, result.Run.Id, cancellationToken), cancellationToken);
             return WithEmbeddings(result, embedded);
         }
         catch (Exception exception)
         {
-            // The exception text may contain a path or a passage: only a code or the type is reported.
-            var error = exception is OperationCanceledException && cancellationToken.IsCancellationRequested
-                ? "Cancelled"
-                : (exception as IEngineMessageException)?.ErrorCode ?? exception.GetType().Name;
-            return result with { Warnings = [.. result.Warnings, Incomplete(error)] };
+            return result with { Warnings = [.. result.Warnings, Incomplete(ErrorOf(exception, cancellationToken))] };
         }
     }
 

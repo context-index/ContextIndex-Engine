@@ -79,6 +79,15 @@ public sealed record SyncOptions
     /// <summary>Stored documents to keep although the source does not offer them.</summary>
     internal IEnumerable<string> KeepKeys { get; init; } = [];
 
+    /// <summary>Asked after the last item: whether a stored document the source did not offer stays. Null: none does.</summary>
+    internal Func<string, bool>? KeepsMissing { get; init; }
+
+    /// <summary>Asked after the last item: whether <see cref="RemoveMissing"/> still holds. Null: it does.</summary>
+    internal Func<bool>? MayRemove { get; init; }
+
+    /// <summary>Called for every null among the items, when everything before it is committed.</summary>
+    internal Func<SyncCommit, CancellationToken, ValueTask>? PageCommitted { get; init; }
+
     /// <summary>The last key an interrupted run of the same kind committed; the items must be ordered by key (ordinal).</summary>
     internal string? ResumeAfterKey { get; init; }
 
@@ -146,15 +155,29 @@ public static class SourceSynchronizer
     /// <summary>The default of <see cref="SyncOptions.MaxBatchCharacters"/>.</summary>
     internal const long MaxBatchCharacters = 4_000_000;
 
+    /// <summary>Documents that are marked as still existing in one call after the last item.</summary>
+    private const int MaxKeptKeys = 1_000;
+
     /// <summary>Brings the documents of one source in the store up to date.</summary>
-    public static async ValueTask<SyncResult> SyncAsync(
+    public static ValueTask<SyncResult> SyncAsync(
         IndexStoreBase store,
         string collectionId,
         Guid sourceId,
         IAsyncEnumerable<SourceItem> items,
         Func<SourceItem, CancellationToken, ValueTask<ExtractedDocument>> extract,
         SyncOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        SyncPagesAsync(store, collectionId, sourceId, items, extract, options, cancellationToken);
+
+    /// <summary>As <see cref="SyncAsync"/>. A null among the items ends a page: what came before is committed, also when the batch is not full.</summary>
+    internal static async ValueTask<SyncResult> SyncPagesAsync(
+        IndexStoreBase store,
+        string collectionId,
+        Guid sourceId,
+        IAsyncEnumerable<SourceItem?> items,
+        Func<SourceItem, CancellationToken, ValueTask<ExtractedDocument>> extract,
+        SyncOptions? options,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(items);
@@ -434,6 +457,15 @@ public static class SourceSynchronizer
         }
         await foreach (var item in items.WithCancellation(cancellationToken))
         {
+            if (item is null)
+            {
+                await FlushAsync();
+                if (options.PageCommitted is not null)
+                {
+                    await options.PageCommitted(new SyncCommit(Result(0), processed, lastKey), cancellationToken);
+                }
+                continue;
+            }
             if (options.Pause is { } pause)
             {
                 var waiting = pause(cancellationToken);
@@ -453,15 +485,32 @@ public static class SourceSynchronizer
                 await FlushAsync();
             }
         }
+        var removes = options.RemoveMissing && (options.MayRemove?.Invoke() ?? true);
+        if (removes && options.KeepsMissing is { } keepsMissing)
+        {
+            foreach (var key in stored.Keys.Where(key => !offered.Contains(key) && keepsMissing(key)))
+            {
+                Keep(key);
+                pending++;
+                if (pendingKept.Count >= MaxKeptKeys)
+                {
+                    await FlushAsync();
+                }
+            }
+        }
         await FlushAsync();
 
         var removed = 0;
-        if (run is not null)
+        if (!removes)
+        {
+            // What was not offered may still exist.
+        }
+        else if (run is not null)
         {
             using var write = options.Run?.Measure(EngineStage.Write);
             removed = await store.RemoveUnseenAsync(run, cancellationToken);
         }
-        else if (options.RemoveMissing && sweepLevel == CapabilityLevel.NotSupported)
+        else if (sweepLevel == CapabilityLevel.NotSupported)
         {
             using var write = options.Run?.Measure(EngineStage.Write);
             var missing = stored.Keys.Where(key => !kept.Contains(key)).ToArray();
