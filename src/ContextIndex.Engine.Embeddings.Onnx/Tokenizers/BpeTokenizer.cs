@@ -26,6 +26,9 @@ namespace ContextIndex.Engine.Embeddings.Onnx.Tokenizers;
 /// (e.g. &lt;bos&gt; … &lt;eos&gt; or a trailing &lt;|endoftext|&gt;). Limitation: .NET regular expressions classify characters
 /// outside the Basic Multilingual Plane per UTF-16 code unit, so a Split by regex can treat such letters (rare scripts, mathematical
 /// alphanumerics) differently.
+/// <para>With <see cref="EmbeddingTokenizerIds.Preview4"/> three rules are those of that version, which gave other ids: all added tokens are
+/// looked for in the raw text and their flags are ignored, a ByteLevel step without <c>use_regex</c> does not split, and
+/// <c>add_prefix_space</c> is only for the first piece.</para>
 /// </remarks>
 internal sealed class BpeTokenizer : IEmbeddingTokenizer
 {
@@ -38,14 +41,15 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
     private readonly bool ignoreMerges;
     private readonly int[] byteTokens;
     private readonly AddedVocabulary addedTokens;
-    private readonly AddedVocabulary normalizedTokens;
+    /// <summary>Null with the ids of 0.1.0-preview.4: then the normalized text is not split again.</summary>
+    private readonly AddedVocabulary? normalizedTokens;
     private readonly List<Func<string, string>> normalizers;
     private readonly List<Func<List<string>, List<string>>> preTokenizers;
     private readonly int[] prefix;
     private readonly int[] suffix;
 
     private BpeTokenizer(Dictionary<string, int> vocab, Dictionary<long, (int Rank, int NewId)> merges, int? unknownId, bool fuseUnknown, bool byteFallback,
-        bool ignoreMerges, AddedVocabulary addedTokens, AddedVocabulary normalizedTokens, List<Func<string, string>> normalizers,
+        bool ignoreMerges, AddedVocabulary addedTokens, AddedVocabulary? normalizedTokens, List<Func<string, string>> normalizers,
         List<Func<List<string>, List<string>>> preTokenizers, int[] prefix, int[] suffix, int padId)
     {
         this.vocab = vocab;
@@ -80,8 +84,13 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
     }
 
     /// <summary>Creates the tokenizer from the parsed root of a <c>tokenizer.json</c>.</summary>
-    public static BpeTokenizer FromJson(JsonElement root)
+    /// <param name="root">The root of the file.</param>
+    /// <param name="ids">
+    /// <see cref="EmbeddingTokenizerIds.Preview4"/> has no effect on a file which that version refused: no vectors were made with it.
+    /// </param>
+    public static BpeTokenizer FromJson(JsonElement root, EmbeddingTokenizerIds ids = EmbeddingTokenizerIds.Reference)
     {
+        var preview4 = ids == EmbeddingTokenizerIds.Preview4 && WasReadByPreview4(root);
         var model = root.GetProperty("model");
         if (EmbeddingTokenizer.ModelType(root) != "BPE") throw new InvalidDataException("Not a BPE tokenizer.");
         if (Text(model, "continuing_subword_prefix") is { Length: > 0 } || Text(model, "end_of_word_suffix") is { Length: > 0 })
@@ -100,7 +109,8 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
                 if (content.Length == 0) continue;
                 var id = token.GetProperty("id").GetInt32();
                 added[content] = id;
-                (Flag(token, "normalized") ? normalized : raw)[content] =
+                if (preview4) raw[content] = new AddedToken(content, id);
+                else (Flag(token, "normalized") ? normalized : raw)[content] =
                     new AddedToken(content, id, Flag(token, "lstrip"), Flag(token, "rstrip"), Flag(token, "single_word"));
                 vocab.TryAdd(content, id);
             }
@@ -138,10 +148,16 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
         var normalizers = ParseNormalizers(root.TryGetProperty("normalizer", out var normalizer) ? normalizer : default);
         return new BpeTokenizer(vocab, merges, unknownId,
             Flag(model, "fuse_unk"), Flag(model, "byte_fallback"), Flag(model, "ignore_merges"),
-            new AddedVocabulary(raw.Values), new AddedVocabulary(Normalize(normalized.Values, normalizers)), normalizers,
-            ParsePreTokenizers(root.TryGetProperty("pre_tokenizer", out var preTokenizer) ? preTokenizer : default),
+            new AddedVocabulary(raw.Values), preview4 ? null : new AddedVocabulary(Normalize(normalized.Values, normalizers)), normalizers,
+            ParsePreTokenizers(root.TryGetProperty("pre_tokenizer", out var preTokenizer) ? preTokenizer : default, preview4),
             prefix, suffix, pad);
     }
+
+    /// <summary>0.1.0-preview.4 refused a file that does not name the type of the model, and a ByteLevel step with <c>use_regex</c>.</summary>
+    private static bool WasReadByPreview4(JsonElement root) =>
+        Text(root.GetProperty("model"), "type") == "BPE"
+        && !Steps(root.TryGetProperty("pre_tokenizer", out var preTokenizer) ? preTokenizer : default, "pretokenizers")
+            .Any(step => step.GetProperty("type").GetString() == "ByteLevel" && Flag(step, "use_regex"));
 
     /// <summary>Tokens with <c>normalized</c> are looked for in the normalized text, so their own text is normalized, too.</summary>
     private static List<AddedToken> Normalize(IEnumerable<AddedToken> tokens, List<Func<string, string>> normalizers)
@@ -195,7 +211,8 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
             }
             var normalized = segment;
             foreach (var normalize in normalizers) normalized = normalize(normalized);
-            foreach (var (part, normalizedId) in normalizedTokens.Split(normalized))
+            // The whole text also when nothing is left of it: up to 0.1.0-preview.4 it could still get a space in front, and so a token.
+            foreach (var (part, normalizedId) in normalizedTokens?.Split(normalized) ?? [(normalized, -1)])
             {
                 if (ids.Count >= limit) break;
                 if (normalizedId >= 0)
@@ -349,7 +366,7 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
         return result;
     }
 
-    private static List<Func<List<string>, List<string>>> ParsePreTokenizers(JsonElement preTokenizer)
+    private static List<Func<List<string>, List<string>>> ParsePreTokenizers(JsonElement preTokenizer, bool preview4)
     {
         var result = new List<Func<List<string>, List<string>>>();
         foreach (var step in Steps(preTokenizer, "pretokenizers"))
@@ -365,10 +382,10 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
                 case "ByteLevel":
                     var addPrefixSpace = Flag(step, "add_prefix_space");
                     // Files from before the option was introduced, such as those of GPT-2 and RoBERTa, do not name it: then the pattern is used.
-                    var useWords = !step.TryGetProperty("use_regex", out var useRegex) || useRegex.ValueKind != JsonValueKind.False;
-                    result.Add(pieces => pieces.SelectMany(p =>
+                    var useWords = !preview4 && (!step.TryGetProperty("use_regex", out var useRegex) || useRegex.ValueKind != JsonValueKind.False);
+                    result.Add(pieces => pieces.SelectMany((p, i) =>
                     {
-                        var spaced = addPrefixSpace && !p.StartsWith(' ') ? " " + p : p;
+                        var spaced = addPrefixSpace && (i == 0 || !preview4) && !p.StartsWith(' ') ? " " + p : p;
                         return useWords ? ByteLevelWords.Split(spaced).Select(ByteLevel) : [ByteLevel(spaced)];
                     }).ToList());
                     break;

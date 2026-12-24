@@ -491,19 +491,26 @@ small vocabulary and no token for unknown characters cannot encode all of them. 
 `OnnxEmbeddingProvider.ProbeProblem` has the code `EmbeddingProbeTextsFailed` and the number of texts, `HardwareProfile.SkippedProbeTexts` the
 number. A damaged `tokenizer.json` still fails with `EmbeddingModelInvalid`.
 
-**Token ids of older versions.** Up to 0.1.0-preview.4, Unigram tokenizers whose file splits at white space first (`pre_tokenizer`:
-`WhitespaceSplit`, then `Metaspace`; for example gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-large) gave extra
-or other tokens for several spaces in a row, line breaks and white space at the start or the end of a text. Now their ids are those of the
-reference. The built-in models are not affected. The engine cannot see in an index which ids its vectors were made from, so an application
-that has vectors of such a model chooses:
+**Token ids of older versions.** Up to 0.1.0-preview.4, some tokenizer files gave other ids than the reference. Now their ids are those of the
+reference. The built-in models are not affected.
+
+| Kind | Which files | Which texts |
+|---|---|---|
+| Unigram | the file splits at white space first (`pre_tokenizer`: `WhitespaceSplit`, then `Metaspace`), for example gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-large | several spaces in a row, line breaks, white space at the start or the end |
+| BPE | a `ByteLevel` step that does not name `use_regex`, for example all-distilroberta-v1 | nearly all |
+| BPE | a `ByteLevel` step with `add_prefix_space` after another step | nearly all |
+| BPE | added tokens with `lstrip`, `rstrip`, `single_word` or `normalized` | those with such a token |
+
+The engine cannot see in an index which ids its vectors were made from, so an application that has vectors of such a model chooses:
 
 | Choice | Setting |
 |---|---|
 | embed the passages again (recommended) | a new `OnnxEmbeddingModel.SpaceVariant`; old and new vectors never meet |
 | keep the stored vectors | `OnnxEmbeddingModel.TokenizerIds = EmbeddingTokenizerIds.Preview4`, for passages and queries; `ToJson` stores it with the definition |
 
-Some byte-level BPE files of an application's own model also gave wrong ids up to that version (the changelog says which). For them there is no
-such choice: embed the passages again.
+`Preview4` changes nothing for all other files. That includes files 0.1.0-preview.4 refused, such as BPE files with `use_regex` or without the type of the
+model: no vectors were made with them, so they give the reference ids. An application can therefore set it for all models it had before.
+In 0.1.0-preview.5 the setting had no effect on BPE files.
 
 **Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
 its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still
