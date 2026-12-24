@@ -56,7 +56,7 @@ public sealed record IndexPipelineOptions
     /// </summary>
     public int MaxFactsPerDocument { get; init; } = 50_000;
 
-    /// <summary>Keeps a second run away from a collection. Default: inside this process.</summary>
+    /// <summary>Keeps a second run away from a collection. Default: inside this process; <see cref="FileWriteLease"/>: in all processes.</summary>
     public IWriteLease WriteLease { get; init; } = InProcessWriteLease.Instance;
 
     /// <summary>Events, clock and journal timeout of the runs.</summary>

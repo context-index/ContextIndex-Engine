@@ -194,6 +194,20 @@ revision includes them.
 | VP11 | `TrustedSchema` | True by default, which leaves the setting of SQLite as it is. |
 | VP12 | `BeforeReset` | A callback under the write lock with a copy as the only operation. When it throws, nothing is discarded: losing data is worse than a failed open. |
 
+## 2026-12-24: write lease between processes
+
+| # | Question | Decision |
+|---|---|---|
+| WL1 | Where the lease lives | `FileWriteLease` in `ContextIndex.Engine`, next to `InProcessWriteLease`: it needs nothing but .NET, and every file-based store can use it. The default stays inside the process. |
+| WL2 | What says that a lease is held | The lock of the operating system on an open file, nothing else. A process id or a time in the file would have to be judged after a crash, and process ids are used again. |
+| WL3 | Lock files after the release | They stay, empty. Deleting one lets two processes hold the same lease on Linux and macOS: one locks the deleted file, the other a new one. |
+| WL4 | A file system without locks | Refused (`WriteLeaseUnavailable`). .NET opens the file without a word there, so the lease opens it a second time, which must fail. Running without protection would be worse than an error. |
+| WL5 | A folder that cannot be written | The same error, not "busy": a scheduler would try again for ever. |
+| WL6 | Waiting | A method of the class, `AcquireAsync` with a time limit; the port `IWriteLease` stays without waiting. The end of the time is the answer "busy" and no exception. |
+| WL7 | Names of the files | The SHA-256 of both ids, so that no id becomes part of a path. |
+| WL8 | A lease that is never disposed | Held until the process ends. The garbage collector would otherwise free it at any time. |
+| WL9 | Who holds the lease | Not told (`Holder` is null). It would need a second file that can be out of date, and would show process ids or computer names. |
+
 ## 2026-12-24: share of a GPU in the resource budget
 
 Decided while it was built, each time with the safest default.

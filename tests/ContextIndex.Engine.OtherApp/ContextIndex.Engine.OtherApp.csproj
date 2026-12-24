@@ -1,0 +1,14 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Another application that indexes the same collection. FileWriteLeaseTests starts it as a process of its own, and kills it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ContextIndex.Engine.OtherApp</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ContextIndex.Engine\ContextIndex.Engine.csproj" />
+  </ItemGroup>
+</Project>

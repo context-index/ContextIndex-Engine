@@ -75,6 +75,13 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   it had no effect there, and the vectors made since then have the reference ids: remove the setting, or embed the passages again.
   The default stays `Reference`. `docs/PACKAGES.md`, "Token ids of older versions".
 
+### Write lease between processes
+
+- **`FileWriteLease`** (`ContextIndex.Engine`): one index run per store and collection across all processes that use the same folder. The lock is
+  one of the operating system, so the lease of a process that crashed or was killed is free at once. `TryAcquireAsync` does not wait,
+  `AcquireAsync` waits up to a time limit. Pass it to `UseWriteLease`; the default still works inside one process. The new code
+  `WriteLeaseUnavailable` says that the folder cannot be written or its file system does not lock files. `docs/PACKAGES.md`, "Several processes".
+
 ## 0.1.0-preview.5 (2026-12-24)
 
 New public API, no change of existing signatures, stored data or schema versions. An index rebuild is required only for the models under

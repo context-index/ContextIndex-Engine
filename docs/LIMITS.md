@@ -182,6 +182,22 @@ in a collection, and writes to different collections run at the same time. Put d
 - `PruneEmbeddingsAsync`, `SetFormatFingerprintAsync`, a reset, the first facts of an index and building an HNSW index wait for all running
   writes, and new writes wait for them. A long streamed document in one collection can therefore make them fail with `StoreBusy`.
 
+### Write lease between processes
+
+`FileWriteLease` has no limit for the number of leases. Each held one keeps one file open, and each pair of store and collection leaves one empty
+file in the folder. What it cannot do:
+
+- **Several computers.** Use a local folder. Whether locks in a network folder work between computers depends on its server and how it is
+  mounted. The lease notices when a folder has no locks at all, not when they count on one computer only.
+- **Other programs.** Only processes that use the same folder keep each other out; the lease does not lock the index itself. On Windows a program
+  that has a lock file open, such as a backup, makes the lease look held for that time.
+- **The moment a process ends.** Windows gives a process its exit code a little before it closes its files. A program that sees another one end
+  through `Process.HasExited` or `WaitForExitAsync` can find the lease still held, measured up to 0.1 s; after `WaitForExit()` it was always
+  free. Use `AcquireAsync` with a short time there.
+- **Order.** `AcquireAsync` tries again every 100 ms. Who waits longest is not first.
+- **Deleted files.** On Linux and macOS a lock file can be deleted while it is held, and the next process then gets the same lease. Do not
+  use a folder for temporary files.
+
 ### Other limits of the stores
 
 Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A longer term of `KeywordQuery.PrefixTerms` ends with

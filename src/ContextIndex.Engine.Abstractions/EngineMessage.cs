@@ -187,6 +187,8 @@ public static class EngineMessageCodes
     public const string TemporaryFolderMissing = "TemporaryFolderMissing";
     /// <summary>Another index run writes to the collection.</summary>
     public const string IndexingElsewhere = "IndexingElsewhere";
+    /// <summary>The write lease cannot be taken: its folder cannot be written, or its file system does not lock files.</summary>
+    public const string WriteLeaseUnavailable = "WriteLeaseUnavailable";
     /// <summary>The model manifest is invalid, or it contradicts the catalog.</summary>
     public const string ModelManifestInvalid = "ModelManifestInvalid";
     /// <summary>The model is not in the catalog.</summary>
@@ -414,6 +416,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.StoreSetBusy] = "Too many stores are open and in use.",
         [EngineMessageCodes.TemporaryFolderMissing] = "The folder for the temporary files does not exist.",
         [EngineMessageCodes.IndexingElsewhere] = "Another index run writes to the collection.",
+        [EngineMessageCodes.WriteLeaseUnavailable] = "The write lease cannot be taken: its folder cannot be written, or its file system does not lock files.",
         [EngineMessageCodes.ModelManifestInvalid] = "The model manifest is invalid: {Reason}.",
         [EngineMessageCodes.ModelUnknown] = "The model is not in the catalog.",
         [EngineMessageCodes.ModelLicenceNotAccepted] = "The licence of the model was not accepted.",
