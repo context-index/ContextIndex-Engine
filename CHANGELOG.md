@@ -34,6 +34,9 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - Common words (`ContextIndex.Engine`): `LeaveOutCommonTerms` of `HybridSearchOptions` and `StoreSetOptions` turns off that a hybrid search leaves them
   out, and `IsCommonTerm` lets the application name such words, for hybrid and keyword searches. The defaults search as before.
 - The order of equal scores is documented and tested: store id, document id, passage id.
+- JSON Pointers of passages (`ContextIndex.Engine`): `StructuredTextChunker.TryChunkJson` cuts JSON and JSON Lines as `TryChunk` does and returns a
+  `JsonPassage` for each passage, with the pointers (RFC 6901) of its first and last record and of the smallest element around them. `Chunk`,
+  `TryChunk`, the other formats and the index are as before. `docs/PACKAGES.md`, "Indexing a collection".
 - Contract tests (`ContextIndex.Engine.Testing`): the required tests now check `KeywordQuery.PrefixTerms`. A store of your own that does not
   search them fails these tests until it does, or its factory says `IStoreFactory.FindsWordsByPrefix => false` when it finds whole words only.
 

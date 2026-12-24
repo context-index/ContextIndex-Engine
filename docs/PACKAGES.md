@@ -313,6 +313,34 @@ var source = FileSource.Create(sourceId, folder, ScanPolicy.Documents)
 `StructuredTextChunker.Chunk(text, format, options)` and `TryChunk` can also be called directly, for example for rows a host exports from a
 database as CSV or JSON Lines. `FormatOfKind` and `FormatOfFileName` select the format. Measured effect: `docs/MEASUREMENTS.md`.
 
+`TryChunkJson` returns the same passages of JSON and JSON Lines with JSON Pointers (RFC 6901), so that an application can show the exact element:
+
+```csharp
+if (StructuredTextChunker.TryChunkJson(text, StructuredFormat.Json, options, out var passages))
+{
+    foreach (var passage in passages)
+    {
+        // For example: /orders, from /orders/17 to /orders/21
+        Console.WriteLine($"{passage.Pointer}, from {passage.FirstPointer} to {passage.LastPointer}");
+    }
+}
+```
+
+| Passage | `Pointer` | `FirstPointer`, `LastPointer` |
+|---|---|---|
+| several records | the smallest element that contains all of them | the first and the last record |
+| one record, or a part of a long value | the record or the value | the same |
+| the whole document | the empty string | the same |
+
+- Member names are complete and without the escapes of JSON (`\u00fc` is `ü`); `/` is written as `~1` and `~` as `~0`. `HeadingPath` stays as it is: it is
+  made for search and people, and cuts a name after 80 characters.
+- In JSON Lines, a pointer begins with the index of the record, counted from 0 without blank lines: `/2/user`. A `.json` text with one value per
+  line is read the same way.
+- The pointers are not stored in an index. For a passage of an index, cut the same text with the same `ChunkerOptions` again and take the passage with the
+  same `Ordinal`. Compare the two texts to see whether the document changed: the index keeps every passage but the last one without its final `\n`, so
+  their `TextHash` differs. This works for documents that the pipeline cut with `StructuredRecords`.
+- CSV, TSV and texts that are not JSON return false.
+
 **Resuming.** The next run continues after an interrupted one. Documents with change tokens need nothing for that. For the others the store's
 meta keeps the last committed key (`engine.run.<source>.checkpoint`) until a run finishes. A resumed run does not read the documents
 before it again (`SyncResult.Resumed`), so a change made to one of them after the interruption is found by the run after it.

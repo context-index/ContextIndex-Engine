@@ -194,6 +194,17 @@ revision includes them.
 | VP11 | `TrustedSchema` | True by default, which leaves the setting of SQLite as it is. |
 | VP12 | `BeforeReset` | A callback under the write lock with a copy as the only operation. When it throws, nothing is discarded: losing data is worse than a failed open. |
 
+## 2026-12-24: JSON Pointers of passages
+
+| # | Question | Decision |
+|---|---|---|
+| JP1 | Where a passage says its JSON Pointer | In a result of its own, `JsonPassage` from `StructuredTextChunker.TryChunkJson`. A property of `DocumentChunk` would be lost in every store without a word, and storing it would need a new schema and a new index. The passages depend only on the text and the sizes, so the pointers can be made again at any time. |
+| JP2 | A passage with several records | Three pointers: the smallest element around all records, the first and the last record. The first alone would hide the others, the common one alone would often be a whole array. |
+| JP3 | Member names | Complete and with the JSON escapes resolved, as RFC 6901 needs them. `HeadingPath` keeps its shortened names, because it is part of search texts and embeddings. |
+| JP4 | JSON Lines | The records count as elements of one array, as in `HeadingPath`. RFC 6901 knows only one document. |
+| JP5 | Very long pointers | Above 4,096 characters the closest element around it is named. It still contains the record, and the memory stays bounded. |
+| JP6 | Escapes that JSON does not know | They stay as they are written. The chunker accepts such texts, so asking for pointers must not fail. |
+
 ## Proposals without a decision
 
 | Proposal | State |

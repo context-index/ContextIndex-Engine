@@ -1152,3 +1152,22 @@ static ContextIndex.Engine.Text.StructuredTextChunker.FormatOfFileName(string! f
 static ContextIndex.Engine.Text.StructuredTextChunker.FormatOfKind(string? kind) -> ContextIndex.Engine.Text.StructuredFormat
 static ContextIndex.Engine.Text.StructuredTextChunker.TryChunk(string! text, ContextIndex.Engine.Text.StructuredFormat format, ContextIndex.Engine.Text.ChunkerOptions? options, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentChunk!>? chunks) -> bool
 const ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.MinRounds = 3 -> int
+const ContextIndex.Engine.Text.JsonPassage.MaxPointerLength = 4096 -> int
+ContextIndex.Engine.Text.JsonPassage
+ContextIndex.Engine.Text.JsonPassage.<Clone>$() -> ContextIndex.Engine.Text.JsonPassage!
+ContextIndex.Engine.Text.JsonPassage.Chunk.get -> ContextIndex.Engine.DocumentChunk!
+ContextIndex.Engine.Text.JsonPassage.Chunk.init -> void
+ContextIndex.Engine.Text.JsonPassage.Equals(ContextIndex.Engine.Text.JsonPassage? other) -> bool
+ContextIndex.Engine.Text.JsonPassage.FirstPointer.get -> string!
+ContextIndex.Engine.Text.JsonPassage.FirstPointer.init -> void
+ContextIndex.Engine.Text.JsonPassage.LastPointer.get -> string!
+ContextIndex.Engine.Text.JsonPassage.LastPointer.init -> void
+ContextIndex.Engine.Text.JsonPassage.Pointer.get -> string!
+ContextIndex.Engine.Text.JsonPassage.Pointer.init -> void
+ContextIndex.Engine.Text.JsonPassage.JsonPassage() -> void
+override ContextIndex.Engine.Text.JsonPassage.Equals(object? obj) -> bool
+override ContextIndex.Engine.Text.JsonPassage.GetHashCode() -> int
+override ContextIndex.Engine.Text.JsonPassage.ToString() -> string!
+static ContextIndex.Engine.Text.JsonPassage.operator !=(ContextIndex.Engine.Text.JsonPassage? left, ContextIndex.Engine.Text.JsonPassage? right) -> bool
+static ContextIndex.Engine.Text.JsonPassage.operator ==(ContextIndex.Engine.Text.JsonPassage? left, ContextIndex.Engine.Text.JsonPassage? right) -> bool
+static ContextIndex.Engine.Text.StructuredTextChunker.TryChunkJson(string! text, ContextIndex.Engine.Text.StructuredFormat format, ContextIndex.Engine.Text.ChunkerOptions? options, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Text.JsonPassage!>? passages) -> bool
