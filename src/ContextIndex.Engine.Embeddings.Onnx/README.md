@@ -33,7 +33,7 @@ Without `IndexEngine`, call `CollectionEmbedder` after an index run and set `Hyb
 ## Another device, or a lost one
 
 `provider.ChangeDevices(devices)` replaces the devices for the next call; running calls finish on the old ones. When a GPU stops working during a
-call, its texts fail and `provider.Devices` says `Lost`. No other device takes over by itself, so the application decides:
+call, `provider.Devices` says `Lost`. By default its texts fail and the application decides:
 
 <!-- snippet: params OnnxEmbeddingProvider provider, IReadOnlyList<string> passages -->
 ```csharp
@@ -48,6 +48,10 @@ if (provider.Devices.Any(device => device.State == EmbeddingDeviceState.Lost))
     var repaired = await provider.EmbedAsync(failed, EmbeddingPurpose.Passage);
 }
 ```
+
+With `OnnxEmbeddingOptions.DeviceLoss = EmbeddingDeviceLoss.UseNextDevice` the next device of `Devices` takes over the unfinished texts in the same
+call, when its vectors fit; name `ExecutionProviders.Cpu` last to have the processor as the fallback. The lost device is not tried again before
+`Unload` or `ChangeDevices`.
 
 Set `OnnxEmbeddingOptions.ProbeVectors`, so that the other device is compared with the vectors the index has. Details:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
@@ -108,7 +112,8 @@ using (session)
 - DirectML runs one inference at a time per session, so calls on one session wait for each other. Open several sessions for more; each has its
   own copy of the weights.
 - `ComputeProbes` gives the vectors an index keeps to check other devices against. For an index that has vectors but none of these, save them
-  with a session on the device that made it, under `EmbeddingProbes.KeyFor(model.Space)`, before a provider loads the model.
+  with a session on the device that made it, under `EmbeddingProbes.KeyFor(model.Space)`, before a provider loads the model. When the application
+  has texts and vectors of a check of its own, set `OnnxEmbeddingOptions.ImportedProbes` instead.
 - `Measure` gives the speed of the device ([below](#measuring-a-device)).
 - Before an `InferenceSession` of your own, call `OnnxRuntimeSetup.Prepare()`: it switches the telemetry off and checks the native library.
 

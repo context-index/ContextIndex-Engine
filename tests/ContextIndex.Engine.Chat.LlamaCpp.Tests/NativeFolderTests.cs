@@ -158,6 +158,7 @@ public sealed class NativeFolderTests : IDisposable
     [Fact]
     public async Task The_installed_graphics_processors_are_listed_without_a_native_library()
     {
+        CopyPack();
         var output = await RunAsync("folder=" + Pack, "installed");
         Assert.Equal([Ok, Ok], output.Where(line => !line.StartsWith("gpu ", StringComparison.Ordinal)));
     }

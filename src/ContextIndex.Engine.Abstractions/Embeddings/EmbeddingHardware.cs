@@ -64,7 +64,7 @@ public enum EmbeddingDeviceState
 
     /// <summary>
     /// The device worked after the load and then stopped, for example because its driver was reset or the card was removed: a text and then a
-    /// short test text failed on it. Its texts get errors; no other device takes over by itself.
+    /// short test text failed on it. Another device takes over only when the host has asked the provider for it.
     /// </summary>
     Lost,
 }
@@ -86,10 +86,13 @@ public sealed record EmbeddingDeviceStatus(string DeviceId, EmbeddingDeviceState
     public double? MinCosine { get; init; }
 
     /// <summary>
-    /// The smallest cosine similarity with the stored probe vectors (<see cref="IProbeVectorStore"/>), 0 when they cannot be compared; null
-    /// when there was nothing to compare with.
+    /// The smallest cosine similarity with the stored probe vectors (<see cref="IProbeVectorStore"/>) or, without them, with imported ones of
+    /// the application or those of the lost device it replaces, 0 when they cannot be compared; null when there was nothing to compare with. <see cref="Reference"/> says which.
     /// </summary>
     public double? StoredCosine { get; init; }
+
+    /// <summary>The vectors of <see cref="StoredCosine"/>; null when there was nothing to compare with, and in profiles of older versions.</summary>
+    public DeviceVectorReference? Reference { get; init; }
 
     /// <summary>What the <see cref="IDeviceVectorPolicy"/> decided about the device; null when there was nothing to compare with.</summary>
     public DeviceVectorDecision? Decision { get; init; }
