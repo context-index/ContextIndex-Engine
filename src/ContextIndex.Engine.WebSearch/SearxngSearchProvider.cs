@@ -33,6 +33,16 @@ public sealed record SearxngOptions(Uri BaseUrl, string UserAgent)
     /// <summary>Finds the addresses of host names; null: the operating system.</summary>
     public IWebHostResolver? Resolver { get; init; }
 
+    /// <summary>
+    /// Asked before every new connection for each address the rules allow; false refuses it. It can only refuse: the only
+    /// address outside the public internet it is asked about is the one of <see cref="BaseUrl"/>. Null: the rules decide alone.
+    /// </summary>
+    /// <remarks>
+    /// A connection can serve several requests to its host for up to five minutes; they are not asked about again. The function must be fast and
+    /// thread-safe. When it throws, nothing is connected and the request fails.
+    /// </remarks>
+    public Func<WebConnectionTarget, bool>? ConnectionFilter { get; init; }
+
     /// <summary>Receives one <see cref="WebOperationMeasured"/> per search.</summary>
     public IEngineEventSink? Events { get; init; }
 
@@ -81,6 +91,7 @@ public sealed class SearxngSearchProvider : IWebSearchProvider, IDisposable
             AllowHttp = options.AllowHttp,
             InternalTargets = [new InternalWebTarget(url.IdnHost, url.Port)],
             Resolver = options.Resolver,
+            ConnectionFilter = options.ConnectionFilter,
             Events = options.Events,
             TimeProvider = options.TimeProvider,
             Connector = connector,

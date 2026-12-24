@@ -37,6 +37,10 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - Contract tests (`ContextIndex.Engine.Testing`): the required tests now check `KeywordQuery.PrefixTerms`. A store of your own that does not
   search them fails these tests until it does, or its factory says `IStoreFactory.FindsWordsByPrefix => false` when it finds whole words only.
 
+- Addresses of the web search (`ContextIndex.Engine.WebSearch`): `ConnectionFilter` of `WebPageFetcherOptions` and `SearxngOptions` lets the application
+  refuse connections the address rules allow, also after redirects. It cannot open an address they refuse. `WebAddresses.IsPublic` is the
+  rule for connections an application opens itself. The defaults are as before: only public addresses. `docs/PACKAGES.md`, "Web search".
+
 ### Protection of stored values
 
 - **`ValueProtectingIndexStore.Options`** (`ContextIndex.Engine.Abstractions`, `ValueProtectionOptions`): also encrypts the vectors, the values of

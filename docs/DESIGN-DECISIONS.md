@@ -194,6 +194,17 @@ revision includes them.
 | VP11 | `TrustedSchema` | True by default, which leaves the setting of SQLite as it is. |
 | VP12 | `BeforeReset` | A callback under the write lock with a copy as the only operation. When it throws, nothing is discarded: losing data is worse than a failed open. |
 
+## 2026-12-24: addresses of the web search
+
+| # | Question | Decision |
+|---|---|---|
+| W1 | A rule in the engine, or a callback of the application | Both. The rule was there and stays the default: only public addresses, checked when the connection is opened and for every redirect. `ConnectionFilter` is asked after it. |
+| W2 | May the callback open an address the rule refuses | No, it can only refuse. A function that forgets one range would open metadata services and the own network to every search result. Servers in the own network are opened by name and port in `InternalTargets`, as before. |
+| W3 | A switch that opens the whole own network | None. A search result comes from a stranger and would reach every device there. |
+| W4 | When the callback is asked | For each new connection with the checked address, so an answer of the name server cannot change afterwards. Not for each request on an open connection: host and address are the same. |
+| W5 | A callback that throws | Nothing is connected, and the request fails with `WebRequestFailed`. |
+| W6 | The rule for other connections of an application | `WebAddresses.IsPublic`, in the web search package. The lists of ranges stay internal, so that they can grow. |
+
 ## Proposals without a decision
 
 | Proposal | State |

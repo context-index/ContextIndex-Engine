@@ -47,6 +47,17 @@ Search results and redirects lead wherever a stranger wants. The page fetcher th
 To read a server of your own network, name it in `InternalTargets` (host and port). Any search result can then reach it, but no redirect
 of a public page can.
 
+To refuse more, set `ConnectionFilter`. It is asked before every new connection and can only refuse:
+
+```csharp
+using var fetcher = new WebPageFetcher(new WebPageFetcherOptions("MyApp/1.0")
+{
+    ConnectionFilter = target => !target.Host.EndsWith(".example.com", StringComparison.Ordinal),
+});
+```
+
+`WebAddresses.IsPublic(address)` is the same address rule for connections your application opens itself.
+
 The fetcher uses no proxy and does not read `robots.txt`.
 
 ## With a chat model
