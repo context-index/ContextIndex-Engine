@@ -315,8 +315,18 @@ public sealed class PooledEmbeddingTests : StoreTestBase<InMemoryStoreFactory>
     {
         var store = await OpenStoreAsync();
         await WriteAsync(store, Doc("a", Texts(60)));
-        var lost = Executor("a", call => call.Number == 3 ? throw TestExecutor.Lost() : Task.CompletedTask);
-        var provider = hasOther ? new PoolProvider(lost, Executor("b", _ => Task.Delay(1, Ct))) : new PoolProvider(lost);
+        var isLost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lost = Executor("a", call =>
+        {
+            if (call.Number < 3)
+            {
+                return Task.CompletedTask;
+            }
+            isLost.TrySetResult();
+            throw TestExecutor.Lost();
+        });
+        // The other device computes nothing before that, so the first one always gets its three batches.
+        var provider = hasOther ? new PoolProvider(lost, Executor("b", _ => isLost.Task.WaitAsync(Limit, Ct))) : new PoolProvider(lost);
         var events = new RecordingEventSink();
         var options = new CollectionEmbedderOptions
         {
@@ -396,13 +406,23 @@ public sealed class PooledEmbeddingTests : StoreTestBase<InMemoryStoreFactory>
         var store = await OpenStoreAsync();
         await WriteAsync(store, Doc("a", "one"));
         var budget = new PausedBudget();
-        var provider = new PoolProvider(Executor("a"));
+        var openedInPause = false;
+        var device = Executor("a");
+        var provider = new PoolProvider(device)
+        {
+            Create = () =>
+            {
+                openedInPause = !budget.Pause.Task.IsCompleted;
+                return new TestPool([device]);
+            },
+        };
         var run = RunAsync(store, provider, new CollectionEmbedderOptions { Budget = budget, Scheduler = EmbeddingSchedulers.AllDevices });
         await budget.Asked.Task.WaitAsync(Limit, Ct);
-        await Task.Delay(30, Ct);
         Assert.Empty(provider.Opened);
         budget.Pause.SetResult();
         Assert.Equal(1, (await run).Embedded);
+        Assert.Single(provider.Opened);
+        Assert.False(openedInPause);
     }
 
     [Fact]

@@ -138,7 +138,25 @@ public abstract class PoolTestBase : StoreTestBase<InMemoryStoreFactory>, IAsync
 
         public List<HardwareProfile> Profiles { get; } = [];
 
-        public ValueTask<IReadOnlyList<ReadOnlyMemory<float>>?> ReadAsync(string key, CancellationToken cancellationToken = default) => new(Stored);
+        /// <summary>The token of the last load. It is cancelled when the load is to stop.</summary>
+        private CancellationToken Load { get; set; }
+
+        public ValueTask<IReadOnlyList<ReadOnlyMemory<float>>?> ReadAsync(string key, CancellationToken cancellationToken = default)
+        {
+            Load = cancellationToken;
+            return new(Stored);
+        }
+
+        /// <summary>
+        /// Waits until the load that runs now knows that it is to stop. A pool tells it on another thread, which can be later than the call that ends
+        /// the pool. Hold the load with <see cref="SwitchDevice.Opening"/> meanwhile.
+        /// </summary>
+        public async Task LoadStoppedAsync()
+        {
+            var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var registration = Load.Register(stopped.SetResult);
+            await stopped.Task.WaitAsync(Limit, Ct);
+        }
 
         public ValueTask SaveAsync(string key, IReadOnlyList<ReadOnlyMemory<float>> vectors, CancellationToken cancellationToken = default)
         {

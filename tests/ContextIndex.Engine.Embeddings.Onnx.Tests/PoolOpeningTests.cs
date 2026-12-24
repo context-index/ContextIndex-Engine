@@ -296,14 +296,22 @@ public sealed class PoolOpeningTests : PoolTestBase
     public async Task A_cancelled_opening_leaves_nothing_behind()
     {
         using var cancel = new CancellationTokenSource();
+        using var wait = new ManualResetEventSlim();
         var gpu = Device();
-        gpu.Opening = cancel.Cancel;
+        gpu.Opening = () =>
+        {
+            wait.Wait(Limit, Ct);
+            cancel.Cancel();
+        };
         await using var provider = Provider(gpu, ExecutionProviders.Cpu);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.OpenPoolAsync([Use("gpu:0"), Use("cpu")], cancel.Token).AsTask().WaitAsync(Limit, Ct));
+        // The call comes back when it waits for the first device. Cancelled before that, it could find the device open and succeed.
+        var opening = provider.OpenPoolAsync([Use("gpu:0"), Use("cpu")], cancel.Token).AsTask();
+        wait.Set();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening.WaitAsync(Limit, Ct));
 
         Assert.False(provider.IsLoaded);
-        Assert.Equal(gpu.Opened, gpu.Freed);
+        Assert.Equal((1, 1), (gpu.Opened, gpu.Freed));
         gpu.Opening = null;
         await using var pool = await OpenAsync(provider, "gpu:0");
         AssertComputed(["red"], await EmbedAsync(pool.Executors[0], "red"), "gpu:0");
@@ -350,14 +358,21 @@ public sealed class PoolOpeningTests : PoolTestBase
     public async Task The_end_of_a_run_does_not_leave_a_device_behind_that_is_being_opened()
     {
         using var wait = new ManualResetEventSlim();
+        var begun = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var slow = Device("gpu:1");
-        slow.Opening = () => wait.Wait(Limit, Ct);
-        await using var provider = Provider(Device(), slow);
+        slow.Opening = () =>
+        {
+            begun.TrySetResult();
+            wait.Wait(Limit, Ct);
+        };
+        await using var provider = Provider(new OnnxEmbeddingOptions { Devices = [Device(), slow], ProbeVectors = Probes });
         var pool = await OpenAsync(provider, "gpu:0", "gpu:1");
-        await UntilAsync(() => slow.Opened == 1);
+        await begun.Task.WaitAsync(Limit, Ct);
 
         var end = pool.DisposeAsync().AsTask();
         Assert.False(end.IsCompleted);
+        // A device that works before the load knows of the end joins the pool, and the provider keeps it with the others for the next one.
+        await Probes.LoadStoppedAsync();
         wait.Set();
         await end.WaitAsync(Limit, Ct);
 
