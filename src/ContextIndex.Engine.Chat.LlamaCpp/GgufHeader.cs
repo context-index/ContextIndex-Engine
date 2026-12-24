@@ -8,6 +8,14 @@ using System.Text;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
+/// <summary>What the header of a GGUF file says about the size of a model.</summary>
+/// <param name="Architecture">The first part of the names of its own values.</param>
+/// <param name="Numbers">The values that are numbers; of a list with a value per layer the largest one.</param>
+/// <param name="Tokens">The size of the vocabulary.</param>
+/// <param name="Tensors">The tensors of this file with their size in bytes.</param>
+internal sealed record GgufSizes(
+    string Architecture, IReadOnlyDictionary<string, long> Numbers, long Tokens, IReadOnlyList<(string Name, long Bytes)> Tensors);
+
 /// <summary>
 /// Checks the header of a GGUF file. llama.cpp ends the whole process when some values are missing or have another type or number than it
 /// expects. This cannot make a file from a stranger safe, but a damaged or unsuitable one is refused with a reason.
@@ -18,12 +26,18 @@ internal static class GgufHeader
     private const int MaxNameBytes = 64 * 1024;
     private const int MaxDimensions = 4;
 
+    /// <summary>Longer lists have an item per token, not per layer.</summary>
+    private const ulong MaxNumbersPerLayer = 1024;
+
     private enum Kind
     {
         UInt8, Int8, UInt16, Int16, UInt32, Int32, Float32, Bool, Text, List, UInt64, Int64, Float64,
     }
 
-    /// <summary>The text (if it is short), the type of the items and their number.</summary>
+    /// <summary>
+    /// The text (if it is short), the number (of a short list of numbers the largest one: some models have a value per layer), the type of the items
+    /// and how many there are.
+    /// </summary>
     private sealed record Value(Kind Type, string? Text = null, long? Number = null, Kind Items = default, ulong Count = 0);
 
     /// <returns>True, so that it can be used as a call with a result.</returns>
@@ -70,7 +84,32 @@ internal static class GgufHeader
         return true;
     }
 
-    private static Dictionary<string, Value> Read(Stream stream)
+    /// <summary>What the header that starts at the position of <paramref name="stream"/> says about the size of the model.</summary>
+    /// <exception cref="ChatFailureException">The content is no GGUF file, or a tensor lies outside of it.</exception>
+    internal static GgufSizes ReadSizes(Stream stream)
+    {
+        var tensors = new List<(string Name, ulong Offset)>();
+        var values = Read(stream, tensors);
+        var numbers = values.Where(value => value.Value.Number is not null).ToDictionary(value => value.Key, value => value.Value.Number!.Value, StringComparer.Ordinal);
+        var alignment = Math.Max(1, numbers.GetValueOrDefault("general.alignment", 32));
+        var data = stream.Length - ((stream.Position + alignment - 1) / alignment * alignment);
+        // A tensor reaches to the next one, so its size needs no table of the types; the padding between two is counted too.
+        var ends = tensors.Select(tensor => tensor.Offset).Append((ulong)Math.Max(0, data)).Distinct().Order().ToArray();
+        return new GgufSizes(
+            values.GetValueOrDefault("general.architecture")?.Text ?? "",
+            numbers,
+            (long)Math.Min(values.GetValueOrDefault("tokenizer.ggml.tokens")?.Count ?? 0, int.MaxValue),
+            [.. tensors.Select(tensor =>
+            {
+                var next = Array.BinarySearch(ends, tensor.Offset) + 1;
+                return next < ends.Length && ends[^1] <= (ulong)Math.Max(0, data)
+                    ? (tensor.Name, (long)(ends[next] - tensor.Offset)) : throw Invalid("a tensor lies outside of the file");
+            })]);
+    }
+
+    /// <param name="stream">The file.</param>
+    /// <param name="offsets">Receives the names of the tensors and their places in the data after the header.</param>
+    private static Dictionary<string, Value> Read(Stream stream, List<(string Name, ulong Offset)>? offsets = null)
     {
         var reader = new Reader(stream);
         if (reader.UInt32() != 0x46554747)
@@ -92,14 +131,19 @@ internal static class GgufHeader
         }
         for (; tensors > 0; tensors--)
         {
-            reader.Name();
+            var name = reader.Name();
             var dimensions = reader.UInt32();
             if (dimensions > MaxDimensions)
             {
                 throw Invalid("a tensor has too many dimensions");
             }
             // The dimensions, the type and the offset: llama.cpp checks them itself.
-            reader.Skip((dimensions * sizeof(ulong)) + sizeof(uint) + sizeof(ulong));
+            reader.Skip((dimensions * sizeof(ulong)) + sizeof(uint));
+            offsets?.Add((name, reader.UInt64()));
+            if (offsets is null)
+            {
+                reader.Skip(sizeof(ulong));
+            }
         }
         return values;
     }
@@ -161,9 +205,11 @@ internal static class GgufHeader
 
         public uint UInt32() => BinaryPrimitives.ReadUInt32LittleEndian(Bytes(sizeof(uint)));
 
+        public ulong UInt64() => BinaryPrimitives.ReadUInt64LittleEndian(Bytes(sizeof(ulong)));
+
         public ulong Count(ulong maximum)
         {
-            var count = BinaryPrimitives.ReadUInt64LittleEndian(Bytes(sizeof(ulong)));
+            var count = UInt64();
             return count <= maximum ? count : throw Invalid("the header names too many entries");
         }
 
@@ -183,6 +229,16 @@ internal static class GgufHeader
                     {
                         throw Invalid("a list of lists is not supported");
                     }
+                    if (items is Kind.UInt32 or Kind.Int32 && count is > 0 and <= MaxNumbersPerLayer)
+                    {
+                        long largest = 0;
+                        for (var i = 0UL; i < count; i++)
+                        {
+                            var item = UInt32();
+                            largest = Math.Max(largest, items == Kind.Int32 ? (int)item : item);
+                        }
+                        return new Value(type, Number: largest, Items: items, Count: count);
+                    }
                     if (items != Kind.Text)
                     {
                         var size = (ulong)SizeOf(items);
@@ -199,6 +255,8 @@ internal static class GgufHeader
                     return new Value(type, Items: items, Count: count);
                 case Kind.UInt32:
                     return new Value(type, Number: UInt32());
+                case Kind.UInt16:
+                    return new Value(type, Number: BinaryPrimitives.ReadUInt16LittleEndian(Bytes(sizeof(ushort))));
                 default:
                     Skip((ulong)SizeOf(type));
                     return new Value(type);

@@ -341,6 +341,40 @@ public sealed class ResourceBudgetTests : StoreTestBase<InMemoryStoreFactory>
     }
 
     [Fact]
+    public void The_limits_of_single_GPUs_are_checked_compared_and_kept_in_JSON()
+    {
+        var limits = new ResourceLimits { GpuId = "gpu-a", MaxGpuMemoryPercent = 40, GpuLimits = [new GpuLimit("gpu-a", 70), new GpuLimit("gpu-b", 0)] };
+        Assert.Equal((70, 0, 40, 40), (
+            limits.GetMaxGpuMemoryPercent("gpu-a"), limits.GetMaxGpuMemoryPercent("gpu-b"), limits.GetMaxGpuMemoryPercent("gpu-c"),
+            limits.GetMaxGpuMemoryPercent(null)));
+        Assert.Equal(100, ResourceLimits.None.GetMaxGpuMemoryPercent("gpu-a"));
+
+        var same = limits with { GpuLimits = [.. limits.GpuLimits.Select(limit => limit with { })] };
+        Assert.Equal((limits, limits.GetHashCode()), (same, same.GetHashCode()));
+        Assert.Equal(limits, System.Text.Json.JsonSerializer.Deserialize<ResourceLimits>(System.Text.Json.JsonSerializer.Serialize(limits)));
+        ResourceLimits[] others =
+        [
+            limits with { GpuId = null }, limits with { MaxGpuMemoryPercent = null }, limits with { GpuLimits = [] }, limits with { MaxThreads = 1 },
+            limits with { GpuLimits = [new GpuLimit("gpu-a", 71), new GpuLimit("gpu-b", 0)] }, limits with { MaxMemoryBytes = 1 },
+            limits with { AllowGpu = false }, limits with { AllowNpu = true }, limits with { Background = true },
+        ];
+        Assert.All(others, other => Assert.NotEqual(limits, other));
+
+        // The list of the caller is copied.
+        var list = new List<GpuLimit> { new("gpu-a", 1) };
+        var copied = new ResourceLimits { GpuLimits = list };
+        list.Clear();
+        Assert.Single(copied.GpuLimits);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GpuLimit("gpu-a", 101));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GpuLimit("gpu-a", 1) with { MaxMemoryPercent = -1 });
+        Assert.Throws<ArgumentException>(() => new GpuLimit(" ", 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ResourceLimits { MaxGpuMemoryPercent = 101 });
+        Assert.Throws<ArgumentException>(() => new ResourceLimits { GpuLimits = [new GpuLimit("gpu-a", 1), new GpuLimit("gpu-a", 2)] });
+        Assert.Throws<ArgumentException>(() => new ResourceLimits { GpuLimits = [null!] });
+    }
+
+    [Fact]
     public async Task A_budget_pauses_and_limits_each_kind_on_its_own()
     {
         var budget = new ResourceBudget();
