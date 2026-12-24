@@ -162,7 +162,7 @@ collections of 40 generated documents with 10 passages each are written in write
 (after 10 that are not counted) are asked in the first collection. No vectors. Median of three runs, smallest and largest in brackets.
 
 Machine (2026-12-24): AMD Ryzen AI 9 HX 370 (24 logical CPUs), 32 GB RAM, Windows 11 (10.0.26300), .NET 11, x64, Release build, PostgreSQL 18 on the same
-machine with its data on a slow disk, other work running at the same time.
+machine, other work running at the same time.
 
 | A lock for each collection | one schema, one writer | one schema, 24 writers | 24 schemas, 24 writers |
 |---|---:|---:|---:|
