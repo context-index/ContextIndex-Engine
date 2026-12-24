@@ -34,14 +34,15 @@ public sealed record KeywordQuery(string OriginalText, IReadOnlyList<string> Ter
     public int Limit { get; init; } = 20;
 
     /// <summary>
-    /// Leaves out the terms that are in more passages of the store than <see cref="CommonTermLimit"/>: such a word ("the", "of") says
-    /// nothing about what is asked. A term that is in no passage is not common. When every term is common, all are searched. The engine
-    /// sets it in a hybrid search, where each hit moves a passage up. A store that ignores it is correct, but its hybrid results are worse.
+    /// Leaves out the terms that are in more passages than <see cref="CommonTermLimit"/>: such a word ("the", "of") says nothing about what is
+    /// asked. The passages are those of the store, or only those of the searched collections when the store counts them apart. A term that is
+    /// in no passage is not common. When every term is common, all are searched. The engine sets it in a hybrid search, where each hit moves a
+    /// passage up. A store that ignores it is correct, but its hybrid results are worse.
     /// </summary>
     public bool LeaveOutCommonTerms { get; init; }
 
     /// <summary>The most passages a term may be in without being common: a tenth of all, and never fewer than 10.</summary>
-    /// <param name="passages">The passages of the store.</param>
+    /// <param name="passages">The passages of the store or of the searched collections (<see cref="LeaveOutCommonTerms"/>).</param>
     public static long CommonTermLimit(long passages) => Math.Max(10, passages / 10);
 }
 

@@ -31,7 +31,7 @@ internal static class PostgreSqlCollections
         try
         {
             await using var source = NpgsqlDataSource.Create(
-                new NpgsqlConnectionStringBuilder(server) { Database = database, MaxPoolSize = 80, CommandTimeout = 300 });
+                new NpgsqlConnectionStringBuilder(server) { Database = database, MaxPoolSize = 80, Timeout = 120, CommandTimeout = 300 });
             await ExecuteAsync(source, "CREATE EXTENSION vector");
             var content = Enumerable.Range(0, collections).Select(c => Enumerable.Range(0, documents).Select(d => Document(c, d)).ToArray()).ToArray();
             var rows = new List<(string Mode, string Metric, double Value)>();
@@ -77,6 +77,13 @@ internal static class PostgreSqlCollections
                 await store.OpenAsync();
             }
             results.Add(("create the schemas (ms)", watch.Elapsed.TotalMilliseconds));
+
+            // The server starts a process for every new connection: they are there before the clock starts, for every way of writing.
+            var open = await Task.WhenAll(Enumerable.Range(0, writers + 1).Select(_ => source.OpenConnectionAsync().AsTask()));
+            foreach (var connection in open)
+            {
+                await connection.DisposeAsync();
+            }
 
             using var stop = new CancellationTokenSource();
             var peak = PeakConnectionsAsync(source, database, stop.Token);

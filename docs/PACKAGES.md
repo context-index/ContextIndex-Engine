@@ -2113,12 +2113,17 @@ everything, so a signature over its rows would prove nothing the next moment; th
 
 ## PostgreSQL store
 
-`PostgreSqlIndexStore` keeps one index in one schema. It passes the same contract tests as the SQLite store and gives the same keyword
-order and scores for a query without a language. The data source belongs to the host: the store never sees a connection string, and
+`PostgreSqlIndexStore` keeps one index, with any number of collections, in one schema. It passes the same contract tests as the SQLite store and
+ranks keywords by the same formula for a query without a language. The data source belongs to the host: the store never sees a connection string, and
 several stores can share one pool.
 
 **Words.** The store splits text into words itself, at the same places as the SQLite store, and writes them into a `tsvector` column with a
-GIN index. PostgreSQL's own parser would keep paths, host names and versions as one word. Hits are ranked by BM25 over the whole index.
+GIN index. PostgreSQL's own parser would keep paths, host names and versions as one word. Hits are ranked by BM25.
+
+**What counts for the ranking.** How rare a word is, how long a passage is on average and which words are common
+(`KeywordQuery.LeaveOutCommonTerms`) are counted over the searched collections (`SearchFilter.CollectionIds`), taken together. Another
+collection in the same index changes nothing. The SQLite store counts over its whole file, so the two give the same scores when the index has one
+collection or the search names all of them.
 
 **Languages.** The text search configuration is chosen by a language code, never guessed from the text:
 
@@ -2142,7 +2147,10 @@ only vectors of the model in the query; no language takes part. The vector space
 vector, so results are exact. `ApproximateVectorSearchThreshold` allows an HNSW index for models with more vectors than the threshold,
 built by `MaintainVectorIndexAsync`: faster on large indexes, but it can miss near hits. It needs pgvector 0.8 and at most 2,000 dimensions.
 
-**Writes.** One writer at a time per schema, in all processes; a second one waits up to `WriteLockTimeout` and then fails with `StoreBusy`. Pass
+**Writes.** One writer at a time per collection, in all processes; writes to different collections run at the same time. A write that has to wait
+longer than `WriteLockTimeout` fails with `StoreBusy`. Some writes concern the whole index and wait for all others: `PruneEmbeddingsAsync`,
+`SetFormatFingerprintAsync`, a reset, the first facts of an index and building an HNSW index. Every running write holds one connection of the
+pool. Dozens of collections belong in one schema; what a schema for each costs is in `docs/LIMITS.md`, "Many collections in PostgreSQL". Pass
 a `PostgreSqlWriteLease` to `EngineBuilder.UseWriteLease` when several processes index the same collections.
 
 **Read snapshots.** A snapshot holds a `REPEATABLE READ` transaction on one connection. Each read of it uses another connection, so reads run

@@ -31,8 +31,9 @@ await using var engine = await EngineBuilder.Create()
 
 - A database with the encoding UTF8. The tests run on PostgreSQL 18 with pgvector 0.8.
 - The extension `vector`. An administrator installs it once per database: `CREATE EXTENSION vector`.
-- A user who owns the schema of the index, or may create it. Give every index a schema of its own.
-- More than one connection in the pool: every open read snapshot and every write lease holds one.
+- A user who owns the schema of the index, or may create it. Give every index a schema of its own;
+  an index holds any number of collections, which are written at the same time.
+- More than one connection in the pool: every running write, every open read snapshot and every write lease holds one.
 
 The schema contains the text of the indexed documents. Access to it is controlled by the server's own rights; the engine does not encrypt it
 unless the store is wrapped in `ValueProtectingIndexStore` (`docs/PACKAGES.md`, "Encrypting stored values").
