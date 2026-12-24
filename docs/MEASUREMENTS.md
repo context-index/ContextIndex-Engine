@@ -55,7 +55,8 @@ fixed list of stop words. The constant was chosen later, together with the words
 
 Measured on 2026-12-24 with `multilingual-e5-small`, on 1,023 pages of about 150 words cut from English Markdown documentation, in one store
 and cut into eight. Each query was built from one page, which is the right answer: 200 queries of a word only that page has, 200 of ten words
-that follow each other, and 200 of five words that are each in six pages or more, in no order. Right page first / among the first five:
+that follow each other, and 200 of five words that are each in 6 to 127 of the pages, in no order. Right page first / among the first
+five:
 
 | Pages in | Fusion | One rare word | Ten words | Five words |
 |---|---|---:|---:|---:|
