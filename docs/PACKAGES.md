@@ -1570,8 +1570,8 @@ package; the engine does not reference it.
 
 A [Velopack](https://velopack.io) app calls `PdfHelper.RunIfRequested(args)` before `VelopackApp.Build().Run()`. The startup code of Velopack
 applies a downloaded update and restarts the app unless it is told not to; a helper process must not get there. CI tests the app as its own
-helper published as a single file and packed with Velopack 1.2 (AppImage on linux-x64, app bundle on osx-arm64, portable folder on
-win-x64).
+helper published as a single file and packed with Velopack 1.2 (AppImage on linux-x64, app bundle on osx-arm64 and osx-x64, portable
+folder on win-x64).
 
 | Option | Default | Enforced by | Code |
 |---|---|---|---|
