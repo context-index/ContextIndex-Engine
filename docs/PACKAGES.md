@@ -1285,7 +1285,8 @@ The vectors are compared with the short test texts of the engine. Texts the toke
   `OnnxProviderTarget.CacheFolderOption`: it then gets a folder per model and shape. A provider that changes its files at every load cannot be used.
 - **The helper** is this package, started with the .NET host of the app. A self-contained or single-file app has none: set
   `Helper = OnnxHelperCommand.ThisApplication` and call `OnnxHelper.RunIfRequested(args)` first in `Main`, and return when it is true. Without the call, a
-  second instance of the app starts. An app that uses the PDF helper too calls both.
+  second instance of the app starts. An app that uses the PDF helper too calls both. A Velopack app makes these calls before
+  `VelopackApp.Build().Run()`, whose startup code can restart the app to apply an update.
 - The helper gets data only, no code of the application. So the target must name one device alone: a `pick` function does not reach the helper, and
   neither does a library that only the application has registered (set `LibraryPath`).
 - An `IModelGraphSource` works with a prepared device when it returns a file. Prepare that file: call `RunAsync` with a definition whose `ModelFile`
@@ -1559,13 +1560,18 @@ EngineBuilder.Create().UseStore(store).AddAnalyzers(DocumentAnalyzers.Default).A
 ```
 
 A hostile PDF file can end the process that reads it, and no .NET code can catch that. `ContextIndex.Engine.Analyzers.Pdf` therefore starts a
-helper process for every document, sends it the file and receives the text. The app never loads PdfPig. An app without PDF does not need the
+helper process, sends it one file after the other (up to `MaxDocumentsPerHelper`) and receives the text of each. The app never loads PdfPig. An app without PDF does not need the
 package; the engine does not reference it.
 
 | App | Helper process |
 |---|---|
 | runs on an installed .NET runtime | the assembly of the package, started with the `dotnet` host, runtime configuration and libraries of the app; nothing to set up |
 | self-contained or single file | the app itself: `PdfAnalyzerOptions.Helper = PdfHelperCommand.ThisApplication`, and `PdfHelper.RunIfRequested(args)` first in `Main`. Without it `PdfAnalyzers.Create` throws `InvalidOperationException` |
+
+A [Velopack](https://velopack.io) app calls `PdfHelper.RunIfRequested(args)` before `VelopackApp.Build().Run()`. The startup code of Velopack
+applies a downloaded update and restarts the app unless it is told not to; a helper process must not get there. CI tests the app as its own
+helper published as a single file and packed with Velopack 1.2 (AppImage on linux-x64, app bundle on osx-arm64 and osx-x64, portable
+folder on win-x64).
 
 | Option | Default | Enforced by | Code |
 |---|---|---|---|
@@ -1575,6 +1581,10 @@ package; the engine does not reference it.
 | `MaxPages` | 10 000 | the helper | `DocumentTooComplex` |
 | `MaxTextCharacters` | 8 million | the helper; the app also limits the size of the answer | `DocumentTooComplex` |
 | `MaxHelpers` | 2 at the same time | the app | none: documents wait |
+| `MaxDocumentsPerHelper` | 32 documents for each helper | the app ends the helper | none |
+
+Documents read by the same helper share its process. When they come from people who must not affect each other, as in a server that indexes
+uploads, set `MaxDocumentsPerHelper = 1`.
 
 The helper reads on a thread with a stack of 1.5 MiB on every system, so a file that PdfPig follows too deep ends the helper everywhere,
 not only where the main thread has a small stack (Windows: 1.5 MiB, Linux and macOS: 8 MiB). A page tree of more than 1,024 levels is
@@ -1583,8 +1593,9 @@ other, or forms that draw each other in a loop (limit `FormDepth`): before the h
 page with the code of PdfPig and counts the levels. A page whose resources have no form is not read twice.
 
 A helper that crashes refuses its document with `DocumentReaderCrashed`. When the helper cannot be started at all, the code is
-`DocumentReaderUnavailable`. In both cases the indexed version stays, as for every refused document. A helper ends with its document, when the
-run is cancelled, and when the app ends. It costs about 0.6 seconds per document (measured on one Windows x64 PC, small files).
+`DocumentReaderUnavailable`. In both cases the indexed version stays, as for every refused document. A helper ends after its documents or 5
+minutes, after 30 seconds without one, when it fails, when the run is cancelled, and when the app ends. A new helper costs about 450 ms until
+it has read its first short file, a warm one a few milliseconds for each (measured on a 20-core Windows x64 computer).
 
 A page that cannot be read refuses the whole document. A file without a text layer is indexed without text. Lines with Arabic, Hebrew or
 Persian text are put into reading order and presentation forms become plain letters. Where the file states the text of a letter, a ligature or a

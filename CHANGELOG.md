@@ -24,6 +24,13 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - Listing and deleting conversations: the new port `IManagedConversationStore` (`ContextIndex.Engine.Abstractions`), implemented by
   `SqliteConversationStore` and `InMemoryConversationStore`, adds pages of conversations, count, exists and delete by age (`DeleteOlderThanAsync`) to
   what the SQLite store already had. The stored table is unchanged. `ManagedConversationStoreContractTests` checks a store of your own.
+- **A PDF helper process reads up to 32 documents** (`ContextIndex.Engine.Analyzers.Pdf`): the default of
+  `PdfAnalyzerOptions.MaxDocumentsPerHelper` was 1. Starting a helper costs about 450 ms, reading a short file a few milliseconds; the time
+  for a small file falls from 451 ms to 17 ms (20-core Windows x64 computer). A helper that waits ends after 30 seconds, as before. Files read
+  by the same helper share its process: an application that indexes files of people who must not affect each other, such as a server with
+  uploads, sets `MaxDocumentsPerHelper = 1`.
+- `PdfHelperCommand.ThisApplication` is tested in CI on Linux and macOS too, published as a single file and packed with Velopack. A Velopack
+  app calls `PdfHelper.RunIfRequested` before `VelopackApp.Build().Run()`. `docs/PACKAGES.md`, "PDF".
 - Ranking of hybrid searches (`ContextIndex.Engine`): the constant of the rank fusion is 10 instead of 60. A passage that is high in one of
   the two searches is no longer passed by passages that are low in both, so queries of unconnected words find the right passage more often.
   The order of hybrid results can differ from before, and `SearchHit.Score` falls faster from the first hit on, in every search mode: a host

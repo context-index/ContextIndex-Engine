@@ -44,6 +44,7 @@
     <Project Path="tests/ContextIndex.Engine.Analyzers.Documents.Tests/ContextIndex.Engine.Analyzers.Documents.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Analyzers.Pdf.Tests/ContextIndex.Engine.Analyzers.Pdf.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Analyzers.Pdf.FakeHelper/ContextIndex.Engine.Analyzers.Pdf.FakeHelper.csproj" />
+    <Project Path="tests/ContextIndex.Engine.Analyzers.Pdf.HostApp/ContextIndex.Engine.Analyzers.Pdf.HostApp.csproj" />
     <Project Path="tests/ContextIndex.Engine.Models.OtherApp/ContextIndex.Engine.Models.OtherApp.csproj" />
     <Project Path="tests/ContextIndex.Engine.Models.Tests/ContextIndex.Engine.Models.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Embeddings.Onnx.BareApp/ContextIndex.Engine.Embeddings.Onnx.BareApp.csproj" />
