@@ -111,6 +111,11 @@ public sealed partial class OnnxEmbeddingProvider
             }
             catch (Exception)
             {
+                lock (_gate)
+                {
+                    // A device can have opened at the moment of the cancellation: nobody has asked for it any more.
+                    pool.Retire();
+                }
                 await pool.DisposeAsync();
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!chosen.Replaced.IsCancellationRequested)

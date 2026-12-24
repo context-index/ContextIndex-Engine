@@ -115,8 +115,15 @@ public sealed class PooledEmbeddingTests : StoreTestBase<InMemoryStoreFactory>
     private static async Task<int> PendingAsync(IndexStoreBase store) =>
         (await store.GetPendingEmbeddingsPageAsync(CollectionA, Space.Id, null, 1_000, Ct)).Items.Count;
 
+    /// <summary>Its timers never fire, so only full batches start, however slow the computer is.</summary>
+    private sealed class StillTime : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
+
     private static Task<CollectionEmbeddingResult> RunAsync(IndexStoreBase store, IEmbeddingProvider provider, CollectionEmbedderOptions options, CancellationToken? token = null) =>
-        new CollectionEmbedder(store, provider, options).RunAsync(CollectionA, SourceA, token ?? Ct).WaitAsync(Limit, Ct);
+        new CollectionEmbedder(store, provider, options with { TimeProvider = new StillTime() }).RunAsync(CollectionA, SourceA, token ?? Ct).WaitAsync(Limit, Ct);
 
     private static string[] Texts(int count) => [.. Enumerable.Range(0, count).Select(i => new string('x', i + 1))];
 

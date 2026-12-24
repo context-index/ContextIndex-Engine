@@ -93,7 +93,9 @@ public sealed class PoolOpeningTests : PoolTestBase
         var change = pool.WaitForChangeAsync(Ct).AsTask();
         Assert.False(change.IsCompleted);
         wait.Set();
-        Assert.True(await change.WaitAsync(Limit, Ct));
+        // It says false when the last device has joined meanwhile too.
+        await change.WaitAsync(Limit, Ct);
+        Assert.True(pool.Executors.Count > 1);
         await HasAsync(pool, "gpu:0", "gpu:1", "cpu");
         await SettledAsync(pool);
         AssertDevices(pool, ("gpu:0", EmbeddingDeviceState.Active), ("gpu:1", EmbeddingDeviceState.Active), ("cpu", EmbeddingDeviceState.Active));
@@ -305,6 +307,42 @@ public sealed class PoolOpeningTests : PoolTestBase
         gpu.Opening = null;
         await using var pool = await OpenAsync(provider, "gpu:0");
         AssertComputed(["red"], await EmbedAsync(pool.Executors[0], "red"), "gpu:0");
+    }
+
+    /// <summary>The cancellation comes when the device already works. The wait of the caller has not seen it yet.</summary>
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_device_that_opened_before_the_cancellation_was_seen_is_not_kept()
+    {
+        for (var round = 0; round < 30; round++)
+        {
+            using var cancel = new CancellationTokenSource();
+            var gpu = Device();
+            await using var provider = Provider(new OnnxEmbeddingOptions { Devices = [gpu], ProbeVectors = new CancellingStore(cancel) });
+            try
+            {
+                await using var pool = await provider.OpenPoolAsync([Use("gpu:0")], cancel.Token).AsTask().WaitAsync(Limit, Ct);
+                Assert.Single(pool.Executors);
+            }
+            catch (OperationCanceledException)
+            {
+                Assert.False(provider.IsLoaded);
+                Assert.Equal(gpu.Opened, gpu.Freed);
+            }
+        }
+    }
+
+    /// <summary>Cancels when the vectors of the first device are stored, the last step before it joins the pool.</summary>
+    private sealed class CancellingStore(CancellationTokenSource cancel) : IProbeVectorStore
+    {
+        public ValueTask<IReadOnlyList<ReadOnlyMemory<float>>?> ReadAsync(string key, CancellationToken cancellationToken = default) =>
+            new((IReadOnlyList<ReadOnlyMemory<float>>?)null);
+
+        public ValueTask SaveAsync(string key, IReadOnlyList<ReadOnlyMemory<float>> vectors, CancellationToken cancellationToken = default)
+        {
+            _ = cancel.CancelAsync();
+            return ValueTask.CompletedTask;
+        }
     }
 
     [Fact]
