@@ -194,6 +194,21 @@ revision includes them.
 | VP11 | `TrustedSchema` | True by default, which leaves the setting of SQLite as it is. |
 | VP12 | `BeforeReset` | A callback under the write lock with a copy as the only operation. When it throws, nothing is discarded: losing data is worse than a failed open. |
 
+## 2026-12-24: sources page by page
+
+| # | Question | Decision |
+|---|---|---|
+| PS1 | How a connector offers pages | A second interface, `IPagedSourceConnector`, that extends `ISourceConnector`. Existing connectors do not change, and their runs are the same. Decision 2 stays: the pages need no order. |
+| PS2 | What a run after an interruption removes | Nothing. It does not see the pages before the cursor, and deleting a document that still exists is worse than keeping one that is gone. The report says `ResumedAtCursor` and is not complete; the next run sees everything. Storing the keys of all pages would make the checkpoint as large as the source. |
+| PS3 | When a stored cursor counts | Only for the same collection, reading, connector id and kind of run, and only while the store has at least as many documents of the source as were committed. Otherwise a deleted collection would stay empty before the cursor. |
+| PS4 | A cursor the source no longer accepts | `SourceCursorException`: the run starts again with the first page. After every other exception the cursor stays, because a server that is away for a moment must not cost the progress. |
+| PS5 | How an unread part is named | By the beginning of its keys. It can be reported and compared without calling the connector again. Keys without a common beginning: `Problems`, which keeps the whole source. |
+| PS6 | Whether a scan with unread parts is complete | No. A host that deletes missing documents itself after a complete scan would otherwise delete those of the part. |
+| PS7 | Embedding after each page | Off by default. Each page would start an embedding, and with several devices load the model again. After a failure the pages wait for the end of the run, because each of them would try the failed passages again. |
+| PS8 | Order of the steps after a page | Documents, cursor, then embedding. Passages without a vector are pending in the store, so a crash before the embedding loses nothing. |
+| PS9 | Rebuilds | Without a cursor. A document that is gone, or could not be read before the interruption, would otherwise be wrong in the new version without a notice. |
+| PS10 | Texts on a page | Optional, `SourcePage.Texts`: a database gives the rows with the listing. `ReadAsync` must still read every document, because `ReadLinesAsync` uses it. |
+
 ## Proposals without a decision
 
 | Proposal | State |

@@ -42,7 +42,7 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contracts (`ISourceConnector`, and `IPagedSourceConnector` for [sources page by page](#sources-page-by-page)), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
@@ -279,6 +279,7 @@ counts as rebuilt when all collections set in the engine are.
 | An analyzer refuses a document or fails: too large, too complex, over the time limit, or damaged | reported in `Rejected`; its indexed version stays, and the next run tries it again |
 | A document is protected by a password | reported in `Rejected`; an older indexed text is removed |
 | Larger than the limit of the source, or only in the cloud | reported in `Skipped`; its indexed version stays |
+| A part of the source cannot be read and the connector names it in `UnreadParts` | reported, `IsComplete = false`; the documents whose keys begin with its `KeyPrefix` stay, missing documents of the other parts are removed |
 | A source fails as a whole | reported in `FailedSources`; the other sources are processed, then the run ends `Failed` with the first error |
 | The store fails | the run ends `Failed` with the error code at once; committed documents stay |
 | A source is no longer listed | its documents are removed and reported in `RemovedSources`, unless `KeepUnlistedSources` is set |
@@ -326,7 +327,47 @@ all sources of its collection. For a run over a part of them, set `IndexRunOptio
 **Not part of the run:** embeddings. New passages are pending in the store (`GetPendingEmbeddingsPageAsync`). With
 `EngineBuilder.UseEmbeddings(provider)`, `IndexEngine.SyncAsync` embeds them after a completed run. When that fails, the run stays
 completed: `IndexRunResult.Warnings` has `EmbeddingIncomplete`, and the next call tries again. Without it, the host calls
-`CollectionEmbedder` itself or searches by words only.
+`CollectionEmbedder` itself or searches by words only. A paged source can be embedded during the run, see below.
+
+### Sources page by page
+
+A connector for a large source, for example a database, implements `IPagedSourceConnector`. `ConnectorSource.Create` takes it like any other;
+nothing else has to be set.
+
+```csharp
+public async ValueTask<SourcePage> ReadPageAsync(string? cursor, CancellationToken cancellationToken = default)
+{
+    var rows = await ReadRowsAsync(afterId: cursor, count: 500, cancellationToken);   // your query
+    return new SourcePage(
+        [.. rows.Select(row => new SourceEntry("orders/" + row.Id, row.Version))],
+        nextCursor: rows.Count == 500 ? rows[^1].Id : null)
+    {
+        Texts = rows.ToDictionary(row => "orders/" + row.Id, row => row.Text),        // optional: saves one ReadAsync for each document
+    };
+}
+```
+
+- **Pages.** After each page its documents are committed and the cursor of the next page is stored. The order of the documents does not matter,
+  but the listing must reach every document once. A key that comes twice in a run is reported in `Rejected` (`DuplicateKeyInBatch`).
+  Only the current page is in memory, with the keys of the source (`docs/LIMITS.md`).
+- **Cursor.** Only the connector knows what it means. It is stored in the meta of the store (`engine.run.<source>.checkpoint`), so it must not hold
+  a secret; `ValueProtectingIndexStore` can encrypt it. Throw `SourceCursorException` for a cursor that is no longer usable: the run starts
+  with the first page. Put into the cursor what it depends on, for example a number for the selected tables: the engine only
+  sees a change of the connector `Id`, the chunking, the analyzers and the extractors. After any other exception the next run asks for
+  the same page again.
+- **After an interruption.** The next run goes on at the stored cursor and does not list the pages before it. It cannot know what is missing, so it
+  removes nothing, and it does not find changes on those pages. The report has `ResumedAtCursor = true` and `IsComplete = false`.
+  The run after it lists everything: call `SyncAsync` again when removed documents must leave the index soon. The cursor is not used
+  when the store has fewer documents of the source than were committed, or in another kind of run (`IgnoreChangeTokens`).
+- **A part that cannot be read.** Name it in `SourcePage.UnreadParts` with the beginning of its keys (`sales/`) and go on with the other parts. Its
+  documents stay. `Problems` keeps the documents of the whole source, and an exception fails the source. `SourceScan.UnreadParts` does the
+  same for a connector without pages. A rebuild fails with `RebuildSourceIncomplete`, because the new version would not have the part.
+- **Embedding.** With `IndexRunOptions.EmbedAfterEachPage`, `IndexEngine.SyncAsync` embeds the new passages after each page. After the first failure the
+  other pages are only indexed, and the embedding at the end of the run tries all pending passages again. Each page starts an embedding of
+  its own, with a scheduler also a pool, so use pages of some hundred documents. A host with an embedder of its own uses
+  `IndexRunOptions.PageCommitted`; the run waits for it.
+- **Rebuild.** It always lists from the first page and stores no cursor, so that the new version is complete. After an interrupted rebuild, documents
+  without a change token are read again.
 
 ## Reading sections and lines
 

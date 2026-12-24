@@ -34,6 +34,14 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - Common words (`ContextIndex.Engine`): `LeaveOutCommonTerms` of `HybridSearchOptions` and `StoreSetOptions` turns off that a hybrid search leaves them
   out, and `IsCommonTerm` lets the application name such words, for hybrid and keyword searches. The defaults search as before.
 - The order of equal scores is documented and tested: store id, document id, passage id.
+- Sources page by page: a connector that implements `IPagedSourceConnector` (`ContextIndex.Engine.Abstractions`) lists its documents in pages with a
+  cursor only it understands. The run commits each page and stores the cursor; a run after an interrupted one asks for the next page only,
+  removes nothing and says so (`SourceRunReport.ResumedAtCursor`). New code: `SourceCursorRefused`. Other connectors work as before.
+  `docs/PACKAGES.md`, "Sources page by page".
+- A part of a source that cannot be read: `UnreadParts` of `SourceScan` and `SourcePage` names it by the beginning of its keys. Its documents
+  stay, missing documents of the other parts are removed. `SourceScan.IsComplete` is then false, as with `Problems`.
+- `IndexRunOptions.EmbedAfterEachPage` (`ContextIndex.Engine`) embeds the new passages after each page of a paged source instead of after the run;
+  `IndexRunOptions.PageCommitted` tells the application that a page is in the store.
 - Contract tests (`ContextIndex.Engine.Testing`): the required tests now check `KeywordQuery.PrefixTerms`. A store of your own that does not
   search them fails these tests until it does, or its factory says `IStoreFactory.FindsWordsByPrefix => false` when it finds whole words only.
 

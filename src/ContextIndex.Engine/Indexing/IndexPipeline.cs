@@ -274,10 +274,11 @@ public sealed class IndexPipeline
         IndexRunContext context,
         CancellationToken cancellationToken)
     {
+        var maxBatchCharacters = MaxBatchCharacters();
         var connector = source.CreateConnector();
         if (connector is IPagedSourceConnector paged)
         {
-            return await SyncPagedSourceAsync(applicationId, collectionId, source, paged, run, progress, context, cancellationToken);
+            return await SyncPagedSourceAsync(applicationId, collectionId, source, paged, maxBatchCharacters, run, progress, context, cancellationToken);
         }
         var scan = await connector.ScanAsync(cancellationToken);
         // The contract asks for this order, and the checkpoint depends on it: a connector that breaks it must not lose documents.
@@ -298,7 +299,6 @@ public sealed class IndexPipeline
         var writesCheckpoint = run.IgnoreChangeTokens || entries.Any(entry => entry.ChangeToken is null);
         var resumes = checkpoint is not null && checkpoint == new RunCheckpoint(collectionId, fingerprint, run.IgnoreChangeTokens, checkpoint.Key);
         var before = context.Counts;
-        var maxBatchCharacters = MaxBatchCharacters();
 
         var result = await SourceSynchronizer.SyncAsync(
             _store, collectionId, source.Id, ItemsOf(entries),
@@ -354,6 +354,7 @@ public sealed class IndexPipeline
         string collectionId,
         CollectionSource source,
         IPagedSourceConnector connector,
+        long maxBatchCharacters,
         IndexRunOptions run,
         IProgress<IndexProgress>? progress,
         IndexRunContext context,
@@ -392,7 +393,7 @@ public sealed class IndexPipeline
                     Events = _options.Runner.Events,
                     Run = context,
                     Pause = token => _options.Budget.WaitAsync(WorkKind.Indexing, token),
-                    MaxBatchCharacters = MaxBatchCharacters(),
+                    MaxBatchCharacters = maxBatchCharacters,
                     Committed = (commit, _) =>
                     {
                         context.Counts = Add(before, commit.Result);
