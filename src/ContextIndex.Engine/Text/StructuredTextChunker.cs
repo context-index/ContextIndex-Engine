@@ -89,7 +89,7 @@ public static class StructuredTextChunker
         string text, StructuredFormat format, ChunkerOptions? options, [NotNullWhen(true)] out IReadOnlyList<DocumentChunk>? chunks)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return TryChunk(text, format, options ?? ChunkerOptions.Default, null, out chunks);
+        return TryChunkCore(text, format, options ?? ChunkerOptions.Default, null, out chunks);
     }
 
     /// <summary>
@@ -106,13 +106,13 @@ public static class StructuredTextChunker
         ArgumentNullException.ThrowIfNull(text);
         var found = new List<JsonPassage>();
         var read = format is StructuredFormat.Json or StructuredFormat.JsonLines
-            && TryChunk(text, format, options ?? ChunkerOptions.Default, found, out _);
+            && TryChunkCore(text, format, options ?? ChunkerOptions.Default, found, out _);
         passages = read ? found : null;
         return read;
     }
 
     /// <summary>The chunks and, when <paramref name="passages"/> is a list (only for JSON), the same chunks with their pointers.</summary>
-    private static bool TryChunk(
+    private static bool TryChunkCore(
         string text, StructuredFormat format, ChunkerOptions options, List<JsonPassage>? passages,
         [NotNullWhen(true)] out IReadOnlyList<DocumentChunk>? chunks)
     {
