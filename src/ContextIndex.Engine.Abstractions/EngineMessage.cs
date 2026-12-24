@@ -229,6 +229,19 @@ public static class EngineMessageCodes
     public const string EmbeddingSchedulerFailed = "EmbeddingSchedulerFailed";
     /// <summary>The device has fixed input sizes, and the longest one is shorter than the texts the model takes; the application can give it a longer one.</summary>
     public const string EmbeddingDeviceShapesTooShort = "EmbeddingDeviceShapesTooShort";
+    /// <summary>
+    /// The device loads only a model that was prepared for it, and there is none that fits; the application can offer the preparation. Reason:
+    /// <c>missing</c> (not prepared, or for another model file, library, version or setting), <c>changed</c> (a prepared file is damaged or gone) or
+    /// <c>unsuitable</c> (the preparation found that the model does not fit the device).
+    /// </summary>
+    public const string EmbeddingDeviceNotPrepared = "EmbeddingDeviceNotPrepared";
+    /// <summary>
+    /// A model could not be prepared for a device. The helper process: <c>start</c> (it did not start), <c>crash</c>, <c>time</c> (it took too long) or
+    /// <c>answer</c> (its result is damaged). The model on this device: <c>input</c> (an input cannot have a fixed size), <c>not-compiled</c> (the provider
+    /// compiled nothing), <c>vectors</c> (they differ from those of the processor), <c>provider-share</c> (the processor did most of the work) or
+    /// <c>shapes</c> (a text has another vector in another shape).
+    /// </summary>
+    public const string EmbeddingPreparationFailed = "EmbeddingPreparationFailed";
     /// <summary>The DirectML library of the computer or the application is too old; the application can bring a newer one.</summary>
     public const string EmbeddingDirectMlTooOld = "EmbeddingDirectMlTooOld";
     /// <summary>The process uses another DirectML library already; the application has to restart to use a different one.</summary>
@@ -415,6 +428,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.EmbeddingSchedulerFailed] = "The scheduler of the embedding devices made a mistake; the run went on without its answer.",
         [EngineMessageCodes.EmbeddingDeviceShapesTooShort] =
             "The device {Device} computes at most {Longest} tokens per text, but the embedding model takes {Needed}.",
+        [EngineMessageCodes.EmbeddingDeviceNotPrepared] = "The embedding model is not prepared for the device {Device} ({Reason}).",
+        [EngineMessageCodes.EmbeddingPreparationFailed] = "The embedding model could not be prepared for the device ({Reason}).",
         [EngineMessageCodes.EmbeddingDirectMlTooOld] = "The DirectML library {Version} is too old; the version {Lowest} or a newer one is needed.",
         [EngineMessageCodes.EmbeddingDirectMlInUse] =
             "Another DirectML library is in use already; the application has to restart before it can use a different one.",

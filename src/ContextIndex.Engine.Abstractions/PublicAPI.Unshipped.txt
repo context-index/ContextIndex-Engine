@@ -2754,3 +2754,5 @@ static ContextIndex.Engine.Chat.ChatSource.operator !=(ContextIndex.Engine.Chat.
 static ContextIndex.Engine.Chat.ChatSource.operator ==(ContextIndex.Engine.Chat.ChatSource? left, ContextIndex.Engine.Chat.ChatSource? right) -> bool
 static ContextIndex.Engine.Chat.ChatTurn.operator !=(ContextIndex.Engine.Chat.ChatTurn? left, ContextIndex.Engine.Chat.ChatTurn? right) -> bool
 static ContextIndex.Engine.Chat.ChatTurn.operator ==(ContextIndex.Engine.Chat.ChatTurn? left, ContextIndex.Engine.Chat.ChatTurn? right) -> bool
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceNotPrepared = "EmbeddingDeviceNotPrepared" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingPreparationFailed = "EmbeddingPreparationFailed" -> string!

@@ -236,7 +236,10 @@ sealed class NpuDevice(OnnxEmbeddingModel model, string providerName, Dictionary
 - Tested on the processor only. Rules:
   [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
 
-A device behind a provider library of its vendor needs no class of your own: set `OnnxProviderTarget.Shapes`.
+A device behind a provider library of its vendor needs no class of your own: set `OnnxProviderTarget.Shapes`. `OnnxModelPreparation` compiles a model for
+such a device before it is used, in a helper process, and `OnnxProviderTarget.PreparedModelsFolder` loads only the result. A self-contained or
+single-file application calls `OnnxHelper.RunIfRequested(args)` first in `Main` for it:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#preparing-a-model-for-an-npu).
 
 ## A graph file per device
 

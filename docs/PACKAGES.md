@@ -618,7 +618,8 @@ with `IExecutionProviderModule.Shapes`, or `OnnxProviderTarget.Shapes` for a [pr
   file that has the size of the shape already works too. A graph with other fixed sizes, with sizes without a name or with a key/value cache as an input
   makes the device `Failed` with the error `NotSupportedException`.
 
-Tested on the processor. No NPU was tested, and the engine compiles nothing in advance: the provider does it when the session is opened. Example: the
+Tested on the processor. No NPU was tested. The provider compiles when the session is opened, unless the model was
+[prepared](#preparing-a-model-for-an-npu) before. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#fixed-input-sizes) of the package.
 
 **A graph per device.** Some devices need another form of the same graph, for example because they have no kernel for an operator and would
@@ -879,6 +880,7 @@ var options = new OnnxEmbeddingOptions { Devices = [ExecutionProviders.Provider(
   and returns one; without it the device fails with `EmbeddingDeviceUnavailable` (`ambiguous`), and with `missing` when none fits.
 - **`Kind`** also decides which limit of the [resource budget](#resource-budget) applies. Without a kind, the device counts as a GPU.
 - **Defaults are the safe ones**: one text per inference, one inference at a time, one session. `UsesBatches` and `AllowsConcurrentRuns` allow more.
+- **`PreparedModelsFolder`** loads only a model that was [prepared](#preparing-a-model-for-an-npu) for the device.
 - **`Shapes`** names the only input sizes of the device, as many NPUs need ("Fixed input sizes" under "Search by meaning"). Set `UsesBatches` with it:
   otherwise each inference has one text, and the other places of the shape are computed for nothing.
 - **Without `LibraryPath`** the provider is one the application has registered, or a part of ONNX Runtime, for example `CoreML`.
@@ -913,6 +915,72 @@ before the switches were set.
 library loads, its device is listed with the `AdapterLuid` of DXGI, every operator runs on the GPU, and the vectors are those of the processor. The process
 had no network connection four seconds after the load; its traffic was not recorded. The library writes a line to the console of the program, which the
 engine cannot stop. **No NPU and no other provider library has been tested.** The automatic tests use made-up libraries only.
+
+### Preparing a model for an NPU
+
+An NPU runs a graph that was compiled for it. That can take minutes and much memory, and the compiler of a vendor can end its process. So
+`OnnxModelPreparation` does it before the model is used, in a helper process, and tries the result out. The application decides when; the engine
+never starts it by itself.
+
+```csharp
+var target = npu with { Shapes = EmbeddingInputShapes.For(model.MaxInputTokens), UsesBatches = true };
+using ModelFolderLease folder = await source.OpenModelAsync(model.Id, ct) ?? throw new FileNotFoundException(model.Id);
+
+// Reads and compares files: not on the thread of a window.
+ModelPreparation? prepared = await Task.Run(() => OnnxModelPreparation.Find(model, folder, target, cacheFolder));
+prepared ??= await OnnxModelPreparation.RunAsync(model, folder, target, new ModelPreparationOptions(cacheFolder), progress, ct);
+
+if (prepared.State == ModelPreparationState.Ready)
+{
+    devices.Add(ExecutionProviders.Provider(target with { PreparedModelsFolder = cacheFolder }));
+}
+```
+
+**`PreparedModelsFolder` is the switch.** A device with it loads only a prepared model and otherwise fails with `EmbeddingDeviceNotPrepared`; then the
+next device is tried. Without it everything is as before: the provider gets the model as it is and may compile it in your process, at every load.
+
+| Result | Meaning | Kept |
+|---|---|---|
+| `Ready` | every shape was compiled, loaded again and gives the vectors of the processor | yes |
+| `Unsuitable` | the model does not fit the device; the reason is in `Problem`. Trying again gives the same | yes |
+| `Failed` | it could not be found out: the device or the library is missing, or the helper crashed or took too long | no; an older result stays |
+
+`PreparedShape` has the values of each shape: the time to compile, the time of a full batch, the smallest cosine to the processor, and the part of the
+computing time that the provider itself had. The last one matters: a provider can leave most operators to the processor without an error.
+
+| Reason of `EmbeddingPreparationFailed` | Meaning |
+|---|---|
+| `start` | the helper did not start |
+| `crash`, `time`, `answer` | the helper ended without an answer, needed longer than `Timeout` (60 minutes), or its result is damaged |
+| `input` | an input cannot have a fixed size, for example the key/value cache of a model that generates text |
+| `not-compiled` | the provider compiled nothing. It would do so at every load, or needs no preparation at all, as WebGPU |
+| `vectors` | the cosine is below `MinCosine` (0.99). Lower it only when your `IDeviceVectorPolicy` accepts such a device |
+| `provider-share` | the provider had less than `MinProviderShare` (0.5) of the computing time |
+| `shapes` | a text gets another vector in another shape (cosine below 0.999); every load would refuse that |
+
+The vectors are compared with the short test texts of the engine. Texts the tokenizer cannot encode are left out; when none is left, the result is
+`Failed` with `EmbeddingProbeTextsFailed`.
+
+- **The cache folder belongs to the application**, outside the models folder. A compiled model is code that the device runs: only the application may
+  be able to write there. The checksums of all its files are compared before each load. A changed file gives `EmbeddingDeviceNotPrepared` with
+  the reason `changed`; the others are `missing` and `unsuitable`.
+- **When to prepare again.** A result belongs to the bytes of the model and its weights, the provider library, the version of ONNX Runtime, the options
+  and the shapes. When one of them changes, nothing is found. A new driver, or a new version of a file that the library loads in turn, is not
+  noticed; the device check at each load still compares the vectors. Results for older versions stay in the folder: delete them when no model is
+  loaded, or delete the whole folder.
+- **A provider with a cache of its own** (for example `ModelCacheDirectory` of CoreML) does not write a file of ONNX Runtime. Name its option in
+  `OnnxProviderTarget.CacheFolderOption`: it then gets a folder per model and shape. A provider that changes its files at every load cannot be used.
+- **The helper** is this package, started with the .NET host of the app. A self-contained or single-file app has none: set
+  `Helper = OnnxHelperCommand.ThisApplication` and call `OnnxHelper.RunIfRequested(args)` first in `Main`, and return when it is true. Without the call, a
+  second instance of the app starts. An app that uses the PDF helper too calls both.
+- The helper gets data only, no code of the application. So the target must name one device alone: a `pick` function does not reach the helper, and
+  neither does a library that only the application has registered (set `LibraryPath`).
+- An `IModelGraphSource` works with a prepared device when it returns a file. Prepare that file: call `RunAsync` with a definition whose `ModelFile`
+  names it. A graph in memory cannot be prepared.
+- Each shape needs its own copy of the compiled model on the disk.
+
+**No NPU has been tested.** The automatic tests use the processor in place of the NPU, and a made-up helper for crashes, hangs and damaged results.
+
 ## Models of your own
 
 `OnnxEmbeddingModels` has seven definitions. For any other embedding model in ONNX form, `EmbeddingModelReader` reads the definition from the files of the model:
