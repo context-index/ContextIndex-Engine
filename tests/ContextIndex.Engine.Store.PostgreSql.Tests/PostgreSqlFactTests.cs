@@ -295,7 +295,7 @@ public sealed class PostgreSqlFactTests : IAsyncDisposable
             }
         }
         var text = string.Join('\n', plan);
-        Assert.Contains($"facts_1_{column}", text, StringComparison.Ordinal);
+        Assert.Contains($"facts_2_{column}", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Seq Scan on facts_2", text, StringComparison.Ordinal);
     }
 
