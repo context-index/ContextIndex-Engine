@@ -65,6 +65,7 @@ With a scheduler, an index run spreads its passages over the devices of the prov
 using ContextIndex.Engine;
 using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Embeddings.Onnx;
+using ContextIndex.Engine.Storage;
 
 await using var provider = new OnnxEmbeddingProvider(model, source, new OnnxEmbeddingOptions
 {
