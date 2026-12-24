@@ -1002,6 +1002,7 @@ static ContextIndex.Engine.Embeddings.EmbeddedWork.operator ==(ContextIndex.Engi
 static ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.operator !=(ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions? left, ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.operator ==(ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions? left, ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingSchedulers.AllDevices.get -> ContextIndex.Engine.Embeddings.IEmbeddingScheduler!
+static ContextIndex.Engine.Embeddings.EmbeddingSchedulers.FastDevices(double minShare = 0.3) -> ContextIndex.Engine.Embeddings.IEmbeddingScheduler!
 static ContextIndex.Engine.Embeddings.EmbeddingSchedulers.Only(params string![]! deviceIds) -> ContextIndex.Engine.Embeddings.IEmbeddingScheduler!
 static ContextIndex.Engine.Embeddings.EmbeddingWork.operator !=(ContextIndex.Engine.Embeddings.EmbeddingWork? left, ContextIndex.Engine.Embeddings.EmbeddingWork? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingWork.operator ==(ContextIndex.Engine.Embeddings.EmbeddingWork? left, ContextIndex.Engine.Embeddings.EmbeddingWork? right) -> bool

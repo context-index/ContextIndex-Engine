@@ -179,6 +179,10 @@ New public API, no change of existing signatures, stored data or schema versions
   default: without a scheduler everything works as before. Every device has its own copy of the model and is checked like any other; a lost one
   gives its passages to the others. `CollectionEmbeddingResult.Devices` says what each device did, and `SpeedSamples` gets one sample per device. A weak
   device can make a run slower: `docs/MEASUREMENTS.md`. No index rebuild is required.
+- `EmbeddingSchedulers.FastDevices` (`ContextIndex.Engine`), a scheduler for a computer with one fast GPU. It leaves out devices that are much slower than
+  the fastest one, by the stored speeds before a run and by the measured batches during it, tries them again now and then, and holds the last batches for a
+  faster device. It must be chosen like the others; `AllDevices` and `Only` work as before. No index rebuild is required. `docs/PACKAGES.md`,
+  "Several devices".
 - Fixed (`ContextIndex.Engine.Embeddings.Onnx`): with `EmbeddingDeviceLoss.UseNextDevice` and several inferences at the same time, a passage could get
   `EmbeddingTextFailed` instead of moving to the next device when the GPU was lost. It stayed pending, so the next run gave it its vector.
 - Models of your own (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingModelReader.ReadAsync` reads the definition of an embedding model from its own

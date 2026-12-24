@@ -96,7 +96,7 @@ Windows 11 (10.0.26300), .NET 11.0.0, DirectML with ONNX Runtime 1.24.4, on main
   and the processor share memory and power.
 - **A device that is several times slower gains nothing**, and it can hold up the end of the run with its last batch.
 - **The processor slows a fast GPU down.** It also prepares the texts for the GPU, and when it computes itself, the GPU waits.
-- Not measured: two discrete GPUs, an NPU, a larger model.
+- Not measured: two discrete GPUs, an NPU, a larger model, and `EmbeddingSchedulers.FastDevices` with real devices.
 
 ## Deployment size of the SQLite store closure
 

@@ -691,7 +691,7 @@ pool, and `IndexBuilder` has no option for one. `CollectionEmbeddingResult.Devic
 
 **When it is worth it.** A pool pays when the devices have a similar speed and the run is long enough: each device loads its own copy of the model first. A
 weak device can make a run slower than the best one alone: it keeps the last batches while the fast one is idle, and the processor also prepares
-the work of the GPUs. Leave it out with `EmbeddingSchedulers.Only`, and measure on the computer of the user: [MEASUREMENTS.md](MEASUREMENTS.md#several-devices-in-one-index-run)
+the work of the GPUs. `EmbeddingSchedulers.FastDevices` leaves such a device out by its speed, and `Only` by its id. Measure on the computer of the user: [MEASUREMENTS.md](MEASUREMENTS.md#several-devices-in-one-index-run)
 has an example of both: an integrated GPU and the processor were 12 % faster together, while a fast GPU took twice as long with the processor beside it.
 
 | Part | Job |
@@ -700,7 +700,7 @@ has an example of both: an integrated GPU and the processor were 12 % faster tog
 | `IEmbeddingPool` | the devices that work now. Others can join during a run (`WaitForChangeAsync`) |
 | `IEmbeddingExecutor` | one device with the whole model: turns passages into vectors, up to `MaxConcurrentBatches` calls at the same time |
 | `IEmbeddingScheduler` | `PlanAsync` chooses the devices before a run; `Route` can choose the device of each batch or hold it; `Completed` tells it what a batch took |
-| `EmbeddingSchedulers` (in `Engine`) | `AllDevices`: every device that can run the model. `Only(ids)`: a selection. With both, a free device takes the next batch |
+| `EmbeddingSchedulers` (in `Engine`) | `AllDevices`: every device that can run the model. `Only(ids)`: a selection. With both, a free device takes the next batch. `FastDevices()`: without the devices that are much slower than the fastest one |
 | `EmbeddingDispatcher` (in `Engine`) | one run: `RunAsync` takes `EmbeddingWork` and returns `EmbeddedWork` in batches |
 
 ```csharp
@@ -734,6 +734,24 @@ if (plan is { Devices.Count: > 0 })
 `PreferredBatchSize` of the provider, because small batches slow a GPU down. `MaxBatchTexts` is a smaller one for single devices. With
 `RepeatLastBatches`, a free device also computes the last batches of a slower one at the end of a run; the first result counts, the other attempt is
 cancelled.
+
+**`EmbeddingSchedulers.FastDevices(minShare)`** is for a computer with one fast GPU, where `AllDevices` makes a run slower. A device needs a part of the
+speed of the fastest one, 0.3 by default:
+
+- **Before a run** the stored speeds decide (`EmbeddingPoolDevice.PassagesPerSecond`; from `OnnxEmbeddingProvider` with `SpeedSamples`). A device that is
+  left out is not opened and needs no memory. A stored speed does not show its noise, so the device must miss the limit by a fifth more. One that was
+  never measured takes part: without `SpeedSamples` every run has to measure anew.
+- **During a run** the latest batches decide: the first one of a device does not count, then 3 to 5 are compared with those of the faster device, by the
+  rule against noise of `EmbeddingCalibrator`. The first batches have at most 32 texts, so a slow device is not busy for long.
+- **A device that is left out** gets a whole batch now and then, at most 5 % of the time. When it has become fast enough, it works again. A run that
+  will take 10 minutes or more by the stored speeds also opens the devices that they leave out. In shorter runs a device stays out until its sample
+  changes: after a new driver, delete the samples or compare the devices (`EmbeddingCalibrator`).
+- **When the fast device is lost**, or a limit forbids it, the devices of the pool that were left out work at once. One that was not opened cannot take
+  over: the run then ends with the error, as with one device, and the next one continues.
+- **At the end** a batch waits for a faster device that finishes the rest earlier, and `RepeatLastBatches` is on. A batch waits longer than the 2 seconds
+  of other schedulers: four times as long as the faster devices need for one. After that a slow device takes it, so a device that hangs does not
+  stop a run.
+- It compares speeds. That two devices of similar speed slow each other down, because they share memory or power, it does not see.
 
 **A scheduler of your own** cannot damage an index: it only names devices. When it throws, or names a device that is unknown or busy, the free device
 with the fewest batches gets the batch, and one `EmbeddingSchedulerIssue` per run and kind of mistake says so. `EmbeddingRoute.Hold` keeps a batch for a

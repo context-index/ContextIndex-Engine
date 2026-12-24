@@ -76,8 +76,8 @@ await using var engine = await EngineBuilder.Create().UseStore(store).UseEmbeddi
     .OpenAsync();
 ```
 
-Every device loads its own copy of the model. A device that is much slower than the others can make the run slower: measure it, and leave it out with
-`EmbeddingSchedulers.Only`. Details:
+Every device loads its own copy of the model. A device that is much slower than the others can make the run slower.
+`EmbeddingSchedulers.FastDevices()` measures and leaves such a device out; set `SpeedSamples`, so that the next run knows it from the start. Details:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#several-devices).
 
 ## Below the provider

@@ -35,6 +35,10 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
 
     private readonly IEmbeddingPool _pool;
     private readonly IEmbeddingScheduler _scheduler;
+
+    /// <summary>The scheduler, when it is the one of the engine that measures: it knows more about a hold and a batch than the contract can say.</summary>
+    private readonly FastDeviceRun? _measuring;
+
     private readonly EmbeddingDispatcherOptions _options;
     private readonly IAsyncEnumerable<EmbeddingWork> _work;
     private readonly TimeProvider _time;
@@ -92,12 +96,13 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         IAsyncEnumerable<EmbeddingWork> work, CancellationToken cancellationToken)
     {
         _pool = pool;
-        _scheduler = scheduler;
         _options = options;
         _work = work;
         _time = options.TimeProvider;
         _origin = _time.GetTimestamp();
         _batchTexts = Math.Clamp(plan.BatchTexts ?? DefaultBatchTexts, 1, MaxBatchTexts);
+        _measuring = (scheduler as FastDeviceScheduler)?.BeginRun(plan, _batchTexts, _time);
+        _scheduler = _measuring ?? scheduler;
         _maxTexts = (long)options.MaxWaitingBatches * _batchTexts;
         _repeats = plan.RepeatLastBatches;
         _devices =
@@ -343,7 +348,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         {
             return false;
         }
-        var items = new EmbeddingWork[Math.Min(count, chosen.MaxTexts)];
+        var items = new EmbeddingWork[Math.Min(count, Math.Min(chosen.MaxTexts, _measuring?.MaxTexts(chosen.Id) ?? int.MaxValue))];
         for (var i = 0; i < items.Length; i++)
         {
             items[i] = _waiting.First!.Value;
@@ -355,7 +360,9 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         return true;
     }
 
-    private bool HoldIsOver => _now - _heldSince >= HoldTime;
+    private TimeSpan HoldLimit => _measuring?.HoldTime ?? HoldTime;
+
+    private bool HoldIsOver => _now - _heldSince >= HoldLimit;
 
     private bool MayRunAnother() => _attempts.Count < (_options.Budget.GetLimits(WorkKind.Embedding).MaxThreads ?? int.MaxValue);
 
@@ -623,7 +630,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
     private void SetTimer()
     {
         // A hold that is over needs no timer: the batch then waits for a free device.
-        var wake = _held && !HoldIsOver ? _heldSince + HoldTime : null;
+        var wake = _held && !HoldIsOver ? _heldSince + HoldLimit : null;
         if (wake is null || _repeatAt < wake)
         {
             wake = _repeatAt;
