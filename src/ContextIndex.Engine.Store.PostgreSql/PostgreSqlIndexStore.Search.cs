@@ -22,8 +22,9 @@ public sealed partial class PostgreSqlIndexStore
     // ---------------------------------------------------------------- keyword search
 
     /// <summary>
-    /// Finds the chunks with at least one of the terms and ranks them by the BM25 of SQLite's FTS5 over the whole index, so both
-    /// stores give the same order and scores. With a <see cref="KeywordQuery.Language"/> the server can stem, chunks of documents
+    /// Finds the chunks with at least one of the terms and ranks them by the BM25 of SQLite's FTS5. The passages
+    /// of the searched collections (<see cref="SearchFilter.CollectionIds"/>) are the whole that counts, whatever else is in the index; for a search in
+    /// all collections of an index both stores give the same order and scores. With a <see cref="KeywordQuery.Language"/> the server can stem, chunks of documents
     /// in that language are also found by other forms of a word; such an occurrence counts half as much as the exact word.
     /// </summary>
     protected override async ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(
@@ -58,19 +59,24 @@ public sealed partial class PostgreSqlIndexStore
         }
         // ts_rank_cd with every weight 1 counts the occurrences of a word or phrase. The stem's occurrences include the exact ones.
         // The sum is ordered, so equal chunks get exactly equal scores.
-        await using var command = read.Connection.Command(string.Empty, exact.ToArray(), stemmed.ToArray(), either.ToArray(), query.Limit);
+        await using var command = read.Connection.Command(string.Empty, exact.ToArray(), stemmed.ToArray(), either.ToArray(), query.Limit,
+            query.Filter.CollectionIds.ToArray());
         // The rule of KeywordQuery.CommonTermLimit; a term in no chunk is not common. Neither subquery depends on the row, so each runs once.
         var (common, notCommon) = query.LeaveOutCommonTerms
-            ? ($", common AS (SELECT DISTINCT c.no FROM counted c CROSS JOIN {_t.Corpus} t WHERE c.n > greatest(10, t.chunks / 10))",
+            ? ($", common AS (SELECT DISTINCT c.no FROM counted c CROSS JOIN totals t WHERE c.n > greatest(10, t.chunks / 10))",
                 "(f.no NOT IN (SELECT no FROM common) OR (SELECT count(*) FROM common) = cardinality($1)) AND ")
             : (string.Empty, string.Empty);
         command.CommandText = $$"""
-            WITH found AS (
+            WITH totals AS (
+                SELECT coalesce(sum(chunks), 0)::bigint AS chunks, coalesce(sum(words), 0)::bigint AS words
+                FROM {{_t.Corpus}} WHERE collection_id = ANY($5)),
+            found AS (
                 SELECT t.no, c.id, c.document_id, c.word_count,
                     ts_rank_cd('{1,1,1,1}', c.words, t.exact::tsquery, 0)::float8 AS exact,
                     coalesce(ts_rank_cd('{1,1,1,1}', c.words, t.stem::tsquery, 0)::float8, 0) AS stem
                 FROM unnest($1, $2, $3) WITH ORDINALITY AS t(exact, stem, either, no)
-                JOIN {{_t.Chunks}} c ON c.words @@ t.either::tsquery),
+                JOIN {{_t.Chunks}} c ON c.words @@ t.either::tsquery
+                JOIN {{_t.Documents}} d ON d.id = c.document_id AND d.collection_id = ANY($5)),
             counted AS (
                 SELECT no, id, document_id, word_count, exact + greatest(stem - exact, 0) / 2 AS frequency, count(*) OVER (PARTITION BY no) AS n
                 FROM found){{common}}
@@ -79,7 +85,7 @@ public sealed partial class PostgreSqlIndexStore
                 * f.frequency * 2.2::float8
                 / (f.frequency + 1.2::float8 * (0.25::float8 + 0.75::float8 * f.word_count * t.chunks / greatest(t.words, 1)))
                 ORDER BY f.no) AS score
-            FROM counted f CROSS JOIN {{_t.Corpus}} t JOIN {{_t.Documents}} d ON d.id = f.document_id
+            FROM counted f CROSS JOIN totals t JOIN {{_t.Documents}} d ON d.id = f.document_id
             WHERE {{notCommon}}{{Filter(command, query.Filter)}}
             GROUP BY f.id, f.document_id, d.source_id, d.doc_key, d.kind
             ORDER BY score DESC, f.id LIMIT $4
