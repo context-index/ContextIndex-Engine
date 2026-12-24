@@ -104,8 +104,12 @@ New public API, no change of existing signatures, stored data or schema versions
   Without an extractor nothing changes.
 - `IndexEngine.FindFactsAsync` and `IndexEngine.WalkFactsAsync` ask for facts and follow relations (`FactWalk`, `FactGraph`) with the collection ids
   of the application, also between collections and after a rebuild. Links to collections the caller did not name stay hidden.
-- `RebuildAsync` makes the facts of extractors and analyzers again. It does not copy the facts and links of the application yet: after a rebuild they are
-  pending (`GetPendingFactsPageAsync`), and the application writes them again.
+- `RebuildAsync` makes the facts of extractors and analyzers again and copies those of the application, with their links, for every document whose content
+  is the same. Links the application set on relations of an extractor stay while its version is the same. `RebuildResult.PendingFactSets` counts
+  the sets that could not be copied; they are pending (`GetPendingFactsPageAsync`) and do not stop the rebuild. `ToString()` and the equality of
+  `RebuildResult` include the new member. A rebuild without facts works as before.
+- `SectionFactExtractor` (`ContextIndex.Engine.Facts`) finds numbered sections by the headings of a document, so that "section 4.2" can be looked up
+  with `FindFactsAsync`. It is off until it is added with `AddFactExtractors`; an existing index keeps its passages and vectors.
 - New sample `samples/Facts`: recipes, suppliers and what depends on what.
 - An older engine may keep writing to the same index. The facts of the collection it changed are then no longer returned; the next write
   discards them and publishes `FactSetsDiscarded` to the new `Events` property of `SqliteIndexStore` and `PostgreSqlIndexStore`.
