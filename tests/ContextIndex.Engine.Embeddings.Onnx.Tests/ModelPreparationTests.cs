@@ -153,6 +153,27 @@ public sealed class ModelPreparationTests : IDisposable
         Assert.Empty(_opened);
     }
 
+    [Theory]
+    // Without the two test texts in German and Arabic, and without any.
+    [InlineData(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", true)]
+    [InlineData("abc", false)]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task Test_texts_the_tokenizer_cannot_encode_are_left_out_and_one_has_to_be_left(string characters, bool ready)
+    {
+        var tokens = System.Text.Json.JsonSerializer.Serialize(characters.Select((c, i) => (c, i)).ToDictionary(e => e.c.ToString(), e => 4 + e.i % 6));
+        File.WriteAllText(Path.Combine(_files.Folder, "tokenizer.json"), $$"""{ "model": { "type": "BPE", "vocab": {{tokens}}, "merges": [] } }""");
+        var result = await PrepareAsync();
+        if (ready)
+        {
+            Assert.Equal((ModelPreparationState.Ready, null), (result.State, result.Problem));
+            return;
+        }
+        Assert.Equal((ModelPreparationState.Failed, EngineMessageCodes.EmbeddingProbeTextsFailed), (result.State, result.Problem?.Code));
+        Assert.Equal(("5", "5"), (result.Problem!.Args["Failed"], result.Problem.Args["Total"]));
+        Assert.Empty(result.Shapes);
+        Assert.Null(Find());
+    }
+
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_missing_device_and_a_library_that_does_not_load_are_failures_with_their_own_codes()

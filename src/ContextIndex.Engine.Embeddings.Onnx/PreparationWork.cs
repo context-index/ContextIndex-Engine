@@ -41,11 +41,17 @@ internal static class PreparationWork
         var model = OnnxEmbeddingModel.Parse(System.Text.Encoding.UTF8.GetBytes(request.Model));
         var tokenizer = EmbeddingTokenizer.Load(Path.Combine(request.ModelFolder, model.TokenizerFile), model.TokenizerIds);
         using var graph = DeviceGraph.File(Path.Combine(request.ModelFolder, model.ModelFile));
-        var probes = EmbeddingProbes.Encode(tokenizer, model.MaxInputTokens, ..);
+        var encoded = EmbeddingProbes.Encode(tokenizer, model.MaxInputTokens);
+        var probes = encoded.Texts;
+        if (probes.Length == 0)
+        {
+            // Nothing could tell that the vectors of the device are wrong.
+            throw new EmbeddingException(encoded.Problem!);
+        }
         // A shape that is shorter than a probe text gets its beginning.
         int[][][] texts =
         [
-            .. request.Shapes.Select(shape => EmbeddingProbes.Encode(tokenizer, Math.Min(shape.Tokens, model.MaxInputTokens), ..)),
+            .. request.Shapes.Select(shape => EmbeddingProbes.Encode(tokenizer, Math.Min(shape.Tokens, model.MaxInputTokens)).Texts),
         ];
         float[]?[][] expected;
         // Closed before the device gets the model, so its weights are not in memory twice.

@@ -69,6 +69,7 @@ internal sealed record StoredProblem(string Code, Dictionary<string, string> Val
         [EngineMessageCodes.EmbeddingProviderLibraryFailed] = ["Reason"],
         [EngineMessageCodes.EmbeddingDeviceUnavailable] = ["Error"],
         [EngineMessageCodes.EmbeddingModelInvalid] = ["Reason"],
+        [EngineMessageCodes.EmbeddingProbeTextsFailed] = ["Failed", "Total"],
         [EngineMessageCodes.EmbeddingModelMissing] = [],
         [EngineMessageCodes.EmbeddingRuntimeMissing] = [],
         [EngineMessageCodes.EmbeddingRuntimeTooOld] = ["Native", "Managed"],

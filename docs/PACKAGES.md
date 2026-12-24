@@ -889,6 +889,7 @@ before the switches were set.
 library loads, its device is listed with the `AdapterLuid` of DXGI, every operator runs on the GPU, and the vectors are those of the processor. The process
 had no network connection four seconds after the load; its traffic was not recorded. The library writes a line to the console of the program, which the
 engine cannot stop. **No NPU and no other provider library has been tested.** The automatic tests use made-up libraries only.
+
 ### Preparing a model for an NPU
 
 An NPU runs a graph that was compiled for it. That can take minutes and much memory, and the compiler of a vendor can end its process. So
@@ -930,6 +931,9 @@ computing time that the provider itself had. The last one matters: a provider ca
 | `vectors` | the cosine is below `MinCosine` (0.99). Lower it only when your `IDeviceVectorPolicy` accepts such a device |
 | `provider-share` | the provider had less than `MinProviderShare` (0.5) of the computing time |
 | `shapes` | a text gets another vector in another shape (cosine below 0.999); every load would refuse that |
+
+The vectors are compared with the short test texts of the engine. Texts the tokenizer cannot encode are left out; when none is left, the result is
+`Failed` with `EmbeddingProbeTextsFailed`.
 
 - **The cache folder belongs to the application**, outside the models folder. A compiled model is code that the device runs: only the application may
   be able to write there. The checksums of all its files are compared before each load. A changed file gives `EmbeddingDeviceNotPrepared` with
