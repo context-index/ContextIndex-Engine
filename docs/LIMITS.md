@@ -122,6 +122,21 @@ It judges a device by its 5 latest batches, starts with batches of at most 32 te
 results of at most 100 keys and drops the one that was saved longest ago. A pattern in a
 `tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
 
+## Share of a GPU
+
+`ResourceLimits.GpuLimits` and `MaxGpuMemoryPercent` limit the memory of a GPU by what the engine puts there. Neither llama.cpp nor ONNX Runtime has a
+switch for a percentage, so these are estimates and no guarantee:
+
+| Component | How the limit is kept | Not counted |
+|---|---|---|
+| `LlamaCppChatModel` | by the number of layers on the GPU. Weights: the sizes in the file. Contexts: keys and values in 16 bits for the whole context window, and one buffer to compute in, for each of `MaxParallelGenerations` answers. An image projector counts with the size of its file | what the driver and the runtime (Vulkan, CUDA) take for themselves, often some hundred MiB; the memory an image projector computes in |
+| `OnnxEmbeddingProvider` | by the number of inferences at the same time and the size of a batch (`MemoryGate`, an estimate). One text that is larger than the share runs alone | the weights, and what ONNX Runtime keeps for later. A GPU whose memory is not known has no limit from 1 to 99 percent |
+
+- The **computing time** of a GPU cannot be limited: a model with 70 percent of the memory can use the whole GPU while it computes.
+- Memory that other programs or other models of the application use is not subtracted: two models with 70 percent each do not fit together.
+- The estimate for a chat model is rather too high, above all with a large context window. A smaller `ContextTokens` leaves room for more layers.
+- Leave room: with 90 percent or more, the parts that are not counted can exceed the memory of the GPU.
+
 ## Preparing a model for an NPU
 
 | Limit | Default | Above it |

@@ -40,6 +40,15 @@ internal sealed class FakeBackend : ILlamaBackend
     /// <summary>All layers of the model.</summary>
     public int Layers { get; set; }
 
+    /// <summary>What the model takes of a graphics processor; null: not known.</summary>
+    public LlamaModelMemory? Memory { get; set; }
+
+    /// <summary>How often the model was asked what it takes.</summary>
+    public int MemoryCalls { get; private set; }
+
+    /// <summary>The layers of every load that went to a graphics processor, and 0 for the processor.</summary>
+    public List<int> LoadedLayers { get; } = [];
+
     /// <summary>Runs at the beginning of a load, with its device.</summary>
     public Action<LlamaTarget> OnLoadOn { get; set; } = _ => { };
 
@@ -110,10 +119,17 @@ internal sealed class FakeBackend : ILlamaBackend
 
     IReadOnlyList<GpuAdapter>? ILlamaBackend.Gpus(LlamaCppModelOptions options) => Gpus;
 
+    LlamaModelMemory? ILlamaBackend.Memory(LlamaCppModelOptions options, int contextTokens)
+    {
+        MemoryCalls++;
+        return Memory;
+    }
+
     public ILlamaWeights LoadWeights(LlamaCppModelOptions options, LlamaTarget target, Action<double> progress, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _loads);
         Targets.Add(target.IsGpu ? target.Key : "cpu");
+        LoadedLayers.Add(target.IsGpu ? Math.Min(options.GpuLayers, Math.Max(1, Layers)) : 0);
         OnLoad(cancellationToken);
         OnLoadOn(target);
         foreach (var share in Progress)
