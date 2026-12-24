@@ -137,6 +137,9 @@ internal sealed class OnnxEmbeddingPool : IEmbeddingPool
     /// <summary>The application unloaded the model or changed the devices: the pool is not kept at its end. Set under the lock of the provider.</summary>
     public bool IsRetired => _holder.IsRetired;
 
+    /// <summary>The inferences of all devices together.</summary>
+    internal MemoryGate Threads => _threads;
+
     /// <summary>Kept devices the new plan does not name.</summary>
     private List<LoadedModel> Unneeded { get; } = [];
 

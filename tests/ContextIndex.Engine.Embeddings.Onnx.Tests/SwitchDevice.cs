@@ -26,6 +26,19 @@ internal sealed class SwitchDevice(string id = "gpu:0", bool batches = true, boo
 
     public bool AllowsConcurrentRuns => concurrent;
 
+    public EmbeddingDeviceInfo Info { get; init; } = new(EmbeddingDeviceKind.Unknown);
+
+    public EmbeddingDeviceTuning? Tuning { get; init; }
+
+    /// <summary>A folder of its own for the profiles of its sessions, so that <see cref="Runs"/> and <see cref="Freed"/> work.</summary>
+    public string? Profiles { get; init; }
+
+    /// <summary>The inferences of each session that was freed.</summary>
+    public List<List<(long Start, long End)>> Runs => ProfiledDevice.FreedSessions(Profiles!);
+
+    /// <summary>The sessions that were freed.</summary>
+    public int Freed => Runs.Count;
+
     /// <summary>Runs before a session is opened.</summary>
     public Action? Opening { get; set; }
 
@@ -48,8 +61,12 @@ internal sealed class SwitchDevice(string id = "gpu:0", bool batches = true, boo
 
     public void Configure(SessionOptions options)
     {
-        Interlocked.Increment(ref _opened);
+        var number = Interlocked.Increment(ref _opened);
         Opening?.Invoke();
+        if (Profiles is not null)
+        {
+            ProfiledDevice.WriteProfile(options, Directory.CreateDirectory(Profiles).FullName, number);
+        }
         Connect(options);
     }
 
