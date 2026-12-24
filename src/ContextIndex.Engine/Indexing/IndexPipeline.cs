@@ -73,6 +73,9 @@ public sealed class IndexPipeline
     /// <summary>Throws what the constructor would throw because of the producers of facts, before a store is opened.</summary>
     internal static void CheckFactProducers(IndexPipelineOptions options) => _ = new FactProducers(options, new AnalyzerSet(options.Analyzers));
 
+    /// <summary>The version of every producer whose facts the runs of this pipeline make.</summary>
+    internal IReadOnlyDictionary<string, string> FactVersions => _facts.Current;
+
     /// <summary>Runs on the thread pool, never on the caller's thread.</summary>
     /// <param name="collectionId">The collection.</param>
     /// <param name="sources">

@@ -112,7 +112,8 @@ public sealed class ArchitectureTests
     {
         Assert.Equal(["ContextIndex.Engine.Abstractions"], PackageClosure.Closure("ContextIndex.Engine").Projects);
         Assert.Equal(
-            ["ContextIndex.Engine", "ContextIndex.Engine.Abstractions"], PackageClosure.Closure("ContextIndex.Engine.Testing").Projects);
+            ["ContextIndex.Engine", "ContextIndex.Engine.Abstractions", "ContextIndex.Engine.Chat"],
+            PackageClosure.Closure("ContextIndex.Engine.Testing").Projects);
 
         using var root = JsonDocument.Parse("""
             {"targets": {"net11.0": {

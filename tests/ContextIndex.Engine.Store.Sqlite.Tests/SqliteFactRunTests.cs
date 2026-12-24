@@ -28,6 +28,14 @@ public sealed class SqliteFactGraphTests : FactGraphTests<SqliteStoreFactory>;
 [RequiresNative("SQLite")]
 public sealed class ProtectedSqliteFactGraphTests : FactGraphTests<ProtectedStoreFactory<SqliteStoreFactory>>;
 
+/// <summary>The facts of the application in a rebuild over the SQLite store.</summary>
+[RequiresNative("SQLite")]
+public sealed class SqliteFactRebuildTests : FactRebuildTests<SqliteStoreFactory>;
+
+/// <summary>The same with encrypted values.</summary>
+[RequiresNative("SQLite")]
+public sealed class ProtectedSqliteFactRebuildTests : FactRebuildTests<ProtectedStoreFactory<SqliteStoreFactory>>;
+
 /// <summary>What a run with extractors does with an index that cannot take facts, and with one that has none.</summary>
 [RequiresNative("SQLite")]
 public sealed class SqliteFactRunSchemaTests : StoreTestBase<SqliteStoreFactory>

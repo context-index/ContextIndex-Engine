@@ -41,6 +41,10 @@ var chat = new ChatOrchestrator(model, new ChatOptions { Retriever = new EngineC
 
 The first answer loads the model; after ten minutes without use its memory is released (`IdleUnloadDelay`).
 
+With `GpuLayers = LlamaCppModelOptions.AllGpuLayers` the model runs on a graphics processor, a discrete one before an integrated one.
+`GpuFallback = LlamaCppGpuFallback.NextGpu` moves it to the next device when that one fails, and `model.Status` says where it runs, with how many layers
+and how much memory.
+
 Models whose chat template writes tool calls as JSON between `<tool_call>` marks (Qwen 2.5, Qwen 3, Granite 4.0) can ask for the tools of your
 application: `model.Info.SupportsTools`. A grammar keeps their calls to the offered names and argument types, and `ChatOrchestrator` runs none without
 your approval.

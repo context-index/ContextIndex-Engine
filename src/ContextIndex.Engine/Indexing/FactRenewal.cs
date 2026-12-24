@@ -59,13 +59,17 @@ internal sealed class FactRenewal
             }
             return renewal;
         }
-        catch (StoreUnavailableException exception) when (exception.EngineMessage.Code is EngineMessageCodes.StoreSchemaMissing
-            or EngineMessageCodes.StoreSchemaOutdated or EngineMessageCodes.StoreSchemaNewer)
+        catch (StoreUnavailableException exception) when (HasNoUsableTables(exception))
         {
             StoreFeatureNotices.ReportOnce(store, StoreFeature.Facts, events, CapabilityLevel.NotSupported);
             return null;
         }
     }
+
+    /// <summary>Whether a call failed because the tables of the facts are missing, or are those of another engine.</summary>
+    public static bool HasNoUsableTables(StoreUnavailableException exception) =>
+        exception.EngineMessage.Code is EngineMessageCodes.StoreSchemaMissing or EngineMessageCodes.StoreSchemaOutdated
+            or EngineMessageCodes.StoreSchemaNewer;
 
     /// <summary>All producers that have a set for the document.</summary>
     public IReadOnlyList<FactProducer> Of(string key) => _producersOf(key);

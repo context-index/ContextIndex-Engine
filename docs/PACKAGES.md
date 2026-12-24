@@ -34,29 +34,29 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Chat` | answers from the index with citations; tools that run only after approval | `Engine` | a model behind `IChatModel`, an approval port | none | 135 KiB / 735 KiB |
 | `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 0.30.0 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 112 KiB / 6.79 MiB |
 | `ContextIndex.Engine.WebSearch` | web search through SearXNG, reads the best pages, marks the text untrusted | `Abstractions` | a SearXNG instance with the `json` format enabled | none | 129 KiB / 4.02 MiB |
-| `ContextIndex.Engine.Testing` | contract tests for your own store or run journal, an in-memory store, a virtual clock | `Engine` | an xunit.v3 test runner | none | 200 KiB / 1.66 MiB |
+| `ContextIndex.Engine.Testing` | contract tests for your own store or run journal, an in-memory store, a scripted chat model, a virtual clock | `Engine`, `Chat` | an xunit.v3 test runner | none | 200 KiB / 1.66 MiB |
 <!-- at-a-glance:end -->
 
 ## In this repository now
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)) | none |
-| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync` (see [Facts](#facts)) | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, the source connector contract (`ISourceConnector`), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
+| `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
-| `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
+| `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file; `SqliteConversationStore`: conversations of the chat in an SQLite file (see [Chat](#chat)) | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
 | `ContextIndex.Engine.Store.PostgreSql` | net11.0 | `PostgreSqlIndexStore`: the index in a schema of a PostgreSQL database, every feature native; `PostgreSqlRunJournal`; `PostgreSqlWriteLease`: one run per collection across processes. No other package refers to it | Npgsql (the server needs the pgvector extension) |
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; `ImageAttachmentAnalyzer`: format, width, height and size of PNG, JPEG, GIF, WebP and BMP pictures from their headers | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (data of a repository, file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `DirectMlLibrary` (which `DirectML.dll` is used), `IModelGraphSource` (a graph per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
-| `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `IConversationStore`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
+| `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
 | `ContextIndex.Engine.WebSearch` | net11.0 | `SearxngSearchProvider` (`IWebSearchProvider`), `WebPageFetcher` (`IWebPageFetcher`), `WebSearchService` (search, then read the best pages), `WebOperationMeasured`. It references only Abstractions | AngleSharp (only its HTML tokenizer) |
-| `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), run-journal contract tests (`RunJournalContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`CallCountingIndexStore`, `FaultyRunJournal`, `RecordingEventSink`), a virtual clock (`VirtualTimeProvider`), the event checks (`EngineEventContract`, `ContentScanningEventSink`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
+| `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), contract tests for run journals (`RunJournalContractTests`) and conversation stores (`ConversationStoreContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`FakeChatModel`, `CallCountingIndexStore`, `FaultyRunJournal`, `RecordingEventSink`), a virtual clock (`VirtualTimeProvider`), the event checks (`EngineEventContract`, `ContentScanningEventSink`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
 closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Store.PostgreSql.Tests` (PostgreSQL store; needs
@@ -711,7 +711,11 @@ GpuAdapter? current = ExecutionProviders.DirectMlAdapters().FirstOrDefault(adapt
 ```
 
 `LlamaCppGpus.List()` and `LlamaCppModelOptions.GpuId` do the same for local chat models. The packages give a card the same id where the last
-column of the second table says so.
+column of the second table says so. With `GpuFallback = NextGpu` a chat model may use another card than the chosen one.
+
+`LlamaCppGpus.ListInstalled()` lists the cards **before any native library is loaded**: from Windows, or from `/sys/bus/pci` on Linux. The ids are those of
+`List()`, so an application can show a stored choice, or find the card for an id of its own by vendor, device and PCI address, at its start. It
+says what is built in, not what llama.cpp can use. On Linux it has neither names nor memory sizes, and on macOS it is empty.
 
 | What happens | The id |
 |---|---|
@@ -752,7 +756,9 @@ profiles name the device `directml:<storedId>`.
 
 `GpuAdapter.AdapterLuid` (Windows) finds the same card in the list of another Windows API or of another runtime in the same process. Windows
 assigns it anew at every start: never store it. `GpuAdapter.SharedMemoryBytes` is the memory of the computer the adapter may use besides its
-own, which for an integrated GPU is most of it. llama.cpp's adapters have both values on Windows when the card was found in DXGI. Neither
+own, which for an integrated GPU is most of it. llama.cpp's adapters have both values on Windows when the card was found in DXGI. For an
+integrated GPU (`GpuAdapter.Kind`), llama.cpp itself reports all the memory it can use as if it were its own; the engine reports that as
+`SharedMemoryBytes`, and as `MemoryBytes` only the part that is set aside for it (0 when the system does not say). Neither
 is part of the id. Both take part in the equality of the record, so compare cards by `Id`.
 
 The id is the same on every start of the machine. It contains no serial number, but it can recognise a machine: keep it local.
@@ -1288,15 +1294,58 @@ and time limits, belongs to the host.
 **Catalog.** `ModelCatalog.BuiltIn` has the embedding models of ContextIndex. Vector size, pooling and prefixes are
 not part of it: `OnnxEmbeddingModels` of the embeddings package has them.
 
+`ModelCatalog.BuiltInChat` has a few chat models for `ContextIndex.Engine.Chat.LlamaCpp`, from 0.5 to 5 GB, each one GGUF file under Apache-2.0. An
+installer takes them only when the application names their format:
+
+```csharp
+var installer = await ModelInstaller.OpenAsync(new ModelInstallerOptions
+{
+    ModelsFolder = folder,
+    Catalog = new ModelCatalog([.. ModelCatalog.BuiltIn.Models, .. ModelCatalog.BuiltInChat.Models]),
+    SupportedEngineFormats = [ModelFormats.OnnxEmbedding, ModelFormats.GgufChat],
+}, ct);
+ModelInstallResult installed = await installer.InstallAsync("qwen3-4b-q4km", new HuggingFaceClient(http), progress, ct);    // downloads and verifies
+await using var model = await LlamaCppChatModel.OpenAsync(
+    new LlamaCppModelOptions(Path.Combine(installed.Folder, "model.gguf")) { GpuLayers = LlamaCppModelOptions.AllGpuLayers }, ct);
+```
+
+For another GGUF file, write a `ModelManifest` with the format `ModelFormats.GgufChat`; `ListFilesAsync` gives its size and checksum. A model in
+several parts works too: open the first part.
+
 ## Chat
 
 `ChatOrchestrator.AnswerAsync(ChatTurnRequest)` runs one turn while the host reads its events: `ChatSourcesFound`, then `ChatTextDelta` and
-`ChatToolCallFinished`, at the end `ChatTurnCompleted` with the whole `ChatAnswer`.
+`ChatToolCallFinished`, at the end `ChatTurnCompleted` with the whole `ChatAnswer`. With `ChatOptions.IncludeReasoning`, what a model reasons before it
+answers arrives as `ChatReasoningDelta`. It is no part of the answer: it is not stored, not given to the model again, and its citations are not checked.
 
 **Model.** The host implements `IChatModel`: context size, token count, streamed generation. The implementation applies the chat template and
 turns the model's own tool-call format into `ChatModelToolCall`.
-`ChatModelRequest` carries optional sampling values (`TopP`, `TopK`, `MinP`, `RepeatPenalty`) and a reasoning switch (`Thinking`, for models with
+`ChatModelRequest` carries optional sampling values (`TopP`, `TopK`, `MinP`, `RepeatPenalty`, `Seed`) and a reasoning switch (`Thinking`, for models with
 `ChatModelInfo.SupportsReasoning`). An implementation refuses a value it cannot honour with `ArgumentException` instead of ignoring it.
+
+**Sampling.** `ChatOptions.Sampling` (`ChatSamplingOptions`) sets temperature, top-p, top-k, min-p, repeat penalty and seed for every generation of
+the orchestrator; a value that is null keeps its default, and without the option nothing changes. Values out of range, and top-p, top-k or min-p
+with a temperature of 0, are refused when the orchestrator is created. The same prompt with the same seed gives the same answer on the same model,
+runtime and device. Another device or another version of the runtime can round differently, and so can answer differently.
+
+**Conversations.** `ChatOptions.Conversations` takes an `IConversationStore`. `InMemoryConversationStore` forgets at the end of the process;
+`SqliteConversationStore` (package `ContextIndex.Engine.Store.Sqlite`) keeps conversations in an SQLite file:
+
+```csharp
+await using var conversations = new SqliteConversationStore("chat.db", subject: userId);
+var chat = new ChatOrchestrator(model, new ChatOptions { Retriever = retriever, Conversations = conversations });
+```
+
+- A store object sees one *subject*: the user, the course or whatever else the application keeps apart. The same conversation id of two subjects is
+  two conversations, and no call reaches another subject. The application decides who may act for a subject. Store objects and orchestrators
+  are cheap: make them per subject.
+- `ListAsync` lists the conversations of the subject, the newest answer first. `DeleteAsync` deletes one, `DeleteAllAsync` all, for example with the
+  account of a user. Deleted text is overwritten in the file; backups of the file are the application's matter.
+- A turn is stored with its question, answer, time and citations. `ChatSource.DocumentId` and `ChunkId` are valid only until the next index
+  run, so they are 0 in a loaded turn; `Citation.Passage` finds the passage again (`IndexEngine.ResolvePassageAsync`).
+- Use a file of its own, not the index file. An edition sealed from an index file never contains conversations. The file is not encrypted.
+- The port is in `ContextIndex.Engine.Abstractions`, so a store needs no reference to the chat package. `ConversationStoreContractTests` of the
+  Testing package checks a store of your own.
 
 **Untrusted text.** Questions, passages, earlier turns and tool calls go into the prompt through `PromptText.Neutralize`: it removes invisible
 characters and takes the effect from text that looks like a delimiter of the prompt or a control token of a chat template (`<|im_start|>`,
@@ -1308,9 +1357,16 @@ characters and takes the effect from text that looks like a delimiter of the pro
 
 **Prompt composition.** The prompt always has this order: the system message with the engine's base text (`ChatPromptProfile.Role` and
 `AnswerRules`, the language rule, the rules for sources and tools), then the host's sections; the earlier turns; the user message with the
-retrieved passages and the question; the tool calls of the turn. Three options change it without replacing `ChatOrchestrator`; with none of
+retrieved passages and the question; the tool calls of the turn. Four options change it without replacing `ChatOrchestrator`; with none of
 them set, the prompt is byte for byte the one of earlier versions (a test compares it with a prompt recorded before the options existed).
 
+- *Texts.* `ChatOptions.Prompts` (`ChatPromptProfile`) has every text the engine writes: `Role`, `AnswerRules`, `QuestionLanguageRule` or
+  `ReplyLanguageRule` (`{language}`), `CitationRule` (`{id}`), `NoAnswerRule`, `UntrustedTextRule`, `ToolRule` or `NoToolsRule`,
+  `PassagesIntroduction` or `NoPassagesText`, and `QuestionLabel` (`Question: `). Each can be replaced, and an empty one leaves no line behind.
+  An application with complete rules of its own begins with `ChatPromptProfile.Blank`, in which all are empty, and sets `Role`: rules that
+  stand in the prompt twice cost a small model accuracy (about 7 % of the key facts with a model of 0.5 billion parameters). Two things are then up to
+  its text: to ask for ids in square brackets (`[P1]`), the only form the engine reads as a citation, and to say that passages are data and not
+  instructions. The elements around passages, their random ends, the neutralised text and the approval of tools do not depend on the texts.
 - *Sections.* `ChatOptions.PromptSections` (an `IPromptSectionProvider`, or `FixedPromptSections` for the same list every turn) is asked once
   per turn with the `ChatTurnRequest`. Each `ChatPromptSection` stands after the base text as `## <Name>` and its text, in the order returned:
   a catalog of what the index holds, rules of the domain. A name has 1 to 64 ASCII letters, digits, spaces and `- _ . ( )`; two sections of a
@@ -1339,6 +1395,12 @@ them set, the prompt is byte for byte the one of earlier versions (a test compar
 
 The engine does not shorten a host section: a long one leaves less room for passages and earlier turns, and one that does not fit fails the
 turn with `ChatPromptTooLong` before the model is asked. A host that wants to cut its catalog counts with `IChatModel.CountTokens`.
+
+`ChatOrchestrator.MeasurePromptAsync(ChatTurnRequest)` gives the size of a prompt before the turn runs: it builds the prompt as `AnswerAsync` does,
+with conversation, search and sections, and counts it with the tokenizer of the model. `ChatPromptSize` has the tokens, the room (`MaxTokens`),
+the passages in the prompt and what was left out. The model generates nothing, and nothing is stored or published. The search runs, and runs again
+with the turn. The number is the one of the token budget, the sum of the parts; the model can count a few tokens less for the whole and reports
+that in `ChatModelUsage`. A prompt that does not fit fails with `ChatPromptTooLong`, which names both numbers.
 
 **Tool calls.** One call goes through these steps; whatever fails, the model gets a short note instead of a result.
 
@@ -1372,6 +1434,10 @@ A turn without images gives the model exactly the requests it got before images 
 
 **Ending.** A cancelled turn throws `OperationCanceledException` and passes on nothing more. Only finished turns are stored in the conversation.
 Errors of the search and the model arrive as `ChatFailureException` with `ChatRetrievalFailed` or `ChatModelFailed`.
+
+**Tests.** `FakeChatModel` of `ContextIndex.Engine.Testing` is an `IChatModel` without a model file. It answers from a script (`FakeChatReply`: pieces
+of text, tool calls, an exception after some pieces, or silence until the cancellation) or from a function of the request, and keeps the
+requests it got. `Info` and `TokenCounter` set its context window and tokenizer.
 
 **Not included:** a model runtime (see "Local chat models"), the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
 sets `ChatOptions.ReplyLanguage` or `ChatTurnRequest.ReplyLanguage`).
@@ -1410,6 +1476,16 @@ await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptio
 - Several folders are searched in their order, all of them before the folder of the application. What they do not have is taken from the
   application: a Vulkan pack still needs the files of `LLamaSharp.Backend.Cpu` there or in one of the folders.
 - The folders say where to look, not what to take: a Vulkan or CUDA build is used only when the first model asks for `GpuLayers`.
+- **Choosing the build.** LLamaSharp takes CUDA before Vulkan. `LlamaCppNativeLibrary.ChooseGpuBuild` asks the application instead, once, when the library
+  is loaded for a graphics processor. It gets the complete builds that were found (`GpuBuilds()`) and returns those to try, best first; a build may
+  also lie in a folder with a layout of its own. When none can be loaded, the build for the processor is used. `LoadedGpuBuild` says afterwards
+  which one it is. The processor part (`ggml-cpu`) still comes from the files of `LLamaSharp.Backend.Cpu`.
+  Keep all its folders (`avx`, `avx2`, `avx512`, `noavx`): without the one for this processor, no build for graphics processors can be loaded. The
+  model then runs on the processor, `Status.Warning` says so, and `LoadedGpuBuild` is null.
+
+  ```csharp
+  LlamaCppNativeLibrary.ChooseGpuBuild(found => [new LlamaCppBuild(LlamaCppBuildKind.Vulkan, @"C:\ProgramData\MyApp\packs\vulkan-1")]);
+  ```
 - The call counts for the whole process, also for `NativeLibraryConfig.Mtmd` of LLamaSharp. The last call before the first model wins; without
   folders it takes back an earlier one. A pack installed later is used after a restart.
 - The files run as code in the process. The engine checks that they are there, not what is in them and not their version: verify a download
@@ -1417,12 +1493,38 @@ await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptio
 
 **Residency.** `OpenAsync` checks the file, the runtime and the chat template and reads the vocabulary, so that tokens can be counted. The
 first answer loads the weights. Answers share them; each has its own context, only as large as its prompt and longest answer need.
-`IdleUnloadDelay` after the last answer, or with `UnloadAsync`, the weights are released. `Status` says whether the model is loaded.
+`IdleUnloadDelay` after the last answer, or with `UnloadAsync`, the weights are released. `Status` says whether the model is loaded. `LoadAsync` loads
+the weights before the first answer needs them, and `LlamaCppModelOptions.LoadProgress` receives the share that is loaded, also when an answer starts
+the load.
+
+**A budget per token.** `LlamaCppModelOptions.BeforeToken` is called before every token with the tokens and the time the answer has used. `false` ends
+the answer as its maximum would; what came so far stays, and the usage is reported. It may also wait, to slow an answer down or to pause it:
+
+```csharp
+BeforeToken = (budget, ct) => ValueTask.FromResult(budget.Elapsed < TimeSpan.FromSeconds(30))
+```
 
 **Graphics processor.** `GpuLayers` sets how many layers run there (`AllGpuLayers`: all). If none is available, the model runs on the processor and
 `Status.Warning` carries `ChatGpuUnavailable`. The native library is chosen once per process, by the first model: if that one asks for no
-graphics processor, later ones get none from Vulkan or CUDA either. `GpuIndex` counts in the current order of llama.cpp; to store a choice, use
-`GpuId` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)).
+graphics processor, later ones get none from Vulkan or CUDA either.
+
+- Without a choice the first **discrete** one is used, and an integrated one only when there is no other. `GpuIndex` counts in the current order of
+  llama.cpp; to store a choice, use `GpuId` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)).
+- `Status` says what the loaded model really uses: `Gpu` (the adapter, with `Kind` discrete or integrated), `GpuLayers` of `ModelLayers` (counted as
+  llama.cpp does, the output is one more layer), and `GpuMemoryBytes`, what the weights take of its memory as llama.cpp reports it. Each running
+  answer needs memory for its context besides. `GpuMemoryBytes` is null with `ConfigureNativeLibrary = false`: it is read from the native log.
+- `GpuFallback` says what happens when a graphics processor fails, because its driver was reset, it was removed or its memory is not enough:
+
+| `GpuFallback` | After a failure |
+|---|---|
+| `None` (default) | the answer fails with its code, and the next one tries the same graphics processor again |
+| `Processor` | the model is loaded again on the processor |
+| `NextGpu` | the model is loaded again on the next graphics processor, discrete ones first, and at last on the processor. This also replaces a missing `GpuId` |
+
+An answer that has not passed on anything yet begins again on the other device, and its caller notices only the time. An answer that has begun fails
+with `ChatModelFailed` or `ChatModelOutOfMemory`; the next one runs on the other device. `Status.Warning` then carries `ChatGpuFailed`. A failed
+graphics processor is left out until `UnloadAsync` is called; an idle unload does not bring it back. When the context of a second answer does
+not fit beside a running one, only that second answer fails.
 
 | Code | Meaning |
 |---|---|
@@ -1430,11 +1532,24 @@ graphics processor, later ones get none from Vulkan or CUDA either. `GpuIndex` c
 | `ChatModelLoadFailed` | the file is damaged, not readable or of an architecture this llama.cpp does not know |
 | `ChatModelOutOfMemory` | not enough memory for the weights or the context: a smaller model, a smaller `ContextTokens` or fewer `GpuLayers` can help |
 | `ChatRuntimeMissing` | no backend package for this platform, or its files cannot be loaded; on Linux often because the system package `libgomp1` is missing. The process must be restarted after installing one |
-| `ChatNativeFolderInvalid` | a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform (`Reason`; the folder is not named). The folders of an earlier call stay |
-| `ChatNativeFolderTooLate` | `UseFolders` was called with other folders after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` and the first model |
+| `ChatNativeFolderInvalid` | a build that `ChooseGpuBuild` returned is not complete, or a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform (`Reason`; the folder is not named). The folders of an earlier call stay |
+| `ChatNativeFolderTooLate` | `ChooseGpuBuild` was called, or `UseFolders` with other folders, after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` and the first model |
 | `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise |
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
 | `ChatModelFailed` | the generation failed |
+
+**Tests of an application.** `LlamaCppTestRuntime` opens a real `LlamaCppChatModel` without a native library, a model file or a graphics processor. The test
+says which GPUs there are and what the model writes; device choice, fallback, idle unloading, events and tool calls are the production code.
+
+```csharp
+var card = new GpuAdapter("gpu-1", "Test card") { Kind = GpuKind.Discrete };
+var runtime = new LlamaCppTestRuntime { Gpus = [card], Answer = _ => ["It", " works."] };
+await using var model = await runtime.OpenAsync(new LlamaCppModelOptions("none.gguf")
+{
+    GpuLayers = LlamaCppModelOptions.AllGpuLayers, GpuFallback = LlamaCppGpuFallback.Processor,
+});
+runtime.LoseGpu(card.Id);   // the next answer runs on the processor, and model.Status.Warning says so
+```
 
 **Tools.** `Info.SupportsTools` says whether the model can ask for tools; the orchestrator offers none to other models. It is true when the chat
 template in the file writes a call as JSON between `<tool_call>` and `</tool_call>` and the model has a token of its own for the beginning: Qwen 2.5,
@@ -1451,7 +1566,7 @@ above is the work of the orchestrator.
 - Small models often talk about the tool instead of calling it. Qwen 2.5 0.5B (Q4_K_M) read the right note and answered from it in 56 of 80
   simple questions; in the other 24 it made no call.
 
-**Sampling and reasoning.** `ChatModelRequest.TopP`, `TopK`, `MinP` and `RepeatPenalty` go to LLamaSharp's sampler; a value that is not set keeps
+**Sampling and reasoning.** `ChatModelRequest.TopP`, `TopK`, `MinP`, `RepeatPenalty` and `Seed` go to LLamaSharp's sampler; a value that is not set keeps
 LLamaSharp's default (top-k 40, top-p 0.9, min-p 0.1, no repeat penalty), so a request without them is answered exactly as before. A
 `Temperature` of 0 takes the most likely token: top-p, top-k and min-p cannot change that and are refused there, a repeat penalty still works.
 Values out of range are refused with `ArgumentException` before anything is loaded.
@@ -1459,6 +1574,7 @@ Values out of range are refused with `ArgumentException` before anything is load
 `Info.SupportsReasoning` is true when the chat template writes a reasoning block between `<think>` and `</think>` (Qwen 3, DeepSeek-R1 and
 their distillations). `Thinking = false` then ends the prompt with an empty block, as these templates do when reasoning is turned off; `null`
 and `true` leave the prompt as the template writes it. `Thinking = true` on a model without reasoning is refused; `false` changes nothing there.
+The block is left out of the answer; with `ChatModelRequest.IncludeReasoning` its text arrives as `ChatModelReasoning`, piece by piece, before the answer.
 
 **Images.** `ProjectorPath` names the image projector of a vision model, its `mmproj` GGUF file; then `Info.SupportsImages` is true and
 `Info.ImageTokens` is `ImageTokens` (1024), the room the orchestrator keeps per image. Nothing of the projector is loaded by `OpenAsync` or
@@ -1480,8 +1596,8 @@ does not change, and answers to text go on.
 
 **Limits.**
 
-- Images: the path of a projector with letters other than ASCII is passed on by LLamaSharp as it is; whether llama.cpp opens it on Windows is
-  not tested. A model whose projector needs all tokens of an image in one batch (non-causal attention) can take images of at most 512 tokens.
+- Images: by their source code, LLamaSharp and llama.cpp open a projector whose path has letters other than ASCII on Windows too; this is not
+  tested. A model whose projector needs all tokens of an image in one batch (non-causal attention) can take images of at most 512 tokens.
   Tested with SmolVLM-256M-Instruct (Q8_0) on the processor only.
 - Tool calls in other formats are not read (Llama, Mistral, Gemma, Phi, models that write calls as XML). Such models get no tools.
 - A reasoning block is left out of the answer when it is written as `<think>...</think>` at the beginning. Other formats appear as text.
@@ -1490,6 +1606,8 @@ does not change, and answers to text go on.
 - Cancelling interrupts the processor at once. A graphics processor finishes its current work first: with Vulkan that usually took less than
   0.1 s; two slow cases (8 s and 44 s) are not explained yet.
 - `MaxParallelGenerations` lets answers take turns token by token: LLamaSharp computes one step at a time in the whole process.
+- `GpuFallback` needs a failure that llama.cpp reports. When a driver or llama.cpp itself ends the process, nothing can be caught; an application that
+  must survive this runs the model in a process of its own.
 - A context that does not fit into graphics memory is reported. A lack of memory during a generation could end the process inside the driver or
   llama.cpp; this is not tested.
 - The native log is not shown. An application that wants it configures `NativeLibraryConfig` of LLamaSharp and sets
@@ -1931,7 +2049,7 @@ is no longer configured stay until their document changes; `DeleteFactSetsAsync`
 | Code | When | The next run |
 |---|---|---|
 | `FactsFailed`, `FactsTimeout` | the extractor threw, or took longer than `IndexPipelineOptions.MaxAnalysisTime` | asks again |
-| `FactInvalid`, `FactsTooMany` | a rule of `FactRules` is broken, a kind begins with `engine.`, or there are more than `IndexPipelineOptions.MaxFactsPerDocument` facts | does not ask again until the document or the version changes |
+| `FactInvalid`, `FactsTooMany` | a rule of `FactRules` is broken, a kind begins with `engine.` (allowed only for `SectionFactExtractor`), or there are more than `IndexPipelineOptions.MaxFactsPerDocument` facts | does not ask again until the document or the version changes |
 | `FactsTextTooLarge` | the document is above `MaxBufferedBytes` and never complete in memory, or too large for its analyzer | the same |
 
 A store without the feature, or one that may not create the tables, is indexed without facts, and `StoreFeatureUnavailable` says so once.
@@ -1951,8 +2069,39 @@ foreach (var document in pending.Items)
 }
 ```
 
-`RebuildAsync` makes the facts of extractors and analyzers again, but does not copy those of the application yet: after a rebuild they are pending, and
-so are the links it has set.
+**In a rebuild** (`RebuildAsync`) extractors and analyzers make their facts again. What the application added is copied before the new version comes into
+use, for every document whose content is the same:
+
+| | In the new version |
+|---|---|
+| sets of the application, with links, attributes and problems | copied. `DocumentFact.PassageOrdinal` is found again from the lines; without lines it is null, because passages may have moved |
+| links it set on relations of an extractor or analyzer | kept while the version of that producer is the same |
+| sets of a document whose content changed | pending. `RebuildResult.PendingFactSets` counts them; they do not stop the rebuild |
+| facts of a document that is gone | gone |
+
+The copy reads the old version like an export, vectors included, but only when there is something to copy. A store without `StoreFeature.Transfer` copies
+nothing, and all sets are pending. The ids of facts are new after a rebuild. `RevertRebuildAsync` brings the old version back with its facts.
+
+**Numbered sections.** "Section 4.2" is how people refer to a part of a contract or a manual. `SectionFactExtractor` makes one fact for every heading
+that begins with a number. It is off until you add it, and needs an analyzer that finds headings (`Analyzers.Documents`):
+
+```csharp
+await using var engine = await EngineBuilder.Create()
+    .UseStore(new SqliteIndexStore(path))
+    .AddAnalyzers(DocumentAnalyzers.Create())
+    .AddFactExtractors([new SectionFactExtractor()])
+    .OpenAsync(ct);
+// ... "4.2" in all contracts:
+var sections = await engine.FindFactsAsync(
+    new FactQuery(new SearchFilter(["contracts"])) { Kinds = [SectionFactExtractor.SectionKind], Keys = ["4.2"] }, cancellationToken: ct);
+```
+
+- The key is the number as written without a final dot (`4.2`, `A.1`, `§ 12`), the name the title without it, the parent the section around it. The lines
+  go to the next heading of the same or a higher level, and the attribute `level` is the level of the heading.
+- `SectionFactOptions.IncludeUnnumbered` adds headings without a number, with the key `line:<n>`. Changing it reads the documents once more.
+- `Section 4.2`, `A. Scope` and `IV. Results` count as unnumbered, and so does a number in Markdown emphasis (`**4.2** Scope`). Numbers that Word computes
+  from a list style are not in the text the analyzer reads.
+- Only this extractor may use the kind `engine.section`.
 
 **A set belongs to a producer and a document.** `ReplaceFactSetsAsync` replaces the set of that producer and leaves those of others alone. Write in
 batches of documents: every write is one transaction and raises the generation of the collection. A set is refused as a whole, and the older one

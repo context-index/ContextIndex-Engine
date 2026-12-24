@@ -35,9 +35,37 @@ public sealed class GpuTests
         GpuAdapter[] hardware = [Hardware[0] with { AdapterLuid = 0x1_0000_0002, SharedMemoryBytes = 8 }, Hardware[1]];
         var adapters = LlamaCppGpus.List([Nvidia, Amd, Cpu], hardware).Select(gpu => gpu.Adapter).ToList();
         Assert.Equal((0x1_0000_0002L, 8L), (adapters[0].AdapterLuid, adapters[0].SharedMemoryBytes));
-        Assert.Equal((null, 0L), (adapters[1].AdapterLuid, adapters[1].SharedMemoryBytes));
+        Assert.Null(adapters[1].AdapterLuid);
         Assert.Equal(LlamaCppGpus.List([Nvidia], Hardware)[0].Adapter.Id, adapters[0].Id);
     }
+
+    /// <summary>llama.cpp reports the memory of the computer as if it belonged to an integrated GPU.</summary>
+    [Fact]
+    public void An_integrated_card_does_not_claim_the_memory_of_the_computer_as_its_own()
+    {
+        GpuAdapter[] hardware = [Hardware[0] with { SharedMemoryBytes = 8 }, Hardware[1] with { MemoryBytes = 2, SharedMemoryBytes = 8 }];
+        var known = LlamaCppGpus.List([Nvidia, Amd, Cpu], hardware).Select(gpu => gpu.Adapter).ToList();
+        if (!(OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64))
+        {
+            Assert.Equal((GpuKind.Discrete, 16L, 8L), (known[0].Kind, known[0].MemoryBytes, known[0].SharedMemoryBytes));
+        }
+        Assert.Equal((GpuKind.Integrated, 2L, 8L), (known[1].Kind, known[1].MemoryBytes, known[1].SharedMemoryBytes));
+        // When the system says nothing, what llama.cpp can use is shared memory and the own part is not known.
+        var unknown = LlamaCppGpus.List([Amd], [])[0].Adapter;
+        Assert.Equal((GpuKind.Integrated, 0L, 32L), (unknown.Kind, unknown.MemoryBytes, unknown.SharedMemoryBytes));
+    }
+
+    [Theory]
+    [InlineData("load_tensors:      Vulkan0 model buffer size =   373.50 MiB\n", 391643136L)]
+    [InlineData("load_tensors: Vulkan0_Mapped model buffer size =     1.00 MiB", 1048576L)]
+    [InlineData("load_tensors:  Vulkan_Host model buffer size =   373.50 MiB", null)]
+    [InlineData("load_tensors:     Vulkan01 model buffer size =   373.50 MiB", null)]
+    [InlineData("load_tensors:   CPU_Mapped model buffer size =   373.50 MiB", null)]
+    [InlineData("load_tensors:      Vulkan0 model buffer size =   many MiB", null)]
+    [InlineData("llama_context:      Vulkan0 compute buffer size =   373.50 MiB", null)]
+    [InlineData("", null)]
+    public void The_memory_of_the_weights_is_read_from_the_native_log(string line, long? expected) =>
+        Assert.Equal(expected, LlamaNative.ModelBufferBytes(line, "Vulkan0"));
 
     [Fact]
     public void An_id_leads_to_the_device_at_its_current_place()
@@ -85,6 +113,54 @@ public sealed class GpuTests
         Assert.All(devices, device => Assert.True(Enum.IsDefined(device.Kind)));
         Assert.All(LlamaCppGpus.List(), adapter => Assert.Matches("^gpu-[0-9a-f]{20}$", adapter.Id));
     }
+
+    [Fact]
+    public void The_installed_cards_have_the_ids_they_have_after_the_library_is_loaded()
+    {
+        var installed = LlamaCppGpus.ListInstalled();
+        Assert.All(installed, adapter => Assert.Matches("^gpu-[0-9a-f]{20}$", adapter.Id));
+        Assert.Equal(installed.Count, installed.Select(adapter => adapter.Id).Distinct().Count());
+        // A card without a PCI address and with two names can have two ids; none of the test machines has one.
+        Assert.All(LlamaCppGpus.List().Where(adapter => adapter.PciAddress is not null), adapter => Assert.Contains(installed, other => other.Id == adapter.Id));
+    }
+
+    [Fact]
+    public void The_cards_of_a_PCI_bus_are_listed_without_the_native_library()
+    {
+        var bus = Directory.CreateTempSubdirectory("ci-engine-pci-");
+        try
+        {
+            // Windows has no colons in the names of folders, so the addresses are only read there.
+            Assert.SkipWhen(OperatingSystem.IsWindows(), "The names of the folders have colons.");
+            Add("0000:00:02.0", "0x030000", 0x8086, 0x46A6);
+            Add("0000:64:00.0", "0x030200", 0x10DE, 0x2C59);
+            Add("0000:65:00.0", "0x038000", 0x1002, 0x150E);
+            Add("0000:03:00.0", "0x010802", 0x144D, 0xA80A);
+            Add("pci-bridge", "0x030000", 0x10DE, 0x2C59);
+            var gpus = LlamaCppGpus.FromPciBus(bus.FullName).Select(gpu => gpu.Adapter).ToList();
+            Assert.Equal(
+                [("8086:46a6", GpuKind.Integrated), ("10de:2c59", GpuKind.Discrete), ("1002:150e", GpuKind.Unknown)],
+                gpus.Select(gpu => (gpu.Name, gpu.Kind)));
+            // The same id as the native library leads to: the name and the kind are no part of it.
+            var listed = LlamaCppGpus.List([Nvidia], [gpus[1]])[0].Adapter;
+            Assert.Equal((gpus[1].Id, "NVIDIA card (Vulkan)"), (listed.Id, listed.Name));
+        }
+        finally
+        {
+            bus.Delete(true);
+        }
+
+        void Add(string address, string kind, int vendor, int device)
+        {
+            var folder = bus.CreateSubdirectory(address).FullName;
+            File.WriteAllText(Path.Combine(folder, "class"), kind + "\n");
+            File.WriteAllText(Path.Combine(folder, "vendor"), $"0x{vendor:x4}\n");
+            File.WriteAllText(Path.Combine(folder, "device"), $"0x{device:x4}\n");
+        }
+    }
+
+    [Fact]
+    public void A_bus_that_cannot_be_read_has_no_cards() => Assert.Empty(LlamaCppGpus.FromPciBus(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString())));
 
     [Fact]
     public async Task A_missing_chosen_card_is_reported_and_the_model_runs_on_the_processor()

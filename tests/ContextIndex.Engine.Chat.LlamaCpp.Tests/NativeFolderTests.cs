@@ -125,6 +125,89 @@ public sealed class NativeFolderTests : IDisposable
         }
     }
 
+    /// <summary>The build is the one for the processor with a library more: no test machine needs a graphics processor.</summary>
+    [Fact]
+    public async Task The_application_chooses_the_build_for_graphics_processors()
+    {
+        Assert.SkipUnless(LlamaCppNativeLibrary.Runtime is "win-x64" or "linux-x64", "There are no builds for graphics processors.");
+        CopyPack();
+        var own = Path.Combine(_folder, "my vulkan");
+        CopyGpuBuild(own);
+        var output = await RunAsync("folder=" + Pack, "choose=" + own, "build", "open-gpu", "build", "open-gpu", "choose=" + own);
+        Assert.Equal(
+            [Ok, Ok, "no build", Ok, "asked with 0", Ok, new LlamaCppBuild(LlamaCppBuildKind.Vulkan, own).ToString(), Ok, Ok, EngineMessageCodes.ChatNativeFolderTooLate],
+            output.Take(10));
+        Assert.Contains(output.Skip(10), file => Path.GetDirectoryName(file) == own && Path.GetFileName(file) is "llama.dll" or "libllama.so");
+    }
+
+    [Fact]
+    public async Task The_application_is_asked_only_for_graphics_processors_and_can_choose_none()
+    {
+        Assert.SkipUnless(LlamaCppNativeLibrary.Runtime is "win-x64" or "linux-x64", "There are no builds for graphics processors.");
+        CopyPack();
+        CopyGpuBuild(Path.Combine(Pack, "runtimes", LlamaCppNativeLibrary.Runtime, "native", "vulkan"));
+        Assert.Equal([Ok, Ok, "asked with 1", Ok, "no build", Ok], (await RunAsync("folder=" + Pack, "choose=", "open-gpu", "build")).Take(6));
+        Assert.Equal([Ok, Ok, Ok], (await RunAsync("folder=" + Pack, "choose=", "open")).Take(3));
+        // An incomplete choice fails the load, and the next load asks again.
+        Assert.Equal(
+            [Ok, Ok, "asked with 1", EngineMessageCodes.ChatNativeFolderInvalid, Ok, "asked with 1", Ok],
+            (await RunAsync("folder=" + Pack, "choose=" + _folder, "open-gpu", "choose=", "open-gpu")).Take(7));
+    }
+
+    /// <summary>LLamaSharp leaves the first libraries of such a build in the process and goes on with the build for the processor.</summary>
+    [Fact]
+    public async Task A_chosen_build_that_cannot_be_loaded_is_not_reported_as_used()
+    {
+        Assert.SkipUnless(LlamaCppNativeLibrary.Runtime is "win-x64" or "linux-x64", "There are no builds for graphics processors.");
+        CopyPack();
+        var own = Path.Combine(_folder, "damaged");
+        CopyGpuBuild(own);
+        await File.WriteAllTextAsync(Path.Combine(own, LlamaCppNativeLibrary.FileName("llama")), "damaged", Ct);
+        var output = await RunAsync("folder=" + Pack, "choose=" + own, "open-gpu", "build");
+        Assert.Equal([Ok, Ok, "asked with 0", Ok, "no build", Ok], output.Take(6));
+        Assert.Contains(output, file => Path.GetDirectoryName(file) == own);
+    }
+
+    /// <summary>The application adds the native libraries of the process at the end: there are none.</summary>
+    [Fact]
+    public async Task The_installed_graphics_processors_are_listed_without_a_native_library()
+    {
+        CopyPack();
+        var output = await RunAsync("folder=" + Pack, "installed");
+        Assert.Equal([Ok, Ok], output.Where(line => !line.StartsWith("gpu ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Complete_builds_are_found_without_loading_them()
+    {
+        var native = Path.Combine(Pack, "runtimes", LlamaCppNativeLibrary.Runtime, "native");
+        foreach (var (build, names) in new Dictionary<string, string[]>
+        {
+            ["avx2"] = ["llama", "ggml", "ggml-base"],
+            ["vulkan"] = ["llama", "ggml", "ggml-base", "ggml-vulkan"],
+            ["cuda12"] = ["llama", "ggml", "ggml-base", "ggml-cuda"],
+            ["cuda13"] = ["llama", "ggml", "ggml-base", "ggml-cuda"],
+            ["cuda14"] = ["llama", "ggml", "ggml-cuda"],
+        })
+        {
+            Directory.CreateDirectory(Path.Combine(native, build));
+            foreach (var name in names)
+            {
+                File.WriteAllText(Path.Combine(native, build, LlamaCppNativeLibrary.FileName(name)), "");
+            }
+        }
+        Assert.Equal(
+            [
+                new(LlamaCppBuildKind.Cuda, Path.Combine(native, "cuda13")), new(LlamaCppBuildKind.Cuda, Path.Combine(native, "cuda12")),
+                new LlamaCppBuild(LlamaCppBuildKind.Vulkan, Path.Combine(native, "vulkan")),
+            ],
+            LlamaCppNativeLibrary.GpuBuilds([Path.Combine(_folder, "missing"), Pack]));
+        Assert.Equal(
+            EngineMessageCodes.ChatNativeFolderInvalid,
+            Assert.Throws<ChatFailureException>(() => LlamaCppNativeLibrary.Checked([new(LlamaCppBuildKind.Vulkan, Path.Combine(native, "cuda13"))])).ErrorCode);
+        Assert.Throws<ChatFailureException>(() => LlamaCppNativeLibrary.Checked([new(LlamaCppBuildKind.Vulkan, "vulkan")]));
+    }
+
     [Fact]
     public void A_refused_folder_is_not_named_in_the_message()
     {
@@ -152,6 +235,20 @@ public sealed class NativeFolderTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }
+    }
+
+    /// <summary>A build that calls itself one for Vulkan: its library for that is a copy of another one.</summary>
+    private static void CopyGpuBuild(string target)
+    {
+        var native = Path.Combine(AppContext.BaseDirectory, "runtimes", LlamaCppNativeLibrary.Runtime, "native");
+        var source = Directory.GetDirectories(native).First(build => Path.GetFileName(build) == "avx2");
+        Directory.CreateDirectory(target);
+        foreach (var name in new[] { "llama", "ggml", "ggml-base" })
+        {
+            File.Copy(Path.Combine(source, LlamaCppNativeLibrary.FileName(name)), Path.Combine(target, LlamaCppNativeLibrary.FileName(name)));
+        }
+        File.Copy(
+            Path.Combine(source, LlamaCppNativeLibrary.FileName("ggml-base")), Path.Combine(target, LlamaCppNativeLibrary.FileName("ggml-vulkan")));
     }
 
     private async Task<string[]> RunAsync(params string[] steps)

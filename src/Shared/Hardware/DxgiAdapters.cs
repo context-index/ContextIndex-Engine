@@ -33,6 +33,7 @@ internal static unsafe partial class DxgiAdapters
     private static List<DetectedGpu> Read()
     {
         var gpus = new List<DetectedGpu>();
+        using var kinds = new DxCoreAdapters();
         try
         {
             if (CreateDXGIFactory1(in Factory1, out var factory) < 0)
@@ -49,7 +50,7 @@ internal static unsafe partial class DxgiAdapters
                     {
                         if (Describe(adapter) is { } gpu)
                         {
-                            gpus.Add(new DetectedGpu(gpu, index));
+                            gpus.Add(new DetectedGpu(gpu with { Kind = kinds.KindOf(gpu.AdapterLuid ?? 0) }, index));
                         }
                     }
                     finally

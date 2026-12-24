@@ -257,3 +257,34 @@ static readonly ContextIndex.Engine.Testing.KeyVectors.Invalid -> System.Collect
 static readonly ContextIndex.Engine.Testing.KeyVectors.Valid -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 static readonly ContextIndex.Engine.Testing.StoreTestBase<TFactory>.SourceA -> System.Guid
 static readonly ContextIndex.Engine.Testing.StoreTestBase<TFactory>.SourceB -> System.Guid
+ContextIndex.Engine.Testing.FakeChatReply
+ContextIndex.Engine.Testing.FakeChatReply.FakeChatReply(params System.Collections.Generic.IEnumerable<ContextIndex.Engine.Chat.ChatModelUpdate!>! updates) -> void
+ContextIndex.Engine.Testing.FakeChatReply.Updates.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatModelUpdate!>!
+ContextIndex.Engine.Testing.FakeChatReply.Error.get -> System.Exception?
+ContextIndex.Engine.Testing.FakeChatReply.Error.init -> void
+ContextIndex.Engine.Testing.FakeChatReply.WaitsForCancellation.get -> bool
+ContextIndex.Engine.Testing.FakeChatReply.WaitsForCancellation.init -> void
+static ContextIndex.Engine.Testing.FakeChatReply.Text(params System.Collections.Generic.IEnumerable<string!>! pieces) -> ContextIndex.Engine.Testing.FakeChatReply!
+static ContextIndex.Engine.Testing.FakeChatReply.ToolCall(string! toolName, string! arguments) -> ContextIndex.Engine.Testing.FakeChatReply!
+ContextIndex.Engine.Testing.FakeChatModel
+ContextIndex.Engine.Testing.FakeChatModel.FakeChatModel(params System.Collections.Generic.IEnumerable<ContextIndex.Engine.Testing.FakeChatReply!>! replies) -> void
+ContextIndex.Engine.Testing.FakeChatModel.FakeChatModel(System.Func<ContextIndex.Engine.Chat.ChatModelRequest!, ContextIndex.Engine.Testing.FakeChatReply!>! respond) -> void
+static ContextIndex.Engine.Testing.FakeChatModel.Says(params System.Collections.Generic.IEnumerable<string!>! pieces) -> ContextIndex.Engine.Testing.FakeChatModel!
+ContextIndex.Engine.Testing.FakeChatModel.Info.get -> ContextIndex.Engine.Chat.ChatModelInfo!
+ContextIndex.Engine.Testing.FakeChatModel.Info.init -> void
+ContextIndex.Engine.Testing.FakeChatModel.TokenCounter.get -> System.Func<string!, int>!
+ContextIndex.Engine.Testing.FakeChatModel.TokenCounter.init -> void
+ContextIndex.Engine.Testing.FakeChatModel.BeforeUpdate.get -> System.Func<int, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+ContextIndex.Engine.Testing.FakeChatModel.BeforeUpdate.init -> void
+ContextIndex.Engine.Testing.FakeChatModel.Requests.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatModelRequest!>!
+ContextIndex.Engine.Testing.FakeChatModel.StoppedGenerations.get -> int
+ContextIndex.Engine.Testing.FakeChatModel.CountTokens(string! text) -> int
+ContextIndex.Engine.Testing.FakeChatModel.GenerateAsync(ContextIndex.Engine.Chat.ChatModelRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.Chat.ChatModelUpdate!>!
+ContextIndex.Engine.Testing.ConversationStoreContractTests
+ContextIndex.Engine.Testing.ConversationStoreContractTests.ConversationStoreContractTests() -> void
+abstract ContextIndex.Engine.Testing.ConversationStoreContractTests.CreateStore() -> ContextIndex.Engine.Chat.IConversationStore!
+ContextIndex.Engine.Testing.ConversationStoreContractTests.An_unknown_conversation_is_empty() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.ConversationStoreContractTests.The_newest_turns_are_loaded_oldest_first() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.ConversationStoreContractTests.Conversations_do_not_mix() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.ConversationStoreContractTests.A_turn_comes_back_with_its_citations_and_its_time() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.ConversationStoreContractTests.Turns_written_at_the_same_time_all_arrive() -> System.Threading.Tasks.Task!

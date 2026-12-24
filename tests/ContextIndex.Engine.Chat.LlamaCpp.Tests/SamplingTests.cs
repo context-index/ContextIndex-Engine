@@ -37,12 +37,13 @@ public sealed class SamplingTests
     {
         var backend = new FakeBackend();
         await using var model = await backend.OpenAsync();
-        await model.AskAsync(Model.Question with { Temperature = 0.8, TopP = 0.95, TopK = 20, MinP = 0.05, RepeatPenalty = 1.1 });
+        await model.AskAsync(Model.Question with { Temperature = 0.8, TopP = 0.95, TopK = 20, MinP = 0.05, RepeatPenalty = 1.1, Seed = 42 });
         var settings = backend.Settings!;
         Assert.Equal((0.95, 20, 0.05, 1.1), (settings.TopP!.Value, settings.TopK!.Value, settings.MinP!.Value, settings.RepeatPenalty!.Value));
 
         using var sampler = Assert.IsType<DefaultSamplingPipeline>(LlamaSharpBackend.CreateSampler(settings, null));
         Assert.Equal((0.8f, 0.95f, 20, 0.05f, 1.1f), (sampler.Temperature, sampler.TopP, sampler.TopK, sampler.MinP, sampler.RepeatPenalty));
+        Assert.Equal(42u, sampler.Seed);
 
         // A repeat penalty also works without randomness: the chain keeps only the most likely token at a temperature of 0.
         using var penalized = Assert.IsType<DefaultSamplingPipeline>(
@@ -64,6 +65,7 @@ public sealed class SamplingTests
         { "RepeatPenalty", Model.Question with { RepeatPenalty = double.PositiveInfinity } },
         { "RepeatPenalty", Model.Question with { RepeatPenalty = double.NaN } },
         { "temperature", Model.Question with { Temperature = double.NaN } },
+        { "Seed", Model.Question with { Seed = -1 } },
         { "temperature above 0", Model.Question with { Temperature = 0, TopP = 0.9 } },
         { "temperature above 0", Model.Question with { Temperature = 0, TopK = 40 } },
         { "temperature above 0", Model.Question with { Temperature = -1, MinP = 0.1 } },

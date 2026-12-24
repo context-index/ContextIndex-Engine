@@ -8,10 +8,27 @@ using LLama.Native;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
+/// <summary>What a build of llama.cpp computes on besides the processor.</summary>
+public enum LlamaCppBuildKind
+{
+    /// <summary>Graphics processors of every vendor, through Vulkan.</summary>
+    Vulkan,
+
+    /// <summary>NVIDIA graphics processors, through CUDA.</summary>
+    Cuda,
+}
+
+/// <summary>A build of llama.cpp for graphics processors.</summary>
+/// <param name="Kind">What it computes on.</param>
+/// <param name="Folder">The full path of the folder that has <c>llama</c>, <c>ggml</c>, <c>ggml-base</c> and <c>ggml-vulkan</c> or
+/// <c>ggml-cuda</c>. It can contain the name of a user.</param>
+public sealed record LlamaCppBuild(LlamaCppBuildKind Kind, string Folder);
+
 /// <summary>Where this process finds the native files of llama.cpp when they are not next to the application.</summary>
 public static class LlamaCppNativeLibrary
 {
     private static string[] _folders = [];
+    private static Func<IReadOnlyList<LlamaCppBuild>, IReadOnlyList<LlamaCppBuild>>? _choose;
 
     /// <summary>The chosen folders. Read and written under <see cref="LlamaNative.Setup"/>.</summary>
     internal static IReadOnlyList<string> Folders => _folders;
@@ -74,6 +91,89 @@ public static class LlamaCppNativeLibrary
         }
     }
 
+    /// <summary>
+    /// The complete builds for graphics processors in the folders of <see cref="UseFolders"/> and of the application, in the order they are
+    /// searched; within a folder CUDA first, as LLamaSharp takes them. Only looks at the names of files: nothing is loaded.
+    /// </summary>
+    public static IReadOnlyList<LlamaCppBuild> GpuBuilds()
+    {
+        lock (LlamaNative.Setup)
+        {
+            return GpuBuilds([.. _folders, AppContext.BaseDirectory]);
+        }
+    }
+
+    internal static IReadOnlyList<LlamaCppBuild> GpuBuilds(IReadOnlyList<string> folders)
+    {
+        var builds = new List<LlamaCppBuild>();
+        foreach (var folder in folders)
+        {
+            try
+            {
+                var native = Path.Combine(folder, "runtimes", Runtime, "native");
+                if (Directory.Exists(native))
+                {
+                    builds.AddRange(Directory.GetDirectories(native).Select(KindOf).OfType<LlamaCppBuild>().Where(IsComplete)
+                        .OrderByDescending(build => build.Kind).ThenByDescending(build => build.Folder, StringComparer.Ordinal));
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // It has no build that could be loaded.
+            }
+        }
+        return builds;
+
+        static LlamaCppBuild? KindOf(string build) =>
+            Has(build, "ggml-cuda") ? new LlamaCppBuild(LlamaCppBuildKind.Cuda, build)
+            : Has(build, "ggml-vulkan") ? new LlamaCppBuild(LlamaCppBuildKind.Vulkan, build) : null;
+    }
+
+    /// <summary>
+    /// Lets the application choose the build for graphics processors, for example Vulkan although a CUDA build is there too, or a build in a
+    /// folder with a layout of its own. The function gets <see cref="GpuBuilds()"/> and returns the builds to try, best first; it may return
+    /// others. When none of them can be loaded, or it returns none, the build for the processor is used. Null: LLamaSharp chooses, CUDA before
+    /// Vulkan.
+    /// <para>
+    /// It is asked once, when the native library is loaded for a model with <see cref="LlamaCppModelOptions.GpuLayers"/> or by
+    /// <see cref="LlamaCppGpus.List(bool)"/>, on the thread of that call and while other loads wait: it must return soon and open no model.
+    /// It has no effect when <see cref="LlamaCppModelOptions.ConfigureNativeLibrary"/> is <c>false</c>.
+    /// </para>
+    /// <para>The files run as code in this process and are not checked: name only folders whose content the application has verified.</para>
+    /// </summary>
+    /// <param name="choose">The function, or null. The last call before the first load counts.</param>
+    /// <exception cref="ChatFailureException">
+    /// <see cref="EngineMessageCodes.ChatNativeFolderTooLate"/>: the process has loaded the library already, or has tried to. The load itself fails
+    /// with <see cref="EngineMessageCodes.ChatNativeFolderInvalid"/> when a returned build is not complete, and with
+    /// <see cref="EngineMessageCodes.ChatRuntimeMissing"/> when the function throws; the next load asks again.
+    /// </exception>
+    public static void ChooseGpuBuild(Func<IReadOnlyList<LlamaCppBuild>, IReadOnlyList<LlamaCppBuild>>? choose)
+    {
+        lock (LlamaNative.Setup)
+        {
+            if (NativeLibraryConfig.LLama.LibraryHasLoaded && choose != _choose)
+            {
+                throw TooLate();
+            }
+            _choose = choose;
+        }
+    }
+
+    /// <summary>
+    /// The build for graphics processors this process has loaded; null: none was loaded yet, or the one for the processor. Always null on macOS,
+    /// where the only build has Metal.
+    /// </summary>
+    public static LlamaCppBuild? LoadedGpuBuild => LlamaNative.LoadedGpuBuild();
+
+    /// <summary>What the application chose, or null when it did not ask to choose. Called under <see cref="LlamaNative.Setup"/>.</summary>
+    internal static IReadOnlyList<LlamaCppBuild>? ChosenGpuBuilds() => _choose is { } choose ? Checked(choose(GpuBuilds())) : null;
+
+    internal static IReadOnlyList<LlamaCppBuild> Checked(IReadOnlyList<LlamaCppBuild> builds) =>
+        builds.All(build => Path.IsPathFullyQualified(build.Folder) && IsComplete(build))
+            ? builds
+            : throw new ChatFailureException(EngineMessage.Create(
+                EngineMessageCodes.ChatNativeFolderInvalid, ("Reason", "a chosen build of llama.cpp is not complete")));
+
     internal static ChatFailureException TooLate() => new(new EngineMessage(EngineMessageCodes.ChatNativeFolderTooLate));
 
     internal static string FileName(string library) =>
@@ -111,6 +211,10 @@ public static class LlamaCppNativeLibrary
             && (name != "vulkan" || Has(build, "ggml-vulkan"))
             && (!name.StartsWith("cuda", StringComparison.Ordinal) || Has(build, "ggml-cuda"));
     }
+
+    private static bool IsComplete(LlamaCppBuild build) =>
+        Has(build.Folder, "llama") && Has(build.Folder, "ggml") && Has(build.Folder, "ggml-base")
+        && Has(build.Folder, build.Kind == LlamaCppBuildKind.Cuda ? "ggml-cuda" : "ggml-vulkan");
 
     private static bool Has(string build, string library) => File.Exists(Path.Combine(build, FileName(library)));
 }

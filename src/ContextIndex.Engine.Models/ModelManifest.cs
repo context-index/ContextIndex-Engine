@@ -13,6 +13,12 @@ public static class ModelFormats
 {
     /// <summary>An ONNX embedding model with its <c>tokenizer.json</c>.</summary>
     public const string OnnxEmbedding = "onnx-embedding-1";
+
+    /// <summary>
+    /// A chat model in one GGUF file with its own chat template. An installer takes it only when
+    /// <see cref="ModelInstallerOptions.SupportedEngineFormats"/> names it.
+    /// </summary>
+    public const string GgufChat = "gguf-chat-1";
 }
 
 /// <summary>A file of a model, pinned by its checksum.</summary>

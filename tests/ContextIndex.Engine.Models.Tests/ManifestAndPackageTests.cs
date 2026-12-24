@@ -97,6 +97,26 @@ public sealed class ManifestTests : ModelFixture
             ["embeddinggemma-300m", "embeddinggemma-300m-fp32"],
             catalog.Models.Where(model => model.Licence.RequiresAcceptance).Select(model => model.Id));
     }
+
+    [Fact]
+    public void The_chat_models_are_a_catalog_of_their_own_with_one_file_each()
+    {
+        var catalog = ModelCatalog.BuiltInChat;
+        Assert.Equal(["qwen2.5-0.5b-instruct-q4km", "granite-4.0-micro-q4km", "qwen3-4b-q4km", "qwen3-8b-q4km"], catalog.Models.Select(model => model.Id));
+        Assert.Equal(catalog.Models.OrderBy(model => model.Files[0].SizeBytes), catalog.Models);
+        Assert.All(catalog.Models, model =>
+        {
+            Assert.NotNull(model.Repository);
+            Assert.Equal(40, model.Revision?.Length);
+            Assert.NotNull(model.Licence.Url);
+            Assert.False(model.Licence.RequiresAcceptance);
+            Assert.Equal(ModelFormats.GgufChat, model.EngineFormat);
+            Assert.Equal("model.gguf", Assert.Single(model.Files).Path);
+            Assert.Null(ModelCatalog.BuiltIn.Find(model.Id));
+        });
+        // Both can be offered together.
+        Assert.Equal(11, new ModelCatalog([.. ModelCatalog.BuiltIn.Models, .. catalog.Models]).Models.Count);
+    }
 }
 
 public sealed class ModelExceptionTests : EngineExceptionTests

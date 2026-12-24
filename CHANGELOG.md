@@ -39,6 +39,29 @@ New public API, no change of existing signatures, stored data or schema versions
 
 ### Changes
 
+- Local chat models on graphics processors (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelOptions.GpuFallback` loads the model on the next graphics
+  processor or on the processor when one fails; an answer that has not begun yet starts again there. The default is no fallback, as before.
+  Without `GpuIndex` and `GpuId` the first discrete GPU is used, an integrated one only when there is no other. `LlamaCppModelStatus` says which
+  adapter is used, how many layers are on it and how much of its memory the weights take. New:
+  `EngineMessageCodes.ChatGpuFailed`; the unload event says `ModelUnloadReason.DeviceLost`. `docs/PACKAGES.md`, "Local chat models".
+- `LlamaCppModelOptions.LoadProgress` and `LlamaCppChatModel.LoadAsync` (`ContextIndex.Engine.Chat.LlamaCpp`): the progress of a load, and loading before the
+  first answer.
+- `LlamaCppModelOptions.BeforeToken` (`ContextIndex.Engine.Chat.LlamaCpp`): the application decides before every token whether an answer goes on, and can
+  slow it down.
+- `ModelCatalog.BuiltInChat` and `ModelFormats.GgufChat` (`ContextIndex.Engine.Models`): four chat models as GGUF files with pinned checksums, for the
+  installer and `ContextIndex.Engine.Chat.LlamaCpp`. `BuiltIn` and the formats an installer takes by default are unchanged.
+- `LlamaCppTestRuntime` (`ContextIndex.Engine.Chat.LlamaCpp`): a made-up llama.cpp for the tests of an application, with GPUs that can be lost. No native
+  library, model file or GPU is needed.
+- Reasoning (`ContextIndex.Engine.Chat`, `ContextIndex.Engine.Chat.LlamaCpp`): with `ChatOptions.IncludeReasoning` a turn passes on what the model reasons as
+  `ChatReasoningDelta`. For a model of your own the switch is `ChatModelRequest.IncludeReasoning` and the update `ChatModelReasoning`. Off by default.
+- `LlamaCppGpus.ListInstalled` (`ContextIndex.Engine.Chat.LlamaCpp`) lists the graphics cards without loading the native library, with the same ids as
+  `List`. On Windows, `GpuAdapter.Kind` comes from DXCore, also for `ExecutionProviders.DirectMlAdapters`.
+- Choosing the native build (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppNativeLibrary.ChooseGpuBuild` lets the application decide between Vulkan and
+  CUDA builds, also in folders of its own. `GpuBuilds` lists what is there and `LoadedGpuBuild` says what is used. Without a call LLamaSharp
+  chooses, as before.
+- `GpuAdapter.Kind` (`ContextIndex.Engine.Abstractions`) says whether a GPU is discrete or integrated. **Changed value:** for an integrated GPU,
+  `LlamaCppGpus.List` no longer reports the memory of the computer as `MemoryBytes`; it is in `SharedMemoryBytes`. The ids stay. `ToString()`, the
+  equality and the JSON of `GpuAdapter` and `LlamaCppModelStatus` include the new members.
 - A lost GPU (`ContextIndex.Engine.Embeddings.Onnx`): with `OnnxEmbeddingOptions.DeviceLoss = EmbeddingDeviceLoss.UseNextDevice` the next device of
   the list takes over the unfinished texts of the call, after it was compared with the stored vectors or with those of the lost device. The
   lost device is not tried again before `Unload` or `ChangeDevices`. The default stays `FailTexts`: the texts fail, and the application decides.
@@ -86,8 +109,12 @@ New public API, no change of existing signatures, stored data or schema versions
   Without an extractor nothing changes.
 - `IndexEngine.FindFactsAsync` and `IndexEngine.WalkFactsAsync` ask for facts and follow relations (`FactWalk`, `FactGraph`) with the collection ids
   of the application, also between collections and after a rebuild. Links to collections the caller did not name stay hidden.
-- `RebuildAsync` makes the facts of extractors and analyzers again. It does not copy the facts and links of the application yet: after a rebuild they are
-  pending (`GetPendingFactsPageAsync`), and the application writes them again.
+- `RebuildAsync` makes the facts of extractors and analyzers again and copies those of the application, with their links, for every document whose content
+  is the same. Links the application set on relations of an extractor stay while its version is the same. `RebuildResult.PendingFactSets` counts
+  the sets that could not be copied; they are pending (`GetPendingFactsPageAsync`) and do not stop the rebuild. `ToString()` and the equality of
+  `RebuildResult` include the new member. A rebuild without facts works as before.
+- `SectionFactExtractor` (`ContextIndex.Engine.Facts`) finds numbered sections by the headings of a document, so that "section 4.2" can be looked up
+  with `FindFactsAsync`. It is off until it is added with `AddFactExtractors`; an existing index keeps its passages and vectors.
 - New sample `samples/Facts`: recipes, suppliers and what depends on what.
 - An older engine may keep writing to the same index. The facts of the collection it changed are then no longer returned; the next write
   discards them and publishes `FactSetsDiscarded` to the new `Events` property of `SqliteIndexStore` and `PostgreSqlIndexStore`.
@@ -107,6 +134,18 @@ New public API, no change of existing signatures, stored data or schema versions
   set before a library is loaded. `OnnxProviderLibraries.CheckTelemetry` and the new event `EmbeddingLibraryChecked` say whether the library reads
   them: a library can have telemetry that the engine cannot switch off. New error code `EmbeddingProviderLibraryFailed`. `docs/PACKAGES.md`,
   "Provider libraries".
+- Conversations that survive a restart (`ContextIndex.Engine.Store.Sqlite`): `SqliteConversationStore` keeps the conversations of one subject, for
+  example a user, in an SQLite file, lists them and deletes one or all of them. `IConversationStore`, `ChatTurn` and `ChatSource` are now in
+  `ContextIndex.Engine.Abstractions`. Their names and namespace stay, and `ContextIndex.Engine.Chat` forwards them: applications need no change and
+  need not be compiled again. `docs/PACKAGES.md`, "Chat".
+- `ContextIndex.Engine.Chat`: `ChatOptions.Sampling` sets temperature, top-p, top-k, min-p, repeat penalty and seed for every answer.
+  `ChatModelRequest.Seed` is new; `LlamaCppChatModel` honours it. An `IChatModel` of your own that has no seed should refuse the value.
+- `ContextIndex.Engine.Chat`: every text the engine writes into a prompt can be replaced or left out with `ChatPromptProfile`, also the rules for
+  citations and untrusted text and the label `Question: `. `ChatPromptProfile.Blank` begins with none. The default prompt is unchanged. If `Role` or
+  `AnswerRules` was set to an empty text, the empty lines in its place are gone.
+- `ContextIndex.Engine.Chat`: `ChatOrchestrator.MeasurePromptAsync` counts the tokens of the prompt of a turn before it runs.
+- `ContextIndex.Engine.Testing`: `FakeChatModel`, a chat model for tests with scripted replies, tool calls, errors and cancellation, and
+  `ConversationStoreContractTests` for a conversation store of your own. The package now references `ContextIndex.Engine.Chat`.
 - WebGPU (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.WebGpu` makes a device of a GPU with the library of the package
   `Microsoft.ML.OnnxRuntime.EP.WebGpu`, which the application adds. `WebGpuOptions` has the name of the device and the choice between an integrated and a
   discrete GPU. The provider only takes the kind of a card: when that does not say which card it is, the device fails instead of using another one.

@@ -53,6 +53,13 @@ public sealed record ChatSourcesFound(IReadOnlyList<ChatSource> Sources, IReadOn
 /// <param name="Text">The piece of text.</param>
 public sealed record ChatTextDelta(string Text) : ChatEvent;
 
+/// <summary>
+/// The next piece of what the model reasons before it answers, only with <see cref="ChatOptions.IncludeReasoning"/>. It is no part of the answer, is not
+/// stored, and its citations are not checked. A turn with tool calls can have reasoning before each generation.
+/// </summary>
+/// <param name="Text">The piece of text. Like the answer it is foreign text.</param>
+public sealed record ChatReasoningDelta(string Text) : ChatEvent;
+
 /// <summary>A tool call ended.</summary>
 /// <param name="Result">How the call ended and what the model got.</param>
 public sealed record ChatToolCallFinished(ChatToolResult Result) : ChatEvent;

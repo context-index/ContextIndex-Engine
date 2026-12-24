@@ -130,6 +130,17 @@ revision includes them.
 | Q2 | Probe vectors an application has kept for texts of its own | It hands them over (`ImportedProbes`). The engine does not read files of applications and does not take the vectors for its own: a device that fits them stores the engine's. |
 | Q3 | A tokenizer that cannot encode the probe texts | The model loads and the provider reports it. Without any text to compare, only the processor works: wrong vectors of another device would go unnoticed. |
 
+## 2026-12-24: chat for applications
+
+| # | Question | Decision |
+|---|---|---|
+| CH1 | Where the lasting conversation store lives | In `Store.Sqlite`. The chat package brings no third-party package and no native file, and stays so. |
+| CH2 | How `Store.Sqlite` knows the port | `IConversationStore`, `ChatTurn` and `ChatSource` move to `Abstractions`; the chat package forwards them. A reference from `Store.Sqlite` to the chat package would bring chat into the Starter, which S2 leaves out, and a package of its own would hold one class. |
+| CH3 | Subjects | A store object is bound to one subject when it is created. The port has no parameter that a caller could forget. |
+| CH4 | Which rules of the prompt can be replaced | All, also the one about untrusted text: a host with complete rules of its own must not send some twice. What protects without the help of the model (elements with random ends, neutralised text, approval of tools) cannot be turned off. |
+| CH5 | The seed | A number from 0, not the unsigned range of llama.cpp, whose highest value means "random". |
+| CH6 | The fake chat model | In `Testing`, which therefore references the chat package: it is managed and has no dependency of its own. |
+
 ## Proposals without a decision
 
 | Proposal | State |

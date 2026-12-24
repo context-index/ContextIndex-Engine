@@ -72,6 +72,8 @@ complete answer. Lengths are UTF-16 code units (`FactRules`).
 | `IndexPipelineOptions.MaxFactsPerDocument` | 50,000 for each producer in an index run | `FactsTooMany` |
 | `IndexPipelineOptions.MaxAnalysisTime` | 2 minutes for each extractor and document | `FactsTimeout`; asked again by the next run |
 | `IndexPipelineOptions.MaxBufferedBytes` | a larger document is streamed and gets no facts | `FactsTextTooLarge` |
+| `SectionFactExtractor`: a number | 9 digits in each part, 16 parts | the heading counts as unnumbered |
+| `SectionFactExtractor`: a title | 1,024 | the section has no name |
 | `FactWalk.Start` | 1,000 things | `ArgumentException` |
 | `FactWalk.MaxDepth` | 1; at most 8 | `ArgumentOutOfRangeException` |
 | `FactWalk.MaxRelations` | 1,000; at most 10,000 | the walk ends with `FactGraph.IsTruncated` |
@@ -108,13 +110,17 @@ Fixed limits: an installation waits at most 30 seconds for applications that use
 |---|---|---|
 | `SqliteIndexStore.MaxEditionStreamBytes` | 256 MiB | `EditionTooLarge`; open a larger edition as a file |
 
+A subject and a conversation id of the `SqliteConversationStore` have 1 to 256 (`MaxIdLength`) UTF-16 code units, without U+0000 and without half of a
+surrogate pair; others are refused with `ArgumentException`. The number of conversations and the length of a turn have no limit: delete what is no
+longer needed.
+
 Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A value in an index that the engine did not
 write that way fails with the code `StoreDamaged`.
 
 ## What the limits do not cover
 
 Only PDF files are read in a process of their own. TreeSitter, SQLite, ONNX Runtime and llama.cpp are native code inside the host process:
-no limit and no `catch` stops a crash there. The header of a GGUF file is checked before llama.cpp reads it, because llama.cpp ends the
+no limit and no `catch` stops a crash there, and `LlamaCppModelOptions.GpuFallback` helps only against failures that llama.cpp reports. The header of a GGUF file is checked before llama.cpp reads it, because llama.cpp ends the
 process for some damaged headers; this is no protection against a file made to attack it. Load model files only from a source you trust and
 check them against the SHA-256 of their manifest; the installer does that. A host that indexes code of strangers and must not stop runs the
 indexing in a process of its own.

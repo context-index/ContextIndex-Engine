@@ -4,9 +4,9 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Facts of a document
 
-Status: open questions decided on 2026-12-23. Slices 1 to 6 of the [order of implementation](#order-of-implementation) are implemented: the types,
-the store members, both stores, the index run, the queries and walks of `IndexEngine`, and links. The copy of the application's facts in a rebuild and
-`SectionFactExtractor` (slices 7 and 8) are not. The code was read at commit `1444f58` (0.1.0-preview.3). What the implementation decided beyond
+Status: open questions decided on 2026-12-23. All slices of the [order of implementation](#order-of-implementation) are implemented: the types,
+the store members, both stores, the index run, the queries and walks of `IndexEngine`, links, the copy of the application's facts in a rebuild and
+`SectionFactExtractor`. The code was read at commit `1444f58` (0.1.0-preview.3). What the implementation decided beyond
 this page is in [Decided while implementing](#decided-while-implementing).
 
 The engine stores passages and finds them by words and by meaning. Many applications also need what a document *states*: it declares a thing
@@ -521,6 +521,29 @@ Slices 4 to 6:
   relations in other collections needed about 100 queries.
 - **A start of a walk** is followed even when nothing declares it: the caller has named it.
 - **A store without native read snapshots** is walked without one.
+
+Slice 7:
+
+- **The old version is read as an export reads it.** A query leaves out links to collections it does not name, and the state of a set has only the
+  code of its problem. A store with facts but without `StoreFeature.Transfer` therefore copies nothing, and all its sets are pending.
+- **The copy is the last step before the swap.** What the application writes to the old version after it is pending in the new one. A rebuild that goes
+  on after an interruption copies again, so nothing older than the version in use remains.
+- **Links the application set on relations of an extractor or analyzer** are kept too, when the text and the version of the producer are the same: then the
+  same relation (kind, key, target, in this order) is there again. With another version they are open, as after a normal run.
+- **What is not counted as pending:** facts of a document that is gone, and links, which `FactQuery.Unlinked` lists.
+- **An extractor that is no longer configured** cannot be told from the application, so its sets are copied. Those of `SectionFactExtractor` are not: the
+  engine knows it and makes them again when it is added.
+- **Facts this engine cannot read** (of a newer engine) do not stop a rebuild. They are not copied, and `StoreFeatureUnavailable` says so.
+
+Slice 8:
+
+- **What a number is.** Digits of any script with dots between them, with `§` or a capital letter and a dot before them, and one small letter after
+  them. A final dot, parenthesis or colon does not belong to it, nor does a dash before the title. `A. Scope`, `IV. Results` and `Section 4.2`
+  are unnumbered: a letter or a word alone is too often not a number. So are `3D printing`, `50% more` and `2024-05-01`.
+- **`§ 12` has one ordinary space** in the key, whatever white space the document has, because a query is typed with that one.
+- **`Parent` is the key of the nearest section around it that has a fact**, so with `IncludeUnnumbered` it can be `line:<n>`.
+- **A title that breaks a rule of facts** (longer than 1,024 characters) is left out, and the section stays. Otherwise one bad heading would cost all sections.
+- **The kind `engine.section`** is allowed for this extractor only. Its producer id is `engine.sections`, and the options are a part of its version.
 
 ## Entries for `PublicAPI.Unshipped.txt`
 

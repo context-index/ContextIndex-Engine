@@ -84,7 +84,7 @@ public enum ModelUnloadReason
     /// <summary>Its owner was disposed.</summary>
     Disposed,
 
-    /// <summary>The last device it worked on was lost while it computed, and the next device of the host takes over.</summary>
+    /// <summary>The device it worked on was lost or failed, and another device takes over.</summary>
     DeviceLost,
 }
 
