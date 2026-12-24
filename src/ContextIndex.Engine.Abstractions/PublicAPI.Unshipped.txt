@@ -184,6 +184,7 @@ ContextIndex.Engine.Embeddings.DeviceVectorDecision.Use = 1 -> ContextIndex.Engi
 ContextIndex.Engine.Embeddings.DeviceVectorDecision.UseAndMark = 3 -> ContextIndex.Engine.Embeddings.DeviceVectorDecision
 ContextIndex.Engine.Embeddings.DeviceVectorPolicies
 ContextIndex.Engine.Embeddings.DeviceVectorReference
+ContextIndex.Engine.Embeddings.DeviceVectorReference.Imported = 2 -> ContextIndex.Engine.Embeddings.DeviceVectorReference
 ContextIndex.Engine.Embeddings.DeviceVectorReference.LostDevice = 1 -> ContextIndex.Engine.Embeddings.DeviceVectorReference
 ContextIndex.Engine.Embeddings.DeviceVectorReference.Stored = 0 -> ContextIndex.Engine.Embeddings.DeviceVectorReference
 ContextIndex.Engine.Embeddings.EmbeddingBatchCompletion

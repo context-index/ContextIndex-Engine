@@ -32,6 +32,11 @@ public enum DeviceVectorReference
 
     /// <summary>The vectors of a device that was lost while it worked, for the device that shall take over. Used when no vectors are stored.</summary>
     LostDevice,
+
+    /// <summary>
+    /// The vectors of texts of the application, from a check it had before it used the engine. Used until the engine has stored its own.
+    /// </summary>
+    Imported,
 }
 
 /// <summary>How well a device fits the vectors it was compared with.</summary>

@@ -49,6 +49,26 @@ public static class VectorSpaceGuard
     }
 
     /// <summary>
+    /// Records the space of a collection from what the application itself knows about its vectors, for example after an import, and never in place
+    /// of another one. Call it before the first run or search that uses the vectors.
+    /// </summary>
+    /// <returns>True when it was recorded; false when the same space was recorded already.</returns>
+    /// <exception cref="EmbeddingException">
+    /// <see cref="EngineMessageCodes.VectorSpaceMismatch"/>: another space is recorded. Nothing was changed.
+    /// </exception>
+    public static async ValueTask<bool> ImportAsync(
+        IndexStoreBase store, string collectionId, VectorSpace space, CancellationToken cancellationToken = default)
+    {
+        await CheckAsync(store, collectionId, space, cancellationToken);
+        if (await ReadAsync(store, collectionId, cancellationToken) is not null)
+        {
+            return false;
+        }
+        await RecordAsync(store, collectionId, space, cancellationToken);
+        return true;
+    }
+
+    /// <summary>
     /// Records the space of a collection, also in place of another one. Passages without a vector of the new space are then pending;
     /// vectors of the old one stay until <see cref="IndexStoreBase.PruneEmbeddingsAsync"/> removes them.
     /// </summary>

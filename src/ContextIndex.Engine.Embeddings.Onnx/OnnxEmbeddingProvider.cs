@@ -99,8 +99,16 @@ public sealed record OnnxEmbeddingOptions
     public IProbeVectorStore? ProbeVectors { get; init; }
 
     /// <summary>
-    /// Decides about every device that is compared with the stored vectors of <see cref="ProbeVectors"/>, or with those of a lost
-    /// device it shall replace (<see cref="EmbeddingDeviceLoss.UseNextDevice"/>); not asked without either. A device
+    /// The texts and vectors of a device check the application had before, for vectors that are already in its index. While
+    /// <see cref="ProbeVectors"/> has nothing, every device computes these texts at the load and is compared with these vectors
+    /// (<see cref="DeviceVectorReference.Imported"/>); <see cref="DeviceVectors"/> decides. The first device that fits stores the vectors of the
+    /// engine, and from then on these are used instead. Without <see cref="ProbeVectors"/> the comparison is made at every load. Null: none.
+    /// </summary>
+    public EmbeddingProbeRecord? ImportedProbes { get; init; }
+
+    /// <summary>
+    /// Decides about every device that is compared with the stored vectors of <see cref="ProbeVectors"/>, with <see cref="ImportedProbes"/> or with those of a lost
+    /// device it shall replace (<see cref="EmbeddingDeviceLoss.UseNextDevice"/>); not asked without any of them. A device
     /// that fits always wins over one that deviates, whatever its place in <see cref="Devices"/>. Only when none fits, the first one with
     /// <see cref="DeviceVectorDecision.QueriesOnly"/> or <see cref="DeviceVectorDecision.UseAndMark"/> works, alone, also with
     /// <see cref="EmbeddingDeviceUse.All"/>. Default: <see cref="DeviceVectorPolicies.Default"/>, which refuses a device below 0.99.
@@ -205,6 +213,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
         _chosen = new DeviceChoice(_options.Devices);
         Space = model.Space;
+        if (_options.ImportedProbes is { } imported && imported.Vectors[0].Length != Space.Dimensions)
+        {
+            throw new ArgumentException("The imported vectors have another length than the vector space.", nameof(options));
+        }
         Memory = new MemoryGate(_options.MemoryBudgetBytes);
         if (_options.UnloadAfter is { } idle)
         {
@@ -652,7 +664,12 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         EngineMessage? mismatch = null;
         EngineMessage? passagesRefused = null;
         var stored = _options.ProbeVectors is { } probeStore ? await probeStore.ReadAsync(ProbeKey, cancellationToken) : null;
-        DeviceVectorReference? comparedWith = stored is not null ? DeviceVectorReference.Stored : lost is not null ? DeviceVectorReference.LostDevice : null;
+        var imported = stored is null ? _options.ImportedProbes : null;
+        var importedTexts = imported?.Encode(tokenizer, _model.MaxInputTokens);
+        DeviceVectorReference? comparedWith = stored is not null ? DeviceVectorReference.Stored
+            : imported is not null ? DeviceVectorReference.Imported
+            : lost is not null ? DeviceVectorReference.LostDevice
+            : null;
         try
         {
             for (var i = 0; i < modules.Count; i++)
@@ -677,9 +694,13 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                     var status = new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Active);
                     if (comparedWith is { } comparison)
                     {
-                        var cosine = stored is not null
-                            ? StoredCosine(stored, vectors)
-                            : MinCosine(lost!.Reference[EmbeddingProbes.Stored], vectors[EmbeddingProbes.Stored]);
+                        var cosine = comparison switch
+                        {
+                            DeviceVectorReference.Stored => StoredCosine(stored!, vectors[EmbeddingProbes.Stored]),
+                            DeviceVectorReference.Imported => importedTexts is null
+                                ? 0 : StoredCosine(imported!.Vectors, RunProbes(session, importedTexts, cancellationToken)),
+                            _ => MinCosine(lost!.Reference[EmbeddingProbes.Stored], vectors[EmbeddingProbes.Stored]),
+                        };
                         status = await CompareAsync(status, cosine, comparison, cancellationToken);
                         if (status.Decision != DeviceVectorDecision.Use)
                         {
@@ -750,8 +771,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             }
             if (stored is null)
             {
-                // After a loss those of the lost device: it has made the vectors that are there.
-                await SaveProbesAsync((lost?.Reference ?? reference!)[EmbeddingProbes.Stored]);
+                // After a loss those of the lost device: it has made the vectors that are there. With imported vectors those of a device that
+                // fits them, if there is one.
+                var maker = imported is null ? lost?.Reference ?? reference : reference;
+                await SaveProbesAsync(maker?[EmbeddingProbes.Stored] ?? []);
             }
             return new LoadedModel(tokenizer, devices)
             {
@@ -899,13 +922,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     }
 
     /// <summary>The smallest similarity with the stored vectors; 0 when they cannot be compared, also when a stored value is not a number.</summary>
-    private static double StoredCosine(IReadOnlyList<ReadOnlyMemory<float>> stored, float[]?[] vectors)
-    {
-        var current = vectors[EmbeddingProbes.Stored];
-        return current.Contains(null) ? 0 : EmbeddingProbes.Compare(stored, [.. current.Select(vector => new ReadOnlyMemory<float>(vector))]);
-    }
+    private static double StoredCosine(IReadOnlyList<ReadOnlyMemory<float>> stored, float[]?[] vectors) =>
+        vectors.Contains(null) ? 0 : EmbeddingProbes.Compare(stored, [.. vectors.Select(vector => new ReadOnlyMemory<float>(vector))]);
 
-    private ValueTask SaveProbesAsync(float[]?[] vectors) => _options.ProbeVectors is not { } store || vectors.Contains(null)
+    private ValueTask SaveProbesAsync(float[]?[] vectors) => _options.ProbeVectors is not { } store || vectors.Length == 0 || vectors.Contains(null)
         ? ValueTask.CompletedTask
         : IgnoreStoreFailureAsync(() => store.SaveAsync(ProbeKey, [.. vectors.Select(vector => new ReadOnlyMemory<float>(vector))]));
 

@@ -56,6 +56,10 @@ ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.Texts.init -> void
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.Tokens.get -> int
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShape.Tokens.init -> void
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingInputShapes
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord.EmbeddingProbeRecord(System.Collections.Generic.IReadOnlyList<string!>! texts, System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>! vectors) -> void
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord.Texts.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord.Vectors.get -> System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>!
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbes
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizerIds
@@ -160,6 +164,8 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Graphs.get -> ContextIn
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.Graphs.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.HardwareProfiles.get -> ContextIndex.Engine.Embeddings.IHardwareProfileStore?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.HardwareProfiles.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.ImportedProbes.get -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.ImportedProbes.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxBatchTokens.get -> int
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxBatchTokens.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MemoryBudgetBytes.get -> long
@@ -244,6 +250,7 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.VendorId.get -> int?
 ContextIndex.Engine.Embeddings.Onnx.OnnxProviderTarget.VendorId.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxRuntimeSetup
 ContextIndex.Engine.Embeddings.Onnx.VectorPooling
+const ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord.MaxTexts = 64 -> int
 override ContextIndex.Engine.Embeddings.Onnx.DirectMlLibraryInfo.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.Onnx.DirectMlLibraryInfo.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.Onnx.DirectMlLibraryInfo.ToString() -> string!

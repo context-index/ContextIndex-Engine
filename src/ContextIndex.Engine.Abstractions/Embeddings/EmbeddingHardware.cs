@@ -86,8 +86,8 @@ public sealed record EmbeddingDeviceStatus(string DeviceId, EmbeddingDeviceState
     public double? MinCosine { get; init; }
 
     /// <summary>
-    /// The smallest cosine similarity with the stored probe vectors (<see cref="IProbeVectorStore"/>) or, without them, with those of the lost
-    /// device it replaces, 0 when they cannot be compared; null when there was nothing to compare with. <see cref="Reference"/> says which.
+    /// The smallest cosine similarity with the stored probe vectors (<see cref="IProbeVectorStore"/>) or, without them, with imported ones of
+    /// the application or those of the lost device it replaces, 0 when they cannot be compared; null when there was nothing to compare with. <see cref="Reference"/> says which.
     /// </summary>
     public double? StoredCosine { get; init; }
 
