@@ -46,7 +46,7 @@ public sealed record ModelLicence(string Name)
 }
 
 /// <summary>
-/// What a chat model is like, known before its files are there: for the choice of a model and of the options it is opened with. The values are
+/// What a chat model is like, known before its files are there: for the choice of a model and of the options it is opened with. The numbers are
 /// those of the header of its GGUF file; null: not known. The installer does not compare them with the file.
 /// </summary>
 public sealed record ChatModelFacts
@@ -62,6 +62,12 @@ public sealed record ChatModelFacts
 
     /// <summary>The size of one head.</summary>
     public int? HeadSize { get; init; }
+
+    /// <summary>
+    /// The languages the model can answer in, as language tags (BCP 47) such as <c>de</c> or <c>pt-BR</c>, each once. The application passes them to the
+    /// options the model is opened with, and builds its choice of reply languages from them. Null: there is no such list, and every language is accepted.
+    /// </summary>
+    public IReadOnlyList<string>? SupportedReplyLanguages { get; init; }
 
     /// <summary>
     /// The memory of the keys and values of one answer with a context window of this size, stored with 16 bits as

@@ -314,6 +314,8 @@ public static class EngineMessageCodes
     public const string ChatImageTooLarge = "ChatImageTooLarge";
     /// <summary>A question has more images than allowed.</summary>
     public const string ChatTooManyImages = "ChatTooManyImages";
+    /// <summary>The chat model does not support the language of the question, or the reply language that was asked for.</summary>
+    public const string ChatLanguageUnsupported = "ChatLanguageUnsupported";
     /// <summary>The image projector file of the chat model does not exist.</summary>
     public const string ChatProjectorNotFound = "ChatProjectorNotFound";
     /// <summary>The image projector of the chat model cannot be loaded: the file is damaged, of another kind or does not fit the model.</summary>
@@ -478,6 +480,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatImageInvalid] = "The image is not a PNG, JPEG, GIF or BMP file of the stated type, or it is damaged.",
         [EngineMessageCodes.ChatImageTooLarge] = "The image is too large: at most {MaxBytes} bytes and {MaxPixels} pixels are allowed.",
         [EngineMessageCodes.ChatTooManyImages] = "A question can have at most {MaxImages} images.",
+        [EngineMessageCodes.ChatLanguageUnsupported] = "The chat model does not support the language {Language}.",
         [EngineMessageCodes.ChatProjectorNotFound] = "The image projector file of the chat model does not exist.",
         [EngineMessageCodes.ChatProjectorLoadFailed] = "The image projector of the chat model cannot be loaded ({Error}).",
         [EngineMessageCodes.ChatServerKeyRefused] = "The server of the chat model refused the API key, or needs one.",

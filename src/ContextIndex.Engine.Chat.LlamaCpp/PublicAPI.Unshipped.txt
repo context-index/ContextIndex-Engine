@@ -166,3 +166,5 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Budget.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.LayerMemoryBytes.get -> long
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.LayerMemoryBytes.set -> void
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.UseLibrary(string? path) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.SupportedReplyLanguages.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.SupportedReplyLanguages.init -> void

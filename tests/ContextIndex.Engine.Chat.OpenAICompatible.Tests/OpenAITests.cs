@@ -203,6 +203,27 @@ public sealed class OpenAITests
     }
 
     [Fact]
+    public async Task The_reply_languages_come_from_the_options_and_limit_the_turns()
+    {
+        await using var server = new FakeChatServer().Events(Delta("Hallo."), Stop, Done);
+        using var any = server.OpenAI();
+        Assert.Null(any.Info.SupportedReplyLanguages);
+        using var ollama = server.Ollama(options => options with { SupportedReplyLanguages = ["de", "ar"] });
+        Assert.Equal(["de", "ar"], ollama.Info.SupportedReplyLanguages!);
+        using var model = server.OpenAI(options => options with { SupportedReplyLanguages = ["de", "ar"] });
+        var failure = await Assert.ThrowsAsync<ChatFailureException>(async () =>
+        {
+            await foreach (var _ in new ChatOrchestrator(model).AnswerAsync(new ChatTurnRequest("What is the capital of France?"), Cancellation))
+            {
+            }
+        });
+        Assert.Equal(EngineMessageCodes.ChatLanguageUnsupported, failure.ErrorCode);
+        Assert.Empty(server.Requests);
+        Assert.Throws<ArgumentException>(() => server.OpenAI(options => options with { SupportedReplyLanguages = ["German"] }));
+        Assert.Throws<ArgumentException>(() => server.Ollama(options => options with { SupportedReplyLanguages = ["de", "DE"] }));
+    }
+
+    [Fact]
     public async Task Works_with_the_orchestrator()
     {
         await using var server = new FakeChatServer().Events(Delta("Hello "), Delta("there."), Stop, Done);

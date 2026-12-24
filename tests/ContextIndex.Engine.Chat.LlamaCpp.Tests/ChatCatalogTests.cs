@@ -29,22 +29,24 @@ public sealed class ChatCatalogTests : IDisposable
             EngineFormat = ModelFormats.GgufChat,
             Licence = new ModelLicence("MIT"),
             Files = [new ModelFile("model.gguf", Convert.ToHexString(SHA256.HashData(content)), content.Length)],
-            Chat = new ChatModelFacts { ContextTokens = 128, Layers = 1, KeyValueHeads = 1, HeadSize = 8 },
+            Chat = new ChatModelFacts { ContextTokens = 128, Layers = 1, KeyValueHeads = 1, HeadSize = 8, SupportedReplyLanguages = ["de", "pt-BR"] },
         };
-        var options = new ModelInstallerOptions
+        var installation = new ModelInstallerOptions
         {
             ModelsFolder = Path.Combine(_folder, "models"),
             Catalog = new ModelCatalog([.. ModelCatalog.BuiltInChat.Models, own]),
             SupportedEngineFormats = [ModelFormats.GgufChat],
         };
-        var installer = await ModelInstaller.OpenAsync(options, Ct);
+        var installer = await ModelInstaller.OpenAsync(installation, Ct);
 
         var installed = await installer.InstallAsync("tiny", IModelSource.FromDirectory(source), null, Ct);
 
         // The facts are known without the file, and the file says the same.
         var file = Path.Combine(installed.Folder, installed.Model.Files[0].Path);
-        AssertFacts(installed.Model.Chat!, file);
-        await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(file) { ContextTokens = 100_000 }, Ct);
+        AssertFacts(installed.Model.Chat! with { SupportedReplyLanguages = null }, file);
+        var options = new LlamaCppModelOptions(file) { ContextTokens = 100_000, SupportedReplyLanguages = installed.Model.Chat!.SupportedReplyLanguages };
+        await using var model = await LlamaCppChatModel.OpenAsync(options, Ct);
+        Assert.Equal(["de", "pt-BR"], model.Info.SupportedReplyLanguages!);
         Assert.Equal(installed.Model.Chat!.ContextTokens, model.Info.ContextTokens);
     }
 

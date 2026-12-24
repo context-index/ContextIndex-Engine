@@ -321,3 +321,5 @@ override ContextIndex.Engine.Models.ChatModelFacts.GetHashCode() -> int
 override ContextIndex.Engine.Models.ChatModelFacts.ToString() -> string!
 static ContextIndex.Engine.Models.ChatModelFacts.operator !=(ContextIndex.Engine.Models.ChatModelFacts? left, ContextIndex.Engine.Models.ChatModelFacts? right) -> bool
 static ContextIndex.Engine.Models.ChatModelFacts.operator ==(ContextIndex.Engine.Models.ChatModelFacts? left, ContextIndex.Engine.Models.ChatModelFacts? right) -> bool
+ContextIndex.Engine.Models.ChatModelFacts.SupportedReplyLanguages.get -> System.Collections.Generic.IReadOnlyList<string!>?
+ContextIndex.Engine.Models.ChatModelFacts.SupportedReplyLanguages.init -> void

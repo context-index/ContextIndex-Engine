@@ -173,6 +173,12 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// </summary>
     public int ImageTokens { get; init; } = 1024;
 
+    /// <summary>
+    /// The languages the model can answer in (<see cref="ChatModelInfo.SupportedReplyLanguages"/>), as language tags such as <c>de</c> or <c>pt-BR</c>,
+    /// for example those of the catalog the model comes from. The file is not asked. Null: every language is accepted.
+    /// </summary>
+    public IReadOnlyList<string>? SupportedReplyLanguages { get; init; }
+
     internal int EffectiveThreads =>
         Threads > 0 ? Threads : Math.Clamp(Environment.ProcessorCount > 4 ? Environment.ProcessorCount / 2 : Environment.ProcessorCount, 1, 32);
 
@@ -200,6 +206,7 @@ public sealed record LlamaCppModelOptions(string ModelPath)
         {
             throw new ArgumentOutOfRangeException(nameof(IdleUnloadDelay));
         }
+        LanguageTags.CheckList(SupportedReplyLanguages, nameof(SupportedReplyLanguages));
         ProjectorFile.Validate(this);
     }
 }

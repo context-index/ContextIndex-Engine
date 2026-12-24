@@ -51,7 +51,7 @@ public sealed class ChatOrchestrator
         }
         if (_options.ReplyLanguage is { } language && !IsLanguage(language))
         {
-            throw new ArgumentException("The reply language is not an English language name.", nameof(options));
+            throw new ArgumentException("The reply language is neither a language tag nor an English language name.", nameof(options));
         }
         if (_options.CitationFormatter is null)
         {
@@ -75,7 +75,8 @@ public sealed class ChatOrchestrator
     /// Answers a question. The turn runs while the events are read; it ends when the last one was read, the token is cancelled or the caller
     /// stops reading. Only a finished turn is added to the conversation.
     /// </summary>
-    /// <exception cref="ChatFailureException">The question does not fit into the prompt, or the search or the model failed.</exception>
+    /// <exception cref="ChatFailureException">The question does not fit into the prompt, the search or the model failed, or the model does not support
+    /// the language of the answer (<see cref="EngineMessageCodes.ChatLanguageUnsupported"/>).</exception>
     public IAsyncEnumerable<ChatEvent> AnswerAsync(ChatTurnRequest request, CancellationToken cancellationToken = default)
     {
         Check(request);
@@ -88,7 +89,7 @@ public sealed class ChatOrchestrator
     /// conversation, the index and the sections stay the same. Tool calls make the prompts of later rounds longer.
     /// </summary>
     /// <exception cref="ChatFailureException">As for <see cref="AnswerAsync"/>: the question does not fit into the prompt
-    /// (<see cref="EngineMessageCodes.ChatPromptTooLong"/> names both numbers), or the search failed.</exception>
+    /// (<see cref="EngineMessageCodes.ChatPromptTooLong"/> names both numbers), the search failed, or the model does not support the language.</exception>
     public async Task<ChatPromptSize> MeasurePromptAsync(ChatTurnRequest request, CancellationToken cancellationToken = default)
     {
         Check(request);
@@ -121,14 +122,33 @@ public sealed class ChatOrchestrator
         // The name goes into the rules of the prompt.
         if (request.ReplyLanguage is { } language && !IsLanguage(language))
         {
-            throw new ArgumentException("The reply language is not an English language name.", nameof(request));
+            throw new ArgumentException("The reply language is neither a language tag nor an English language name.", nameof(request));
         }
     }
 
     private static bool IsPrefix(string prefix) => prefix.Length is > 0 and <= 4 && prefix.All(char.IsAsciiLetterUpper);
 
     private static bool IsLanguage(string language) =>
-        language.Length is > 0 and <= 50 && language.All(c => char.IsAsciiLetter(c) || c is ' ' or '-' or '(' or ')');
+        LanguageTags.IsTag(language) || (language.Length is > 0 and <= 50 && language.All(c => char.IsAsciiLetter(c) || c is ' ' or '-' or '(' or ')'));
+
+    /// <summary>Refuses a turn whose answer would have to be in a language the model does not support.</summary>
+    private void CheckReplyLanguage(ChatTurnRequest request)
+    {
+        var info = _model.Info;
+        if (info.SupportedReplyLanguages is null)
+        {
+            return;
+        }
+        // A fixed language counts alone. Without one the question decides; an unclear one is left to the model.
+        IReadOnlyList<string> languages = (request.ReplyLanguage ?? _options.ReplyLanguage) is { } language
+            ? [language]
+            : QuestionLanguage.Recognize(request.Question);
+        if (languages.Count > 0 && !languages.Any(info.SupportsReplyLanguage))
+        {
+            throw new ChatFailureException(EngineMessage.Create(
+                EngineMessageCodes.ChatLanguageUnsupported, ("Language", ReplyLanguages.TagOf(languages[0]) ?? languages[0])));
+        }
+    }
 
     private async IAsyncEnumerable<ChatEvent> MeasureAsync(
         ChatTurnRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -166,6 +186,7 @@ public sealed class ChatOrchestrator
         ChatTurnRequest request, TurnMeter meter, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        CheckReplyLanguage(request);
         var limits = _options.Limits;
         if (request.Attachments.Count > 0)
         {

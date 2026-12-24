@@ -1812,15 +1812,45 @@ them set, the prompt is byte for byte the one of earlier versions (a test compar
   turn with the same name (ignoring case) fail the turn with `InvalidOperationException`. Null entries and sections whose text is empty are left
   out. The text is trusted like `Role`, but goes through `PromptText.Neutralize`, so names taken from foreign data cannot imitate a token of
   the chat template. Exceptions of the provider end the turn as they are.
-- *Reply language.* `ChatOptions.ReplyLanguage` (an English name, for example `German`) makes every answer use that language, whatever the
-  language of the question; `ChatTurnRequest.ReplyLanguage` overrides it for one turn. Without both the model answers in the language of the
-  question, as before.
+- *Reply language.* `ChatOptions.ReplyLanguage` or `ChatTurnRequest.ReplyLanguage` fixes the language of the answers; see "Reply language" below.
 - *Citations.* `ChatOptions.CitationFormatter` takes a subclass of `ChatCitationFormatter`. `PassageAttributes` gives the attributes of a
   passage's element in the prompt after `id` and `type` (default: `document`, `title`, `section`); names are checked (1 to 32 lower-case
   letters, digits and `-`, each once), values are neutralised, escaped and cut to 300 code units. `FormatMark` decides what
   `ChatOrchestrator.FormatAnswer(answer)` writes in place of each citation mark (`[P1, D2]`), with the ids and the answer to look them up in;
   the default keeps the mark, so `FormatAnswer` returns `ChatAnswer.Text`. The ids, the marks the model is asked for, the streamed text,
   `ChatAnswer.Text` and the stored conversation do not change.
+
+**Reply language.** Without a setting, each message is answered in the language it is written in. `ChatOptions.ReplyLanguage` fixes one language for
+every answer, whatever the language of the question; `ChatTurnRequest.ReplyLanguage` overrides it for one turn. Both take a language tag (`de`, `pt-BR`)
+or an English name (`German`); null is automatic.
+
+Which languages an application can offer depends on the model. `ChatModelInfo.SupportedReplyLanguages` lists them as tags. The application says so when it
+opens the model, for example with what the catalog knows:
+
+```csharp
+var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(path)
+{
+    SupportedReplyLanguages = manifest.Chat?.SupportedReplyLanguages,                     // ["en", "de", "fr", "ar"], or null
+}, ct);
+
+IReadOnlyList<string>? choices = model.Info.SupportedReplyLanguages;                      // null: no list, offer any language
+bool stillPossible = model.Info.SupportsReplyLanguage(rememberedLanguage);                // after a change of the model
+var request = new ChatTurnRequest(question) { ReplyLanguage = stillPossible ? rememberedLanguage : null };
+```
+
+| | Model without a list (null) | Model with a list |
+|---|---|---|
+| Automatic | answered, as before | the language of the question must be in the list; a question whose language is not clear is answered |
+| Fixed language | accepted | must be in the list; the language of the question does not matter |
+
+A turn that is not possible fails with `ChatFailureException` and the code `ChatLanguageUnsupported`, before the search and without a request to the model;
+`MeasurePromptAsync` does the same. The argument `Language` is the tag, or the name that was asked for when the engine has no tag for it. An empty list
+supports no language. `de` in a list also stands for `de-AT`, and `pt-BR` for `pt`, but not for `pt-PT`.
+
+For automatic turns with a list the engine recognises the language of the question itself, by script, frequent words and letters; nothing is sent anywhere.
+Code in backquotes, addresses, names of files and words in capitals do not count. What it cannot tell: `docs/LIMITS.md`, "Language of a question". The engine tells the model
+which language to use; it does not check the language of the answer. The built-in catalog has no lists yet. Why it works this way:
+[Reply language](proposals/REPLY-LANGUAGE.md).
 
 **Token budget.** The context window minus `MaxOutputTokens` is the room for the prompt.
 
@@ -1878,8 +1908,8 @@ Errors of the search and the model arrive as `ChatFailureException` with `ChatRe
 of text, tool calls, an exception after some pieces, or silence until the cancellation) or from a function of the request, and keeps the
 requests it got. `Info` and `TokenCounter` set its context window and tokenizer.
 
-**Not included:** a model runtime (see "Local chat models" and "Chat models on a server"), the recognition of follow-up questions (the host can set `SearchText`) and of the reply language (the host
-sets `ChatOptions.ReplyLanguage` or `ChatTurnRequest.ReplyLanguage`).
+**Not included:** a model runtime (see "Local chat models" and "Chat models on a server"), the recognition of follow-up questions (the host can set `SearchText`), and remembering a
+reply language for a conversation.
 
 ## Local chat models
 
@@ -2086,7 +2116,8 @@ third-party package.
 Ollama also has an OpenAI-compatible interface, but it cannot set the context window there. Its default can be as small as 4,096 tokens, less than a prompt
 with passages often needs. Use `OllamaChatModel` for Ollama.
 
-**What a model can do** comes from the application: `ContextTokens`, `SupportsTools`, `SupportsReasoning`, `SupportsImages`. The server is not asked. A
+**What a model can do** comes from the application: `ContextTokens`, `SupportsTools`, `SupportsReasoning`, `SupportsImages`,
+`SupportedReplyLanguages`. The server is not asked. A
 request that needs more is refused with `ArgumentException` before anything is sent. Reasoning is never part of the answer, neither
 from the separate fields of the servers nor from a leading `<think>...</think>` block. With `ChatModelRequest.IncludeReasoning` it arrives as
 `ChatModelReasoning` before the answer, as far as the server sends it.

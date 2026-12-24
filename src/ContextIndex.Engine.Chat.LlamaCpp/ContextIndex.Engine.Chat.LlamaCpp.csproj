@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Include="..\Shared\Hardware\*.cs" LinkBase="Hardware" />
     <Compile Include="..\Shared\Chat\*.cs" LinkBase="Chat" />
+    <Compile Include="..\Shared\LanguageTags.cs" LinkBase="Shared" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="LLamaSharp" />

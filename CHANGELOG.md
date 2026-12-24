@@ -127,6 +127,16 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   values, so `System.Text.Json` leaves it out, and `Failures` still has only the code or the type. The equality of `EmbeddingCalibration` includes the
   new member. `docs/PACKAGES.md`, "Search by meaning".
 
+### Reply language of the chat
+
+- **Languages of a model**: `ChatModelInfo.SupportedReplyLanguages` (`ContextIndex.Engine.Chat`) lists the languages a model can answer in, as language tags. It
+  comes from `LlamaCppModelOptions.SupportedReplyLanguages` or `ChatServerOptions.SupportedReplyLanguages`; a catalog names it in
+  `ChatModelFacts.SupportedReplyLanguages` (`ContextIndex.Engine.Models`). Null, the default: no list, and turns are as before. The built-in models have none.
+- **`ChatLanguageUnsupported`**, a new code: with a list, a turn fails before the search when the model does not support the reply language that was asked for
+  or, without one, the language of the question. The engine recognises about 80 languages itself; an unclear question is answered.
+- `ChatOptions.ReplyLanguage` and `ChatTurnRequest.ReplyLanguage` also take language tags such as `de` or `pt-BR`; English names work as before.
+  `ChatModelInfo.SupportsReplyLanguage` says beforehand whether a language would be accepted. `docs/PACKAGES.md`, "Reply language".
+
 ### Local chat models: a named native library, and facts in the catalog
 
 - `LlamaCppNativeLibrary.UseLibrary` (`ContextIndex.Engine.Chat.LlamaCpp`): names the one `llama` library this process uses, in a folder of any

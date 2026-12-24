@@ -265,6 +265,22 @@ snapshots is only in their numbers, and the times are in `StageMeasured`. These 
 facts with the GGUF file: for a model of your own they are as right as its manifest. `CacheBytes` is an estimate of the keys and values alone. It is too
 high for a model with a sliding window or with layers that keep no such cache, and it does not count the buffers to compute in.
 
+A list of reply languages (`SupportedReplyLanguages`) has at most 500 language tags, each once.
+
+## Language of a question
+
+Only for a model with `ChatModelInfo.SupportedReplyLanguages`, and only without a fixed reply language. At most 2,000 characters are read, and the first and the last line on their
+own, so that a question about a pasted text counts by its own language.
+
+- A question of one or two words, or of words several languages share, is often not recognised (`Última factura de Acme`). It is answered with the rule "answer in the
+  language of the question", also when the model does not support its language.
+- About 80 languages are known. Another one that is written in Latin letters, for example Zulu, is not recognised, or rarely taken for a language it shares words with.
+- Close languages are not told apart: a model that supports one of Croatian, Bosnian and Serbian, or of Indonesian and Malay, gets the questions in the others too, and often so
+  with Danish and Norwegian, or Czech and Slovak.
+- Arabic, Hindi or Russian in Latin letters is not recognised. SQL outside backquotes in lower case, or without any other text, counts as English.
+
+An application that must be sure fixes the language with `ReplyLanguage`: then nothing is recognised.
+
 ## What the limits do not cover
 
 Only PDF files are read in a process of their own. TreeSitter, SQLite, ONNX Runtime and llama.cpp are native code inside the host process:

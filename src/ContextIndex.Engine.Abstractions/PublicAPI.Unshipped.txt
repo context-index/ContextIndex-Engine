@@ -3008,3 +3008,4 @@ static ContextIndex.Engine.Runs.IndexRunSnapshot.operator ==(ContextIndex.Engine
 static ContextIndex.Engine.Runs.StageProgress.UnitOf(ContextIndex.Engine.Events.EngineStage stage) -> ContextIndex.Engine.Events.MeasuredUnit
 static ContextIndex.Engine.Runs.StageProgress.operator !=(ContextIndex.Engine.Runs.StageProgress? left, ContextIndex.Engine.Runs.StageProgress? right) -> bool
 static ContextIndex.Engine.Runs.StageProgress.operator ==(ContextIndex.Engine.Runs.StageProgress? left, ContextIndex.Engine.Runs.StageProgress? right) -> bool
+const ContextIndex.Engine.EngineMessageCodes.ChatLanguageUnsupported = "ChatLanguageUnsupported" -> string!

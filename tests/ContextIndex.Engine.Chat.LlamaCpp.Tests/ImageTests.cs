@@ -29,6 +29,17 @@ public sealed class ImageTests
     }
 
     [Fact]
+    public async Task The_reply_languages_come_from_the_options()
+    {
+        await using var any = await new FakeBackend().OpenAsync();
+        Assert.Null(any.Info.SupportedReplyLanguages);
+        await using var some = await new FakeBackend().OpenAsync(Model.Options with { SupportedReplyLanguages = ["de", "ar"] });
+        Assert.Equal(["de", "ar"], some.Info.SupportedReplyLanguages!);
+        await Assert.ThrowsAsync<ArgumentException>(() => new FakeBackend().OpenAsync(Model.Options with { SupportedReplyLanguages = ["German"] }));
+        await Assert.ThrowsAsync<ArgumentException>(() => new FakeBackend().OpenAsync(Model.Options with { SupportedReplyLanguages = ["de", "de"] }));
+    }
+
+    [Fact]
     public async Task The_projector_path_has_rules_and_is_not_opened_with_the_model()
     {
         var backend = new FakeBackend();

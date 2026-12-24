@@ -96,6 +96,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                         SupportsReasoning = vocabulary.ChatTemplate?.Contains(ReasoningEnd, StringComparison.Ordinal) ?? false,
                         SupportsImages = options.ProjectorPath is not null,
                         ImageTokens = options.ProjectorPath is null ? 0 : options.ImageTokens,
+                        SupportedReplyLanguages = options.SupportedReplyLanguages?.ToArray(),
                     };
                     if (ToolPrompt.IsSupported(vocabulary))
                     {

@@ -83,7 +83,7 @@ engine knows no tag for it. `MeasurePromptAsync` does the same.
 | RL9 | When it is checked | Before the conversation is loaded and the search runs | A turn that cannot succeed costs nothing |
 | RL10 | How tags are compared | One must be the beginning of the other, part by part, ignoring case: `de-AT` and `de` match, `pt-PT` and `pt-BR` do not. `nb` and `nn` match `no`, `zh-TW` matches `zh-Hant`, `iw` is `he` | A list with `de` covers its regions, and a list with `pt-BR` covers a question that is recognised as `pt` only |
 | RL11 | A public comparison | `ChatModelInfo.SupportsReplyLanguage` | An application that greys out a remembered language must come to the same result as the turn |
-| RL12 | Recognition: a package, a model or own code | Own code, internal: the script, then frequent short words and letters | The engine has none to reuse; a package brings a dependency and large tables; asking the model needs a generation for each question |
+| RL12 | Recognition: a package, a model or own code | Own code, internal: the script, then frequent words and letters; about 80 languages | The engine has none to reuse; a package brings a dependency and large tables; asking the model needs a generation for each question |
 | RL13 | When it runs | Only in automatic mode with a list | Otherwise its result would not change anything |
 | RL14 | Whether the prompt names the recognised language | No. The rule stays "Answer in the language of the user's question" | The default prompt is promised to stay byte for byte, and a wrong guess between close languages would make a right answer wrong |
 | RL15 | A question whose language is not clear (`OK`, a name, only code) | It is answered, with the rule of RL14 | A refusal without a reason is worse; the engine could not even name the language |
@@ -99,11 +99,11 @@ engine knows no tag for it. `MeasurePromptAsync` does the same.
 4. The best language counts when the evidence is enough. Those that come close count too, the best one first.
 5. Words of two scripts: foreign names in a question do not count against it. When it is not clear which one is the question, no language is recognised.
 
-Known limits: a language outside the table (for example Zulu) is not recognised or taken for another one; a very short question often has no clear language;
-a language typed in another script (Arabic in Latin letters) is not recognised.
+Measured with 85 short questions in 13 languages that were written without a look at the word lists: none was refused for a model that supports its language. At
+first 18 were not recognised; after everyday words were added to the lists, 5 are not. Known limits: [LIMITS.md](../LIMITS.md), "Language of a question".
 
 ## Tests
 
 `ReplyLanguageTests` of `ContextIndex.Engine.Chat.Tests`: recognition in many languages and scripts, also with product names and code in the question; a fixed
-language wins over every question; the code instead of an answer, with no request to the search or the model; no list accepts everything and leaves the prompt
+language wins over every question; questions in a supported language are never refused; the code instead of an answer, with no request to the search or the model; no list accepts everything and leaves the prompt
 as it was; comparison of tags. The packages Models, Chat.LlamaCpp and Chat.OpenAICompatible test that the list is checked and arrives in `ChatModelInfo`.

@@ -11,6 +11,9 @@
     <RootNamespace>ContextIndex.Engine.Chat</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\LanguageTags.cs" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
     <ProjectReference Include="..\ContextIndex.Engine\ContextIndex.Engine.csproj" />
   </ItemGroup>

@@ -335,6 +335,20 @@ Decided while it was built, each time with the safest default.
 | CF1 | A catalog of GGUF models | `ModelCatalog.BuiltInChat` stays the only one. A type of its own would repeat the checks, the installer and the records. What was missing are facts of a chat model, an optional part of the manifest. |
 | CF2 | Which facts | Numbers from the header that are needed before the download: context window, layers, heads, head size. Their names are those of the [proposal](proposals/MODELS-API.md), whose other facts can be added later. Tools and reasoning come from the open model, and texts, recommendations and sampling values from the application. |
 
+## 2026-12-24: reply language of the chat
+
+All seventeen decisions with their reasons are in [Reply language](proposals/REPLY-LANGUAGE.md). The ones an application notices:
+
+| # | Question | Decision |
+|---|---|---|
+| RL1, RL2 | How a language is fixed | With the existing `ReplyLanguage`, now also as a language tag. Null stays automatic. A second option for the same thing could contradict the first. |
+| RL3, RL4 | Where a model says its languages | `ChatModelFacts` in the catalog and `ChatModelInfo` at the open model; the application passes the list on. Null means "not restricted", so existing models go on as before. |
+| RL5, RL6 | Lists for the built-in models, or from the GGUF header | None. Publishers name examples, not complete lists, and a list that is too short refuses questions the model can answer. |
+| RL7, RL8 | What happens with another language | The turn fails with `ChatLanguageUnsupported`, for a fixed language and for that of the question. A warning would come with an answer in the wrong language. |
+| RL12 | How the language of a question is recognised | Own code in the chat package: script, frequent words, letters. No dependency, no model, no request. |
+| RL14 | Whether the prompt names the recognised language | No. The default prompt stays byte for byte, and a wrong guess between close languages would spoil a right answer. |
+| RL15, RL16 | A question whose language is not clear | It is answered. A refusal needs evidence. |
+
 ## Proposals without a decision
 
 | Proposal | State |

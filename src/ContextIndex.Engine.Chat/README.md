@@ -77,9 +77,10 @@ but no prompt can rule it out. The approval is the protection: show the user the
 ## Prompt
 
 The prompt follows a fixed order: the engine's rules, your sections, earlier turns, the passages with the question. `ChatOptions.PromptSections`
-adds sections of your application (a catalog, rules of your domain), `ChatOptions.ReplyLanguage` fixes the language of the answers, and a
+adds sections of your application (a catalog, rules of your domain), `ChatOptions.ReplyLanguage` (`de`, or `German`) fixes the language of the answers, and a
 `ChatCitationFormatter` decides how passages are named in the prompt and how `ChatOrchestrator.FormatAnswer` writes the citations of an answer.
-Without them the prompt stays as it is. The engine's own texts are in `ChatOptions.Prompts`; if you have complete rules of your own, begin with
+Without them the prompt stays as it is, and each question is answered in its own language. When `ChatModelInfo.SupportedReplyLanguages` lists what the
+model can answer in, a turn in another language fails with `ChatLanguageUnsupported`. The engine's own texts are in `ChatOptions.Prompts`; if you have complete rules of your own, begin with
 `ChatPromptProfile.Blank`, so that no rule stands in the prompt twice:
 
 <!-- snippet: params IChatModel model -->

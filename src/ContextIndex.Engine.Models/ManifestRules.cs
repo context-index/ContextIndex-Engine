@@ -69,6 +69,10 @@ internal static partial class ManifestRules
         {
             throw ModelException.InvalidManifest("a number of the chat model is not possible");
         }
+        if (!LanguageTags.IsList(manifest.Chat?.SupportedReplyLanguages))
+        {
+            throw ModelException.InvalidManifest("the reply languages of the chat model are not a list of different language tags");
+        }
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { RecordFileName };
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long total = 0;

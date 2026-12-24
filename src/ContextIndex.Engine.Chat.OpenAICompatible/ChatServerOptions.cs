@@ -59,6 +59,12 @@ public abstract record ChatServerOptions
     public int ImageTokens { get; init; } = 1024;
 
     /// <summary>
+    /// The languages the model can answer in (<see cref="ChatModelInfo.SupportedReplyLanguages"/>), as language tags such as <c>de</c> or <c>pt-BR</c>,
+    /// as its publisher states them. The server is not asked. Null: every language is accepted.
+    /// </summary>
+    public IReadOnlyList<string>? SupportedReplyLanguages { get; init; }
+
+    /// <summary>
     /// Counts the tokens of a text with the tokenizer of the model; it is used by several answers at once. Null: an estimate that is too high
     /// for most texts, so less of the context window is used.
     /// </summary>
@@ -107,6 +113,7 @@ public abstract record ChatServerOptions
         }
         ArgumentOutOfRangeException.ThrowIfLessThan(ContextTokens, 64);
         ArgumentOutOfRangeException.ThrowIfNegative(ImageTokens);
+        LanguageTags.CheckList(SupportedReplyLanguages, nameof(SupportedReplyLanguages));
         ArgumentOutOfRangeException.ThrowIfNegative(MaxRetries);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(MaxRetries, 10);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxResponseBytes, 1);
@@ -132,6 +139,7 @@ public abstract record ChatServerOptions
         SupportsReasoning = SupportsReasoning,
         SupportsImages = SupportsImages,
         ImageTokens = SupportsImages ? ImageTokens : 0,
+        SupportedReplyLanguages = SupportedReplyLanguages?.ToArray(),
         // The chat template is on the server and cannot be measured: what the templates of common models add, rounded up.
         ToolPromptTokens = SupportsTools ? 256 : 0,
         ToolOverheadTokens = SupportsTools ? 32 : 0,
