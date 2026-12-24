@@ -16,7 +16,6 @@ internal sealed class PagedListing(IPagedSourceConnector connector) : ISourceCon
     private readonly Dictionary<string, SourceEntry> _entries = new(StringComparer.Ordinal);
     private readonly HashSet<string> _keptKeys = new(StringComparer.Ordinal);
     private IAsyncEnumerator<SourcePage>? _pages;
-    private int _listed;
     private int _known;
 
     public string Id => connector.Id;
@@ -27,8 +26,14 @@ internal sealed class PagedListing(IPagedSourceConnector connector) : ISourceCon
     /// <summary>Its number in this run, from 1.</summary>
     public int Number { get; private set; }
 
+    /// <summary>The documents listed so far.</summary>
+    public int Listed { get; private set; }
+
+    /// <summary>Called when the run begins with a page.</summary>
+    public Action? PageTaken { get; set; }
+
     /// <summary>What is known of the number of documents: what the connector said, or at least those listed so far.</summary>
-    public int Total => Math.Max(_known, _listed);
+    public int Total => Math.Max(_known, Listed);
 
     public List<SkippedSourceEntry> Skipped { get; } = [];
 
@@ -84,14 +89,15 @@ internal sealed class PagedListing(IPagedSourceConnector connector) : ISourceCon
         }
         if (page.RemainingCount is { } remaining)
         {
-            _known = _listed + remaining;
+            _known = Listed + remaining;
         }
-        _listed += page.Entries.Count;
+        Listed += page.Entries.Count;
         Skipped.AddRange(page.Skipped);
         _keptKeys.UnionWith(IndexPipeline.StillExisting(page.Skipped));
         Problems.AddRange(page.Problems);
         UnreadParts.AddRange(page.UnreadParts);
         Notices.AddRange(page.Notices);
+        PageTaken?.Invoke();
     }
 
     /// <summary>An entry of the current page.</summary>

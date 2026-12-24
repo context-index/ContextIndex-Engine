@@ -26,6 +26,13 @@ public interface IEmbeddingScheduler
     EmbeddingRoute Route(EmbeddingRouteRequest request) => EmbeddingRoute.Automatic;
 
     /// <summary>
+    /// Chooses a running batch that a free device computes as well, at the end of a run with <see cref="EmbeddingPoolPlan.RepeatLastBatches"/>: when
+    /// no passage waits any more, a device is free and a batch runs on one device only. It is asked again after every repeat, when a batch
+    /// ends, and when the devices or the plan change. Must return at once. Default: <see cref="EmbeddingRepeat.Automatic"/>.
+    /// </summary>
+    EmbeddingRepeat Repeat(EmbeddingRepeatRequest request) => EmbeddingRepeat.Automatic;
+
+    /// <summary>
     /// Called after every batch, for a scheduler that learns, also when the device failed. Not for an attempt that was cancelled. Must return at
     /// once. Default: does nothing.
     /// </summary>
@@ -83,9 +90,84 @@ public sealed record EmbeddingRouteRequest(int Texts, long Characters, IReadOnly
     /// <summary>Passages no device has started, this batch included; null while more passages may follow.</summary>
     public long? RemainingPassages { get; init; }
 
+    /// <summary>Passages that were read already and wait behind this batch. The source can have more.</summary>
+    public long QueuedPassages { get; init; }
+
+    /// <summary>
+    /// Passages without a result, this batch and the running ones included; null while more passages may follow. An application that knows how many
+    /// there are in all counts for itself.
+    /// </summary>
+    public long? UnfinishedPassages { get; init; }
+
     /// <summary>How often this batch was held already.</summary>
     public int Holds { get; init; }
 }
+
+/// <summary>Whether a running batch is computed a second time.</summary>
+public readonly record struct EmbeddingRepeat
+{
+    private EmbeddingRepeat(int? batch, string? deviceId, bool isNone, TimeSpan? askAgainAfter)
+    {
+        Batch = batch;
+        DeviceId = deviceId;
+        IsNone = isNone;
+        AskAgainAfter = askAgainAfter;
+    }
+
+    /// <summary>
+    /// The rule of the dispatcher: the fastest free device repeats the oldest batch of a slower one at once, and any other batch when it takes longer
+    /// than the free device would need. It is also the default value.
+    /// </summary>
+    public static EmbeddingRepeat Automatic => default;
+
+    /// <summary>No batch is repeated now.</summary>
+    public static EmbeddingRepeat None { get; } = new(null, null, isNone: true, null);
+
+    /// <summary>The index in <see cref="EmbeddingRepeatRequest.Batches"/>; null for the other answers.</summary>
+    public int? Batch { get; }
+
+    /// <summary>The device that computes the batch as well; null for the other answers.</summary>
+    public string? DeviceId { get; }
+
+    /// <summary>No batch is repeated now (<see cref="None"/> and <see cref="NotBefore"/>).</summary>
+    public bool IsNone { get; }
+
+    /// <summary>When the scheduler is asked again at the latest; null: only when something has changed.</summary>
+    public TimeSpan? AskAgainAfter { get; }
+
+    /// <summary>No batch is repeated now; the scheduler is asked again after this time, or earlier when something has changed.</summary>
+    /// <param name="time">Above zero. Less than 10 milliseconds counts as 10 milliseconds, more than an hour as an hour.</param>
+    public static EmbeddingRepeat NotBefore(TimeSpan time)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(time, TimeSpan.Zero);
+        return new(null, null, isNone: true, time);
+    }
+
+    /// <summary>A free device computes the batch as well. The first result is kept and the other attempt is cancelled.</summary>
+    /// <param name="batch">The index in <see cref="EmbeddingRepeatRequest.Batches"/>.</param>
+    /// <param name="deviceId">
+    /// A free device of <see cref="EmbeddingRepeatRequest.Devices"/>, not the one that has the batch, and one that takes batches of this size
+    /// (<see cref="EmbeddingPoolPlan.MaxBatchTexts"/>).
+    /// </param>
+    public static EmbeddingRepeat On(int batch, string deviceId)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(batch);
+        ArgumentException.ThrowIfNullOrEmpty(deviceId);
+        return new(batch, deviceId, isNone: false, null);
+    }
+}
+
+/// <summary>The end of a run: the batches that still run, and the state of the devices.</summary>
+/// <param name="Batches">The batches that run on one device only, the oldest one first; at least one.</param>
+/// <param name="Devices">The devices that work now, in the order of the plan, also the busy ones; at least one is free.</param>
+public sealed record EmbeddingRepeatRequest(IReadOnlyList<EmbeddingRunningBatch> Batches, IReadOnlyList<EmbeddingExecutorLoad> Devices);
+
+/// <summary>A batch that a device computes now.</summary>
+/// <param name="DeviceId">The device. It can be one that the plan does not name any more.</param>
+/// <param name="Texts">Its texts.</param>
+/// <param name="Characters">The length of these texts together.</param>
+/// <param name="Elapsed">How long the device has been working on it.</param>
+public sealed record EmbeddingRunningBatch(string DeviceId, int Texts, long Characters, TimeSpan Elapsed);
 
 /// <summary>What a device is doing.</summary>
 /// <param name="DeviceId">The device.</param>

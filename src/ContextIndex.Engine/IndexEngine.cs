@@ -123,7 +123,7 @@ public sealed class IndexEngine : IAsyncDisposable
     /// <item>With <see cref="EngineBuilder.UseEmbeddings"/> the pending passages are embedded after a completed run; the result says what came
     /// of it and the run stays completed. <see cref="IndexRunOptions.EmbedAfterEachPage"/> embeds during the run.</item>
     /// <item>With <see cref="RebuildPolicy.Automatic"/> a collection of another engine format is rebuilt instead; <paramref name="run"/> and
-    /// <paramref name="progress"/> are then not used.</item>
+    /// <paramref name="progress"/> are then not used, except <see cref="IndexRunOptions.Monitor"/>.</item>
     /// </list>
     /// </summary>
     /// <param name="collectionId">A collection of <see cref="SetCollection"/>.</param>
@@ -146,18 +146,25 @@ public sealed class IndexEngine : IAsyncDisposable
                 if (_options.Rebuild.Policy == RebuildPolicy.Automatic && store.OpenMode == StoreOpenMode.ReadWrite
                     && !IndexPipeline.IsCurrent(await CollectionVersions.ReadOrDefaultAsync(store, collectionId, token)))
                 {
-                    var rebuilt = await RunRebuildAsync(collection, store, opened, _options.Rebuild, null, token);
+                    var rebuilt = await RunRebuildAsync(collection, store, opened, _options.Rebuild with { Monitor = run?.Monitor ?? _options.Rebuild.Monitor }, null, token);
                     return rebuilt is { IsSwapped: true, Embeddings: { } embedded } ? WithEmbeddings(rebuilt.Run, embedded) : rebuilt.Run;
                 }
                 var pipeline = new IndexPipeline(store, opened, _journal, _options.Indexing);
-                var pages = _embeddings is not null && run is { EmbedAfterEachPage: true }
-                    ? new PageEmbedding(Embedder(_embeddings, store), run.PageCommitted)
+                if (_embeddings is not { } provider)
+                {
+                    return await pipeline.RunAsync(collectionId, collection.Sources, run, progress, token);
+                }
+                using var embedding = new EmbeddingAfterRun();
+                run = (run ?? new IndexRunOptions()) with { Embedding = embedding };
+                var pages = run.EmbedAfterEachPage
+                    ? new PageEmbedding((done, stored) => Embedder(provider, store, embedding.Progress, done, stored), run.PageCommitted)
                     : null;
                 var result = await pipeline.RunAsync(
-                    collectionId, collection.Sources, pages is null ? run : run! with { PageCommitted = pages.EmbedAsync }, progress, token);
-                if (_embeddings is not null && result.Run.State == IndexRunState.Completed)
+                    collectionId, collection.Sources, pages is null ? run : run with { PageCommitted = pages.EmbedAsync }, progress, token);
+                if (result.Run.State == IndexRunState.Completed)
                 {
-                    result = await EmbedAsync(_embeddings, store, collectionId, result, token);
+                    result = await EmbedAsync(
+                        Embedder(provider, store, embedding.Progress, PageEmbedding.CountOf(pages?.Done), stored: null), collectionId, result, token);
                 }
                 else if (pages?.Error is { } error)
                 {
@@ -169,7 +176,8 @@ public sealed class IndexEngine : IAsyncDisposable
     }
 
     /// <summary>Embeds the new passages of a run after each of its pages (<see cref="IndexRunOptions.EmbedAfterEachPage"/>).</summary>
-    private sealed class PageEmbedding(CollectionEmbedder embedder, Func<SourcePageCommit, CancellationToken, ValueTask>? next)
+    private sealed class PageEmbedding(
+        Func<long, Action<CollectionEmbeddingResult>, CollectionEmbedder> embedderAfter, Func<SourcePageCommit, CancellationToken, ValueTask>? next)
     {
         private long _reindexed;
 
@@ -184,10 +192,13 @@ public sealed class IndexEngine : IAsyncDisposable
             if (Error is null && page.Counts.Reindexed > _reindexed)
             {
                 _reindexed = page.Counts.Reindexed;
+                var before = Done;
+                // Also what a cancelled or failed embedding stored counts.
+                void Take(CollectionEmbeddingResult embedded) => Done = before is null ? embedded : Add(before, embedded);
                 try
                 {
-                    var embedded = await embedder.RunAsync(page.CollectionId, page.RunId, cancellationToken);
-                    Done = Done is null ? embedded : Add(Done, embedded);
+                    var embedded = await embedderAfter(CountOf(before), Take).RunAsync(page.CollectionId, page.RunId, cancellationToken);
+                    Take(embedded);
                     Error = embedded.FirstError?.Code;
                 }
                 catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
@@ -200,6 +211,10 @@ public sealed class IndexEngine : IAsyncDisposable
                 await next(page, cancellationToken);
             }
         }
+
+        /// <summary>The passages an embedding is finished with.</summary>
+        public static long CountOf(CollectionEmbeddingResult? embedded) =>
+            embedded is null ? 0 : embedded.Embedded + embedded.Reused + embedded.Failed;
 
         /// <summary>Two embeddings of one run. A failed passage stays pending and the second one tries it again, so only its failures count.</summary>
         public static CollectionEmbeddingResult Add(CollectionEmbeddingResult first, CollectionEmbeddingResult? second) => second is null ? first : second with
@@ -218,14 +233,25 @@ public sealed class IndexEngine : IAsyncDisposable
         };
     }
 
-    private CollectionEmbedder Embedder(IEmbeddingProvider provider, IndexStoreBase store) => new(store, provider, new CollectionEmbedderOptions
-    {
-        Events = _options.Indexing.Runner.Events,
-        TimeProvider = _options.Indexing.Runner.TimeProvider,
-        AllowSpaceChange = _allowSpaceChange,
-        Budget = _options.Indexing.Budget,
-        Scheduler = _scheduler,
-    });
+    /// <param name="provider">The provider.</param>
+    /// <param name="store">The store.</param>
+    /// <param name="progress">Shows the run, or null.</param>
+    /// <param name="doneBefore">Passages the run embedded before.</param>
+    /// <param name="stored">Set when this embeds a page and the run goes on.</param>
+    private CollectionEmbedder Embedder(
+        IEmbeddingProvider provider, IndexStoreBase store, IndexRunReporter? progress, long doneBefore, Action<CollectionEmbeddingResult>? stored) =>
+        new(store, provider, new CollectionEmbedderOptions
+        {
+            Events = _options.Indexing.Runner.Events,
+            TimeProvider = _options.Indexing.Runner.TimeProvider,
+            AllowSpaceChange = _allowSpaceChange,
+            Budget = _options.Indexing.Budget,
+            Scheduler = _scheduler,
+            Progress = progress,
+            DoneBefore = doneBefore,
+            MoreFollows = stored is not null,
+            PageStored = stored,
+        });
 
     /// <summary>The exception text may contain a path or a passage: only a code or the type is reported.</summary>
     private static string ErrorOf(Exception exception, CancellationToken cancellationToken) =>
@@ -235,11 +261,10 @@ public sealed class IndexEngine : IAsyncDisposable
 
     /// <summary>The documents are committed already: whatever happens here becomes a warning of the run.</summary>
     private async ValueTask<IndexRunResult> EmbedAsync(
-        IEmbeddingProvider provider, IndexStoreBase store, string collectionId, IndexRunResult result, CancellationToken cancellationToken)
+        CollectionEmbedder embedder, string collectionId, IndexRunResult result, CancellationToken cancellationToken)
     {
         try
         {
-            var embedder = Embedder(provider, store);
             // On the thread pool: a local model may work synchronously.
             var embedded = await Task.Run(() => embedder.RunAsync(collectionId, result.Run.Id, cancellationToken), cancellationToken);
             return WithEmbeddings(result, embedded);

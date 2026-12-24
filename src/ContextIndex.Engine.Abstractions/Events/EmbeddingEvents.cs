@@ -35,6 +35,12 @@ public enum EmbeddingSchedulerProblem
 
     /// <summary><see cref="IEmbeddingScheduler.Route"/> named a device that is not free.</summary>
     DeviceBusy,
+
+    /// <summary><see cref="IEmbeddingScheduler.Repeat"/> threw.</summary>
+    RepeatFailed,
+
+    /// <summary><see cref="IEmbeddingScheduler.Repeat"/> named a batch that does not exist, or a device that cannot take it.</summary>
+    RepeatInvalid,
 }
 
 /// <summary>

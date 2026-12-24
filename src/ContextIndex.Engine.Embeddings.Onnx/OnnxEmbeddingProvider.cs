@@ -1496,7 +1496,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         }
     }
 
-    private static string InstructionSet() =>
+    internal static string InstructionSet() =>
         RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64"
         : Avx512F.IsSupported ? "avx512"
         : AvxVnni.IsSupported ? "avx2-vnni"

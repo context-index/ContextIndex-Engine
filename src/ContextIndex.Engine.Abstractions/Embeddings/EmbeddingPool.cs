@@ -103,7 +103,7 @@ public sealed record EmbeddingPoolDeviceUse(string DeviceId)
 /// <summary>What a scheduler decides before a run.</summary>
 /// <param name="Devices">
 /// The devices that work, at least one. Where two of them are equally suitable for a batch, the first one gets it. A device of the pool that is
-/// not listed gets work only while none of the listed ones is in the pool: it stands in for them.
+/// not listed gets work only while none of the listed ones is in the pool, or when all of them have failed: it stands in for them.
 /// </param>
 public sealed record EmbeddingPoolPlan(IReadOnlyList<EmbeddingPoolDeviceUse> Devices)
 {
@@ -116,7 +116,8 @@ public sealed record EmbeddingPoolPlan(IReadOnlyList<EmbeddingPoolDeviceUse> Dev
 
     /// <summary>
     /// When nothing waits any more, a free device also computes a batch that a slower one is still working on. The first result is kept and the
-    /// other attempt is cancelled. It shortens the end of a run and costs double work there. Default: false.
+    /// other attempt is cancelled. It shortens the end of a run and costs double work there. <see cref="IEmbeddingScheduler.Repeat"/> can choose the
+    /// batch. Default: false.
     /// </summary>
     public bool RepeatLastBatches { get; init; }
 }

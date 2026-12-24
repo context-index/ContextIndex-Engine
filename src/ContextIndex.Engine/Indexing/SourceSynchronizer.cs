@@ -66,7 +66,8 @@ public sealed record SyncOptions
 
     /// <summary>
     /// The index run the synchronisation belongs to: its store writes are measured as <see cref="EngineStage.Write"/>, and
-    /// <see cref="IndexRunner"/> publishes one <see cref="StageMeasured"/> for them when the run ends. Null: not measured.
+    /// <see cref="IndexRunner"/> publishes one <see cref="StageMeasured"/> for them when the run ends. Every finished document is reported to its
+    /// <see cref="IndexRunContext.Progress"/> (<see cref="EngineStage.Parse"/>). Null: not measured.
     /// </summary>
     public IndexRunContext? Run { get; init; }
 
@@ -478,6 +479,7 @@ public static class SourceSynchronizer
             }
             await ProcessAsync(item);
             processed++;
+            options.Run?.Progress?.Advance(EngineStage.Parse);
             pending++;
             lastKey = offered.Contains(item.Key) ? item.Key : lastKey;
             if (pending >= options.BatchSize || batchCharacters >= options.MaxBatchCharacters)

@@ -38,6 +38,7 @@
     <Project Path="tools/ContextIndex.Engine.EditionTool/ContextIndex.Engine.EditionTool.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ContextIndex.Engine.OtherApp/ContextIndex.Engine.OtherApp.csproj" />
     <Project Path="tests/ContextIndex.Engine.Tests/ContextIndex.Engine.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Analyzers.Code.Tests/ContextIndex.Engine.Analyzers.Code.Tests.csproj" />
     <Project Path="tests/ContextIndex.Engine.Analyzers.Documents.Tests/ContextIndex.Engine.Analyzers.Documents.Tests.csproj" />

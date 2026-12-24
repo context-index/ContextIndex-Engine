@@ -44,6 +44,8 @@ public sealed class IndexPipeline
     private readonly AnalyzerSet _analyzers;
     private readonly FactProducers _facts;
 
+    private static readonly EngineStage[] DocumentStages = [EngineStage.Parse, EngineStage.Chunk, EngineStage.Write];
+
     /// <summary>Creates a pipeline over an open store.</summary>
     /// <param name="store">The open store.</param>
     /// <param name="opened">What <see cref="EngineStoreOpener"/> found when it opened the store.</param>
@@ -96,7 +98,8 @@ public sealed class IndexPipeline
     {
         run ??= new IndexRunOptions();
         return await RunAsync(
-            collectionId, sources, (reports, context, token) => SyncAsync(collectionId, sources, run, progress, reports, context, token), cancellationToken);
+            collectionId, sources, (reports, context, token) => SyncAsync(collectionId, sources, run, progress, reports, context, token),
+            run.Monitor, run.Embedding, cancellationToken);
     }
 
     /// <summary>One journaled run over the sources of a collection, with other work than <see cref="SyncAsync"/>.</summary>
@@ -104,14 +107,16 @@ public sealed class IndexPipeline
         string collectionId,
         IReadOnlyList<CollectionSource> sources,
         Func<RunReports, IndexRunContext, CancellationToken, ValueTask> work,
+        IndexRunMonitor? monitor,
+        EmbeddingAfterRun? embedding,
         CancellationToken cancellationToken)
     {
         CollectionId.ThrowIfInvalid(collectionId);
         Validate(sources);
         var reports = new RunReports();
         var outcome = await Task.Run(
-            async () => await _runner.RunAsync(
-                collectionId, sources.Count == 1 ? sources[0].Id : null, (context, token) => work(reports, context, token), cancellationToken),
+            async () => await _runner.RunCoreAsync(
+                collectionId, sources.Count == 1 ? sources[0].Id : null, monitor, (context, token) => work(reports, context, token), embedding, cancellationToken),
             CancellationToken.None);
         return new IndexRunResult(outcome.Run, reports.Sources, outcome.Exception, outcome.JournalException)
         {
@@ -128,6 +133,9 @@ public sealed class IndexPipeline
         public List<SourceFailure> Failures { get; } = [];
 
         public List<RemovedSource> Removed { get; } = [];
+
+        /// <summary>Documents that the sources listed so far offer.</summary>
+        public long Offered { get; set; }
     }
 
     internal static void Validate(IReadOnlyList<CollectionSource> sources)
@@ -209,6 +217,11 @@ public sealed class IndexPipeline
         CancellationToken cancellationToken)
     {
         FileSource.ThrowIfOverlapping(sources.OfType<FileSource>());
+        var stages = _facts.IsEmpty ? DocumentStages : [.. DocumentStages, EngineStage.Facts];
+        foreach (var stage in stages)
+        {
+            context.Progress?.Expect(stage);
+        }
 
         var listed = sources.Select(source => source.Id).ToHashSet();
         var remembered = await CollectionSources.ReadAsync(_store, collectionId, cancellationToken);
@@ -217,18 +230,22 @@ public sealed class IndexPipeline
             // Before the first document is written: an interrupted run must not leave documents of a source nobody remembers.
             await CollectionSources.WriteAsync(_store, collectionId, listed.Union(remembered), cancellationToken);
         }
-        foreach (var source in sources)
+        for (var i = 0; i < sources.Count; i++)
         {
+            var source = sources[i];
             cancellationToken.ThrowIfCancellationRequested();
-            await _options.Budget.WaitAsync(WorkKind.Indexing, cancellationToken);
+            context.Progress?.SetSource(source.Id, i + 1, sources.Count);
+            await _options.Budget.WaitAsync(WorkKind.Indexing, context.Progress, cancellationToken);
             try
             {
-                reports.Sources.Add(await SyncSourceAsync(applicationId, collectionId, source, run, progress, context, cancellationToken));
+                reports.Sources.Add(await SyncSourceAsync(applicationId, collectionId, source, i == sources.Count - 1, run, progress, reports, context, cancellationToken));
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested && !IsStoreFailure(exception))
             {
                 reports.Failures.Add(new SourceFailure(source.Id, exception));
             }
+            // Here and not after the listing, so that it also holds when the last source cannot be listed.
+            context.Progress?.SetTotal(EngineStage.Parse, reports.Offered, isFinal: i == sources.Count - 1);
         }
         // Last: documents that moved from a removed source to another one are already searchable there.
         if (!run.KeepUnlistedSources)
@@ -238,6 +255,11 @@ public sealed class IndexPipeline
         if (reports.Failures.Count > 0)
         {
             ExceptionDispatchInfo.Throw(reports.Failures[0].Exception);
+        }
+        // The run may go on, with the embedding for example.
+        foreach (var stage in stages)
+        {
+            context.Progress?.EndStage(stage, RunProgressState.Completed);
         }
     }
 
@@ -269,8 +291,10 @@ public sealed class IndexPipeline
         string applicationId,
         string collectionId,
         CollectionSource source,
+        bool isLast,
         IndexRunOptions run,
         IProgress<IndexProgress>? progress,
+        RunReports reports,
         IndexRunContext context,
         CancellationToken cancellationToken)
     {
@@ -278,7 +302,7 @@ public sealed class IndexPipeline
         var connector = source.CreateConnector();
         if (connector is IPagedSourceConnector paged)
         {
-            return await SyncPagedSourceAsync(applicationId, collectionId, source, paged, maxBatchCharacters, run, progress, context, cancellationToken);
+            return await SyncPagedSourceAsync(applicationId, collectionId, source, paged, isLast, maxBatchCharacters, run, progress, reports, context, cancellationToken);
         }
         var scan = await connector.ScanAsync(cancellationToken);
         // The contract asks for this order, and the checkpoint depends on it: a connector that breaks it must not lose documents.
@@ -288,6 +312,8 @@ public sealed class IndexPipeline
         {
             byKey.TryAdd(entry.Key, entry);
         }
+        reports.Offered += entries.Length;
+        context.Progress?.SetTotal(EngineStage.Parse, reports.Offered, isLast);
         var reader = new TextDocumentReader(connector, source, _analyzers, _facts, applicationId, _options, context);
         var fingerprint = CheckpointFingerprint(reader);
         var renewal = _facts.IsEmpty ? null : await FactRenewal.BeginAsync(
@@ -315,7 +341,7 @@ public sealed class IndexPipeline
                 Run = context,
                 KeepKeys = StillExisting(scan.Skipped),
                 ResumeAfterKey = resumes ? checkpoint!.Key : null,
-                Pause = token => _options.Budget.WaitAsync(WorkKind.Indexing, token),
+                Pause = token => _options.Budget.WaitAsync(WorkKind.Indexing, context.Progress, token),
                 MaxBatchCharacters = maxBatchCharacters,
                 Committed = async (commit, token) =>
                 {
@@ -354,13 +380,21 @@ public sealed class IndexPipeline
         string collectionId,
         CollectionSource source,
         IPagedSourceConnector connector,
+        bool isLast,
         long maxBatchCharacters,
         IndexRunOptions run,
         IProgress<IndexProgress>? progress,
+        RunReports reports,
         IndexRunContext context,
         CancellationToken cancellationToken)
     {
         await using var listing = new PagedListing(connector);
+        var offeredBefore = reports.Offered;
+        listing.PageTaken = () =>
+        {
+            reports.Offered = offeredBefore + listing.Listed;
+            context.Progress?.SetTotal(EngineStage.Parse, offeredBefore + listing.Total, isLast && listing.Page.NextCursor is null);
+        };
         var reader = new TextDocumentReader(listing, source, _analyzers, _facts, applicationId, _options, context);
         // A cursor means nothing to another connector.
         var work = new RunCheckpoint(collectionId, CheckpointFingerprint(reader) + "|pages:" + connector.Id, run.IgnoreChangeTokens, "");
@@ -392,7 +426,7 @@ public sealed class IndexPipeline
                     BatchSize = _options.BatchSize,
                     Events = _options.Runner.Events,
                     Run = context,
-                    Pause = token => _options.Budget.WaitAsync(WorkKind.Indexing, token),
+                    Pause = token => _options.Budget.WaitAsync(WorkKind.Indexing, context.Progress, token),
                     MaxBatchCharacters = maxBatchCharacters,
                     Committed = (commit, _) =>
                     {

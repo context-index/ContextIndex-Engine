@@ -56,7 +56,7 @@ public sealed record IndexPipelineOptions
     /// </summary>
     public int MaxFactsPerDocument { get; init; } = 50_000;
 
-    /// <summary>Keeps a second run away from a collection. Default: inside this process.</summary>
+    /// <summary>Keeps a second run away from a collection. Default: inside this process; <see cref="FileWriteLease"/>: in all processes.</summary>
     public IWriteLease WriteLease { get; init; } = InProcessWriteLease.Instance;
 
     /// <summary>Events, clock and journal timeout of the runs.</summary>
@@ -98,6 +98,16 @@ public sealed record IndexRunOptions
     /// </summary>
     public Func<SourcePageCommit, CancellationToken, ValueTask>? PageCommitted { get; init; }
 
+    /// <summary>
+    /// Shows the run while it works: stages, counts, workers and devices. With <see cref="EngineBuilder.UseEmbeddings"/> it also shows the embedding
+    /// after the run. It shows one run at a time: a run whose monitor is in use throws <see cref="InvalidOperationException"/> and does not
+    /// start. Null: nobody watches.
+    /// </summary>
+    public IndexRunMonitor? Monitor { get; init; }
+
+    /// <summary>Set when the engine embeds after the run; the monitor then shows both as one.</summary>
+    internal EmbeddingAfterRun? Embedding { get; init; }
+
     /// <summary>Lists paged sources from their first page and stores no cursor: a rebuild must see every document.</summary>
     internal bool ListsFromFirstPage { get; init; }
 }
@@ -111,7 +121,7 @@ public sealed record IndexRunOptions
 /// <param name="Counts">What the run did so far, over all its sources.</param>
 public sealed record SourcePageCommit(Guid RunId, string CollectionId, Guid SourceId, int Page, bool IsLast, RunCounts Counts);
 
-/// <summary>How far a run is. Reported after every commit.</summary>
+/// <summary>How far a run is. Reported after every commit; <see cref="IndexRunOptions.Monitor"/> also shows what happens in between.</summary>
 /// <param name="RunId">The run (<see cref="IndexRun.Id"/>).</param>
 /// <param name="SourceId">The source it works on.</param>
 /// <param name="Processed">Documents of this source that are done.</param>

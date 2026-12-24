@@ -533,6 +533,34 @@ public abstract class PagedSourceTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task The_monitor_shows_the_pages_and_their_embedding_as_one_run()
+    {
+        _connector.With("a b", "c", "d");
+        _connector.Shape = (index, page) => new SourcePage(page.Entries, page.NextCursor) { RemainingCount = index == 0 ? 4 : null };
+        await using var engine = await EngineAsync(new CountingProvider());
+        var monitor = new IndexRunMonitor();
+        var steps = new List<(long, long?, bool, long, bool)>();
+        var run = new IndexRunOptions
+        {
+            Monitor = monitor,
+            EmbedAfterEachPage = true,
+            PageCommitted = (_, _) =>
+            {
+                var now = monitor.GetSnapshot();
+                var (parse, embed) = (now.Find(EngineStage.Parse)!, now.Find(EngineStage.Embed)!);
+                steps.Add((parse.Done, parse.Total, parse.IsTotalFinal, embed.Done, embed.IsTotalFinal));
+                return ValueTask.CompletedTask;
+            },
+        };
+        Completed(await engine.SyncAsync(CollectionA, run: run, cancellationToken: Ct));
+        Assert.Equal([(2, 4, false, 2, false), (3, 4, false, 3, false), (4, 4, true, 4, false)], steps);
+        var end = monitor.GetSnapshot();
+        Assert.Equal(RunProgressState.Completed, end.State);
+        var embedding = end.Find(EngineStage.Embed)!;
+        Assert.Equal((RunProgressState.Completed, 4L, 4L, true), (embedding.State, embedding.Done, embedding.Total!.Value, embedding.IsTotalFinal));
+    }
+
+    [Fact]
     public async Task An_interrupted_run_keeps_the_vectors_of_its_pages()
     {
         _connector.With("a b", "c");

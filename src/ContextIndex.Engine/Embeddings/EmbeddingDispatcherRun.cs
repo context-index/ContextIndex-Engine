@@ -7,6 +7,7 @@ using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Resources;
+using ContextIndex.Engine.Runs;
 
 namespace ContextIndex.Engine.Embeddings;
 
@@ -30,6 +31,9 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
     /// <summary>How long a scheduler can hold a batch.</summary>
     internal static readonly TimeSpan HoldTime = TimeSpan.FromSeconds(2);
 
+    /// <summary>A scheduler is not asked for a repeat more often than this while nothing changes.</summary>
+    internal static readonly TimeSpan ShortestRepeatWait = TimeSpan.FromMilliseconds(10);
+
     private static readonly TimeSpan ShortestWait = TimeSpan.FromMilliseconds(1);
     private static readonly TimeSpan LongestWait = TimeSpan.FromHours(1);
 
@@ -43,12 +47,6 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
     private readonly IAsyncEnumerable<EmbeddingWork> _work;
     private readonly TimeProvider _time;
     private readonly long _origin;
-    private readonly int _batchTexts;
-    private readonly long _maxTexts;
-    private readonly bool _repeats;
-
-    /// <summary>Those of the plan, then those that stood in for them.</summary>
-    private Device[] _devices;
 
     private readonly CancellationTokenSource _stop;
     private readonly Channel<Action> _inbox = Channel.CreateUnbounded<Action>(new UnboundedChannelOptions { SingleReader = true });
@@ -56,7 +54,14 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         Channel.CreateUnbounded<EmbeddedWork[]>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
     private readonly Task _loop;
 
-    // Owned by the loop from here on.
+    // Owned by the loop from here on. First what comes from the plan (UsePlan).
+    private int _batchTexts;
+    private long _maxTexts;
+    private bool _repeats;
+
+    /// <summary>Those of the plan, then those that stood in for them or were in an earlier plan.</summary>
+    private Device[] _devices = [];
+
     private readonly LinkedList<EmbeddingWork> _waiting = new();
     private readonly List<Attempt> _attempts = [];
     private readonly HashSet<EmbeddingSchedulerProblem> _reported = [];
@@ -100,16 +105,9 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         _work = work;
         _time = options.TimeProvider;
         _origin = _time.GetTimestamp();
-        _batchTexts = Math.Clamp(plan.BatchTexts ?? DefaultBatchTexts, 1, MaxBatchTexts);
+        UsePlan(plan);
         _measuring = (scheduler as FastDeviceScheduler)?.BeginRun(plan, _batchTexts, _time);
         _scheduler = _measuring ?? scheduler;
-        _maxTexts = (long)options.MaxWaitingBatches * _batchTexts;
-        _repeats = plan.RepeatLastBatches;
-        _devices =
-        [
-            .. plan.Devices.Select(device => device.DeviceId).Distinct(StringComparer.Ordinal).Select(id =>
-                new Device(id, plan.MaxBatchTexts.TryGetValue(id, out var texts) ? Math.Clamp(texts, 1, _batchTexts) : _batchTexts)),
-        ];
         _stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _loop = Task.Run(LoopAsync, CancellationToken.None);
     }
@@ -126,6 +124,41 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
 
     /// <summary>The caller is done with this many results, so as many texts can be read.</summary>
     public void Taken(int texts) => Post(() => _untakenTexts -= texts);
+
+    /// <summary>The run goes on with another plan. After its end this does nothing.</summary>
+    public void ChangePlan(EmbeddingPoolPlan plan) => Post(() =>
+    {
+        UsePlan(plan);
+        _measuring?.ChangePlan(plan, _batchTexts);
+        _held = false;
+    });
+
+    /// <summary>Takes over a plan. What is known about a device that was there before stays, above all that it failed.</summary>
+    private void UsePlan(EmbeddingPoolPlan plan)
+    {
+        _batchTexts = Math.Clamp(plan.BatchTexts ?? DefaultBatchTexts, 1, MaxBatchTexts);
+        _maxTexts = (long)_options.MaxWaitingBatches * _batchTexts;
+        _repeats = plan.RepeatLastBatches;
+        var planned = new List<Device>();
+        foreach (var id in plan.Devices.Select(device => device.DeviceId).Distinct(StringComparer.Ordinal))
+        {
+            var device = Array.Find(_devices, known => known.Id == id) ?? new Device(id);
+            device.MaxTexts = plan.MaxBatchTexts.TryGetValue(id, out var texts) ? Math.Clamp(texts, 1, _batchTexts) : _batchTexts;
+            device.IsStandIn = false;
+            device.WasPlanned = true;
+            planned.Add(device);
+        }
+        var others = Array.FindAll(_devices, device => !planned.Contains(device));
+        foreach (var device in others)
+        {
+            device.IsStandIn = true;
+            if (!device.WasPlanned)
+            {
+                device.MaxTexts = _batchTexts;
+            }
+        }
+        _devices = [.. planned, .. others];
+    }
 
     /// <summary>Stops the run and waits until nothing of it is running any more.</summary>
     public async ValueTask DisposeAsync()
@@ -216,12 +249,13 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         var executors = _pool.Executors;
         if (!executors.Any(executor => Array.Exists(_devices, device => device is { IsStandIn: false, State: EmbeddingDeviceState.Active } && device.Id == executor.DeviceId)))
         {
-            // None of the plan is there, for example because a limit forbids them all: the pool may have put another one in their place.
+            // None of the plan is there, for example because a limit forbids them all: the pool may have put another one in their place, or those of an
+            // earlier plan are still there.
             _devices =
             [
                 .. _devices,
                 .. executors.Select(executor => executor.DeviceId).Distinct(StringComparer.Ordinal)
-                    .Where(id => !Array.Exists(_devices, device => device.Id == id)).Select(id => new Device(id, _batchTexts) { IsStandIn = true }),
+                    .Where(id => !Array.Exists(_devices, device => device.Id == id)).Select(id => new Device(id) { MaxTexts = _batchTexts, IsStandIn = true }),
             ];
         }
         else
@@ -378,7 +412,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         {
             return false;
         }
-        var wait = _options.Budget.WaitAsync(WorkKind.Embedding, _stop.Token);
+        var wait = _options.Budget.WaitAsync(WorkKind.Embedding, _options.Progress, _stop.Token);
         if (wait.IsCompletedSuccessfully)
         {
             wait.GetAwaiter().GetResult();
@@ -424,16 +458,14 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         {
             route = _scheduler.Route(new EmbeddingRouteRequest(
                 count,
-                _waiting.Take(count).Sum(item => (long)item.Text.Length),
-                [
-                    .. _devices.Where(device => device.Executor is not null).Select(device =>
-                        new EmbeddingExecutorLoad(device.Id, device.Executor!.Info.Kind, device.Running, device.Places)
-                        {
-                            PassagesPerSecond = device.Speed,
-                        }),
-                ])
+                CharactersOf(_waiting.Take(count)),
+                GetLoads())
             {
                 RemainingPassages = _ended ? _waiting.Count : null,
+                QueuedPassages = _waiting.Count - count,
+                UnfinishedPassages = _ended
+                    ? _waiting.Count + _attempts.Where(attempt => !attempt.Abandoned).Select(attempt => attempt.Batch).Distinct().Sum(batch => (long)batch.Items.Length)
+                    : null,
                 Holds = _holds,
             });
         }
@@ -469,6 +501,14 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         return automatic;
     }
 
+    private static long CharactersOf(IEnumerable<EmbeddingWork> items) => items.Sum(item => (long)item.Text.Length);
+
+    private EmbeddingExecutorLoad[] GetLoads() =>
+    [
+        .. _devices.Where(device => device.Executor is not null).Select(device =>
+            new EmbeddingExecutorLoad(device.Id, device.Executor!.Info.Kind, device.Running, device.Places) { PassagesPerSecond = device.Speed }),
+    ];
+
     private void EndHold()
     {
         _held = false;
@@ -484,16 +524,62 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         }
     }
 
+    /// <summary>Lets a free device compute a running batch as well, as the scheduler says. False: nothing is repeated now.</summary>
+    private bool RepeatBatch()
+    {
+        var open = _attempts.FindAll(attempt => !attempt.Abandoned && attempt.Batch.Attempts == 1);
+        if (open.Count == 0 || !MayRunAnother() || !Array.Exists(_devices, device => device.IsFree))
+        {
+            return false;
+        }
+        EmbeddingRepeat repeat;
+        try
+        {
+            var now = Now;
+            repeat = _scheduler.Repeat(new EmbeddingRepeatRequest(
+                [
+                    .. open.Select(attempt => new EmbeddingRunningBatch(
+                        attempt.Device.Id, attempt.Batch.Items.Length, CharactersOf(attempt.Batch.Items), now - attempt.Started)),
+                ],
+                GetLoads()));
+        }
+        catch (Exception exception)
+        {
+            Report(EmbeddingSchedulerProblem.RepeatFailed, exception.GetType().Name);
+            return RepeatOldestBatch();
+        }
+        if (repeat.IsNone)
+        {
+            if (repeat.AskAgainAfter is { } wait)
+            {
+                _repeatAt = _now + (wait < ShortestRepeatWait ? ShortestRepeatWait : wait > LongestWait ? LongestWait : wait);
+            }
+            return false;
+        }
+        if (repeat.Batch is not { } index)
+        {
+            return RepeatOldestBatch();
+        }
+        if (index >= open.Count || Array.Find(_devices, device => device.IsFree && device.Id == repeat.DeviceId) is not { } chosen
+            || open[index].Device == chosen || open[index].Batch.Items.Length > chosen.MaxTexts)
+        {
+            Report(EmbeddingSchedulerProblem.RepeatInvalid, EngineMessageCodes.EmbeddingSchedulerFailed);
+            return RepeatOldestBatch();
+        }
+        if (!MayStart())
+        {
+            return false;
+        }
+        Start(chosen, open[index].Batch);
+        return true;
+    }
+
     /// <summary>
     /// Lets the fastest free device compute the oldest batch of a slower one as well. A device that is not known to be slower gets as long as the free
     /// one would need: then it hangs, or is slower than it was.
     /// </summary>
-    private bool RepeatBatch()
+    private bool RepeatOldestBatch()
     {
-        if (!MayRunAnother())
-        {
-            return false;
-        }
         foreach (var device in _devices.Where(free => free is { IsFree: true, Speed: not null }).OrderByDescending(free => free.Speed))
         {
             foreach (var attempt in _attempts)
@@ -528,6 +614,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         batch.Attempts++;
         device.Begin(attempt.Started);
         _attempts.Add(attempt);
+        _options.Progress?.Enter(EngineStage.Embed, device.Id);
         var executor = device.Executor!;
         // On the thread pool: an executor may compute before it returns its task.
         attempt.Task = Task.Run(() => ComputeAsync(attempt, executor), CancellationToken.None);
@@ -540,7 +627,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         Exception? error = null;
         try
         {
-            var results = await executor.EmbedPassagesAsync(Array.ConvertAll(items, item => item.Text), attempt.Stop.Token);
+            var results = await EmbedAsync(executor, Array.ConvertAll(items, item => item.Text), attempt.Stop.Token);
             if (results.Count != items.Length)
             {
                 throw new InvalidOperationException("The device returned another number of results than texts.");
@@ -560,12 +647,32 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         Post(() => OnEnded(attempt, done, error, ended));
     }
 
+    /// <summary>One call, and a second one when the first has failed and the options allow it. The device stays occupied in between.</summary>
+    private async ValueTask<IReadOnlyList<EmbeddingResult>> EmbedAsync(IEmbeddingExecutor executor, string[] texts, CancellationToken cancellationToken)
+    {
+        if (_options.DeviceRetryDelay is not { } delay)
+        {
+            return await executor.EmbedPassagesAsync(texts, cancellationToken);
+        }
+        try
+        {
+            return await executor.EmbedPassagesAsync(texts, cancellationToken);
+        }
+        catch (Exception exception) when (
+            !cancellationToken.IsCancellationRequested && exception is not EmbeddingException { ErrorCode: EngineMessageCodes.EmbeddingDeviceLost })
+        {
+            await Task.Delay(delay, _time, cancellationToken);
+        }
+        return await executor.EmbedPassagesAsync(texts, cancellationToken);
+    }
+
     private void OnEnded(Attempt attempt, EmbeddedWork[]? done, Exception? error, TimeSpan ended)
     {
         var (batch, device) = (attempt.Batch, attempt.Device);
         _attempts.Remove(attempt);
         batch.Attempts--;
         device.End(ended);
+        _options.Progress?.Leave(EngineStage.Embed, device.Id);
         _held = false;
         if (attempt.Abandoned)
         {
@@ -587,6 +694,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
                     ? EmbeddingDeviceState.Lost
                     : EmbeddingDeviceState.Failed;
             }
+            _options.Progress?.SetDeviceState(device.Id, device.State);
             _lastFailure = failure;
             if (batch.Attempts == 0)
             {
@@ -610,7 +718,9 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         _untakenTexts += done.Length;
         _results.Writer.TryWrite(done);
         var tokens = done.Sum(item => (long)item.Result.Tokens);
-        device.Count(done.Length, done.Count(item => item.Result.Error is null), tokens);
+        var passages = done.Count(item => item.Result.Error is null);
+        device.Count(done.Length, passages, tokens);
+        _options.Progress?.AdvanceDevice(device.Id, passages);
         Tell(new EmbeddingBatchCompletion(device.Id, done.Length, tokens, duration, null));
     }
 
@@ -669,6 +779,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         foreach (var attempt in _attempts)
         {
             attempt.Device.End(now);
+            _options.Progress?.Leave(EngineStage.Embed, attempt.Device.Id);
         }
         PublishDevices();
         if (_source is not null)
@@ -694,6 +805,7 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         DeviceWork = work.AsReadOnly();
         foreach (var device in work)
         {
+            _options.Progress?.SetDeviceState(device.DeviceId, device.State);
             _options.Events?.Publish(new EmbeddingDeviceMeasured(device.DeviceId, device.Passages, device.Tokens, device.Busy, device.State));
         }
     }
@@ -704,18 +816,21 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
     private static EmbeddingException Unavailable(string error, Exception? cause) =>
         new(EngineMessage.Create(EngineMessageCodes.EmbeddingDeviceUnavailable, ("Error", error)), cause);
 
-    /// <summary>A device of the plan in this run.</summary>
-    private sealed class Device(string id, int maxTexts)
+    /// <summary>A device in this run.</summary>
+    private sealed class Device(string id)
     {
         private TimeSpan _busySince;
         private long _texts;
 
         public string Id { get; } = id;
 
-        public int MaxTexts { get; } = maxTexts;
+        /// <summary>By the last plan that named it. One that no plan ever named has the size of the current plan.</summary>
+        public int MaxTexts { get; set; }
 
-        /// <summary>The plan does not name it.</summary>
-        public bool IsStandIn { get; init; }
+        /// <summary>The current plan does not name it.</summary>
+        public bool IsStandIn { get; set; }
+
+        public bool WasPlanned { get; set; }
 
         /// <summary>Null while the device is not in the pool.</summary>
         public IEmbeddingExecutor? Executor { get; set; }
