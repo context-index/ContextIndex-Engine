@@ -75,6 +75,12 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   An application that stores it knows when to check again. The driver is known for DirectML devices only (`docs/LIMITS.md`).
 - **`EmbeddingProbeRecord.CompareWith`** compares two records, for example of two devices, without opening one.
 
+### Addresses of the web search
+
+- Addresses of the web search (`ContextIndex.Engine.WebSearch`): `ConnectionFilter` of `WebPageFetcherOptions` and `SearxngOptions` lets the application
+  refuse connections the address rules allow, also after redirects. It cannot open an address they refuse. `WebAddresses.IsPublic` is the
+  rule for connections an application opens itself. The defaults are as before: only public addresses. `docs/PACKAGES.md`, "Web search".
+
 ### Protection of stored values
 
 - **`ValueProtectingIndexStore.Options`** (`ContextIndex.Engine.Abstractions`, `ValueProtectionOptions`): also encrypts the vectors, the values of

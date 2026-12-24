@@ -2260,6 +2260,13 @@ allows requests to this host and port, also in the own network. Redirects of the
   that changes its address between check and use (DNS rebinding) therefore gains nothing.
 - A host name in `InternalTargets` opens loopback and private addresses, never link-local ones and metadata services. An IP address opens
   exactly itself. There are no wildcards and no ranges.
+- `ConnectionFilter` of `WebPageFetcherOptions` and `SearxngOptions` lets the application refuse connections the rules allow, for example to public
+  addresses of its own company. It gets host, port and address of every new connection, also after a redirect, and can only refuse
+  (`WebAddressBlocked`); `InternalTargets` is what opens a server. When it throws, nothing is connected (`WebRequestFailed`).
+- `SearxngOptions.BaseUrl` may lie in the own network. If somebody names it who may not decide that, set
+  `ConnectionFilter = target => WebAddresses.IsPublic(target.Address)`.
+- `WebAddresses.IsPublic(address)` is the same rule for the connections an application opens itself. Check in
+  `SocketsHttpHandler.ConnectCallback` and connect to the checked address, not to the name; turn the proxy off (`UseProxy = false`).
 - No proxy is used, because it would resolve the name itself. On a computer that reaches the internet only through a proxy, pages cannot be read.
 
 **Limits of the page fetcher**

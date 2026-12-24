@@ -44,6 +44,16 @@ public sealed record WebPageFetcherOptions(string UserAgent)
     /// <summary>Finds the addresses of host names; null: the operating system.</summary>
     public IWebHostResolver? Resolver { get; init; }
 
+    /// <summary>
+    /// Asked before every new connection, also after a redirect, for each address the rules allow; false refuses it. It can only refuse: an
+    /// address that is not public needs <see cref="InternalTargets"/>. Null: the rules decide alone.
+    /// </summary>
+    /// <remarks>
+    /// A connection can serve several requests to its host for up to five minutes; they are not asked about again. The function must be fast and
+    /// thread-safe. When it throws, nothing is connected and the request fails.
+    /// </remarks>
+    public Func<WebConnectionTarget, bool>? ConnectionFilter { get; init; }
+
     /// <summary>Receives one <see cref="WebOperationMeasured"/> per page.</summary>
     public IEngineEventSink? Events { get; init; }
 
@@ -88,6 +98,7 @@ public sealed class WebPageFetcher : IWebPageFetcher, IDisposable
             AllowHttp = options.AllowHttp,
             InternalTargets = options.InternalTargets,
             Resolver = options.Resolver,
+            ConnectionFilter = options.ConnectionFilter,
             Events = options.Events,
             TimeProvider = options.TimeProvider,
             Connector = connector,
