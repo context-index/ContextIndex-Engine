@@ -34,7 +34,7 @@ public sealed class ValueProtectionOptionsTests : StoreTestBase<FullyProtectedSt
         await WriteAsync(store, Doc("a", ["one", "two", "three"]));
         // Also what a store may refuse: the numbers it gets are always finite.
         float[][] vectors = [[1f, -2.5f, float.Epsilon], [float.NaN, float.PositiveInfinity, -0f], [.. Enumerable.Range(0, 1_024).Select(i => i / 7f)]];
-        await EmbedInOrderAsync(store, vectors);
+        await KnownVectors.EmbedAsync(store, CollectionA, Model, vectors);
 
         await using var plain = await OpenPlainAsync();
         var stored = (await plain.ReadVectorsAsync(CollectionA, Model, null, 10, Ct)).Items;
@@ -65,7 +65,7 @@ public sealed class ValueProtectionOptionsTests : StoreTestBase<FullyProtectedSt
     {
         var store = await OpenStoreAsync();
         await WriteAsync(store, Doc("a", ["one", "two"]));
-        await EmbedInOrderAsync(store, [1, 2, 3], [1, 2, 3]);
+        await KnownVectors.EmbedAsync(store, CollectionA, Model, [1, 2, 3], [1, 2, 3]);
         await using var plain = await OpenPlainAsync();
         var stored = (await plain.ReadVectorsAsync(CollectionA, Model, null, 10, Ct)).Items;
         Assert.NotEqual(stored[0].Vector.ToArray(), stored[1].Vector.ToArray());
@@ -232,7 +232,7 @@ public sealed class ValueProtectionOptionsTests : StoreTestBase<FullyProtectedSt
         await store.OpenAsync(cancellationToken: Ct);
         await store.SetMetaAsync("name", "value", Ct);
         await WriteAsync(store, Doc("a", "one"));
-        await EmbedInOrderAsync(store, [1, 2]);
+        await KnownVectors.EmbedAsync(store, CollectionA, Model, [1, 2]);
         Assert.Equal("value", await store.GetMetaAsync("name", Ct));
         Assert.Equal("a", (await store.FindDocumentAsync(CollectionA, SourceA, "a", Ct))!.Key);
         Assert.Equal([1f, 2f], Assert.Single((await store.ReadVectorsAsync(CollectionA, Model, null, 10, Ct)).Items).Vector.ToArray());

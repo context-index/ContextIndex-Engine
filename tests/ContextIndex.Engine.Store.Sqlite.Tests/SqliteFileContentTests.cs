@@ -45,7 +45,7 @@ public sealed class SqliteFileContentTests : StoreTestBase<FullyProtectedStoreFa
             await store.OpenAsync(cancellationToken: Ct);
             await store.SetMetaAsync("checkpoint", $"folder/{Secret}-key.md", Ct);
             await WriteAsync(store, document);
-            await EmbedInOrderAsync(store, vector);
+            await KnownVectors.EmbedAsync(store, CollectionA, Model, vector);
             await store.ReplaceGraphAsync(CollectionA, new GraphData(
                 [new GraphNode("1", "file", $"{Secret} node") { SourceId = SourceA, DocumentKey = document.Key }], []), Ct);
             Assert.Equal(document.Key, Assert.Single(await store.KeywordSearchAsync(

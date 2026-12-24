@@ -16,3 +16,13 @@ public sealed class ProtectedPostgreSqlStoreOptionalContractTests : OptionalStor
 
 /// <summary>Hybrid search with PostgreSQL's full-text and vector search over protected values.</summary>
 public sealed class ProtectedPostgreSqlHybridSearchTests : HybridSearchTests<ProtectedStoreFactory<PostgreSqlStoreFactory>>;
+
+/// <summary>REQUIRED contract tests with vectors, meta values and document keys protected too.</summary>
+public sealed class FullyProtectedPostgreSqlRequiredContractTests : RequiredStoreContractTests<FullyProtectedStoreFactory<PostgreSqlStoreFactory>>;
+
+/// <summary>OPTIONAL contract tests with vectors, meta values and document keys protected too.</summary>
+[Collection(nameof(MemoryMeasurement))]
+public sealed class FullyProtectedPostgreSqlOptionalContractTests : OptionalStoreContractTests<FullyProtectedStoreFactory<PostgreSqlStoreFactory>>;
+
+/// <summary>Hybrid search over PostgreSQL that keeps opaque vectors: the engine ranks them in memory.</summary>
+public sealed class FullyProtectedPostgreSqlHybridSearchTests : HybridSearchTests<FullyProtectedStoreFactory<PostgreSqlStoreFactory>>;

@@ -59,3 +59,16 @@ public sealed class FullyProtectedStoreFactory<TInner> : ProtectedStoreFactory<T
 
     public override ValueProtectionOptions Options => Everything;
 }
+
+/// <summary>Known vectors for the tests of protected stores.</summary>
+internal static class KnownVectors
+{
+    /// <summary>Stores one vector per pending passage of a collection, in the order of the passage ids.</summary>
+    public static async Task EmbedAsync(IndexStoreBase store, string collectionId, string model, params float[][] vectors)
+    {
+        var pending = (await store.GetPendingEmbeddingsPageAsync(collectionId, model, null, 100, TestContext.Current.CancellationToken)).Items;
+        Assert.Equal(vectors.Length, pending.Count);
+        await store.StoreEmbeddingsAsync(
+            collectionId, model, [.. pending.Select((item, i) => new ChunkEmbedding(item.ChunkId, vectors[i]))], TestContext.Current.CancellationToken);
+    }
+}
