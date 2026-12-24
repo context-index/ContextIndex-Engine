@@ -15,7 +15,8 @@ using UglyToad.PdfPig.Writer;
 namespace ContextIndex.Engine.Analyzers.Pdf.Tests;
 
 /// <summary>
-/// What a helper process costs: the parts of one document, and a folder of 200 files of 5 pages. Opt-in
+/// What a helper process costs: the parts of one document, a folder of 200 files of 5 pages, and the time per document for values of
+/// <see cref="PdfAnalyzerOptions.MaxDocumentsPerHelper"/> (the measurement behind its default). Opt-in
 /// (CONTEXTINDEX_ENGINE_PDF_BENCH=1), best in Release; the numbers also go to contextindex-engine-pdf-throughput.txt in the temporary folder.
 /// </summary>
 public sealed class PdfThroughputTests(ITestOutputHelper output)
@@ -65,14 +66,70 @@ public sealed class PdfThroughputTests(ITestOutputHelper output)
 #else
         Write($"Release build, {Environment.ProcessorCount} logical processors, {RuntimeInformationText()}");
 #endif
-        await PartsAsync(files);
+        await PartsAsync(files, pages: 5);
         foreach (var helpers in new[] { 2, 4 })
         {
-            await FolderAsync(files, new PdfAnalyzerOptions { MaxHelpers = helpers }, $"one process per file, {helpers} helpers");
+            await FolderAsync(
+                files, new PdfAnalyzerOptions { MaxHelpers = helpers, MaxDocumentsPerHelper = 1 }, $"one process per file, {helpers} helpers");
             await FolderAsync(
                 files, new PdfAnalyzerOptions { MaxHelpers = helpers, MaxDocumentsPerHelper = 100 }, $"100 files per process, {helpers} helpers");
         }
         await File.WriteAllLinesAsync(Path.Combine(Path.GetTempPath(), "contextindex-engine-pdf-throughput.txt"), _lines, Ct);
+    }
+
+    [Fact]
+    public async Task The_time_per_document_for_each_number_of_documents_per_helper()
+    {
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("CONTEXTINDEX_ENGINE_PDF_BENCH") == "1", "Set CONTEXTINDEX_ENGINE_PDF_BENCH=1 to measure.");
+        const int Documents = 128;
+        const int Rounds = 3;
+        Write($"{Environment.ProcessorCount} logical processors, {RuntimeInformationText()}, {Documents} documents, median of {Rounds} rounds");
+        (string Name, byte[][] Files, int Pages)[] kinds =
+        [
+            ("small (2 pages with text)", [.. Enumerable.Range(0, Documents).Select(i => PdfFile.Pages($"First page {i}", "", "Third page"))], 2),
+            ("manual (5 pages of 40 lines)", [.. Enumerable.Range(0, Documents).Select(Manual)], 5),
+        ];
+        foreach (var (name, files, pages) in kinds)
+        {
+            await PartsAsync(files, pages);
+            // 1 helper, one document after the other: the latency a host sees. 2 helpers, all at once: the default of MaxHelpers in a folder.
+            foreach (var helpers in new[] { 1, 2 })
+            {
+                foreach (var perHelper in new[] { 1, 2, 4, 8, 16, 32, 64, 128 })
+                {
+                    var times = new List<double>();
+                    var started = 0;
+                    for (var round = 0; round < Rounds; round++)
+                    {
+                        var analyzer = (PdfAnalyzer)Assert.Single(PdfAnalyzers.Create(
+                            new PdfAnalyzerOptions { MaxHelpers = helpers, MaxDocumentsPerHelper = perHelper }));
+                        // Ends the helper that is left waiting, so that it does not stay beside the next measurement.
+                        var time = new ManualTime();
+                        analyzer.TimeProvider = time;
+                        var watch = Stopwatch.StartNew();
+                        if (helpers == 1)
+                        {
+                            foreach (var file in files)
+                            {
+                                Assert.Equal(pages, (await ReadAsync(analyzer, file)).Pages.Count);
+                            }
+                        }
+                        else
+                        {
+                            Assert.All(await Task.WhenAll(files.Select(file => ReadAsync(analyzer, file))), d => Assert.Equal(pages, d.Pages.Count));
+                        }
+                        times.Add(watch.Elapsed.TotalMilliseconds / files.Length);
+                        started = analyzer.HelpersStarted;
+                        time.Advance(PdfAnalyzer.IdleTime);
+                    }
+                    times.Sort();
+                    Write(string.Create(CultureInfo.InvariantCulture,
+                        $"curve, {name}, {helpers} helpers, {perHelper,3} documents per helper: {times[Rounds / 2],7:0.0} ms per document "
+                        + $"(rounds {times[0]:0.0} to {times[^1]:0.0}), {started} helpers started"));
+                }
+            }
+        }
+        await File.WriteAllLinesAsync(Path.Combine(Path.GetTempPath(), "contextindex-engine-pdf-curve.txt"), _lines, Ct);
     }
 
     private static string RuntimeInformationText() => System.Runtime.InteropServices.RuntimeInformation.OSDescription;
@@ -95,7 +152,7 @@ public sealed class PdfThroughputTests(ITestOutputHelper output)
     /// One helper, by hand, as the analyzer starts it: start of the process, start of .NET up to Main, the first document (cold: PdfPig is
     /// loaded and compiled), then 19 more in the same process (warm), and the end.
     /// </summary>
-    private async Task PartsAsync(byte[][] files)
+    private async Task PartsAsync(byte[][] files, int pages)
     {
         for (var round = 1; round <= 5; round++)
         {
@@ -134,7 +191,7 @@ public sealed class PdfThroughputTests(ITestOutputHelper output)
                 var answer = new byte[BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(sizeof(long)))];
                 await output.ReadExactlyAsync(answer, Ct);
                 documents.Add(watch.Elapsed - before);
-                Assert.Equal(5, PdfText.Parse(new MemoryStream(answer))!.Pages.Count);
+                Assert.Equal(pages, PdfText.Parse(new MemoryStream(answer))!.Pages.Count);
             }
             var answered = watch.Elapsed;
             input.Close();
