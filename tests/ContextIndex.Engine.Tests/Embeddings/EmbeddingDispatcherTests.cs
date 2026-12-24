@@ -160,6 +160,55 @@ public sealed class EmbeddingDispatcherTests
     }
 
     [Fact(Timeout = Limit)]
+    public async Task While_no_device_of_the_plan_is_there_another_one_stands_in()
+    {
+        var events = new RecordingEventSink();
+        TestPool pool = null!;
+        var (planned, standIn, late) = (new TestExecutor("a"), new TestExecutor("other"), new TestExecutor("late"));
+        // The device of the plan is closed after its second batch, and comes back after the third one of the stand-in.
+        Func<EmbeddingCall, Task> before = call =>
+        {
+            if (call.Number == 2)
+            {
+                pool.Change(standIn);
+            }
+            return Task.CompletedTask;
+        };
+        planned = new TestExecutor("a", before);
+        standIn = new TestExecutor("other", call =>
+        {
+            if (call.Number == 3)
+            {
+                pool.Change(standIn, late, planned);
+            }
+            return Task.CompletedTask;
+        });
+        pool = new TestPool([planned], joining: true);
+        var dispatcher = Dispatcher(Plan(1, "a"), pool, options: new() { Events = events });
+        // One item at a time: the change of the pool is seen before the next one.
+        var work = new TestWork(40) { Before = (_, token) => Task.Delay(5, token) };
+
+        AssertEachOnce(40, await RunAsync(dispatcher, work));
+
+        Assert.InRange(standIn.Calls.Count, 3, 35);
+        Assert.InRange(planned.Calls.Count, 3, 37);
+        // It joined together with the device of the plan.
+        Assert.Empty(late.Calls);
+        Assert.Equal(["a", "other"], events.OfType<EmbeddingDeviceMeasured>().Select(device => device.DeviceId));
+        Assert.Equal(40, dispatcher.LastWork.Sum(device => device.Passages));
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_stand_in_also_takes_over_when_every_device_of_the_plan_was_lost()
+    {
+        var other = new TestExecutor("other");
+        var batches = await RunAsync(
+            Dispatcher(Plan(2, "a"), new TestPool([new TestExecutor("a", _ => throw TestExecutor.Lost()), other])), new TestWork(9));
+        AssertEachOnce(9, batches);
+        Assert.Equal(5, other.Calls.Count);
+    }
+
+    [Fact(Timeout = Limit)]
     public async Task Without_work_nothing_is_computed_and_no_device_is_needed()
     {
         var device = new TestExecutor("a");

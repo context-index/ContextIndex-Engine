@@ -114,7 +114,13 @@ internal sealed class TestPool(IReadOnlyList<IEmbeddingExecutor> executors, bool
         return _joining;
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public bool IsDisposed { get; private set; }
+
+    public ValueTask DisposeAsync()
+    {
+        IsDisposed = true;
+        return ValueTask.CompletedTask;
+    }
 }
 
 /// <summary>A scheduler whose answers are given.</summary>
@@ -126,7 +132,10 @@ internal sealed class TestScheduler(Func<EmbeddingRouteRequest, EmbeddingRoute>?
 
     public Action<EmbeddingBatchCompletion>? OnCompleted { get; init; }
 
-    public ValueTask<EmbeddingPoolPlan?> PlanAsync(EmbeddingPoolRequest request, CancellationToken cancellationToken = default) => new((EmbeddingPoolPlan?)null);
+    /// <summary>The plan of a run; null: there is none.</summary>
+    public Func<EmbeddingPoolRequest, EmbeddingPoolPlan?>? Plan { get; init; }
+
+    public ValueTask<EmbeddingPoolPlan?> PlanAsync(EmbeddingPoolRequest request, CancellationToken cancellationToken = default) => new(Plan?.Invoke(request));
 
     public EmbeddingRoute Route(EmbeddingRouteRequest request)
     {
