@@ -12,6 +12,12 @@
     <!-- The calls into DXGI (Shared/Hardware). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>ContextIndex.Engine.Embeddings.Onnx</RootNamespace>
+    <!-- The assembly is also the helper that prepares models for an NPU: it has an entry point and is started with the .NET host of the app,
+         like Analyzers.Pdf. It runs with the runtime configuration of the app, and apps use it as a library. -->
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+    <ShouldBeValidatedAsExecutableReference>false</ShouldBeValidatedAsExecutableReference>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
@@ -25,6 +31,10 @@
   <ItemGroup>
     <!-- The locks of a shared models folder: the installer and the loader need the same ones, and neither package references the other. -->
     <Compile Include="..\Shared\ModelFolderUse.cs" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The helper process: Analyzers.Pdf starts itself in the same way. -->
+    <Compile Include="..\Shared\DotnetHostCommand.cs;..\Shared\WindowsJob.cs" LinkBase="Shared" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ContextIndex.Engine.Embeddings.Onnx.Tests" />

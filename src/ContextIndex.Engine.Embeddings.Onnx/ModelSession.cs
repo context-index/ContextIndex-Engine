@@ -18,7 +18,9 @@ internal sealed class ModelSession : IDisposable
     private const string PastPrefix = "past_key_values.";
 
     private const string SentenceOutput = "sentence_embedding";
-    private const double MinShapeCosine = 0.999;
+    
+    /// <summary>The smallest similarity of the vectors of one text in two shapes.</summary>
+    internal const double MinShapeCosine = 0.999;
 
     /// <summary>One per shape, in their order; one alone for any shape.</summary>
     private readonly InferenceSession[] _sessions;
@@ -69,11 +71,19 @@ internal sealed class ModelSession : IDisposable
             }
             else
             {
-                var inputs = GraphInputs.Read(graph);
+                IReadOnlyList<GraphInput>? inputs = null;
                 foreach (var shape in shapes)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    sessions.Add(open(FixedShapes.Device(device, inputs, shape), graph));
+                    if (graph.Prepared is { } prepared)
+                    {
+                        var (module, compiled) = prepared.For(shape, graph);
+                        sessions.Add(open(FixedShapes.Device(module, GraphInputs.Read(compiled), shape), compiled));
+                    }
+                    else
+                    {
+                        sessions.Add(open(FixedShapes.Device(device, inputs ??= GraphInputs.Read(graph), shape), graph));
+                    }
                 }
             }
             return new ModelSession([.. sessions], shapes, model, padId, turn);

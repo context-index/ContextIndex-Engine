@@ -396,16 +396,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         OnnxTelemetry.DisableEvents();
         for (var level = GraphOptimizationLevel.ORT_ENABLE_ALL; ; level = GraphOptimizationLevel.ORT_ENABLE_BASIC)
         {
-            // One thread per inference: several texts at the same time are faster than several threads for one text.
-            using var options = new SessionOptions
-            {
-                GraphOptimizationLevel = level,
-                ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
-                IntraOpNumThreads = 1,
-                InterOpNumThreads = 1,
-                // Failures arrive as exceptions; a library does not write to the console of its host.
-                LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL,
-            };
+            using var options = CreateOptions(level);
             module.Configure(options);
             if (graph is not null)
             {
@@ -431,6 +422,18 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             }
         }
     }
+
+    /// <summary>The options of every session, before the device adds its own.</summary>
+    internal static SessionOptions CreateOptions(GraphOptimizationLevel level) => new()
+    {
+        GraphOptimizationLevel = level,
+        ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
+        // One thread per inference: several texts at the same time are faster than several threads for one text.
+        IntraOpNumThreads = 1,
+        InterOpNumThreads = 1,
+        // Failures arrive as exceptions; a library does not write to the console of its host.
+        LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL,
+    };
 
     private InferenceSession Open(IExecutionProviderModule module, DeviceGraph graph) =>
         graph.Bytes is null ? _options.OpenSession(module, graph.Path) : OpenSession(module, graph.Path, graph.Bytes, CancellationToken.None);
@@ -686,7 +689,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 try
                 {
                     var shapes = FixedShapes.Of(module, _model);
-                    graph = await DeviceGraph.OpenAsync(_options.Graphs, _model, lease, modelPath, module.DeviceId, cancellationToken);
+                    graph = await DeviceGraph.OpenAsync(_options.Graphs, _model, lease, modelPath, module, shapes, cancellationToken);
                     ReportLibrary(module);
                     var session = opened = ModelSession.Open(Open, module, shapes, graph, _model, tokenizer.PadId, cancellationToken);
                     session.CheckShapes(probes, cancellationToken);

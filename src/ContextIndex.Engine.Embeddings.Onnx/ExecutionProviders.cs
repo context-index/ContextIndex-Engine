@@ -124,7 +124,9 @@ public static class ExecutionProviders
     /// <see cref="EngineMessageCodes.EmbeddingDeviceUnavailable"/>, a library that cannot be loaded with
     /// <see cref="EngineMessageCodes.EmbeddingProviderLibraryFailed"/>; then the next device is tried.
     /// </param>
-    /// <exception cref="ArgumentException">A name in the target is empty, or its path is not a full path.</exception>
+    /// <exception cref="ArgumentException">
+    /// A name in the target is empty, a path is not a full path, or the target needs a prepared model and has no shapes.
+    /// </exception>
     public static IExecutionProviderModule Provider(
         OnnxProviderTarget target, Func<IReadOnlyList<OnnxProviderDevice>, OnnxProviderDevice?>? pick = null) =>
         new ProviderModule(target, pick, OnnxProviderLibraries.Registry);
@@ -260,5 +262,8 @@ public static class ExecutionProviders
         public EmbeddingLibraryTelemetry? CheckLibrary() => (device as IProviderLibraryDevice)?.CheckLibrary();
 
         public SemaphoreSlim? Turn => (device as IProviderLibraryDevice)?.Turn;
+
+        public PreparedModel? OpenPrepared(DeviceGraph graph, EmbeddingInputShape[]? shapes, CancellationToken cancellationToken) =>
+            (device as IProviderLibraryDevice)?.OpenPrepared(graph, shapes, cancellationToken);
     }
 }

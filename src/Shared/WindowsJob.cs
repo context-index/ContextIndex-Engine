@@ -8,11 +8,11 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
 
-namespace ContextIndex.Engine.Analyzers.Pdf;
+namespace ContextIndex.Engine;
 
 /// <summary>
-/// A job object for one helper process: Windows refuses it more memory than the limit, lets it start no other process, shows no error
-/// window when it crashes, and ends it together with the app.
+/// A job object for one helper process, compiled into the packages that start one: Windows shows no error window when it crashes and ends it,
+/// and what it has started, together with the app. With a limit, Windows also refuses it more memory and lets it start no other process.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsJob : IDisposable
@@ -28,14 +28,15 @@ internal sealed class WindowsJob : IDisposable
     private WindowsJob(SafeFileHandle handle) => _handle = handle;
 
     /// <summary>Null when Windows refuses it; the other limits still hold.</summary>
-    public static WindowsJob? TryCreate(long maxMemoryBytes)
+    /// <param name="maxMemoryBytes">The memory of the process, which may then start no other one; null: neither limit.</param>
+    public static WindowsJob? TryCreate(long? maxMemoryBytes)
     {
         var handle = CreateJobObjectW(0, 0);
         var limits = new ExtendedLimits
         {
-            LimitFlags = ActiveProcess | ProcessMemory | DieOnUnhandledException | KillOnClose,
-            ActiveProcessLimit = 1,
-            ProcessMemoryLimit = (nuint)maxMemoryBytes,
+            LimitFlags = DieOnUnhandledException | KillOnClose | (maxMemoryBytes is null ? 0 : ActiveProcess | ProcessMemory),
+            ActiveProcessLimit = maxMemoryBytes is null ? 0 : 1u,
+            ProcessMemoryLimit = (nuint)(maxMemoryBytes ?? 0),
         };
         if (!handle.IsInvalid && SetInformationJobObject(handle, ExtendedLimitInformation, in limits, Marshal.SizeOf<ExtendedLimits>()))
         {
@@ -45,7 +46,7 @@ internal sealed class WindowsJob : IDisposable
         return null;
     }
 
-    /// <summary>The helper gets its document only after this call, so nothing of the document runs outside the job.</summary>
+    /// <summary>The helper gets its work only after this call, so nothing of the work runs outside the job.</summary>
     public void Add(Process process) => AssignProcessToJobObject(_handle, process.SafeHandle);
 
     public void Dispose() => _handle.Dispose();

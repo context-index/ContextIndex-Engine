@@ -55,7 +55,22 @@ public sealed record OnnxProviderTarget(string DeviceId, string ProviderName)
     /// </summary>
     public IReadOnlyList<EmbeddingInputShape>? Shapes { get; init; }
 
-    /// <summary>The device and the provider. The path and the options are left out: they can contain the name of a user.</summary>
+    /// <summary>
+    /// The folder in which <see cref="OnnxModelPreparation"/> has prepared models for this device (<see cref="ModelPreparationOptions.CacheFolder"/>), a
+    /// full path. The device then loads only a prepared model and otherwise fails with <see cref="EngineMessageCodes.EmbeddingDeviceNotPrepared"/>, so
+    /// nothing is compiled in the process of the application. It needs <see cref="Shapes"/>. Default: null, the provider gets the model as it is
+    /// and may compile it whenever a session is opened, which can take minutes and end the process.
+    /// </summary>
+    public string? PreparedModelsFolder { get; init; }
+
+    /// <summary>
+    /// For a provider that keeps compiled models in a cache of its own instead of writing them into a file of ONNX Runtime: the name of the
+    /// option in <see cref="ProviderOptions"/> that takes the folder. The preparation gives it a folder per model and shape, and only a prepared
+    /// model gets it. Default: null, a compiled model is a file of ONNX Runtime (<c>EPContext</c>).
+    /// </summary>
+    public string? CacheFolderOption { get; init; }
+
+    /// <summary>The device and the provider. The paths and the options are left out: they can contain the name of a user.</summary>
     public override string ToString() => $"{nameof(OnnxProviderTarget)} {{ DeviceId = {DeviceId}, ProviderName = {ProviderName}, Kind = {Kind} }}";
 }
 
@@ -67,6 +82,10 @@ internal interface IProviderLibraryDevice
 
     /// <summary>Held while a session is opened, used or closed, when all sessions of the process have to take turns on the device; null: they need not.</summary>
     SemaphoreSlim? Turn { get; }
+
+    /// <summary>The prepared model for a graph, held until it is disposed; null for a device that needs none.</summary>
+    /// <exception cref="EmbeddingException"><see cref="EngineMessageCodes.EmbeddingDeviceNotPrepared"/>.</exception>
+    PreparedModel? OpenPrepared(DeviceGraph graph, EmbeddingInputShape[]? shapes, CancellationToken cancellationToken) => null;
 }
 
 /// <summary>The device of an <see cref="OnnxProviderTarget"/>.</summary>
@@ -84,10 +103,19 @@ internal sealed class ProviderModule : IExecutionProviderModule, IProviderLibrar
         ArgumentException.ThrowIfNullOrWhiteSpace(target.ProviderName, nameof(target));
         ArgumentNullException.ThrowIfNull(target.ProviderOptions, nameof(target));
         ArgumentNullException.ThrowIfNull(target.SessionConfig, nameof(target));
+        if (target.PreparedModelsFolder is not null && target.Shapes is null)
+        {
+            throw new ArgumentException("A prepared model has fixed shapes; the target names none.", nameof(target));
+        }
+        if (target.CacheFolderOption is { } option && (string.IsNullOrWhiteSpace(option) || target.ProviderOptions.ContainsKey(option)))
+        {
+            throw new ArgumentException("The option for the cache folder is empty, or has a value already.", nameof(target));
+        }
         // Copies: the application may go on using its collections, and the model is loaded on another thread.
         _target = target with
         {
             LibraryPath = target.LibraryPath is { } path ? ProviderLibraryRegistry.FullPath(path, nameof(target)) : null,
+            PreparedModelsFolder = target.PreparedModelsFolder is { } prepared ? PreparedModelCache.FullPath(prepared, nameof(target)) : null,
             ProviderOptions = new Dictionary<string, string>(target.ProviderOptions),
             SessionConfig = new Dictionary<string, string>(target.SessionConfig),
             Shapes = target.Shapes is { } shapes ? [.. shapes] : null,
@@ -114,6 +142,22 @@ internal sealed class ProviderModule : IExecutionProviderModule, IProviderLibrar
     public SemaphoreSlim? Turn => _target.ProviderName == WebGpuModule.ProviderName ? WebGpuModule.SharedTurn : null;
 
     public EmbeddingLibraryTelemetry? CheckLibrary() => _target.LibraryPath is { } path ? _libraries.Telemetry(path) : null;
+
+    public PreparedModel? OpenPrepared(DeviceGraph graph, EmbeddingInputShape[]? shapes, CancellationToken cancellationToken)
+    {
+        if (_target.PreparedModelsFolder is not { } folder)
+        {
+            return null;
+        }
+        var found = graph.Bytes is null ? new PreparedModelCache(folder).Find(_target, _libraries, graph.Path, shapes!, cancellationToken) : new("missing");
+        if (found.Files is not { } files)
+        {
+            throw new EmbeddingException(EngineMessage.Create(
+                EngineMessageCodes.EmbeddingDeviceNotPrepared, ("Device", DeviceId), ("Reason", found.Missing!)));
+        }
+        return new PreparedModel(files, shapes!, _target.CacheFolderOption is null
+            ? null : shapeFolder => new ProviderModule(PreparedModel.ForFolder(_target, shapeFolder), _pick, _libraries), this);
+    }
 
     public void Configure(Microsoft.ML.OnnxRuntime.SessionOptions options)
     {
