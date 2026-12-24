@@ -20,22 +20,33 @@ internal sealed class PostgreSqlSchema
     public const string InstanceProperty = "instance_id";
     public const string FormatProperty = "format_fingerprint";
 
+    /// <summary>The tables of version 1 that hold content. A reset empties them, or the old text would stay in the database.</summary>
+    private static readonly string[] s_tablesOfVersion1 =
+    [
+        "embeddings_1", "chunks_1", "documents_1", "models_1", "sweep_runs_1", "meta_1", "graph_nodes_1", "graph_edges_1",
+        "facts_1", "fact_sets_1", "fact_state_1",
+    ];
+
+    private readonly string _schema;
+
     public PostgreSqlSchema(string schema)
     {
         Name = Sql.QuoteSchema(schema);
         Props = Name + ".store_props";
         Generations = Name + ".generations";
         ChunkIds = Name + ".chunk_ids";
-        Meta = Name + ".meta_1";
-        Corpus = Name + ".corpus_1";
-        SweepRuns = Name + ".sweep_runs_1";
-        Documents = Name + ".documents_1";
-        Chunks = Name + ".chunks_1";
-        Models = Name + ".models_1";
-        Embeddings = Name + ".embeddings_1";
-        GraphNodes = Name + ".graph_nodes_1";
-        GraphEdges = Name + ".graph_edges_1";
+        Meta = Name + ".meta_2";
+        Corpus = Name + ".corpus_2";
+        SweepRuns = Name + ".sweep_runs_2";
+        Documents = Name + ".documents_2";
+        Chunks = Name + ".chunks_2";
+        Models = Name + ".models_2";
+        Embeddings = Name + ".embeddings_2";
+        GraphNodes = Name + ".graph_nodes_2";
+        GraphEdges = Name + ".graph_edges_2";
+        _schema = schema;
         WriteLock = Sql.LockKey("contextindex.engine.write", schema);
+        FactCleanupLock = Sql.LockKey("contextindex.engine.write.facts", schema);
         SetupLock = Sql.LockKey("contextindex.engine.setup", schema);
     }
 
@@ -50,7 +61,10 @@ internal sealed class PostgreSqlSchema
 
     public string Meta { get; }
 
-    /// <summary>One row: the number of chunks and of their words (the totals of the keyword ranking).</summary>
+    /// <summary>
+    /// One row for each collection: the number of its chunks and of their words (the totals of the keyword ranking). One row for all
+    /// collections would make every write wait for the one that changed it last.
+    /// </summary>
     public string Corpus { get; }
 
     public string SweepRuns { get; }
@@ -67,8 +81,16 @@ internal sealed class PostgreSqlSchema
 
     public string GraphEdges { get; }
 
-    /// <summary>The advisory lock every write transaction takes: one writer at a time, so chunk ids become visible in their order.</summary>
+    /// <summary>
+    /// The advisory lock of the whole index. A write to collections shares it; a write that concerns all of them (a reset, new tables, the format
+    /// fingerprint, removing models) holds it alone. Version 1 always held it alone, so the two never write at once.
+    /// </summary>
     public long WriteLock { get; }
+
+    /// <summary>
+    /// The advisory lock for removing facts whose document is gone. They belong to no collection any more, so two writers could meet there.
+    /// </summary>
+    public long FactCleanupLock { get; }
 
     /// <summary>
     /// The advisory lock for creating this schema and its tables, taken after the write lock. One per schema: it is held until all tables
@@ -76,9 +98,15 @@ internal sealed class PostgreSqlSchema
     /// </summary>
     private long SetupLock { get; }
 
+    /// <summary>
+    /// The advisory lock of one collection, taken after <see cref="WriteLock"/>: one writer at a time, so the chunk ids of a collection
+    /// become visible in their order.
+    /// </summary>
+    public long CollectionLock(string collectionId) => Sql.LockKey("contextindex.engine.write.collection", _schema, collectionId);
+
     /// <summary>The name of the approximate index of one model and dimension count.</summary>
     public static string VectorIndexName(int modelId, int dimensions) =>
-        string.Create(CultureInfo.InvariantCulture, $"embeddings_1_hnsw_{modelId}_{dimensions}");
+        string.Create(CultureInfo.InvariantCulture, $"embeddings_2_hnsw_{modelId}_{dimensions}");
 
     /// <summary>The stored schema version, or null when the schema holds no index.</summary>
     public async Task<int?> ReadVersionAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
@@ -114,7 +142,7 @@ internal sealed class PostgreSqlSchema
     /// <summary>
     /// Creates the current tables, or empties them when an index with an older version is there. Two counters continue, because vector
     /// indexes of other open stores and processes still compare with them: generations rise by one and chunk ids are not reused.
-    /// The caller holds the write lock. Returns the version that was found and the instance id before the reset; a current or
+    /// The caller holds the write lock alone. Returns the version that was found and the instance id before the reset; a current or
     /// newer index is left alone (another store reset it first).
     /// </summary>
     public async Task<(int? Found, string? PreviousInstanceId)> ResetIfOlderAsync(
@@ -145,12 +173,21 @@ internal sealed class PostgreSqlSchema
         else
         {
             // DELETE, not TRUNCATE: read snapshots taken before the reset still see their rows.
-            foreach (var table in new[] { Embeddings, Chunks, Documents, Models, SweepRuns, Meta, GraphNodes, GraphEdges })
+            foreach (var table in new[] { Embeddings, Chunks, Documents, Corpus, Models, SweepRuns, Meta, GraphNodes, GraphEdges })
             {
                 await connection.ExecuteAsync($"DELETE FROM {table}", [], cancellationToken);
             }
-            await connection.ExecuteAsync($"UPDATE {Corpus} SET chunks = 0, words = 0", [], cancellationToken);
             await new PostgreSqlFactSchema(this).EmptyAsync(connection, cancellationToken);
+        }
+        if (found is not null)
+        {
+            foreach (var table in s_tablesOfVersion1)
+            {
+                if (await ExistsAsync(connection, table, cancellationToken))
+                {
+                    await connection.ExecuteAsync($"DELETE FROM {Name}.{table}", [], cancellationToken);
+                }
+            }
         }
         await WritePropertyAsync(
             connection, VersionProperty, PostgreSqlIndexStore.SchemaVersion.ToString(CultureInfo.InvariantCulture), cancellationToken);
@@ -179,8 +216,7 @@ internal sealed class PostgreSqlSchema
     // Every text is compared by its bytes (COLLATE "C"): ordinal, whatever the language of the database is.
     private string DataTables(VectorExtension vector) => $"""
         CREATE TABLE {Meta}(key text COLLATE "C" PRIMARY KEY, value text COLLATE "C" NOT NULL);
-        CREATE TABLE {Corpus}(chunks bigint NOT NULL, words bigint NOT NULL);
-        INSERT INTO {Corpus} VALUES (0, 0);
+        CREATE TABLE {Corpus}(collection_id text COLLATE "C" PRIMARY KEY, chunks bigint NOT NULL, words bigint NOT NULL);
         CREATE TABLE {SweepRuns}(
             collection_id text COLLATE "C" NOT NULL,
             source_id uuid NOT NULL,

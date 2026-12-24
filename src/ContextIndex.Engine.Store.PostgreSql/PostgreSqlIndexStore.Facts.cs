@@ -37,8 +37,7 @@ public sealed partial class PostgreSqlIndexStore
     protected override async ValueTask<FactWriteResult> ReplaceFactSetsCoreAsync(
         string collectionId, IReadOnlyList<FactSetWrite> writes, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
-        await write.Facts.RequireAsync(cancellationToken);
+        await using var write = await BeginFactWriteAsync([collectionId], cancellationToken);
         await write.Facts.SynchronizeAsync(collectionId, cancellationToken);
         var written = 0;
         var rejected = new List<DocumentRejection>();
@@ -66,7 +65,7 @@ public sealed partial class PostgreSqlIndexStore
     /// <inheritdoc/>
     protected override async ValueTask<int> DeleteFactSetsCoreAsync(string collectionId, string producer, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
         if (!await write.Facts.PrepareChangeAsync(collectionId, cancellationToken))
         {
             return 0;
@@ -86,7 +85,7 @@ public sealed partial class PostgreSqlIndexStore
     protected override async ValueTask<int> SetFactLinksCoreAsync(
         string collectionId, IReadOnlyList<FactLinkUpdate> updates, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
         if (!await write.Facts.PrepareChangeAsync(collectionId, cancellationToken))
         {
             return 0;
@@ -105,6 +104,35 @@ public sealed partial class PostgreSqlIndexStore
             await write.CommitAsync(cancellationToken);
         }
         return updated;
+    }
+
+    /// <summary>
+    /// Opens a write transaction for facts. Missing or outdated tables are created first when this store may do so, in a transaction of
+    /// its own: they concern all collections, and a transaction that holds one collection must not ask for the whole index.
+    /// </summary>
+    private async ValueTask<WriteTransaction> BeginFactWriteAsync(IReadOnlyList<string> collectionIds, CancellationToken cancellationToken)
+    {
+        var write = await OpenWriteAsync(collectionIds, cancellationToken);
+        try
+        {
+            if (_mayUpgrade && await write.Facts.NeedsTablesAsync(cancellationToken))
+            {
+                await write.DisposeAsync();
+                await using (var create = await BeginIndexWriteAsync(cancellationToken))
+                {
+                    await create.Facts.CreateTablesAsync(cancellationToken);
+                    await create.CommitAsync(cancellationToken);
+                }
+                write = await OpenWriteAsync(collectionIds, cancellationToken);
+            }
+            await write.Facts.CheckTablesAsync(cancellationToken);
+            return write;
+        }
+        catch
+        {
+            await write.DisposeAsync();
+            throw;
+        }
     }
 
     // ---------------------------------------------------------------- read
@@ -359,23 +387,33 @@ public sealed partial class PostgreSqlIndexStore
         private readonly HashSet<FactDiscardReason> _discarded = [];
         private FactLayout? _layout;
 
-        /// <summary>Creates the tables when they are missing or outdated and this store may do so.</summary>
-        public async Task RequireAsync(CancellationToken cancellationToken)
+        /// <summary>Before facts are written: throws when there are no tables of this engine.</summary>
+        public async Task CheckTablesAsync(CancellationToken cancellationToken)
         {
             var layout = await LayoutAsync(cancellationToken);
-            if (layout == FactLayout.Current)
+            if (layout != FactLayout.Current)
+            {
+                throw new StoreUnavailableException(new EngineMessage(layout switch
+                {
+                    FactLayout.Newer => EngineMessageCodes.StoreSchemaNewer,
+                    FactLayout.None => EngineMessageCodes.StoreSchemaMissing,
+                    _ => EngineMessageCodes.StoreSchemaOutdated,
+                }));
+            }
+        }
+
+        /// <summary>Whether the tables are missing or outdated.</summary>
+        public async Task<bool> NeedsTablesAsync(CancellationToken cancellationToken) =>
+            await LayoutAsync(cancellationToken) is FactLayout.None or FactLayout.Outdated;
+
+        /// <summary>Creates the tables, unless another store did it first. The transaction holds the whole index.</summary>
+        public async Task CreateTablesAsync(CancellationToken cancellationToken)
+        {
+            if (!await NeedsTablesAsync(cancellationToken))
             {
                 return;
             }
-            if (layout == FactLayout.Newer)
-            {
-                throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaNewer));
-            }
-            if (!store._mayUpgrade)
-            {
-                throw new StoreUnavailableException(new EngineMessage(
-                    layout == FactLayout.None ? EngineMessageCodes.StoreSchemaMissing : EngineMessageCodes.StoreSchemaOutdated));
-            }
+            var layout = _layout;
             await _f.RecreateAsync(connection, cancellationToken);
             if (layout == FactLayout.Outdated)
             {
@@ -418,6 +456,7 @@ public sealed partial class PostgreSqlIndexStore
             if (state is not null)
             {
                 // Documents the other engine deleted. Without a recorded generation there were no facts, so there is nothing to look for.
+                await connection.ExecuteAsync("SELECT pg_advisory_xact_lock($1)", [_t.FactCleanupLock], cancellationToken);
                 discarded += await DeleteSetsAsync(
                     $"NOT EXISTS (SELECT FROM {_t.Documents} d WHERE d.id = s.document_id)", [], cancellationToken);
             }
@@ -461,7 +500,7 @@ public sealed partial class PostgreSqlIndexStore
                 $"facts AS (DELETE FROM {_f.Facts} f USING fact_sets WHERE f.set_id = fact_sets.id)"
             : "";
 
-        /// <summary>Replaces the set of one producer. The caller called <see cref="RequireAsync"/> and <see cref="SynchronizeAsync"/>.</summary>
+        /// <summary>Replaces the set of one producer. The caller called <see cref="CheckTablesAsync"/> and <see cref="SynchronizeAsync"/>.</summary>
         public async Task ReplaceAsync(long documentId, FactSet set, CancellationToken cancellationToken)
         {
             await DeleteSetsAsync("s.document_id = $1 AND s.producer = $2", [documentId, set.Producer], cancellationToken);

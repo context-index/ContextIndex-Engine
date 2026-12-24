@@ -177,6 +177,40 @@ Machine (2026-12-24): Intel Core i5-6500 (4 cores), 15.4 GB RAM, Windows 10 (10.
 All four stores of one size gave the same passages in the same order. A search is faster in memory because the ranking reads no pages of the file;
 decryption adds less than a tenth to the open.
 
+## Many collections in PostgreSQL
+
+How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- postgres-collections 24 40 3` on 2026-12-24, once with
+one write lock and one row of totals for each collection, and once with the store of 0.1.0-preview.5, which had one for the whole schema. 24
+collections of 40 generated documents with 10 passages each are written in writes of 10 documents: into one schema by one writer, into one schema by
+24 writers, and by 24 writers into a schema each. The connections are open before the clock starts. Then 100 keyword searches of two words each
+(after 10 that are not counted) are asked in the first collection. No vectors. Median of three runs, smallest and largest in brackets.
+
+Machine (2026-12-24): AMD Ryzen AI 9 HX 370 (24 logical CPUs), 32 GB RAM, Windows 11 (10.0.26300), .NET 11, x64, Release build, PostgreSQL 18 on the same
+machine, other work running at the same time.
+
+| A lock for each collection | one schema, one writer | one schema, 24 writers | 24 schemas, 24 writers |
+|---|---:|---:|---:|
+| create the schemas (ms) | 122 (64-663) | 77 (69-91) | 2,095 (1,745-4,201) |
+| write all (ms) | 5,498 (5,298-5,756) | 2,758 (2,639-2,845) | 898 (824-932) |
+| one write, p50 (ms) | 41 (36-41) | 260 (216-360) | 152 (147-178) |
+| longest write (ms) | 216 (194-232) | 1,827 (1,606-2,029) | 606 (385-723) |
+| connections of the writers at most | 1 | 24 | 24 |
+| tables, indexes and sequences | 35 | 35 | 840 |
+| keyword search in one collection, p50 (ms) | 4.4 (4.4-8.4) | 5.4 (4.7-5.6) | 4.4 (4.0-4.5) |
+| keyword search in one collection, p95 (ms) | 9.2 (8.7-14.1) | 9.9 (7.8-10.7) | 7.5 (6.6-9.2) |
+
+| A lock for the whole schema (preview.5) | one schema, one writer | one schema, 24 writers | 24 schemas, 24 writers |
+|---|---:|---:|---:|
+| write all (ms) | 5,620 (5,133-5,849) | 6,371 (6,057-11,081) | 1,429 (1,200-1,960) |
+| one write, p50 (ms) | 39 (34-45) | 1,446 (1,400-2,484) | 111 (98-200) |
+| longest write (ms) | 196 (179-830) | 1,997 (1,735-4,720) | 919 (814-1,708) |
+| keyword search in one collection, p50 (ms) | 17.3 (17.2-18.9) | 17.3 (17.2-20.2) | 3.7 (3.7-3.8) |
+| keyword search in one collection, p95 (ms) | 98.9 (98.5-99.1) | 94.8 (93.3-105.4) | 6.4 (6.1-6.4) |
+
+The search is faster because it ranks only the hits of its own collection. In an index with one collection it costs the same as before: 10,000 passages in
+one collection, p50 of three runs, 112 to 133 ms, and 119 to 131 ms with preview.5. The 24 schemas have the same code path in both versions; the
+difference between their columns is the noise of this machine.
+
 ## Facts of a document
 
 How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- facts 1000000 <collections>` on 2026-12-23, one run per

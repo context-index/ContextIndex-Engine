@@ -49,7 +49,9 @@ public sealed partial class PostgreSqlIndexStore
         {
             throw new ArgumentException("An embedding vector has a value that is not a finite number.", nameof(embeddings));
         }
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
+        // Before the model: the order of the locks (OpenWriteAsync).
+        await write.Facts.SynchronizeAsync(collectionId, cancellationToken);
         var modelId = await ModelIdAsync(write.Connection, model, cancellationToken);
         await InsertVectorsAsync(
             write.Connection, collectionId, [.. embeddings.Select(e => (e.ChunkId, modelId, e.Vector.ToArray()))], cancellationToken);
@@ -98,41 +100,66 @@ public sealed partial class PostgreSqlIndexStore
 
     /// <summary>
     /// Native: refreshes the planner statistics, and builds the approximate index of the model when
-    /// <see cref="ApproximateVectorSearchThreshold"/> is set and exceeded. Writes to this index wait meanwhile; reads do not.
+    /// <see cref="ApproximateVectorSearchThreshold"/> is set and exceeded. Writes to this collection wait meanwhile, and those to all others only
+    /// while an index is built; reads do not wait.
     /// </summary>
     protected override async ValueTask MaintainVectorIndexCoreAsync(string collectionId, string model, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
-        if (ApproximateVectorSearchThreshold is { } threshold && _vector!.HasIterativeScan)
+        if (await HasMissingVectorIndexAsync(model, cancellationToken))
         {
-            await using var count = write.Connection.Command(
-                $"SELECT m.id, e.dimensions FROM {_t.Models} m JOIN {_t.Embeddings} e ON e.model_id = m.id WHERE m.name = $1 " +
-                "GROUP BY m.id, e.dimensions HAVING count(*) > $2 AND e.dimensions <= $3",
-                Sql.Encode(model), (long)threshold, MaxIndexedDimensions);
-            foreach (var (id, dimensions) in await ReadListAsync(count, static r => (r.GetInt32(0), r.GetInt32(1)), cancellationToken))
+            // The index covers the vectors of all collections. Another store may have built it since the look above.
+            await using var build = await BeginIndexWriteAsync(cancellationToken);
+            foreach (var (id, dimensions) in await FindMissingVectorIndexesAsync(build.Connection, model, cancellationToken))
             {
-                if (await VectorIndexExistsAsync(write.Connection, id, dimensions, cancellationToken))
-                {
-                    continue;
-                }
-                await using var create = write.Connection.Command(string.Create(CultureInfo.InvariantCulture,
+                await using var create = build.Connection.Command(string.Create(CultureInfo.InvariantCulture,
                     $"CREATE INDEX {PostgreSqlSchema.VectorIndexName(id, dimensions)} ON {_t.Embeddings} " +
-                    $"USING hnsw ((embedding::{_vector.Type}({dimensions})) {_vector.CosineOperators}) " +
+                    $"USING hnsw ((embedding::{_vector!.Type}({dimensions})) {_vector.CosineOperators}) " +
                     $"WHERE model_id = {id} AND dimensions = {dimensions}"));
                 // Takes minutes for millions of vectors.
                 create.CommandTimeout = 0;
                 await create.ExecuteNonQueryAsync(cancellationToken);
             }
+            await build.CommitAsync(cancellationToken);
         }
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
         await write.Connection.ExecuteAsync($"ANALYZE {_t.Documents}, {_t.Chunks}, {_t.Embeddings}", [], cancellationToken);
         await write.CommitAsync(cancellationToken);
+    }
+
+    private async ValueTask<bool> HasMissingVectorIndexAsync(string model, CancellationToken cancellationToken)
+    {
+        if (ApproximateVectorSearchThreshold is null || !_vector!.HasIterativeScan)
+        {
+            return false;
+        }
+        await using var read = await OpenReadAsync(cancellationToken);
+        return (await FindMissingVectorIndexesAsync(read.Connection, model, cancellationToken)).Count > 0;
+    }
+
+    /// <summary>The dimension counts of a model that have more vectors than the threshold and no approximate index.</summary>
+    private async Task<List<(int ModelId, int Dimensions)>> FindMissingVectorIndexesAsync(
+        NpgsqlConnection connection, string model, CancellationToken cancellationToken)
+    {
+        await using var count = connection.Command(
+            $"SELECT m.id, e.dimensions FROM {_t.Models} m JOIN {_t.Embeddings} e ON e.model_id = m.id WHERE m.name = $1 " +
+            "GROUP BY m.id, e.dimensions HAVING count(*) > $2 AND e.dimensions <= $3",
+            Sql.Encode(model), (long)ApproximateVectorSearchThreshold!.Value, MaxIndexedDimensions);
+        var missing = new List<(int, int)>();
+        foreach (var (id, dimensions) in await ReadListAsync(count, static r => (r.GetInt32(0), r.GetInt32(1)), cancellationToken))
+        {
+            if (!await VectorIndexExistsAsync(connection, id, dimensions, cancellationToken))
+            {
+                missing.Add((id, dimensions));
+            }
+        }
+        return missing;
     }
 
     /// <inheritdoc/>
     protected override async ValueTask<long> PruneEmbeddingsCoreAsync(
         IReadOnlyCollection<string> activeModels, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginIndexWriteAsync(cancellationToken);
         long removed = await write.Connection.ExecuteAsync(
             $"DELETE FROM {_t.Embeddings} WHERE model_id IN (SELECT id FROM {_t.Models} WHERE name <> ALL($1))",
             [activeModels.Select(Sql.Encode).ToArray()], cancellationToken);
@@ -165,7 +192,7 @@ public sealed partial class PostgreSqlIndexStore
     /// </summary>
     protected override async ValueTask<long> ReuseEmbeddingsCoreAsync(string collectionId, string model, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
         long reused = await write.Connection.ExecuteAsync(ReuseEmbeddingsSql(_t), [collectionId, Sql.Encode(model)], cancellationToken);
         if (reused > 0)
         {
@@ -188,7 +215,7 @@ public sealed partial class PostgreSqlIndexStore
     /// <summary>Native sweep by run number: documents written during the run carry its number in the same transaction.</summary>
     protected override async ValueTask<SweepRun> BeginRunCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
         var run = await write.Connection.ScalarAsync<long>(
             $"INSERT INTO {_t.SweepRuns} AS s (collection_id, source_id, last_run) VALUES ($1, $2, 1) " +
             "ON CONFLICT (collection_id, source_id) DO UPDATE SET last_run = s.last_run + 1 RETURNING last_run",
@@ -201,7 +228,7 @@ public sealed partial class PostgreSqlIndexStore
     protected override async ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {
         EnsureOwnRun(run);
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(run.CollectionId, cancellationToken);
         await write.Connection.ExecuteAsync(
             $"UPDATE {_t.Documents} SET seen_run = $3 WHERE collection_id = $1 AND source_id = $2 AND seen_run < $3 " +
             "AND key_hash IN (SELECT unnest($4))",
@@ -213,7 +240,7 @@ public sealed partial class PostgreSqlIndexStore
     protected override async ValueTask<int> RemoveUnseenCoreAsync(SweepRun run, CancellationToken cancellationToken)
     {
         EnsureOwnRun(run);
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(run.CollectionId, cancellationToken);
         var removed = await DeleteDocumentsWhereAsync(
             write, "collection_id = $1 AND source_id = $2 AND seen_run < $3", [run.CollectionId, run.SourceId, run.RunId],
             cancellationToken);
@@ -302,31 +329,25 @@ public sealed partial class PostgreSqlIndexStore
                 continue;
             }
             // One transaction per document: the document, its chunks, vectors and facts become visible together.
-            await using var write = await BeginWriteAsync(cancellationToken);
-            await PrepareFactsAsync(write.Facts, [document], cancellationToken);
+            await using var write = await BeginDocumentWriteAsync([document], cancellationToken);
             var documentId = await new DocumentWriter(this, write).WriteAsync(document, cancellationToken);
             await using var ids = write.Connection.Command($"SELECT ordinal, id FROM {_t.Chunks} WHERE document_id = $1", documentId);
             var chunkIds = (await ReadListAsync(ids, static r => (Ordinal: r.GetInt32(0), Id: r.GetInt64(1)), cancellationToken))
                 .ToDictionary(row => row.Ordinal, row => row.Id);
             var modelIds = new Dictionary<string, int>(StringComparer.Ordinal);
-            var rows = new List<(long, int, float[])>();
-            foreach (var vector in exported.Vectors)
+            bool IsUsable(ExportedVector vector) => chunkIds.ContainsKey(vector.ChunkOrdinal) && !vector.Vector.IsEmpty
+                && !string.IsNullOrEmpty(vector.Model) && IsStorable(vector.Vector.Span);
+            var usable = exported.Vectors.Where(IsUsable).ToArray();
+            // By name: the order of the locks (OpenWriteAsync).
+            foreach (var model in usable.Select(vector => vector.Model).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
             {
-                if (!chunkIds.TryGetValue(vector.ChunkOrdinal, out var chunkId) || vector.Vector.IsEmpty || string.IsNullOrEmpty(vector.Model)
-                    || !IsStorable(vector.Vector.Span))
-                {
-                    continue;
-                }
-                if (!modelIds.TryGetValue(vector.Model, out var modelId))
-                {
-                    modelIds[vector.Model] = modelId = await ModelIdAsync(write.Connection, vector.Model, cancellationToken);
-                }
-                rows.Add((chunkId, modelId, vector.Vector.ToArray()));
+                modelIds[model] = await ModelIdAsync(write.Connection, model, cancellationToken);
             }
+            var rows = usable.Select(v => (chunkIds[v.ChunkOrdinal], modelIds[v.Model], v.Vector.ToArray())).ToArray();
             await InsertVectorsAsync(write.Connection, document.CollectionId, rows, cancellationToken);
             await write.Facts.BumpGenerationAsync(document.CollectionId, cancellationToken);
             await write.CommitAsync(cancellationToken);
-            vectors += rows.Count;
+            vectors += rows.Length;
             documents++;
             collections.Add(document.CollectionId);
         }
@@ -340,7 +361,7 @@ public sealed partial class PostgreSqlIndexStore
     {
         // Of several nodes with the same id the last one stays, as in the SQLite store.
         var nodes = graph.Nodes.Reverse().DistinctBy(node => node.Id, StringComparer.Ordinal).ToArray();
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
         await write.Connection.ExecuteAsync($"DELETE FROM {_t.GraphNodes} WHERE collection_id = $1", [collectionId], cancellationToken);
         await write.Connection.ExecuteAsync($"DELETE FROM {_t.GraphEdges} WHERE collection_id = $1", [collectionId], cancellationToken);
         await write.Connection.ExecuteAsync(
@@ -387,12 +408,19 @@ public sealed partial class PostgreSqlIndexStore
 
     // ---------------------------------------------------------------- helpers
 
-    /// <summary>The number of a model; a new one is added. The caller holds the write lock.</summary>
+    /// <summary>
+    /// The number of a model; a new one is added. Two collections can add the same one at once: the second waits for the transaction of the first.
+    /// </summary>
     private async Task<int> ModelIdAsync(NpgsqlConnection connection, string model, CancellationToken cancellationToken)
     {
         object[] name = [Sql.Encode(model)];
         var id = await connection.ScalarAsync<int>($"SELECT id FROM {_t.Models} WHERE name = $1", name, cancellationToken);
-        return id > 0 ? id : await connection.ScalarAsync<int>($"INSERT INTO {_t.Models}(name) VALUES ($1) RETURNING id", name, cancellationToken);
+        if (id == 0)
+        {
+            await connection.ExecuteAsync($"INSERT INTO {_t.Models}(name) VALUES ($1) ON CONFLICT (name) DO NOTHING", name, cancellationToken);
+            id = await connection.ScalarAsync<int>($"SELECT id FROM {_t.Models} WHERE name = $1", name, cancellationToken);
+        }
+        return id;
     }
 
     /// <summary>Writes vectors. Chunks deleted in the meantime, or of another collection, are ignored.</summary>
