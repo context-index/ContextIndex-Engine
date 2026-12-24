@@ -5,6 +5,7 @@
 
 using System.Collections.Concurrent;
 using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
 using ContextIndex.Engine.Testing;
 
 // Every comparison gets the token of the test through the helper CompareAsync, which the analyzer does not follow.
@@ -120,7 +121,7 @@ public sealed class EmbeddingCalibratorTests
         Assert.Equal(3, result.Rounds);
         Assert.Empty(result.Failures);
         Assert.Equal(
-            [new("cpu", 10, 10, TimeSpan.FromSeconds(5)), new Onnx.EmbeddingDeviceMeasurement("gpu", 10, 10, TimeSpan.FromSeconds(2))], result.Devices);
+            [new("cpu", 10, 10, TimeSpan.FromSeconds(5)), new EmbeddingDeviceMeasurement("gpu", 10, 10, TimeSpan.FromSeconds(2))], result.Devices);
         Assert.Equal(started + TimeSpan.FromSeconds(4 + 17 + 5.5), result.MeasuredAt);
     }
 
@@ -136,8 +137,8 @@ public sealed class EmbeddingCalibratorTests
     {
         var order = new ConcurrentQueue<string>();
         var result = await CompareAsync(OnePass, 5, Recorded("a"), Recorded("b"), Recorded("c"));
-        Assert.Equal("abc abc abc cba abc", string.Join(' ', order.Chunk(3).Select(string.Concat)));
-        // The first two calls take a hundred seconds each; none of that is in the result.
+        Assert.Equal("abc abc abc cba abc", string.Join(' ', order.Chunk(3).Select(round => string.Concat(round))));
+        // The first two calls take ten seconds each; none of that is in the result.
         Assert.All(result.Devices, device => Assert.Equal(TimeSpan.FromSeconds(1), device.Duration));
 
         TestExecutor Recorded(string id) => new(id, call =>

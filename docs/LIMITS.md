@@ -114,7 +114,9 @@ Fixed limits: of an error answer 64 KiB are looked at; the name of a model has a
 | `ModelInstallerOptions.FreeSpaceReserveBytes` | 512 MiB | the model is not installed |
 
 Fixed limits: an installation waits at most 30 seconds for applications that use the model (`ModelInUse`); an answer of the model server has at most 8 MiB, a file list at most 50 pages, a manifest at most 1,000 files. An
-`EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load. A pattern in a
+`EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load. A comparison of devices ends after
+`EmbeddingCalibrationOptions.TimeLimit` (90 seconds, at most a day) and gives a device at most 64 calls at the same time; a `JsonCalibrationStore` keeps the
+results of at most 100 keys and drops the one that was saved longest ago. A pattern in a
 `tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
 
 ## Stores

@@ -132,6 +132,11 @@ New public API, no change of existing signatures, stored data or schema versions
   also before it ran there, and `EmbeddingSpeedEstimate.TimeFor` how long a number of passages takes. `SpeedConfidence` tells a measured value
   from one that was corrected by other measurements and from a rough one. It opens no device and no file, and nothing in the engine decides
   by it. `docs/PACKAGES.md`, "Search by meaning".
+- Comparing devices (`ContextIndex.Engine`): `EmbeddingCalibrator.CompareAsync` measures several devices with texts of the application in alternating
+  rounds and names a fastest one only when its lead is larger than the noise of the measurement; otherwise there is no winner.
+  `IEmbeddingCalibrationStore` and `EmbeddingCalibrationKey` (`ContextIndex.Engine.Abstractions`) and `JsonCalibrationStore`
+  (`ContextIndex.Engine.Embeddings.Onnx`) keep results. Nothing in the engine starts a comparison or changes a device because of one. No index rebuild
+  is required. `docs/PACKAGES.md`, "Search by meaning".
 - Provider libraries (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.Provider` makes a device of an `OnnxProviderTarget`, for example an
   NPU, with a library and settings of the application. `OnnxProviderLibraries` loads such a library by its full path and lists its devices; two devices
   that fit are never guessed between. The package contains and downloads no library and has no tested values for any NPU. The telemetry switches are
