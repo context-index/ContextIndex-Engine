@@ -26,6 +26,8 @@ namespace ContextIndex.Engine.Indexing;
 /// (<see cref="IndexRunOptions.KeepUnlistedSources"/>).</item>
 /// <item>Documents are committed in batches. A run after an interrupted one goes on where that one stopped: committed documents are
 /// recognised by their change token, or by a checkpoint when the source has no tokens.</item>
+/// <item>A source of an <see cref="IPagedSourceConnector"/> is listed and committed page by page. A run after an interrupted one asks for the
+/// next page only and removes nothing (<see cref="SourceRunReport.ResumedAtCursor"/>).</item>
 /// <item>With producers of facts (<see cref="IndexPipelineOptions.FactExtractors"/>) a document is also read when their facts are missing or
 /// have another version. A producer that fails is reported in <see cref="SyncResult.FactProblems"/>; the run goes on and does not fail.</item>
 /// <item>One run per collection at a time (<see cref="IWriteLease"/>); a second one ends Cancelled.</item>
@@ -296,8 +298,12 @@ public sealed class IndexPipeline
         IndexRunContext context,
         CancellationToken cancellationToken)
     {
-        var limits = _options.Budget.GetLimits(WorkKind.Indexing);
+        var maxBatchCharacters = MaxBatchCharacters();
         var connector = source.CreateConnector();
+        if (connector is IPagedSourceConnector paged)
+        {
+            return await SyncPagedSourceAsync(applicationId, collectionId, source, paged, isLast, maxBatchCharacters, run, progress, reports, context, cancellationToken);
+        }
         var scan = await connector.ScanAsync(cancellationToken);
         // The contract asks for this order, and the checkpoint depends on it: a connector that breaks it must not lose documents.
         var entries = scan.Entries.OrderBy(entry => entry.Key, StringComparer.Ordinal).ToArray();
@@ -309,8 +315,7 @@ public sealed class IndexPipeline
         reports.Offered += entries.Length;
         context.Progress?.SetTotal(EngineStage.Parse, reports.Offered, isLast);
         var reader = new TextDocumentReader(connector, source, _analyzers, _facts, applicationId, _options, context);
-        // Of all analyzers together: a checkpoint counts only when nothing about the reading changed.
-        var fingerprint = reader.TextFingerprint + "|" + _analyzers.Fingerprint + (_facts.IsEmpty ? "" : "|facts:" + _facts.Fingerprint);
+        var fingerprint = CheckpointFingerprint(reader);
         var renewal = _facts.IsEmpty ? null : await FactRenewal.BeginAsync(
             _store, collectionId, source.Id, _facts, key => reader.FactProducersOf(byKey[key]), _options.Runner.Events, cancellationToken);
 
@@ -329,17 +334,15 @@ public sealed class IndexPipeline
                 FingerprintOf = key => reader.FingerprintOf(byKey[key]),
                 Facts = renewal,
                 IgnoreChangeTokens = run.IgnoreChangeTokens,
-                RemoveMissing = scan.IsComplete,
+                RemoveMissing = scan.Problems.Count == 0,
+                KeepsMissing = scan.UnreadParts.Count == 0 ? null : key => IsInUnreadPart(scan.UnreadParts, key),
                 BatchSize = _options.BatchSize,
                 Events = _options.Runner.Events,
                 Run = context,
-                // They still exist. A link the policy no longer follows does not count: its documents are to go.
-                KeepKeys = scan.Skipped.Where(skipped => skipped.Reason != SourceSkipReason.Link).Select(skipped => skipped.Key),
+                KeepKeys = StillExisting(scan.Skipped),
                 ResumeAfterKey = resumes ? checkpoint!.Key : null,
                 Pause = token => _options.Budget.WaitAsync(WorkKind.Indexing, context.Progress, token),
-                MaxBatchCharacters = limits.MaxMemoryBytes is { } bytes
-                    ? Math.Clamp(bytes / sizeof(char), 1, SourceSynchronizer.MaxBatchCharacters)
-                    : SourceSynchronizer.MaxBatchCharacters,
+                MaxBatchCharacters = maxBatchCharacters,
                 Committed = async (commit, token) =>
                 {
                     context.Counts = Add(before, commit.Result);
@@ -361,10 +364,142 @@ public sealed class IndexPipeline
         return new SourceRunReport(source.Id, result)
         {
             Problems = scan.Problems,
+            UnreadParts = scan.UnreadParts,
             Notices = scan.Notices,
             Skipped = scan.Skipped,
             IsCloudBacked = scan.IsCloudBacked,
         };
+    }
+
+    /// <summary>
+    /// One source, page by page: every page is committed, then the cursor of the next one is stored. Only the current page and the keys
+    /// are in memory.
+    /// </summary>
+    private async ValueTask<SourceRunReport> SyncPagedSourceAsync(
+        string applicationId,
+        string collectionId,
+        CollectionSource source,
+        IPagedSourceConnector connector,
+        bool isLast,
+        long maxBatchCharacters,
+        IndexRunOptions run,
+        IProgress<IndexProgress>? progress,
+        RunReports reports,
+        IndexRunContext context,
+        CancellationToken cancellationToken)
+    {
+        await using var listing = new PagedListing(connector);
+        var offeredBefore = reports.Offered;
+        listing.PageTaken = () =>
+        {
+            reports.Offered = offeredBefore + listing.Listed;
+            context.Progress?.SetTotal(EngineStage.Parse, offeredBefore + listing.Total, isLast && listing.Page.NextCursor is null);
+        };
+        var reader = new TextDocumentReader(listing, source, _analyzers, _facts, applicationId, _options, context);
+        // A cursor means nothing to another connector.
+        var work = new RunCheckpoint(collectionId, CheckpointFingerprint(reader) + "|pages:" + connector.Id, run.IgnoreChangeTokens, "");
+        var checkpoint = await RunCheckpoint.ReadAsync(_store, source.Id, cancellationToken);
+        var hasCheckpoint = checkpoint is not null;
+        var resumes = checkpoint?.Cursor is not null && !run.ListsFromFirstPage
+            && checkpoint == work with { Cursor = checkpoint.Cursor, Documents = checkpoint.Documents }
+            // The pages before the cursor are not read again. Somebody may have deleted their documents since.
+            && (await _store.GetDocumentStatesAsync(collectionId, source.Id, cancellationToken)).Count >= checkpoint.Documents;
+        try
+        {
+            resumes = await listing.StartAsync(resumes ? checkpoint!.Cursor : null, cancellationToken) && resumes;
+            var renewal = _facts.IsEmpty ? null : await FactRenewal.BeginAsync(
+                _store, collectionId, source.Id, _facts, key => reader.FactProducersOf(listing.EntryOf(key)), _options.Runner.Events, cancellationToken);
+            var before = context.Counts;
+            var documentsBefore = resumes ? checkpoint!.Documents : 0;
+
+            var result = await SourceSynchronizer.SyncPagesAsync(
+                _store, collectionId, source.Id, listing.ItemsAsync(),
+                (item, token) => reader.ReadAsync(listing.EntryOf(item.Key), token),
+                new SyncOptions
+                {
+                    FingerprintOf = key => reader.FingerprintOf(listing.EntryOf(key)),
+                    Facts = renewal,
+                    IgnoreChangeTokens = run.IgnoreChangeTokens,
+                    RemoveMissing = !resumes,
+                    MayRemove = () => listing.Problems.Count == 0,
+                    KeepsMissing = listing.Keeps,
+                    BatchSize = _options.BatchSize,
+                    Events = _options.Runner.Events,
+                    Run = context,
+                    Pause = token => _options.Budget.WaitAsync(WorkKind.Indexing, context.Progress, token),
+                    MaxBatchCharacters = maxBatchCharacters,
+                    Committed = (commit, _) =>
+                    {
+                        context.Counts = Add(before, commit.Result);
+                        progress?.Report(new IndexProgress(context.RunId, source.Id, commit.Processed, listing.Total, context.Counts));
+                        return ValueTask.CompletedTask;
+                    },
+                    PageCommitted = async (commit, token) =>
+                    {
+                        context.Counts = Add(before, commit.Result);
+                        var next = listing.Page.NextCursor;
+                        if (next is not null && !run.ListsFromFirstPage)
+                        {
+                            var done = commit.Result;
+                            await (work with
+                            {
+                                Cursor = next,
+                                Documents = documentsBefore + done.Skipped + done.Unchanged + done.RevisionsUpdated + done.Reindexed,
+                            }).WriteAsync(_store, source.Id, token);
+                            hasCheckpoint = true;
+                        }
+                        if (run.PageCommitted is { } committed)
+                        {
+                            await committed(
+                                new SourcePageCommit(context.RunId, applicationId, source.Id, listing.Number, next is null, context.Counts), token);
+                        }
+                    },
+                },
+                cancellationToken);
+            context.Counts = Add(before, result);
+            if (hasCheckpoint)
+            {
+                await RunCheckpoint.ClearAsync(_store, source.Id, cancellationToken);
+            }
+            return new SourceRunReport(source.Id, result)
+            {
+                ResumedAtCursor = resumes,
+                Problems = listing.Problems,
+                UnreadParts = listing.UnreadParts,
+                Notices = listing.Notices,
+                Skipped = listing.Skipped,
+            };
+        }
+        catch (SourceCursorException) when (hasCheckpoint)
+        {
+            // Refused in the middle of the listing: the next run must not ask for it again.
+            await RunCheckpoint.ClearAsync(_store, source.Id, cancellationToken);
+            throw;
+        }
+    }
+
+    /// <summary>Of all analyzers together: a checkpoint counts only when nothing about the reading changed.</summary>
+    private string CheckpointFingerprint(TextDocumentReader reader) =>
+        reader.TextFingerprint + "|" + _analyzers.Fingerprint + (_facts.IsEmpty ? "" : "|facts:" + _facts.Fingerprint);
+
+    private long MaxBatchCharacters() => _options.Budget.GetLimits(WorkKind.Indexing).MaxMemoryBytes is { } bytes
+        ? Math.Clamp(bytes / sizeof(char), 1, SourceSynchronizer.MaxBatchCharacters)
+        : SourceSynchronizer.MaxBatchCharacters;
+
+    /// <summary>Skipped documents that still exist. A link the policy no longer follows does not count: its documents are to go.</summary>
+    internal static IEnumerable<string> StillExisting(IEnumerable<SkippedSourceEntry> skipped) =>
+        skipped.Where(entry => entry.Reason != SourceSkipReason.Link).Select(entry => entry.Key);
+
+    internal static bool IsInUnreadPart(IReadOnlyList<UnreadSourcePart> parts, string key)
+    {
+        foreach (var part in parts)
+        {
+            if (key.StartsWith(part.KeyPrefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static async IAsyncEnumerable<SourceItem> ItemsOf(

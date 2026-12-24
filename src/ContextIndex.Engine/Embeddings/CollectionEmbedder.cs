@@ -56,6 +56,12 @@ public sealed record CollectionEmbedderOptions
     /// <summary>Receives the events of a pool when <see cref="Events"/> is null, because the caller measures the stage itself.</summary>
     internal IEngineEventSink? PoolEvents { get; init; }
 
+    /// <summary>Passages of the same run that were embedded before this call, so that <see cref="Progress"/> shows both as one stage.</summary>
+    internal long DoneBefore { get; init; }
+
+    /// <summary>Whether the run embeds again after this call: the stage then goes on, and its total can grow.</summary>
+    internal bool MoreFollows { get; init; }
+
     /// <summary>Called with the totals after every stored page or batch.</summary>
     internal Action<CollectionEmbeddingResult>? PageStored { get; init; }
 }
@@ -135,10 +141,13 @@ public sealed class CollectionEmbedder
         try
         {
             var result = await EmbedAsync(collectionId, runId, cancellationToken);
-            _options.Progress?.EndStage(EngineStage.Embed, RunProgressState.Completed);
+            if (!_options.MoreFollows)
+            {
+                _options.Progress?.EndStage(EngineStage.Embed, RunProgressState.Completed);
+            }
             return result;
         }
-        catch (Exception exception)
+        catch (Exception exception) when (!_options.MoreFollows)
         {
             _options.Progress?.EndStage(
                 EngineStage.Embed,
@@ -170,7 +179,7 @@ public sealed class CollectionEmbedder
         if (_options.Progress is { } progress)
         {
             pending = await CountPendingAsync(collectionId, cancellationToken);
-            progress.SetTotal(EngineStage.Embed, result.Reused + pending);
+            progress.SetTotal(EngineStage.Embed, _options.DoneBefore + result.Reused + pending, isFinal: !_options.MoreFollows);
             progress.Advance(EngineStage.Embed, result.Reused);
         }
         if (_options.Scheduler is { } scheduler && _provider is IEmbeddingPoolSource source

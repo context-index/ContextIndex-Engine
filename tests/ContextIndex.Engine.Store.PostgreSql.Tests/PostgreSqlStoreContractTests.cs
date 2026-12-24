@@ -108,6 +108,9 @@ public sealed class PostgreSqlEventContentTests : EventContentTests<PostgreSqlSt
 /// <summary>Index runs over PostgreSQL schemas.</summary>
 public sealed class PostgreSqlIndexPipelineTests : IndexPipelineTests<PostgreSqlStoreFactory>;
 
+/// <summary>Paged sources over PostgreSQL schemas.</summary>
+public sealed class PostgreSqlPagedSourceTests : PagedSourceTests<PostgreSqlStoreFactory>;
+
 /// <summary>Builder, rebuild and swap over PostgreSQL schemas.</summary>
 public sealed class PostgreSqlRebuildTests : RebuildTests<PostgreSqlStoreFactory>;
 

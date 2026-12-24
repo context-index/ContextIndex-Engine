@@ -85,6 +85,20 @@ public sealed record IndexRunOptions
     public bool KeepUnlistedSources { get; init; }
 
     /// <summary>
+    /// With <see cref="IPagedSourceConnector"/> and <see cref="EngineBuilder.UseEmbeddings"/>: <see cref="IndexEngine.SyncAsync"/> embeds the new
+    /// passages after every page, so that they are found by meaning before the run ends. After a failure it waits for the end of the run,
+    /// and while embedding is paused the run waits too. It is slower with small pages, because every page starts an embedding of its own.
+    /// Default: false, everything is embedded after the run. <see cref="IndexPipeline"/> alone does not embed.
+    /// </summary>
+    public bool EmbedAfterEachPage { get; init; }
+
+    /// <summary>
+    /// Called after every page of an <see cref="IPagedSourceConnector"/>, when its documents and the cursor of the next page are in the store. The
+    /// run goes on when the call is done. An exception fails the source, and the next run goes on after this page.
+    /// </summary>
+    public Func<SourcePageCommit, CancellationToken, ValueTask>? PageCommitted { get; init; }
+
+    /// <summary>
     /// Shows the run while it works: stages, counts, workers and devices. With <see cref="EngineBuilder.UseEmbeddings"/> it also shows the embedding
     /// after the run. It shows one run at a time: a run whose monitor is in use throws <see cref="InvalidOperationException"/> and does not
     /// start. Null: nobody watches.
@@ -93,13 +107,28 @@ public sealed record IndexRunOptions
 
     /// <summary>Set when the engine embeds after the run; the monitor then shows both as one.</summary>
     internal EmbeddingAfterRun? Embedding { get; init; }
+
+    /// <summary>Lists paged sources from their first page and stores no cursor: a rebuild must see every document.</summary>
+    internal bool ListsFromFirstPage { get; init; }
 }
+
+/// <summary>A page of a source that a run has committed (<see cref="IndexRunOptions.PageCommitted"/>).</summary>
+/// <param name="RunId">The run (<see cref="IndexRun.Id"/>).</param>
+/// <param name="CollectionId">The collection.</param>
+/// <param name="SourceId">The source.</param>
+/// <param name="Page">The number of the page in this run, from 1.</param>
+/// <param name="IsLast">Whether no page follows. Documents that are gone are removed after it.</param>
+/// <param name="Counts">What the run did so far, over all its sources.</param>
+public sealed record SourcePageCommit(Guid RunId, string CollectionId, Guid SourceId, int Page, bool IsLast, RunCounts Counts);
 
 /// <summary>How far a run is. Reported after every commit; <see cref="IndexRunOptions.Monitor"/> also shows what happens in between.</summary>
 /// <param name="RunId">The run (<see cref="IndexRun.Id"/>).</param>
 /// <param name="SourceId">The source it works on.</param>
 /// <param name="Processed">Documents of this source that are done.</param>
-/// <param name="Total">Documents the source offers.</param>
+/// <param name="Total">
+/// Documents the source offers. A source that is listed page by page: what <see cref="SourcePage.RemainingCount"/> said, otherwise the
+/// documents listed so far; in a run that goes on at a cursor, without the pages before it.
+/// </param>
 /// <param name="Counts">What the run did so far, over all its sources.</param>
 public sealed record IndexProgress(Guid RunId, Guid SourceId, int Processed, int Total, RunCounts Counts);
 
@@ -109,10 +138,19 @@ public sealed record IndexProgress(Guid RunId, Guid SourceId, int Processed, int
 public sealed record SourceRunReport(Guid SourceId, SyncResult Documents)
 {
     /// <summary>
-    /// False when a part of the source could not be listed (<see cref="Problems"/>). Nothing was removed then, because a missing
-    /// document may still exist.
+    /// False when the run did not see the whole source. With <see cref="Problems"/> or <see cref="ResumedAtCursor"/> nothing was removed,
+    /// because a missing document may still exist; with <see cref="UnreadParts"/> the documents of these parts were kept.
     /// </summary>
-    public bool IsComplete => Problems.Count == 0;
+    public bool IsComplete => Problems.Count == 0 && UnreadParts.Count == 0 && !ResumedAtCursor;
+
+    /// <summary>
+    /// True when the run went on at the cursor an interrupted one had stored (<see cref="IPagedSourceConnector"/>). It did not see the pages
+    /// before it: what was changed or deleted there since is found by the next run, which starts with the first page.
+    /// </summary>
+    public bool ResumedAtCursor { get; init; }
+
+    /// <summary>See <see cref="SourceScan.UnreadParts"/>.</summary>
+    public IReadOnlyList<UnreadSourcePart> UnreadParts { get; init; } = [];
 
     /// <summary>See <see cref="SourceScan.Problems"/>.</summary>
     public IReadOnlyList<SourceProblem> Problems { get; init; } = [];
@@ -159,7 +197,8 @@ public sealed record IndexRunResult(
 
     /// <summary>
     /// What the embedding after the run did (<see cref="EngineBuilder.UseEmbeddings"/>). Null without it, when the run did not complete,
-    /// or when the embedding stopped early (<see cref="Warnings"/>).
+    /// or when the embedding stopped early (<see cref="Warnings"/>). With <see cref="IndexRunOptions.EmbedAfterEachPage"/> it has the
+    /// pages that were embedded, also when the run did not complete or the embedding stopped later.
     /// </summary>
     public CollectionEmbeddingResult? Embeddings { get; init; }
 

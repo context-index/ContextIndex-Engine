@@ -101,6 +101,8 @@ public static class EngineMessageCodes
     public const string SourceDocumentChanged = "SourceDocumentChanged";
     /// <summary>The content of the document is only in the cloud and the source does not download it.</summary>
     public const string SourceDocumentNotDownloaded = "SourceDocumentNotDownloaded";
+    /// <summary>The source does not accept the place where the listing was to go on (any more).</summary>
+    public const string SourceCursorRefused = "SourceCursorRefused";
     /// <summary>The key does not name a document of this source.</summary>
     public const string SourceKeyInvalid = "SourceKeyInvalid";
     /// <summary>Two sources overlap: one folder is the other one or lies inside it.</summary>
@@ -377,6 +379,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.SourceDocumentMoved] = "The document is not at its place in the source, or a link that is not followed leads to it.",
         [EngineMessageCodes.SourceDocumentChanged] = "The document changed while it was read.",
         [EngineMessageCodes.SourceDocumentNotDownloaded] = "The content of the document is only in the cloud and the source does not download it.",
+        [EngineMessageCodes.SourceCursorRefused] = "The source does not accept the place where the listing was to go on (any more).",
         [EngineMessageCodes.SourceKeyInvalid] = "The key does not name a document of this source.",
         [EngineMessageCodes.SourcesOverlap] = "Two sources overlap: one folder is the other one or lies inside it.",
         [EngineMessageCodes.IgnoreFileUnreadable] = "An ignore file of the source cannot be read.",
