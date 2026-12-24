@@ -2911,8 +2911,9 @@ There is no separate meter interface: `StageMeasured`, `IndexRunFinished`, `Mode
   waiting, bytes, redirects and the error code. It contains no address and no query.
 - **Several stores.** `StoreSet` (`ContextIndex.Engine.Stores`) opens registered stores on demand, keeps a limited number open, closes idle
   ones, shares one memory limit for loaded vectors and answers one `SearchQuery` over all of them. A store that fails is listed in
-  `StoreSetSearchResult.Failures`; the others still answer. Vector hits are merged by score, keyword hits by rank (scores of different
-  indexes are not comparable). Call `UnregisterAsync` before renaming or deleting the folder of a store.
+  `StoreSetSearchResult.Failures`; the others still answer. Vector hits are merged by score. Keyword hits are merged by their rank
+  in their store (scores of different indexes are not comparable) into one ranking: the best hit of every store, then the second ones. So
+  the keyword search weighs as much as in one store, however many stores are searched. Call `UnregisterAsync` before renaming or deleting the folder of a store.
 - **Sealed editions.** `SqliteIndexStore.SealAsync` writes a compact read-only copy of an index to one new file. It opens from a file, also
   in a folder without write access, or from a stream (read into memory, at most `MaxEditionStreamBytes`). Every write fails with
   `StoreReadOnly`, opening it for writing with `StoreSealed`, and an edition of another schema version with `StoreSchemaOutdated`.

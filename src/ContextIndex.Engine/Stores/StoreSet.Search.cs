@@ -17,8 +17,9 @@ public sealed partial class StoreSet
     /// <list type="bullet">
     /// <item>vector hits of the same embedding model are merged by their score, which is the order one store with all documents would
     /// give;</item>
-    /// <item>keyword hits are merged by their rank in their store, because keyword scores of different stores are not comparable. The
-    /// best keyword hit of a small, unrelated store therefore ranks as high as the best one of every other store;</item>
+    /// <item>keyword hits are merged into one ranking by their rank in their store, because keyword scores of different stores are not
+    /// comparable: first the best hit of every store, then the second ones. Hits of the same rank are ordered by their score, which only
+    /// roughly says which store matched better. The keyword search so weighs as much as in one store;</item>
     /// <item>both are fused as in <see cref="HybridSearcher"/>. Equal scores are ordered by store id, document id and chunk id, so the
     /// order of <paramref name="targets"/> does not matter.</item>
     /// </list>
@@ -66,8 +67,7 @@ public sealed partial class StoreSet
                 cancellationToken),
             cancellationToken);
 
-        var ranked = RankFusion.Fuse(
-            rankings.Select((ranking, store) => (store, ranking?.Keyword ?? [])), MergeVectorRankings(rankings, candidates));
+        var ranked = RankFusion.Fuse(MergeKeywordRankings(rankings, candidates), MergeVectorRankings(rankings, candidates));
         if (query.GroupByDocument)
         {
             ranked = RankFusion.GroupByDocument(ranked);
@@ -148,6 +148,18 @@ public sealed partial class StoreSet
             }
         });
     }
+
+    /// <summary>
+    /// The keyword ranking of all stores: by rank in the store, then by score. As many candidates as of one store, like the vector
+    /// rankings. The best candidates of a search with more of them begin with the same ones, so pages fit together.
+    /// </summary>
+    private static List<(int Store, KeywordHit Hit)> MergeKeywordRankings(StoreRankings?[] rankings, int candidates) =>
+    [
+        .. rankings.SelectMany((ranking, store) => (ranking?.Keyword ?? []).Select((hit, rank) => (Rank: rank, Store: store, Hit: hit)))
+            .OrderBy(entry => entry.Rank).ThenByDescending(entry => entry.Hit.Score).ThenBy(entry => entry.Store).ThenBy(entry => entry.Hit.ChunkId)
+            .Take(candidates)
+            .Select(entry => (entry.Store, entry.Hit)),
+    ];
 
     /// <summary>One ranking per embedding model: the best candidates of all stores by their exact score.</summary>
     private static IEnumerable<IReadOnlyList<(int Store, VectorHit Hit)>> MergeVectorRankings(StoreRankings?[] rankings, int candidates)

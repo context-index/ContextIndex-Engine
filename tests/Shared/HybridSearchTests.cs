@@ -47,11 +47,11 @@ public abstract class HybridSearchTests<TFactory> : StoreTestBase<TFactory>
 
         var result = await searcher.SearchAsync(new SearchQuery("alpha", [CollectionA]), Ct);
 
-        // both: 1/62 + 1/62; words and meaning: 1/61 each.
+        // both: 1/12 + 1/12; words and meaning: 1/11 each.
         Assert.Equal(["both", "words", "meaning"], Keys(result));
         Assert.Equal([SearchMode.Hybrid, SearchMode.Keyword, SearchMode.Semantic], result.Hits.Select(hit => hit.MatchedBy));
         Assert.Equal(1, result.Hits[0].Score);
-        Assert.Equal(31.0 / 61, result.Hits[1].Score, 12);
+        Assert.Equal(6.0 / 11, result.Hits[1].Score, 12);
         Assert.Equal(result.Hits[1].Score, result.Hits[2].Score);
         Assert.Equal(0.6, result.Hits[0].VectorScore!.Value, 5);
         Assert.Null(result.Hits[1].VectorScore);
