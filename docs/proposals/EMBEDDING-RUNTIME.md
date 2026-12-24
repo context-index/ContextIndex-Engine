@@ -20,7 +20,8 @@ Some things differ from the text below:
 - R8: ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another path then.
 - R9: what the implementation decided is listed under [Calibration](#7-calibration).
 - R10: a speed estimate is also null for a device of another computer and for a model of unknown size, and a measurement of the same model with another
-  number of threads corrects it like those of other models.
+  number of threads corrects it like those of other models. Reference speeds and `SpeedConfidence.Reference` came later
+  ([decisions](../DESIGN-DECISIONS.md)).
 - R11: the model reader reports a missing `Normalize` module as `Assumed`, also reports steps of a tokenizer that the engine leaves out, allows 8 MB
   for `tokenizer_config.json` (that of Gemma has more than 1 MB), blocks `EPContext` operators, and does not check that weight files exist, so that it
   can read a graph before they are downloaded.

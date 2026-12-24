@@ -217,6 +217,21 @@ Decided while it was built, each time with the safest default.
 | TI3 | How exact the old ids are | Exact for every file and text, also where the old result makes no sense (a token for a text of which the normalizer leaves nothing). The tests compare with the released tokenizer, kept unchanged in the test project. |
 | TI4 | A model that already had `Preview4` with 0.1.0-preview.5 | Its BPE ids change, and the changelog says so. There the value had no effect, against its name; a third value for one preview would keep that mistake. |
 
+## 2026-12-24: reference speeds of embedding models
+
+Decided while it was built, each time with the safest default.
+
+| # | Question | Decision |
+|---|---|---|
+| RS1 | What a reference speed says | The speed with its device, threads and instruction set. A number alone would tie the public API to the reference computer behind the constants. |
+| RS2 | One reference or several | A list: a model can be measured on a processor and on several GPUs. The most similar hardware counts, then the same kind of device, then the shortest way to scale; of equal ones the slower. |
+| RS3 | What is similar | A processor of the same architecture; a GPU of the same vendor with the same kind of memory. What is not known is not called similar: the speed is used, but is `Rough`. |
+| RS4 | A reference of a processor for a GPU | Used, as `Rough`: how heavy a model is shows better in a measurement than in its size. |
+| RS5 | The number of `SpeedConfidence.Reference` | -1. The other values keep their numbers, because applications have them compiled in. At the end, as 3, `>= Measured` would take a reference for a measurement. |
+| RS6 | A reference that measurements on this device corrected | Stays `Reference`, and `Correction` names the factor. `Adjusted` would hide that the model itself was measured. |
+| RS7 | The estimate beside a measurement | `Expected`, without any measurement of the same model, so that the two can be compared. |
+| RS8 | A reference with a damaged number | Not used, like a damaged measurement: it often comes from a catalog, and an estimate must not fail because of it. |
+
 ## Proposals without a decision
 
 | Proposal | State |

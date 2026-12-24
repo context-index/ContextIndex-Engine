@@ -122,6 +122,19 @@ It judges a device by its 5 latest batches, starts with batches of at most 32 te
 results of at most 100 keys and drops the one that was saved longest ago. A pattern in a
 `tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
 
+## Speed estimates
+
+`EmbeddingSpeedEstimator` computes with a few constants. Only `SpeedConfidence.Measured` is a measurement of this computer.
+
+- A reference speed is scaled by the threads and the instruction set of a processor, and by the vendor and the memory of a GPU. The generation of the
+  processor or GPU, its power limit, the driver, the runtime (DirectML, CUDA), the size of the batches and the length of the passages are not
+  compared: measure a reference with passages like yours. Threads count in proportion, which is too high for more threads than cores.
+- "Similar" says nothing about the distance: a card with 4 GB and one with 24 GB of the same vendor are similar, and the speed is then scaled by a factor
+  of almost 4.
+- A reference speed outside of 0.000001 to 1,000,000 passages per second is not used, and neither is one of an NPU, of a device of another computer
+  or of a device that does not state its kind. There is no message about it.
+- Measurements on this device correct an expected speed by a factor from 0.25 to 4. A measurement needs 200 passages to count.
+
 ## Share of a GPU
 
 `ResourceLimits.GpuLimits` and `MaxGpuMemoryPercent` limit the memory of a GPU by what the engine puts there. Neither llama.cpp nor ONNX Runtime has a

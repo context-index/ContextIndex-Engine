@@ -45,6 +45,11 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - `OnnxEmbeddingProvider` (`ContextIndex.Engine.Embeddings.Onnx`) leaves out GPUs with 0 percent and those that were not chosen, and keeps the working memory
   of its inferences within the share. A device says which GPU it is with the new `EmbeddingDeviceInfo.GpuId`; `ExecutionProviders.DirectMlAdapter(id)`
   does, and knows its memory once it was loaded. `ToString()`, the equality and the JSON of `EmbeddingDeviceInfo` include the new member.
+- Speed estimates from a reference (`ContextIndex.Engine`): `EmbeddingModelCost.ReferenceSpeeds` takes what was measured with a model on other computers
+  (`EmbeddingReferenceSpeed`), and `EmbeddingSpeedEstimator` scales it to the device. `SpeedConfidence.Reference` says that the hardware was similar.
+  `EmbeddingSpeedEstimate.Expected` is the estimate beside a measured speed, and `Correction` the factor by which other measurements corrected it.
+  Without reference speeds the speeds are as before. `ToString()`, the equality and the JSON of `EmbeddingModelCost` and `EmbeddingSpeedEstimate`
+  include the new members. `docs/PACKAGES.md`, "Search by meaning"; what is not scaled: `docs/LIMITS.md`, "Speed estimates".
 
 ### Protection of stored values
 

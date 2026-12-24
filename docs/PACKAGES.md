@@ -650,16 +650,30 @@ if (estimate is not null)
 }
 ```
 
+When you measured the model on another computer, say so. The estimate then starts from that speed instead of the size of the model:
+
+```csharp
+var laptop = new EmbeddingDeviceInfo(EmbeddingDeviceKind.Cpu);
+var known = cost with { ReferenceSpeeds = [new EmbeddingReferenceSpeed(laptop, Threads: 12, PassagesPerSecond: 65.9) { InstructionSet = "avx512" }] };
+```
+
 | `SpeedConfidence` | Where the value comes from |
 |---|---|
 | `Measured` | the model computed at least 200 passages on this device; on the processor with the same number of threads |
+| `Reference` | the model was measured on similar hardware of another computer (`ReferenceSpeeds`), and the speed was scaled to this device. Similar is a processor of the same architecture, x64 or Arm64, or a GPU of the same vendor, both integrated or both cards. What is not known about either of them is not called similar |
 | `Adjusted` | the rough value, corrected by what other models measured on this device, or this model with other threads. `costOf` gives the cost of the other models. The correction stays between 0.25 and 4 |
-| `Rough` | the size and precision of the model, the threads and instruction set of the processor, or the vendor and memory of the GPU |
+| `Rough` | the size and precision of the model, or a reference speed of other hardware; the threads and instruction set of the processor, or the vendor and memory of the GPU |
+
+- Of several reference speeds, the one of the most similar hardware counts. One of the processor also helps for a GPU, because it says how heavy the
+  model is; the result is then `Rough`. Without the instruction set of its processor, a reference is `Rough` too.
+- `Correction` is the factor by which measurements on this device corrected the speed, also for `Reference`. Null: nothing corrected it.
+- `Expected` of a `Measured` speed is the estimate without any measurement of this model, to show both or to notice a device that is too slow.
+- Compare `Reference` by its name. Its number is below that of `Rough`, so that `>= SpeedConfidence.Measured` never takes it for a measurement.
 
 The constants behind a rough value come from one reference computer, so it can be wrong by a factor. Do not show it like a measurement. They can
 change in any version. Set `SharesSystemMemory` for an integrated GPU: without it, it counts as a card and the value is far too high. A GPU of
 unknown vendor or memory gets a cautious value. The result is null without a measurement for an NPU, for a device of another computer, and for a
-model whose `Parameters` and `WeightBytes` are both unknown. Time for reading files and writing the index is not included.
+model without `Parameters`, `WeightBytes` and a usable reference speed. Time for reading files and writing the index is not included.
 
 **Fixed input sizes.** Some devices compile the graph for fixed sizes before they compute, NPUs above all. Such a device of the host names them
 with `IExecutionProviderModule.Shapes`, or `OnnxProviderTarget.Shapes` for a [provider library](#provider-libraries): a list of
