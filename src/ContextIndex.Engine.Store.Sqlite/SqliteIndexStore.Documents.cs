@@ -328,7 +328,7 @@ public sealed partial class SqliteIndexStore
     protected override async ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(
         KeywordQuery query, CancellationToken cancellationToken)
     {
-        var phrases = BuildPhrases(query.Terms);
+        IReadOnlyList<string> phrases = [.. BuildPhrases(query.Terms, prefix: false), .. BuildPhrases(query.PrefixTerms, prefix: true)];
         if (phrases.Count == 0)
         {
             return [];
@@ -400,17 +400,20 @@ public sealed partial class SqliteIndexStore
         return rare.Count == 0 ? phrases : rare;
     }
 
-    /// <summary>The terms of an FTS5 query: every term with a word as a quoted phrase.</summary>
-    private static IReadOnlyList<string> BuildPhrases(IReadOnlyList<string> terms) =>
-    [
-        .. terms
+    /// <summary>
+    /// The terms of an FTS5 query: every term with a word as a quoted phrase. With <paramref name="prefix"/> a star after the closing
+    /// quotation mark makes its last word a beginning; everything inside the quotation marks is text, also a star.
+    /// </summary>
+    internal static IEnumerable<string> BuildPhrases(IReadOnlyList<string> terms, bool prefix) =>
+        terms
             .Where(term => !string.IsNullOrWhiteSpace(term))
+            .Select(term => (Text: FirstWords(term), Length: term.Length))
             // FTS5 would end the query at a NUL character; it separates words like a space.
-            .Select(term => FirstWords(term).Replace('\0', ' '))
-            .Where(term => term.EnumerateRunes().Any(rune => IsWordCharacter(Rune.GetUnicodeCategory(rune))))
-            .Select(term => "\"" + term.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"")
-            .Distinct(StringComparer.Ordinal),
-    ];
+            .Select(term => (Text: term.Text.Replace('\0', ' '), IsCut: term.Text.Length < term.Length))
+            .Where(term => term.Text.EnumerateRunes().Any(rune => IsWordCharacter(Rune.GetUnicodeCategory(rune))))
+            // The last word left of a longer term is a whole word: only the last word of the term is a beginning.
+            .Select(term => "\"" + term.Text.Replace("\"", "\"\"", StringComparison.Ordinal) + (prefix && !term.IsCut ? "\"*" : "\""))
+            .Distinct(StringComparer.Ordinal);
 
     /// <summary>The beginning of a term up to <see cref="MaxWordsPerTerm"/>; a word is never cut.</summary>
     private static string FirstWords(string term)

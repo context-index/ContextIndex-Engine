@@ -166,7 +166,10 @@ in a collection, and writes to different collections run at the same time. Put d
 
 ### Other limits of the stores
 
-Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A value in an index that the engine did not
+Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A longer term of `KeywordQuery.PrefixTerms` ends with
+its 64th word as a whole word. The beginning of a word has no smallest length: one letter is allowed, but the store then reads the entries of
+every word with it, in PostgreSQL for one or two letters also the words of every such passage. Ask from two or three letters on when the
+index is large. Behind `ValueProtectingIndexStore` a beginning finds only the whole word. A value in an index that the engine did not
 write that way fails with the code `StoreDamaged`.
 
 ## What the limits do not cover

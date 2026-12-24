@@ -59,6 +59,15 @@ public sealed record StoreSetOptions
     /// <summary>See <see cref="HybridSearchOptions.KeywordTerms"/>.</summary>
     public Func<string, IReadOnlyList<string>> KeywordTerms { get; init; } = new HybridSearchOptions().KeywordTerms;
 
+    /// <summary>See <see cref="HybridSearchOptions.KeywordPrefixTerms"/>.</summary>
+    public Func<string, IReadOnlyList<string>> KeywordPrefixTerms { get; init; } = new HybridSearchOptions().KeywordPrefixTerms;
+
+    /// <summary>See <see cref="HybridSearchOptions.LeaveOutCommonTerms"/>. Each store counts its own passages.</summary>
+    public bool LeaveOutCommonTerms { get; init; } = true;
+
+    /// <summary>See <see cref="HybridSearchOptions.IsCommonTerm"/>.</summary>
+    public Func<string, bool>? IsCommonTerm { get; init; }
+
     /// <summary>Options of the in-memory vector indexes; the set replaces <see cref="InMemoryVectorIndexOptions.Budget"/>.</summary>
     public InMemoryVectorIndexOptions VectorIndex { get; init; } = InMemoryVectorIndexOptions.Default;
 

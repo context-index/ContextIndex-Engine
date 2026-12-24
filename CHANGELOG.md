@@ -9,13 +9,15 @@ All packages share one version. A change of the index format is listed under "In
 
 ## Unreleased
 
+New public API, no change of existing signatures. Only PostgreSQL indexes are built again.
+
 ### Index rebuild required
 
 - **Every PostgreSQL index** (`ContextIndex.Engine.Store.PostgreSql`): `PostgreSqlIndexStore.SchemaVersion` is 2. The first `OpenAsync` that may
   upgrade creates new tables and reports `WasReset`; the host indexes again. Nothing is migrated: passages, vectors, facts and meta values of the
   old index are gone. The generation counters and the run journal stay. The old tables (`documents_1`, `chunks_1` and the others
-  that end in `_1`) are emptied and stay in the schema. An administrator can drop them, but not `run_journal_1`, which is still used. A process with an older engine must not use the schema any more: it finds an empty index, or refuses to
-  open it with `StoreSchemaNewer`. SQLite indexes are not affected.
+  that end in `_1`) are emptied and stay in the schema. An administrator can drop them, but not `run_journal_1`, which is still used. A process with an
+  older engine must not use the schema any more: it finds an empty index, or refuses to open it with `StoreSchemaNewer`. SQLite indexes are not affected.
 
 ### Changes
 
@@ -25,6 +27,14 @@ All packages share one version. A change of the index format is listed under "In
 - Keyword scores of the PostgreSQL store count only the searched collections, and so does the rule for common words. Before, every other collection in
   the schema changed them, and a search ranked the hits of all collections. For one collection in an index, and for a search in all
   collections, order and scores are as before and equal to those of the SQLite store. `docs/PACKAGES.md`, "PostgreSQL store".
+- Beginnings of words in the keyword search: `KeywordQuery.PrefixTerms` (`ContextIndex.Engine.Abstractions`) finds *order* and *orders* for `ord` in the
+  SQLite, PostgreSQL and in-memory stores; `HybridSearchOptions.KeywordPrefixTerms` and `StoreSetOptions.KeywordPrefixTerms`
+  (`ContextIndex.Engine`) pass them on. Behind `ValueProtectingIndexStore` they find only whole words. `docs/PACKAGES.md`, "Search by words".
+- Common words (`ContextIndex.Engine`): `LeaveOutCommonTerms` of `HybridSearchOptions` and `StoreSetOptions` turns off that a hybrid search leaves them
+  out, and `IsCommonTerm` lets the application name such words, for hybrid and keyword searches. The defaults search as before.
+- The order of equal scores is documented and tested: store id, document id, passage id.
+- Contract tests (`ContextIndex.Engine.Testing`): the required tests now check `KeywordQuery.PrefixTerms`. A store of your own that does not
+  search them fails these tests until it does, or its factory says `IStoreFactory.FindsWordsByPrefix => false` when it finds whole words only.
 
 ## 0.1.0-preview.5 (2026-12-24)
 

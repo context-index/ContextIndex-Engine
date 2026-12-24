@@ -100,24 +100,29 @@ public sealed class PostgreSqlCollectionScopeTests : IAsyncDisposable
                 await target.UpsertDocumentsAsync(small, Ct);
                 await target.UpsertDocumentsAsync(large, Ct);
             }
-            async Task AssertEqualAsync(IndexStoreBase expected, string[] terms, bool leaveOut, params string[] collectionIds)
+            async Task AssertEqualAsync(IndexStoreBase expected, string[] terms, string[] prefixes, bool leaveOut, params string[] collectionIds)
             {
-                var query = new KeywordQuery(string.Join(' ', terms), terms, new SearchFilter(collectionIds)) { Limit = 500, LeaveOutCommonTerms = leaveOut };
+                var query = new KeywordQuery(string.Join(' ', terms), terms, new SearchFilter(collectionIds)) { Limit = 500, LeaveOutCommonTerms = leaveOut, PrefixTerms = prefixes };
                 static IEnumerable<(string, double)> Ranked(IEnumerable<KeywordHit> hits) => hits.Select(h => (h.DocumentKey, Math.Round(h.Score, 9)));
                 var hits = await store.KeywordSearchAsync(query, Ct);
                 Assert.NotEmpty(hits);
                 Assert.Equal(Ranked(await expected.KeywordSearchAsync(query, Ct)), Ranked(hits));
             }
-            foreach (var terms in new[] { new[] { "alpha" }, ["gamma"], ["seldom"], ["seldom", "alpha"], ["alpha", "gamma", "delta"], ["common", "delta"] })
+            // "a" is also the beginning of the stems of Arabic, so this search reads the words without the stems.
+            foreach (var (terms, prefixes) in new (string[], string[])[]
+                {
+                    (["alpha"], []), (["gamma"], []), (["seldom"], []), (["seldom", "alpha"], []), (["alpha", "gamma", "delta"], []), (["common", "delta"], []),
+                    ([], ["sel"]), (["gamma"], ["sel", "del"]), (["seldom"], ["a"]),
+                })
             {
                 foreach (var leaveOut in new[] { false, true })
                 {
-                    await AssertEqualAsync(alone, terms, leaveOut, "small");
-                    await AssertEqualAsync(both, terms, leaveOut, "small", "large");
+                    await AssertEqualAsync(alone, terms, prefixes, leaveOut, "small");
+                    await AssertEqualAsync(both, terms, prefixes, leaveOut, "small", "large");
                 }
             }
             // A collection that is not there counts nothing.
-            await AssertEqualAsync(alone, ["alpha", "gamma"], false, "small", "missing");
+            await AssertEqualAsync(alone, ["alpha", "gamma"], [], false, "small", "missing");
             Assert.Empty(await store.KeywordSearchAsync(new KeywordQuery("alpha", ["alpha"], new SearchFilter(["missing"])), Ct));
         }
         finally
