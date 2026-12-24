@@ -21,6 +21,8 @@ internal sealed record GenerationSettings(int ContextTokens, int Threads, double
     public double? MinP { get; init; }
 
     public double? RepeatPenalty { get; init; }
+
+    public int? Seed { get; init; }
 }
 
 /// <summary>

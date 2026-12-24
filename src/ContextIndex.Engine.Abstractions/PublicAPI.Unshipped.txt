@@ -2673,3 +2673,46 @@ virtual ContextIndex.Engine.Storage.IndexStoreBase.UpsertStreamedDocumentCoreAsy
 ~override ContextIndex.Engine.LineRange.Equals(object obj) -> bool
 ~override ContextIndex.Engine.LineRange.ToString() -> string
 ~override ContextIndex.Engine.UntrustedText.Equals(object obj) -> bool
+ContextIndex.Engine.Chat.ChatSource
+ContextIndex.Engine.Chat.ChatSource.<Clone>$() -> ContextIndex.Engine.Chat.ChatSource!
+ContextIndex.Engine.Chat.ChatSource.ChatSource(string! Id, ContextIndex.Engine.Citation! Citation, string! Text) -> void
+ContextIndex.Engine.Chat.ChatSource.ChunkId.get -> long
+ContextIndex.Engine.Chat.ChatSource.ChunkId.init -> void
+ContextIndex.Engine.Chat.ChatSource.Citation.get -> ContextIndex.Engine.Citation!
+ContextIndex.Engine.Chat.ChatSource.Citation.init -> void
+ContextIndex.Engine.Chat.ChatSource.Deconstruct(out string! Id, out ContextIndex.Engine.Citation! Citation, out string! Text) -> void
+ContextIndex.Engine.Chat.ChatSource.DocumentId.get -> long
+ContextIndex.Engine.Chat.ChatSource.DocumentId.init -> void
+ContextIndex.Engine.Chat.ChatSource.Equals(ContextIndex.Engine.Chat.ChatSource? other) -> bool
+ContextIndex.Engine.Chat.ChatSource.Id.get -> string!
+ContextIndex.Engine.Chat.ChatSource.Id.init -> void
+ContextIndex.Engine.Chat.ChatSource.StoreId.get -> string?
+ContextIndex.Engine.Chat.ChatSource.StoreId.init -> void
+ContextIndex.Engine.Chat.ChatSource.Text.get -> string!
+ContextIndex.Engine.Chat.ChatSource.Text.init -> void
+ContextIndex.Engine.Chat.ChatTurn
+ContextIndex.Engine.Chat.ChatTurn.<Clone>$() -> ContextIndex.Engine.Chat.ChatTurn!
+ContextIndex.Engine.Chat.ChatTurn.Answer.get -> string!
+ContextIndex.Engine.Chat.ChatTurn.Answer.init -> void
+ContextIndex.Engine.Chat.ChatTurn.ChatTurn(string! Question, string! Answer) -> void
+ContextIndex.Engine.Chat.ChatTurn.Citations.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSource!>!
+ContextIndex.Engine.Chat.ChatTurn.Citations.init -> void
+ContextIndex.Engine.Chat.ChatTurn.Deconstruct(out string! Question, out string! Answer) -> void
+ContextIndex.Engine.Chat.ChatTurn.Equals(ContextIndex.Engine.Chat.ChatTurn? other) -> bool
+ContextIndex.Engine.Chat.ChatTurn.FinishedAt.get -> System.DateTimeOffset
+ContextIndex.Engine.Chat.ChatTurn.FinishedAt.init -> void
+ContextIndex.Engine.Chat.ChatTurn.Question.get -> string!
+ContextIndex.Engine.Chat.ChatTurn.Question.init -> void
+ContextIndex.Engine.Chat.IConversationStore
+ContextIndex.Engine.Chat.IConversationStore.AppendAsync(string! conversationId, ContextIndex.Engine.Chat.ChatTurn! turn, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Chat.IConversationStore.LoadAsync(string! conversationId, int maxTurns, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatTurn!>!>
+override ContextIndex.Engine.Chat.ChatSource.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatSource.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatSource.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatTurn.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatTurn.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatTurn.ToString() -> string!
+static ContextIndex.Engine.Chat.ChatSource.operator !=(ContextIndex.Engine.Chat.ChatSource? left, ContextIndex.Engine.Chat.ChatSource? right) -> bool
+static ContextIndex.Engine.Chat.ChatSource.operator ==(ContextIndex.Engine.Chat.ChatSource? left, ContextIndex.Engine.Chat.ChatSource? right) -> bool
+static ContextIndex.Engine.Chat.ChatTurn.operator !=(ContextIndex.Engine.Chat.ChatTurn? left, ContextIndex.Engine.Chat.ChatTurn? right) -> bool
+static ContextIndex.Engine.Chat.ChatTurn.operator ==(ContextIndex.Engine.Chat.ChatTurn? left, ContextIndex.Engine.Chat.ChatTurn? right) -> bool

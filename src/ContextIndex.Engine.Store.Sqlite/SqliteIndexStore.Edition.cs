@@ -126,9 +126,9 @@ public sealed partial class SqliteIndexStore
         }.ToString());
         await connection.OpenAsync(cancellationToken);
         await SqliteFactSchema.CleanCopyAsync(connection, cancellationToken);
-        // The history of index runs names the computer that built the edition. The signature of an edition that is sealed again goes too.
+        // The history of index runs names the computer that built the edition, and conversations are private. The signature of an edition that is sealed again goes too.
         await connection.ExecuteAsync(new CommandDefinition(
-            $"PRAGMA journal_mode = DELETE; DROP TABLE IF EXISTS {SqliteRunJournal.TableName}; " +
+            $"PRAGMA journal_mode = DELETE; DROP TABLE IF EXISTS {SqliteRunJournal.TableName}; DROP TABLE IF EXISTS {SqliteConversationStore.TableName}; " +
             $"DROP TABLE IF EXISTS {EditionContent.ManifestTable}; {(withManifest ? EditionContent.CreateManifestTable + ";" : "")} " +
             $"PRAGMA application_id = {EditionSeal.ApplicationId}; VACUUM;",
             commandTimeout: 0, cancellationToken: cancellationToken));

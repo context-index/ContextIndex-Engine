@@ -44,7 +44,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         return new DefaultSamplingPipeline
         {
             Temperature = (float)Math.Max(0, settings.Temperature),
-            Seed = (uint)Random.Shared.NextInt64(uint.MaxValue),
+            Seed = settings.Seed is { } seed ? (uint)seed : (uint)Random.Shared.NextInt64(uint.MaxValue),
             Grammar = grammar,
             TopP = settings.TopP is { } topP ? (float)topP : SamplerDefaults.TopP,
             TopK = settings.TopK ?? SamplerDefaults.TopK,

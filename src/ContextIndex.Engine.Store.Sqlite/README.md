@@ -5,7 +5,7 @@
 # ContextIndex.Engine.Store.Sqlite
 
 The complete index store of ContextIndex Engine in one SQLite file: full-text search, vectors, read snapshots that hold a read
-transaction, sealed and signed read-only editions, and a run journal (`SqliteRunJournal`).
+transaction, sealed and signed read-only editions, a run journal (`SqliteRunJournal`) and conversations of the chat (`SqliteConversationStore`).
 
 ## Install
 
@@ -24,6 +24,18 @@ await using var engine = await EngineBuilder.Create()
 
 The file contains the text of the indexed documents and is not encrypted. To encrypt the values it keeps, wrap the store in
 `ValueProtectingIndexStore` (`docs/PACKAGES.md`, "Encrypting stored values").
+
+`SqliteConversationStore` keeps the conversations of one subject, for example a user, for `ContextIndex.Engine.Chat`. Give it a file of its own:
+
+```csharp
+using ContextIndex.Engine.Store.Sqlite;
+
+await using var conversations = new SqliteConversationStore("chat.db", subject: "user-17");
+foreach (var conversation in await conversations.ListAsync())
+{
+    Console.WriteLine($"{conversation.Id}: {conversation.Turns} turns");
+}
+```
 
 An index can be published as one signed file. `SealSignedAsync` signs it with the publisher's key, and `EditionVerifier` shows the reader who published
 it and whether it was changed:
