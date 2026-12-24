@@ -172,18 +172,22 @@ public abstract class PagedSourceTests<TFactory> : StoreTestBase<TFactory>
     public async Task An_interrupted_run_goes_on_at_its_cursor_and_removes_nothing(string? token)
     {
         _connector.With("a b", "c d", "e f").Token = token;
+        await using (var interrupted = Factory.Create("main"))
+        {
+            var before = await PipelineAsync(interrupted);
+            await WriteAsync(interrupted, Doc("gone", "deleted in the source"));
+            FailAtPage(2);
+            var failed = await RunAsync(before);
+            Assert.Equal((IndexRunState.Failed, nameof(IOException)), (failed.Run.State, failed.Run.ReasonCode));
+            Assert.Equal(4, failed.Run.Counts.Reindexed);
+            Assert.Equal("a b c d gone", await KeysAsync(interrupted));
+        }
+
+        // The same files after a restart.
+        _connector.Clear();
         var store = CreateStore();
         var pipeline = await PipelineAsync(store);
-        await WriteAsync(store, Doc("gone", "deleted in the source"));
-        FailAtPage(2);
-        var failed = await RunAsync(pipeline);
-        Assert.Equal((IndexRunState.Failed, nameof(IOException)), (failed.Run.State, failed.Run.ReasonCode));
-        Assert.Equal(4, failed.Run.Counts.Reindexed);
-        Assert.Equal("a b c d gone", await KeysAsync(store));
-
-        // Another pipeline, as after a restart.
-        _connector.Clear();
-        var resumed = Completed(await RunAsync(await PipelineAsync(store)));
+        var resumed = Completed(await RunAsync(pipeline));
         Assert.Equal(["at:2"], _connector.Cursors);
         Assert.Equal(["e", "f"], _connector.Reads);
         Assert.True(resumed.ResumedAtCursor);
