@@ -178,13 +178,35 @@ public sealed class OnnxTelemetryTests
         else _ = UnixSetEnv(name, value, 1);
     }
 
-    private static string? NativeVariable(string name) => OperatingSystem.IsWindows()
-        ? Marshal.PtrToStringUni(WindowsGetEnv(name))
-        : Marshal.PtrToStringUTF8(UnixGetEnv(name));
+    /// <summary>
+    /// On Windows a copy made under the lock of the C runtime. <c>_wgetenv</c> returns a pointer into the runtime's own string, which
+    /// <c>_wputenv_s</c> frees when it replaces the variable; other test classes load models in parallel and do that all the time, so the
+    /// string could be read after it was freed and come back empty. glibc never frees a replaced string, so <c>getenv</c> is safe there.
+    /// </summary>
+    private static string? NativeVariable(string name)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return Marshal.PtrToStringUTF8(UnixGetEnv(name));
+        }
+        Assert.Equal(0, WindowsDupEnv(out var copy, out _, name));
+        try
+        {
+            return Marshal.PtrToStringUni(copy);
+        }
+        finally
+        {
+            WindowsFree(copy);
+        }
+    }
 
-    [DllImport("ucrtbase.dll", EntryPoint = "_wgetenv", CharSet = CharSet.Unicode)]
+    [DllImport("ucrtbase.dll", EntryPoint = "_wdupenv_s", CharSet = CharSet.Unicode)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern IntPtr WindowsGetEnv(string name);
+    private static extern int WindowsDupEnv(out IntPtr copy, out nuint length, string name);
+
+    [DllImport("ucrtbase.dll", EntryPoint = "free")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern void WindowsFree(IntPtr memory);
 
     [DllImport("ucrtbase.dll", EntryPoint = "_wputenv_s", CharSet = CharSet.Unicode)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
