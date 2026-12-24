@@ -104,6 +104,18 @@ Fixed limits: an installation waits at most 30 seconds for applications that use
 `EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load. A pattern in a
 `tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
 
+## Preparing a model for an NPU
+
+| Limit | Default | Above it |
+|---|---|---|
+| `ModelPreparationOptions.Timeout` | 60 minutes for all shapes; at most 7 days | the helper process and what it has started are ended; `EmbeddingPreparationFailed` (`time`) |
+| start of the helper process | 30 seconds | `EmbeddingPreparationFailed` (`start`) |
+| answer of the helper, record of a prepared model | 1,000,000 bytes | refused (`answer`), or it counts as not prepared |
+| files of a prepared model | 10,000, without links | refused (`answer`) |
+
+**The memory of the helper is not limited**: how much a compiler needs is not known in advance. The code of the vendor runs there with the rights of the
+application; the process protects the application from a crash, not from a hostile library.
+
 ## Stores
 
 | Option | Default | Above it |

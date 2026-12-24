@@ -318,6 +318,7 @@ public sealed class ModelPreparationTests : IDisposable
         }
         await PrepareAsync(fake: "answer");
         Assert.False(Directory.Exists(used));
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(used)!, "*.lock"));
     }
 
     // Loading.
@@ -562,7 +563,7 @@ public sealed class ModelPreparationTests : IDisposable
     [InlineData(true, 1, 0.49, 1, "provider-share")]
     [InlineData(true, 1, 0.5, 1, null)]
     [InlineData(true, 1, null, 1, null)]
-    [InlineData(true, 1, 1, 0.998, "shapes")]
+    [InlineData(true, 1, 1.0, 0.998, "shapes")]
     [InlineData(false, 0, null, 1, "not-compiled")]
     public void The_findings_decide(bool compiled, double cosine, double? share, double shapes, string? reason)
     {

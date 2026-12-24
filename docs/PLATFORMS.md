@@ -99,6 +99,8 @@ What the files need from the system:
   `EmbeddingDirectMlTooOld` ([PACKAGES.md](PACKAGES.md), "The DirectML library").
 - An NPU or another device behind a provider library needs the library of its vendor, which the application brings. Without it the device fails with
   `EmbeddingProviderLibraryFailed` ([PACKAGES.md](PACKAGES.md), "Provider libraries"). No NPU has been tested.
+- Preparing a model for an NPU starts a helper process with the .NET host of the app. A self-contained or single-file app calls
+  `OnnxHelper.RunIfRequested(args)` first in `Main` ([PACKAGES.md](PACKAGES.md), "Preparing a model for an NPU").
 - WebGPU needs the library of the package `Microsoft.ML.OnnxRuntime.EP.WebGpu`, which has no file for Intel Macs, and on Linux the Vulkan loader
   (`libvulkan.so.1`). `WebGpuLibraryTests` run only when `CONTEXTINDEX_TEST_WEBGPU_LIBRARY` has the full path of that library
   ([PACKAGES.md](PACKAGES.md), "WebGPU").

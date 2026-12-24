@@ -179,11 +179,18 @@ internal sealed class PreparedModelCache(string root)
         var folder = Path.Combine(root, key);
         foreach (var run in Directory.EnumerateDirectories(folder).Select(path => Path.GetFileName(path)).Where(IsRunName).ToList())
         {
-            using var alone = TryLock(LockPath(key, run));
-            // Read under the lock: the record names a run before its lock is let go.
-            if (alone is not null && !(ReadRecord(key) is { } record && record.Run == run))
+            if (TryLock(LockPath(key, run)) is not { } alone)
             {
-                Delete(key, run);
+                continue;
+            }
+            // Read under the lock: the record names a run before its lock is let go.
+            if (ReadRecord(key)?.Run == run)
+            {
+                alone.Dispose();
+            }
+            else
+            {
+                Delete(key, run, alone);
             }
         }
     }
@@ -200,17 +207,19 @@ internal sealed class PreparedModelCache(string root)
         }
     }
 
-    /// <summary>Deletes a run whose lock is held. What cannot be deleted, for example a file a session still uses, stays for the next time.</summary>
-    internal void Delete(string key, string run)
+    /// <summary>
+    /// Deletes a run whose lock is held, and then the lock: no other run ever gets this name. What cannot be deleted, for example a file a session
+    /// still uses, stays for the next time.
+    /// </summary>
+    internal void Delete(string key, string run, IDisposable alone)
     {
         try
         {
-            Directory.Delete(Path.Combine(root, key, run), recursive: true);
-            if (!OperatingSystem.IsWindows())
+            using (alone)
             {
-                // No other run ever gets this name, so nobody can hold a second lock of it. Windows deletes it after the lock.
-                File.Delete(LockPath(key, run));
+                Directory.Delete(Path.Combine(root, key, run), recursive: true);
             }
+            File.Delete(LockPath(key, run));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -218,7 +227,7 @@ internal sealed class PreparedModelCache(string root)
         }
     }
 
-    internal string LockPath(string key, string run) => Path.Combine(root, key, run + LockExtension);
+    private string LockPath(string key, string run) => Path.Combine(root, key, run + LockExtension);
 
     /// <summary>The record of a key; null when there is none or it is damaged.</summary>
     private PreparationRecord? ReadRecord(string key)
@@ -340,21 +349,13 @@ internal sealed class PreparationRun(PreparedModelCache cache, string key, strin
 
     public void Dispose()
     {
-        if (!_keep)
+        if (_keep)
         {
-            cache.Delete(key, name);
+            alone.Dispose();
         }
-        alone.Dispose();
-        if (!_keep && OperatingSystem.IsWindows())
+        else
         {
-            try
-            {
-                File.Delete(cache.LockPath(key, name));
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // An empty file.
-            }
+            cache.Delete(key, name, alone);
         }
     }
 }

@@ -118,6 +118,12 @@ New public API, no change of existing signatures, stored data or schema versions
 - `ContextIndex.Engine.Chat`: `ChatOrchestrator.MeasurePromptAsync` counts the tokens of the prompt of a turn before it runs.
 - `ContextIndex.Engine.Testing`: `FakeChatModel`, a chat model for tests with scripted replies, tool calls, errors and cancellation, and
   `ConversationStoreContractTests` for a conversation store of your own. The package now references `ContextIndex.Engine.Chat`.
+- Preparing a model for an NPU (`ContextIndex.Engine.Embeddings.Onnx`): `OnnxModelPreparation.RunAsync` compiles a model for the fixed shapes of a device in
+  a helper process, compares its vectors with those of the processor, and keeps the result in a folder of the application; `Find` looks it up. A
+  device with the new `OnnxProviderTarget.PreparedModelsFolder` loads only such a model and otherwise fails with the new code
+  `EmbeddingDeviceNotPrepared`; without it nothing changes. `CacheFolderOption` is for providers with a cache of their own. A self-contained app calls
+  `OnnxHelper.RunIfRequested` first in `Main`. The assembly now has an entry point, because it is its own helper; it is used as before. No NPU has been
+  tested, and no index rebuild is required. `docs/PACKAGES.md`, "Preparing a model for an NPU".
 - WebGPU (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.WebGpu` makes a device of a GPU with the library of the package
   `Microsoft.ML.OnnxRuntime.EP.WebGpu`, which the application adds. `WebGpuOptions` has the name of the device and the choice between an integrated and a
   discrete GPU. The provider only takes the kind of a card: when that does not say which card it is, the device fails instead of using another one.

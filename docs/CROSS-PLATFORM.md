@@ -58,7 +58,7 @@ disk of the Linux system.
 
 Seconds are the run time of the project on its own, without the build. Most of the time of the chat tests is the real model on the processor,
 and most of the time of the code analyzer tests is the tests for long names and hostile input. `tests/ContextIndex.Engine.Embeddings.Onnx.BareApp`
-is a helper application for a test, not a test project, so the script skips it.
+is a helper application for a test, not a test project, so the script skips it, as it does the two `FakeHelper` projects.
 
 With the real models `multilingual-e5-small` (ONNX Runtime) and Qwen2.5 0.5B Instruct Q4_K_M (llama.cpp, on the processor) the tests of embeddings
 and chat ran too. Without the variables that name the models these tests are skipped.
