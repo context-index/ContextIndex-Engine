@@ -69,9 +69,18 @@ complete answer. Lengths are UTF-16 code units (`FactRules`).
 | `FactRules.MaxAttributes` | 32 for each fact | `FactInvalid` |
 | `FactRules.MaxAttributeCharacters` | 16,384 in all names and values of a fact | `FactInvalid` |
 | `FactRules.MaxFactsPerSet` | 1,000,000 | `FactsTooMany` |
+| `IndexPipelineOptions.MaxFactsPerDocument` | 50,000 for each producer in an index run | `FactsTooMany` |
+| `IndexPipelineOptions.MaxAnalysisTime` | 2 minutes for each extractor and document | `FactsTimeout`; asked again by the next run |
+| `IndexPipelineOptions.MaxBufferedBytes` | a larger document is streamed and gets no facts | `FactsTextTooLarge` |
+| `SectionFactExtractor`: a number | 9 digits in each part, 16 parts | the heading counts as unnumbered |
+| `SectionFactExtractor`: a title | 1,024 | the section has no name |
+| `FactWalk.Start` | 1,000 things | `ArgumentException` |
+| `FactWalk.MaxDepth` | 1; at most 8 | `ArgumentOutOfRangeException` |
+| `FactWalk.MaxRelations` | 1,000; at most 10,000 | the walk ends with `FactGraph.IsTruncated` |
 
 A producer id has 1 to 64 characters of `a-z 0-9 . _ -`, its version 1 to 256. No text may contain U+0000 or an unpaired surrogate. A query may
-name 1,000 keys and 1,000 targets, and a page has at most `IndexStoreBase.MaxListLimit` (10,000) facts.
+name 1,000 keys and 1,000 targets, and a page has at most `IndexStoreBase.MaxListLimit` (10,000) facts. A walk also ends with
+`IsTruncated` when it has read ten times as many relations as it may return (at least 10,000), because most of them lead elsewhere.
 
 ## Web
 
@@ -83,6 +92,19 @@ name 1,000 keys and 1,000 targets, and a page has at most `IndexStoreBase.MaxLis
 | `WebPageFetcherOptions.MaxTextLength` | 100,000 characters | the text is cut |
 | `WebPageFetcherOptions.MaxRedirects` | 5 | an error |
 
+## Chat models on a server
+
+| Option | Default | Above it |
+|---|---|---|
+| `ChatServerOptions.ConnectTimeout` | 15 seconds for each attempt | `WebTimeout` |
+| `ChatServerOptions.ResponseTimeout` | 5 minutes until the first data | `WebTimeout` |
+| `ChatServerOptions.StallTimeout` | 2 minutes without data | `WebTimeout` |
+| `ChatServerOptions.MaxRetries` | 2; at most 10 | the last failure is reported |
+| `ChatServerOptions.MaxRetryDelay` | 30 seconds | a server that asks for a longer wait is not asked again |
+| `ChatServerOptions.MaxResponseBytes` | 16 MiB for the whole answer, with the protocol | `WebResponseTooLarge` |
+
+Fixed limits: of an error answer 64 KiB are looked at; the name of a model has at most 256 characters, an API key 8,192.
+
 ## Models
 
 | Option | Default | Above it |
@@ -91,8 +113,26 @@ name 1,000 keys and 1,000 targets, and a page has at most `IndexStoreBase.MaxLis
 | `ModelInstallerOptions.StallTimeout` | 1 minute without a byte | the transfer has failed |
 | `ModelInstallerOptions.FreeSpaceReserveBytes` | 512 MiB | the model is not installed |
 
-Fixed limits: an installation waits at most 30 seconds for applications that use the model (`ModelInUse`); an answer of the model server has at most 8 MiB, a file list at most 50 pages, a manifest at most 1,000 files. A pattern in a
+Fixed limits: an installation waits at most 30 seconds for applications that use the model (`ModelInUse`); an answer of the model server has at most 8 MiB, a file list at most 50 pages, a manifest at most 1,000 files. A pool of devices looks once
+a second for changed limits of the resource budget; an index run with a scheduler counts the pending passages in pages of 1,000 first. A scheduler can hold a
+batch for 2 seconds; `EmbeddingSchedulers.FastDevices` holds one for up to four times as long as the faster devices need for a batch, and at least 2 seconds.
+It judges a device by its 5 latest batches, starts with batches of at most 32 texts, and gives a device that it leaves out at most 5 % of the time. An
+`EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load. A comparison of devices ends after
+`EmbeddingCalibrationOptions.TimeLimit` (90 seconds, at most a day) and gives a device at most 64 calls at the same time; a `JsonCalibrationStore` keeps the
+results of at most 100 keys and drops the one that was saved longest ago. A pattern in a
 `tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
+
+## Preparing a model for an NPU
+
+| Limit | Default | Above it |
+|---|---|---|
+| `ModelPreparationOptions.Timeout` | 60 minutes for all shapes; at most 7 days | the helper process and what it has started are ended; `EmbeddingPreparationFailed` (`time`) |
+| start of the helper process | 30 seconds | `EmbeddingPreparationFailed` (`start`) |
+| answer of the helper, record of a prepared model | 1,000,000 bytes | refused (`answer`), or it counts as not prepared |
+| files of a prepared model | 10,000, without links | refused (`answer`) |
+
+**The memory of the helper is not limited**: how much a compiler needs is not known in advance. The code of the vendor runs there with the rights of the
+application; the process protects the application from a crash, not from a hostile library.
 
 ## Stores
 
@@ -100,13 +140,17 @@ Fixed limits: an installation waits at most 30 seconds for applications that use
 |---|---|---|
 | `SqliteIndexStore.MaxEditionStreamBytes` | 256 MiB | `EditionTooLarge`; open a larger edition as a file |
 
+A subject and a conversation id of the `SqliteConversationStore` have 1 to 256 (`MaxIdLength`) UTF-16 code units, without U+0000 and without half of a
+surrogate pair; others are refused with `ArgumentException`. The number of conversations and the length of a turn have no limit: delete what is no
+longer needed.
+
 Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A value in an index that the engine did not
 write that way fails with the code `StoreDamaged`.
 
 ## What the limits do not cover
 
 Only PDF files are read in a process of their own. TreeSitter, SQLite, ONNX Runtime and llama.cpp are native code inside the host process:
-no limit and no `catch` stops a crash there. The header of a GGUF file is checked before llama.cpp reads it, because llama.cpp ends the
+no limit and no `catch` stops a crash there, and `LlamaCppModelOptions.GpuFallback` helps only against failures that llama.cpp reports. The header of a GGUF file is checked before llama.cpp reads it, because llama.cpp ends the
 process for some damaged headers; this is no protection against a file made to attack it. Load model files only from a source you trust and
 check them against the SHA-256 of their manifest; the installer does that. A host that indexes code of strangers and must not stop runs the
 indexing in a process of its own.

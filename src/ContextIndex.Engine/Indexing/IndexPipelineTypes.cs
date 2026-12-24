@@ -5,6 +5,7 @@
 
 using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Facts;
 using ContextIndex.Engine.Resources;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Sources;
@@ -30,9 +31,30 @@ public sealed record IndexPipelineOptions
 
     /// <summary>
     /// How long an analyzer may work on one document. After it the document is refused (<see cref="EngineMessageCodes.DocumentTimeout"/>),
-    /// as soon as the analyzer notices.
+    /// as soon as the analyzer notices. Every one of <see cref="FactExtractors"/> has the same time; after it the document is indexed without
+    /// its facts (<see cref="EngineMessageCodes.FactsTimeout"/>).
     /// </summary>
     public TimeSpan MaxAnalysisTime { get; init; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// Find facts in the documents (<see cref="IFactExtractor"/>), which the run stores with them. Analyzers can give facts too
+    /// (<see cref="IDocumentAnalyzer.FactsVersion"/>).
+    /// <list type="bullet">
+    /// <item>A new extractor, or a new version of one, makes the next run read the documents of its kinds once. Unchanged documents keep their
+    /// passages and vectors.</item>
+    /// <item>A document above <see cref="MaxBufferedBytes"/> that no analyzer reads is never complete in memory: it gets no facts, and the set
+    /// says so (<see cref="EngineMessageCodes.FactsTextTooLarge"/>).</item>
+    /// <item>A store without <see cref="Storage.StoreFeature.Facts"/>, or one that may not create their tables, is indexed without facts; the
+    /// run publishes <see cref="Events.StoreFeatureUnavailable"/> once.</item>
+    /// </list>
+    /// </summary>
+    public IReadOnlyList<IFactExtractor> FactExtractors { get; init; } = [];
+
+    /// <summary>
+    /// Most facts of one producer for one document, 1 to <see cref="FactRules.MaxFactsPerSet"/>. Above it none of them is stored
+    /// (<see cref="EngineMessageCodes.FactsTooMany"/>).
+    /// </summary>
+    public int MaxFactsPerDocument { get; init; } = 50_000;
 
     /// <summary>Keeps a second run away from a collection. Default: inside this process.</summary>
     public IWriteLease WriteLease { get; init; } = InProcessWriteLease.Instance;

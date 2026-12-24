@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Runs;
 
 namespace ContextIndex.Engine.Events;
@@ -82,9 +83,20 @@ public enum ModelUnloadReason
 
     /// <summary>Its owner was disposed.</summary>
     Disposed,
+
+    /// <summary>The device it worked on was lost or failed, and another device takes over.</summary>
+    DeviceLost,
 }
 
 /// <summary>A loaded model left the memory. Carries no path, model file name or text.</summary>
 /// <param name="Kind">The kind of model.</param>
 /// <param name="Reason">Why it left.</param>
 public sealed record ModelUnloaded(ModelKind Kind, ModelUnloadReason Reason) : EngineEvent;
+
+/// <summary>
+/// An embedding model is about to be opened on a device that needs a provider library: one event per such device and load, before the library
+/// is loaded and before the session is opened. Carries no path, library name or device name.
+/// </summary>
+/// <param name="Kind">The kind of the device, as the application stated it.</param>
+/// <param name="Telemetry">What the file of the library says about telemetry of its own.</param>
+public sealed record EmbeddingLibraryChecked(EmbeddingDeviceKind Kind, EmbeddingLibraryTelemetry Telemetry) : EngineEvent;

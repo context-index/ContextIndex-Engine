@@ -115,6 +115,24 @@ public sealed class CollectionEmbedderTests : StoreTestBase<InMemoryStoreFactory
     }
 
     [Fact]
+    public async Task The_space_an_application_knows_is_recorded_once_and_never_in_place_of_another_one()
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, Doc("a", "alpha"));
+
+        Assert.True(await VectorSpaceGuard.ImportAsync(store, CollectionA, Space("old"), Ct));
+        Assert.False(await VectorSpaceGuard.ImportAsync(store, CollectionA, Space("old"), Ct));
+        var failure = await Assert.ThrowsAsync<EmbeddingException>(async () => await VectorSpaceGuard.ImportAsync(store, CollectionA, Space("new"), Ct));
+
+        Assert.Equal(EngineMessageCodes.VectorSpaceMismatch, failure.ErrorCode);
+        Assert.Equal(Space("old").Id, await VectorSpaceGuard.ReadAsync(store, CollectionA, Ct));
+        Assert.Null(await VectorSpaceGuard.ReadAsync(store, CollectionB, Ct));
+        // The guard works as if the engine had made the vectors: another model is refused.
+        await Assert.ThrowsAsync<EmbeddingException>(
+            () => new CollectionEmbedder(store, new FakeProvider(Space("new"))).RunAsync(CollectionA, cancellationToken: Ct));
+    }
+
+    [Fact]
     public async Task A_search_with_another_model_says_so_and_still_answers_by_words()
     {
         var store = await OpenStoreAsync();

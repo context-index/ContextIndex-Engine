@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Runtime.CompilerServices;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Resources;
@@ -32,10 +33,22 @@ public sealed record CollectionEmbedderOptions
     /// </summary>
     public IResourceBudget Budget { get; init; } = UnlimitedResourceBudget.Instance;
 
+    /// <summary>
+    /// Spreads a run over several devices, when the provider can open them (<see cref="IEmbeddingPoolSource"/>), for example
+    /// <see cref="EmbeddingSchedulers.AllDevices"/>. It is asked for a plan before every run that has passages to embed; without a plan the run works
+    /// as without a scheduler. Vectors are then stored batch by batch, and the store still has one caller at a time. Each device has a copy of
+    /// the model, and a weak one can make a run slower: measure it. A plan without
+    /// <see cref="EmbeddingPoolPlan.BatchTexts"/> gets the <see cref="IEmbeddingProvider.PreferredBatchSize"/> of the provider. Null (the default): no pool.
+    /// </summary>
+    public IEmbeddingScheduler? Scheduler { get; init; }
+
     /// <summary>Whether equal passages share their vectors. Off when the stored vectors come from another engine format.</summary>
     internal bool ReuseStoredVectors { get; init; } = true;
 
-    /// <summary>Called with the totals after every stored page.</summary>
+    /// <summary>Receives the events of a pool when <see cref="Events"/> is null, because the caller measures the stage itself.</summary>
+    internal IEngineEventSink? PoolEvents { get; init; }
+
+    /// <summary>Called with the totals after every stored page or batch.</summary>
     internal Action<CollectionEmbeddingResult>? PageStored { get; init; }
 }
 
@@ -56,7 +69,18 @@ public sealed record CollectionEmbeddingResult
 
     /// <summary>The first failure, or null.</summary>
     public EngineMessage? FirstError { get; init; }
+
+    /// <summary>What each device did in a run with a pool; empty without one.</summary>
+    public IReadOnlyList<EmbeddingDeviceWork> Devices { get; init; } = [];
 }
+
+/// <summary>What a device did in a run with a pool.</summary>
+/// <param name="DeviceId">The device.</param>
+/// <param name="Passages">Passages it gave a vector.</param>
+/// <param name="Tokens">Tokens the model read for them.</param>
+/// <param name="Busy">The time in which it had at least one batch. The devices work at the same time, so the sum is longer than the run.</param>
+/// <param name="State">What became of the device. A lost or failed one did its passages before that.</param>
+public sealed record EmbeddingDeviceWork(string DeviceId, long Passages, long Tokens, TimeSpan Busy, EmbeddingDeviceState State);
 
 /// <summary>
 /// Gives the passages of a collection that have no vector yet one, computed from <see cref="EmbeddingText"/>. Vectors are stored page by
@@ -81,6 +105,8 @@ public sealed class CollectionEmbedder
         _options = options ?? new CollectionEmbedderOptions();
         ArgumentNullException.ThrowIfNull(_options.Budget, nameof(options));
     }
+
+    private IEngineEventSink? PoolEvents => _options.Events ?? _options.PoolEvents;
 
     internal static void ThrowIfOtherFormat(IEmbeddingProvider provider)
     {
@@ -114,6 +140,12 @@ public sealed class CollectionEmbedder
             result = result with { Reused = await _store.ReuseEmbeddingsAsync(collectionId, space.Id, cancellationToken) };
         }
 
+        if (_options.Scheduler is { } scheduler && _provider is IEmbeddingPoolSource source
+            && await PlanAsync(scheduler, source, collectionId, cancellationToken) is { } plan)
+        {
+            return await RunPoolAsync(scheduler, source, plan, collectionId, runId, result, cancellationToken);
+        }
+
         var busy = TimeSpan.Zero;
         try
         {
@@ -141,7 +173,11 @@ public sealed class CollectionEmbedder
                 {
                     busy += _options.TimeProvider.GetElapsedTime(started);
                 }
-                result = await StoreAsync(collectionId, space, page.Items, vectors, result, cancellationToken);
+                if (vectors.Count != page.Items.Count)
+                {
+                    throw new InvalidOperationException("The embedding provider returned another number of results than texts.");
+                }
+                result = await StoreAsync(collectionId, space, [.. page.Items.Select(item => item.ChunkId)], vectors, result, cancellationToken);
                 _options.PageStored?.Invoke(result);
             }
             while (cursor is not null);
@@ -156,14 +192,111 @@ public sealed class CollectionEmbedder
         return result;
     }
 
-    private async ValueTask<CollectionEmbeddingResult> StoreAsync(
-        string collectionId, VectorSpace space, IReadOnlyList<PendingChunk> chunks, IReadOnlyList<EmbeddingResult> vectors,
+    /// <summary>Asks the scheduler. Null: the run works without a pool, also when nothing is pending or the scheduler threw.</summary>
+    private async ValueTask<EmbeddingPoolPlan?> PlanAsync(
+        IEmbeddingScheduler scheduler, IEmbeddingPoolSource source, string collectionId, CancellationToken cancellationToken)
+    {
+        long pending = 0;
+        long? cursor = null;
+        do
+        {
+            var page = await _store.GetPendingEmbeddingsPageAsync(collectionId, _provider.Space.Id, cursor, MaxPageSize, cancellationToken);
+            pending += page.Items.Count;
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+        if (pending == 0)
+        {
+            return null;
+        }
+        var devices = await source.ListPoolDevicesAsync(cancellationToken);
+        try
+        {
+            var plan = await scheduler.PlanAsync(new EmbeddingPoolRequest(_provider.Space.ModelId, pending, devices), cancellationToken);
+            // Small batches cost a GPU half its speed, and only the provider knows which size suits its devices.
+            return plan is { Devices.Count: > 0 }
+                ? plan with { BatchTexts = plan.BatchTexts ?? Math.Clamp(_provider.PreferredBatchSize, 1, MaxPageSize) } : null;
+        }
+        catch (Exception exception)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            PoolEvents?.Publish(new EmbeddingSchedulerIssue(EmbeddingSchedulerProblem.PlanFailed, exception.GetType().Name));
+            return null;
+        }
+    }
+
+    private async Task<CollectionEmbeddingResult> RunPoolAsync(
+        IEmbeddingScheduler scheduler, IEmbeddingPoolSource source, EmbeddingPoolPlan plan, string collectionId, Guid? runId,
         CollectionEmbeddingResult result, CancellationToken cancellationToken)
     {
-        if (vectors.Count != chunks.Count)
+        var space = _provider.Space;
+        // The dispatcher reads the passages on another thread than this one, which stores the vectors: the store has one caller at a time.
+        using var storeTurn = new SemaphoreSlim(1, 1);
+        // Before the pool is opened, as the devices need memory.
+        await _options.Budget.WaitAsync(WorkKind.Embedding, cancellationToken);
+        var started = _options.TimeProvider.GetTimestamp();
+        try
         {
-            throw new InvalidOperationException("The embedding provider returned another number of results than texts.");
+            await using var pool = await source.OpenPoolAsync(plan.Devices, cancellationToken);
+            var dispatcher = new EmbeddingDispatcher(pool, scheduler, plan, new EmbeddingDispatcherOptions
+            {
+                Budget = _options.Budget, Events = PoolEvents, TimeProvider = _options.TimeProvider,
+            });
+            await foreach (var batch in dispatcher.RunAsync(ReadPendingAsync(collectionId, space, storeTurn, cancellationToken), cancellationToken))
+            {
+                await storeTurn.WaitAsync(cancellationToken);
+                try
+                {
+                    result = await StoreAsync(
+                        collectionId, space, [.. batch.Select(done => done.Id)], [.. batch.Select(done => done.Result)], result, cancellationToken);
+                }
+                finally
+                {
+                    storeTurn.Release();
+                }
+                _options.PageStored?.Invoke(result);
+            }
+            result = result with { Devices = dispatcher.LastWork };
         }
+        finally
+        {
+            _options.Events?.Publish(new StageMeasured(
+                EngineStage.Embed, _options.TimeProvider.GetElapsedTime(started), result.Embedded, MeasuredUnit.Chunks) { RunId = runId });
+        }
+        return result;
+    }
+
+    /// <summary>The pending passages, page by page. A page is read when the one before it is given out.</summary>
+    private async IAsyncEnumerable<EmbeddingWork> ReadPendingAsync(
+        string collectionId, VectorSpace space, SemaphoreSlim storeTurn, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        long? cursor = null;
+        do
+        {
+            PendingChunkPage page;
+            await storeTurn.WaitAsync(cancellationToken);
+            try
+            {
+                page = await _store.GetPendingEmbeddingsPageAsync(
+                    collectionId, space.Id, cursor, Math.Clamp(_provider.PreferredBatchSize, 1, MaxPageSize), cancellationToken);
+            }
+            finally
+            {
+                storeTurn.Release();
+            }
+            foreach (var item in page.Items)
+            {
+                yield return new EmbeddingWork(item.ChunkId, EmbeddingText.Compose(item.Title, item.HeadingPath, item.Text));
+            }
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+    }
+
+    private async ValueTask<CollectionEmbeddingResult> StoreAsync(
+        string collectionId, VectorSpace space, IReadOnlyList<long> chunks, IReadOnlyList<EmbeddingResult> vectors,
+        CollectionEmbeddingResult result, CancellationToken cancellationToken)
+    {
         var embeddings = new List<ChunkEmbedding>(chunks.Count);
         long failed = 0, tokens = 0;
         var firstError = result.FirstError;
@@ -180,7 +313,7 @@ public sealed class CollectionEmbedder
                 throw new InvalidOperationException("The embedding provider returned a vector of another length than its space has.");
             }
             tokens += vectors[i].Tokens;
-            embeddings.Add(new ChunkEmbedding(chunks[i].ChunkId, vectors[i].Vector));
+            embeddings.Add(new ChunkEmbedding(chunks[i], vectors[i].Vector));
         }
         await _store.StoreEmbeddingsAsync(collectionId, space.Id, embeddings, cancellationToken);
         return result with

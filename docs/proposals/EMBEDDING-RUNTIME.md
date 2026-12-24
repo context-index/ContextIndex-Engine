@@ -4,12 +4,29 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Embedding runtime: pools, NPU, WebGPU, calibration, any model
 
-Status: open questions decided on 2026-12-23. Slices R1, R8, R11 and R12 are implemented; the rest of this page is a proposal. Some things differ from the
-text below. `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace
-`ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it. ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is
-loaded, so `DirectMlLibrary.Load` refuses another path then. The model reader (R11) reports a missing `Normalize` module as `Assumed`, also reports steps of
-a tokenizer that the engine leaves out, allows 8 MB for `tokenizer_config.json` (that of Gemma has more than 1 MB), blocks `EPContext` operators, and does not check that weight files exist, so that it can read a graph before they are downloaded. The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices
-that are being added, at `1b173dd` of `maintainer/onnx-integration` (pull request #43).
+Status: open questions decided on 2026-12-23. Slices R1 to R12 and R3b (the scheduler that learns) are implemented; the rest of this page is a proposal.
+
+Some things differ from the text below:
+
+- R1: `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace
+  `ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it.
+- R2: what it adds is listed under [The dispatcher](#the-dispatcher).
+- R3b: what the implementation decided is listed under [The scheduler that learns](#the-scheduler-that-learns).
+- R4 adds `OnnxProviderLibraries.CheckTelemetry`, `EmbeddingLibraryTelemetry` and the event `EmbeddingLibraryChecked`, because some libraries have
+  telemetry that no switch reaches.
+- R5 compares the shapes of a device with each other at each load, because the short probe texts reach only the shortest one.
+- R6: what the implementation decided is listed under [Preparing a model](#preparing-a-model).
+- R7: what the implementation decided is listed under [WebGPU](#5-webgpu).
+- R8: ONNX Runtime prefers a `DirectML.dll` beside its own library to one that is loaded, so `DirectMlLibrary.Load` refuses another path then.
+- R9: what the implementation decided is listed under [Calibration](#7-calibration).
+- R10: a speed estimate is also null for a device of another computer and for a model of unknown size, and a measurement of the same model with another
+  number of threads corrects it like those of other models.
+- R11: the model reader reports a missing `Normalize` module as `Assumed`, also reports steps of a tokenizer that the engine leaves out, allows 8 MB
+  for `tokenizer_config.json` (that of Gemma has more than 1 MB), blocks `EPContext` operators, and does not check that weight files exist, so that it
+  can read a graph before they are downloaded.
+
+The code was read at commit `1444f58` (after 0.1.0-preview.3) and, for the slices that are being added, at `1b173dd` of `maintainer/onnx-integration`
+(pull request #43).
 
 [Public building blocks of Embeddings.Onnx](EMBEDDINGS-ONNX-PUBLIC-API.md) (called "the ONNX proposal" here) opens the parts of one device:
 tokenizer, pooling, session, device check, tuning, graph file. This page builds on them. It covers what an application still has to write
@@ -208,6 +225,7 @@ public static class EmbeddingSchedulers
 {
     public static IEmbeddingScheduler AllDevices { get; }               // every usable device; a free one takes the next batch
     public static IEmbeddingScheduler Only(params string[] deviceIds);  // the same with a selection
+    public static IEmbeddingScheduler FastDevices(double minShare = 0.3);   // without devices that are much slower than the fastest one (R3b)
 }
 ```
 
@@ -263,6 +281,55 @@ public sealed record EmbeddingDeviceWork(string DeviceId, long Passages, long To
 - **A lost device** (`EmbeddingDeviceLost`, slice 6) leaves the pool and its batch goes to another device. When none is left, the run ends
   with that error and what was written stays. The recognition is that of slice 6: the shortest probe text fails too.
 - **A text that fails** gets its error and is not tried on another device, as today.
+
+What the implementation (R2) decided where this page left it open:
+
+- An executor reports the loss of its device by throwing `EmbeddingException`; it is the executor that runs the short test text. Any other exception
+  makes the device `Failed` for the run, with the same consequence. A device that failed in a run does not come back into it, also when the pool opens it
+  again, so a run cannot fail for ever.
+- `WaitForChangeAsync` also reports a changed `MaxConcurrentBatches`. After false, a run without a working device ends. So a pool returns false as
+  soon as no closed device can come back by itself.
+- `EmbeddingDispatcherOptions.TimeProvider` is new, for the 2 seconds of `Hold` and for tests. `EmbeddingRoute` has `DeviceId` and `IsHold` to read it.
+- `BatchTexts` is 32 without a value. A batch that is not full starts when the source needs longer than 100 milliseconds, so a source that waits for
+  results cannot stop a run.
+- `MaxThreads` of the resource budget limits the running batches of all devices together. The pool applies the other limits.
+- A batch is repeated only by a device that has finished one in this run: at once when the other device is slower, otherwise when it takes longer than
+  the free device would.
+- `EmbeddingSchedulerIssue` has an `EmbeddingSchedulerProblem`; the value `PlanFailed` is for the caller of `PlanAsync` (R3).
+- The run waits for a cancelled attempt before it ends, so the pool can be disposed afterwards.
+
+What the implementation (R3) decided where this page left it open:
+
+- The devices are opened one after the other in the order of the plan, not at the same time: two loads at once need twice the memory for a moment, and
+  the first device is the reference for the others.
+- The provider and its pools share the sessions of a device, with a count of users; the last user frees it. A session that runs one inference at a time does
+  so for all users together. After a run the devices stay for the next one, as long as the provider would keep its model.
+- A lost device leaves the pool in any case and frees its session at once. `DeviceLoss` only decides whether the next load tries it again.
+- A device that deviates works in a pool only alone and with `UseAndMark`. `QueriesOnly` is a refusal there, because a pool computes passages only.
+- When the budget forbids all devices of the plan, the processor stands in, also when the plan does not name it. The dispatcher gives a device
+  outside the plan work only while none of the plan is there.
+- `MaxThreads` limits the inferences of all devices of the pool together, not only the batches.
+- The speed of a device is measured over the time in which it had work. A paused run, a lost device and fewer than 8 passages give no sample.
+- A plan without `BatchTexts` gets the `PreferredBatchSize` of the provider. With the 32 of the dispatcher a fast GPU had half its speed.
+- An exception while the pool is opened ends the run like a failed load. Only a failed `PlanAsync` means a run without a pool.
+- `IndexBuilder` has no scheduler: this page names only `EngineBuilder`.
+
+### The scheduler that learns
+
+`EmbeddingSchedulers.FastDevices` (R3b) is answer (b) of question 1. What the implementation decided:
+
+- **The limit is a share of the speed of the fastest device, 0.3 by default.** In the measurements of R3 the pairs that gained nothing had a share of 0.13 and
+  0.11, and the pair that gained had 0.8. Nothing between them was measured, so the value is a choice, and an application can change it.
+- **The rule against noise is that of R9**: the medians of at least 3 batches, a lead of 5 % over the limit, and all batches agree when the lead is narrow.
+  The speed is counted in tokens, because passages have different lengths.
+- A stored speed is one number without its rounds. It leaves a device out only when the device misses the limit by a fifth more.
+- The first batch of a device does not count, and the first ones have at most 32 texts. They are compared only with batches of that size.
+- A device that is left out gets a whole batch after 19 times the duration of one. When that batch is fast enough, the older ones are forgotten, and at least 2 more
+  decide. A run of 10 minutes or more by the stored speeds opens all devices.
+- At the end a device gets no batch when the faster ones finish everything else before it would be done.
+- **The dispatcher knows this scheduler.** Two things need more than the contract gives: a hold of more than 2 seconds, which has to last as long as a batch of
+  the fast device, and small batches only at the beginning. Both are internal. The measurements belong to one run, so several runs can share the object.
+- Not covered: devices of similar speed that slow each other down. Only runs with and without a device would show that.
 
 ## 3. Provider libraries
 
@@ -385,6 +452,21 @@ public sealed record PreparedShape(EmbeddingInputShape Shape, TimeSpan CompileTi
 **Models that generate text** (with a key/value cache as input) cannot be prepared: the length of the cache is dynamic. The result is
 `Unsuitable`.
 
+What the implementation (R6) decided where this page left it open:
+
+- `OnnxProviderTarget.PreparedModelsFolder` is new: the page did not say how a device learns of the cache. Only a device with it gives
+  `EmbeddingDeviceNotPrepared`; every other one behaves as before.
+- `OnnxProviderTarget.CacheFolderOption` is new, for providers with a cache of their own: the name of the option that takes the folder.
+- `ModelPreparationOptions.MinCosine` is new (0.99, the limit of the default policy), because a policy of the application can accept less.
+- The model is compiled with the compile API of ONNX Runtime into a file with `EPContext` operators. Without such an operator the result is `Unsuitable`
+  (`not-compiled`): the provider would compile in the process of the application at every load.
+- The shapes are compared with each other already here, as at every load.
+- The cache is found by a hash of the graph, its weight files, the library, the version of ONNX Runtime, the settings and the shapes. `Unsuitable` is kept
+  too, `Failed` is not. Each run has a folder of its own, and the record names the one that counts, so a crash or a second process
+  leaves a whole result.
+- The answer of the helper is a file, not its standard output, because libraries of vendors write there. It counts also when the process crashes after it.
+- `EmbeddingPreparationFailed` has reasons for an unsuitable model too.
+
 ## 5. WebGPU
 
 ```csharp
@@ -416,6 +498,18 @@ public sealed class ModelGraphLease                                      // slic
 - **Graphs in memory.** A graph can need another precision on this provider. The new constructor takes a graph as bytes that points to the
   weights of the original file, so nothing is written into a shared models folder and no weights are copied. ONNX Runtime 1.24.4 has the
   setting for the folder (`session.model_external_initializers_file_folder_path`).
+
+What the implementation (R7) decided where this page left it open:
+
+- A card is also named when it is the only one of its class among more than two. A second card whose class ONNX Runtime does not know makes the choice
+  ambiguous.
+- `Pick` chooses the card, and its class goes to the provider; `Power` is not read then. It cannot make a difference between two cards of one class.
+- The provider has one device per process, and without `adapterIndex` a second session silently gets the card of the first one. The module sets it, so
+  such a session fails.
+- With ONNX Runtime before 1.31 (except 1.28.3 and 1.30.1) the sessions of a process must not use that device at the same time, and the provider has no
+  lock. So all sessions on WebGPU take turns, and the device has one session.
+- `ModelGraphLease.Path` of a graph in memory is the folder with the weights.
+- The ready-made graph sources (decision R-Q5) are not part of R7: they follow it.
 
 ## 6. The DirectML library
 
@@ -491,6 +585,18 @@ public static class EmbeddingCalibrationKey
 - The engine measures when it is asked, and never switches a device by itself. A found winner goes to `ChangeDevices` (slice 6).
 - `EmbeddingDeviceMeasurement` moves from the plan of slice 7 to `Abstractions`. This must happen **before** slice 7 is released, otherwise
   it is a break. `JsonCalibrationStore` treats a damaged file as empty, like the other JSON stores.
+
+What the implementation (R9) decided where this page left it open:
+
+- `Rounds` is at least 3 and `MinLead` at least 0.01. When the time limit ends a comparison, the complete rounds count, and fewer than three name no winner.
+  The limit includes the warm-up.
+- `MinRoundTime` (500 milliseconds) is new: a device repeats the texts until a round has lasted that long. `BatchTexts` (32) is the size of a call, as in
+  the dispatcher. A device gets as many calls at the same time as it takes, at most 64.
+- A lead is narrow up to four times `MinLead`. Above that, one round in four may disagree, and one in any case.
+- `Devices` has the median round of each device; of an even number the slower one of the two in the middle, so it is always a measured value.
+- `EmbeddingCalibration` also has `Rounds`, `Failures` and `MeasuredAt`. A device that returns an error for a text counts as failed: by the clock alone it would
+  be the fastest one.
+- A key is a hash that does not depend on the order of the devices. `JsonCalibrationStore` keeps at most 100 keys.
 
 ## 8. Speed estimates
 
@@ -612,7 +718,7 @@ New codes in `EngineMessageCodes`, each with an English default text. An existin
 | `EmbeddingProviderLibraryFailed` | a library cannot be registered, or its name has another path | check path and version |
 | `EmbeddingDeviceNotPrepared` | an NPU without a prepared model | offer the preparation |
 | `EmbeddingDeviceShapesTooShort` | the shapes are shorter than the token limit | other shapes or another device |
-| `EmbeddingPreparationFailed` | the helper crashed, ran out of time or could not start (`Reason`) | try again or leave the NPU out |
+| `EmbeddingPreparationFailed` | the helper crashed, ran out of time or could not start, or the model does not fit (`Reason`) | try again or leave the NPU out |
 | `EmbeddingDirectMlTooOld`, `EmbeddingDirectMlInUse` | section 6 | offer a newer library, or a restart |
 
 Messages carry a device id, a code or a number, never a path, a text of the index or a message of a driver.
@@ -674,6 +780,7 @@ tests.
 | R1 | kinds of devices, `Info`, `AllowNpu`; `EmbeddingDeviceMeasurement` in `Abstractions` | before S7 is released | 120 + 150 | low |
 | R2 | contracts, dispatcher, built-in schedulers, with executors of the tests only | R1 | 700 + 900 | high: concurrency |
 | R3 | `OnnxEmbeddingProvider` as pool source, `CollectionEmbedderOptions.Scheduler`, speed per device | R2, S3, S6 | 500 + 600 | high: lifetime of sessions; needs real GPUs |
+| R3b | `EmbeddingSchedulers.FastDevices` | R3, R9 | 250 + 600 | medium: noise |
 | R4 | provider libraries, `OnnxProviderTarget`, telemetry of libraries | R1, S3 | 300 + 300 | medium: native code of others |
 | R5 | fixed shapes in the session | S3 | 250 + 300 | medium |
 | R6 | preparation in a helper process, cache | R4, R5 | 600 + 500 | high: processes, vendors, hardware |
@@ -701,21 +808,22 @@ stands for `ContextIndex.Engine.Embeddings.Onnx`.
 | Abstractions | `IEmbeddingExecutor`, `.DeviceId.get -> string!`, `.Info.get`, `.MaxConcurrentBatches.get -> int`, `.EmbedPassagesAsync(…) -> ValueTask<IReadOnlyList<EmbeddingResult!>!>` | R2 |
 | Abstractions | `IEmbeddingPool`, `.Executors.get`, `.Devices.get`, `.WaitForChangeAsync(…) -> ValueTask<bool>`; `IEmbeddingPoolSource`, `.ListPoolDevicesAsync(…)`, `.OpenPoolAsync(…) -> ValueTask<IEmbeddingPool!>`; `EmbeddingPoolDevice`, `EmbeddingPoolDeviceUse` | R2 |
 | Abstractions | `IEmbeddingScheduler`, `.PlanAsync(…) -> ValueTask<EmbeddingPoolPlan?>`, `.Route(…) -> EmbeddingRoute`, `.Completed(…) -> void`; `EmbeddingPoolRequest`, `EmbeddingPoolPlan`, `EmbeddingRoute`, `EmbeddingRouteRequest`, `EmbeddingExecutorLoad`, `EmbeddingBatchCompletion` | R2 |
-| Abstractions | `EmbeddingDeviceMeasured`, `EmbeddingSchedulerIssue`, `const EngineMessageCodes.EmbeddingSchedulerFailed` | R2 |
+| Abstractions | `EmbeddingDeviceMeasured`, `EmbeddingSchedulerIssue`, `EmbeddingSchedulerProblem`, `const EngineMessageCodes.EmbeddingSchedulerFailed` | R2 |
 | Engine | `EmbeddingDispatcher`, `.RunAsync(…) -> IAsyncEnumerable<IReadOnlyList<EmbeddedWork!>!>!`, `EmbeddingDispatcherOptions`, `EmbeddingWork`, `EmbeddedWork`, `EmbeddingSchedulers`, `static .AllDevices.get`, `static .Only(…)` | R2 |
 | Engine | `CollectionEmbedderOptions.Scheduler.get -> IEmbeddingScheduler?`, `CollectionEmbeddingResult.Devices.get`, `EmbeddingDeviceWork`, `EngineBuilder.UseEmbeddingScheduler(IEmbeddingScheduler! scheduler) -> EngineBuilder!` | R3 |
 | Onnx | `OnnxEmbeddingProvider.ListPoolDevicesAsync(…)`, `OnnxEmbeddingProvider.OpenPoolAsync(…)` | R3 |
+| Engine | `static EmbeddingSchedulers.FastDevices(double minShare = 0.3) -> IEmbeddingScheduler!` | R3b |
 | Onnx | `OnnxProviderLibraries`, `static .Register(string! name, string! libraryPath) -> void`, `static .Devices()`, `OnnxProviderDevice`, `OnnxProviderTarget`, `static ExecutionProviders.Provider(…) -> IExecutionProviderModule!` | R4 |
 | Abstractions | `const EngineMessageCodes.EmbeddingProviderLibraryFailed` | R4 |
 | Onnx | `EmbeddingInputShape`, `EmbeddingInputShapes`, `static .For(int maxInputTokens)`, `IExecutionProviderModule.Shapes.get`, `OnnxProviderTarget.Shapes.get` | R5 |
 | Abstractions | `const EngineMessageCodes.EmbeddingDeviceShapesTooShort` | R5 |
-| Onnx | `OnnxModelPreparation`, `static .RunAsync(…)`, `static .Find(…)`, `ModelPreparation`, `ModelPreparationState` (`Ready = 0`, `Unsuitable = 1`, `Failed = 2`), `ModelPreparationOptions`, `ModelPreparationProgress`, `PreparedShape`, `OnnxHelper`, `OnnxHelperCommand` | R6 |
+| Onnx | `OnnxModelPreparation`, `static .RunAsync(…)`, `static .Find(…)`, `ModelPreparation`, `ModelPreparationState` (`Ready = 0`, `Unsuitable = 1`, `Failed = 2`), `ModelPreparationOptions`, `ModelPreparationProgress`, `PreparedShape`, `OnnxHelper`, `OnnxHelperCommand`, `OnnxProviderTarget.PreparedModelsFolder.get`, `.CacheFolderOption.get` | R6 |
 | Abstractions | `const EngineMessageCodes.EmbeddingDeviceNotPrepared`, `.EmbeddingPreparationFailed` | R6 |
 | Onnx | `static ExecutionProviders.WebGpu(…) -> IExecutionProviderModule!`, `WebGpuOptions`, `WebGpuPower` (`HighPerformance = 0`, `LowPower = 1`), second constructor of `ModelGraphLease` | R7 |
 | Onnx | `DirectMlLibrary`, `static .Current(…)`, `static .Load(string! path) -> void`, `static .ExtractAsync(…) -> Task<string!>!`, `DirectMlLibraryInfo`, `DirectMlLibraryState` (`NotSupported = 0`, `Missing = 1`, `TooOld = 2`, `Usable = 3`) | R8 |
 | Abstractions | `const EngineMessageCodes.EmbeddingDirectMlTooOld`, `.EmbeddingDirectMlInUse` | R8 |
 | Abstractions | `EmbeddingCalibration`, `IEmbeddingCalibrationStore`, `.ReadAsync(…)`, `.SaveAsync(…)`, `EmbeddingCalibrationKey`, `static .For(…) -> string!` | R9 |
-| Engine, Onnx | `EmbeddingCalibrator`, `static .CompareAsync(…)`, `EmbeddingCalibrationOptions`; `JsonCalibrationStore` | R9 |
+| Engine, Onnx | `EmbeddingCalibrator`, `static .CompareAsync(…)`, `EmbeddingCalibrationOptions`, `const .MinRounds = 3`; `JsonCalibrationStore` | R9 |
 | Engine | `EmbeddingSpeedEstimator`, `static .Estimate(…) -> EmbeddingSpeedEstimate?`, `EmbeddingSpeedEstimate`, `.TimeFor(long passages) -> TimeSpan`, `EmbeddingModelCost`, `EmbeddingPrecision`, `SpeedConfidence` | R10 |
 | Onnx | `EmbeddingModelReader`, `static .ReadAsync(…)`, `EmbeddingModelReaderOptions`, `EmbeddingModelReading`, `EmbeddingModelFinding`, `EmbeddingFindingLevel`, `EmbeddingModelAspect`, `OnnxEmbeddingModel.WeightFiles.get`, `.ToJson() -> string!`, `static .Parse(ReadOnlySpan<byte> utf8Json) -> OnnxEmbeddingModel!` | R11 |
 | Models | `HuggingFaceClient.GetRepositoryAsync(…)`, `.ReadFileAsync(…) -> Task<byte[]!>!`, `HuggingFaceRepository` | R12 |

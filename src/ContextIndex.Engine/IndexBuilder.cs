@@ -6,6 +6,7 @@
 using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Facts;
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Runs;
@@ -27,6 +28,7 @@ public sealed class IndexBuilder
     private readonly EngineOptions _options;
     private readonly List<CollectionSource> _sources = [];
     private readonly List<IDocumentAnalyzer> _analyzers = [];
+    private readonly List<IFactExtractor> _extractors = [];
     private ChunkerOptions? _chunking;
     private RebuildOptions _rebuild;
     private IndexStoreBase? _store;
@@ -62,6 +64,14 @@ public sealed class IndexBuilder
     {
         ArgumentNullException.ThrowIfNull(analyzers);
         _analyzers.AddRange(analyzers);
+        return this;
+    }
+
+    /// <summary>Adds extractors of facts, as <see cref="EngineBuilder.AddFactExtractors"/> does.</summary>
+    public IndexBuilder AddFactExtractors(IEnumerable<IFactExtractor> extractors)
+    {
+        ArgumentNullException.ThrowIfNull(extractors);
+        _extractors.AddRange(extractors);
         return this;
     }
 
@@ -132,9 +142,11 @@ public sealed class IndexBuilder
         var indexing = _options.Indexing with
         {
             Analyzers = [.. _options.Indexing.Analyzers, .. _analyzers],
+            FactExtractors = [.. _options.Indexing.FactExtractors, .. _extractors],
             WriteLease = _writeLease ?? _options.Indexing.WriteLease,
             Runner = _options.Indexing.Runner with { Events = _events ?? _options.Indexing.Runner.Events },
         };
+        IndexPipeline.CheckFactProducers(indexing);
         var opened = await EngineStoreOpener.OpenAsync(_store, null, indexing.Runner.Events, cancellationToken);
         await new IndexRunner(_journal, indexing.Runner).RecoverStaleRunsAsync(cancellationToken);
         IReadOnlyList<CollectionSource> sources =

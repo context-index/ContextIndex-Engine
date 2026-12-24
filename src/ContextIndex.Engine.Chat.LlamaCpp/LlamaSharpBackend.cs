@@ -25,10 +25,25 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
     private static readonly DefaultSamplingPipeline SamplerDefaults = new();
 
     public ILlamaVocabulary OpenVocabulary(LlamaCppModelOptions options) =>
-        new Vocabulary(Load(options, vocabularyOnly: true, CancellationToken.None, out _));
+        new Vocabulary(Load(options, target: null, _ => { }, CancellationToken.None).Model);
 
-    public ILlamaWeights LoadWeights(LlamaCppModelOptions options, CancellationToken cancellationToken) =>
-        new Weights(Load(options, vocabularyOnly: false, cancellationToken, out var usesGpu), usesGpu, options);
+    public IReadOnlyList<GpuAdapter>? Gpus(LlamaCppModelOptions options)
+    {
+        LlamaNative.EnsureLoaded(gpu: true, options.ConfigureNativeLibrary);
+        if (!NativeApi.llama_supports_gpu_offload())
+        {
+            return [];
+        }
+        var gpus = LlamaNative.Run(() => LlamaCppGpus.List(options.ConfigureNativeLibrary), EngineMessageCodes.ChatModelLoadFailed);
+        // The library can compute on one: without a description it is still used.
+        return gpus.Count > 0 ? gpus : null;
+    }
+
+    public ILlamaWeights LoadWeights(LlamaCppModelOptions options, LlamaTarget target, Action<double> progress, CancellationToken cancellationToken)
+    {
+        var (model, bytes) = Load(options, target, progress, cancellationToken);
+        return new Weights(model, target.IsGpu, bytes, options);
+    }
 
     /// <summary>
     /// The sampler of a generation. Without a sampling value the samplers are those of before: greedy for a temperature of 0, otherwise
@@ -44,7 +59,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         return new DefaultSamplingPipeline
         {
             Temperature = (float)Math.Max(0, settings.Temperature),
-            Seed = (uint)Random.Shared.NextInt64(uint.MaxValue),
+            Seed = settings.Seed is { } seed ? (uint)seed : (uint)Random.Shared.NextInt64(uint.MaxValue),
             Grammar = grammar,
             TopP = settings.TopP is { } topP ? (float)topP : SamplerDefaults.TopP,
             TopK = settings.TopK ?? SamplerDefaults.TopK,
@@ -53,7 +68,12 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         };
     }
 
-    private static SafeLlamaModelHandle Load(LlamaCppModelOptions options, bool vocabularyOnly, CancellationToken cancellationToken, out bool usesGpu)
+    /// <param name="options">The options of the model.</param>
+    /// <param name="target">Where the weights go; null: only the vocabulary is opened.</param>
+    /// <param name="progress">See <see cref="ILlamaBackend.LoadWeights"/>.</param>
+    /// <param name="cancellationToken">Ends the load.</param>
+    private static (SafeLlamaModelHandle Model, long? GpuBytes) Load(
+        LlamaCppModelOptions options, LlamaTarget? target, Action<double> progress, CancellationToken cancellationToken)
     {
         if (!File.Exists(options.ModelPath))
         {
@@ -62,37 +82,42 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         // Before llama.cpp sees the file: some damage makes it end the process instead of reporting a failure.
         LlamaNative.Run(() => GgufHeader.Check(options.ModelPath), EngineMessageCodes.ChatModelLoadFailed, cancellationToken);
         LlamaNative.EnsureLoaded(options.GpuLayers > 0, options.ConfigureNativeLibrary);
-        usesGpu = !vocabularyOnly && options.GpuLayers > 0 && NativeApi.llama_supports_gpu_offload();
-        var device = usesGpu && options.GpuId is { } id
-            ? LlamaNative.Run(() => LlamaCppGpus.DeviceName(id), EngineMessageCodes.ChatModelLoadFailed, cancellationToken)
+        var usesGpu = target is { IsGpu: true };
+        var device = target is { Gpu: { } gpu }
+            ? LlamaNative.Run(() => LlamaCppGpus.DeviceName(gpu.Id), EngineMessageCodes.ChatModelLoadFailed, cancellationToken)
+                ?? throw new ChatFailureException(EngineMessage.Create(EngineMessageCodes.ChatModelLoadFailed, ("Error", "the graphics adapter is gone")))
             : null;
-        usesGpu &= options.GpuId is null || device is not null;
         var parameters = new ModelParams(options.ModelPath)
         {
-            VocabOnly = vocabularyOnly,
+            VocabOnly = target is null,
             GpuLayerCount = usesGpu ? options.GpuLayers : 0,
             // Without it llama.cpp shares the layers out to every graphics processor, also to a slow integrated one.
             SplitMode = GPUSplitMode.None,
             // -1: none at all. Without it llama.cpp keeps its buffers in memory of the first one, also for a model on the processor.
-            MainGpu = options.GpuId is null ? options.GpuIndex : usesGpu ? 0 : -1,
+            MainGpu = !usesGpu ? -1 : target?.Index ?? 0,
         };
-        if (device is not null)
+        // An index is counted by llama.cpp itself.
+        if (device is not null && target?.Index is null)
         {
             parameters.Devices.Add(device);
         }
-        return LlamaNative.Run(
+        return LlamaNative.MeasureBuffers(() => LlamaNative.Run(
             () =>
             {
                 using var pin = parameters.ToLlamaModelParams(out var native);
                 // Asked between two tensors; false ends the load.
-                LlamaProgressCallback progress = (_, _) => !cancellationToken.IsCancellationRequested;
-                native.progress_callback = progress;
+                LlamaProgressCallback callback = (share, _) =>
+                {
+                    progress(share);
+                    return !cancellationToken.IsCancellationRequested;
+                };
+                native.progress_callback = callback;
                 var model = LlamaNative.LoadModel(options.ModelPath, native);
-                GC.KeepAlive(progress);
+                GC.KeepAlive(callback);
                 return model;
             },
             EngineMessageCodes.ChatModelLoadFailed,
-            cancellationToken);
+            cancellationToken), device);
     }
 
     private sealed class Vocabulary(SafeLlamaModelHandle model) : ILlamaVocabulary
@@ -153,12 +178,17 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             model.MetadataValueByKey(key + "\0") is { } value ? Encoding.UTF8.GetString(value.Span) : null;
     }
 
-    private sealed class Weights(SafeLlamaModelHandle model, bool usesGpu, LlamaCppModelOptions options) : ILlamaWeights, ILlamaVisionWeights
+    private sealed class Weights(SafeLlamaModelHandle model, bool usesGpu, long? gpuBytes, LlamaCppModelOptions options)
+        : ILlamaWeights, ILlamaVisionWeights
     {
         private readonly Lock _projectorLock = new();
         private LlamaSharpProjector? _projector;
 
-        public bool UsesGpu => usesGpu;
+        public int GpuLayers => usesGpu ? Math.Min(options.GpuLayers, Layers) : 0;
+
+        public int Layers { get; } = model.LayerCount + 1;
+
+        public long? GpuMemoryBytes => gpuBytes;
 
         public ILlamaGeneration Start(string prompt, GenerationSettings settings) => new Generation(model, usesGpu, prompt, settings);
 

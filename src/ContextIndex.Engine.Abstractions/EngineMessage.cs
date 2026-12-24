@@ -220,10 +220,37 @@ public static class EngineMessageCodes
     public const string EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch";
     /// <summary>The device stopped working after the model was loaded, for example because its driver was reset or the card was removed.</summary>
     public const string EmbeddingDeviceLost = "EmbeddingDeviceLost";
+
+    /// <summary>
+    /// The tokenizer cannot encode some or all of the short texts that devices are checked with. Arguments: <c>Failed</c>, <c>Total</c>.
+    /// </summary>
+    public const string EmbeddingProbeTextsFailed = "EmbeddingProbeTextsFailed";
+    /// <summary>The scheduler of a device pool threw or named a device that cannot take the work; the run went on without its answer.</summary>
+    public const string EmbeddingSchedulerFailed = "EmbeddingSchedulerFailed";
+    /// <summary>The device has fixed input sizes, and the longest one is shorter than the texts the model takes; the application can give it a longer one.</summary>
+    public const string EmbeddingDeviceShapesTooShort = "EmbeddingDeviceShapesTooShort";
+    /// <summary>
+    /// The device loads only a model that was prepared for it, and there is none that fits; the application can offer the preparation. Reason:
+    /// <c>missing</c> (not prepared, or for another model file, library, version or setting), <c>changed</c> (a prepared file is damaged or gone) or
+    /// <c>unsuitable</c> (the preparation found that the model does not fit the device).
+    /// </summary>
+    public const string EmbeddingDeviceNotPrepared = "EmbeddingDeviceNotPrepared";
+    /// <summary>
+    /// A model could not be prepared for a device. The helper process: <c>start</c> (it did not start), <c>crash</c>, <c>time</c> (it took too long) or
+    /// <c>answer</c> (its result is damaged). The model on this device: <c>input</c> (an input cannot have a fixed size), <c>not-compiled</c> (the provider
+    /// compiled nothing), <c>vectors</c> (they differ from those of the processor), <c>provider-share</c> (the processor did most of the work) or
+    /// <c>shapes</c> (a text has another vector in another shape).
+    /// </summary>
+    public const string EmbeddingPreparationFailed = "EmbeddingPreparationFailed";
     /// <summary>The DirectML library of the computer or the application is too old; the application can bring a newer one.</summary>
     public const string EmbeddingDirectMlTooOld = "EmbeddingDirectMlTooOld";
     /// <summary>The process uses another DirectML library already; the application has to restart to use a different one.</summary>
     public const string EmbeddingDirectMlInUse = "EmbeddingDirectMlInUse";
+    /// <summary>
+    /// A provider library cannot be used. Reason: <c>missing</c> (no such file), <c>name</c> (its name belongs to another file already) or
+    /// <c>load</c> (ONNX Runtime did not accept it).
+    /// </summary>
+    public const string EmbeddingProviderLibraryFailed = "EmbeddingProviderLibraryFailed";
     /// <summary>The graphics adapter with the chosen id is not present, or its driver does not offer it.</summary>
     public const string GpuAdapterMissing = "GpuAdapterMissing";
     /// <summary>The embedding model could not process a text.</summary>
@@ -258,6 +285,8 @@ public static class EngineMessageCodes
     public const string ChatTemplateUnsupported = "ChatTemplateUnsupported";
     /// <summary>No graphics processor is available to the chat model; it runs on the processor.</summary>
     public const string ChatGpuUnavailable = "ChatGpuUnavailable";
+    /// <summary>A graphics processor of the chat model failed while loading or computing; the model runs on another device.</summary>
+    public const string ChatGpuFailed = "ChatGpuFailed";
     /// <summary>The chat model asked for more tool calls than allowed; they did not run.</summary>
     public const string ChatToolLimitReached = "ChatToolLimitReached";
     /// <summary>The audit of a tool call failed.</summary>
@@ -274,6 +303,12 @@ public static class EngineMessageCodes
     public const string ChatProjectorNotFound = "ChatProjectorNotFound";
     /// <summary>The image projector of the chat model cannot be loaded: the file is damaged, of another kind or does not fit the model.</summary>
     public const string ChatProjectorLoadFailed = "ChatProjectorLoadFailed";
+    /// <summary>The server of the chat model refused the API key, or needs one.</summary>
+    public const string ChatServerKeyRefused = "ChatServerKeyRefused";
+    /// <summary>The server of the chat model does not know the model, or its address is wrong.</summary>
+    public const string ChatServerModelNotFound = "ChatServerModelNotFound";
+    /// <summary>The server of the chat model sent an answer that is not of its protocol; often the address is wrong.</summary>
+    public const string ChatServerAnswerInvalid = "ChatServerAnswerInvalid";
     /// <summary>The web address may not be requested: scheme, port, sign-in data or length.</summary>
     public const string WebUrlNotAllowed = "WebUrlNotAllowed";
     /// <summary>The web address leads to this computer, a private network or another address that is not public.</summary>
@@ -389,9 +424,16 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.GpuAdapterMissing] = "The chosen graphics adapter is not available.",
         [EngineMessageCodes.EmbeddingDeviceMismatch] = "The device {Device} computes other vectors than the ones the index was built with (cosine {Cosine}).",
         [EngineMessageCodes.EmbeddingDeviceLost] = "The device that computes the vectors stopped working.",
+        [EngineMessageCodes.EmbeddingProbeTextsFailed] = "The tokenizer of the model cannot encode {Failed} of the {Total} test texts for devices.",
+        [EngineMessageCodes.EmbeddingSchedulerFailed] = "The scheduler of the embedding devices made a mistake; the run went on without its answer.",
+        [EngineMessageCodes.EmbeddingDeviceShapesTooShort] =
+            "The device {Device} computes at most {Longest} tokens per text, but the embedding model takes {Needed}.",
+        [EngineMessageCodes.EmbeddingDeviceNotPrepared] = "The embedding model is not prepared for the device {Device} ({Reason}).",
+        [EngineMessageCodes.EmbeddingPreparationFailed] = "The embedding model could not be prepared for the device ({Reason}).",
         [EngineMessageCodes.EmbeddingDirectMlTooOld] = "The DirectML library {Version} is too old; the version {Lowest} or a newer one is needed.",
         [EngineMessageCodes.EmbeddingDirectMlInUse] =
             "Another DirectML library is in use already; the application has to restart before it can use a different one.",
+        [EngineMessageCodes.EmbeddingProviderLibraryFailed] = "The provider library for the device cannot be used ({Reason}).",
         [EngineMessageCodes.EmbeddingTextFailed] = "The embedding model could not process a text ({Error}).",
         [EngineMessageCodes.EmbeddingIncomplete] = "Not all passages could be embedded ({Error}); they stay pending and the next run tries them again.",
         [EngineMessageCodes.VectorSpaceMismatch] = "The collection has vectors of another embedding model ({Stored} instead of {Requested}).",
@@ -409,6 +451,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatNativeFolderTooLate] = "The folders for the native runtime of the chat model cannot change any more; restart the application.",
         [EngineMessageCodes.ChatTemplateUnsupported] = "The chat model has no chat template that its runtime knows.",
         [EngineMessageCodes.ChatGpuUnavailable] = "No graphics processor is available to the chat model; it runs on the processor.",
+        [EngineMessageCodes.ChatGpuFailed] = "A graphics processor of the chat model failed ({Error}); the model runs on another device.",
         [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",
         [EngineMessageCodes.ChatToolAuditFailed] = "The audit of a tool call failed ({Error}).",
         [EngineMessageCodes.ChatImageUnsupported] = "The chat model cannot read this image.",
@@ -417,6 +460,9 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatTooManyImages] = "A question can have at most {MaxImages} images.",
         [EngineMessageCodes.ChatProjectorNotFound] = "The image projector file of the chat model does not exist.",
         [EngineMessageCodes.ChatProjectorLoadFailed] = "The image projector of the chat model cannot be loaded ({Error}).",
+        [EngineMessageCodes.ChatServerKeyRefused] = "The server of the chat model refused the API key, or needs one.",
+        [EngineMessageCodes.ChatServerModelNotFound] = "The server of the chat model does not know the model, or its address is wrong.",
+        [EngineMessageCodes.ChatServerAnswerInvalid] = "The answer of the server of the chat model cannot be read.",
         [EngineMessageCodes.WebUrlNotAllowed] = "The web address is not allowed: {Reason}.",
         [EngineMessageCodes.WebAddressBlocked] = "The web address does not lead to a public internet address.",
         [EngineMessageCodes.WebTooManyRedirects] = "The web server redirected more than {MaxRedirects} times.",

@@ -26,15 +26,18 @@ internal sealed class ProfiledDevice(string folder, bool concurrent, bool batche
     /// <summary>The sessions that were asked for.</summary>
     public int Sessions => Volatile.Read(ref _sessions);
 
-    public void Configure(SessionOptions options)
+    public void Configure(SessionOptions options) => WriteProfile(options, folder, Interlocked.Increment(ref _sessions));
+
+    public static void WriteProfile(SessionOptions options, string folder, int session)
     {
-        options.ProfileOutputPathPrefix = Path.Combine(
-            folder, string.Create(CultureInfo.InvariantCulture, $"profile-{Interlocked.Increment(ref _sessions)}-"));
+        options.ProfileOutputPathPrefix = Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"profile-{session}-"));
         options.EnableProfiling = true;
     }
 
     /// <summary>The inferences of each session that was freed, in microseconds.</summary>
-    public List<List<(long Start, long End)>> FreedSessions()
+    public List<List<(long Start, long End)>> FreedSessions() => FreedSessions(folder);
+
+    public static List<List<(long Start, long End)>> FreedSessions(string folder)
     {
         var sessions = new List<List<(long, long)>>();
         foreach (var file in Directory.GetFiles(folder, "profile-*.json"))

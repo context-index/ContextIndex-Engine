@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 using ContextIndex.Samples.ChatWithApproval;
 using ContextIndex.Samples.DocumentsAndCode;
+using ContextIndex.Samples.Facts;
 using ContextIndex.Samples.IndexAndSearch;
 using ContextIndex.Samples.ScheduledReindex;
 using ContextIndex.Samples.SemanticSearch;
@@ -120,5 +121,21 @@ public sealed class SampleTests
         Assert.Contains("InvoiceReader.cs", text);
         Assert.Contains("status.html", text);
         Assert.Contains("handbook.md", text);
+    }
+
+    [Fact]
+    public async Task Facts_lead_from_a_supplier_to_the_recipes_that_need_it()
+    {
+        var output = new StringWriter();
+
+        var exitCode = await FactsSample.RunAsync(output, Ct);
+
+        var text = output.ToString();
+        Assert.Equal(0, exitCode);
+        Assert.Contains("recipes: 3 documents indexed, 3 sets of facts, 0 unchanged.", text);
+        Assert.Contains("Saffron is used by recipe/paella (paella.md:6)", text);
+        Assert.Contains("Linked: 1 use of curcuma means turmeric.", text);
+        Assert.Contains("Without the Spice Market there is no Carrot curry, no Lentil soup, no Paella.", text);
+        Assert.Contains("recipes: 0 documents indexed, 0 sets of facts, 3 unchanged.", text);
     }
 }

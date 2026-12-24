@@ -83,6 +83,50 @@ public sealed class JsonHardwareProfileStore : IHardwareProfileStore
         _file.ReadAsync(cancellationToken);
 }
 
+/// <summary>
+/// Results of comparisons (<see cref="EmbeddingCalibration"/>) in a JSON file: the newest one of each key, at most 100 keys. Beyond that the one that was
+/// saved longest ago is dropped. A missing or damaged file counts as empty, and so does a damaged result. Only one process may write the file.
+/// </summary>
+public sealed class JsonCalibrationStore : IEmbeddingCalibrationStore
+{
+    internal const int MaxKeys = 100;
+
+    private readonly JsonFile<Entry> _file;
+
+    /// <summary>Creates a store over a file, which need not exist yet.</summary>
+    public JsonCalibrationStore(string path) => _file = new JsonFile<Entry>(path);
+
+    /// <inheritdoc/>
+    public async ValueTask<EmbeddingCalibration?> ReadAsync(string key, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        var entries = await _file.ReadAsync(cancellationToken);
+        return entries.LastOrDefault(entry => entry.Key == key)?.Calibration is { } calibration && IsUsable(calibration) ? calibration : null;
+    }
+
+    /// <inheritdoc/>
+    public ValueTask SaveAsync(string key, EmbeddingCalibration calibration, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        ArgumentNullException.ThrowIfNull(calibration);
+        return _file.UpdateAsync(entries =>
+        {
+            entries.RemoveAll(entry => entry.Key == key);
+            entries.Add(new Entry(key, calibration));
+            entries.RemoveRange(0, Math.Max(0, entries.Count - MaxKeys));
+        }, cancellationToken);
+    }
+
+    /// <summary>Valid JSON can still lack values or name a winner that was not measured.</summary>
+    private static bool IsUsable(EmbeddingCalibration calibration) =>
+        calibration is { Devices: not null, Failures: not null, Rounds: >= 0 } &&
+        calibration.Devices.All(device => device is { DeviceId.Length: > 0, Texts: > 0, Tokens: >= 0 } && device.Duration > TimeSpan.Zero) &&
+        calibration.Failures.All(failure => failure is { DeviceId.Length: > 0 }) &&
+        (calibration.Fastest is null || calibration.Devices.Any(device => device.DeviceId == calibration.Fastest));
+
+    private sealed record Entry(string Key, EmbeddingCalibration? Calibration);
+}
+
 /// <summary>A list in a JSON file, replaced in one step: a crash leaves the old or the new content.</summary>
 internal sealed class JsonFile<T>
 {

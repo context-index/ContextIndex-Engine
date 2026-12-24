@@ -40,6 +40,7 @@ internal sealed record ModelDefinitionFile
     public required int? CutDimensions { get; init; }
     public required string ModelFile { get; init; }
     public required string TokenizerFile { get; init; }
+    public required string TokenizerIds { get; init; }
     public required string[] WeightFiles { get; init; }
     public required string? SpaceVariant { get; init; }
 
@@ -52,7 +53,8 @@ internal sealed record ModelDefinitionFile
                 Format = CurrentFormat, Id = model.Id, Revision = model.Revision, ModelDimensions = model.ModelDimensions, Pooling = Name(model.Pooling),
                 Normalization = Name(model.Normalization), MaxInputTokens = model.MaxInputTokens, QueryPrefix = model.QueryPrefix,
                 PassagePrefix = model.PassagePrefix, ShorterDimensions = [.. model.ShorterDimensions], CutDimensions = model.CutDimensions,
-                ModelFile = model.ModelFile, TokenizerFile = model.TokenizerFile, WeightFiles = [.. model.WeightFiles], SpaceVariant = model.SpaceVariant,
+                ModelFile = model.ModelFile, TokenizerFile = model.TokenizerFile, TokenizerIds = Name(model.TokenizerIds),
+                WeightFiles = [.. model.WeightFiles], SpaceVariant = model.SpaceVariant,
             },
             Json);
     }
@@ -73,7 +75,8 @@ internal sealed record ModelDefinitionFile
                 MaxInputTokens = file.MaxInputTokens, QueryPrefix = file.QueryPrefix, PassagePrefix = file.PassagePrefix,
                 // The empty list of the default, so that a definition without lists equals the one it was written from.
                 ShorterDimensions = file.ShorterDimensions.Length == 0 ? [] : file.ShorterDimensions, CutDimensions = file.CutDimensions,
-                ModelFile = file.ModelFile, TokenizerFile = file.TokenizerFile, WeightFiles = file.WeightFiles.Length == 0 ? [] : file.WeightFiles,
+                ModelFile = file.ModelFile, TokenizerFile = file.TokenizerFile, TokenizerIds = Value<EmbeddingTokenizerIds>(file.TokenizerIds),
+                WeightFiles = file.WeightFiles.Length == 0 ? [] : file.WeightFiles,
                 SpaceVariant = file.SpaceVariant,
             };
             model.Validate();

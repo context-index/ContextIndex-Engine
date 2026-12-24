@@ -43,6 +43,7 @@ public static class EngineEventContract
         ["RunEnded.ReasonCode"] = EventTextKind.EngineCode,
         ["SchedulerPortFailed.Port"] = EventTextKind.EngineCode,
         ["SchedulerPortFailed.ErrorCode"] = EventTextKind.EngineCode,
+        ["EmbeddingSchedulerIssue.ErrorCode"] = EventTextKind.EngineCode,
         ["RebuildRequired.InstanceId"] = EventTextKind.EngineId,
         ["IndexReset.InstanceId"] = EventTextKind.EngineId,
         ["IndexReset.PreviousInstanceId"] = EventTextKind.EngineId,
@@ -56,6 +57,7 @@ public static class EngineEventContract
         ["IndexSwapped.CollectionId"] = EventTextKind.HostId,
         ["CollectionRef.CollectionId"] = EventTextKind.HostId,
         ["ModelInstallFinished.ModelId"] = EventTextKind.HostId,
+        ["EmbeddingDeviceMeasured.DeviceId"] = EventTextKind.HostId,
         ["RunConditionsChanged.Blocking"] = EventTextKind.HostId,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 

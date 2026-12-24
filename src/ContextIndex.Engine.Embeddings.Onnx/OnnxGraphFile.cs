@@ -59,6 +59,9 @@ internal sealed class OnnxGraphFile
     /// </summary>
     public IReadOnlyList<string> ForeignOperators { get; private set; } = [];
 
+    /// <summary>The graph has a part that a provider has compiled.</summary>
+    public bool IsCompiled => _operators.Contains((MicrosoftDomain, "EPContext"));
+
     /// <summary>The number format of most weights, for example <c>float16</c>; null when it is not known.</summary>
     public string? Precision { get; private set; }
 

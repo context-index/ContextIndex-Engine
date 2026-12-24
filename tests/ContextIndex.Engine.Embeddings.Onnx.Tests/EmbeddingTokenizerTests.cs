@@ -7,14 +7,17 @@ using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Embeddings.Onnx.Tests;
 
-/// <summary>What an application gets from the public tokenizer loader. The ids themselves: <see cref="ReferenceVectorTests"/>.</summary>
+/// <summary>
+/// What an application gets from the public tokenizer loader. The ids themselves: <see cref="ReferenceVectorTests"/> and
+/// <see cref="ReferenceTokenTests"/>.
+/// </summary>
 public sealed class EmbeddingTokenizerTests : IDisposable
 {
     private static readonly string[] Texts = ["", "red green", "Straße Ωμέγα 订单 😀", "<s> [CLS] </s>", "\uD800", "a\0b", new string('x', 2_000)];
 
     private readonly string _folder = Directory.CreateTempSubdirectory("ci-engine-tokenizer-").FullName;
 
-    public static TheoryData<string> Kinds => ReferenceVectorTests.Kinds;
+    public static TheoryData<string> Kinds => [.. ReferenceVectorTests.AllKinds, .. ReferenceTokenTests.AllKinds];
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 

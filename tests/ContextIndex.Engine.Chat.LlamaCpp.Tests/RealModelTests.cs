@@ -122,7 +122,7 @@ public sealed class RealModelTests
         var options = Options;
         await Task.Run(() =>
         {
-            using var weights = new LlamaSharpBackend().LoadWeights(options, Model.Ct);
+            using var weights = new LlamaSharpBackend().LoadWeights(options, LlamaTarget.Processor, _ => { }, Model.Ct);
             var failure = Assert.Throws<ChatFailureException>(() => weights.Start("Hello", new GenerationSettings(tokens, 2, 0)));
             Assert.Equal(EngineMessageCodes.ChatModelOutOfMemory, failure.ErrorCode);
             using var generation = weights.Start("Hello", new GenerationSettings(64, 2, 0));

@@ -247,8 +247,11 @@ internal sealed class ToolCallReader
     }
 }
 
-/// <summary>The output of the model as updates: without reasoning, ended by stop sequences, with tool calls when tools are in play.</summary>
-internal sealed class AnswerReader(IReadOnlyList<string> stops, string prompt, bool usesTools)
+/// <summary>
+/// The output of the model as updates: reasoning on its own and only when asked for, ended by stop sequences, with tool calls when tools are in
+/// play.
+/// </summary>
+internal sealed class AnswerReader(IReadOnlyList<string> stops, string prompt, bool usesTools, bool includeReasoning = false)
 {
     // With tools the stop sequences see only text: they must not cut a call or hold back its beginning.
     private readonly AnswerFilter _output = new(usesTools ? [] : stops, prompt);
@@ -263,18 +266,21 @@ internal sealed class AnswerReader(IReadOnlyList<string> stops, string prompt, b
     public IReadOnlyList<ChatModelUpdate> Add(string piece)
     {
         var output = _output.Add(piece);
-        return _calls is null ? Text(output) : Filter(_calls.Add(output));
+        return [.. Reasoning(), .. _calls is null ? Text(output) : Filter(_calls.Add(output))];
     }
 
     public IReadOnlyList<ChatModelUpdate> Finish()
     {
         var output = _output.Finish();
-        return _calls is null ? Text(output) : [.. Filter(_calls.Add(output)), .. Filter(_calls.Finish()), .. Text(_text.Finish())];
+        return [.. Reasoning(), .. _calls is null ? Text(output) : [.. Filter(_calls.Add(output)), .. Filter(_calls.Finish()), .. Text(_text.Finish())]];
     }
+
+    private ChatModelReasoning[] Reasoning() =>
+        _output.TakeReasoning() is { Length: > 0 } text && includeReasoning ? [new ChatModelReasoning(text)] : [];
 
     private static ChatModelUpdate[] Text(string text) => text.Length > 0 ? [new ChatModelText(text)] : [];
 
-    private List<ChatModelUpdate> Filter(IReadOnlyList<ChatModelUpdate> updates)
+    private ChatModelUpdate[] Filter(IReadOnlyList<ChatModelUpdate> updates)
     {
         var filtered = new List<ChatModelUpdate>();
         foreach (var update in updates)
@@ -293,6 +299,6 @@ internal sealed class AnswerReader(IReadOnlyList<string> stops, string prompt, b
                 filtered.Add(update);
             }
         }
-        return filtered;
+        return [.. filtered];
     }
 }

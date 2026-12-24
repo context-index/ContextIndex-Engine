@@ -21,6 +21,22 @@ public enum EmbeddingDeviceUse
     All,
 }
 
+/// <summary>
+/// What happens when a device other than the processor stops working during a call (<see cref="EmbeddingDeviceState.Lost"/>).
+/// </summary>
+public enum EmbeddingDeviceLoss
+{
+    /// <summary>Its texts get errors, and the application decides (<see cref="OnnxEmbeddingProvider.ChangeDevices"/>).</summary>
+    FailTexts = 0,
+
+    /// <summary>
+    /// The next device of <see cref="OnnxEmbeddingOptions.Devices"/> takes over the texts that are not finished, when its vectors fit. Vectors
+    /// that are finished are kept. The lost device is not tried again before <see cref="OnnxEmbeddingProvider.ChangeDevices"/> or
+    /// <see cref="OnnxEmbeddingProvider.Unload"/>.
+    /// </summary>
+    UseNextDevice = 1,
+}
+
 /// <summary>Options of an <see cref="OnnxEmbeddingProvider"/>.</summary>
 public sealed record OnnxEmbeddingOptions
 {
@@ -31,6 +47,15 @@ public sealed record OnnxEmbeddingOptions
 
     /// <summary>Which of the devices work.</summary>
     public EmbeddingDeviceUse DeviceUse { get; init; } = EmbeddingDeviceUse.First;
+
+    /// <summary>
+    /// What happens to the texts of a device that is lost during a call. With <see cref="EmbeddingDeviceLoss.UseNextDevice"/> only devices of
+    /// <see cref="Devices"/> take over: without the processor in the list there is no fallback to it. The next device is compared with the
+    /// stored vectors of <see cref="ProbeVectors"/> or, without them, with those of the lost device, and <see cref="DeviceVectors"/> decides.
+    /// Texts that no device could take over get <see cref="EngineMessageCodes.EmbeddingDeviceMismatch"/> or
+    /// <see cref="EngineMessageCodes.EmbeddingDeviceLost"/>. Default: <see cref="EmbeddingDeviceLoss.FailTexts"/>.
+    /// </summary>
+    public EmbeddingDeviceLoss DeviceLoss { get; init; } = EmbeddingDeviceLoss.FailTexts;
 
     /// <summary>
     /// Inferences at the same time on a device without batches (the processor), each on one thread. Default: half of the logical
@@ -45,7 +70,9 @@ public sealed record OnnxEmbeddingOptions
     /// </summary>
     public int BatchesPerDevice { get; init; } = 1;
 
-    /// <summary>The most padded tokens in one batch.</summary>
+    /// <summary>
+    /// The most padded tokens in one batch. A device with fixed shapes (<see cref="IExecutionProviderModule.Shapes"/>) has batches of their size.
+    /// </summary>
     public int MaxBatchTokens { get; init; } = 8_192;
 
     /// <summary>
@@ -72,7 +99,16 @@ public sealed record OnnxEmbeddingOptions
     public IProbeVectorStore? ProbeVectors { get; init; }
 
     /// <summary>
-    /// Decides about every device that is compared with the stored vectors of <see cref="ProbeVectors"/>; not asked without them. A device
+    /// The texts and vectors of a device check the application had before, for vectors that are already in its index. While
+    /// <see cref="ProbeVectors"/> has nothing, every device computes these texts at the load and is compared with these vectors
+    /// (<see cref="DeviceVectorReference.Imported"/>); <see cref="DeviceVectors"/> decides. The first device that fits stores the vectors of the
+    /// engine, and from then on these are used instead. Without <see cref="ProbeVectors"/> the comparison is made at every load. Null: none.
+    /// </summary>
+    public EmbeddingProbeRecord? ImportedProbes { get; init; }
+
+    /// <summary>
+    /// Decides about every device that is compared with the stored vectors of <see cref="ProbeVectors"/>, with <see cref="ImportedProbes"/> or with those of a lost
+    /// device it shall replace (<see cref="EmbeddingDeviceLoss.UseNextDevice"/>); not asked without any of them. A device
     /// that fits always wins over one that deviates, whatever its place in <see cref="Devices"/>. Only when none fits, the first one with
     /// <see cref="DeviceVectorDecision.QueriesOnly"/> or <see cref="DeviceVectorDecision.UseAndMark"/> works, alone, also with
     /// <see cref="EmbeddingDeviceUse.All"/>. Default: <see cref="DeviceVectorPolicies.Default"/>, which refuses a device below 0.99.
@@ -80,7 +116,7 @@ public sealed record OnnxEmbeddingOptions
     public IDeviceVectorPolicy DeviceVectors { get; init; } = DeviceVectorPolicies.Default;
 
     /// <summary>
-    /// Gives a device another form of the graph, from a file of the application. It is asked once per device and load. The vector space stays
+    /// Gives a device another form of the graph, from a file or the memory of the application. It is asked once per device and load. The vector space stays
     /// the same, so the graph must compute the same vectors; <see cref="ProbeVectors"/> checks that against the index. Null: every device loads
     /// the <see cref="OnnxEmbeddingModel.ModelFile"/>.
     /// </summary>
@@ -113,7 +149,10 @@ public sealed record OnnxEmbeddingOptions
     /// </summary>
     public IResourceBudget Budget { get; init; } = UnlimitedResourceBudget.Instance;
 
-    /// <summary>Opens the model on a device; replaced in tests.</summary>
+    /// <summary>How often a pool compares the limits of <see cref="Budget"/> with its devices; replaced in tests.</summary>
+    internal TimeSpan PoolLimitCheck { get; init; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Opens a graph file on a device; replaced in tests.</summary>
     internal Func<IExecutionProviderModule, string, InferenceSession> OpenSession { get; init; } = OnnxEmbeddingProvider.OpenSession;
 }
 
@@ -124,18 +163,25 @@ public sealed record OnnxEmbeddingOptions
 /// <item>The processor gets one text per inference: the vector of a text never depends on the other texts of the call. Devices with
 /// batches are checked for that when they are loaded; one that fails the check gets single texts too.</item>
 /// <item>When a batch fails, its texts are tried one by one, so only the text that causes the failure gets an error.</item>
-/// <item>When a GPU stops working during a call, its texts get errors. No other device takes over: <see cref="Devices"/> says
-/// <see cref="EmbeddingDeviceState.Lost"/>, and the application decides (<see cref="ChangeDevices"/>).</item>
+/// <item>When a GPU stops working during a call, <see cref="Devices"/> says <see cref="EmbeddingDeviceState.Lost"/>. Its texts get errors and the
+/// application decides (<see cref="ChangeDevices"/>), or the next device takes over (<see cref="OnnxEmbeddingOptions.DeviceLoss"/>).</item>
+/// <item>With a scheduler (<c>CollectionEmbedderOptions.Scheduler</c>) an index run spreads its passages over several devices
+/// (<see cref="OpenPoolAsync"/>). Without one there is no pool.</item>
 /// </list>
 /// </summary>
-public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
+public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddingPoolSource, IAsyncDisposable
 {
     private const double MinDeviceCosine = 0.999;
     private const double MinBatchCosine = 0.99999;
 
+    private static readonly Func<IExecutionProviderModule, string, InferenceSession> DefaultOpen = OpenSession;
+
     private const int LengthStep = 16;
     private const int MinSampledTexts = 8;
     private const int MaxCharactersPerToken = 256;
+
+    /// <summary>The setting of ONNX Runtime for the folder with the weights of a graph in memory.</summary>
+    private const string WeightsFolderKey = "session.model_external_initializers_file_folder_path";
 
     private readonly OnnxEmbeddingModel _model;
     private readonly IEmbeddingModelSource _source;
@@ -146,6 +192,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     private DeviceChoice _chosen;
     private LoadedModel? _loaded;
     private IReadOnlyList<EmbeddingDeviceStatus> _devices = [];
+    private EngineMessage? _probeProblem;
     private long _lastUsed;
     private bool _disposed;
 
@@ -164,12 +211,20 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MemoryBudgetBytes, 1, nameof(options));
         ArgumentNullException.ThrowIfNull(_options.Budget, nameof(options));
         ArgumentNullException.ThrowIfNull(_options.DeviceVectors, nameof(options));
+        if (!Enum.IsDefined(_options.DeviceLoss))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), _options.DeviceLoss, "Unknown choice for a lost device.");
+        }
         if (_options.Devices.Count == 0)
         {
             throw new ArgumentException("At least one device is needed.", nameof(options));
         }
         _chosen = new DeviceChoice(_options.Devices);
         Space = model.Space;
+        if (_options.ImportedProbes is { } imported && imported.Vectors[0].Length != Space.Dimensions)
+        {
+            throw new ArgumentException("The imported vectors have another length than the vector space.", nameof(options));
+        }
         Memory = new MemoryGate(_options.MemoryBudgetBytes);
         if (_options.UnloadAfter is { } idle)
         {
@@ -187,14 +242,14 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     /// <inheritdoc/>
     public int PreferredBatchSize => Math.Clamp(_options.Parallelism * 16, 16, 256);
 
-    /// <summary>The model is in memory.</summary>
+    /// <summary>The model is in memory, also for a pool.</summary>
     public bool IsLoaded
     {
         get
         {
             lock (_gate)
             {
-                return _loaded is not null;
+                return _loaded is not null || _kept is not null || _openPools.Count > 0;
             }
         }
     }
@@ -204,6 +259,14 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     /// <see cref="EmbeddingDeviceState.Lost"/>.
     /// </summary>
     public IReadOnlyList<EmbeddingDeviceStatus> Devices => Volatile.Read(ref _devices);
+
+    /// <summary>
+    /// The last load could not encode all of the short texts that devices are checked with
+    /// (<see cref="EngineMessageCodes.EmbeddingProbeTextsFailed"/>); null for almost every model, and before the first load. The devices are checked
+    /// with the texts that are left. When none is left to compare a device with an index, only the processor works, or a device that fits
+    /// <see cref="OnnxEmbeddingOptions.ImportedProbes"/>.
+    /// </summary>
+    public EngineMessage? ProbeProblem => Volatile.Read(ref _probeProblem);
 
     /// <summary>The key of this model in <see cref="OnnxEmbeddingOptions.ProbeVectors"/>.</summary>
     public string ProbeKey => EmbeddingProbes.KeyFor(Space);
@@ -216,23 +279,27 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     /// <summary>
     /// Removes the model from the memory; the next call loads it again. A model in use leaves when its last call ends. Returns false when
-    /// nothing was loaded.
+    /// nothing was loaded. Lost devices are tried again by the next load. A pool that is open goes on, and its devices leave when it is disposed.
     /// </summary>
     public bool Unload()
     {
-        bool detached;
+        bool detached, pooled, busy;
         lock (_gate)
         {
+            _chosen.ForgetLost();
             detached = Detach();
+            busy = _openPools.Count > 0;
+            pooled = RetirePools();
         }
         PublishUnloaded(detached, ModelUnloadReason.Requested);
-        return detached;
+        PublishUnloaded(pooled, ModelUnloadReason.Requested);
+        return detached || pooled || busy;
     }
 
     /// <summary>
     /// Replaces <see cref="OnnxEmbeddingOptions.Devices"/> for the next call, for example after a changed setting or when a device was lost.
     /// Calls that are running finish on the old devices; a load for the old devices is discarded, and the calls that wait for it get the new
-    /// ones. The model is loaded again also when the devices are the same. The space of the vectors does not change, and the new devices are
+    /// ones. A pool that is open keeps the devices it has. The model is loaded again also when the devices are the same. The space of the vectors does not change, and the new devices are
     /// checked as at every load: without <see cref="OnnxEmbeddingOptions.ProbeVectors"/> nothing compares them with the old ones.
     /// </summary>
     /// <param name="devices">The devices in order of preference. The list is copied.</param>
@@ -252,16 +319,18 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
         var next = new DeviceChoice(copy);
         DeviceChoice old;
-        bool detached;
+        bool detached, pooled;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             old = _chosen;
             _chosen = next;
             detached = Detach();
+            pooled = RetirePools();
         }
         old.Replace();
         PublishUnloaded(detached, ModelUnloadReason.Requested);
+        PublishUnloaded(pooled, ModelUnloadReason.Requested);
     }
 
     /// <inheritdoc/>
@@ -284,6 +353,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
         var limits = _options.Budget.GetLimits(WorkKind.Embedding);
         var loaded = await AcquireAsync(AllowedDevices.By(limits), cancellationToken);
+        var call = new Call(purpose, limits, new int[]?[inputs.Count], new EmbeddingResult[inputs.Count]);
+        int[] unfinished;
         try
         {
             if (purpose == EmbeddingPurpose.Passage && loaded.PassagesRefused is { } refused)
@@ -291,29 +362,41 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 throw new EmbeddingException(refused);
             }
             var started = _options.TimeProvider.GetTimestamp();
-            var results = await Task.Run(() => EmbedAllAsync(loaded, inputs, purpose, limits, cancellationToken), cancellationToken);
+            unfinished = await Task.Run(
+                () =>
+                {
+                    Encode(loaded.Tokenizer, inputs, call, cancellationToken);
+                    return ComputeAsync(loaded, [.. Enumerable.Range(0, inputs.Count).Where(i => call.Encoded[i] is not null)], call, cancellationToken);
+                },
+                cancellationToken);
             if (purpose == EmbeddingPurpose.Passage)
             {
-                await RecordSpeedAsync(loaded, results, _options.TimeProvider.GetElapsedTime(started));
+                await RecordSpeedAsync(loaded, call.Results, _options.TimeProvider.GetElapsedTime(started));
             }
-            return results;
         }
         finally
         {
             Release(loaded);
         }
+        if (unfinished.Length > 0)
+        {
+            await ContinueAsync(loaded, unfinished, call, cancellationToken);
+        }
+        return call.Results;
     }
 
-    /// <summary>Unloads the model. Calls that are still running finish.</summary>
+    /// <summary>Unloads the model. Calls that are still running finish, and an open pool works until it is disposed.</summary>
     public async ValueTask DisposeAsync()
     {
-        bool detached;
+        bool detached, pooled;
         lock (_gate)
         {
             _disposed = true;
             detached = Detach();
+            pooled = RetirePools();
         }
         PublishUnloaded(detached, ModelUnloadReason.Disposed);
+        PublishUnloaded(pooled, ModelUnloadReason.Disposed);
         if (_idleTimer is not null)
         {
             await _idleTimer.DisposeAsync();
@@ -322,27 +405,31 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     internal static InferenceSession OpenSession(IExecutionProviderModule module, string modelPath) => OpenSession(module, modelPath, CancellationToken.None);
 
-    internal static InferenceSession OpenSession(IExecutionProviderModule module, string modelPath, CancellationToken cancellationToken)
+    internal static InferenceSession OpenSession(IExecutionProviderModule module, string modelPath, CancellationToken cancellationToken) =>
+        OpenSession(module, modelPath, null, cancellationToken);
+
+    /// <param name="module">The device.</param>
+    /// <param name="path">The graph file, or the folder with the weights of <paramref name="graph"/>.</param>
+    /// <param name="graph">The graph in memory; null: it is in the file.</param>
+    /// <param name="cancellationToken">Stops the loading.</param>
+    internal static InferenceSession OpenSession(IExecutionProviderModule module, string path, byte[]? graph, CancellationToken cancellationToken)
     {
+        var turn = ModelSession.TurnOf(module);
         // Before the options: they are the first use of ONNX Runtime. Every session switches the events off again.
         OnnxTelemetry.DisableEvents();
         for (var level = GraphOptimizationLevel.ORT_ENABLE_ALL; ; level = GraphOptimizationLevel.ORT_ENABLE_BASIC)
         {
-            // One thread per inference: several texts at the same time are faster than several threads for one text.
-            using var options = new SessionOptions
-            {
-                GraphOptimizationLevel = level,
-                ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
-                IntraOpNumThreads = 1,
-                InterOpNumThreads = 1,
-                // Failures arrive as exceptions; a library does not write to the console of its host.
-                LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL,
-            };
+            using var options = CreateOptions(level);
             module.Configure(options);
+            if (graph is not null)
+            {
+                options.AddSessionConfigEntry(WeightsFolderKey, path);
+            }
             using var registration = cancellationToken.Register(static state => ((SessionOptions)state!).SetLoadCancellationFlag(true), options);
+            turn?.Wait(cancellationToken);
             try
             {
-                return OnnxTelemetry.CreateSession(modelPath, options);
+                return graph is null ? OnnxTelemetry.CreateSession(path, options) : OnnxTelemetry.CreateSession(graph, options);
             }
             catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
             {
@@ -352,7 +439,47 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             {
                 // Some exports fail only in the later optimisations: try again without them.
             }
+            finally
+            {
+                turn?.Release();
+            }
         }
+    }
+
+    /// <summary>The options of every session, before the device adds its own.</summary>
+    internal static SessionOptions CreateOptions(GraphOptimizationLevel level) => new()
+    {
+        GraphOptimizationLevel = level,
+        ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
+        // One thread per inference: several texts at the same time are faster than several threads for one text.
+        IntraOpNumThreads = 1,
+        InterOpNumThreads = 1,
+        // Failures arrive as exceptions; a library does not write to the console of its host.
+        LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL,
+    };
+
+    private InferenceSession Open(IExecutionProviderModule module, DeviceGraph graph, CancellationToken cancellationToken) =>
+        graph.Bytes is not null ? OpenSession(module, graph.Path, graph.Bytes, cancellationToken)
+        : _options.OpenSession == DefaultOpen ? OpenSession(module, graph.Path, cancellationToken)
+        : _options.OpenSession(module, graph.Path);
+
+    /// <summary>
+    /// The session of a pool or, for a pool, of the provider on the same device, or a new one. The new one is registered for others. Call it in the turn
+    /// of the device (<see cref="SharedSessions.EnterAsync"/>).
+    /// </summary>
+    private (ModelSession Session, bool IsShared) OpenOrShare(
+        DeviceChoice chosen, SessionHolder holder, IExecutionProviderModule module, EmbeddingInputShape[]? shapes, DeviceGraph graph, int padId,
+        CancellationToken cancellationToken)
+    {
+        if (chosen.Sessions.Take(holder, module) is { } shared)
+        {
+            return (shared, true);
+        }
+        // The end of a run waits for a device that is still being opened, so there the opening itself is stopped too.
+        var stop = holder.IsPool ? cancellationToken : CancellationToken.None;
+        var session = ModelSession.Open(
+            (device, opened) => Open(device, opened, stop), module, shapes, graph, _model, padId, cancellationToken);
+        return (chosen.Sessions.Add(holder, module, session), false);
     }
 
     private async ValueTask<LoadedModel> AcquireAsync(AllowedDevices allowed, CancellationToken cancellationToken)
@@ -391,7 +518,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         LoadedModel loaded;
         try
         {
-            loaded = await Task.Run(() => LoadModelAsync(chosen, chosen.Relevant(allowed), stop.Token), stop.Token);
+            loaded = (await Task.Run(() => LoadModelAsync(chosen, chosen.Relevant(allowed), null, stop.Token), stop.Token))!;
         }
         catch (Exception exception)
         {
@@ -413,6 +540,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         {
             if (_disposed)
             {
+                chosen.Sessions.Remove(loaded.Holder);
                 loaded.Dispose();
                 throw new ObjectDisposedException(nameof(OnnxEmbeddingProvider));
             }
@@ -429,11 +557,11 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             PublishLoad(started, null, new OperationCanceledException());
             return null;
         }
-        PublishLoad(started, loaded, null);
+        PublishLoad(started, loaded.Devices, null);
         return loaded;
     }
 
-    private void PublishLoad(long started, LoadedModel? loaded, Exception? failure)
+    private void PublishLoad(long started, IReadOnlyList<PooledDevice>? loaded, Exception? failure)
     {
         if (_options.Events is not { } events)
         {
@@ -444,8 +572,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         {
             null => new ModelLoadMeasured(ModelKind.Embedding, ModelLoadOutcome.Loaded, duration)
             {
-                Devices = loaded!.Devices.Count,
-                UsesGpu = loaded.Devices.Any(device => !DeviceChoice.IsProcessor(device.Module)),
+                Devices = loaded!.Count,
+                UsesGpu = loaded.Any(device => !DeviceChoice.IsProcessor(device.Module)),
             },
             OperationCanceledException => new ModelLoadMeasured(ModelKind.Embedding, ModelLoadOutcome.Cancelled, duration),
             _ => new ModelLoadMeasured(ModelKind.Embedding, ModelLoadOutcome.Failed, duration)
@@ -453,6 +581,15 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 ErrorCode = failure is IEngineMessageException engine ? engine.ErrorCode : failure.GetType().Name,
             },
         });
+    }
+
+    /// <summary>Says what is known about the telemetry of a provider library, before it is loaded.</summary>
+    private void ReportLibrary(IExecutionProviderModule module)
+    {
+        if (_options.Events is { } events && (module as IProviderLibraryDevice)?.CheckLibrary() is { } telemetry)
+        {
+            events.Publish(new EmbeddingLibraryChecked(module.Info.Kind, telemetry));
+        }
     }
 
     private void PublishUnloaded(bool detached, ModelUnloadReason reason)
@@ -508,10 +645,11 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     private void UnloadIdle(TimeSpan idle)
     {
-        var detached = false;
+        bool detached = false, pooled = false;
         lock (_gate)
         {
-            if (_disposed || _loaded is not { Users: 0 })
+            // While a pool is open the model is in use; its end starts the time again.
+            if (_disposed || _loaded is { Users: > 0 } || (_loaded is null && _kept is null) || _openPools.Count > 0)
             {
                 return;
             }
@@ -519,6 +657,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             if (remaining <= TimeSpan.Zero)
             {
                 detached = Detach();
+                pooled = RetirePools();
             }
             else
             {
@@ -526,6 +665,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             }
         }
         PublishUnloaded(detached, ModelUnloadReason.Idle);
+        PublishUnloaded(pooled, ModelUnloadReason.Idle);
     }
 
     /// <summary>Call under the lock.</summary>
@@ -536,61 +676,123 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             return false;
         }
         _loaded = null;
+        Retire(loaded);
+        return true;
+    }
+
+    /// <summary>The model is freed when its last call ends, and nobody else gets its sessions. Call under the lock.</summary>
+    private static void Retire(LoadedModel loaded)
+    {
+        loaded.Choice.Sessions.Remove(loaded.Holder, loaded.Holder.IsPool ? loaded.Devices[0].Module : null);
         loaded.Retired = true;
         if (loaded.Users == 0)
         {
             loaded.Dispose();
         }
-        return true;
     }
 
-    private async Task<LoadedModel> LoadModelAsync(DeviceChoice chosen, AllowedDevices allowed, CancellationToken cancellationToken)
+    /// <param name="chosen">The devices of the provider.</param>
+    /// <param name="allowed">The kinds of them that may be used.</param>
+    /// <param name="pool">
+    /// Opens these devices for a pool instead: all that fit, and each one goes to the pool as soon as it works. The result is then null.
+    /// </param>
+    /// <param name="cancellationToken">Stops between two steps.</param>
+    private async Task<LoadedModel?> LoadModelAsync(DeviceChoice chosen, AllowedDevices allowed, PoolLoad? pool, CancellationToken cancellationToken)
     {
+        var holder = pool?.Holder ?? new SessionHolder(isPool: false);
+        var modules = pool?.Modules ?? chosen.For(allowed);
+        var lost = chosen.Lost;
+        var lastToTry = modules.Count - 1;
+        while (lastToTry >= 0 && lost?.StatusOf(modules[lastToTry]) is not null)
+        {
+            lastToTry--;
+        }
+        if (lastToTry < 0)
+        {
+            throw new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingDeviceLost));
+        }
+
         // Held until every device has the model in its memory: the files stay the ones that were checked.
         using var lease = await _source.OpenModelAsync(_model.Id, cancellationToken)
             ?? throw new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingModelMissing));
         var (modelPath, tokenizerPath) = ModelFiles.Check(_model, lease);
-        var (tokenizer, probes) = LoadTokenizer(tokenizerPath);
+        var tokenizer = EmbeddingTokenizer.Load(tokenizerPath, _model.TokenizerIds);
+        var probes = EmbeddingProbes.Encode(tokenizer, _model.MaxInputTokens);
 
-        var modules = chosen.For(allowed);
         var devices = new List<PooledDevice>();
         var statuses = new List<EmbeddingDeviceStatus>();
         // Devices that deviate and may work when no other one fits, as places in the list of statuses.
         // Each keeps its graph file: what is opened again is what was compared.
         var deviating = new List<(IExecutionProviderModule Module, int Place, DeviceGraph Graph)>();
-        float[]?[]? reference = null;
+        var works = false;
+        float[]?[]? reference = pool?.Reference;
+        float[]?[]? working = null;
         Exception? failure = null;
         EngineMessage? mismatch = null;
         EngineMessage? passagesRefused = null;
         var stored = _options.ProbeVectors is { } probeStore ? await probeStore.ReadAsync(ProbeKey, cancellationToken) : null;
+        var imported = stored is null ? _options.ImportedProbes : null;
+        var importedTexts = imported?.Encode(tokenizer, _model.MaxInputTokens);
+        // What the devices compute at the load. The texts of the application stand in when the tokenizer cannot encode those of the engine.
+        var tests = probes.Comparable ? probes.Texts : importedTexts ?? probes.Texts;
+        var checkable = probes.Comparable || importedTexts is not null;
+        DeviceVectorReference? comparedWith = stored is not null ? DeviceVectorReference.Stored
+            : imported is not null ? DeviceVectorReference.Imported
+            : lost is not null ? DeviceVectorReference.LostDevice
+            : null;
         try
         {
             for (var i = 0; i < modules.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var module = modules[i];
-                InferenceSession? opened = null;
+                if (lost?.StatusOf(module) is { } lostStatus)
+                {
+                    statuses.Add(lostStatus);
+                    continue;
+                }
+                using var turn = await chosen.Sessions.EnterAsync(module, cancellationToken);
+                ModelSession? opened = null;
+                var isShared = false;
                 DeviceGraph? graph = null;
                 try
                 {
-                    graph = await DeviceGraph.OpenAsync(_options.Graphs, _model, lease, modelPath, module.DeviceId, cancellationToken);
-                    opened = _options.OpenSession(module, graph.Path);
-                    var session = new ModelSession(opened, _model, tokenizer.PadId);
-                    var vectors = RunProbes(session, probes, cancellationToken);
-                    var status = new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Active);
-                    if (stored is not null)
+                    if (!checkable && !DeviceChoice.IsProcessor(module))
                     {
-                        status = await CompareAsync(status, stored, vectors, cancellationToken);
+                        // Nothing could tell that its vectors are wrong, or that it was lost.
+                        throw new EmbeddingException(probes.Problem!);
+                    }
+                    var shapes = FixedShapes.Of(module, _model);
+                    graph = await DeviceGraph.OpenAsync(_options.Graphs, _model, lease, modelPath, module, shapes, cancellationToken);
+                    ReportLibrary(module);
+                    (var session, isShared) = OpenOrShare(chosen, holder, module, shapes, graph, tokenizer.PadId, cancellationToken);
+                    opened = session;
+                    session.CheckShapes(tests, cancellationToken);
+                    var vectors = RunProbes(session, tests, cancellationToken);
+                    var status = new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Active);
+                    if (comparedWith is { } comparison)
+                    {
+                        var cosine = comparison switch
+                        {
+                            DeviceVectorReference.Stored => StoredCosine(stored!, probes.StoredOf(vectors, Space.Dimensions)),
+                            DeviceVectorReference.Imported => importedTexts is null
+                                ? 0 : StoredCosine(imported!.Vectors, RunProbes(session, importedTexts, cancellationToken)),
+                            _ => MinCosine(lost!.Reference, vectors),
+                        };
+                        status = await CompareAsync(status, cosine, comparison, cancellationToken);
                         if (status.Decision != DeviceVectorDecision.Use)
                         {
+                            // A pool computes passages only, and one that has a device that fits takes no other kind.
+                            var refused = status.Decision == DeviceVectorDecision.Refuse
+                                || pool is not null && (status.Decision == DeviceVectorDecision.QueriesOnly || reference is not null);
                             // Nothing is left that could fit better: the session stays open instead of being opened a second time.
-                            if (status.Decision != DeviceVectorDecision.Refuse && i == modules.Count - 1 && devices.Count == 0 && deviating.Count == 0)
+                            if (!refused && i == lastToTry && !works && deviating.Count == 0)
                             {
-                                Add(module, session, graph.Path, vectors, status);
+                                Add(module, session, graph, vectors, status);
                                 break;
                             }
                             opened.Dispose();
-                            if (status.Decision == DeviceVectorDecision.Refuse)
+                            if (refused)
                             {
                                 mismatch ??= Mismatch(status);
                             }
@@ -610,7 +812,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                         statuses.Add(status with { State = EmbeddingDeviceState.Inconsistent });
                         continue;
                     }
-                    Add(module, session, graph.Path, vectors, status);
+                    Add(module, session, graph, vectors, status);
                     reference ??= vectors;
                 }
                 catch (Exception exception)
@@ -620,6 +822,13 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                     {
                         throw;
                     }
+                    if (isShared)
+                    {
+                        // It worked for the other user once, and its device may have been reset since then: a session of its own decides.
+                        chosen.Sessions.Drop(opened!);
+                        i--;
+                        continue;
+                    }
                     failure ??= exception;
                     statuses.Add(FailedDevice(module, exception));
                     continue;
@@ -628,35 +837,54 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 {
                     graph?.Dispose();
                 }
-                if (_options.DeviceUse == EmbeddingDeviceUse.First)
+                if (pool is not null)
+                {
+                    await HandOverAsync();
+                }
+                else if (_options.DeviceUse == EmbeddingDeviceUse.First)
                 {
                     break;
                 }
             }
-            if (devices.Count == 0)
+            if (!works)
             {
-                ReopenDeviating();
+                await ReopenDeviatingAsync();
+            }
+            if (pool is not null && devices.Count > 0)
+            {
+                await HandOverAsync();
             }
             // Nothing of a load for replaced devices is shown or stored, above all not its probe vectors.
             chosen.Replaced.ThrowIfCancellationRequested();
             var found = statuses.AsReadOnly();
-            Volatile.Write(ref _devices, found);
-            await SaveProfileAsync(statuses);
-            if (devices.Count == 0)
+            if (pool is null)
             {
-                throw mismatch is null ? Unusable(failure!) : new EmbeddingException(mismatch);
+                Volatile.Write(ref _devices, found);
             }
-            if (stored is null)
+            Volatile.Write(ref _probeProblem, probes.Problem);
+            if (pool is null or { IsFirst: true })
             {
-                await SaveProbesAsync(reference![EmbeddingProbes.Stored]);
+                await SaveProfileAsync(statuses, probes.Skipped);
             }
-            return new LoadedModel(tokenizer, devices)
+            if (!works)
             {
-                Allowed = allowed, PassagesRefused = passagesRefused, Statuses = found, ShortestProbe = probes.MinBy(probe => probe.Length)!,
-            };
+                throw mismatch is not null ? new EmbeddingException(mismatch)
+                    : lost is not null ? new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingDeviceLost), failure)
+                    : Unusable(failure ?? new NotSupportedException("No device computes the vectors of the first device of the pool."));
+            }
+            if (pool is not null)
+            {
+                return null;
+            }
+            await SaveFoundProbesAsync();
+            return Model(devices, found);
         }
         catch
         {
+            if (pool is null)
+            {
+                chosen.Sessions.Remove(holder);
+            }
             foreach (var device in devices)
             {
                 device.Dispose();
@@ -665,23 +893,61 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
         finally
         {
+            pool?.Tried(statuses);
             foreach (var (_, _, graph) in deviating)
             {
                 graph.Dispose();
             }
         }
 
+        LoadedModel Model(IReadOnlyList<PooledDevice> loaded, IReadOnlyList<EmbeddingDeviceStatus> found) => new(tokenizer, loaded)
+        {
+            Allowed = allowed, PassagesRefused = passagesRefused, Statuses = found, ShortestProbe = tests.MinBy(probe => probe.Length) ?? [],
+            Choice = chosen, Holder = holder, Reference = lost?.Reference ?? pool?.Reference ?? working!, ComparedWith = comparedWith,
+        };
+
+        async ValueTask SaveFoundProbesAsync()
+        {
+            if (stored is null)
+            {
+                // After a loss those of the lost device: it has made the vectors that are there. With imported vectors those of a device that
+                // fits them, if there is one.
+                var maker = imported is null ? lost?.Reference ?? reference : reference;
+                await SaveProbesAsync(maker is null || !probes.Comparable ? [] : probes.StoredOf(maker, Space.Dimensions));
+            }
+        }
+
+        // Gives the device that was added last to the pool, which owns it from then on.
+        async ValueTask HandOverAsync()
+        {
+            chosen.Replaced.ThrowIfCancellationRequested();
+            if (pool.Joined == 0 && pool.Reference is null)
+            {
+                // Before the first passage is computed: without them nothing would tell later which device has made the index.
+                await SaveFoundProbesAsync();
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            var device = devices[^1];
+            devices.Clear();
+            pool.Tried(statuses);
+            pool.Join(Model([device], [statuses.Last(status => status.DeviceId == device.Module.DeviceId)]), reference);
+        }
+
         // Puts a device to work. The last step for a device: nothing after it may fail.
         void Add(
-            IExecutionProviderModule module, ModelSession session, string graphPath, float[]?[] vectors, EmbeddingDeviceStatus status, int? place = null)
+            IExecutionProviderModule module, ModelSession session, DeviceGraph graph, float[]?[] vectors, EmbeddingDeviceStatus status, int? place = null)
         {
             var independent = !module.UsesBatches
-                || MinCosine(vectors, session.Run(probes, Padded(probes.Max(probe => probe.Length)), cancellationToken)) >= MinBatchCosine;
+                || tests.Length > 0 && MinCosine(vectors, session.RunTogether(tests, cancellationToken)) >= MinBatchCosine;
             status = status with { State = EmbeddingDeviceState.Active, Error = null, BatchIndependent = independent };
-            devices.Add(Pool(module, session, graphPath, tokenizer.PadId, module.UsesBatches && independent, cancellationToken) with
+            devices.Add(Pool(
+                module, session, () => OpenOrShare(chosen, holder, module, session.Shapes, graph, tokenizer.PadId, cancellationToken).Session,
+                module.UsesBatches && independent, pool?.ParallelBatches(module), cancellationToken) with
             {
                 Deviates = status.Decision == DeviceVectorDecision.UseAndMark,
             });
+            works = true;
+            working ??= vectors;
             if (status.Decision == DeviceVectorDecision.QueriesOnly)
             {
                 passagesRefused = Mismatch(status);
@@ -697,17 +963,19 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         }
 
         // The first deviating device that opens again. It was closed so that two models were never in memory for it.
-        void ReopenDeviating()
+        async ValueTask ReopenDeviatingAsync()
         {
             foreach (var (module, place, graph) in deviating)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                InferenceSession? opened = null;
+                using var turn = await chosen.Sessions.EnterAsync(module, cancellationToken);
+                ModelSession? opened = null;
                 try
                 {
-                    opened = _options.OpenSession(module, graph.Path);
-                    var session = new ModelSession(opened, _model, tokenizer.PadId);
-                    Add(module, session, graph.Path, RunProbes(session, probes, cancellationToken), statuses[place], place);
+                    var session = opened = OpenOrShare(
+                        chosen, holder, module, FixedShapes.Of(module, _model), graph, tokenizer.PadId, cancellationToken).Session;
+                    session.CheckShapes(tests, cancellationToken);
+                    Add(module, session, graph, RunProbes(session, tests, cancellationToken), statuses[place], place);
                     return;
                 }
                 catch (Exception exception)
@@ -720,7 +988,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                     failure ??= exception;
                     statuses[place] = FailedDevice(module, exception) with
                     {
-                        StoredCosine = statuses[place].StoredCosine, Decision = statuses[place].Decision,
+                        StoredCosine = statuses[place].StoredCosine, Reference = statuses[place].Reference, Decision = statuses[place].Decision,
                     };
                 }
             }
@@ -739,16 +1007,15 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     private static EngineMessage Mismatch(EmbeddingDeviceStatus status) => EngineMessage.Create(
         EngineMessageCodes.EmbeddingDeviceMismatch, ("Device", status.DeviceId), ("Cosine", Math.Round(status.StoredCosine ?? 0, 4)));
 
-    /// <summary>The status with the comparison of the device with the stored vectors and the decision of the policy.</summary>
+    /// <summary>The status with the comparison of the device and the decision of the policy.</summary>
     private async ValueTask<EmbeddingDeviceStatus> CompareAsync(
-        EmbeddingDeviceStatus status, IReadOnlyList<ReadOnlyMemory<float>> stored, float[]?[] vectors, CancellationToken cancellationToken)
+        EmbeddingDeviceStatus status, double cosine, DeviceVectorReference reference, CancellationToken cancellationToken)
     {
-        var cosine = StoredCosine(stored, vectors);
         DeviceVectorDecision decision;
         try
         {
             decision = await _options.DeviceVectors.DecideAsync(
-                new DeviceVectorComparison(status.DeviceId, Space.Id, cosine, DeviceVectorReference.Stored), cancellationToken);
+                new DeviceVectorComparison(status.DeviceId, Space.Id, cosine, reference), cancellationToken);
         }
         catch (Exception)
         {
@@ -756,18 +1023,25 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             // Without a decision the index is protected.
             decision = DeviceVectorDecision.Refuse;
         }
-        return status with { StoredCosine = cosine, Decision = Enum.IsDefined(decision) ? decision : DeviceVectorDecision.Refuse };
+        return status with { StoredCosine = cosine, Reference = reference, Decision = Enum.IsDefined(decision) ? decision : DeviceVectorDecision.Refuse };
     }
 
     /// <summary>
     /// The device with its inference slots. Where a session runs one inference at a time, every slot gets a session of its own. A session that
     /// cannot be opened, for example because the memory of the device has no room for another copy of the weights, only costs its slot.
     /// </summary>
+    /// <param name="module">The device.</param>
+    /// <param name="session">Its first session.</param>
+    /// <param name="openMore">Opens another one.</param>
+    /// <param name="padsBatches">It gets batches.</param>
+    /// <param name="parallelBatches">The slots a pool was asked for; null: the tuning or the options.</param>
+    /// <param name="cancellationToken">Stops between two sessions.</param>
     private PooledDevice Pool(
-        IExecutionProviderModule module, ModelSession session, string graphPath, int padId, bool padsBatches, CancellationToken cancellationToken)
+        IExecutionProviderModule module, ModelSession session, Func<ModelSession> openMore, bool padsBatches, int? parallelBatches,
+        CancellationToken cancellationToken)
     {
         var tuning = module.Tuning;
-        var slots = tuning?.ParallelBatches ?? (module.UsesBatches ? _options.BatchesPerDevice : _options.Parallelism);
+        var slots = parallelBatches ?? tuning?.ParallelBatches ?? (module.UsesBatches ? _options.BatchesPerDevice : _options.Parallelism);
         var maxBatchTokens = tuning?.MaxBatchTokens ?? _options.MaxBatchTokens;
         if (module.AllowsConcurrentRuns)
         {
@@ -779,7 +1053,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             while (more.Count < slots - 1)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                more.Add(ModelSession.Open(() => _options.OpenSession(module, graphPath), _model, padId));
+                more.Add(openMore());
             }
         }
         catch (Exception)
@@ -794,21 +1068,12 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     }
 
     /// <summary>The smallest similarity with the stored vectors; 0 when they cannot be compared, also when a stored value is not a number.</summary>
-    private static double StoredCosine(IReadOnlyList<ReadOnlyMemory<float>> stored, float[]?[] vectors)
-    {
-        var current = vectors[EmbeddingProbes.Stored];
-        return current.Contains(null) ? 0 : EmbeddingProbes.Compare(stored, [.. current.Select(vector => new ReadOnlyMemory<float>(vector))]);
-    }
+    private static double StoredCosine(IReadOnlyList<ReadOnlyMemory<float>> stored, float[]?[] vectors) =>
+        vectors.Contains(null) ? 0 : EmbeddingProbes.Compare(stored, [.. vectors.Select(vector => new ReadOnlyMemory<float>(vector))]);
 
-    private ValueTask SaveProbesAsync(float[]?[] vectors) => _options.ProbeVectors is not { } store || vectors.Contains(null)
+    private ValueTask SaveProbesAsync(float[]?[] vectors) => _options.ProbeVectors is not { } store || vectors.Length == 0 || vectors.Contains(null)
         ? ValueTask.CompletedTask
         : IgnoreStoreFailureAsync(() => store.SaveAsync(ProbeKey, [.. vectors.Select(vector => new ReadOnlyMemory<float>(vector))]));
-
-    private (IEmbeddingTokenizer Tokenizer, int[][] Probes) LoadTokenizer(string path)
-    {
-        var tokenizer = EmbeddingTokenizer.Load(path);
-        return (tokenizer, EmbeddingProbes.Encode(tokenizer, _model.MaxInputTokens, ..));
-    }
 
     /// <summary>The version of the managed part of ONNX Runtime, in the three numbers of its package.</summary>
     private static Version ManagedVersion { get; } =
@@ -836,41 +1101,104 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         (null, null) => 1,
         (null, _) or (_, null) => 0,
         _ => PoolingMath.Cosine(x, y),
-    }).Min();
+    }).DefaultIfEmpty(1).Min();
 
-    private async Task<IReadOnlyList<EmbeddingResult>> EmbedAllAsync(
-        LoadedModel loaded, IReadOnlyList<string> inputs, EmbeddingPurpose purpose, ResourceLimits limits, CancellationToken cancellationToken)
+    /// <summary>One call: what was asked for, and what is known about each text by now.</summary>
+    /// <param name="Purpose">Queries or passages.</param>
+    /// <param name="Limits">The limits at the start of the call.</param>
+    /// <param name="Encoded">The token ids of each text; null for a text that cannot be encoded.</param>
+    /// <param name="Results">The result of each text; null while it is not finished.</param>
+    /// <param name="Pool">What the calls of a pool share; null for any other call.</param>
+    private sealed record Call(
+        EmbeddingPurpose Purpose, ResourceLimits Limits, int[]?[] Encoded, EmbeddingResult[] Results, PoolWork? Pool = null);
+
+    private void Encode(IEmbeddingTokenizer tokenizer, IReadOnlyList<string> inputs, Call call, CancellationToken cancellationToken)
     {
-        var results = new EmbeddingResult[inputs.Count];
-        var encoded = new int[]?[inputs.Count];
-        var prefix = purpose == EmbeddingPurpose.Query ? _model.QueryPrefix : _model.PassagePrefix;
-        var maxThreads = limits.MaxThreads ?? int.MaxValue;
-        var call = new CallBudget(
-            Math.Min(loaded.Slots, maxThreads),
-            Math.Min(Memory.Budget, limits.MaxMemoryBytes ?? long.MaxValue),
-            Background: purpose == EmbeddingPurpose.Passage && limits.Background,
-            Pauses: purpose == EmbeddingPurpose.Passage);
-        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Min(_options.Parallelism, maxThreads), CancellationToken = cancellationToken };
+        var prefix = call.Purpose == EmbeddingPurpose.Query ? _model.QueryPrefix : _model.PassagePrefix;
+        var parallel = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = Math.Min(_options.Parallelism, call.Limits.MaxThreads ?? int.MaxValue), CancellationToken = cancellationToken,
+        };
         Parallel.For(0, inputs.Count, parallel, i =>
         {
             try
             {
-                encoded[i] = loaded.Tokenizer.Encode(prefix + Cut(inputs[i]), _model.MaxInputTokens);
+                call.Encoded[i] = tokenizer.Encode(prefix + Cut(inputs[i]), _model.MaxInputTokens);
             }
             catch (Exception exception) when (exception is InvalidDataException or ArgumentException)
             {
                 // Not valid Unicode, or a character the model has no token for.
-                results[i] = Failed(exception);
+                call.Results[i] = Failed(exception);
             }
         });
+    }
 
-        // Longest first: batches get texts of similar length, and no long text is left for the end.
-        var work = new WorkList(
-            [.. Enumerable.Range(0, inputs.Count).Where(i => encoded[i] is not null).OrderByDescending(i => encoded[i]!.Length)]);
+    /// <summary>Computes the texts on the devices of a loaded model. Returns those that are not finished because every device was lost.</summary>
+    private async Task<int[]> ComputeAsync(LoadedModel loaded, int[] texts, Call call, CancellationToken cancellationToken)
+    {
+        var passages = call.Purpose == EmbeddingPurpose.Passage;
+        var budget = new CallBudget(
+            Math.Min(loaded.Slots, call.Limits.MaxThreads ?? int.MaxValue),
+            Math.Min(Memory.Budget, call.Limits.MaxMemoryBytes ?? long.MaxValue),
+            Background: passages && call.Limits.Background,
+            Pauses: passages,
+            call.Pool);
+        var work = new WorkList(texts, text => call.Encoded[text]!.Length);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        await Task.WhenAll(Enumerable.Range(0, Math.Min(call.Workers, work.Count))
-            .Select(_ => Task.Run(() => WorkAsync(loaded, work, encoded, results, call, stop), CancellationToken.None)));
-        return results;
+        await Task.WhenAll(Enumerable.Range(0, Math.Min(budget.Workers, texts.Length))
+            .Select(_ => Task.Run(() => WorkAsync(loaded, work, call.Encoded, call.Results, budget, stop), CancellationToken.None)));
+        return work.Rest();
+    }
+
+    /// <summary>
+    /// Computes the texts a call could not finish on the next devices of the list, after the last device it had was lost. Finished vectors are
+    /// kept whatever happens here: a text that nothing can take over gets an error. It ends, because every turn loses at least one device.
+    /// </summary>
+    private async Task ContinueAsync(LoadedModel lost, int[] texts, Call call, CancellationToken cancellationToken)
+    {
+        while (texts.Length > 0)
+        {
+            var deviceId = lost.Devices.Last(device => device.Health.Removed).Module.DeviceId;
+            LoadedModel next;
+            try
+            {
+                next = await AcquireAsync(AllowedDevices.By(call.Limits), cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                Fail(exception is EmbeddingException known ? known.EngineMessage : new EngineMessage(EngineMessageCodes.EmbeddingDeviceLost));
+                return;
+            }
+            try
+            {
+                if (call.Purpose == EmbeddingPurpose.Passage && next.PassagesRefused is { } refused)
+                {
+                    Fail(refused);
+                    return;
+                }
+                // A model that was loaded before the loss, or for changed devices, may never have been compared with the lost device.
+                if (next.ComparedWith is null || next.ComparedWith == DeviceVectorReference.LostDevice && !ReferenceEquals(next.Choice, lost.Choice))
+                {
+                    Fail(new EngineMessage(EngineMessageCodes.EmbeddingDeviceLost));
+                    return;
+                }
+                var remaining = texts;
+                texts = await Task.Run(() => ComputeAsync(next, remaining, call, cancellationToken), cancellationToken);
+            }
+            finally
+            {
+                Release(next);
+            }
+            lost = next;
+
+            void Fail(EngineMessage error)
+            {
+                foreach (var text in texts)
+                {
+                    call.Results[text] = EmbeddingResult.Failure(error) with { DeviceId = deviceId };
+                }
+            }
+        }
     }
 
     /// <summary>What the budget allows one call.</summary>
@@ -878,7 +1206,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     /// <param name="MemoryLimit">Estimated working memory of the call.</param>
     /// <param name="Background">Inferences at a lower thread priority.</param>
     /// <param name="Pauses">The call waits before every inference while embedding is paused.</param>
-    private sealed record CallBudget(int Workers, long MemoryLimit, bool Background, bool Pauses);
+    /// <param name="Pool">What the calls of a pool share; null for any other call.</param>
+    private sealed record CallBudget(int Workers, long MemoryLimit, bool Background, bool Pauses, PoolWork? Pool);
 
     private async Task WorkAsync(
         LoadedModel loaded, WorkList work, int[]?[] encoded, EmbeddingResult[] results, CallBudget call, CancellationTokenSource stop)
@@ -889,15 +1218,25 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             {
                 if (call.Pauses)
                 {
-                    await _options.Budget.WaitAsync(WorkKind.Embedding, stop.Token);
+                    var pause = _options.Budget.WaitAsync(WorkKind.Embedding, stop.Token);
+                    if (!pause.IsCompleted)
+                    {
+                        call.Pool?.WasPaused();
+                    }
+                    await pause;
                 }
-                var device = await loaded.RentAsync(stop.Token);
+                if (await loaded.RentAsync(stop.Token) is not { } device)
+                {
+                    // Every device was lost. What is left goes to the next one, after this call has left these.
+                    return;
+                }
                 try
                 {
+                    using var thread = call.Pool is { } pool ? await pool.EnterAsync(stop.Token) : null;
                     var texts = work.Take(next => CountFor(device, next, encoded, call.MemoryLimit));
                     if (texts.Length > 0)
                     {
-                        await RunAsync(loaded, device, texts, encoded, results, call, stop.Token);
+                        await RunAsync(loaded, device, work, texts, encoded, results, call, stop.Token);
                     }
                 }
                 finally
@@ -920,27 +1259,44 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         {
             return 1;
         }
-        var length = Padded(encoded[next[0]]!.Length);
+        var longest = encoded[next[0]]!.Length;
+        if (device.Session.PlacesFor(longest) is { } places)
+        {
+            // The device computes the whole shape in any case: fewer texts would save neither time nor memory.
+            return Math.Min(places, next.Length);
+        }
+        var length = Padded(longest);
         var byTokens = device.MaxBatchTokens / length;
         var byMemory = memoryLimit / MemoryGate.Estimate(1, length, _model.ModelDimensions);
         return (int)Math.Clamp(Math.Min(byTokens, byMemory), 1, next.Length);
     }
 
     private async Task RunAsync(
-        LoadedModel loaded, PooledDevice device, int[] texts, int[]?[] encoded, EmbeddingResult[] results, CallBudget call,
+        LoadedModel loaded, PooledDevice device, WorkList work, int[] texts, int[]?[] encoded, EmbeddingResult[] results, CallBudget call,
         CancellationToken cancellationToken)
     {
+        if (device.Health.Removed)
+        {
+            // Lost meanwhile, by another text of the same batch or by another slot.
+            work.GiveBack(texts);
+            return;
+        }
         int[][] ids = [.. texts.Select(text => encoded[text]!)];
         var (vectors, failure) = await InferAsync(device, ids, ids.Length == 1 ? ids[0].Length : Padded(ids[0].Length), call, cancellationToken);
         if (failure is not null && texts.Length > 1)
         {
             foreach (var text in texts)
             {
-                await RunAsync(loaded, device, [text], encoded, results, call, cancellationToken);
+                await RunAsync(loaded, device, work, [text], encoded, results, call, cancellationToken);
             }
             return;
         }
         await CheckHealthAsync(loaded, device, failed: failure is not null, call, cancellationToken);
+        if (failure is not null && device.Health.Removed)
+        {
+            work.GiveBack(texts);
+            return;
+        }
         for (var i = 0; i < texts.Length; i++)
         {
             var result = failure is not null ? Failed(failure)
@@ -954,7 +1310,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     private async Task<(float[]?[]? Vectors, Exception? Failure)> InferAsync(
         PooledDevice device, int[][] ids, int length, CallBudget call, CancellationToken cancellationToken)
     {
-        using (await Memory.EnterAsync(MemoryGate.Estimate(ids.Length, length, _model.ModelDimensions), call.MemoryLimit, cancellationToken))
+        var (texts, tokens) = device.Session.SizeOf(ids, length);
+        using (await Memory.EnterAsync(MemoryGate.Estimate(texts, tokens, _model.ModelDimensions), call.MemoryLimit, cancellationToken))
         {
             try
             {
@@ -970,11 +1327,11 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     /// <summary>
     /// Finds out whether a device was lost. ONNX Runtime reports a removed device, a reset driver and an unsuitable text alike, so after a text
     /// that failed alone the shortest probe text runs on the same session: when that fails too, it is the device. The processor cannot be lost.
-    /// A lost device that computes again is active again.
+    /// A lost device that computes again is active again, unless the next device takes over: then it gets no more texts.
     /// </summary>
     private async Task CheckHealthAsync(LoadedModel loaded, PooledDevice device, bool failed, CallBudget call, CancellationToken cancellationToken)
     {
-        if (failed == device.Health.Lost || DeviceChoice.IsProcessor(device.Module))
+        if (failed == device.Health.Lost || device.Health.Removed || DeviceChoice.IsProcessor(device.Module))
         {
             return;
         }
@@ -986,20 +1343,51 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 return;
             }
         }
+        var detached = false;
         lock (_gate)
         {
-            device.Health.Lost = failed;
-            // A later load has written what became of its own devices.
-            if (ReferenceEquals(loaded.Statuses, _devices))
+            if (failed == device.Health.Lost || device.Health.Removed)
             {
-                var (before, after, error) = failed
-                    ? (EmbeddingDeviceState.Active, EmbeddingDeviceState.Lost, EngineMessageCodes.EmbeddingDeviceLost)
-                    : (EmbeddingDeviceState.Lost, EmbeddingDeviceState.Active, (string?)null);
-                loaded.Statuses = Array.AsReadOnly(loaded.Statuses.Select(status =>
-                    status.DeviceId == device.Module.DeviceId && status.State == before ? status with { State = after, Error = error } : status).ToArray());
+                // Another slot of the device has found it out at the same time.
+                return;
+            }
+            var (before, after, error) = failed
+                ? (EmbeddingDeviceState.Active, EmbeddingDeviceState.Lost, EngineMessageCodes.EmbeddingDeviceLost)
+                : (EmbeddingDeviceState.Lost, EmbeddingDeviceState.Active, (string?)null);
+            // A later load has written what became of its own devices.
+            var shown = ReferenceEquals(loaded.Statuses, _devices);
+            loaded.Statuses = Array.AsReadOnly(loaded.Statuses.Select(status =>
+                status.DeviceId == device.Module.DeviceId && status.State == before ? status with { State = after, Error = error } : status).ToArray());
+            if (shown)
+            {
                 Volatile.Write(ref _devices, loaded.Statuses);
             }
+            if (failed && loaded.Holder.IsPool)
+            {
+                // It leaves the pool whatever the option says, and the option decides whether a later load tries it again.
+                if (_options.DeviceLoss == EmbeddingDeviceLoss.UseNextDevice)
+                {
+                    loaded.Choice.Lose(device.Module, loaded.Statuses[0], loaded.Reference);
+                }
+                loaded.Remove(device);
+                detached = LoseShared(loaded);
+            }
+            else if (failed && _options.DeviceLoss == EmbeddingDeviceLoss.UseNextDevice)
+            {
+                // A model that was loaded since then has devices that work, maybe this one again.
+                if (_loaded is null || ReferenceEquals(_loaded, loaded))
+                {
+                    loaded.Choice.Lose(
+                        device.Module,
+                        loaded.Statuses.First(status => status.DeviceId == device.Module.DeviceId && status.State == EmbeddingDeviceState.Lost),
+                        loaded.Reference);
+                }
+                detached = loaded.Remove(device) && ReferenceEquals(_loaded, loaded) && Detach();
+            }
+            // Last: a slot that sees it without the lock also sees that the device was removed, and gives its text back.
+            device.Health.Lost = failed;
         }
+        PublishUnloaded(detached, ModelUnloadReason.DeviceLost);
     }
 
     /// <summary>One inference at a thread priority below normal; the thread of the pool gets its priority back afterwards.</summary>
@@ -1045,9 +1433,10 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     private async ValueTask RecordSpeedAsync(LoadedModel loaded, IReadOnlyList<EmbeddingResult> results, TimeSpan duration)
     {
-        var embedded = results.Count(result => result.Error is null);
-        if (_options.SpeedSamples is not { } store || embedded < MinSampledTexts)
+        var embedded = results.Count(result => result is { Error: null });
+        if (_options.SpeedSamples is not { } store || embedded < MinSampledTexts || loaded.Devices.Any(device => device.Health.Removed))
         {
+            // With a lost device the time belongs to no combination of devices.
             return;
         }
         var sample = new SpeedSample(
@@ -1056,7 +1445,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         await IgnoreStoreFailureAsync(() => store.RecordAsync(sample));
     }
 
-    private ValueTask SaveProfileAsync(List<EmbeddingDeviceStatus> devices) => _options.HardwareProfiles is not { } store
+    private ValueTask SaveProfileAsync(List<EmbeddingDeviceStatus> devices, int skippedProbeTexts) => _options.HardwareProfiles is not { } store
         ? ValueTask.CompletedTask
         : IgnoreStoreFailureAsync(() => store.SaveAsync(new HardwareProfile(_model.Id)
         {
@@ -1066,6 +1455,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             OperatingSystem = RuntimeInformation.OSDescription.Trim(),
             RuntimeVersion = typeof(InferenceSession).Assembly.GetName().Version?.ToString() ?? "",
             Devices = [.. devices],
+            SkippedProbeTexts = skippedProbeTexts,
             MeasuredAt = _options.TimeProvider.GetUtcNow(),
         }));
 
@@ -1091,28 +1481,58 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
 
     private delegate int BatchSize(ReadOnlySpan<int> next);
 
-    /// <summary>The texts that still have to run, shared by the workers of one call.</summary>
-    private sealed class WorkList(int[] order)
+    /// <summary>
+    /// The texts that still have to run, shared by the workers of one call. Longest first: batches get texts of similar length, and no long text
+    /// is left for the end.
+    /// </summary>
+    private sealed class WorkList(int[] texts, Func<int, int> lengthOf)
     {
         private readonly Lock _workGate = new();
+        private int[] _order = [.. texts.OrderByDescending(lengthOf)];
         private int _next;
 
-        public int Count => order.Length;
-
-        public bool HasMore => Volatile.Read(ref _next) < order.Length;
+        public bool HasMore
+        {
+            get
+            {
+                lock (_workGate)
+                {
+                    return _next < _order.Length;
+                }
+            }
+        }
 
         public int[] Take(BatchSize size)
         {
             lock (_workGate)
             {
-                if (_next >= order.Length)
+                if (_next >= _order.Length)
                 {
                     return [];
                 }
-                var next = order.AsSpan(_next);
+                var next = _order.AsSpan(_next);
                 var taken = next[..size(next)].ToArray();
                 _next += taken.Length;
                 return taken;
+            }
+        }
+
+        /// <summary>Puts texts back that a lost device has not finished. The first text of a batch must stay its longest one, so all are sorted again.</summary>
+        public void GiveBack(int[] unfinished)
+        {
+            lock (_workGate)
+            {
+                _order = [.. unfinished.Concat(_order.Skip(_next)).OrderByDescending(lengthOf)];
+                _next = 0;
+            }
+        }
+
+        /// <summary>The texts nobody has taken.</summary>
+        public int[] Rest()
+        {
+            lock (_workGate)
+            {
+                return _order[_next..];
             }
         }
     }

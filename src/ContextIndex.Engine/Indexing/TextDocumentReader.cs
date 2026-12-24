@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Facts;
 using ContextIndex.Engine.Files;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Sources;
@@ -23,7 +24,13 @@ namespace ContextIndex.Engine.Indexing;
 /// Both ways give the same passages.
 /// </summary>
 internal sealed class TextDocumentReader(
-    ISourceConnector connector, CollectionSource source, AnalyzerSet analyzers, IndexPipelineOptions options, IndexRunContext run)
+    ISourceConnector connector,
+    CollectionSource source,
+    AnalyzerSet analyzers,
+    FactProducers producers,
+    string collectionId,
+    IndexPipelineOptions options,
+    IndexRunContext run)
 {
     /// <summary>Only one document above this size is analyzed at a time, over all runs of the process.</summary>
     private const long LargeDocumentBytes = 16 * 1024 * 1024;
@@ -60,18 +67,28 @@ internal sealed class TextDocumentReader(
         ? $"{TextFingerprint}|{found.Analyzer.Id}:{found.Analyzer.Version}"
         : TextFingerprint;
 
+    /// <summary>Who makes facts of a document, before it is read.</summary>
+    public IReadOnlyList<FactProducer> FactProducersOf(SourceEntry entry)
+    {
+        var kind = KindOf(entry, null);
+        // The first line can tell the kind of a file whose name does not.
+        return producers.Of(kind, isCertain: kind != FileKinds.Unknown || !_keysArePaths);
+    }
+
     /// <summary>Reads a document and cuts it into passages.</summary>
     public async ValueTask<ExtractedDocument> ReadAsync(SourceEntry entry, CancellationToken cancellationToken)
     {
         string? text;
         AnalyzedDocument? analyzed = null;
+        long? exceeded = null;
         LargeText large = default;
         using (var parse = run.Measure(EngineStage.Parse))
         {
             parse.Count = 1;
             if (analyzers.Find(KindOf(entry, null)) is { } found)
             {
-                (analyzed, var refusal) = await AnalyzeAsync(entry, found.Analyzer, found.Format, cancellationToken);
+                (analyzed, var refusal, var isTooLarge) = await AnalyzeAsync(entry, found.Analyzer, found.Format, cancellationToken);
+                exceeded = isTooLarge ? found.Format.MaxBytes : null;
                 if (refusal is not null)
                 {
                     return Refuse(refusal);
@@ -114,14 +131,14 @@ internal sealed class TextDocumentReader(
                 }
             }
         }
-        return text is null ? await ScanAsync(entry, large, cancellationToken) : Chunk(entry, text, cancellationToken);
+        return text is null ? await ScanAsync(entry, large, exceeded, cancellationToken) : Chunk(entry, text, exceeded, cancellationToken);
     }
 
     /// <summary>
     /// Lets an analyzer read a document. Nothing comes back when the document is to be read as text: the connector already has the text of
     /// a binary format, or a text is too large for the analyzer.
     /// </summary>
-    private async ValueTask<(AnalyzedDocument? Document, string? Refusal)> AnalyzeAsync(
+    private async ValueTask<(AnalyzedDocument? Document, string? Refusal, bool IsTooLarge)> AnalyzeAsync(
         SourceEntry entry, IDocumentAnalyzer analyzer, AnalyzerFormat format, CancellationToken cancellationToken)
     {
         await using var opened = await OpenAsync(entry, cancellationToken);
@@ -134,7 +151,7 @@ internal sealed class TextDocumentReader(
         if (length > format.MaxBytes)
         {
             return format.ReadLargerAsText
-                ? default
+                ? (null, null, true)
                 : throw new SourceReadException(EngineMessage.Create(
                     EngineMessageCodes.DocumentTooLarge, ("Format", format.Kind), ("LimitBytes", format.MaxBytes)));
         }
@@ -145,7 +162,7 @@ internal sealed class TextDocumentReader(
             buffered.Position = 0;
             if (outcome != DecodeOutcome.Text)
             {
-                return (null, outcome == DecodeOutcome.Binary ? EngineMessageCodes.DocumentNotText : EngineMessageCodes.DocumentGenerated);
+                return (null, outcome == DecodeOutcome.Binary ? EngineMessageCodes.DocumentNotText : EngineMessageCodes.DocumentGenerated, false);
             }
         }
         var isLarge = length > LargeDocumentBytes;
@@ -160,7 +177,7 @@ internal sealed class TextDocumentReader(
             try
             {
                 var content = buffered is null ? opened : SourceContent.FromStream(buffered);
-                return (await analyzer.AnalyzeAsync(format.Kind, content, linked.Token), null);
+                return (await analyzer.AnalyzeAsync(format.Kind, content, linked.Token), null, false);
             }
             catch (OperationCanceledException exception) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
@@ -222,8 +239,10 @@ internal sealed class TextDocumentReader(
             new StructureClassifier(document), _chunking with { LineNumbers = true, SplitLongLines = _chunking.SplitLongLines || !document.HasSourceLines });
         var pages = document.Pages.OrderBy(page => page.Line).ToArray();
         var next = 0;
+        var lines = new List<LineRange>();
         var chunks = chunker.Read(new StringReader(document.Text), cancellationToken).Select(chunk =>
         {
+            lines.Add(chunk.Lines!.Value);
             while (next < pages.Length && pages[next].Line <= chunk.Lines!.Value.Start)
             {
                 next++;
@@ -235,11 +254,21 @@ internal sealed class TextDocumentReader(
             };
         }).ToList();
         measured.Count = chunks.Count;
-        return new ExtractedDocument(
-            KindOf(entry, null), "", chunks.All(IsBlank) ? [] : [.. Passages(chunks, document.Title, entry)])
+        var isBlank = chunks.All(IsBlank);
+        var kind = KindOf(entry, null);
+        return new ExtractedDocument(kind, "", isBlank ? [] : [.. Passages(chunks, document.Title, entry)])
         {
             ContentHash = document.HasSourceLines ? chunker.ContentHash : HashOf(document),
             Title = document.Title,
+            Facts = producers.IsEmpty ? null : new DocumentFactReader(options, run, kind)
+            {
+                Document = new FactDocument(collectionId, source.Id, entry.Key, kind, document.Text)
+                {
+                    Title = document.Title, Headings = document.Headings, Pages = document.Pages,
+                },
+                Analyzed = document.Facts,
+                Places = new PassagePlaces(isBlank ? [] : lines, pages, document.HasSourceLines && _chunking.LineNumbers),
+            },
         };
     }
 
@@ -258,35 +287,54 @@ internal sealed class TextDocumentReader(
         return ContentHash.Compute(content.ToString());
     }
 
-    private ExtractedDocument Chunk(SourceEntry entry, string text, CancellationToken cancellationToken)
+    private ExtractedDocument Chunk(SourceEntry entry, string text, long? exceeded, CancellationToken cancellationToken)
     {
         using var measured = run.Measure(EngineStage.Chunk);
+        // A fact is placed by its lines, also where the passages carry none.
+        var chunking = producers.IsEmpty ? _chunking : _chunking with { LineNumbers = true };
         var format = _chunking.StructuredRecords ? StructuredTextChunker.FormatOfKind(KindOf(entry, null)) : StructuredFormat.None;
-        if (format != StructuredFormat.None && StructuredTextChunker.TryChunk(text, format, _chunking, out var records))
+        if (format != StructuredFormat.None && StructuredTextChunker.TryChunk(text, format, chunking, out var records))
         {
             cancellationToken.ThrowIfCancellationRequested();
             measured.Count = records.Count;
-            return new ExtractedDocument(
-                KindOf(entry, FirstLineOf(text)), "", records.All(IsBlank) ? [] : [.. Passages(records, null, entry)])
-            {
-                ContentHash = ContentHash.Compute(text),
-            };
+            return OfText(entry, text, records, ContentHash.Compute(text), null, exceeded);
         }
         var classifier = ClassifierOf(entry);
-        var chunker = new StreamingTextChunker(classifier, _chunking);
+        var chunker = new StreamingTextChunker(classifier, chunking);
         var chunks = chunker.Read(new StringReader(text), cancellationToken).ToList();
         measured.Count = chunks.Count;
-        return new ExtractedDocument(
-            KindOf(entry, FirstLineOf(text)), "",
-            chunks.All(IsBlank) ? [] : [.. Passages(chunks, classifier.Title, entry)])
+        return OfText(entry, text, chunks, chunker.ContentHash, classifier.Title, exceeded);
+    }
+
+    private ExtractedDocument OfText(
+        SourceEntry entry, string text, IReadOnlyList<DocumentChunk> chunks, string contentHash, string? title, long? exceeded)
+    {
+        var isBlank = chunks.All(IsBlank);
+        var kind = KindOf(entry, FirstLineOf(text));
+        DocumentFactReader? facts = null;
+        if (!producers.IsEmpty)
         {
-            ContentHash = chunker.ContentHash,
-            Title = classifier.Title,
+            facts = new DocumentFactReader(options, run, kind)
+            {
+                Document = new FactDocument(collectionId, source.Id, entry.Key, kind, text) { Title = title },
+                ExceededAnalyzerBytes = exceeded,
+                Places = new PassagePlaces(isBlank ? [] : [.. chunks.Select(chunk => chunk.Lines!.Value)], [], _chunking.LineNumbers),
+            };
+            if (!_chunking.LineNumbers)
+            {
+                chunks = [.. chunks.Select(chunk => chunk with { Lines = null })];
+            }
+        }
+        return new ExtractedDocument(kind, "", isBlank ? [] : [.. Passages(chunks, title, entry)])
+        {
+            ContentHash = contentHash,
+            Title = title,
+            Facts = facts,
         };
     }
 
     /// <summary>The first pass over a document larger than the buffer.</summary>
-    private async ValueTask<ExtractedDocument> ScanAsync(SourceEntry entry, LargeText text, CancellationToken cancellationToken)
+    private async ValueTask<ExtractedDocument> ScanAsync(SourceEntry entry, LargeText text, long? exceeded, CancellationToken cancellationToken)
     {
         using var measured = run.Measure(EngineStage.Chunk);
         while (true)
@@ -316,8 +364,10 @@ internal sealed class TextDocumentReader(
             measured.Count = chunker.ChunkCount;
             var hash = chunker.ContentHash;
             var title = classifier.Title;
-            return new ExtractedDocument(KindOf(entry, text.FirstLine), "", [])
+            var kind = KindOf(entry, text.FirstLine);
+            return new ExtractedDocument(kind, "", [])
             {
+                Facts = producers.IsEmpty ? null : new DocumentFactReader(options, run, kind) { ExceededAnalyzerBytes = exceeded },
                 ContentHash = hash,
                 Title = title,
                 StreamedChunks = blank ? null : token => ReadChunksAsync(entry, text, title, hash, token),

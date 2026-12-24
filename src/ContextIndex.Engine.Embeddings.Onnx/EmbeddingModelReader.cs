@@ -326,7 +326,7 @@ internal sealed class ModelFacts(string folder, OnnxEmbeddingModel draft, Embedd
             CheckVocabulary(root);
             var tokenizer = EmbeddingTokenizer.FromJson(root);
             var leftOut = tokenizer is UnigramTokenizer unigram ? UnigramSteps.Check(root, unigram) : [];
-            Add(EmbeddingModelAspect.Tokenizer, EmbeddingFindingLevel.Read, root.GetProperty("model").GetProperty("type").GetString());
+            Add(EmbeddingModelAspect.Tokenizer, EmbeddingFindingLevel.Read, EmbeddingTokenizer.ModelType(root));
             if (lowersCase)
             {
                 leftOut.Add("do_lower_case");
@@ -667,15 +667,20 @@ internal static class UnigramSteps
     public static List<string> Check(JsonElement root, UnigramTokenizer tokenizer)
     {
         var leftOut = new List<string>();
-        var foldsSpaces = false;
         foreach (var step in Steps(root, "normalizer", "normalizers"))
         {
             switch (Type(step))
             {
                 case "Precompiled":
                     break;
+                // A ▁ is no white space: at the end of a text it would be a token of its own, and the engine folds to a space.
+                case "Replace" when IsSpaceFolding(step) && tokenizer.SplitsAtWhitespace && step.GetProperty("content").GetString() == "▁":
+                    leftOut.Add("Replace");
+                    break;
                 case "Replace" when IsSpaceFolding(step):
-                    foldsSpaces = true;
+                    break;
+                // Splitting at white space takes it away at the ends, too.
+                case "Strip" when tokenizer.SplitsAtWhitespace:
                     break;
                 case "Strip":
                     leftOut.Add("Strip");
@@ -690,11 +695,15 @@ internal static class UnigramSteps
             switch (Type(step))
             {
                 case "WhitespaceSplit":
-                    // Several spaces in a row give tokens of their own unless they were folded before.
-                    if (!foldsSpaces)
+                    // Only in front of Metaspace does the tokenizer do it.
+                    if (!tokenizer.SplitsAtWhitespace)
                     {
                         leftOut.Add("WhitespaceSplit");
                     }
+                    break;
+                case "Metaspace" when tokenizer.SplitsAtWhitespace
+                    && (IsUsual(step, "prepend_scheme", "always") || IsUsual(step, "prepend_scheme", "first") || IsUsual(step, "prepend_scheme", "never")):
+                    splits = true;
                     break;
                 case "Metaspace" when IsUsual(step, "replacement", "▁") && !IsFalse(step, "add_prefix_space")
                     && (IsUsual(step, "prepend_scheme", "always") || IsUsual(step, "prepend_scheme", "first")):

@@ -50,6 +50,12 @@ public sealed record OnnxEmbeddingModel
     public string TokenizerFile { get; init; } = "tokenizer.json";
 
     /// <summary>
+    /// Which ids the tokenizer gives where a correction has changed them. It is not part of the <see cref="Space"/>: the engine cannot tell vectors
+    /// of both kinds apart. Set <see cref="EmbeddingTokenizerIds.Preview4"/> to keep the vectors of an affected model, or embed the passages again.
+    /// </summary>
+    public EmbeddingTokenizerIds TokenizerIds { get; init; } = EmbeddingTokenizerIds.Reference;
+
+    /// <summary>
     /// The names of the files next to <see cref="ModelFile"/> that hold weights of the graph; empty when it has all of them itself. Each one must
     /// be there, and be covered by the checksums where the source compares them, before the model is loaded. An empty list is not checked:
     /// definitions that applications wrote before this member existed keep working. Plain names of ASCII letters, digits, <c>.</c>, <c>-</c>
@@ -100,6 +106,10 @@ public sealed record OnnxEmbeddingModel
     {
         _ = Space;
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxInputTokens, 8);
+        if (!Enum.IsDefined(TokenizerIds))
+        {
+            throw new ArgumentException("The choice of the token ids is not known.");
+        }
         if (CutDimensions is { } cut && !ShorterDimensions.Contains(cut))
         {
             throw new ArgumentException("The model was not trained for the chosen vector length.");

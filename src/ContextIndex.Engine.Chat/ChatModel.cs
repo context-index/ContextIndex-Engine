@@ -115,10 +115,23 @@ public sealed record ChatModelRequest(IReadOnlyList<ChatMessage> Messages)
     public double? RepeatPenalty { get; init; }
 
     /// <summary>
+    /// The start of the random numbers of the draw, 0 or more. The same request with the same seed gives the same answer on the same model,
+    /// runtime and device; another device can round differently. Null: another start every time. With a <see cref="Temperature"/> of 0 nothing
+    /// is drawn, so the answer is the same with any seed.
+    /// </summary>
+    public int? Seed { get; init; }
+
+    /// <summary>
     /// Whether a model with <see cref="ChatModelInfo.SupportsReasoning"/> reasons before it answers. Null: as the model does by default.
     /// True with a model that cannot reason is refused; false with such a model changes nothing.
     /// </summary>
     public bool? Thinking { get; init; }
+
+    /// <summary>
+    /// The reasoning of the model is passed on as <see cref="ChatModelReasoning"/>, before the answer. False: it is left out. It has no effect on
+    /// whether the model reasons, and none with a model that does not.
+    /// </summary>
+    public bool IncludeReasoning { get; init; }
 }
 
 /// <summary>A part of the output of a model.</summary>
@@ -127,6 +140,13 @@ public abstract record ChatModelUpdate;
 /// <summary>The next piece of the answer.</summary>
 /// <param name="Text">The piece of text.</param>
 public sealed record ChatModelText(string Text) : ChatModelUpdate;
+
+/// <summary>
+/// The next piece of the reasoning before the answer, only with <see cref="ChatModelRequest.IncludeReasoning"/>. It is no part of the answer: it can
+/// be wrong, contradict the answer or repeat the prompt.
+/// </summary>
+/// <param name="Text">The piece of text.</param>
+public sealed record ChatModelReasoning(string Text) : ChatModelUpdate;
 
 /// <summary>A complete tool call.</summary>
 /// <param name="Call">The tool call the model asks for.</param>
@@ -139,7 +159,7 @@ public sealed record ChatModelUsage(int PromptTokens, int OutputTokens) : ChatMo
 
 /// <summary>
 /// A chat model. An implementation applies the model's chat template, turns the model's own tool-call format into
-/// <see cref="ChatModelToolCall"/> and leaves reasoning out of the text. It must be safe to use from several turns at once. A setting of
+/// <see cref="ChatModelToolCall"/> and leaves reasoning out of the text (<see cref="ChatModelReasoning"/>). It must be safe to use from several turns at once. A setting of
 /// <see cref="ChatModelRequest"/> it cannot honour (a sampling parameter it does not have, <see cref="ChatModelRequest.Thinking"/> on a model
 /// that cannot reason, an image for a model without <see cref="ChatModelInfo.SupportsImages"/>) is refused with an
 /// <see cref="ArgumentException"/>, never silently ignored. An image the model cannot read although it reads images fails with

@@ -18,7 +18,7 @@ namespace ContextIndex.Engine.Rebuilding;
 /// (<see cref="CollectionVersions"/>). It has the write lease from the first to the last step.
 /// </summary>
 internal sealed class CollectionRebuilder(
-    IndexStoreBase store, EngineStoreOpenResult opened, IRunJournal journal, IndexPipelineOptions options)
+    IndexStoreBase store, EngineStoreOpenResult opened, IRunJournal journal, IndexPipelineOptions options, IEmbeddingScheduler? scheduler = null)
 {
     private readonly IndexPipeline _pipeline = new(store, opened, journal, options);
     private readonly IEngineEventSink? _events = options.Runner.Events;
@@ -42,6 +42,7 @@ internal sealed class CollectionRebuilder(
     {
         var swapped = false;
         CollectionEmbeddingResult? embedded = null;
+        long pendingFacts = 0;
         Exception? cleanupException = null;
         var run = await _pipeline.RunAsync(
             collectionId,
@@ -63,6 +64,7 @@ internal sealed class CollectionRebuilder(
                 var building = versions.Building!;
                 Report(RebuildPhase.Documents);
                 await _pipeline.SyncSourcesAsync(
+                    collectionId,
                     building.StoredId,
                     sources,
                     new IndexRunOptions(),
@@ -79,6 +81,8 @@ internal sealed class CollectionRebuilder(
                         // Equal text has equal vectors only within one engine format.
                         ReuseStoredVectors = IndexPipeline.IsCurrent(versions),
                         Budget = options.Budget,
+                        Scheduler = scheduler,
+                        PoolEvents = _events,
                         PageStored = result =>
                         {
                             measured.Count = result.Embedded;
@@ -89,6 +93,9 @@ internal sealed class CollectionRebuilder(
                 }
                 Report(RebuildPhase.Validation);
                 await ValidateAsync(versions, reports, rebuild, embedded, token);
+                // As late as possible: what the application writes to the old version after this is pending in the new one.
+                pendingFacts = await new FactSetCopier(store, _pipeline.FactVersions, options.BatchSize, _events)
+                    .RunAsync(versions.Live.StoredId, building.StoredId, [.. sources.Select(source => source.Id)], token);
                 token.ThrowIfCancellationRequested();
 
                 // From here on without the token: the run must know on which side of the swap it ended.
@@ -107,7 +114,7 @@ internal sealed class CollectionRebuilder(
                 }
             },
             cancellationToken);
-        return new RebuildResult(run) { IsSwapped = swapped, Embeddings = embedded, CleanupException = cleanupException };
+        return new RebuildResult(run) { IsSwapped = swapped, Embeddings = embedded, PendingFactSets = pendingFacts, CleanupException = cleanupException };
     }
 
     /// <summary>Deletes the version a rebuild replaced and kept. Returns false when there is none.</summary>

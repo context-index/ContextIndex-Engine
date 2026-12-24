@@ -42,6 +42,23 @@ public interface IExecutionProviderModule
     /// </summary>
     EmbeddingDeviceInfo Info => new(EmbeddingDeviceKind.Unknown);
 
+    /// <summary>
+    /// The only input sizes the device can compute, for one that compiles the graph for fixed sizes, as an NPU does
+    /// (<see cref="EmbeddingInputShapes.For"/>). It is read once per opening of the model. Default: null, any size.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>Every shape gets a native session with its own copy of the weights. A batch goes to the shortest shape that holds it; padding and
+    /// free places do not change the vectors.</item>
+    /// <item>A text is never cut for a device. When the longest shape is shorter than <see cref="OnnxEmbeddingModel.MaxInputTokens"/>, or the list
+    /// is empty, the device fails with <see cref="EngineMessageCodes.EmbeddingDeviceShapesTooShort"/>.</item>
+    /// <item>The graph file stays as it is; ONNX Runtime sets its open sizes, which need names in the file. A graph with a key/value cache as an
+    /// input, or with other fixed sizes, cannot be used, and neither can a device that gives a text another vector in another shape
+    /// (cosine below 0.999): it fails with the error <see cref="NotSupportedException"/>.</item>
+    /// </list>
+    /// </remarks>
+    IReadOnlyList<EmbeddingInputShape>? Shapes => null;
+
     /// <summary>Adds the execution provider to the options of a session. An exception means that the device is not available.</summary>
     void Configure(SessionOptions options);
 }
@@ -94,6 +111,47 @@ public static class ExecutionProviders
         new Module(Id("cuda", deviceIndex), new(EmbeddingDeviceKind.Gpu) { VendorId = NvidiaVendorId }, true, options => options.AppendExecutionProvider_CUDA(deviceIndex));
 
     /// <summary>
+    /// A device of a provider that the package does not know, for example an NPU. The provider and its settings are data of the application; its
+    /// library (<see cref="OnnxProviderTarget.LibraryPath"/>) is loaded when a model is loaded on the device for the first time. The kind of the device in
+    /// <see cref="IExecutionProviderModule.Info"/> is that of the target. A device that neither uses batches nor allows concurrent runs gets a
+    /// <see cref="IExecutionProviderModule.Tuning"/> of one inference at a time, because each further one needs a copy of the weights.
+    /// </summary>
+    /// <param name="target">The device. It is copied.</param>
+    /// <param name="pick">
+    /// Gets the devices that fit the target and returns one of them. It is asked whenever the model is loaded, possibly twice, and on a thread of
+    /// the thread pool. Null, or a device that is not in the list, means that the device is missing. When it throws, the device fails.
+    /// Without this function exactly one device must fit: of two equal cards none is chosen. A missing or ambiguous device fails with
+    /// <see cref="EngineMessageCodes.EmbeddingDeviceUnavailable"/>, a library that cannot be loaded with
+    /// <see cref="EngineMessageCodes.EmbeddingProviderLibraryFailed"/>; then the next device is tried.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// A name in the target is empty, a path is not a full path, or the target needs a prepared model and has no shapes.
+    /// </exception>
+    public static IExecutionProviderModule Provider(
+        OnnxProviderTarget target, Func<IReadOnlyList<OnnxProviderDevice>, OnnxProviderDevice?>? pick = null) =>
+        new ProviderModule(target, pick, OnnxProviderLibraries.Registry);
+
+    /// <summary>
+    /// A GPU through WebGPU: on Linux without CUDA, and a second way on Windows and macOS. The library comes from the package
+    /// <c>Microsoft.ML.OnnxRuntime.EP.WebGpu</c>, which the application adds; on Linux it needs the Vulkan loader of the system. It is loaded when a
+    /// model is loaded on the device for the first time.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>The provider chooses the card by its kind, not by an id. With one GPU, or with one integrated and one discrete GPU, the kind says which card
+    /// it is. When it does not, the device fails with <see cref="EngineMessageCodes.EmbeddingDeviceUnavailable"/> (<c>ambiguous</c>) and the next one is
+    /// tried, never another card in its place.</item>
+    /// <item>A process uses one card through WebGPU: while a session is open on one, a session for the other one fails.</item>
+    /// <item>All sessions of the process on WebGPU take turns, so more than one inference at the same time brings nothing.</item>
+    /// </list>
+    /// </remarks>
+    /// <param name="libraryPath">The full path of the library. Nobody but the application should be able to change it.</param>
+    /// <param name="options">The name of the device and the choice of the card. Null: the defaults.</param>
+    /// <exception cref="ArgumentException">The path is not a full path, the name of the device is empty, or the power class is not known.</exception>
+    public static IExecutionProviderModule WebGpu(string libraryPath, WebGpuOptions? options = null) =>
+        new WebGpuModule(libraryPath, options ?? new WebGpuOptions(), OnnxProviderLibraries.Registry);
+
+    /// <summary>
     /// The same device with values of its own for batches and parallel inferences. Everything else stays, also
     /// <see cref="IExecutionProviderModule.DeviceId"/>, so measured speeds and profiles stay under one name.
     /// </summary>
@@ -136,16 +194,17 @@ public static class ExecutionProviders
             append(options, gpu.Index);
         });
 
-    private static GpuAdapter? Pick(Func<IReadOnlyList<GpuAdapter>, GpuAdapter?> pick, IReadOnlyList<GpuAdapter> adapters)
+    internal static T? Pick<T>(Func<IReadOnlyList<T>, T?> pick, IReadOnlyList<T> devices)
+        where T : class
     {
         try
         {
-            return pick(adapters);
+            return pick(devices);
         }
         catch (OperationCanceledException exception)
         {
             // For example a timeout of the application. Passed on, it would look as if the caller had cancelled the load.
-            throw new InvalidOperationException("The choice of the graphics adapter was cancelled.", exception);
+            throw new InvalidOperationException("The choice of the device was cancelled.", exception);
         }
     }
 
@@ -184,7 +243,7 @@ public static class ExecutionProviders
     }
 
     /// <summary>Passes every member on but the tuning, also those the interface has a default for.</summary>
-    private sealed class TunedModule(IExecutionProviderModule device, EmbeddingDeviceTuning tuning) : IExecutionProviderModule
+    private sealed class TunedModule(IExecutionProviderModule device, EmbeddingDeviceTuning tuning) : IExecutionProviderModule, IProviderLibraryDevice
     {
         public string DeviceId => device.DeviceId;
 
@@ -196,6 +255,15 @@ public static class ExecutionProviders
 
         public EmbeddingDeviceTuning? Tuning => tuning;
 
+        public IReadOnlyList<EmbeddingInputShape>? Shapes => device.Shapes;
+
         public void Configure(SessionOptions options) => device.Configure(options);
+
+        public EmbeddingLibraryTelemetry? CheckLibrary() => (device as IProviderLibraryDevice)?.CheckLibrary();
+
+        public SemaphoreSlim? Turn => (device as IProviderLibraryDevice)?.Turn;
+
+        public PreparedModel? OpenPrepared(DeviceGraph graph, EmbeddingInputShape[]? shapes, CancellationToken cancellationToken) =>
+            (device as IProviderLibraryDevice)?.OpenPrepared(graph, shapes, cancellationToken);
     }
 }

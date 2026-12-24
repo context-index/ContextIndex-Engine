@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Facts;
 using ContextIndex.Engine.Sources;
 using ContextIndex.Engine.Text;
 
@@ -22,6 +23,13 @@ public interface IDocumentAnalyzer
 
     /// <summary>Changes whenever the output for the same document can change; the documents of its formats are then indexed again.</summary>
     string Version { get; }
+
+    /// <summary>
+    /// Changes when <see cref="AnalyzedDocument.Facts"/> of the same document can change; null: it gives no facts. Apart from
+    /// <see cref="Version"/>, because new facts cost no passages and no vectors. With a version, <see cref="Id"/> is the producer of the facts
+    /// and follows its rule (<see cref="FactSet.Producer"/>).
+    /// </summary>
+    string? FactsVersion => null;
 
     /// <summary>The formats it reads.</summary>
     IReadOnlyList<AnalyzerFormat> Formats { get; }
@@ -63,4 +71,9 @@ public sealed record AnalyzedDocument(string Text)
 
     /// <summary>The lines of <see cref="Text"/> are the lines of the source: passages carry their line range.</summary>
     public bool HasSourceLines { get; init; }
+
+    /// <summary>
+    /// What the document states, with lines of <see cref="Text"/>. Stored only when <see cref="IDocumentAnalyzer.FactsVersion"/> is set.
+    /// </summary>
+    public IReadOnlyList<DocumentFact> Facts { get; init; } = [];
 }

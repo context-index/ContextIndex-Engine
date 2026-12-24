@@ -9,8 +9,82 @@ All packages share one version. A change of the index format is listed under "In
 
 ## Unreleased
 
-New public API, no change of existing signatures, stored data or schema versions. No index rebuild is required.
+New public API, no change of existing signatures, stored data or schema versions. An index rebuild is required only for the models under
+"Index rebuild required".
 
+### Index rebuild required
+
+#### Some models with a Unigram tokenizer
+
+- **What changed** (`ContextIndex.Engine.Embeddings.Onnx`): Unigram tokenizers whose `tokenizer.json` splits at white space first
+  (`pre_tokenizer`: `WhitespaceSplit`, then `Metaspace`) now give the token ids of the reference implementation. Before, several spaces in a
+  row, line breaks and white space at the start or the end of a text could give extra or other tokens. Texts with only single spaces between
+  their words keep their ids.
+- **Which models:** gte-multilingual-base, snowflake-arctic-embed-m-v2.0, jina-embeddings-v3, paraphrase-multilingual-MiniLM-L12-v2 and
+  -mpnet-base-v2, granite-embedding-278m-multilingual, xlm-roberta-base, and multilingual-e5-base and -large with the files of their authors.
+  The `pre_tokenizer` of the file decides, not the name: another export of a model can differ. **The built-in `OnnxEmbeddingModels` are not
+  affected**, and neither are WordPiece tokenizers.
+- **What to do:** embed the passages of such a model again. The engine does not notice it by itself: `VectorSpace.Id` stays the same, and the
+  probe texts have only single spaces. Give the model a new `OnnxEmbeddingModel.SpaceVariant`, so that old and new vectors never meet.
+- **To keep the stored vectors**, set `OnnxEmbeddingModel.TokenizerIds = EmbeddingTokenizerIds.Preview4`, or pass it to the new overload of
+  `EmbeddingTokenizer.Load`: the ids are then exactly those of 0.1.0-preview.4. `ToString()` and the equality of `OnnxEmbeddingModel`
+  include the new member. This choice is only for Unigram tokenizers. `docs/PACKAGES.md`, "Search by meaning".
+
+#### Some models with a byte-level BPE tokenizer
+
+- Only for an embedding model of your own with a byte-level BPE `tokenizer.json`; the models in `OnnxEmbeddingModels` keep their token ids. Some
+  files were accepted, but gave other ids than the model was trained with, so the vectors were poor: files whose `ByteLevel` step does not
+  name `use_regex` (for example `all-distilroberta-v1`), files with `add_prefix_space` after a `Split` step, and texts with an added token that has
+  `lstrip`, `rstrip`, `single_word` or `normalized`. The ids are now correct. Give such a model another `SpaceVariant` or `Revision` and index again.
+
+### Changes
+
+- Local chat models on graphics processors (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelOptions.GpuFallback` loads the model on the next graphics
+  processor or on the processor when one fails; an answer that has not begun yet starts again there. The default is no fallback, as before.
+  Without `GpuIndex` and `GpuId` the first discrete GPU is used, an integrated one only when there is no other. `LlamaCppModelStatus` says which
+  adapter is used, how many layers are on it and how much of its memory the weights take. New:
+  `EngineMessageCodes.ChatGpuFailed`; the unload event says `ModelUnloadReason.DeviceLost`. `docs/PACKAGES.md`, "Local chat models".
+- `LlamaCppModelOptions.LoadProgress` and `LlamaCppChatModel.LoadAsync` (`ContextIndex.Engine.Chat.LlamaCpp`): the progress of a load, and loading before the
+  first answer.
+- `LlamaCppModelOptions.BeforeToken` (`ContextIndex.Engine.Chat.LlamaCpp`): the application decides before every token whether an answer goes on, and can
+  slow it down.
+- `ModelCatalog.BuiltInChat` and `ModelFormats.GgufChat` (`ContextIndex.Engine.Models`): four chat models as GGUF files with pinned checksums, for the
+  installer and `ContextIndex.Engine.Chat.LlamaCpp`. `BuiltIn` and the formats an installer takes by default are unchanged.
+- `LlamaCppTestRuntime` (`ContextIndex.Engine.Chat.LlamaCpp`): a made-up llama.cpp for the tests of an application, with GPUs that can be lost. No native
+  library, model file or GPU is needed.
+- Reasoning (`ContextIndex.Engine.Chat` and both packages with chat models): with `ChatOptions.IncludeReasoning` a turn passes on what the model reasons as
+  `ChatReasoningDelta`. For a model of your own the switch is `ChatModelRequest.IncludeReasoning` and the update `ChatModelReasoning`. Off by default.
+- `LlamaCppGpus.ListInstalled` (`ContextIndex.Engine.Chat.LlamaCpp`) lists the graphics cards without loading the native library, with the same ids as
+  `List`. On Windows, `GpuAdapter.Kind` comes from DXCore, also for `ExecutionProviders.DirectMlAdapters`.
+- Choosing the native build (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppNativeLibrary.ChooseGpuBuild` lets the application decide between Vulkan and
+  CUDA builds, also in folders of its own. `GpuBuilds` lists what is there and `LoadedGpuBuild` says what is used. Without a call LLamaSharp
+  chooses, as before.
+- `GpuAdapter.Kind` (`ContextIndex.Engine.Abstractions`) says whether a GPU is discrete or integrated. **Changed value:** for an integrated GPU,
+  `LlamaCppGpus.List` no longer reports the memory of the computer as `MemoryBytes`; it is in `SharedMemoryBytes`. The ids stay. `ToString()`, the
+  equality and the JSON of `GpuAdapter` and `LlamaCppModelStatus` include the new members.
+- A lost GPU (`ContextIndex.Engine.Embeddings.Onnx`): with `OnnxEmbeddingOptions.DeviceLoss = EmbeddingDeviceLoss.UseNextDevice` the next device of
+  the list takes over the unfinished texts of the call, after it was compared with the stored vectors or with those of the lost device. The
+  lost device is not tried again before `Unload` or `ChangeDevices`. The default stays `FailTexts`: the texts fail, and the application decides.
+  New members: `EmbeddingDeviceStatus.Reference` and `ModelUnloadReason.DeviceLost`; `DeviceVectorReference.LostDevice` is now used. `ToString()`,
+  the equality and the JSON of `EmbeddingDeviceStatus` include the new member. `docs/PACKAGES.md`, "Search by meaning".
+- Fixed (`ContextIndex.Engine.Embeddings.Onnx`): with `EmbeddingDeviceLoss.UseNextDevice` and several inferences at the same time, a text could get
+  `EmbeddingTextFailed` instead of moving to the next device when the GPU was lost.
+- Taking over the device check of an application: `OnnxEmbeddingOptions.ImportedProbes` (`EmbeddingProbeRecord`, `ContextIndex.Engine.Embeddings.Onnx`)
+  takes texts and vectors the application has kept. Devices are compared with them until one fits and stores the vectors of the engine
+  (`DeviceVectorReference.Imported`). `VectorSpaceGuard.ImportAsync` (`ContextIndex.Engine`) records the vector space of a collection and never
+  replaces another one. `docs/PACKAGES.md`, "Search by meaning".
+- Fixed in `ContextIndex.Engine.Embeddings.Onnx`: a model whose tokenizer has no tokens for one of the short test texts for devices could not be
+  loaded at all (`EmbeddingModelInvalid`). Now such a text is left out and reported: `OnnxEmbeddingProvider.ProbeProblem` with the new code
+  `EmbeddingProbeTextsFailed`, and `HardwareProfile.SkippedProbeTexts`. When no text is left to compare a device with an index, only the
+  processor works, or a device that fits `ImportedProbes`. `EmbeddingProbes.Compare` leaves out a pair with a vector that is all zero.
+  `docs/PACKAGES.md`, "Search by meaning".
+- New package `ContextIndex.Engine.Chat.OpenAICompatible`: chat models on a server as `IChatModel`. `OpenAICompatibleChatModel` for every server with the
+  OpenAI-compatible interface, `OllamaChatModel` for Ollama; streamed answers, tool calls, images, sampling with a seed, reasoning on and off, time limits
+  and repetitions. Addresses in the own network need `AllowInternalAddress`, public ones https. New codes in `EngineMessageCodes`: `ChatServerKeyRefused`,
+  `ChatServerModelNotFound`, `ChatServerAnswerInvalid`. `docs/PACKAGES.md`, "Chat models on a server".
+- Tokenizers (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingTokenizer.Load` and the provider now read byte-level BPE files with `use_regex`, the form
+  of GPT-2, RoBERTa and ModernBERT, also the older files that name neither `use_regex` nor the type of the model. The token ids are those of the
+  `tokenizers` library of Hugging Face. `docs/PACKAGES.md`, "Search by meaning".
 - Kinds of devices: `EmbeddingDeviceKind` and `EmbeddingDeviceInfo` (`ContextIndex.Engine.Abstractions`) tell a processor, a GPU and an NPU
   apart. A device of an application says what it is with `IExecutionProviderModule.Info`; without it, everything but `cpu` counts as a GPU, as
   before. `ResourceLimits.AllowNpu` allows or forbids NPUs on their own; without a value, `AllowGpu` decides for both, as before. `ToString()`,
@@ -21,6 +95,11 @@ New public API, no change of existing signatures, stored data or schema versions
   whether it is new enough, `Load` takes another one from a path, and `ExtractAsync` takes the library and its licence out of the NuGet package
   that the application has fetched. The package itself downloads nothing. A DirectML device with a library that is too old now fails with
   `EmbeddingDirectMlTooOld` instead of a general error; `EmbeddingDirectMlInUse` asks for a restart. `docs/PACKAGES.md`, "The DirectML library".
+- Fixed input sizes (`ContextIndex.Engine.Embeddings.Onnx`): a device that compiles the graph for fixed sizes, as an NPU does, names them with
+  `IExecutionProviderModule.Shapes`, or `OnnxProviderTarget.Shapes` for a provider library (`EmbeddingInputShape`; `EmbeddingInputShapes.For` has the
+  usual ones). `OnnxEmbeddingProvider` and `OnnxEmbeddingSession` then open one native session per shape and give the same vectors as before. A device
+  whose shapes are shorter than the token limit of the model fails with the new code `EngineMessageCodes.EmbeddingDeviceShapesTooShort`; no text is
+  cut for a device. Without shapes nothing changes. Tested on the processor only, not on an NPU. `docs/PACKAGES.md`, "Search by meaning".
 - `ContextIndex.Engine.Models`: two calls of `HuggingFaceClient` for a model that is not installed yet. `GetRepositoryAsync` says which commit a
   branch points to, which licence the repository states and whether its files need an account; `ReadFileAsync` reads a small file such as
   `config.json` up to a limit. Both use the `HttpClient`, the access token and the allowed hosts of the application. `docs/PACKAGES.md`,
@@ -29,8 +108,20 @@ New public API, no change of existing signatures, stored data or schema versions
   `ContextIndex.Engine.Facts`, `IndexDocument.FactSets`, six members of `IndexStoreBase` (`ReplaceFactSetsAsync`, `DeleteFactSetsAsync`,
   `GetFactSetStatesAsync`, `GetPendingFactsPageAsync`, `FindFactsAsync`, `SetFactLinksAsync`), `StoreFeature.Facts` and `StoreStatistics.Facts`. The
   application defines the kinds and keys. The first write of facts creates the tables, with a version of their own. `docs/PACKAGES.md`, "Facts".
-- The index run does not produce facts yet, and `RebuildAsync` does not copy them: after a rebuild they are pending
-  (`GetPendingFactsPageAsync`), and the application writes them again.
+- Facts from the index run (`ContextIndex.Engine`): `EngineBuilder.AddFactExtractors` and `IndexBuilder.AddFactExtractors` take an `IFactExtractor` of the
+  application, and an analyzer can give facts with `AnalyzedDocument.Facts` and `IDocumentAnalyzer.FactsVersion`. A new extractor or version reads the
+  documents of its kinds once and keeps passages and vectors; an unchanged document with current facts is skipped as before. A failing
+  extractor does not fail the document or the run: `SyncResult.FactProblems` and `SyncResult.FactSets`. `EngineStage.Facts` measures the extractors.
+  Without an extractor nothing changes.
+- `IndexEngine.FindFactsAsync` and `IndexEngine.WalkFactsAsync` ask for facts and follow relations (`FactWalk`, `FactGraph`) with the collection ids
+  of the application, also between collections and after a rebuild. Links to collections the caller did not name stay hidden.
+- `RebuildAsync` makes the facts of extractors and analyzers again and copies those of the application, with their links, for every document whose content
+  is the same. Links the application set on relations of an extractor stay while its version is the same. `RebuildResult.PendingFactSets` counts
+  the sets that could not be copied; they are pending (`GetPendingFactsPageAsync`) and do not stop the rebuild. `ToString()` and the equality of
+  `RebuildResult` include the new member. A rebuild without facts works as before.
+- `SectionFactExtractor` (`ContextIndex.Engine.Facts`) finds numbered sections by the headings of a document, so that "section 4.2" can be looked up
+  with `FindFactsAsync`. It is off until it is added with `AddFactExtractors`; an existing index keeps its passages and vectors.
+- New sample `samples/Facts`: recipes, suppliers and what depends on what.
 - An older engine may keep writing to the same index. The facts of the collection it changed are then no longer returned; the next write
   discards them and publishes `FactSetsDiscarded` to the new `Events` property of `SqliteIndexStore` and `PostgreSqlIndexStore`.
 - Signed editions with facts are refused by the `EditionVerifier` of 0.1.0-preview.4 and older. Editions without facts keep their format.
@@ -39,6 +130,61 @@ New public API, no change of existing signatures, stored data or schema versions
 - For a decorator of your own: `DelegatingIndexStore` passes facts on unchanged. A decorator that changes or encrypts values has to override the
   new members too. `ValueProtectingIndexStore` does.
 - `ContextIndex.Engine.Testing`: `FactStoreContractTests` checks a store with the feature.
+- Speed estimates (`ContextIndex.Engine`): `EmbeddingSpeedEstimator.Estimate` says how many passages per second a model computes on a device,
+  also before it ran there, and `EmbeddingSpeedEstimate.TimeFor` how long a number of passages takes. `SpeedConfidence` tells a measured value
+  from one that was corrected by other measurements and from a rough one. It opens no device and no file, and nothing in the engine decides
+  by it. `docs/PACKAGES.md`, "Search by meaning".
+- Comparing devices (`ContextIndex.Engine`): `EmbeddingCalibrator.CompareAsync` measures several devices with texts of the application in alternating
+  rounds and names a fastest one only when its lead is larger than the noise of the measurement; otherwise there is no winner.
+  `IEmbeddingCalibrationStore` and `EmbeddingCalibrationKey` (`ContextIndex.Engine.Abstractions`) and `JsonCalibrationStore`
+  (`ContextIndex.Engine.Embeddings.Onnx`) keep results. Nothing in the engine starts a comparison or changes a device because of one. No index rebuild
+  is required. `docs/PACKAGES.md`, "Search by meaning".
+- Provider libraries (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.Provider` makes a device of an `OnnxProviderTarget`, for example an
+  NPU, with a library and settings of the application. `OnnxProviderLibraries` loads such a library by its full path and lists its devices; two devices
+  that fit are never guessed between. The package contains and downloads no library and has no tested values for any NPU. The telemetry switches are
+  set before a library is loaded. `OnnxProviderLibraries.CheckTelemetry` and the new event `EmbeddingLibraryChecked` say whether the library reads
+  them: a library can have telemetry that the engine cannot switch off. New error code `EmbeddingProviderLibraryFailed`. `docs/PACKAGES.md`,
+  "Provider libraries".
+- Conversations that survive a restart (`ContextIndex.Engine.Store.Sqlite`): `SqliteConversationStore` keeps the conversations of one subject, for
+  example a user, in an SQLite file, lists them and deletes one or all of them. `IConversationStore`, `ChatTurn` and `ChatSource` are now in
+  `ContextIndex.Engine.Abstractions`. Their names and namespace stay, and `ContextIndex.Engine.Chat` forwards them: applications need no change and
+  need not be compiled again. `docs/PACKAGES.md`, "Chat".
+- `ContextIndex.Engine.Chat`: `ChatOptions.Sampling` sets temperature, top-p, top-k, min-p, repeat penalty and seed for every answer.
+  `ChatModelRequest.Seed` is new; `LlamaCppChatModel` honours it. An `IChatModel` of your own that has no seed should refuse the value.
+- `ContextIndex.Engine.Chat`: every text the engine writes into a prompt can be replaced or left out with `ChatPromptProfile`, also the rules for
+  citations and untrusted text and the label `Question: `. `ChatPromptProfile.Blank` begins with none. The default prompt is unchanged. If `Role` or
+  `AnswerRules` was set to an empty text, the empty lines in its place are gone.
+- `ContextIndex.Engine.Chat`: `ChatOrchestrator.MeasurePromptAsync` counts the tokens of the prompt of a turn before it runs.
+- `ContextIndex.Engine.Testing`: `FakeChatModel`, a chat model for tests with scripted replies, tool calls, errors and cancellation, and
+  `ConversationStoreContractTests` for a conversation store of your own. The package now references `ContextIndex.Engine.Chat`.
+- Preparing a model for an NPU (`ContextIndex.Engine.Embeddings.Onnx`): `OnnxModelPreparation.RunAsync` compiles a model for the fixed shapes of a device in
+  a helper process, compares its vectors with those of the processor, and keeps the result in a folder of the application; `Find` looks it up. A
+  device with the new `OnnxProviderTarget.PreparedModelsFolder` loads only such a model and otherwise fails with the new code
+  `EmbeddingDeviceNotPrepared`; without it nothing changes. `CacheFolderOption` is for providers with a cache of their own. A self-contained app calls
+  `OnnxHelper.RunIfRequested` first in `Main`. The assembly now has an entry point, because it is its own helper; it is used as before. No NPU has been
+  tested, and no index rebuild is required. `docs/PACKAGES.md`, "Preparing a model for an NPU".
+- WebGPU (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.WebGpu` makes a device of a GPU with the library of the package
+  `Microsoft.ML.OnnxRuntime.EP.WebGpu`, which the application adds. `WebGpuOptions` has the name of the device and the choice between an integrated and a
+  discrete GPU. The provider only takes the kind of a card: when that does not say which card it is, the device fails instead of using another one.
+  All sessions on WebGPU take turns, also those of a device from `ExecutionProviders.Provider`. `docs/PACKAGES.md`, "WebGPU".
+- Graphs in memory (`ContextIndex.Engine.Embeddings.Onnx`): a second constructor of `ModelGraphLease` takes a graph as bytes whose weights stay in the
+  files of the model, so an `IModelGraphSource` writes nothing into a shared folder and copies no weights. `docs/PACKAGES.md`, "Search by meaning".
+- Several devices for one index run. `ContextIndex.Engine.Abstractions` has the contracts of a device pool (`IEmbeddingExecutor`,
+  `IEmbeddingPool`, `IEmbeddingPoolSource`) and of its scheduler (`IEmbeddingScheduler`). `ContextIndex.Engine` has `EmbeddingDispatcher`, which gives
+  batches of passages to free devices, moves the batch of a lost device to another one and returns every passage exactly once with bounded memory,
+  and the schedulers `EmbeddingSchedulers.AllDevices` and `Only`. New events: `EmbeddingDeviceMeasured` and `EmbeddingSchedulerIssue`; new code:
+  `EmbeddingSchedulerFailed`. `docs/PACKAGES.md`, "Several devices".
+- `EngineBuilder.UseEmbeddingScheduler` and `CollectionEmbedderOptions.Scheduler` (`ContextIndex.Engine`) spread an index run over several devices, and
+  `OnnxEmbeddingProvider` opens them (`ListPoolDevicesAsync`, `OpenPoolAsync`; `ContextIndex.Engine.Embeddings.Onnx`). A pool is never the
+  default: without a scheduler everything works as before. Every device has its own copy of the model and is checked like any other; a lost one
+  gives its passages to the others. `CollectionEmbeddingResult.Devices` says what each device did, and `SpeedSamples` gets one sample per device. A weak
+  device can make a run slower: `docs/MEASUREMENTS.md`. No index rebuild is required.
+- `EmbeddingSchedulers.FastDevices` (`ContextIndex.Engine`), a scheduler for a computer with one fast GPU. It leaves out devices that are much slower than
+  the fastest one, by the stored speeds before a run and by the measured batches during it, tries them again now and then, and holds the last batches for a
+  faster device. It must be chosen like the others; `AllDevices` and `Only` work as before. No index rebuild is required. `docs/PACKAGES.md`,
+  "Several devices".
+- Fixed (`ContextIndex.Engine.Embeddings.Onnx`): with `EmbeddingDeviceLoss.UseNextDevice` and several inferences at the same time, a passage could get
+  `EmbeddingTextFailed` instead of moving to the next device when the GPU was lost. It stayed pending, so the next run gave it its vector.
 - Models of your own (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingModelReader.ReadAsync` reads the definition of an embedding model from its own
   files: vector length, pooling, prefixes, token limit and weight files. Each `EmbeddingModelFinding` says whether a value was read or assumed, or why
   the model cannot work. A model with assumed values is usable. The files are read as data within limits; nothing is run or downloaded.
@@ -46,6 +192,9 @@ New public API, no change of existing signatures, stored data or schema versions
 - `OnnxEmbeddingModel.WeightFiles` names the files beside the graph that hold its weights. They must exist and have a compared checksum before a load,
   like the graph. The list is empty by default and then not checked, so existing definitions work as before. `ToString()` and the equality of the
   record include the new member.
+
+- Documentation: the known limit of 0.1.0-preview.4 about the start-up event also applies to the processor build of ONNX Runtime 1.24.4 on Windows, not
+  only to the DirectML build. The processor build 1.32.0 reads the switch of the engine.
 
 ## 0.1.0-preview.4 (2026-12-23)
 

@@ -249,6 +249,7 @@ public sealed class FileSystemConnectorTests : IDisposable
     [Fact]
     public async Task A_linked_file_is_listed_with_the_time_and_size_of_its_target()
     {
+        TestLinks.RequireFollowedFiles();
         var target = Write(Outside, "target.md", "target text");
         var secret = Write(Outside, "server.key");
         TestLinks.LinkFile(Path.Combine(Source, "link.md"), target);

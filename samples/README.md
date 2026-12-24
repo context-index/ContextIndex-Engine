@@ -4,7 +4,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Samples
 
-Six small console programs that show how the engine fits together. Each one is a project of its own with its own README: copy the
+Seven small console programs that show how the engine fits together. Each one is a project of its own with its own README: copy the
 folder, replace the `ProjectReference` lines of the `.csproj` with `PackageReference` lines of the same packages, and it builds. They are
 part of `ContextIndex.Engine.slnx`, are tested by `tests/ContextIndex.Engine.Samples.Tests` (one test per sample), and are **not** packed as
 NuGet packages.
@@ -17,6 +17,7 @@ NuGet packages.
 | [ChatWithApproval](ChatWithApproval/README.md) | a chat turn with a made-up model: tool approval, refusal and the audit record | nothing |
 | [ScheduledReindex](ScheduledReindex/README.md) | `RunScheduler` that synchronises a folder at the start and every hour, on a virtual clock | nothing |
 | [DocumentsAndCode](DocumentsAndCode/README.md) | PDF, HTML, Markdown and source code in one index, with the place of every hit | nothing |
+| [Facts](Facts/README.md) | what documents state, found by an extractor of your own: queries, links and a walk between two collections | nothing |
 
 Start with **IndexAndSearch**. Run any sample from the repository root:
 

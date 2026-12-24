@@ -49,5 +49,27 @@ public sealed class AnswerFilterTests
         Assert.Empty(filter.Finish());
     }
 
+    [Theory]
+    [InlineData("<think>\nHm. STOP </thin\n</think>\n\nYes.", "Hm. STOP </thin")]
+    [InlineData("<think>never ends ", "never ends")]
+    [InlineData("<think>almost </thi", "almost </thi")]
+    [InlineData("<think>\n\n</think>Yes.", "")]
+    [InlineData("Yes, <think>no</think>.", "")]
+    public void The_reasoning_is_complete_however_the_output_is_cut(string output, string reasoning)
+    {
+        for (var size = 1; size <= output.Length; size++)
+        {
+            var filter = new AnswerFilter(["STOP"], "prompt");
+            var read = "";
+            foreach (var part in output.Chunk(size))
+            {
+                filter.Add(new string(part));
+                read += filter.TakeReasoning();
+            }
+            filter.Finish();
+            Assert.Equal(reasoning, read + filter.TakeReasoning());
+        }
+    }
+
     private static string Read(AnswerFilter filter, IEnumerable<string> pieces) => string.Concat(pieces.Select(filter.Add)) + filter.Finish();
 }

@@ -71,6 +71,33 @@ was cut, and no passage said which array it came from. CSV passages already name
 could be cut there. JSON Lines records are lines and were never cut; the structured passages are smaller because they are filled up to the
 target, not up to the maximum.
 
+## Several devices in one index run
+
+How measured: `CollectionEmbedder` over a store in memory, without a scheduler for a device alone and with `EmbeddingSchedulers.AllDevices` for several.
+Model: multilingual-e5-small with 16-bit weights (384 dimensions), made-up passages of 37 to 260 words (about 170 tokens). Three runs of each after a warm-up;
+the order of the rows is turned round every time. The table has the middle value and the range. A run contains the reading, the tokens, the vectors and the storing. The vectors of all rows are the same (cosine
+1.0000, first 300 passages).
+
+Machine (2026-12-24): AMD Ryzen AI 9 HX 370 (24 logical CPUs) with the integrated GPU Radeon 890M, NVIDIA GeForce RTX 5080 Laptop GPU, 32 GB RAM,
+Windows 11 (10.0.26300), .NET 11.0.0, DirectML with ONNX Runtime 1.24.4, on mains power.
+
+| Devices | Passages | Seconds (range) | Passages per second | Against the best one alone |
+|---|---:|---:|---:|---|
+| integrated GPU | 600 | 9.37 (9.32 to 9.50) | 64 | |
+| processor | 600 | 11.84 (11.18 to 11.87) | 51 | |
+| **integrated GPU and processor** | 600 | 8.36 (8.28 to 8.42) | 72 | **12 % faster** |
+| discrete GPU | 6,000 | 11.79 (11.55 to 12.72) | 509 | |
+| discrete and integrated GPU | 6,000 | 12.97 (11.00 to 15.62) | 463 | no gain; the ranges overlap |
+| discrete GPU | 3,000 | 6.46 (5.73 to 6.74) | 464 | |
+| discrete GPU and processor | 3,000 | 13.48 (13.20 to 13.90) | 223 | takes twice as long |
+| all three | 3,000 | 15.35 (12.89 to 15.75) | 195 | takes more than twice as long |
+
+- **Devices of similar speed gain.** Here the two were 64 and 51 passages per second. Together they reach less than the sum, because the integrated GPU
+  and the processor share memory and power.
+- **A device that is several times slower gains nothing**, and it can hold up the end of the run with its last batch.
+- **The processor slows a fast GPU down.** It also prepares the texts for the GPU, and when it computes itself, the GPU waits.
+- Not measured: two discrete GPUs, an NPU, a larger model, and `EmbeddingSchedulers.FastDevices` with real devices.
+
 ## Deployment size of the SQLite store closure
 
 How measured: `ClosureTests.The_win_x64_deployment_size_of_the_sqlite_store_closure_is_measured` sums the engine assemblies of the
@@ -156,5 +183,38 @@ Machine (2026-12-23): Intel Core i5-6500 (4 cores), 15.4 GB RAM, Windows 10, .NE
 A fact costs about 0.09 ms to write and 214 bytes in the file. The time goes into the six indexes: keys arrive in no order, so nearly every fact
 changes several pages. It is paid once per changed document. Two queries read facts they do not return: `Contains`, and a query without a key,
 target, parent or name for a collection whose facts were written last. Both read the whole table in about 0.3 s, so there is no further
-index for them: it would make every write slower. A walk along relations is measured when it exists (slice 5 of `proposals/FACTS.md`). These
-numbers are for SQLite; the PostgreSQL store was not measured.
+index for them: it would make every write slower. These numbers are for SQLite; the PostgreSQL store was not measured.
+
+**Walks.** The same program then walks with `IndexEngine.WalkFactsAsync` over all collections of the file, forwards and backwards, 5 to 200 times. An
+item has one relation to another item or to the common key, and on average one item relates to it. The common key is the target of 10,000
+relations. Nothing declares it, so each collection has its own: with 100 collections, 100 of the 10,000 relations belong to the walk.
+
+| walk, p50 / p95 (ms) | 1 collection | 100 collections |
+|---|---:|---:|
+| from an item, 1 level (3 things) | 2.5 / 2.8 | 4.0 / 4.9 |
+| from an item, 3 levels (6 things) | 5.6 / 6.5 | 8.6 / 9.7 |
+| from an item, 8 levels (11 things) | 9.2 / 10.3 | 13.4 / 14.9 |
+| from the common key, `MaxRelations` 100 | 68 / 74 (ends early) | 320 / 410 |
+| from the common key, `MaxRelations` 1,000 | 73 / 78 (ends early) | 224 / 231 |
+| from the common key, `MaxRelations` 10,000 | 144 / 157 | 152 / 175 |
+| from the common key, `MaxRelations` 10,000, 3 levels | 898 / 978 (ends early) | 181 / 186 |
+
+A walk from an ordinary thing costs milliseconds. A common key costs at least the 65 ms in which SQLite finds and sorts its 10,000 relations, once for
+each page. That is why a small walk among many collections is the slower one: its first pages are small and have mostly relations of others. Pages grow
+by four within a query; with pages of one size the same walk took 3,604 ms. "Ends early" is `FactGraph.IsTruncated`. Fewer `Kinds`, a higher
+`MinCertainty` or fewer collections in the filter make such a walk smaller.
+
+**Runs.** `facts-runs 10000` on the same machine and day, one run: `SyncAsync` of 10,000 documents in memory with 100 facts each, without an embedding
+model.
+
+| run | time (s) | documents read | sets of facts written |
+|---|---:|---:|---:|
+| first run without facts | 9.6 | 10,000 | 0 |
+| nothing changed, without facts | 0.41 | 0 | 0 |
+| first run with facts | 90.7 | 10,000 | 10,000 |
+| nothing changed, with facts | 0.81 | 0 | 0 |
+| new version of the extractor | 81.1 | 10,000 | 10,000 |
+| facts turned on for an index without them | 88.7 | 10,000 | 10,000 |
+
+An unchanged document is still skipped without being read; the look at the versions of its sets costs 0.04 ms for each document. Writing a million
+facts is nearly all of the time of the other runs.

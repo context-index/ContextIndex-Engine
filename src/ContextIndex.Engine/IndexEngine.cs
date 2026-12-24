@@ -5,6 +5,7 @@
 
 using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Facts;
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Rebuilding;
 using ContextIndex.Engine.Runs;
@@ -36,6 +37,7 @@ public sealed class IndexEngine : IAsyncDisposable
     private readonly HybridSearcher? _searcher;
     private readonly IEmbeddingProvider? _embeddings;
     private readonly bool _allowSpaceChange;
+    private readonly IEmbeddingScheduler? _scheduler;
     private readonly CancellationTokenSource _closing = new();
     private readonly TaskCompletionSource _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -53,8 +55,10 @@ public sealed class IndexEngine : IAsyncDisposable
         StoreSet? stores,
         IRunJournal journal,
         IEmbeddingProvider? embeddings,
-        bool allowSpaceChange)
+        bool allowSpaceChange,
+        IEmbeddingScheduler? scheduler)
     {
+        _scheduler = scheduler;
         _embeddings = embeddings;
         _allowSpaceChange = allowSpaceChange;
         _options = options;
@@ -166,6 +170,7 @@ public sealed class IndexEngine : IAsyncDisposable
                 TimeProvider = _options.Indexing.Runner.TimeProvider,
                 AllowSpaceChange = _allowSpaceChange,
                 Budget = _options.Indexing.Budget,
+                Scheduler = _scheduler,
             });
             // On the thread pool: a local model may work synchronously.
             var embedded = await Task.Run(() => embedder.RunAsync(collectionId, result.Run.Id, cancellationToken), cancellationToken);
@@ -197,6 +202,8 @@ public sealed class IndexEngine : IAsyncDisposable
     /// <item>It is one run in the journal and has the write lease until its end: other runs of the collection end Cancelled.</item>
     /// <item>Cancelled, failed or interrupted, it leaves the old version in use, and the next call goes on where it stopped.
     /// <see cref="RevertRebuildAsync"/> discards it instead.</item>
+    /// <item>Facts of extractors and analyzers are made again. For every document whose content is the same, the facts the application wrote are
+    /// copied, and so are the links it set; the other sets are pending (<see cref="RebuildResult.PendingFactSets"/>).</item>
     /// </list>
     /// </summary>
     /// <param name="collectionId">A collection of <see cref="SetCollection"/>.</param>
@@ -306,6 +313,37 @@ public sealed class IndexEngine : IAsyncDisposable
             cancellationToken);
     }
 
+    /// <summary>
+    /// One page of the facts that match a query, in the order of their ids (<see cref="FactQuery.AfterId"/>). The ids of collections are those of
+    /// the application, in the query, in the answer and in links, also after a rebuild. Give the collections the reader may see: a link that
+    /// leads elsewhere is left out (<see cref="StoredFact.IsLinkHidden"/>). An index without facts gives an empty page.
+    /// </summary>
+    /// <param name="query">The conditions.</param>
+    /// <param name="storeId">The store to ask, with a <see cref="StoreSet"/>.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <exception cref="ArgumentException">A condition is invalid, for example a kind that is too long or no collection.</exception>
+    /// <exception cref="StoreFeatureNotSupportedException">The store keeps no facts (<see cref="StoreFeature.Facts"/>).</exception>
+    public ValueTask<FactPage> FindFactsAsync(FactQuery query, string? storeId = null, CancellationToken cancellationToken = default)
+    {
+        CheckStoreId(storeId);
+        return WithStoreAsync(storeId, (store, _, token) => FactReads.FindAsync(store, query, token), cancellationToken);
+    }
+
+    /// <summary>
+    /// Follows relations from one or more things, level by level (<see cref="FactWalk"/>). The walk reads one state of a store with native read
+    /// snapshots (<see cref="StoreCapabilities.ReadSnapshot"/>); with another store, writes during the walk may show in a part of it.
+    /// </summary>
+    /// <param name="walk">Where to start, what to follow and how far.</param>
+    /// <param name="storeId">The store to ask, with a <see cref="StoreSet"/>.</param>
+    /// <param name="cancellationToken">Cancels the walk.</param>
+    /// <exception cref="ArgumentException">A value is out of its range, or a start is not in a collection of the filter.</exception>
+    /// <exception cref="StoreFeatureNotSupportedException">The store keeps no facts (<see cref="StoreFeature.Facts"/>).</exception>
+    public ValueTask<FactGraph> WalkFactsAsync(FactWalk walk, string? storeId = null, CancellationToken cancellationToken = default)
+    {
+        CheckStoreId(storeId);
+        return WithStoreAsync(storeId, (store, _, token) => FactReads.WalkAsync(store, walk, token), cancellationToken);
+    }
+
     /// <summary>Searches the single store (<see cref="HybridSearcher"/>). With a <see cref="StoreSet"/> use <see cref="SearchStoresAsync"/>.</summary>
     public ValueTask<SearchResult> SearchAsync(SearchQuery query, CancellationToken cancellationToken = default)
     {
@@ -366,7 +404,7 @@ public sealed class IndexEngine : IAsyncDisposable
     }
 
     private CollectionRebuilder Rebuilder(IndexStoreBase store, EngineStoreOpenResult opened) =>
-        new(store, opened, _journal, _options.Indexing);
+        new(store, opened, _journal, _options.Indexing, _scheduler);
 
     private async ValueTask<RebuildResult> RunRebuildAsync(
         CollectionSpec collection,

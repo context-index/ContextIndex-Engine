@@ -84,7 +84,11 @@ internal static class StoreFeatureNotices
 {
     private static readonly ConditionalWeakTable<IndexStoreBase, ConcurrentDictionary<(IEngineEventSink Sink, StoreFeature Feature), byte>> Reported = [];
 
-    public static void ReportOnce(IndexStoreBase store, StoreFeature feature, IEngineEventSink? sink)
+    /// <param name="store">The store.</param>
+    /// <param name="feature">The feature that is off.</param>
+    /// <param name="sink">Receives the event; null: nobody.</param>
+    /// <param name="level">What the store offers in fact, when it is less than it declares.</param>
+    public static void ReportOnce(IndexStoreBase store, StoreFeature feature, IEngineEventSink? sink, CapabilityLevel? level = null)
     {
         if (sink is null)
         {
@@ -93,7 +97,7 @@ internal static class StoreFeatureNotices
         var reported = Reported.GetValue(store, static _ => new());
         if (reported.TryAdd((sink, feature), 0))
         {
-            sink.Publish(new StoreFeatureUnavailable(feature, store.Capabilities.Get(feature)));
+            sink.Publish(new StoreFeatureUnavailable(feature, level ?? store.Capabilities.Get(feature)));
         }
     }
 }

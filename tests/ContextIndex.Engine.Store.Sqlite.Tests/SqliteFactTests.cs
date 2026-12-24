@@ -7,6 +7,10 @@ using System.Globalization;
 using System.Text;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Facts;
+using ContextIndex.Engine.Indexing;
+using ContextIndex.Engine.Rebuilding;
+using ContextIndex.Engine.Runs;
+using ContextIndex.Engine.Sources;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
 using Microsoft.Data.Sqlite;
@@ -347,6 +351,81 @@ public sealed class SqliteFactTests : IAsyncDisposable
         Assert.All(
             ["plain-kind", "plain-producer", "plain-version", "plain-name", "plain-state"],
             value => Assert.Contains(value, protectedText, StringComparison.Ordinal));
+    }
+
+    // ---------------------------------------------------------------- rebuild
+
+    private static async Task<IndexEngine> EngineAsync(IndexStoreBase store, ISourceConnector connector, params IFactExtractor[] extractors)
+    {
+        var engine = await EngineBuilder.Create().UseStore(store).AddFactExtractors(extractors).OpenAsync(Ct);
+        engine.SetCollection(new CollectionSpec("c", [ConnectorSource.Create(Source, connector)]));
+        return engine;
+    }
+
+    /// <summary>Constraint C1: a rebuild of an index without facts leaves no trace of them in the file.</summary>
+    [Fact]
+    public async Task A_rebuild_of_an_index_of_preview_3_without_facts_keeps_its_schema()
+    {
+        var path = CopyOfPreview3("index.db");
+        var schema = await SchemaAsync(path);
+        var connector = new ScriptedConnector();
+        connector.Set("a", "alpha");
+        connector.Set("ملف", "beta");
+        await using (var engine = await EngineAsync(new SqliteIndexStore(path), connector))
+        {
+            var result = await engine.RebuildAsync("c", rebuild: new RebuildOptions { AllowSpaceChange = true }, cancellationToken: Ct);
+            Assert.Null(result.Run.Exception);
+            Assert.Equal((true, 0L), (result.IsSwapped, result.PendingFactSets));
+        }
+        Assert.Equal(schema, await SchemaAsync(path));
+    }
+
+    /// <summary>Facts of a newer engine: this one cannot read them, and the rebuild does not fail for it.</summary>
+    [Fact]
+    public async Task A_rebuild_goes_on_when_the_facts_are_those_of_a_newer_engine()
+    {
+        var path = _fixture.PathOf("newer");
+        var connector = new ScriptedConnector();
+        connector.Set("a", "alpha");
+        await using (var engine = await EngineAsync(new SqliteIndexStore(path), connector, new LineFactExtractor()))
+        {
+            Assert.Equal(IndexRunState.Completed, (await engine.SyncAsync("c", cancellationToken: Ct)).Run.State);
+        }
+        await EditionFixture.ExecuteAsync(path, "UPDATE store_props SET value = '99' WHERE name = 'facts_version';");
+        await using (var engine = await EngineAsync(new SqliteIndexStore(path), connector))
+        {
+            var result = await engine.RebuildAsync("c", cancellationToken: Ct);
+            Assert.Null(result.Run.Exception);
+            Assert.Equal((true, 0L), (result.IsSwapped, result.PendingFactSets));
+        }
+    }
+
+    /// <summary>Constraint C5: the copy writes the values as protected as they were.</summary>
+    [Fact]
+    public async Task A_rebuild_leaves_no_fact_value_readable_in_the_file()
+    {
+        await using var factory = new ProtectedStoreFactory<SqliteStoreFactory>();
+        string[] secrets = ["Quokkakey", "Quokkatarget", "Quokkaname", "Quokkaparent", "Quokkavalue", "Quokkalinkkey"];
+        var connector = new ScriptedConnector();
+        connector.Set("a", "text");
+        await using (var engine = await EngineAsync(factory.Create("protected"), connector))
+        {
+            await engine.SyncAsync("c", cancellationToken: Ct);
+            var fact = new DocumentFact("kind", secrets[0])
+            {
+                Target = secrets[1], Name = secrets[2], Parent = secrets[3], Attributes = new Dictionary<string, string> { ["n"] = secrets[4] },
+                Link = new FactLink("exact") { CollectionId = "far", Key = secrets[5] },
+            };
+            var document = (await engine.Store!.FindDocumentAsync("c", Source, "a", Ct))!;
+            await engine.Store.ReplaceFactSetsAsync("c", [new FactSetWrite(Source, "a", document.ContentHash, new FactSet("app", "1", [fact]))], Ct);
+            var result = await engine.RebuildAsync("c", cancellationToken: Ct);
+            Assert.Equal((true, 0L), (result.IsSwapped, result.PendingFactSets));
+            var query = new FactQuery(new SearchFilter(["c"])) { Name = "quokkaNAME", LinkScope = ["far"], Targets = [secrets[5]] };
+            Assert.Equal(secrets[4], Assert.Single((await engine.FindFactsAsync(query, cancellationToken: Ct)).Items).Fact.Attributes!["n"]);
+        }
+        SqliteConnection.ClearAllPools();
+        var text = await FileTextAsync(factory.Inner.PathOf("protected"));
+        Assert.All(secrets, secret => Assert.DoesNotContain(secret, text, StringComparison.OrdinalIgnoreCase));
     }
 
     // ---------------------------------------------------------------- editions with facts

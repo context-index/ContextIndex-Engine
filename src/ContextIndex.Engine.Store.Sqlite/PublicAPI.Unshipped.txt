@@ -176,3 +176,30 @@ static ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.operator !=(Context
 static ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.operator ==(ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions? left, ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions? right) -> bool
 static ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.operator !=(ContextIndex.Engine.Store.Sqlite.TrustedEditionKey? left, ContextIndex.Engine.Store.Sqlite.TrustedEditionKey? right) -> bool
 static ContextIndex.Engine.Store.Sqlite.TrustedEditionKey.operator ==(ContextIndex.Engine.Store.Sqlite.TrustedEditionKey? left, ContextIndex.Engine.Store.Sqlite.TrustedEditionKey? right) -> bool
+ContextIndex.Engine.Store.Sqlite.StoredConversation
+ContextIndex.Engine.Store.Sqlite.StoredConversation.<Clone>$() -> ContextIndex.Engine.Store.Sqlite.StoredConversation!
+ContextIndex.Engine.Store.Sqlite.StoredConversation.Equals(ContextIndex.Engine.Store.Sqlite.StoredConversation? other) -> bool
+override ContextIndex.Engine.Store.Sqlite.StoredConversation.Equals(object? obj) -> bool
+override ContextIndex.Engine.Store.Sqlite.StoredConversation.GetHashCode() -> int
+override ContextIndex.Engine.Store.Sqlite.StoredConversation.ToString() -> string!
+static ContextIndex.Engine.Store.Sqlite.StoredConversation.operator !=(ContextIndex.Engine.Store.Sqlite.StoredConversation? left, ContextIndex.Engine.Store.Sqlite.StoredConversation? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.StoredConversation.operator ==(ContextIndex.Engine.Store.Sqlite.StoredConversation? left, ContextIndex.Engine.Store.Sqlite.StoredConversation? right) -> bool
+ContextIndex.Engine.Store.Sqlite.StoredConversation.StoredConversation(string! Id, int Turns, System.DateTimeOffset LastFinishedAt) -> void
+ContextIndex.Engine.Store.Sqlite.StoredConversation.Deconstruct(out string! Id, out int Turns, out System.DateTimeOffset LastFinishedAt) -> void
+ContextIndex.Engine.Store.Sqlite.StoredConversation.Id.get -> string!
+ContextIndex.Engine.Store.Sqlite.StoredConversation.Id.init -> void
+ContextIndex.Engine.Store.Sqlite.StoredConversation.Turns.get -> int
+ContextIndex.Engine.Store.Sqlite.StoredConversation.Turns.init -> void
+ContextIndex.Engine.Store.Sqlite.StoredConversation.LastFinishedAt.get -> System.DateTimeOffset
+ContextIndex.Engine.Store.Sqlite.StoredConversation.LastFinishedAt.init -> void
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore
+const ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.MaxIdLength = 256 -> int
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.SqliteConversationStore(string! databasePath, string! subject) -> void
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.DatabasePath.get -> string!
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.Subject.get -> string!
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.AppendAsync(string! conversationId, ContextIndex.Engine.Chat.ChatTurn! turn, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.LoadAsync(string! conversationId, int maxTurns, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatTurn!>!>
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.ListAsync(int limit = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Store.Sqlite.StoredConversation!>!>
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.DeleteAsync(string! conversationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.DeleteAllAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.DisposeAsync() -> System.Threading.Tasks.ValueTask

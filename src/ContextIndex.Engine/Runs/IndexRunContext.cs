@@ -61,7 +61,7 @@ public sealed class IndexRunContext
 
     private static MeasuredUnit UnitOf(EngineStage stage) => stage switch
     {
-        EngineStage.Parse or EngineStage.Write => MeasuredUnit.Documents,
+        EngineStage.Parse or EngineStage.Write or EngineStage.Facts => MeasuredUnit.Documents,
         EngineStage.Search => MeasuredUnit.Results,
         _ => MeasuredUnit.Chunks,
     };
@@ -82,7 +82,7 @@ public sealed class StageMeasurement : IDisposable
         _started = started;
     }
 
-    /// <summary>What this piece processed: documents for Parse and Write, chunks for Chunk and Embed.</summary>
+    /// <summary>What this piece processed: documents for Parse, Facts and Write, chunks for Chunk and Embed.</summary>
     public long Count { get; set; }
 
     /// <summary>Ends the measurement and adds it to the run.</summary>
