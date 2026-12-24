@@ -130,6 +130,18 @@ revision includes them.
 | Q2 | Probe vectors an application has kept for texts of its own | It hands them over (`ImportedProbes`). The engine does not read files of applications and does not take the vectors for its own: a device that fits them stores the engine's. |
 | Q3 | A tokenizer that cannot encode the probe texts | The model loads and the provider reports it. Without any text to compare, only the processor works: wrong vectors of another device would go unnoticed. |
 
+## 2026-12-24: many collections in one PostgreSQL schema
+
+| # | Question | Decision |
+|---|---|---|
+| PG1 | A schema for each collection, or many collections in one | One index stays one schema (decision 21), and an index holds any number of collections. A schema for each collection costs about 35 relations, its own opening and its own instance id; nothing is gained but separate deletion. |
+| PG2 | The write lock | One for each collection. A write shares the lock of the index and holds that of its collections alone; a write that concerns the whole index holds the lock of the index alone. The latter is the lock older engines take, so an older engine and this one never write at the same time. |
+| PG3 | Deadlocks | All locks are taken in one order: index, collections by id, removal of orphaned facts, new models by name. Tables for facts are created in a transaction of their own, before the one that writes. |
+| PG4 | The totals of the ranking | One row for each collection. A single row would make all writes wait for each other again, whatever the lock. |
+| PG5 | What a search counts | The searched collections together, not the whole index. Otherwise the content of one collection would change the order in another, and a search in one would rank the hits of all. The formula stays that of decision 23. The price: with several collections in an index, the scores differ from those of the SQLite store, which can only count its whole file. |
+| PG6 | The order of ids | The ids of passages and facts become visible in their order within a collection, no longer across the index. Every page of a collection relies only on the first. A walk through facts of several collections in pages can miss what is written meanwhile; a read snapshot does not. |
+| PG7 | Additional tables or a new schema version | A new schema version, so the index is built again. An older engine keeps one total for the whole index and would leave wrong ones. The old tables are emptied, because they hold text, and not dropped, because that would wait for their readers. The facts get new tables too: their rows name documents by number. |
+
 ## 2026-12-24: chat for applications
 
 | # | Question | Decision |

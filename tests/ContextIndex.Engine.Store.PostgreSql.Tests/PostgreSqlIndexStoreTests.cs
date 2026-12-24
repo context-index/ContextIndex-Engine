@@ -182,10 +182,10 @@ public sealed class PostgreSqlIndexStoreTests : IAsyncDisposable
     public async Task A_schema_with_tables_of_another_application_is_not_taken_over()
     {
         var schema = _factory.SchemaOf("foreign");
-        await PostgreSqlStoreFactory.ExecuteAsync($"CREATE SCHEMA {schema}; CREATE TABLE {schema}.documents_1(x int); INSERT INTO {schema}.documents_1 VALUES (7)", Ct);
+        await PostgreSqlStoreFactory.ExecuteAsync($"CREATE SCHEMA {schema}; CREATE TABLE {schema}.documents_2(x int); INSERT INTO {schema}.documents_2 VALUES (7)", Ct);
         await using var store = _factory.Create("foreign");
         await Assert.ThrowsAsync<StoreFailureException>(async () => await store.OpenAsync(cancellationToken: Ct));
-        Assert.Equal(7, await PostgreSqlStoreFactory.ScalarAsync<int>($"SELECT x FROM {schema}.documents_1", Ct));
+        Assert.Equal(7, await PostgreSqlStoreFactory.ScalarAsync<int>($"SELECT x FROM {schema}.documents_2", Ct));
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class PostgreSqlIndexStoreTests : IAsyncDisposable
         await using var store = await OpenAsync("keys");
         await store.UpsertDocumentsAsync([.. KeyVectors.Valid.Values.Select(Document)], Ct);
         await using var command = PostgreSqlTestServer.DataSource.CreateCommand(
-            $"SELECT doc_key FROM {_factory.SchemaOf("keys")}.documents_1 ORDER BY id");
+            $"SELECT doc_key FROM {_factory.SchemaOf("keys")}.documents_2 ORDER BY id");
         var keys = new List<string>();
         await using var reader = await command.ExecuteReaderAsync(Ct);
         while (await reader.ReadAsync(Ct))
@@ -259,7 +259,7 @@ public sealed class PostgreSqlIndexStoreTests : IAsyncDisposable
         await store.OpenAsync(cancellationToken: Ct);
         await using var live = await store.BeginReadSnapshotAsync("c", Ct);
         var schema = _factory.SchemaOf("broken");
-        await PostgreSqlStoreFactory.ExecuteAsync($"DROP TABLE {schema}.documents_1; DROP TABLE {schema}.generations", Ct);
+        await PostgreSqlStoreFactory.ExecuteAsync($"DROP TABLE {schema}.documents_2; DROP TABLE {schema}.generations", Ct);
         Func<Task>[] calls =
         [
             async () => await store.FindDocumentAsync("c", Guid.Empty, "a", Ct),
@@ -286,7 +286,7 @@ public sealed class PostgreSqlIndexStoreTests : IAsyncDisposable
     {
         await using var store = await OpenAsync("vectors");
         await store.UpsertDocumentsAsync([Document("alpha")], Ct);
-        await PostgreSqlStoreFactory.ExecuteAsync($"DROP TABLE {_factory.SchemaOf("vectors")}.embeddings_1", Ct);
+        await PostgreSqlStoreFactory.ExecuteAsync($"DROP TABLE {_factory.SchemaOf("vectors")}.embeddings_2", Ct);
         using var searcher = new HybridSearcher(store, new HybridSearchOptions
         {
             EmbedderFor = _ => new QueryEmbedder("m", (_, _) => ValueTask.FromResult<ReadOnlyMemory<float>>(new float[] { 1 })),
@@ -418,7 +418,7 @@ public sealed class PostgreSqlIndexStoreTests : IAsyncDisposable
     }
 
     private Task<long> CountDocumentsAsync(string storage) =>
-        PostgreSqlStoreFactory.ScalarAsync<long>($"SELECT count(*) FROM {_factory.SchemaOf(storage)}.documents_1", Ct);
+        PostgreSqlStoreFactory.ScalarAsync<long>($"SELECT count(*) FROM {_factory.SchemaOf(storage)}.documents_2", Ct);
 
     /// <summary>Not from the view pg_indexes: it also reads the indexes of other schemas and fails when another test drops one meanwhile.</summary>
     private Task<long> CountVectorIndexesAsync(string storage) => PostgreSqlStoreFactory.ScalarAsync<long>(

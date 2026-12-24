@@ -159,6 +159,28 @@ A subject and a conversation id of the `SqliteConversationStore` have 1 to 256 (
 surrogate pair; others are refused with `ArgumentException`. The number of conversations and the length of a turn have no limit: delete what is no
 longer needed.
 
+### Many collections in PostgreSQL
+
+| Option | Default | Above it |
+|---|---|---|
+| `PostgreSqlIndexStore.WriteLockTimeout` | 30 seconds | `StoreBusy` |
+
+A schema of `PostgreSqlIndexStore` holds one index with any number of collections; there is no limit for their number. One write at a time runs
+in a collection, and writes to different collections run at the same time. Put dozens of collections into one schema. Measured with 24 collections
+(`docs/MEASUREMENTS.md`, "Many collections in PostgreSQL"):
+
+- 24 writers at once needed half the time of one writer. They still share the word index of the tables, so a single write takes longer than alone
+  (0.26 s instead of 0.04 s, the longest 1.8 s).
+- A schema for each collection wrote three times as fast again, but costs 840 tables, indexes and sequences instead of 35, about 90 ms for
+  creating each schema, and a store object with its own opening, instance id and format for each. A search over several collections is then
+  several searches. Choose it only when collections must have separate rights or are dropped as a whole.
+- **Connections.** Every running write holds one connection, also while it waits; so does every open read snapshot and every `PostgreSqlWriteLease`. The pool
+  needs as many as run at the same time, in both layouts, and `max_connections` of the server (100 by default) must allow them.
+- `PruneEmbeddingsAsync`, `SetFormatFingerprintAsync`, a reset, the first facts of an index and building an HNSW index wait for all running
+  writes, and new writes wait for them. A long streamed document in one collection can therefore make them fail with `StoreBusy`.
+
+### Other limits of the stores
+
 Of a search term, SQLite searches the first 64 words; the engine itself sends single words. A longer term of `KeywordQuery.PrefixTerms` ends with
 its 64th word as a whole word. The beginning of a word has no smallest length: one letter is allowed, but the store then reads the entries of
 every word with it, in PostgreSQL for one or two letters also the words of every such passage. Ask from two or three letters on when the

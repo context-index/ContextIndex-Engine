@@ -28,7 +28,7 @@ ContextIndex.Engine.Store.PostgreSql.PostgreSqlWriteLease
 ContextIndex.Engine.Store.PostgreSql.PostgreSqlWriteLease.PostgreSqlWriteLease(Npgsql.NpgsqlDataSource! dataSource) -> void
 ContextIndex.Engine.Store.PostgreSql.PostgreSqlWriteLease.TryAcquireAsync(string! storeId, string! collectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Runs.WriteLeaseResult!>
 const ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.DefaultSchema = "contextindex" -> string!
-const ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.SchemaVersion = 1 -> int
+const ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.SchemaVersion = 2 -> int
 override ContextIndex.Engine.Store.PostgreSql.PostgreSqlIndexStore.Capabilities.get -> ContextIndex.Engine.Storage.StoreCapabilities!
 override ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.Store.PostgreSql.PostgreSqlReadSnapshotOptions.GetHashCode() -> int

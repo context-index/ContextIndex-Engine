@@ -97,8 +97,8 @@ public sealed class PostgreSqlFactTests : IAsyncDisposable
             WithFacts("other", "4", "f4") with { CollectionId = "d" },
         ], Ct);
         await OldEngineAsync("shared",
-            "DELETE FROM {0}.documents_1 WHERE doc_key = 'deleted'",
-            "UPDATE {0}.documents_1 SET content_hash = repeat('0', 64) WHERE doc_key = 'changed'");
+            "DELETE FROM {0}.documents_2 WHERE doc_key = 'deleted'",
+            "UPDATE {0}.documents_2 SET content_hash = repeat('0', 64) WHERE doc_key = 'changed'");
 
         Assert.Empty(await KeysAsync(store));
         Assert.Equal(["f4"], await KeysAsync(store, "d"));
@@ -115,7 +115,7 @@ public sealed class PostgreSqlFactTests : IAsyncDisposable
         Assert.Equal(["again"], await KeysAsync(store));
         Assert.Equal(["f4"], await KeysAsync(store, "d"));
         Assert.Equal(new FactSetsDiscarded(FactDiscardReason.WrittenByOtherEngine), Assert.Single(events.Events));
-        Assert.Equal(2, await PostgreSqlStoreFactory.ScalarAsync<long>($"SELECT count(*) FROM {_factory.SchemaOf("shared")}.facts_1", Ct));
+        Assert.Equal(2, await PostgreSqlStoreFactory.ScalarAsync<long>($"SELECT count(*) FROM {_factory.SchemaOf("shared")}.facts_2", Ct));
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public sealed class PostgreSqlFactTests : IAsyncDisposable
         {
             for (var i = 1; !stop.IsCancellationRequested; i++)
             {
-                await OldEngineAsync("rolling", $"UPDATE {{0}}.documents_1 SET content_hash = '{ContentHash.Compute($"old {i}")}' WHERE doc_key = 'a'");
+                await OldEngineAsync("rolling", $"UPDATE {{0}}.documents_2 SET content_hash = '{ContentHash.Compute($"old {i}")}' WHERE doc_key = 'a'");
             }
         }, Ct);
         var current = Task.Run(async () =>
@@ -229,7 +229,7 @@ public sealed class PostgreSqlFactTests : IAsyncDisposable
         Assert.Empty(await KeysAsync(reset));
         await reset.UpsertDocumentsAsync([WithFacts("a", "text", "new")], Ct);
         Assert.Equal(["new"], await KeysAsync(reset));
-        Assert.Equal(1, await PostgreSqlStoreFactory.ScalarAsync<long>($"SELECT count(*) FROM {_factory.SchemaOf("reset")}.facts_1", Ct));
+        Assert.Equal(1, await PostgreSqlStoreFactory.ScalarAsync<long>($"SELECT count(*) FROM {_factory.SchemaOf("reset")}.facts_2", Ct));
     }
 
     /// <summary>Four bytes for each of 1,024 letters: more than an entry of a B-tree holds.</summary>
@@ -274,7 +274,7 @@ public sealed class PostgreSqlFactTests : IAsyncDisposable
                 new DocumentFact("uses", $"k{i}") { Target = $"t{i}", Name = $"n{i}", Parent = $"p{i}" })])],
         }], Ct);
         var schema = _factory.SchemaOf("plan");
-        await PostgreSqlStoreFactory.ExecuteAsync($"ANALYZE {schema}.facts_1; ANALYZE {schema}.fact_sets_1; ANALYZE {schema}.documents_1", Ct);
+        await PostgreSqlStoreFactory.ExecuteAsync($"ANALYZE {schema}.facts_2; ANALYZE {schema}.fact_sets_2; ANALYZE {schema}.documents_2", Ct);
         var query = condition switch
         {
             "key" => Query() with { Keys = ["k4000"] },
@@ -295,16 +295,16 @@ public sealed class PostgreSqlFactTests : IAsyncDisposable
             }
         }
         var text = string.Join('\n', plan);
-        Assert.Contains($"facts_1_{column}", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Seq Scan on facts_1", text, StringComparison.Ordinal);
+        Assert.Contains($"facts_2_{column}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Seq Scan on facts_2", text, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("UPDATE {0}.facts_1 SET attributes = 'no json'")]
-    [InlineData("UPDATE {0}.facts_1 SET attributes = '[1]'")]
-    [InlineData("UPDATE {0}.fact_sets_1 SET problem = '{{}}'")]
+    [InlineData("UPDATE {0}.facts_2 SET attributes = 'no json'")]
+    [InlineData("UPDATE {0}.facts_2 SET attributes = '[1]'")]
+    [InlineData("UPDATE {0}.fact_sets_2 SET problem = '{{}}'")]
     [InlineData("UPDATE {0}.store_props SET value = 'x' WHERE name = 'facts_version'")]
-    [InlineData("DROP TABLE {0}.facts_1", EngineMessageCodes.StoreFailed)]
+    [InlineData("DROP TABLE {0}.facts_2", EngineMessageCodes.StoreFailed)]
     public async Task Wrong_values_in_the_rows_fail_with_a_code(string sql, string code = EngineMessageCodes.StoreDamaged)
     {
         await using var store = await OpenAsync("damaged");

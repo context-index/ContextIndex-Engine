@@ -30,21 +30,24 @@ internal enum FactLayout
 /// </summary>
 internal sealed class PostgreSqlFactSchema(PostgreSqlSchema tables)
 {
-    /// <summary>Version of the tables in <c>store_props</c>, and the end of their names. A change discards only the facts.</summary>
-    public const int Version = 1;
+    /// <summary>
+    /// Version of the tables in <c>store_props</c>, and the end of their names. A change discards only the facts. The rows name documents of
+    /// <see cref="PostgreSqlSchema.Documents"/> by their number, so new document tables need a new version here too.
+    /// </summary>
+    public const int Version = 2;
 
     public const string VersionProperty = "facts_version";
 
     /// <summary>One row for each producer and document.</summary>
-    public string Sets { get; } = tables.Name + ".fact_sets_1";
+    public string Sets { get; } = tables.Name + ".fact_sets_2";
 
-    public string Facts { get; } = tables.Name + ".facts_1";
+    public string Facts { get; } = tables.Name + ".facts_2";
 
     /// <summary>
     /// The generation of a collection at the end of the last write by an engine that knows facts. Another number than in
     /// <c>generations</c> means that an engine without facts wrote since then: the facts may belong to documents that changed or are gone.
     /// </summary>
-    public string State { get; } = tables.Name + ".fact_state_1";
+    public string State { get; } = tables.Name + ".fact_state_2";
 
     /// <summary>The collections whose facts fit their documents.</summary>
     public string CurrentCollections =>
@@ -61,7 +64,7 @@ internal sealed class PostgreSqlFactSchema(PostgreSqlSchema tables)
     }
 
     /// <summary>
-    /// Creates the tables, or empties those a reset of the index left. The caller holds the write lock. Readers of other tables do not wait:
+    /// Creates the tables, or empties those a reset of the index left. The caller holds the write lock alone. Readers of other tables do not wait:
     /// nothing that exists is altered or dropped.
     /// </summary>
     public async Task RecreateAsync(NpgsqlConnection connection, CancellationToken cancellationToken)

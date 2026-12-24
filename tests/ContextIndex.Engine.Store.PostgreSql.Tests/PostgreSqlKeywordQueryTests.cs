@@ -68,18 +68,21 @@ public sealed partial class PostgreSqlKeywordQueryTests
     public void The_stems_are_hidden_only_from_a_statement_that_needs_it()
     {
         var plain = PostgreSqlIndexStore.KeywordSql("s.chunks", "s.corpus", "s.documents", leaveOutCommon: false, hidesStems: false, "true");
-        Assert.DoesNotContain("$5", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("$6", plain, StringComparison.Ordinal);
         Assert.DoesNotContain("ts_delete", plain, StringComparison.Ordinal);
         Assert.DoesNotContain("v.words", plain, StringComparison.Ordinal);
 
         var hidden = PostgreSqlIndexStore.KeywordSql("s.chunks", "s.corpus", "s.documents", leaveOutCommon: true, hidesStems: true, "true");
-        Assert.Contains("unnest($1, $2, $3, $5) WITH ORDINALITY AS t(exact, stem, either, bare, no)", hidden, StringComparison.Ordinal);
+        Assert.Contains("unnest($1, $2, $3, $6) WITH ORDINALITY AS t(exact, stem, either, bare, no)", hidden, StringComparison.Ordinal);
         Assert.Contains("strpos(w.lexeme, '/')", hidden, StringComparison.Ordinal);
         // The index finds the chunks, the shorter vector decides and is ranked.
         Assert.Contains("ON c.words @@ t.either::tsquery", hidden, StringComparison.Ordinal);
         Assert.Contains("WHERE v.words @@ t.either::tsquery", hidden, StringComparison.Ordinal);
         Assert.Contains("ts_rank_cd('{1,1,1,1}', v.words, t.exact::tsquery, 0)", hidden, StringComparison.Ordinal);
         Assert.Contains("cardinality($1)", hidden, StringComparison.Ordinal);
+        // Only the passages of the searched collections are counted, with and without the stems.
+        Assert.All(new[] { plain, hidden }, sql => Assert.Contains("JOIN s.documents d ON d.id = c.document_id AND d.collection_id = ANY($5)", sql, StringComparison.Ordinal));
+        Assert.All(new[] { plain, hidden }, sql => Assert.Contains("FROM s.corpus WHERE collection_id = ANY($5)", sql, StringComparison.Ordinal));
         // Equal scores are ordered by passage.
         Assert.All(new[] { plain, hidden }, sql => Assert.EndsWith("ORDER BY score DESC, f.id LIMIT $4", sql, StringComparison.Ordinal));
     }
