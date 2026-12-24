@@ -434,6 +434,20 @@ public sealed class EmbeddingSpeedEstimatorTests
     }
 
     [Fact]
+    public void Similar_hardware_counts_before_a_shorter_way_to_scale()
+    {
+        // The small card of the same vendor is three times slower than the one here; the other references are nearly as fast as it.
+        var similar = new EmbeddingReferenceSpeed(Card with { MemoryBytes = 4 * GiB }, 1, 35);
+        var sameKind = new EmbeddingReferenceSpeed(Card with { VendorId = Amd, MemoryBytes = 24 * GiB }, 1, 500);
+        Expect(100, SpeedConfidence.Reference, Estimate(With(Small, sameKind, similar), Card));
+
+        var slowCard = new EmbeddingReferenceSpeed(Card with { VendorId = Amd, MemoryBytes = 4 * GiB }, 1, 24.5);
+        var manyThreads = OnProcessor(500, threads: 28);
+        Assert.Equal(1, Speed(Small, Processor, 28) / Speed(Small, Card), 0.02);
+        Expect(100, SpeedConfidence.Rough, Estimate(With(Small, manyThreads, slowCard), Card));
+    }
+
+    [Fact]
     public void A_reference_that_cannot_be_used_changes_nothing()
     {
         var useless = new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, 0, -5, double.Epsilon, 1e7, double.MaxValue }
