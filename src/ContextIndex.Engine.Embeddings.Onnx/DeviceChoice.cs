@@ -31,6 +31,12 @@ internal sealed class DeviceChoice
     /// <summary>The devices that were lost while they worked and are not tried again; null when there are none.</summary>
     public LostDevices? Lost { get => _lost; private set => _lost = value; }
 
+    /// <summary>The sessions that are open on these devices.</summary>
+    public SharedSessions Sessions { get; } = new();
+
+    /// <summary>The devices in order of preference.</summary>
+    public IEnumerable<IExecutionProviderModule> Modules => _devices.Select(device => device.Module);
+
     /// <summary>The kinds the devices have.</summary>
     private AllowedDevices Kinds { get; }
 
@@ -44,14 +50,17 @@ internal sealed class DeviceChoice
 
     /// <summary>The devices to load. When none of them is allowed, the processor, also when the devices do not name it.</summary>
     public IReadOnlyList<IExecutionProviderModule> For(AllowedDevices allowed) =>
-        _devices.Where(device => device.Kind switch
-        {
-            EmbeddingDeviceKind.Cpu => true,
-            EmbeddingDeviceKind.Npu => allowed.Npu,
-            _ => allowed.Gpu,
-        }).Select(device => device.Module).ToArray() is { Length: > 0 } usable ? usable : [ExecutionProviders.Cpu];
+        _devices.Where(device => IsAllowed(device.Kind, allowed)).Select(device => device.Module).ToArray() is { Length: > 0 } usable
+            ? usable : [ExecutionProviders.Cpu];
 
-    private static EmbeddingDeviceKind KindOf(IExecutionProviderModule device) => device.Info.Kind switch
+    public static bool IsAllowed(EmbeddingDeviceKind kind, AllowedDevices allowed) => kind switch
+    {
+        EmbeddingDeviceKind.Cpu => true,
+        EmbeddingDeviceKind.Npu => allowed.Npu,
+        _ => allowed.Gpu,
+    };
+
+    public static EmbeddingDeviceKind KindOf(IExecutionProviderModule device) => device.Info.Kind switch
     {
         EmbeddingDeviceKind.Unknown when string.Equals(device.DeviceId, "cpu", StringComparison.Ordinal) => EmbeddingDeviceKind.Cpu,
         var kind => kind,
@@ -62,7 +71,10 @@ internal sealed class DeviceChoice
     /// that were finished before it, and a chain of replacements cannot drift away from them.
     /// </summary>
     public void Lose(IExecutionProviderModule device, EmbeddingDeviceStatus status, float[]?[] reference) =>
-        Lost = new LostDevices([.. Lost?.Devices ?? [], (device, status)], Lost?.Reference ?? reference);
+        Lost = Lost?.StatusOf(device) is not null
+            // Found out twice: by the provider and by a pool.
+            ? Lost
+            : new LostDevices([.. Lost?.Devices ?? [], (device, status)], Lost?.Reference ?? reference);
 
     /// <summary>Lets the next load try the lost devices again. Call under the lock of the provider.</summary>
     public void ForgetLost() => Lost = null;

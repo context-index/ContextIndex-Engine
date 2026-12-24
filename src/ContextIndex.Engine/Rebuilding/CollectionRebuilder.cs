@@ -18,7 +18,7 @@ namespace ContextIndex.Engine.Rebuilding;
 /// (<see cref="CollectionVersions"/>). It has the write lease from the first to the last step.
 /// </summary>
 internal sealed class CollectionRebuilder(
-    IndexStoreBase store, EngineStoreOpenResult opened, IRunJournal journal, IndexPipelineOptions options)
+    IndexStoreBase store, EngineStoreOpenResult opened, IRunJournal journal, IndexPipelineOptions options, IEmbeddingScheduler? scheduler = null)
 {
     private readonly IndexPipeline _pipeline = new(store, opened, journal, options);
     private readonly IEngineEventSink? _events = options.Runner.Events;
@@ -81,6 +81,8 @@ internal sealed class CollectionRebuilder(
                         // Equal text has equal vectors only within one engine format.
                         ReuseStoredVectors = IndexPipeline.IsCurrent(versions),
                         Budget = options.Budget,
+                        Scheduler = scheduler,
+                        PoolEvents = _events,
                         PageStored = result =>
                         {
                             measured.Count = result.Embedded;

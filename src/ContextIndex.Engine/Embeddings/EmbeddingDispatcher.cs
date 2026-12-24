@@ -78,6 +78,9 @@ public sealed class EmbeddingDispatcher
         ArgumentNullException.ThrowIfNull(_options.TimeProvider, nameof(options));
     }
 
+    /// <summary>What each device did in the last run that came to its end.</summary>
+    internal IReadOnlyList<EmbeddingDeviceWork> LastWork { get; private set; } = [];
+
     /// <summary>
     /// Embeds the work. Each item comes back exactly once, in batches, in the order in which they finish. Reading the work stops while the caller
     /// takes no results.
@@ -114,6 +117,7 @@ public sealed class EmbeddingDispatcher
                 yield return batch;
                 run.Taken(batch.Length);
             }
+            LastWork = run.DeviceWork;
             if (run.WasCancelled)
             {
                 cancellationToken.ThrowIfCancellationRequested();

@@ -37,6 +37,7 @@ public sealed class IndexEngine : IAsyncDisposable
     private readonly HybridSearcher? _searcher;
     private readonly IEmbeddingProvider? _embeddings;
     private readonly bool _allowSpaceChange;
+    private readonly IEmbeddingScheduler? _scheduler;
     private readonly CancellationTokenSource _closing = new();
     private readonly TaskCompletionSource _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -54,8 +55,10 @@ public sealed class IndexEngine : IAsyncDisposable
         StoreSet? stores,
         IRunJournal journal,
         IEmbeddingProvider? embeddings,
-        bool allowSpaceChange)
+        bool allowSpaceChange,
+        IEmbeddingScheduler? scheduler)
     {
+        _scheduler = scheduler;
         _embeddings = embeddings;
         _allowSpaceChange = allowSpaceChange;
         _options = options;
@@ -167,6 +170,7 @@ public sealed class IndexEngine : IAsyncDisposable
                 TimeProvider = _options.Indexing.Runner.TimeProvider,
                 AllowSpaceChange = _allowSpaceChange,
                 Budget = _options.Indexing.Budget,
+                Scheduler = _scheduler,
             });
             // On the thread pool: a local model may work synchronously.
             var embedded = await Task.Run(() => embedder.RunAsync(collectionId, result.Run.Id, cancellationToken), cancellationToken);
@@ -400,7 +404,7 @@ public sealed class IndexEngine : IAsyncDisposable
     }
 
     private CollectionRebuilder Rebuilder(IndexStoreBase store, EngineStoreOpenResult opened) =>
-        new(store, opened, _journal, _options.Indexing);
+        new(store, opened, _journal, _options.Indexing, _scheduler);
 
     private async ValueTask<RebuildResult> RunRebuildAsync(
         CollectionSpec collection,

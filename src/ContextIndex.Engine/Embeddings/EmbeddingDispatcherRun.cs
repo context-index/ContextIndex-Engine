@@ -42,7 +42,9 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
     private readonly int _batchTexts;
     private readonly long _maxTexts;
     private readonly bool _repeats;
-    private readonly Device[] _devices;
+
+    /// <summary>Those of the plan, then those that stood in for them.</summary>
+    private Device[] _devices;
 
     private readonly CancellationTokenSource _stop;
     private readonly Channel<Action> _inbox = Channel.CreateUnbounded<Action>(new UnboundedChannelOptions { SingleReader = true });
@@ -109,6 +111,9 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
 
     /// <summary>The run ended because it was cancelled. Valid when the results have ended.</summary>
     public bool WasCancelled { get; private set; }
+
+    /// <summary>What each device did. Valid when the results have ended.</summary>
+    public IReadOnlyList<EmbeddingDeviceWork> DeviceWork { get; private set; } = [];
 
     private TimeSpan Now => _time.GetElapsedTime(_origin);
 
@@ -203,7 +208,22 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
             device.Executor = null;
             device.Places = 0;
         }
-        foreach (var executor in _pool.Executors)
+        var executors = _pool.Executors;
+        if (!executors.Any(executor => Array.Exists(_devices, device => device is { IsStandIn: false, State: EmbeddingDeviceState.Active } && device.Id == executor.DeviceId)))
+        {
+            // None of the plan is there, for example because a limit forbids them all: the pool may have put another one in their place.
+            _devices =
+            [
+                .. _devices,
+                .. executors.Select(executor => executor.DeviceId).Distinct(StringComparer.Ordinal)
+                    .Where(id => !Array.Exists(_devices, device => device.Id == id)).Select(id => new Device(id, _batchTexts) { IsStandIn = true }),
+            ];
+        }
+        else
+        {
+            executors = [.. executors.Where(executor => Array.Exists(_devices, device => !device.IsStandIn && device.Id == executor.DeviceId))];
+        }
+        foreach (var executor in executors)
         {
             // A device that failed stays out for this run, also when the pool opens it again: so a run cannot go on failing for ever.
             if (Array.Find(_devices, planned => planned.Id == executor.DeviceId) is { Executor: null, State: EmbeddingDeviceState.Active } device)
@@ -652,11 +672,8 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
 
     private void PublishDevices()
     {
-        if (_options.Events is not { } events)
-        {
-            return;
-        }
         var statuses = _pool.Devices;
+        var work = new List<EmbeddingDeviceWork>();
         foreach (var device in _devices)
         {
             var state = device.State != EmbeddingDeviceState.Active
@@ -664,8 +681,13 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
                 : statuses.FirstOrDefault(status => status.DeviceId == device.Id)?.State ?? (device.WasThere ? device.State : (EmbeddingDeviceState?)null);
             if (state is { } known)
             {
-                events.Publish(new EmbeddingDeviceMeasured(device.Id, device.Passages, device.Tokens, device.Busy, known));
+                work.Add(new EmbeddingDeviceWork(device.Id, device.Passages, device.Tokens, device.Busy, known));
             }
+        }
+        DeviceWork = work.AsReadOnly();
+        foreach (var device in work)
+        {
+            _options.Events?.Publish(new EmbeddingDeviceMeasured(device.DeviceId, device.Passages, device.Tokens, device.Busy, device.State));
         }
     }
 
@@ -684,6 +706,9 @@ internal sealed class EmbeddingDispatcherRun : IAsyncDisposable
         public string Id { get; } = id;
 
         public int MaxTexts { get; } = maxTexts;
+
+        /// <summary>The plan does not name it.</summary>
+        public bool IsStandIn { get; init; }
 
         /// <summary>Null while the device is not in the pool.</summary>
         public IEmbeddingExecutor? Executor { get; set; }

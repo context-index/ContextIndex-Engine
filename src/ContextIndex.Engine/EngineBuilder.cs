@@ -51,6 +51,7 @@ public sealed class EngineBuilder
     private readonly List<IFactExtractor> _extractors = [];
     private IEmbeddingProvider? _embeddings;
     private bool _allowSpaceChange;
+    private IEmbeddingScheduler? _scheduler;
     private bool _used;
 
     private EngineBuilder(EngineOptions options) => _options = options;
@@ -157,6 +158,18 @@ public sealed class EngineBuilder
     }
 
     /// <summary>
+    /// Spreads the embedding after a run and in a rebuild over several devices (<see cref="CollectionEmbedderOptions.Scheduler"/>). It needs a provider
+    /// that can open them (<see cref="IEmbeddingPoolSource"/>), such as <c>OnnxEmbeddingProvider</c>; another one works as before. Queries do not
+    /// use the pool. Without this call there is none.
+    /// </summary>
+    public EngineBuilder UseEmbeddingScheduler(IEmbeddingScheduler scheduler)
+    {
+        ArgumentNullException.ThrowIfNull(scheduler);
+        _scheduler = scheduler;
+        return this;
+    }
+
+    /// <summary>
     /// Opens the store and marks the runs a dead process left behind as interrupted. The stores of a set open when they are needed.
     /// When this fails, the store is disposed.
     /// </summary>
@@ -193,7 +206,7 @@ public sealed class EngineBuilder
                 : await EngineStoreOpener.OpenAsync(
                     _store, new EngineStoreOpenOptions { Mode = _mode }, options.Indexing.Runner.Events, cancellationToken);
             await new IndexRunner(_journal, options.Indexing.Runner).RecoverStaleRunsAsync(cancellationToken);
-            return new IndexEngine(options, _store, opened, _stores, _journal, _embeddings, _allowSpaceChange);
+            return new IndexEngine(options, _store, opened, _stores, _journal, _embeddings, _allowSpaceChange, _scheduler);
         }
         catch
         {

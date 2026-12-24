@@ -11,7 +11,8 @@ namespace ContextIndex.Engine.Embeddings.Onnx;
 /// <summary>
 /// One model on one device: a native session, or one per shape of the device (<see cref="IExecutionProviderModule.Shapes"/>), with the names of
 /// its inputs and outputs. Safe to run from several threads. On a device
-/// whose sessions take turns (<see cref="IProviderLibraryDevice.Turn"/>), it waits for the turn.
+/// whose sessions take turns (<see cref="IProviderLibraryDevice.Turn"/>), it waits for the turn. It can have several users
+/// (<see cref="TryShare"/>); the last one frees it.
 /// </summary>
 internal sealed class ModelSession : IDisposable
 {
@@ -23,14 +24,20 @@ internal sealed class ModelSession : IDisposable
     /// <summary>One per shape, in their order; one alone for any shape.</summary>
     private readonly InferenceSession[] _sessions;
     private readonly SemaphoreSlim? _turn;
+
+    /// <summary>Held by the inference that runs, where a session runs one at a time: the users do not know of each other.</summary>
+    private readonly SemaphoreSlim? _exclusive;
     private readonly OnnxEmbeddingModel _model;
     private readonly int _padId;
     private readonly string[] _inputs;
     private readonly string _output;
+    private int _users = 1;
 
-    private ModelSession(InferenceSession[] sessions, EmbeddingInputShape[]? shapes, OnnxEmbeddingModel model, int padId, SemaphoreSlim? turn)
+    private ModelSession(
+        InferenceSession[] sessions, EmbeddingInputShape[]? shapes, OnnxEmbeddingModel model, int padId, SemaphoreSlim? turn, bool concurrent)
     {
         _sessions = sessions;
+        _exclusive = concurrent ? null : new SemaphoreSlim(1, 1);
         Shapes = shapes;
         _turn = turn;
         _model = model;
@@ -76,7 +83,7 @@ internal sealed class ModelSession : IDisposable
                     sessions.Add(open(FixedShapes.Device(device, inputs, shape), graph));
                 }
             }
-            return new ModelSession([.. sessions], shapes, model, padId, turn);
+            return new ModelSession([.. sessions], shapes, model, padId, turn, device.AllowsConcurrentRuns);
         }
         catch
         {
@@ -239,15 +246,23 @@ internal sealed class ModelSession : IDisposable
             using var options = new RunOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL };
             using var registration = cancellationToken.Register(static state => ((RunOptions)state!).Terminate = true, options);
             cancellationToken.ThrowIfCancellationRequested();
-            _turn?.Wait(cancellationToken);
+            _exclusive?.Wait(cancellationToken);
             try
             {
-                using var outputs = session.Run(options, _inputs, values, [_output]);
-                return Read(outputs[0], texts, size);
+                _turn?.Wait(cancellationToken);
+                try
+                {
+                    using var outputs = session.Run(options, _inputs, values, [_output]);
+                    return Read(outputs[0], texts, size);
+                }
+                finally
+                {
+                    _turn?.Release();
+                }
             }
             finally
             {
-                _turn?.Release();
+                _exclusive?.Release();
             }
         }
         catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
@@ -263,8 +278,31 @@ internal sealed class ModelSession : IDisposable
         }
     }
 
+    /// <summary>Its last user has left.</summary>
+    public bool IsFreed => Volatile.Read(ref _users) <= 0;
+
+    /// <summary>Adds a user, who disposes the session too. False: its last user has freed it.</summary>
+    public bool TryShare()
+    {
+        for (var users = Volatile.Read(ref _users); users > 0;)
+        {
+            var before = Interlocked.CompareExchange(ref _users, users + 1, users);
+            if (before == users)
+            {
+                return true;
+            }
+            users = before;
+        }
+        return false;
+    }
+
+    /// <summary>Call it once per user. The last one frees the session.</summary>
     public void Dispose()
     {
+        if (Interlocked.Decrement(ref _users) != 0)
+        {
+            return;
+        }
         foreach (var session in _sessions)
         {
             Close(session, _turn);
@@ -341,7 +379,7 @@ internal sealed record PooledDevice(IExecutionProviderModule Module, ModelSessio
     }
 }
 
-/// <summary>A loaded model: its tokenizer and its devices.</summary>
+/// <summary>A loaded model: its tokenizer and its devices. A pool has one of these per device.</summary>
 internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<PooledDevice> devices) : IDisposable
 {
     /// <summary>Free inference slots; calls that run at the same time share them.</summary>
@@ -366,6 +404,9 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
     /// <summary>The devices it was loaded for.</summary>
     public required DeviceChoice Choice { get; init; }
 
+    /// <summary>The one its sessions are registered for (<see cref="DeviceChoice.Sessions"/>).</summary>
+    public required SessionHolder Holder { get; init; }
+
     /// <summary>The vectors of the probe texts a device that takes over is compared with, when none are stored.</summary>
     public required float[]?[] Reference { get; init; }
 
@@ -383,6 +424,9 @@ internal sealed class LoadedModel(IEmbeddingTokenizer tokenizer, IReadOnlyList<P
 
     /// <summary>Why the device may not compute passages; null when it may.</summary>
     public EngineMessage? PassagesRefused { get; init; }
+
+    /// <summary>All its sessions.</summary>
+    public IEnumerable<ModelSession> Sessions => devices.SelectMany(device => device.MoreSessions.Prepend(device.Session));
 
     /// <summary>A free slot; null when every device was removed.</summary>
     public async ValueTask<PooledDevice?> RentAsync(CancellationToken cancellationToken)

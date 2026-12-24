@@ -23,11 +23,15 @@ ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.CollectionEmbedderOptio
 ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.Equals(ContextIndex.Engine.Embeddings.CollectionEmbedderOptions? other) -> bool
 ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?
 ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.Events.init -> void
+ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.Scheduler.get -> ContextIndex.Engine.Embeddings.IEmbeddingScheduler?
+ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.Scheduler.init -> void
 ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.TimeProvider.get -> System.TimeProvider!
 ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.TimeProvider.init -> void
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.<Clone>$() -> ContextIndex.Engine.Embeddings.CollectionEmbeddingResult!
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.CollectionEmbeddingResult() -> void
+ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingDeviceWork!>!
+ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Devices.init -> void
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Embedded.get -> long
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Embedded.init -> void
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Equals(ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? other) -> bool
@@ -39,6 +43,21 @@ ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Reused.get -> long
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Reused.init -> void
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Tokens.get -> long
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Tokens.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingDeviceWork!
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.Busy.get -> System.TimeSpan
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.Busy.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.Deconstruct(out string! DeviceId, out long Passages, out long Tokens, out System.TimeSpan Busy, out ContextIndex.Engine.Embeddings.EmbeddingDeviceState State) -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.DeviceId.get -> string!
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.DeviceId.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.EmbeddingDeviceWork(string! DeviceId, long Passages, long Tokens, System.TimeSpan Busy, ContextIndex.Engine.Embeddings.EmbeddingDeviceState State) -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.Equals(ContextIndex.Engine.Embeddings.EmbeddingDeviceWork? other) -> bool
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.Passages.get -> long
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.Passages.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.State.get -> ContextIndex.Engine.Embeddings.EmbeddingDeviceState
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.State.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.Tokens.get -> long
+ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.Tokens.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingModelCost
 ContextIndex.Engine.Embeddings.EmbeddingModelCost.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingModelCost!
 ContextIndex.Engine.Embeddings.EmbeddingModelCost.Deconstruct(out ContextIndex.Engine.Embeddings.EmbeddingPrecision Precision) -> void
@@ -119,6 +138,7 @@ ContextIndex.Engine.EngineBuilder.AddAnalyzers(System.Collections.Generic.IEnume
 ContextIndex.Engine.EngineBuilder.AddFactExtractors(System.Collections.Generic.IEnumerable<ContextIndex.Engine.Facts.IFactExtractor!>! extractors) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.OpenAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.IndexEngine!>
 ContextIndex.Engine.EngineBuilder.UseEmbeddings(ContextIndex.Engine.Embeddings.IEmbeddingProvider! provider, bool allowSpaceChange = false) -> ContextIndex.Engine.EngineBuilder!
+ContextIndex.Engine.EngineBuilder.UseEmbeddingScheduler(ContextIndex.Engine.Embeddings.IEmbeddingScheduler! scheduler) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseEvents(ContextIndex.Engine.Events.IEngineEventSink! events) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseResourceBudget(ContextIndex.Engine.Resources.IResourceBudget! budget) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseRunJournal(ContextIndex.Engine.Runs.IRunJournal! journal) -> ContextIndex.Engine.EngineBuilder!
@@ -806,6 +826,9 @@ override ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.ToString() -> 
 override ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.ToString() -> string!
+override ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.ToString() -> string!
 override ContextIndex.Engine.Embeddings.EmbeddingModelCost.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.EmbeddingModelCost.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.EmbeddingModelCost.ToString() -> string!
@@ -943,6 +966,8 @@ static ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.operator !=(Cont
 static ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.operator ==(ContextIndex.Engine.Embeddings.CollectionEmbedderOptions? left, ContextIndex.Engine.Embeddings.CollectionEmbedderOptions? right) -> bool
 static ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.operator !=(ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? left, ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? right) -> bool
 static ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.operator ==(ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? left, ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.operator !=(ContextIndex.Engine.Embeddings.EmbeddingDeviceWork? left, ContextIndex.Engine.Embeddings.EmbeddingDeviceWork? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.operator ==(ContextIndex.Engine.Embeddings.EmbeddingDeviceWork? left, ContextIndex.Engine.Embeddings.EmbeddingDeviceWork? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingModelCost.operator !=(ContextIndex.Engine.Embeddings.EmbeddingModelCost? left, ContextIndex.Engine.Embeddings.EmbeddingModelCost? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingModelCost.operator ==(ContextIndex.Engine.Embeddings.EmbeddingModelCost? left, ContextIndex.Engine.Embeddings.EmbeddingModelCost? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingProviderExtensions.ToQueryEmbedder(this ContextIndex.Engine.Embeddings.IEmbeddingProvider! provider) -> ContextIndex.Engine.Searching.QueryEmbedder!

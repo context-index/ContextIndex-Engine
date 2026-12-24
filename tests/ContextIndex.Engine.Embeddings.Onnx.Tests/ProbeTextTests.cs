@@ -151,6 +151,8 @@ public sealed class ProbeTextTests : IDisposable
         await using var provider = new OnnxEmbeddingProvider(TestModel.Definition, _files.Source, new OnnxEmbeddingOptions
         {
             Devices = [_gpu, ExecutionProviders.Cpu], DeviceUse = use, ProbeVectors = _probes, ImportedProbes = record, DeviceLoss = EmbeddingDeviceLoss.UseNextDevice,
+            // With more the processor takes all four texts below, and nothing runs on the lost device.
+            Parallelism = 1,
         });
         Assert.Null((await PassageAsync(provider, "abc")).Error);
         Assert.Equal((EmbeddingDeviceState.Active, DeviceVectorReference.Imported), (provider.Devices[0].State, provider.Devices[0].Reference!.Value));

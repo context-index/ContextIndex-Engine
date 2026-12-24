@@ -43,7 +43,10 @@ public interface IEmbeddingExecutor
 /// </summary>
 public interface IEmbeddingPool : IAsyncDisposable
 {
-    /// <summary>The devices that work now. It must return at once and may be read from any thread.</summary>
+    /// <summary>
+    /// The devices that work now. It must return at once and may be read from any thread. While none of the devices that were asked for can work for
+    /// now, for example because a limit forbids them, the pool may have another one that stands in for them.
+    /// </summary>
     IReadOnlyList<IEmbeddingExecutor> Executors { get; }
 
     /// <summary>All devices that were tried, with what came of them.</summary>
@@ -100,7 +103,7 @@ public sealed record EmbeddingPoolDeviceUse(string DeviceId)
 /// <summary>What a scheduler decides before a run.</summary>
 /// <param name="Devices">
 /// The devices that work, at least one. Where two of them are equally suitable for a batch, the first one gets it. A device of the pool that is
-/// not listed gets no work.
+/// not listed gets work only while none of the listed ones is in the pool: it stands in for them.
 /// </param>
 public sealed record EmbeddingPoolPlan(IReadOnlyList<EmbeddingPoolDeviceUse> Devices)
 {
