@@ -369,19 +369,36 @@ public sealed class EmbeddingDispatcherPlanTests
     {
         var clock = new VirtualTimeProvider();
         var (devices, route) = TwoSlowOnes();
+        var fast = devices[2];
+        var due = TimeSpan.FromSeconds(3);
         var scheduler = new TestScheduler(route)
         {
-            OnRepeat = request => request.Batches[0].Elapsed < TimeSpan.FromSeconds(3) ? EmbeddingRepeat.NotBefore(TimeSpan.FromSeconds(3)) : EmbeddingRepeat.On(0, "fast"),
+            // The time that is left, not the whole time: anything that happens in the run makes it ask again earlier, and the wait counts from there.
+            OnRepeat = request => request.Batches[0].Elapsed < due ? EmbeddingRepeat.NotBefore(due - request.Batches[0].Elapsed) : EmbeddingRepeat.On(0, "fast"),
         };
         var plan = Plan(2, "s1", "s2", "fast") with { RepeatLastBatches = true };
-        var run = RunAsync(Dispatcher(plan, new TestPool(devices), scheduler, new() { TimeProvider = clock }), new TestWork(6));
+        var dispatcher = Dispatcher(plan, new TestPool(devices), scheduler, new() { TimeProvider = clock });
+        var run = RunAsync(dispatcher, new TestWork(6));
         await UntilAsync(() => scheduler.RepeatRequests.Any(request => request.Devices[2].Running == 0) && clock.ActiveTimers == 1);
-        clock.Advance(TimeSpan.FromSeconds(2.9));
-        await Task.Delay(30, Token);
-        Assert.Single(devices[2].Calls);
-        clock.Advance(TimeSpan.FromSeconds(0.1));
+        var early = TimeSpan.FromSeconds(2.9);
+        clock.Advance(early);
+        // Something happens in between, on every machine and not only on a busy one.
+        dispatcher.ChangePlan(plan);
+        await UntilAsync(() => scheduler.RepeatRequests.Any(request => request.Batches[0].Elapsed == early));
+        Assert.Single(fast.Calls);
+        clock.Advance(due - early);
+        while (!run.IsCompleted)
+        {
+            // The loop may have set its timer while or after the clock moved. It is then due up to the rest of the wait later, never the whole wait.
+            if (clock.ActiveTimers > 0)
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(1));
+                Assert.InRange(TimeSpan.FromTicks(clock.GetTimestamp()), due, due + (due - early) + TimeSpan.FromMilliseconds(20));
+            }
+            await Task.Delay(2, Token);
+        }
         AssertEachOnce(6, await run);
-        Assert.Equal(3, devices[2].Calls.Count);
+        Assert.Equal(3, fast.Calls.Count);
     }
 
     [Fact(Timeout = Limit)]
