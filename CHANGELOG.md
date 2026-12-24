@@ -156,12 +156,18 @@ New public API, no change of existing signatures, stored data or schema versions
   All sessions on WebGPU take turns, also those of a device from `ExecutionProviders.Provider`. `docs/PACKAGES.md`, "WebGPU".
 - Graphs in memory (`ContextIndex.Engine.Embeddings.Onnx`): a second constructor of `ModelGraphLease` takes a graph as bytes whose weights stay in the
   files of the model, so an `IModelGraphSource` writes nothing into a shared folder and copies no weights. `docs/PACKAGES.md`, "Search by meaning".
-- Several devices for one index run, first part. `ContextIndex.Engine.Abstractions` has the contracts of a device pool (`IEmbeddingExecutor`,
+- Several devices for one index run. `ContextIndex.Engine.Abstractions` has the contracts of a device pool (`IEmbeddingExecutor`,
   `IEmbeddingPool`, `IEmbeddingPoolSource`) and of its scheduler (`IEmbeddingScheduler`). `ContextIndex.Engine` has `EmbeddingDispatcher`, which gives
   batches of passages to free devices, moves the batch of a lost device to another one and returns every passage exactly once with bounded memory,
   and the schedulers `EmbeddingSchedulers.AllDevices` and `Only`. New events: `EmbeddingDeviceMeasured` and `EmbeddingSchedulerIssue`; new code:
-  `EmbeddingSchedulerFailed`. A pool is never the default. `OnnxEmbeddingProvider` and `CollectionEmbedder` do not use one yet; until then it is
-  for devices of an application. `docs/PACKAGES.md`, "Several devices".
+  `EmbeddingSchedulerFailed`. `docs/PACKAGES.md`, "Several devices".
+- `EngineBuilder.UseEmbeddingScheduler` and `CollectionEmbedderOptions.Scheduler` (`ContextIndex.Engine`) spread an index run over several devices, and
+  `OnnxEmbeddingProvider` opens them (`ListPoolDevicesAsync`, `OpenPoolAsync`; `ContextIndex.Engine.Embeddings.Onnx`). A pool is never the
+  default: without a scheduler everything works as before. Every device has its own copy of the model and is checked like any other; a lost one
+  gives its passages to the others. `CollectionEmbeddingResult.Devices` says what each device did, and `SpeedSamples` gets one sample per device. A weak
+  device can make a run slower: `docs/MEASUREMENTS.md`. No index rebuild is required.
+- Fixed (`ContextIndex.Engine.Embeddings.Onnx`): with `EmbeddingDeviceLoss.UseNextDevice` and several inferences at the same time, a passage could get
+  `EmbeddingTextFailed` instead of moving to the next device when the GPU was lost. It stayed pending, so the next run gave it its vector.
 - Models of your own (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingModelReader.ReadAsync` reads the definition of an embedding model from its own
   files: vector length, pooling, prefixes, token limit and weight files. Each `EmbeddingModelFinding` says whether a value was read or assumed, or why
   the model cannot work. A model with assumed values is usable. The files are read as data within limits; nothing is run or downloaded.

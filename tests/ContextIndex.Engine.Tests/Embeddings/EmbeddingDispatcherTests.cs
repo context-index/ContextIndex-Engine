@@ -185,13 +185,25 @@ public sealed class EmbeddingDispatcherTests
         });
         pool = new TestPool([planned], joining: true);
         var dispatcher = Dispatcher(Plan(1, "a"), pool, options: new() { Events = events });
-        // One item at a time: the change of the pool is seen before the next one.
-        var work = new TestWork(40) { Before = (_, token) => Task.Delay(5, token) };
+        // One item at a time: the change of the pool is seen before the next one. From the twentieth on the device of the plan is back.
+        var callsBefore = 0;
+        var work = new TestWork(40)
+        {
+            Before = async (item, token) =>
+            {
+                await Task.Delay(5, token);
+                if (item == 20)
+                {
+                    await UntilAsync(() => planned.Calls.Count >= 3);
+                    callsBefore = standIn.Calls.Count;
+                }
+            },
+        };
 
         AssertEachOnce(40, await RunAsync(dispatcher, work));
 
-        Assert.InRange(standIn.Calls.Count, 3, 35);
-        Assert.InRange(planned.Calls.Count, 3, 37);
+        Assert.InRange(callsBefore, 3, 18);
+        Assert.Equal(callsBefore, standIn.Calls.Count);
         // It joined together with the device of the plan.
         Assert.Empty(late.Calls);
         Assert.Equal(["a", "other"], events.OfType<EmbeddingDeviceMeasured>().Select(device => device.DeviceId));

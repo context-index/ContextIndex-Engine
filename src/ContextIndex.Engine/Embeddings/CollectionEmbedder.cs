@@ -37,7 +37,8 @@ public sealed record CollectionEmbedderOptions
     /// Spreads a run over several devices, when the provider can open them (<see cref="IEmbeddingPoolSource"/>), for example
     /// <see cref="EmbeddingSchedulers.AllDevices"/>. It is asked for a plan before every run that has passages to embed; without a plan the run works
     /// as without a scheduler. Vectors are then stored batch by batch, and the store still has one caller at a time. Each device has a copy of
-    /// the model, and a weak one can make a run slower: measure it. Null (the default): no pool.
+    /// the model, and a weak one can make a run slower: measure it. A plan without
+    /// <see cref="EmbeddingPoolPlan.BatchTexts"/> gets the <see cref="IEmbeddingProvider.PreferredBatchSize"/> of the provider. Null (the default): no pool.
     /// </summary>
     public IEmbeddingScheduler? Scheduler { get; init; }
 
@@ -212,7 +213,9 @@ public sealed class CollectionEmbedder
         try
         {
             var plan = await scheduler.PlanAsync(new EmbeddingPoolRequest(_provider.Space.ModelId, pending, devices), cancellationToken);
-            return plan is { Devices.Count: > 0 } ? plan : null;
+            // Small batches cost a GPU half its speed, and only the provider knows which size suits its devices.
+            return plan is { Devices.Count: > 0 }
+                ? plan with { BatchTexts = plan.BatchTexts ?? Math.Clamp(_provider.PreferredBatchSize, 1, MaxPageSize) } : null;
         }
         catch (Exception exception)
         {

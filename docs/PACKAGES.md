@@ -647,9 +647,25 @@ Windows (see the README of the package). A provider library can have telemetry o
 An index run can use the processor, GPUs and NPUs at the same time. `EmbeddingDispatcher` (in `Engine`) forms batches, gives each one to a free
 device and returns the vectors as they finish, so a fast device never waits for a slow one. The contracts are in `Abstractions`.
 
-**A pool is never the default.** Nothing in the engine uses one unless the application gives it a scheduler. In this version the dispatcher works
-with devices of the application only: `OnnxEmbeddingProvider` does not open a pool yet, and `CollectionEmbedder` has no option for one. A weak
-device can also make a run slower than the best one alone: measure it.
+**A pool is never the default.** Nothing in the engine uses one unless the application gives it a scheduler:
+
+```csharp
+var provider = new OnnxEmbeddingProvider(model, source, new OnnxEmbeddingOptions
+{
+    Devices = [ExecutionProviders.DirectMlAdapter(discreteId), ExecutionProviders.DirectMlAdapter(integratedId)],
+});
+await using var engine = await EngineBuilder.Create().UseStore(store).UseEmbeddings(provider)
+    .UseEmbeddingScheduler(EmbeddingSchedulers.AllDevices)
+    .OpenAsync();
+```
+
+The scheduler is used for the embedding after a run and in a rebuild. Without `IndexEngine`, set `CollectionEmbedderOptions.Scheduler`. Queries never use a
+pool, and `IndexBuilder` has no option for one. `CollectionEmbeddingResult.Devices` says what each device did.
+
+**When it is worth it.** A pool pays when the devices have a similar speed and the run is long enough: each device loads its own copy of the model first. A
+weak device can make a run slower than the best one alone: it keeps the last batches while the fast one is idle, and the processor also prepares
+the work of the GPUs. Leave it out with `EmbeddingSchedulers.Only`, and measure on the computer of the user: [MEASUREMENTS.md](MEASUREMENTS.md#several-devices-in-one-index-run)
+has an example of both: an integrated GPU and the processor were 12 % faster together, while a fast GPU took twice as long with the processor beside it.
 
 | Part | Job |
 |---|---|
@@ -687,7 +703,8 @@ if (plan is { Devices.Count: > 0 })
 - Cancelling, or leaving the loop, cancels the running batches and waits for the devices. A device that ignores its token holds up the end. What the
   caller stored stays, and the rest is still pending.
 
-**The plan.** `BatchTexts` (default 32, at most 1,000) is the size of the batches, and `MaxBatchTexts` a smaller one for single devices. With
+**The plan.** `BatchTexts` (at most 1,000) is the size of the batches. Without a value it is 32, and in an index run of the engine the
+`PreferredBatchSize` of the provider, because small batches slow a GPU down. `MaxBatchTexts` is a smaller one for single devices. With
 `RepeatLastBatches`, a free device also computes the last batches of a slower one at the end of a run; the first result counts, the other attempt is
 cancelled.
 
@@ -697,6 +714,19 @@ busy device, for at most 2 seconds. The engine sets no time limit for the schedu
 
 **An executor of your own** finds out itself whether a text or the device is to blame, for example with a short text that is known to work. It returns
 an error for the text and throws for the device. All devices of a pool must compute the same vectors; the pool checks that before it lists a device.
+
+**The pool of `OnnxEmbeddingProvider`** has the devices of `OnnxEmbeddingOptions.Devices`, whatever `DeviceUse` says:
+
+- They are opened one after the other in the order of the plan, and the run begins with the first one. Put a device that needs long to open at the end.
+- Each device is checked as at every load. One that differs from the stored vectors or from the first device of the pool is left out;
+  `DeviceVectorDecision.UseAndMark` lets it work only alone, and `QueriesOnly` never. Set `ProbeVectors`: without them only the devices of one pool are compared.
+- The pool and the provider share the session of a device, so the weights are not loaded twice for queries during a run. After the run the devices stay
+  for the next one, until `UnloadAfter`, `Unload` or `ChangeDevices`.
+- A lost device leaves the pool, and its passages go to the others, whatever `DeviceLoss` says. With `UseNextDevice` the next run does not try it again
+  before `Unload` or `ChangeDevices`; otherwise it does.
+- When the budget forbids GPUs or NPUs during a run, those devices finish their batches and are closed; they come back when they are allowed. The pool looks once a
+  second. While every device of the plan is forbidden, the processor stands in.
+- `MemoryBudgetBytes` holds for all devices together, but not for the copies of the model. `SpeedSamples` gets one sample per device and run.
 
 ## Choosing a graphics adapter
 
@@ -1015,9 +1045,9 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowG
 | Who | Pause | `MaxThreads` | `MaxMemoryBytes` | `AllowGpu`, `AllowNpu` = false | `Background` |
 |---|---|---|---|---|---|
 | `IndexPipeline` and rebuilds (`IndexPipelineOptions.Budget`, `EngineBuilder.UseResourceBudget`) | before every source and every document; the documents read so far are committed first | met already: one document at a time | a batch is written when its passages hold this many bytes (default 8,000,000) | uses neither | no change |
-| `CollectionEmbedder` (`CollectionEmbedderOptions.Budget`; the engine passes its own) | before every page | met already: one call at a time | the provider's | the provider's | the provider's |
+| `CollectionEmbedder` (`CollectionEmbedderOptions.Budget`; the engine passes its own) | before every page; with a scheduler as `EmbeddingDispatcher`, and before the pool is opened | met already: one call at a time; with a scheduler as `EmbeddingDispatcher` | the provider's | the provider's | the provider's |
 | `EmbeddingDispatcher` (`EmbeddingDispatcherOptions.Budget`) | before every batch; the running ones go on | at most this many batches at the same time, on all devices together | the pool's | the pool's: it closes the devices of that kind | the pool's |
-| `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time | the estimated working memory stays within it too | the devices of that kind are left out; without another one the processor works. The model is loaded again at the next call when its devices change | passages at a thread priority below normal |
+| `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time, a pool on all its devices together | the estimated working memory stays within it too | the devices of that kind are left out; without another one the processor works. The model is loaded again at the next call when its devices change | passages at a thread priority below normal |
 | `LlamaCppChatModel` | not yet | not yet | not yet | not yet | not yet |
 
 **GPU or NPU?** Without a value, `AllowNpu` follows `AllowGpu`. `new ResourceLimits { AllowGpu = false, AllowNpu = true }` leaves the GPU to other
@@ -2282,9 +2312,8 @@ id, a computer name as lease holder) gives the engine opaque ids, or maps them i
 |---|---|
 | `SqliteIndexStore.Events`, `PostgreSqlIndexStore.Events` | `FactSetsDiscarded` (why the stored facts of a collection were dropped) |
 | `EngineBuilder.UseEvents`, `IndexBuilder.UseEvents`, `IndexRunnerOptions.Events` | `StageMeasured` per stage of a run, then one `IndexRunFinished` (run id, state, wall time, `RunCounts`, reason code); `StageMeasured` per search; `RebuildRequired`, `IndexReset`, `StoreFeatureUnavailable`, `IndexingElsewhere`, `RebuildProgress`, `IndexSwapped` |
-| `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed); `EmbeddingLibraryChecked` before a provider library is loaded for a device (kind of the device, telemetry of the library) |
-| `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed) |
-| `EmbeddingDispatcherOptions.Events` | `EmbeddingDeviceMeasured` per device and run (passages, tokens, busy time, state) and `EmbeddingSchedulerIssue` |
+| `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed, device lost). The devices of a pool count as one load. `EmbeddingLibraryChecked` before a provider library is loaded for a device (kind of the device, telemetry of the library) |
+| `EmbeddingDispatcherOptions.Events`; `CollectionEmbedderOptions.Events` with a scheduler, so also the events of the engine | `EmbeddingDeviceMeasured` per device and run (passages, tokens, busy time, state) and `EmbeddingSchedulerIssue` |
 | `LlamaCppModelOptions.Events` | the same two for the weights of a chat model (`ModelKind.Chat`) |
 | `PdfAnalyzerOptions.Events` | `PdfHelperStarted` (time until ready) and `PdfHelperEnded` (reason, documents read, lifetime) for every helper process |
 | `ModelInstallerOptions.Events` | `ModelInstallFinished` |

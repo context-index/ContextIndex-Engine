@@ -56,6 +56,29 @@ call, when its vectors fit; name `ExecutionProviders.Cpu` last to have the proce
 Set `OnnxEmbeddingOptions.ProbeVectors`, so that the other device is compared with the vectors the index has. Details:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#search-by-meaning).
 
+## Several devices for one index run
+
+With a scheduler, an index run spreads its passages over the devices of the provider. It is off by default:
+
+<!-- snippet: params IndexStoreBase store, OnnxEmbeddingModel model, IEmbeddingModelSource source -->
+```csharp
+using ContextIndex.Engine;
+using ContextIndex.Engine.Embeddings;
+using ContextIndex.Engine.Embeddings.Onnx;
+
+await using var provider = new OnnxEmbeddingProvider(model, source, new OnnxEmbeddingOptions
+{
+    Devices = [ExecutionProviders.DirectMl(0), ExecutionProviders.DirectMl(1)],
+});
+await using var engine = await EngineBuilder.Create().UseStore(store).UseEmbeddings(provider)
+    .UseEmbeddingScheduler(EmbeddingSchedulers.AllDevices)
+    .OpenAsync();
+```
+
+Every device loads its own copy of the model. A device that is much slower than the others can make the run slower: measure it, and leave it out with
+`EmbeddingSchedulers.Only`. Details:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#several-devices).
+
 ## Below the provider
 
 An application that runs a model itself can use parts alone. The first two need no native library and load no model.

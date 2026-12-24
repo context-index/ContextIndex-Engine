@@ -4,7 +4,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Embedding runtime: pools, NPU, WebGPU, calibration, any model
 
-Status: open questions decided on 2026-12-23. Slices R1, R2, R4, R5, R7, R8, R10, R11 and R12 are implemented; the rest of this page is a proposal.
+Status: open questions decided on 2026-12-23. Slices R1, R2, R3, R4, R5, R7, R8, R10, R11 and R12 are implemented; the rest of this page is a proposal.
 
 Some things differ from the text below:
 
@@ -293,6 +293,22 @@ What the implementation (R2) decided where this page left it open:
   the free device would.
 - `EmbeddingSchedulerIssue` has an `EmbeddingSchedulerProblem`; the value `PlanFailed` is for the caller of `PlanAsync` (R3).
 - The run waits for a cancelled attempt before it ends, so the pool can be disposed afterwards.
+
+What the implementation (R3) decided where this page left it open:
+
+- The devices are opened one after the other in the order of the plan, not at the same time: two loads at once need twice the memory for a moment, and
+  the first device is the reference for the others.
+- The provider and its pools share the sessions of a device, with a count of users; the last user frees it. A session that runs one inference at a time does
+  so for all users together. After a run the devices stay for the next one, as long as the provider would keep its model.
+- A lost device leaves the pool in any case and frees its session at once. `DeviceLoss` only decides whether the next load tries it again.
+- A device that deviates works in a pool only alone and with `UseAndMark`. `QueriesOnly` is a refusal there, because a pool computes passages only.
+- When the budget forbids all devices of the plan, the processor stands in, also when the plan does not name it. The dispatcher gives a device
+  outside the plan work only while none of the plan is there.
+- `MaxThreads` limits the inferences of all devices of the pool together, not only the batches.
+- The speed of a device is measured over the time in which it had work. A paused run, a lost device and fewer than 8 passages give no sample.
+- A plan without `BatchTexts` gets the `PreferredBatchSize` of the provider. With the 32 of the dispatcher a fast GPU had half its speed.
+- An exception while the pool is opened ends the run like a failed load. Only a failed `PlanAsync` means a run without a pool.
+- `IndexBuilder` has no scheduler: this page names only `EngineBuilder`.
 
 ## 3. Provider libraries
 

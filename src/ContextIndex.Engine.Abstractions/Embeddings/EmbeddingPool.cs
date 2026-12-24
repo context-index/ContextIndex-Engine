@@ -107,7 +107,8 @@ public sealed record EmbeddingPoolDeviceUse(string DeviceId)
 /// </param>
 public sealed record EmbeddingPoolPlan(IReadOnlyList<EmbeddingPoolDeviceUse> Devices)
 {
-    /// <summary>Texts per batch, from 1 to 1,000; a value outside counts as the nearest one. Null: chosen by the dispatcher.</summary>
+    /// <summary>Texts per batch, from 1 to 1,000; a value outside counts as the nearest one. Null: chosen by the dispatcher, or in an index run
+    /// of the engine by <see cref="IEmbeddingProvider.PreferredBatchSize"/>.</summary>
     public int? BatchTexts { get; init; }
 
     /// <summary>Smaller batches for single devices, by <see cref="EmbeddingPoolDeviceUse.DeviceId"/>, for example for a slow one. At least 1.</summary>

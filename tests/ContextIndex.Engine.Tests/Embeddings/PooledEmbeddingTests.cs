@@ -180,6 +180,19 @@ public sealed class PooledEmbeddingTests : StoreTestBase<InMemoryStoreFactory>
     }
 
     [Theory]
+    [InlineData(null, 2)]
+    [InlineData(5, 5)]
+    public async Task The_provider_chooses_the_size_of_the_batches_unless_the_plan_does(int? planned, int expected)
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, Doc("a", Texts(20)));
+        var device = Executor("a");
+        var scheduler = new TestScheduler { Plan = _ => new EmbeddingPoolPlan([new EmbeddingPoolDeviceUse("a")]) { BatchTexts = planned } };
+        await RunAsync(store, new PoolProvider(device), new CollectionEmbedderOptions { Scheduler = scheduler });
+        Assert.All(device.Calls, call => Assert.Equal(expected, call.Texts.Count));
+    }
+
+    [Theory]
     [InlineData("no scheduler")]
     [InlineData("no plan")]
     [InlineData("empty plan")]

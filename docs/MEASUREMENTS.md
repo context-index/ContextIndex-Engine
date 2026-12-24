@@ -71,6 +71,33 @@ was cut, and no passage said which array it came from. CSV passages already name
 could be cut there. JSON Lines records are lines and were never cut; the structured passages are smaller because they are filled up to the
 target, not up to the maximum.
 
+## Several devices in one index run
+
+How measured: `CollectionEmbedder` over a store in memory, without a scheduler for a device alone and with `EmbeddingSchedulers.AllDevices` for several.
+Model: multilingual-e5-small with 16-bit weights (384 dimensions), made-up passages of 37 to 260 words (about 170 tokens). Three runs of each after a warm-up;
+the order of the rows is turned round every time. The table has the middle value and the range. A run contains the reading, the tokens, the vectors and the storing. The vectors of all rows are the same (cosine
+1.0000, first 300 passages).
+
+Machine (2026-12-24): AMD Ryzen AI 9 HX 370 (24 logical CPUs) with the integrated GPU Radeon 890M, NVIDIA GeForce RTX 5080 Laptop GPU, 32 GB RAM,
+Windows 11 (10.0.26300), .NET 11.0.0, DirectML with ONNX Runtime 1.24.4, on mains power.
+
+| Devices | Passages | Seconds (range) | Passages per second | Against the best one alone |
+|---|---:|---:|---:|---|
+| integrated GPU | 600 | 9.37 (9.32 to 9.50) | 64 | |
+| processor | 600 | 11.84 (11.18 to 11.87) | 51 | |
+| **integrated GPU and processor** | 600 | 8.36 (8.28 to 8.42) | 72 | **12 % faster** |
+| discrete GPU | 6,000 | 11.79 (11.55 to 12.72) | 509 | |
+| discrete and integrated GPU | 6,000 | 12.97 (11.00 to 15.62) | 463 | no gain; the ranges overlap |
+| discrete GPU | 3,000 | 6.46 (5.73 to 6.74) | 464 | |
+| discrete GPU and processor | 3,000 | 13.48 (13.20 to 13.90) | 223 | takes twice as long |
+| all three | 3,000 | 15.35 (12.89 to 15.75) | 195 | takes more than twice as long |
+
+- **Devices of similar speed gain.** Here the two were 64 and 51 passages per second. Together they reach less than the sum, because the integrated GPU
+  and the processor share memory and power.
+- **A device that is several times slower gains nothing**, and it can hold up the end of the run with its last batch.
+- **The processor slows a fast GPU down.** It also prepares the texts for the GPU, and when it computes itself, the GPU waits.
+- Not measured: two discrete GPUs, an NPU, a larger model.
+
 ## Deployment size of the SQLite store closure
 
 How measured: `ClosureTests.The_win_x64_deployment_size_of_the_sqlite_store_closure_is_measured` sums the engine assemblies of the
