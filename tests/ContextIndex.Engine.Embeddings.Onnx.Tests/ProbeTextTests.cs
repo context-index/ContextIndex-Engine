@@ -160,6 +160,12 @@ public sealed class ProbeTextTests : IDisposable
         // They also tell a lost device from a text it cannot compute.
         _gpu.Broken = true;
         Assert.All(await provider.EmbedAsync(["abc", "cba", "b", "a"], EmbeddingPurpose.Passage, Ct), result => Assert.Equal((null, "cpu"), (result.Error, result.DeviceId)));
+        // With several devices the processor can be faster and take all four. A call with one text has one worker, and the slots take turns.
+        for (var call = 0; call < 1000 && provider.Devices[0].State == EmbeddingDeviceState.Active; call++)
+        {
+            var result = await PassageAsync(provider, "abc");
+            Assert.Equal((null, "cpu"), (result.Error, result.DeviceId));
+        }
         Assert.Equal(EmbeddingDeviceState.Lost, provider.Devices[0].State);
     }
 
