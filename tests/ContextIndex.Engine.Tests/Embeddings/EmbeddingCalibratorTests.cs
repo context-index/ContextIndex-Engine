@@ -59,6 +59,7 @@ public sealed class EmbeddingCalibratorTests
     [InlineData("a slow moment of the whole computer", new[] { 20d, 5, 20 }, new[] { 10d, 2.5, 10 }, "a")]
     [InlineData("the medians lead, the rounds do not", new[] { 10d, 12, 30 }, new[] { 10d, 11.9, 11 }, null)]
     [InlineData("the rounds lead, the medians do not", new[] { 12d, 30, 12.5 }, new[] { 10d, 14, 13 }, null)]
+    [InlineData("a large lead in two rounds, but nearly equal medians", new[] { 13d, 9, 26 }, new[] { 10d, 12.9, 20 }, null)]
     [InlineData("two rounds are not enough", new[] { 20d, 20 }, new[] { 10d, 10 }, null)]
     [InlineData("no time was measured", new[] { 20d, 0, 20 }, new[] { 10d, 10, 10 }, null)]
     [InlineData("a large lead may lose one round of seven", new[] { 9d, 20, 20, 20, 20, 20, 20 }, new[] { 10d, 10, 10, 10, 10, 10, 10 }, "a")]

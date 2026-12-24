@@ -130,13 +130,9 @@ public static class EmbeddingCalibrator
     {
         double[] ratios = [.. speeds.Zip(others, (speed, other) => speed / other)];
         var enough = 1 + minLead;
-        var lead = Median(ratios);
-        if (lead < enough || Median(speeds) < Median(others) * enough)
-        {
-            return false;
-        }
-        var mayDisagree = lead > 1 + 4 * minLead ? Math.Max(1, ratios.Length / 4) : 0;
-        return ratios.Count(ratio => ratio < enough) <= mayDisagree;
+        // A narrow lead needs all rounds, so a median of the ratios below the lead never passes.
+        var mayDisagree = Median(ratios) > 1 + 4 * minLead ? Math.Max(1, ratios.Length / 4) : 0;
+        return Median(speeds) >= Median(others) * enough && ratios.Count(ratio => ratio < enough) <= mayDisagree;
     }
 
     /// <summary>The place of the median in a sorted list; of the two in the middle the lower one, so that it is always a measured value.</summary>
