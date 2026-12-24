@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Text.Json;
 using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Embeddings.Onnx.Tests;
@@ -159,7 +160,12 @@ public sealed class ImportedProbeTests : IDisposable
     public async Task Texts_the_tokenizer_cannot_encode_do_not_fit_and_do_not_block_the_load()
     {
         _policy.Inner = DeviceVectorPolicies.UseAndMarkBelow(0.999);
-        var record = new EmbeddingProbeRecord(["red", "\uD800"], [TestModel.Expected("red"), TestModel.Expected("blue")]);
+        // It has a token for every character of the engine's texts, and none for an unknown one.
+        var vocabulary = string.Concat(EmbeddingProbes.Texts).Distinct().Select((c, i) => (c, i)).ToDictionary(entry => entry.c.ToString(), entry => 4 + entry.i % 6);
+        await File.WriteAllTextAsync(
+            Path.Combine(_files.Folder, "tokenizer.json"),
+            $$"""{ "model": { "type": "BPE", "vocab": {{JsonSerializer.Serialize(vocabulary)}}, "merges": [] } }""", Ct);
+        var record = new EmbeddingProbeRecord(["red", "\u4E2D"], [TestModel.Expected("red"), TestModel.Expected("blue")]);
         await using var provider = Provider(record, store: true, ExecutionProviders.Cpu);
         Assert.True((await PassageAsync(provider)).Deviates);
         Assert.Equal(0, provider.Devices[0].StoredCosine);
