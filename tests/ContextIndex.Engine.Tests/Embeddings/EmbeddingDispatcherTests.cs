@@ -746,6 +746,8 @@ public sealed class EmbeddingDispatcherTests
         Assert.Equal((3, 6L, 0), (first.Texts, first.Characters, first.Holds));
         Assert.Equal<EmbeddingExecutorLoad>([new("a", EmbeddingDeviceKind.Cpu, 0, 1), new("b", EmbeddingDeviceKind.Gpu, 0, 2)], first.Devices);
         Assert.Equal(2, scheduler.Requests[2].RemainingPassages);
+        Assert.Equal(0, scheduler.Requests[2].QueuedPassages);
+        Assert.Equal(8, scheduler.Requests[2].UnfinishedPassages); // both devices compute three
         Assert.Equal([3, 3, 2], scheduler.Completions.Select(completion => completion.Texts).OrderDescending());
         Assert.All(scheduler.Completions, completion => Assert.Equal(completion.Texts, completion.Tokens));
     }

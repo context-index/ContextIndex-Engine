@@ -334,6 +334,24 @@ public sealed class FastDeviceSchedulerTests
         }
     }
 
+    [Fact]
+    public void A_new_plan_keeps_the_speeds_of_devices_whose_batches_keep_their_size()
+    {
+        var (run, _) = NewRun(256, "a", "b");
+        foreach (var id in (string[])["a", "b"])
+        {
+            Measure(run, id, 32, 1);
+            Assert.Equal(int.MaxValue, run.MaxTexts(id));
+        }
+        run.ChangePlan(Plan(256, "a", "b", "c"), 256);
+        Assert.Equal((int.MaxValue, 32), (run.MaxTexts("a"), run.MaxTexts("c")));
+        // Only b gets smaller batches. It is warm, so three batches are enough and not four.
+        run.ChangePlan(Plan(256, "a", "b") with { MaxBatchTexts = new Dictionary<string, int> { ["b"] = 128 } }, 256);
+        Assert.Equal((int.MaxValue, 32), (run.MaxTexts("a"), run.MaxTexts("b")));
+        Measure(run, "b", 32, 1, batches: 3);
+        Assert.Equal(int.MaxValue, run.MaxTexts("b"));
+    }
+
     [Theory]
     [InlineData(32L, false)] // the fast one is done with its batch and this one after 2 seconds; the slow one needs 2.5
     [InlineData(64L, true)]

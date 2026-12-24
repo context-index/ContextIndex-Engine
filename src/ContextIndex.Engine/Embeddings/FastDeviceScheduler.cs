@@ -62,6 +62,8 @@ internal sealed class FastDeviceRun(EmbeddingPoolPlan plan, int batchTexts, doub
 
     private readonly Dictionary<string, Device> _devices = new(StringComparer.Ordinal);
     private readonly long _origin = time.GetTimestamp();
+    private EmbeddingPoolPlan _plan = plan;
+    private int _batchTexts = batchTexts;
 
     /// <summary>Those that can take work, as of the last call of <see cref="Route"/>.</summary>
     private Device[] _present = [];
@@ -72,11 +74,25 @@ internal sealed class FastDeviceRun(EmbeddingPoolPlan plan, int batchTexts, doub
     private TimeSpan Now => time.GetElapsedTime(_origin);
 
     /// <summary>Not used: the plan is made before the run.</summary>
-    public ValueTask<EmbeddingPoolPlan?> PlanAsync(EmbeddingPoolRequest request, CancellationToken cancellationToken = default) => new(plan);
+    public ValueTask<EmbeddingPoolPlan?> PlanAsync(EmbeddingPoolRequest request, CancellationToken cancellationToken = default) => new(_plan);
+
+    /// <summary>
+    /// The run goes on with another plan. A device whose batches get another size is measured anew, because speeds of different sizes cannot be compared;
+    /// it is prepared already, so its next batch counts.
+    /// </summary>
+    public void ChangePlan(EmbeddingPoolPlan plan, int batchTexts)
+    {
+        (_plan, _batchTexts) = (plan, batchTexts);
+        foreach (var device in _devices.Values.Where(device => device.Size != SizeOf(device.Id)).ToList())
+        {
+            _devices[device.Id] = new Device(device.Id, SizeOf(device.Id)) { IsWarm = device.IsWarm };
+        }
+        _present = [];
+    }
 
     /// <summary>The most texts the next batch of a device may have.</summary>
     public int MaxTexts(string deviceId) =>
-        plan.Devices.Count > 1 && Find(deviceId) is { IsTried: false } ? TrialTexts : int.MaxValue;
+        _plan.Devices.Count > 1 && Find(deviceId) is { IsTried: false } ? TrialTexts : int.MaxValue;
 
     public EmbeddingRoute Route(EmbeddingRouteRequest request)
     {
@@ -199,11 +215,12 @@ internal sealed class FastDeviceRun(EmbeddingPoolPlan plan, int batchTexts, doub
     {
         if (!_devices.TryGetValue(id, out var device))
         {
-            var size = plan.MaxBatchTexts.TryGetValue(id, out var texts) ? Math.Clamp(texts, 1, batchTexts) : batchTexts;
-            _devices.Add(id, device = new Device(id, size));
+            _devices.Add(id, device = new Device(id, SizeOf(id)));
         }
         return device;
     }
+
+    private int SizeOf(string id) => _plan.MaxBatchTexts.TryGetValue(id, out var texts) ? Math.Clamp(texts, 1, _batchTexts) : _batchTexts;
 
     /// <summary>The speed of a device during one batch, all its batches at that time together.</summary>
     private readonly record struct Sample(double Texts, double Tokens);
