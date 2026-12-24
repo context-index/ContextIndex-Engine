@@ -36,6 +36,8 @@
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <!-- The test app that is packed as a Velopack app (scripts/test-packaged-pdf-helper.sh, which installs vpk of the same version) -->
+    <PackageVersion Include="Velopack" Version="1.2.161" />
     <!-- The native runtime, as a host adds it -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
   </ItemGroup>

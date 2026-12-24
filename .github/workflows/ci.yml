@@ -53,6 +53,33 @@ jobs:
       - name: Test
         run: dotnet test --solution ContextIndex.Engine.slnx -c Debug --no-build
 
+  # PdfHelperCommand.ThisApplication where apps need it: published as a single file, and packed with Velopack (AppImage, app bundle,
+  # portable folder). The build and test jobs only run it from a normal build.
+  packaged-pdf-helper:
+    name: PDF helper in a packaged app (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: macos-latest
+            rid: osx-arm64
+          - os: windows-latest
+            rid: win-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Publish, pack with Velopack and test
+        shell: bash
+        run: bash scripts/test-packaged-pdf-helper.sh ${{ matrix.rid }}
+
   webgpu:
     name: WebGPU on a software driver
     runs-on: ubuntu-latest

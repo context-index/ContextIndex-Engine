@@ -1,0 +1,19 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An application that is its own PDF helper (PdfHelperCommand.ThisApplication). HostAppTests starts it from its own output folder.
+       scripts/test-packaged-pdf-helper.sh publishes it as a single file and, with WithVelopack=true, packs it with Velopack. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ContextIndex.Engine.Analyzers.Pdf.HostApp</RootNamespace>
+    <DefineConstants Condition="'$(WithVelopack)' == 'true'">$(DefineConstants);VELOPACK</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Pdf\ContextIndex.Engine.Analyzers.Pdf.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WithVelopack)' == 'true'">
+    <PackageReference Include="Velopack" />
+  </ItemGroup>
+</Project>

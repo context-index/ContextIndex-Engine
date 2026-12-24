@@ -54,6 +54,7 @@ Not part of any package and not needed by applications.
 | Microsoft.Extensions.Hosting | MIT |
 | Microsoft.NET.Test.Sdk | MIT |
 | Microsoft.ML.OnnxRuntime | MIT |
+| Velopack, and its packaging tool vpk | MIT |
 | LLamaSharp.Backend.Cpu (with llama.cpp and ggml) | MIT |
 | xunit.v3, xunit.runner.visualstudio | Apache-2.0 |
 
