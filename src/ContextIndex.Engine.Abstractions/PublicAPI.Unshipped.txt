@@ -2756,3 +2756,32 @@ static ContextIndex.Engine.Chat.ChatTurn.operator !=(ContextIndex.Engine.Chat.Ch
 static ContextIndex.Engine.Chat.ChatTurn.operator ==(ContextIndex.Engine.Chat.ChatTurn? left, ContextIndex.Engine.Chat.ChatTurn? right) -> bool
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceNotPrepared = "EmbeddingDeviceNotPrepared" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingPreparationFailed = "EmbeddingPreparationFailed" -> string!
+ContextIndex.Engine.Storage.ValueProtectionOptions
+ContextIndex.Engine.Storage.ValueProtectionOptions.<Clone>$() -> ContextIndex.Engine.Storage.ValueProtectionOptions!
+ContextIndex.Engine.Storage.ValueProtectionOptions.Equals(ContextIndex.Engine.Storage.ValueProtectionOptions? other) -> bool
+ContextIndex.Engine.Storage.ValueProtectionOptions.ValueProtectionOptions() -> void
+override ContextIndex.Engine.Storage.ValueProtectionOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Storage.ValueProtectionOptions.GetHashCode() -> int
+override ContextIndex.Engine.Storage.ValueProtectionOptions.ToString() -> string!
+static ContextIndex.Engine.Storage.ValueProtectionOptions.Default.get -> ContextIndex.Engine.Storage.ValueProtectionOptions!
+static ContextIndex.Engine.Storage.ValueProtectionOptions.operator !=(ContextIndex.Engine.Storage.ValueProtectionOptions? left, ContextIndex.Engine.Storage.ValueProtectionOptions? right) -> bool
+static ContextIndex.Engine.Storage.ValueProtectionOptions.operator ==(ContextIndex.Engine.Storage.ValueProtectionOptions? left, ContextIndex.Engine.Storage.ValueProtectionOptions? right) -> bool
+ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectVectors.get -> bool
+ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectVectors.init -> void
+ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectMetaValues.get -> bool
+ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectMetaValues.init -> void
+ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectDocumentKeys.get -> bool
+ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectDocumentKeys.init -> void
+ContextIndex.Engine.Storage.IMemoryKeywordIndexStore
+ContextIndex.Engine.Storage.IMemoryKeywordIndexStore.KeepsKeywordIndexInMemory.get -> bool
+ContextIndex.Engine.Storage.IMemoryKeywordIndexStore.LoadKeywordIndexAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Storage.IMemoryKeywordIndexStore.UseKeywordTextReader(System.Func<string!, string?, string!>! readText) -> void
+ContextIndex.Engine.Storage.ValueProtectingIndexStore.Options.get -> ContextIndex.Engine.Storage.ValueProtectionOptions!
+ContextIndex.Engine.Storage.ValueProtectingIndexStore.Options.init -> void
+override ContextIndex.Engine.Storage.ValueProtectingIndexStore.Capabilities.get -> ContextIndex.Engine.Storage.StoreCapabilities!
+ContextIndex.Engine.Storage.IStoreValueCodec.Protect(System.ReadOnlySpan<byte> value, bool deterministic, string! context) -> byte[]!
+ContextIndex.Engine.Storage.IStoreValueCodec.Unprotect(System.ReadOnlySpan<byte> protectedValue, string! context) -> byte[]!
+ContextIndex.Engine.Storage.AesGcmStoreValueCodec.Protect(System.ReadOnlySpan<byte> value, bool deterministic, string! context) -> byte[]!
+ContextIndex.Engine.Storage.AesGcmStoreValueCodec.Unprotect(System.ReadOnlySpan<byte> protectedValue, string! context) -> byte[]!
+const ContextIndex.Engine.EngineMessageCodes.StoreProtectionMismatch = "StoreProtectionMismatch" -> string!
+const ContextIndex.Engine.EngineMessageCodes.StoreKeywordIndexMismatch = "StoreKeywordIndexMismatch" -> string!

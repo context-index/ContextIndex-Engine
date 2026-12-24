@@ -57,7 +57,7 @@ public sealed partial class SqliteIndexStore
         await using (facts)
         {
             await PrepareFactsAsync(facts, documents, cancellationToken);
-            var writer = new DocumentWriter(connection, transaction, facts);
+            var writer = new DocumentWriter(connection, transaction, facts, HasKeywordsInFile);
             await using (writer)
             {
                 foreach (var document in documents)
@@ -86,7 +86,7 @@ public sealed partial class SqliteIndexStore
         await using (facts)
         {
             await PrepareFactsAsync(facts, [document], cancellationToken);
-            var writer = new DocumentWriter(connection, transaction, facts);
+            var writer = new DocumentWriter(connection, transaction, facts, HasKeywordsInFile);
             await using (writer)
             {
                 var reason = await writer.WriteStreamedAsync(document, chunks, cancellationToken);
@@ -335,6 +335,10 @@ public sealed partial class SqliteIndexStore
         }
         await using var lease = await OpenReadAsync(cancellationToken);
         var connection = lease.Connection;
+        if (!HasKeywordsInFile)
+        {
+            return await SearchKeywordsInMemoryAsync(lease, query, phrases, cancellationToken);
+        }
         if (query.LeaveOutCommonTerms)
         {
             phrases = await WithoutCommonAsync(connection, phrases, cancellationToken);
@@ -535,10 +539,11 @@ public sealed partial class SqliteIndexStore
         private readonly FactWriter _facts;
         private readonly SqliteCommand _find;
         private readonly SqliteCommand _insertChunk;
-        private readonly SqliteCommand _insertFts;
+        // Null when the keyword index is in memory.
+        private readonly SqliteCommand? _insertFts;
         private readonly Dictionary<(string, string), long> _runs = [];
 
-        public DocumentWriter(SqliteConnection connection, SqliteTransaction transaction, FactWriter facts)
+        public DocumentWriter(SqliteConnection connection, SqliteTransaction transaction, FactWriter facts, bool hasKeywordsInFile)
         {
             _connection = connection;
             _transaction = transaction;
@@ -555,6 +560,10 @@ public sealed partial class SqliteIndexStore
             foreach (var name in new[] { "@d", "@o", "@t", "@st", "@h", "@ls", "@le", "@hp", "@p" })
             {
                 _insertChunk.Parameters.Add(new SqliteParameter { ParameterName = name });
+            }
+            if (!hasKeywordsInFile)
+            {
+                return;
             }
             _insertFts = Command(connection, "INSERT INTO chunks_fts(rowid, search_text) VALUES(@id, @st);", transaction);
             _insertFts.Parameters.Add("@id", SqliteType.Integer);
@@ -607,7 +616,10 @@ public sealed partial class SqliteIndexStore
         {
             await _find.DisposeAsync();
             await _insertChunk.DisposeAsync();
-            await _insertFts.DisposeAsync();
+            if (_insertFts is not null)
+            {
+                await _insertFts.DisposeAsync();
+            }
         }
 
         private async Task WriteFactsAsync(long documentId, IndexDocument document, CancellationToken cancellationToken)
@@ -671,7 +683,10 @@ public sealed partial class SqliteIndexStore
                 }
                 const string oldChunks = "SELECT id FROM chunks WHERE document_id = @id";
                 await _connection.ExecuteAsync($"DELETE FROM embeddings WHERE chunk_id IN ({oldChunks});", fields, _transaction);
-                await _connection.ExecuteAsync($"DELETE FROM chunks_fts WHERE rowid IN ({oldChunks});", fields, _transaction);
+                if (_insertFts is not null)
+                {
+                    await _connection.ExecuteAsync($"DELETE FROM chunks_fts WHERE rowid IN ({oldChunks});", fields, _transaction);
+                }
                 await _connection.ExecuteAsync("DELETE FROM chunks WHERE document_id = @id;", fields, _transaction);
                 await _connection.ExecuteAsync(
                     "UPDATE documents SET kind = @kind, content_hash = @hash, change_token = @token, title = @title, " +
@@ -714,6 +729,10 @@ public sealed partial class SqliteIndexStore
             p["@hp"].Value = chunk.HeadingPath is { } path ? JsonSerializer.Serialize(path, Json) : DBNull.Value;
             p["@p"].Value = chunk.Page is { } page ? page : DBNull.Value;
             var chunkId = Convert.ToInt64(await _insertChunk.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+            if (_insertFts is null)
+            {
+                return;
+            }
             _insertFts.Parameters["@id"].Value = chunkId;
             _insertFts.Parameters["@st"].Value = chunk.SearchText ?? chunk.Text;
             await _insertFts.ExecuteNonQueryAsync(cancellationToken);

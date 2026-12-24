@@ -203,3 +203,18 @@ ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.ListAsync(int limit = 1
 ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.DeleteAsync(string! conversationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.DeleteAllAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Store.Sqlite.SqliteKeywordIndexLocation
+ContextIndex.Engine.Store.Sqlite.SqliteKeywordIndexLocation.File = 0 -> ContextIndex.Engine.Store.Sqlite.SqliteKeywordIndexLocation
+ContextIndex.Engine.Store.Sqlite.SqliteKeywordIndexLocation.Memory = 1 -> ContextIndex.Engine.Store.Sqlite.SqliteKeywordIndexLocation
+ContextIndex.Engine.Store.Sqlite.SqliteOutdatedIndex
+ContextIndex.Engine.Store.Sqlite.SqliteOutdatedIndex.DatabasePath.get -> string!
+ContextIndex.Engine.Store.Sqlite.SqliteOutdatedIndex.SchemaVersion.get -> long
+ContextIndex.Engine.Store.Sqlite.SqliteOutdatedIndex.CopyToAsync(string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.KeywordIndex.get -> ContextIndex.Engine.Store.Sqlite.SqliteKeywordIndexLocation
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.KeywordIndex.init -> void
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.BeforeReset.get -> System.Func<ContextIndex.Engine.Store.Sqlite.SqliteOutdatedIndex!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>?
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.BeforeReset.init -> void
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SecureDelete.get -> bool
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SecureDelete.init -> void
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.TrustedSchema.get -> bool
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.TrustedSchema.init -> void
