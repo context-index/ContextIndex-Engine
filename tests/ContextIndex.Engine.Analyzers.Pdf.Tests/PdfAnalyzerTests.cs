@@ -219,9 +219,11 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
             PdfFile.Pages("First page", "", "Third page"), PdfFile.Pages(""), PdfFile.MarkedContents(1_000),
             PdfFile.Glyphs([["\u0628", "\u0627"]], rightToLeft: true), PdfFile.FormThatDrawsItself("Hello"),
             .. Enumerable.Range(0, 10).Select(i => PdfFile.Pages($"Page {i}", $"Second page {i}")),
+            // Real fonts: what the reader keeps of one file must not change the next.
+            .. Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "ArabicCorpus"), "*.pdf").Order(StringComparer.Ordinal).Select(File.ReadAllBytes),
         ];
         var reused = Analyzer(OneReusedHelper);
-        var once = Analyzer(new PdfAnalyzerOptions());
+        var once = Analyzer(new PdfAnalyzerOptions { MaxDocumentsPerHelper = 1 });
         foreach (var file in files)
         {
             var expected = await ReadAsync(once, file);
@@ -356,6 +358,22 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         await Task.Delay(TimeSpan.FromSeconds(1), Ct);
         Assert.Equal($"fake {after.Length}", (await ReadAsync(analyzer, after)).Text);
         Assert.Equal(3, analyzer.HelpersStarted);
+    }
+
+    [Fact]
+    public async Task By_default_a_helper_reads_32_documents()
+    {
+        var analyzer = Analyzer(new PdfAnalyzerOptions { MaxHelpers = 1 });
+        var time = new ManualTime();
+        analyzer.TimeProvider = time;
+        var file = PdfFile.Pages("x");
+        for (var i = 0; i < 33; i++)
+        {
+            await ReadAsync(analyzer, file);
+        }
+        Assert.Equal((2, 1), (analyzer.HelpersStarted, analyzer.IdleHelpers));
+        // The clock stands still otherwise, and the last helper would stay until the tests end.
+        time.Advance(PdfAnalyzer.IdleTime);
     }
 
     [Fact]

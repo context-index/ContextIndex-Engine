@@ -31,7 +31,7 @@ revision includes them.
 | 13 | 3.11 | When a document gets a password, its indexed text is removed: someone has just restricted it. |
 | 14 | 3.7 | The footnotes of a Word file are indexed, each after the paragraph or table that refers to it. Comments are not, because they are often internal. |
 | 15 | 3.7 | RTF stays out until an application needs it. |
-| 16 | 3.7, 3.11, section 9 question 5 | PDF is a package of its own and is read by PdfPig in a helper process, by default one process per document (`MaxDocumentsPerHelper` lets one process read several, opt-in). Memory, time, pages and output are limited from outside; a crash refuses only its document and ends its helper. |
+| 16 | 3.7, 3.11, section 9 question 5 | PDF is a package of its own and is read by PdfPig in a helper process, by default one process for up to 32 documents (`MaxDocumentsPerHelper`; 1 gives one process per document, for files that must not affect each other). The default was 1 at first: starting the helper costs about 450 ms, reading a short file a few milliseconds. Memory, time, pages and output are limited from outside; a crash refuses only its document and ends its helper. |
 | 17 | 4.1 | The helper is the assembly of the package itself, started with the .NET host of the app. The package ships no executable, no native file and no copy of PdfPig. Self-contained and single-file apps start themselves as the helper. |
 | 18 | 3.7 | The code that puts right-to-left text of a PDF page into reading order comes from ContextIndex (`PROVENANCE.md`). |
 

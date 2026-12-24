@@ -21,6 +21,13 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 
 ### Changes
 
+- **A PDF helper process reads up to 32 documents** (`ContextIndex.Engine.Analyzers.Pdf`): the default of
+  `PdfAnalyzerOptions.MaxDocumentsPerHelper` was 1. Starting a helper costs about 450 ms, reading a short file a few milliseconds; the time
+  for a small file falls from 451 ms to 17 ms (20-core Windows x64 computer). A helper that waits ends after 30 seconds, as before. Files read
+  by the same helper share its process: an application that indexes files of people who must not affect each other, such as a server with
+  uploads, sets `MaxDocumentsPerHelper = 1`.
+- `PdfHelperCommand.ThisApplication` is tested in CI on Linux and macOS too, published as a single file and packed with Velopack. A Velopack
+  app calls `PdfHelper.RunIfRequested` before `VelopackApp.Build().Run()`. `docs/PACKAGES.md`, "PDF".
 - Many collections in one PostgreSQL schema (`ContextIndex.Engine.Store.PostgreSql`): writes to different collections run at the same time. Only writes
   to the same collection wait for each other, and all wait for the few that concern the whole index. Before, one write at a time ran in the
   whole schema. `docs/LIMITS.md`, "Many collections in PostgreSQL".

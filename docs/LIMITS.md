@@ -42,7 +42,7 @@ bounded amount of time and memory. This page lists them with their defaults. MiB
 | `PdfAnalyzerOptions.MaxMemoryBytes` | 1 GiB for each helper process | the helper process ends, the document is refused |
 | `PdfAnalyzerOptions.MaxReadTime` | 1 minute | the helper process is ended, the document is refused |
 | `PdfAnalyzerOptions.MaxHelpers` | 2 | further documents wait |
-| `PdfAnalyzerOptions.MaxDocumentsPerHelper` | 1 (a new helper process for every document) | the helper process ends; a crash, a timeout, too much memory or an answer it was not asked for ends it at once |
+| `PdfAnalyzerOptions.MaxDocumentsPerHelper` | 32 (1: a new helper process for every document) | the helper process ends; a crash, a timeout, too much memory or an answer it was not asked for ends it at once |
 | `PdfAnalyzerOptions.MaxHelperLifetime` | 5 minutes | the helper process gets no new document and ends; one that waits 30 seconds without a document ends too |
 
 Fixed limits: the XML of an Office file may be nested 256 levels deep; a C# file may have 1,000 open brackets; a heredoc name in a Ruby

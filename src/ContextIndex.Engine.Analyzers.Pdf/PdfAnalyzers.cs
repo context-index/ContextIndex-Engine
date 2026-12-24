@@ -36,13 +36,14 @@ public sealed record PdfAnalyzerOptions
     public int MaxHelpers { get; init; } = 2;
 
     /// <summary>
-    /// Documents that one helper process reads, one after the other, before it ends. 1: a new process for every document. More save the
-    /// start of a process for every document, which costs much more than reading a short one. Every limit still holds for each document;
-    /// a helper that crashes, is ended for time or memory, or runs out of memory ends, and the next document gets a new one. A helper that
-    /// waits 30 seconds without a document ends, too. Documents read by the same helper share its process: use 1 when a file that took over
-    /// the reader must not be able to see or change the text of later files.
+    /// Documents that one helper process reads, one after the other, before it ends. The default is 32: starting a process and loading the
+    /// PDF reader costs much more than reading a short file, and with 32 files a helper this cost is nearly gone. 1: a new process for every
+    /// document. Every limit still holds for each document; a helper that crashes, is ended for time or memory, or runs out of memory ends,
+    /// and the next document gets a new one. A helper that waits 30 seconds without a document ends, too. Documents read by the same helper
+    /// share its process: set 1 when the files come from people who must not affect each other, as in a server that indexes uploads, because
+    /// a file that took over the reader could see or change the text of later files.
     /// </summary>
-    public int MaxDocumentsPerHelper { get; init; } = 1;
+    public int MaxDocumentsPerHelper { get; init; } = 32;
 
     /// <summary>A helper process that reads several documents gets no new one after this time; it then ends.</summary>
     public TimeSpan MaxHelperLifetime { get; init; } = TimeSpan.FromMinutes(5);
