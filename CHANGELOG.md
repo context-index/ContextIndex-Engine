@@ -32,6 +32,12 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   (`ContextIndex.Engine`) pass them on. Behind `ValueProtectingIndexStore` they find only whole words. `docs/PACKAGES.md`, "Search by words".
 - Common words (`ContextIndex.Engine`): `LeaveOutCommonTerms` of `HybridSearchOptions` and `StoreSetOptions` turns off that a hybrid search leaves them
   out, and `IsCommonTerm` lets the application name such words, for hybrid and keyword searches. The defaults search as before.
+- Embedding on several devices (`ContextIndex.Engine`): `EmbeddingDispatcher.ChangePlan` gives a run other devices and batch sizes while it goes on. The devices of
+  the earlier plan take over when all of the new one have failed. `EmbeddingDispatcherOptions.DeviceRetryDelay` lets a device that failed
+  try its batch once more. Both only when they are used. `docs/PACKAGES.md`, "Several devices".
+- Schedulers of an application (`ContextIndex.Engine.Abstractions`): `IEmbeddingScheduler.Repeat` chooses which of the last batches a free device computes as well;
+  by default the rule stays as it was. `EmbeddingRouteRequest` has `QueuedPassages` and `UnfinishedPassages`. New values of
+  `EmbeddingSchedulerProblem`: `RepeatFailed` and `RepeatInvalid`.
 - The order of equal scores is documented and tested: store id, document id, passage id.
 - Contract tests (`ContextIndex.Engine.Testing`): the required tests now check `KeywordQuery.PrefixTerms`. A store of your own that does not
   search them fails these tests until it does, or its factory says `IStoreFactory.FindsWordsByPrefix => false` when it finds whole words only.

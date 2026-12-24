@@ -463,6 +463,36 @@ public sealed class EmbeddingDispatcherPlanTests
         Assert.Throws<ArgumentException>(() => EmbeddingRepeat.On(0, ""));
     }
 
+    /// <summary>The example of docs/PACKAGES.md, "Several devices".</summary>
+    private static EmbeddingRepeat RepeatWhenItSavesAThird(EmbeddingRepeatRequest request)
+    {
+        var speeds = request.Devices.ToDictionary(device => device.DeviceId, device => device.PassagesPerSecond / device.MaxConcurrentBatches);
+        var free = request.Devices.Where(device => device.Running == 0 && device.PassagesPerSecond > 0).MaxBy(device => speeds[device.DeviceId]);
+        for (var i = 0; free is not null && i < request.Batches.Count; i++)
+        {
+            var batch = request.Batches[i];
+            var left = batch.Texts / speeds.GetValueOrDefault(batch.DeviceId) - batch.Elapsed.TotalSeconds;
+            if (left > 1.5 * batch.Texts / speeds[free.DeviceId])
+            {
+                return EmbeddingRepeat.On(i, free.DeviceId);
+            }
+        }
+        return EmbeddingRepeat.NotBefore(TimeSpan.FromMilliseconds(200));
+    }
+
+    [Theory]
+    [InlineData(6, 0)] // the slow device needs 4 of its 10 seconds more, the fast one 2
+    [InlineData(8, null)] // 2 seconds each
+    public void The_example_of_the_documentation_repeats_what_is_worth_it(int elapsed, int? repeated)
+    {
+        EmbeddingExecutorLoad Load(string id, int running, double? speed) => new(id, EmbeddingDeviceKind.Gpu, running, 1) { PassagesPerSecond = speed };
+        var answer = RepeatWhenItSavesAThird(new(
+            [new("slow", 10, 10, TimeSpan.FromSeconds(elapsed)), new("gone", 10, 10, TimeSpan.FromHours(1))],
+            [Load("slow", 1, 1), Load("fast", 0, 5), Load("new", 0, null)]));
+        Assert.Equal(repeated, answer.Batch);
+        Assert.Equal(repeated is null, answer.IsNone);
+    }
+
     // What a scheduler knows about the rest of the work.
 
     [Fact(Timeout = Limit)]

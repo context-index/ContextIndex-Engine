@@ -177,6 +177,19 @@ revision includes them.
 | K7 | Lists of stop words in the engine | None. They depend on the language and the subject, and the engine does not guess the language of a query. |
 | K8 | Order of equal scores | The order the engine had is now promised: store id, document id, passage id. An order by key or title would need another read before the page is cut. |
 
+## 2026-12-24: a plan that changes during an embedding run
+
+| # | Question | Decision |
+|---|---|---|
+| D1 | How a run gets another plan | `EmbeddingDispatcher.ChangePlan`, from any thread, for this run and later ones. The application knows when its devices are ready; a scheduler that is asked again and again would only guess. Without a call nothing changes. |
+| D2 | Another plan or another pool | Only another plan. A pool can already get devices during a run, and two pools in one dispatcher would need rules for ids, for the check of the vectors and for the end of the run. |
+| D3 | The devices of the earlier plan | They get no more work, but stay in reserve while the pool lists them, as every device outside the plan does. So a run goes on until the new devices are there, and after all of them have failed. They keep their batch size, because a larger one may not fit into their memory. |
+| D4 | A device that failed, named again by a new plan | It stays out until the run ends. Otherwise a run could fail for ever. |
+| D5 | A second try on the same device | `DeviceRetryDelay`, off by default: one more call after a fixed time, for devices behind a connection. A lost device does not try again, and neither does one that returns the wrong number of results. |
+| D6 | Where the rule for the last batches belongs | In the scheduler (`IEmbeddingScheduler.Repeat`, with a default). It has the speeds, and the engine already handles its mistakes. `RepeatLastBatches` stays the switch, so a scheduler alone cannot cause double work. |
+| D7 | The number of passages that are left | The dispatcher counts what it has read (`QueuedPassages`, `UnfinishedPassages`). It does not ask for a total: that can grow during a run, and the application knows it. |
+| D8 | `FastDevices` after a new plan | It keeps what it measured of a device with the same batch size and measures the others anew. |
+
 ## Proposals without a decision
 
 | Proposal | State |
