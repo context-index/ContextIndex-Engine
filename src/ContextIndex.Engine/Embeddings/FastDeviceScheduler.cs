@@ -187,7 +187,7 @@ internal sealed class FastDeviceRun(EmbeddingPoolPlan plan, int batchTexts, doub
         {
             return false;
         }
-        var faster = Array.FindAll(_present, other => other.TextsPerSecond > device.TextsPerSecond && !IsLeftOut(other));
+        var faster = Array.FindAll(_present, other => other.TextsPerSecond > device.TextsPerSecond);
         var perSecond = faster.Sum(other => other.TextsPerSecond);
         // The running batches count as if they had just begun, so a batch is held only when it is certain to be worth it.
         var rest = remaining + faster.Sum(other => (long)other.Running * other.Size);

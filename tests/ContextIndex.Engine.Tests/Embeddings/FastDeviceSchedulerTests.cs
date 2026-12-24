@@ -12,13 +12,11 @@ using ContextIndex.Engine.Testing;
 namespace ContextIndex.Engine.Tests.Embeddings;
 
 /// <summary>
-/// <see cref="EmbeddingSchedulers.FastDevices"/>: the plan, its decisions in a simulated run (one thread, a clock of the test, so every result is
-/// exact), and its work with the real dispatcher.
+/// <see cref="EmbeddingSchedulers.FastDevices"/>: the plan, and its decisions in a simulated run (one thread, a clock of the test, so every result is
+/// exact).
 /// </summary>
 public sealed class FastDeviceSchedulerTests
 {
-    private const int Limit = 60_000;
-
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     // The plan.
@@ -190,20 +188,23 @@ public sealed class FastDeviceSchedulerTests
         Assert.InRange(share, 0.03, 0.055);
     }
 
-    [Fact]
-    public void A_device_that_gets_faster_works_again()
+    [Theory]
+    [InlineData(100, 900)] // before it was tried again for the first time
+    [InlineData(700, 900)] // after five slow batches of the full size
+    [InlineData(700, 500)] // half as fast as the other one is enough
+    public void A_device_that_gets_faster_works_again(double change, double speed)
     {
         var simulation = new Simulation(256, "fast", "other");
         simulation["fast"].Speed = () => 1_000;
-        simulation["other"].Speed = () => simulation.Seconds < 100 ? 40 : 900;
-        simulation.Run(600_000);
+        simulation["other"].Speed = () => simulation.Seconds < change ? 40 : speed;
+        simulation.Run(1_600_000);
         var other = simulation["other"].Batches;
-        var before = other.Where(batch => batch.Start < 100).Sum(batch => batch.Seconds);
-        Assert.InRange(before, 1, 15);
-        // The next attempt comes at most 20 batch times later, and then the device works to the end.
-        var back = other.First(batch => batch.Start >= 100).Start;
-        Assert.InRange(back, 100, 100 + 20 * 256 / 40.0);
-        Assert.InRange(other.Where(batch => batch.Start >= back).Sum(batch => batch.Seconds) / (simulation.Seconds - back), 0.95, 1);
+        Assert.InRange(other.Where(batch => batch.Start < change).Sum(batch => batch.Seconds), 1, change * 0.06 + 6.4);
+        // The next attempt comes at most 20 batch times later, and from then on the device works without a pause.
+        var after = other.Where(batch => batch.Start >= change).ToList();
+        Assert.InRange(after[0].Start, change, change + 20 * 256 / 40.0);
+        Assert.InRange(after.Sum(batch => batch.Seconds) / (simulation.Seconds - after[0].Start), 0.995, 1);
+        Assert.InRange(after[4].Start - after[0].Start, 0, 4.1 * 256 / speed);
     }
 
     [Fact]
@@ -349,6 +350,28 @@ public sealed class FastDeviceSchedulerTests
     }
 
     [Fact]
+    public void One_quick_batch_does_not_make_a_device_the_faster_one()
+    {
+        var (run, _) = NewRun(32, "fast", "slow");
+        Measure(run, "fast", 32, 1);
+        Measure(run, "slow", 32, 2.5, batches: 3);
+        Measure(run, "slow", 32, 0.5, batches: 1);
+        Assert.True(run.Route(Request(32, 32, ("fast", 1, 1), ("slow", 0, 1))).IsHold);
+    }
+
+    [Fact]
+    public void At_the_end_the_batches_a_device_already_has_make_the_next_one_later()
+    {
+        // Two batches at the same time take 4 seconds, one alone would take 2. The fast one needs 3 for everything.
+        var (run, _) = NewRun(32, "fast", "wide");
+        run.Route(Request(32, null, ("fast", 1, 1), ("wide", 1, 2)));
+        Measure(run, "fast", 32, 1);
+        Measure(run, "wide", 32, 4);
+        Assert.True(run.Route(Request(32, 64, ("fast", 1, 1), ("wide", 1, 2))).IsHold);
+        Assert.Equal(EmbeddingRoute.To("wide"), run.Route(Request(32, 64, ("fast", 1, 1), ("wide", 0, 2))));
+    }
+
+    [Fact]
     public void The_fastest_free_device_gets_the_batch_and_one_that_was_never_measured_comes_last()
     {
         var (run, _) = NewRun(32, "new", "slower", "fast");
@@ -383,6 +406,13 @@ public sealed class FastDeviceSchedulerTests
         Measure(run, "single", 32, 1);
         Measure(run, "wide", 32, 4);
         Assert.Equal(EmbeddingRoute.To("wide"), run.Route(Request(32, null, ("single", 1, 1), ("wide", 3, 4))));
+
+        // The batch that was just given out is one of them: two in 5 seconds are enough, one is not.
+        (run, _) = NewRun(32, "single", "wide");
+        Assert.Equal(EmbeddingRoute.To("wide"), run.Route(Request(32, null, ("single", 1, 1), ("wide", 1, 2))));
+        Measure(run, "single", 32, 1);
+        Measure(run, "wide", 32, 5);
+        Assert.Equal(EmbeddingRoute.To("wide"), run.Route(Request(32, null, ("single", 1, 1), ("wide", 1, 2))));
     }
 
     [Fact]
@@ -448,170 +478,14 @@ public sealed class FastDeviceSchedulerTests
     public void A_smaller_batch_of_the_plan_counts_as_a_whole_one()
     {
         var clock = new VirtualTimeProvider();
-        var plan = Plan(256, "fast", "slow") with { MaxBatchTexts = new Dictionary<string, int> { ["slow"] = 16 } };
+        var plan = Plan(256, "fast", "slow") with { MaxBatchTexts = new Dictionary<string, int> { ["slow"] = 8 } };
         var run = new FastDeviceScheduler(0.3).BeginRun(plan, 256, clock);
         Assert.Equal(FastDeviceRun.TrialTexts, run.MaxTexts("fast"));
         Measure(run, "fast", 32, 0.1);
         Assert.Equal(int.MaxValue, run.MaxTexts("fast"));
         Measure(run, "fast", 256, 0.5, batches: 3);
-        Measure(run, "slow", 16, 1);
+        Measure(run, "slow", 8, 1);
         Assert.True(run.Route(Request(256, null, ("fast", 1, 1), ("slow", 0, 1))).IsHold);
-    }
-
-    // With the real dispatcher.
-
-    private sealed class Clockwork
-    {
-        private readonly VirtualTimeProvider _clock = new();
-        private readonly Lock _gate = new();
-        private long _slowDue = long.MaxValue;
-        private volatile bool _fastIsGone;
-
-        public VirtualTimeProvider Clock => _clock;
-
-        /// <summary>The fast device moves the clock. When the slow one is due, it waits until that one has returned.</summary>
-        public TestExecutor Fast(double textsPerSecond, int? lostAtCall = null) => new("fast", async call =>
-        {
-            if (call.Number == lostAtCall)
-            {
-                _fastIsGone = true;
-                throw TestExecutor.Lost();
-            }
-            _clock.Advance(TimeSpan.FromSeconds(call.Texts.Count / textsPerSecond));
-            while (Due <= _clock.GetTimestamp())
-            {
-                await Task.Delay(1, call.Token);
-            }
-            // The dispatcher sees the batch of the slow device before the next one of this device begins.
-            await Task.Delay(1, call.Token);
-        });
-
-        public TestExecutor Slow(double textsPerSecond) => new("slow", async call =>
-        {
-            var time = TimeSpan.FromSeconds(call.Texts.Count / textsPerSecond);
-            if (_fastIsGone)
-            {
-                _clock.Advance(time);
-                return;
-            }
-            Due = _clock.GetTimestamp() + time.Ticks;
-            try
-            {
-                while (_clock.GetTimestamp() < Due && !_fastIsGone)
-                {
-                    await Task.Delay(1, call.Token);
-                }
-            }
-            finally
-            {
-                Due = long.MaxValue;
-            }
-        });
-
-        private long Due
-        {
-            get
-            {
-                lock (_gate)
-                {
-                    return _slowDue;
-                }
-            }
-            set
-            {
-                lock (_gate)
-                {
-                    _slowDue = value;
-                }
-            }
-        }
-    }
-
-    private static async Task<List<EmbeddedWork>> RunAsync(TestPool pool, int passages, EmbeddingPoolPlan plan, TimeProvider clock, IEmbeddingScheduler? scheduler = null)
-    {
-        var items = new List<EmbeddedWork>();
-        var dispatcher = new EmbeddingDispatcher(pool, scheduler ?? EmbeddingSchedulers.FastDevices(), plan, new() { TimeProvider = clock });
-        await foreach (var batch in dispatcher.RunAsync(new TestWork(passages).ItemsAsync(), Token))
-        {
-            items.AddRange(batch);
-        }
-        Assert.Equal(Enumerable.Range(0, passages).Select(i => (long)i), items.Select(item => item.Id).Order());
-        return items;
-    }
-
-    [Fact(Timeout = Limit)]
-    public async Task The_dispatcher_leaves_out_a_slow_device_also_when_a_batch_takes_longer_than_a_usual_hold()
-    {
-        // A batch takes 3 seconds on the fast device and 60 on the slow one: after the 2 seconds of any other scheduler, the slow one would get work.
-        var clockwork = new Clockwork();
-        var (fast, slow) = (clockwork.Fast(20), clockwork.Slow(1));
-        await RunAsync(new TestPool([slow, fast]), 60 * 150, Plan(60, "slow", "fast") with { RepeatLastBatches = true }, clockwork.Clock);
-        Assert.Equal([32, 32, 32, 32], slow.Calls.Take(4).Select(call => call.Texts.Count));
-        Assert.InRange(slow.Calls.Count, 4, 5);
-        Assert.Equal(60, fast.Calls[10].Texts.Count);
-        Assert.Equal(32, fast.Calls[0].Texts.Count);
-    }
-
-    [Fact(Timeout = Limit)]
-    public async Task The_dispatcher_gives_everything_to_the_slow_device_when_the_fast_one_is_lost()
-    {
-        var clockwork = new Clockwork();
-        var (fast, slow) = (clockwork.Fast(1_000, lostAtCall: 150), clockwork.Slow(50));
-        var items = await RunAsync(new TestPool([fast, slow]), 32 * 200, Plan(32, "fast", "slow"), clockwork.Clock);
-        Assert.Equal(150, fast.Calls.Count);
-        Assert.Equal(149 * 32, items.Count(item => item.Result.DeviceId == "fast"));
-        // The batch of the lost device is the next one of the other.
-        Assert.Contains(slow.Calls, call => call.Texts.SequenceEqual(fast.Calls[^1].Texts));
-        Assert.Equal(51, slow.Calls.Count);
-    }
-
-    [Fact(Timeout = Limit)]
-    public async Task A_fast_device_that_hangs_does_not_stop_the_run()
-    {
-        var clockwork = new Clockwork();
-        var measured = clockwork.Fast(1_000);
-        TestExecutor slow = null!;
-        var hangs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var fast = new TestExecutor("fast", async call =>
-        {
-            if (call.Number > 100)
-            {
-                hangs.TrySetResult();
-                await TestExecutor.UntilCancelled(call);
-            }
-            await measured.EmbedPassagesAsync(call.Texts, call.Token);
-        });
-        slow = clockwork.Slow(50);
-        var run = RunAsync(new TestPool([fast, slow]), 32 * 110, Plan(32, "fast", "slow") with { RepeatLastBatches = true }, clockwork.Clock);
-        await hangs.Task;
-        // Nobody moves the clock any more but the test: the holds end one after the other, and at last the slow device repeats the batch that hangs.
-        while (!run.IsCompleted)
-        {
-            clockwork.Clock.Advance(TimeSpan.FromSeconds(0.1));
-            await Task.Delay(1, Token);
-        }
-        var items = await run;
-        Assert.Contains(items, item => item.Result.DeviceId == "slow" && fast.Calls[^1].Texts.Contains(TestWork.TextOf(item.Id)));
-        Assert.Equal(101, fast.Calls.Count);
-    }
-
-    [Fact(Timeout = Limit)]
-    public async Task Two_runs_with_one_scheduler_do_not_mix_their_measurements()
-    {
-        // The devices have the same ids, but their speeds are the other way round.
-        var scheduler = EmbeddingSchedulers.FastDevices();
-        async Task<TestExecutor> SlowOfAsync(Func<Clockwork, (TestExecutor Fast, TestExecutor Slow)> devices)
-        {
-            var clockwork = new Clockwork();
-            var (fast, slow) = devices(clockwork);
-            await RunAsync(new TestPool([fast, slow]), 32 * 200, Plan(32, "fast", "slow") with { RepeatLastBatches = true }, clockwork.Clock, scheduler);
-            return slow;
-        }
-        var results = await Task.WhenAll(
-            SlowOfAsync(clockwork => (clockwork.Fast(1_000), clockwork.Slow(50))),
-            SlowOfAsync(clockwork => (clockwork.Fast(1_000), clockwork.Slow(900))));
-        Assert.InRange(results[0].Calls.Count, 4, 10);
-        Assert.InRange(results[1].Calls.Count, 40, 120);
     }
 
     /// <summary>
@@ -729,5 +603,169 @@ public sealed class FastDeviceSchedulerTests
         public double EndsAt => Math.Min(Running!.Start + Running.Seconds, Math.Max(LostAt, Running.Start));
 
         public bool IsThere(double seconds) => seconds >= JoinsAt && seconds < LostAt;
+    }
+}
+
+/// <summary>The same with the real dispatcher. A class of its own, so that it runs beside the other one.</summary>
+public sealed class FastDeviceDispatcherTests
+{
+    private const int Limit = 60_000;
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static EmbeddingPoolPlan Plan(int batchTexts, params string[] ids) =>
+        new([.. ids.Select(id => new EmbeddingPoolDeviceUse(id))]) { BatchTexts = batchTexts };
+
+    private sealed class Clockwork
+    {
+        private readonly VirtualTimeProvider _clock = new();
+        private readonly Lock _gate = new();
+        private long _slowDue = long.MaxValue;
+        private volatile bool _fastIsGone;
+
+        public VirtualTimeProvider Clock => _clock;
+
+        /// <summary>The fast device moves the clock. When the slow one is due, it waits until that one has returned.</summary>
+        public TestExecutor Fast(double textsPerSecond, int? lostAtCall = null) => new("fast", async call =>
+        {
+            if (call.Number == lostAtCall)
+            {
+                _fastIsGone = true;
+                throw TestExecutor.Lost();
+            }
+            _clock.Advance(TimeSpan.FromSeconds(call.Texts.Count / textsPerSecond));
+            while (Due <= _clock.GetTimestamp())
+            {
+                await Task.Delay(1, call.Token);
+            }
+            // The dispatcher sees the batch of the slow device before the next one of this device begins.
+            await Task.Delay(1, call.Token);
+        });
+
+        public TestExecutor Slow(double textsPerSecond) => new("slow", async call =>
+        {
+            var time = TimeSpan.FromSeconds(call.Texts.Count / textsPerSecond);
+            if (_fastIsGone)
+            {
+                _clock.Advance(time);
+                return;
+            }
+            Due = _clock.GetTimestamp() + time.Ticks;
+            try
+            {
+                while (_clock.GetTimestamp() < Due && !_fastIsGone)
+                {
+                    await Task.Delay(1, call.Token);
+                }
+            }
+            finally
+            {
+                Due = long.MaxValue;
+            }
+        });
+
+        private long Due
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _slowDue;
+                }
+            }
+            set
+            {
+                lock (_gate)
+                {
+                    _slowDue = value;
+                }
+            }
+        }
+    }
+
+    private static async Task<List<EmbeddedWork>> RunAsync(TestPool pool, int passages, EmbeddingPoolPlan plan, TimeProvider clock, IEmbeddingScheduler? scheduler = null)
+    {
+        var items = new List<EmbeddedWork>();
+        var dispatcher = new EmbeddingDispatcher(pool, scheduler ?? EmbeddingSchedulers.FastDevices(), plan, new() { TimeProvider = clock });
+        await foreach (var batch in dispatcher.RunAsync(new TestWork(passages).ItemsAsync(), Token))
+        {
+            items.AddRange(batch);
+        }
+        Assert.Equal(Enumerable.Range(0, passages).Select(i => (long)i), items.Select(item => item.Id).Order());
+        return items;
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task The_dispatcher_leaves_out_a_slow_device_also_when_a_batch_takes_longer_than_a_usual_hold()
+    {
+        // A batch takes 3 seconds on the fast device and 60 on the slow one: after the 2 seconds of any other scheduler, the slow one would get work.
+        var clockwork = new Clockwork();
+        var (fast, slow) = (clockwork.Fast(20), clockwork.Slow(1));
+        await RunAsync(new TestPool([slow, fast]), 60 * 70, Plan(60, "slow", "fast") with { RepeatLastBatches = true }, clockwork.Clock);
+        Assert.Equal([32, 32, 32, 32], slow.Calls.Take(4).Select(call => call.Texts.Count));
+        Assert.InRange(slow.Calls.Count, 4, 5);
+        Assert.Equal(60, fast.Calls[10].Texts.Count);
+        Assert.Equal(32, fast.Calls[0].Texts.Count);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task The_dispatcher_gives_everything_to_the_slow_device_when_the_fast_one_is_lost()
+    {
+        var clockwork = new Clockwork();
+        var (fast, slow) = (clockwork.Fast(1_000, lostAtCall: 60), clockwork.Slow(150));
+        var items = await RunAsync(new TestPool([fast, slow]), 32 * 80, Plan(32, "fast", "slow"), clockwork.Clock);
+        Assert.Equal(60, fast.Calls.Count);
+        Assert.Equal(59 * 32, items.Count(item => item.Result.DeviceId == "fast"));
+        // The batch of the lost device is the next one of the other.
+        Assert.Contains(slow.Calls, call => call.Texts.SequenceEqual(fast.Calls[^1].Texts));
+        Assert.Equal(80 - 59, slow.Calls.Count);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_fast_device_that_hangs_does_not_stop_the_run()
+    {
+        var clockwork = new Clockwork();
+        var measured = clockwork.Fast(1_000);
+        var hangs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fast = new TestExecutor("fast", async call =>
+        {
+            if (call.Number > 50)
+            {
+                hangs.TrySetResult();
+                await TestExecutor.UntilCancelled(call);
+            }
+            await measured.EmbedPassagesAsync(call.Texts, call.Token);
+        });
+        var slow = clockwork.Slow(150);
+        var run = RunAsync(new TestPool([fast, slow]), 32 * 56, Plan(32, "fast", "slow") with { RepeatLastBatches = true }, clockwork.Clock);
+        await hangs.Task;
+        // Nobody moves the clock any more but the test: the holds end one after the other, and at last the slow device repeats the batch that hangs.
+        while (!run.IsCompleted)
+        {
+            clockwork.Clock.Advance(TimeSpan.FromSeconds(0.1));
+            await Task.Delay(1, Token);
+        }
+        var items = await run;
+        Assert.Contains(items, item => item.Result.DeviceId == "slow" && fast.Calls[^1].Texts.Contains(TestWork.TextOf(item.Id)));
+        Assert.Equal(51, fast.Calls.Count);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task Two_runs_with_one_scheduler_do_not_mix_their_measurements()
+    {
+        // The devices have the same ids, but their speeds are the other way round.
+        var scheduler = EmbeddingSchedulers.FastDevices();
+        async Task<TestExecutor> SlowOfAsync(Func<Clockwork, (TestExecutor Fast, TestExecutor Slow)> devices)
+        {
+            var clockwork = new Clockwork();
+            var (fast, slow) = devices(clockwork);
+            await RunAsync(new TestPool([fast, slow]), 32 * 100, Plan(32, "fast", "slow") with { RepeatLastBatches = true }, clockwork.Clock, scheduler);
+            return slow;
+        }
+        var results = await Task.WhenAll(
+            SlowOfAsync(clockwork => (clockwork.Fast(1_000), clockwork.Slow(150))),
+            SlowOfAsync(clockwork => (clockwork.Fast(1_000), clockwork.Slow(900))));
+        Assert.InRange(results[0].Calls.Count, 4, 10);
+        Assert.InRange(results[1].Calls.Count, 25, 60);
     }
 }

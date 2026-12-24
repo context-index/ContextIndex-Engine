@@ -4,13 +4,14 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Embedding runtime: pools, NPU, WebGPU, calibration, any model
 
-Status: open questions decided on 2026-12-23. Slices R1 to R12 are implemented; the rest of this page is a proposal.
+Status: open questions decided on 2026-12-23. Slices R1 to R12 and R3b (the scheduler that learns) are implemented; the rest of this page is a proposal.
 
 Some things differ from the text below:
 
 - R1: `EmbeddingDeviceMeasurement` was published in 0.1.0-preview.4 before it moved to `Abstractions`, so it keeps its namespace
   `ContextIndex.Engine.Embeddings.Onnx` and the old package forwards it.
 - R2: what it adds is listed under [The dispatcher](#the-dispatcher).
+- R3b: what the implementation decided is listed under [The scheduler that learns](#the-scheduler-that-learns).
 - R4 adds `OnnxProviderLibraries.CheckTelemetry`, `EmbeddingLibraryTelemetry` and the event `EmbeddingLibraryChecked`, because some libraries have
   telemetry that no switch reaches.
 - R5 compares the shapes of a device with each other at each load, because the short probe texts reach only the shortest one.
@@ -224,6 +225,7 @@ public static class EmbeddingSchedulers
 {
     public static IEmbeddingScheduler AllDevices { get; }               // every usable device; a free one takes the next batch
     public static IEmbeddingScheduler Only(params string[] deviceIds);  // the same with a selection
+    public static IEmbeddingScheduler FastDevices(double minShare = 0.3);   // without devices that are much slower than the fastest one (R3b)
 }
 ```
 
@@ -311,6 +313,23 @@ What the implementation (R3) decided where this page left it open:
 - A plan without `BatchTexts` gets the `PreferredBatchSize` of the provider. With the 32 of the dispatcher a fast GPU had half its speed.
 - An exception while the pool is opened ends the run like a failed load. Only a failed `PlanAsync` means a run without a pool.
 - `IndexBuilder` has no scheduler: this page names only `EngineBuilder`.
+
+### The scheduler that learns
+
+`EmbeddingSchedulers.FastDevices` (R3b) is answer (b) of question 1. What the implementation decided:
+
+- **The limit is a share of the speed of the fastest device, 0.3 by default.** In the measurements of R3 the pairs that gained nothing had a share of 0.13 and
+  0.11, and the pair that gained had 0.8. Nothing between them was measured, so the value is a choice, and an application can change it.
+- **The rule against noise is that of R9**: the medians of at least 3 batches, a lead of 5 % over the limit, and all batches agree when the lead is narrow.
+  The speed is counted in tokens, because passages have different lengths.
+- A stored speed is one number without its rounds. It leaves a device out only when the device misses the limit by a fifth more.
+- The first batch of a device does not count, and the first ones have at most 32 texts. They are compared only with batches of that size.
+- A device that is left out gets a whole batch after 19 times the duration of one. When that batch is fast enough, the older ones are forgotten, and at least 2 more
+  decide. A run of 10 minutes or more by the stored speeds opens all devices.
+- At the end a device gets no batch when the faster ones finish everything else before it would be done.
+- **The dispatcher knows this scheduler.** Two things need more than the contract gives: a hold of more than 2 seconds, which has to last as long as a batch of
+  the fast device, and small batches only at the beginning. Both are internal. The measurements belong to one run, so several runs can share the object.
+- Not covered: devices of similar speed that slow each other down. Only runs with and without a device would show that.
 
 ## 3. Provider libraries
 
@@ -761,6 +780,7 @@ tests.
 | R1 | kinds of devices, `Info`, `AllowNpu`; `EmbeddingDeviceMeasurement` in `Abstractions` | before S7 is released | 120 + 150 | low |
 | R2 | contracts, dispatcher, built-in schedulers, with executors of the tests only | R1 | 700 + 900 | high: concurrency |
 | R3 | `OnnxEmbeddingProvider` as pool source, `CollectionEmbedderOptions.Scheduler`, speed per device | R2, S3, S6 | 500 + 600 | high: lifetime of sessions; needs real GPUs |
+| R3b | `EmbeddingSchedulers.FastDevices` | R3, R9 | 250 + 600 | medium: noise |
 | R4 | provider libraries, `OnnxProviderTarget`, telemetry of libraries | R1, S3 | 300 + 300 | medium: native code of others |
 | R5 | fixed shapes in the session | S3 | 250 + 300 | medium |
 | R6 | preparation in a helper process, cache | R4, R5 | 600 + 500 | high: processes, vendors, hardware |
@@ -792,6 +812,7 @@ stands for `ContextIndex.Engine.Embeddings.Onnx`.
 | Engine | `EmbeddingDispatcher`, `.RunAsync(…) -> IAsyncEnumerable<IReadOnlyList<EmbeddedWork!>!>!`, `EmbeddingDispatcherOptions`, `EmbeddingWork`, `EmbeddedWork`, `EmbeddingSchedulers`, `static .AllDevices.get`, `static .Only(…)` | R2 |
 | Engine | `CollectionEmbedderOptions.Scheduler.get -> IEmbeddingScheduler?`, `CollectionEmbeddingResult.Devices.get`, `EmbeddingDeviceWork`, `EngineBuilder.UseEmbeddingScheduler(IEmbeddingScheduler! scheduler) -> EngineBuilder!` | R3 |
 | Onnx | `OnnxEmbeddingProvider.ListPoolDevicesAsync(…)`, `OnnxEmbeddingProvider.OpenPoolAsync(…)` | R3 |
+| Engine | `static EmbeddingSchedulers.FastDevices(double minShare = 0.3) -> IEmbeddingScheduler!` | R3b |
 | Onnx | `OnnxProviderLibraries`, `static .Register(string! name, string! libraryPath) -> void`, `static .Devices()`, `OnnxProviderDevice`, `OnnxProviderTarget`, `static ExecutionProviders.Provider(…) -> IExecutionProviderModule!` | R4 |
 | Abstractions | `const EngineMessageCodes.EmbeddingProviderLibraryFailed` | R4 |
 | Onnx | `EmbeddingInputShape`, `EmbeddingInputShapes`, `static .For(int maxInputTokens)`, `IExecutionProviderModule.Shapes.get`, `OnnxProviderTarget.Shapes.get` | R5 |
