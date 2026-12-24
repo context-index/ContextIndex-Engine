@@ -39,6 +39,23 @@ ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Reused.get -> long
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Reused.init -> void
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Tokens.get -> long
 ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Tokens.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions!
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.BatchTexts.get -> int
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.BatchTexts.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.EmbeddingCalibrationOptions() -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.Equals(ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions? other) -> bool
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.MinLead.get -> double
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.MinLead.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.MinRoundTime.get -> System.TimeSpan
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.MinRoundTime.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.Rounds.get -> int
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.Rounds.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.TimeLimit.get -> System.TimeSpan
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.TimeLimit.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.TimeProvider.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingCalibrator
 ContextIndex.Engine.Embeddings.EmbeddingModelCost
 ContextIndex.Engine.Embeddings.EmbeddingModelCost.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingModelCost!
 ContextIndex.Engine.Embeddings.EmbeddingModelCost.Deconstruct(out ContextIndex.Engine.Embeddings.EmbeddingPrecision Precision) -> void
@@ -806,6 +823,9 @@ override ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.ToString() -> 
 override ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.ToString() -> string!
+override ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.ToString() -> string!
 override ContextIndex.Engine.Embeddings.EmbeddingModelCost.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.EmbeddingModelCost.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.EmbeddingModelCost.ToString() -> string!
@@ -943,6 +963,9 @@ static ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.operator !=(Cont
 static ContextIndex.Engine.Embeddings.CollectionEmbedderOptions.operator ==(ContextIndex.Engine.Embeddings.CollectionEmbedderOptions? left, ContextIndex.Engine.Embeddings.CollectionEmbedderOptions? right) -> bool
 static ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.operator !=(ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? left, ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? right) -> bool
 static ContextIndex.Engine.Embeddings.CollectionEmbeddingResult.operator ==(ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? left, ContextIndex.Engine.Embeddings.CollectionEmbeddingResult? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.operator !=(ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions? left, ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.operator ==(ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions? left, ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingCalibrator.CompareAsync(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.IEmbeddingExecutor!>! devices, System.Collections.Generic.IReadOnlyList<string!>! texts, ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Embeddings.EmbeddingCalibration!>!
 static ContextIndex.Engine.Embeddings.EmbeddingModelCost.operator !=(ContextIndex.Engine.Embeddings.EmbeddingModelCost? left, ContextIndex.Engine.Embeddings.EmbeddingModelCost? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingModelCost.operator ==(ContextIndex.Engine.Embeddings.EmbeddingModelCost? left, ContextIndex.Engine.Embeddings.EmbeddingModelCost? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingProviderExtensions.ToQueryEmbedder(this ContextIndex.Engine.Embeddings.IEmbeddingProvider! provider) -> ContextIndex.Engine.Searching.QueryEmbedder!
@@ -1090,3 +1113,4 @@ static ContextIndex.Engine.Text.StructuredTextChunker.Chunk(string! text, Contex
 static ContextIndex.Engine.Text.StructuredTextChunker.FormatOfFileName(string! fileName) -> ContextIndex.Engine.Text.StructuredFormat
 static ContextIndex.Engine.Text.StructuredTextChunker.FormatOfKind(string? kind) -> ContextIndex.Engine.Text.StructuredFormat
 static ContextIndex.Engine.Text.StructuredTextChunker.TryChunk(string! text, ContextIndex.Engine.Text.StructuredFormat format, ContextIndex.Engine.Text.ChunkerOptions? options, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentChunk!>? chunks) -> bool
+const ContextIndex.Engine.Embeddings.EmbeddingCalibrationOptions.MinRounds = 3 -> int

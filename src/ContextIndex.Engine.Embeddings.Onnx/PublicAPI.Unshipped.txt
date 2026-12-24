@@ -86,6 +86,10 @@ ContextIndex.Engine.Embeddings.Onnx.IModelFileRecords
 ContextIndex.Engine.Embeddings.Onnx.IModelFileRecords.ReadAsync(string! modelId, string! folder, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord!>?>
 ContextIndex.Engine.Embeddings.Onnx.IModelGraphSource
 ContextIndex.Engine.Embeddings.Onnx.IModelGraphSource.OpenGraphAsync(ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel! model, ContextIndex.Engine.Embeddings.ModelFolderLease! folder, string! deviceId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.Onnx.ModelGraphLease?>
+ContextIndex.Engine.Embeddings.Onnx.JsonCalibrationStore
+ContextIndex.Engine.Embeddings.Onnx.JsonCalibrationStore.JsonCalibrationStore(string! path) -> void
+ContextIndex.Engine.Embeddings.Onnx.JsonCalibrationStore.ReadAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.EmbeddingCalibration?>
+ContextIndex.Engine.Embeddings.Onnx.JsonCalibrationStore.SaveAsync(string! key, ContextIndex.Engine.Embeddings.EmbeddingCalibration! calibration, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore
 ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore.JsonHardwareProfileStore(string! path) -> void
 ContextIndex.Engine.Embeddings.Onnx.JsonHardwareProfileStore.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.HardwareProfile!>!>

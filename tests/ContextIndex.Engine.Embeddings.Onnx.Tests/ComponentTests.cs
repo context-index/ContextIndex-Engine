@@ -157,6 +157,97 @@ public sealed class JsonStoreTests : IDisposable
         await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => store.RecordAsync(Sample(1, 1), Ct).AsTask()));
         Assert.Equal(50, Assert.Single(await store.ReadAsync(Ct)).Chunks);
     }
+
+    private static readonly EmbeddingCalibration Calibration = new(
+        [new("cpu", 64, 6_400, TimeSpan.FromSeconds(2)), new EmbeddingDeviceMeasurement("directml:0", 640, 64_000, TimeSpan.FromSeconds(1.5))], "directml:0")
+    {
+        Rounds = 3, Failures = [new("npu", EmbeddingDeviceState.Lost) { Error = EngineMessageCodes.EmbeddingDeviceLost }],
+        MeasuredAt = new(2026, 12, 24, 8, 0, 0, TimeSpan.Zero),
+    };
+
+    private static void AssertSame(EmbeddingCalibration expected, EmbeddingCalibration? actual)
+    {
+        Assert.NotNull(actual);
+        Assert.Equal(expected.Devices, actual.Devices);
+        Assert.Equal(expected.Failures, actual.Failures);
+        Assert.Equal((expected.Fastest, expected.Rounds, expected.MeasuredAt), (actual.Fastest, actual.Rounds, actual.MeasuredAt));
+    }
+
+    [Fact]
+    public async Task Calibrations_are_kept_per_key_and_the_newest_one_counts()
+    {
+        var path = Path.Combine(_folder, "new", "calibrations.json");
+        var store = new JsonCalibrationStore(path);
+        Assert.Null(await store.ReadAsync("one", Ct));
+        await store.SaveAsync("one", Calibration with { Rounds = 9 }, Ct);
+        await store.SaveAsync("two", new EmbeddingCalibration([], null), Ct);
+        await store.SaveAsync("one", Calibration, Ct);
+        var later = new JsonCalibrationStore(path);
+        AssertSame(Calibration, await later.ReadAsync("one", Ct));
+        // No winner is a result too.
+        AssertSame(new EmbeddingCalibration([], null), await later.ReadAsync("two", Ct));
+        Assert.Null(await later.ReadAsync("ONE", Ct));
+        Assert.Equal([path], Directory.GetFiles(Path.GetDirectoryName(path)!));
+    }
+
+    [Fact]
+    public async Task The_calibration_saved_longest_ago_makes_room()
+    {
+        var store = new JsonCalibrationStore(Path.Combine(_folder, "calibrations.json"));
+        for (var i = 0; i < JsonCalibrationStore.MaxKeys; i++)
+        {
+            await store.SaveAsync($"key {i}", Calibration, Ct);
+        }
+        await store.SaveAsync("key 0", Calibration, Ct);
+        Assert.NotNull(await store.ReadAsync("key 1", Ct));
+        await store.SaveAsync("one more", Calibration, Ct);
+        Assert.Null(await store.ReadAsync("key 1", Ct));
+        foreach (var key in (string[])["key 0", "key 2", "one more"])
+        {
+            Assert.NotNull(await store.ReadAsync(key, Ct));
+        }
+    }
+
+    /// <summary>Each file is valid JSON or none; only the first one has a result that can be used.</summary>
+    [Theory]
+    [InlineData("""[{"key":"k","calibration":{"devices":[{"deviceId":"a","texts":1,"tokens":0,"duration":"00:00:01"}],"fastest":"a","rounds":3}}]""", true)]
+    [InlineData("", false)]
+    [InlineData("[{\"key\":\"k\",", false)]
+    [InlineData("""{"key":"k"}""", false)]
+    [InlineData("[null]", false)]
+    [InlineData("""[{"key":"k"}]""", false)]
+    [InlineData("""[{"key":"k","calibration":{}}]""", false)]
+    [InlineData("""[{"key":"k","calibration":{"devices":[null]}}]""", false)]
+    [InlineData("""[{"key":"k","calibration":{"devices":[],"failures":null}}]""", false)]
+    [InlineData("""[{"key":"k","calibration":{"devices":[],"failures":[{"state":1}]}}]""", false)]
+    [InlineData("""[{"key":"k","calibration":{"devices":[],"rounds":-1}}]""", false)]
+    [InlineData("""[{"key":"k","calibration":{"devices":[{"deviceId":"a","texts":1,"tokens":0,"duration":"00:00:01"}],"fastest":"b"}}]""", false)]
+    [InlineData("""[{"key":"k","calibration":{"devices":[{"texts":1,"tokens":0,"duration":"00:00:01"}]}}]""", false)]
+    [InlineData("""[{"key":"k","calibration":{"devices":[{"deviceId":"a","texts":0,"tokens":0,"duration":"00:00:01"}]}}]""", false)]
+    [InlineData("""[{"key":"k","calibration":{"devices":[{"deviceId":"a","texts":1,"tokens":-1,"duration":"00:00:01"}]}}]""", false)]
+    [InlineData("""[{"key":"k","calibration":{"devices":[{"deviceId":"a","texts":1,"tokens":0}]}}]""", false)]
+    [InlineData("""[{"key":"k","calibration":{"devices":[{"deviceId":"a","texts":1,"tokens":0,"duration":"-00:00:01"}]}}]""", false)]
+    public async Task A_damaged_calibration_counts_as_none_and_is_replaced(string content, bool usable)
+    {
+        var path = Path.Combine(_folder, "calibrations.json");
+        await File.WriteAllTextAsync(path, content, Ct);
+        var store = new JsonCalibrationStore(path);
+        Assert.Equal(usable, await store.ReadAsync("k", Ct) is not null);
+        Assert.Null(await store.ReadAsync("other", Ct));
+        await store.SaveAsync("k", Calibration, Ct);
+        AssertSame(Calibration, await store.ReadAsync("k", Ct));
+    }
+
+    [Fact]
+    public async Task A_calibration_needs_a_key()
+    {
+        var store = new JsonCalibrationStore(Path.Combine(_folder, "calibrations.json"));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await store.ReadAsync("", Ct));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await store.SaveAsync("", Calibration, Ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await store.SaveAsync("k", null!, Ct));
+        Assert.Throws<ArgumentException>(() => new JsonCalibrationStore(" "));
+        Assert.Empty(Directory.GetFiles(_folder));
+    }
 }
 
 /// <summary>Passages in a store, embedded by the real provider and found by meaning.</summary>
