@@ -30,6 +30,18 @@ public sealed class OllamaTests
             server.Request.Body);
     }
 
+    [Fact]
+    public async Task Passes_on_the_reasoning_when_asked_for()
+    {
+        await using var server = new FakeChatServer().Lines(
+            """{"message":{"role":"assistant","content":"","thinking":"Hm"},"done":false}""",
+            """{"message":{"role":"assistant","content":"","thinking":"."},"done":false}""", Part("Yes."), Done);
+        using var model = server.Ollama(options => options with { SupportsReasoning = true });
+        Assert.Equal(
+            [new ChatModelReasoning("Hm"), new ChatModelReasoning("."), new ChatModelText("Yes."), new ChatModelUsage(20, 3)],
+            await model.RunAsync(Ask() with { Thinking = true, IncludeReasoning = true }));
+    }
+
     [Theory]
     [InlineData(-1, "-1s")]
     [InlineData(0, "0s")]

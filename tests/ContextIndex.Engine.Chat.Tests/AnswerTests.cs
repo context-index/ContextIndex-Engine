@@ -64,6 +64,23 @@ public sealed class AnswerTests
     }
 
     [Fact]
+    public async Task Reasoning_is_an_event_of_its_own_and_no_part_of_the_answer()
+    {
+        var model = new ScriptedChatModel(_ => [new ChatModelReasoning("Hm "), new ChatModelReasoning("[P1]."), new ChatModelText("Yes.")]);
+        var events = await new ChatOrchestrator(model, new ChatOptions { IncludeReasoning = true }).AnswerAsync(new ChatTurnRequest("q"), Ct).ReadAsync();
+        Assert.Equal([new ChatReasoningDelta("Hm "), new ChatReasoningDelta("[P1]."), new ChatTextDelta("Yes.")], events.SkipLast(1));
+        var answer = Assert.IsType<ChatTurnCompleted>(events[^1]).Answer;
+        Assert.Equal("Yes.", answer.Text);
+        Assert.Empty(answer.UnknownCitations);
+        Assert.True(model.Requests[0].IncludeReasoning);
+
+        // A model that passes it on without being asked changes nothing for a host that did not ask.
+        events = await new ChatOrchestrator(model).AnswerAsync(new ChatTurnRequest("q"), Ct).ReadAsync();
+        Assert.Equal([new ChatTextDelta("Yes.")], events.SkipLast(1));
+        Assert.False(model.Requests[1].IncludeReasoning);
+    }
+
+    [Fact]
     public async Task Text_is_streamed_as_it_arrives()
     {
         var next = new TaskCompletionSource();

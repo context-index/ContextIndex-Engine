@@ -39,6 +39,29 @@ New public API, no change of existing signatures, stored data or schema versions
 
 ### Changes
 
+- Local chat models on graphics processors (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelOptions.GpuFallback` loads the model on the next graphics
+  processor or on the processor when one fails; an answer that has not begun yet starts again there. The default is no fallback, as before.
+  Without `GpuIndex` and `GpuId` the first discrete GPU is used, an integrated one only when there is no other. `LlamaCppModelStatus` says which
+  adapter is used, how many layers are on it and how much of its memory the weights take. New:
+  `EngineMessageCodes.ChatGpuFailed`; the unload event says `ModelUnloadReason.DeviceLost`. `docs/PACKAGES.md`, "Local chat models".
+- `LlamaCppModelOptions.LoadProgress` and `LlamaCppChatModel.LoadAsync` (`ContextIndex.Engine.Chat.LlamaCpp`): the progress of a load, and loading before the
+  first answer.
+- `LlamaCppModelOptions.BeforeToken` (`ContextIndex.Engine.Chat.LlamaCpp`): the application decides before every token whether an answer goes on, and can
+  slow it down.
+- `ModelCatalog.BuiltInChat` and `ModelFormats.GgufChat` (`ContextIndex.Engine.Models`): four chat models as GGUF files with pinned checksums, for the
+  installer and `ContextIndex.Engine.Chat.LlamaCpp`. `BuiltIn` and the formats an installer takes by default are unchanged.
+- `LlamaCppTestRuntime` (`ContextIndex.Engine.Chat.LlamaCpp`): a made-up llama.cpp for the tests of an application, with GPUs that can be lost. No native
+  library, model file or GPU is needed.
+- Reasoning (`ContextIndex.Engine.Chat` and both packages with chat models): with `ChatOptions.IncludeReasoning` a turn passes on what the model reasons as
+  `ChatReasoningDelta`. For a model of your own the switch is `ChatModelRequest.IncludeReasoning` and the update `ChatModelReasoning`. Off by default.
+- `LlamaCppGpus.ListInstalled` (`ContextIndex.Engine.Chat.LlamaCpp`) lists the graphics cards without loading the native library, with the same ids as
+  `List`. On Windows, `GpuAdapter.Kind` comes from DXCore, also for `ExecutionProviders.DirectMlAdapters`.
+- Choosing the native build (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppNativeLibrary.ChooseGpuBuild` lets the application decide between Vulkan and
+  CUDA builds, also in folders of its own. `GpuBuilds` lists what is there and `LoadedGpuBuild` says what is used. Without a call LLamaSharp
+  chooses, as before.
+- `GpuAdapter.Kind` (`ContextIndex.Engine.Abstractions`) says whether a GPU is discrete or integrated. **Changed value:** for an integrated GPU,
+  `LlamaCppGpus.List` no longer reports the memory of the computer as `MemoryBytes`; it is in `SharedMemoryBytes`. The ids stay. `ToString()`, the
+  equality and the JSON of `GpuAdapter` and `LlamaCppModelStatus` include the new members.
 - A lost GPU (`ContextIndex.Engine.Embeddings.Onnx`): with `OnnxEmbeddingOptions.DeviceLoss = EmbeddingDeviceLoss.UseNextDevice` the next device of
   the list takes over the unfinished texts of the call, after it was compared with the stored vectors or with those of the lost device. The
   lost device is not tried again before `Unload` or `ChangeDevices`. The default stays `FailTexts`: the texts fail, and the application decides.

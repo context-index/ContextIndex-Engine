@@ -210,7 +210,7 @@ public sealed class ChatOrchestrator
         for (var round = 0; ; round++)
         {
             var offered = round < limits.MaxToolRounds ? tools : [];
-            var generation = new ChatModelRequest(prompt.Messages()) { Tools = offered, MaxOutputTokens = limits.MaxOutputTokens };
+            var generation = new ChatModelRequest(prompt.Messages()) { Tools = offered, MaxOutputTokens = limits.MaxOutputTokens, IncludeReasoning = _options.IncludeReasoning };
             generation = _options.Sampling?.ApplyTo(generation) ?? generation;
             var calls = new List<ChatToolCall>();
             var text = new StringBuilder();
@@ -219,6 +219,10 @@ public sealed class ChatOrchestrator
                 if (update is ChatModelToolCall { Call: { } call })
                 {
                     calls.Add(call);
+                }
+                else if (update is ChatModelReasoning { Text: { Length: > 0 } reasoning } && _options.IncludeReasoning)
+                {
+                    yield return new ChatReasoningDelta(reasoning);
                 }
                 else if (update is ChatModelText { Text: { Length: > 0 } delta })
                 {
@@ -373,6 +377,9 @@ public sealed class ChatOrchestrator
                     case ChatModelText { Text.Length: > 0 } text:
                         meter.TextArrived();
                         meter.Uncounted.Append(text.Text);
+                        break;
+                    case ChatModelReasoning { Text.Length: > 0 } reasoning:
+                        meter.Uncounted.Append(reasoning.Text);
                         break;
                     case ChatModelToolCall { Call: { } call }:
                         meter.Uncounted.Append(call.ToolName).Append(call.Arguments);

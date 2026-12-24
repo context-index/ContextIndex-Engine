@@ -50,7 +50,7 @@ public sealed class OllamaChatModel : IChatModel, IDisposable
         _client.ThrowIfDisposed(this);
         var hasImages = RequestWriter.Check(request, Info);
         return _client.GenerateAsync(
-            RequestWriter.Ollama(request, _options), hasImages, () => TokenEstimate.Prompt(request, this), new OllamaAnswerReader(), cancellationToken);
+            RequestWriter.Ollama(request, _options), hasImages, () => TokenEstimate.Prompt(request, this), new OllamaAnswerReader(request.IncludeReasoning), cancellationToken);
     }
 
     /// <summary>Ends running answers with <see cref="ObjectDisposedException"/> and closes the connections.</summary>

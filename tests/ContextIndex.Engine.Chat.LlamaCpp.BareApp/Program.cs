@@ -24,11 +24,31 @@ foreach (var step in args.Skip(1))
             case "no-folder":
                 LlamaCppNativeLibrary.UseFolders();
                 break;
+            case "choose":
+                LlamaCppNativeLibrary.ChooseGpuBuild(builds =>
+                {
+                    Console.WriteLine("asked with " + builds.Count);
+                    return parts[1].Length == 0 ? [] : [new LlamaCppBuild(LlamaCppBuildKind.Vulkan, parts[1])];
+                });
+                break;
+            case "build":
+                Console.WriteLine(LlamaCppNativeLibrary.LoadedGpuBuild?.ToString() ?? "no build");
+                break;
             case "open":
             case "open-gpu":
                 await using (await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(args[0]) { GpuLayers = parts[0] == "open" ? 0 : 1 }))
                 {
                 }
+                break;
+            case "installed":
+                PrintGpus(LlamaCppGpus.ListInstalled());
+                break;
+            case "gpus":
+                PrintGpus(LlamaCppGpus.List());
+                break;
+            case "ask":
+            case "ask-gpu":
+                await AskAsync(parts[0] == "ask" ? 0 : LlamaCppModelOptions.AllGpuLayers, parts.Length > 1 ? parts[1] : null);
                 break;
             case "llamasharp":
                 // The application uses LLamaSharp itself, before the package does.
@@ -48,12 +68,38 @@ foreach (var step in args.Skip(1))
         Console.WriteLine("LLamaSharp found no library");
     }
 }
-using var process = Process.GetCurrentProcess();
-foreach (ProcessModule library in process.Modules)
+PrintLibraries();
+
+// For a check by hand with a real model: where it runs, and that it answers.
+async Task AskAsync(int gpuLayers, string? gpu)
 {
-    var name = library.ModuleName;
-    if (name.Contains("ggml", StringComparison.OrdinalIgnoreCase) || name is "llama.dll" or "libllama.so")
+    var options = new LlamaCppModelOptions(args[0]) { GpuLayers = gpuLayers, GpuId = gpu, GpuFallback = LlamaCppGpuFallback.NextGpu };
+    await using var model = await LlamaCppChatModel.OpenAsync(options);
+    var watch = Stopwatch.StartNew();
+    await foreach (var update in model.GenerateAsync(new([new ChatMessage(ChatRole.User, "What is the capital of France?")]) { Temperature = 0 }))
     {
-        Console.WriteLine(library.FileName);
+        Console.WriteLine($"{watch.ElapsedMilliseconds} ms: {update}");
+    }
+    Console.WriteLine(model.Status);
+}
+
+static void PrintGpus(IEnumerable<ContextIndex.Engine.GpuAdapter> gpus)
+{
+    foreach (var gpu in gpus)
+    {
+        Console.WriteLine("gpu " + gpu);
+    }
+}
+
+static void PrintLibraries()
+{
+    using var process = Process.GetCurrentProcess();
+    foreach (ProcessModule library in process.Modules)
+    {
+        var name = library.ModuleName;
+        if (name.Contains("ggml", StringComparison.OrdinalIgnoreCase) || name is "llama.dll" or "libllama.so")
+        {
+            Console.WriteLine(library.FileName);
+        }
     }
 }

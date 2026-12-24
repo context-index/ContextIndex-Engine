@@ -62,7 +62,7 @@ public sealed class OpenAICompatibleChatModel : IChatModel, IDisposable
             throw new ArgumentException("TopP needs a temperature, and the options do not send one.", nameof(request));
         }
         return _client.GenerateAsync(
-            RequestWriter.OpenAI(request, _options), hasImages, () => TokenEstimate.Prompt(request, this), new OpenAIAnswerReader(), cancellationToken);
+            RequestWriter.OpenAI(request, _options), hasImages, () => TokenEstimate.Prompt(request, this), new OpenAIAnswerReader(request.IncludeReasoning), cancellationToken);
     }
 
     /// <summary>Ends running answers with <see cref="ObjectDisposedException"/> and closes the connections.</summary>

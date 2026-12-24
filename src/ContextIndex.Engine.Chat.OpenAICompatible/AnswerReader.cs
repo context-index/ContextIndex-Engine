@@ -10,9 +10,9 @@ namespace ContextIndex.Engine.Chat.OpenAICompatible;
 
 /// <summary>
 /// Turns the lines of a streamed answer into updates. Text goes on at once; tool calls and token counts follow at the end, when they are
-/// complete. A leading reasoning block in the text is left out.
+/// complete. Reasoning, in a field of its own or as a leading block in the text, goes on as such and only when it was asked for.
 /// </summary>
-internal abstract class AnswerReader
+internal abstract class AnswerReader(bool includeReasoning)
 {
     private readonly AnswerFilter _filter = new([], string.Empty);
 
@@ -39,7 +39,9 @@ internal abstract class AnswerReader
     public void End(List<ChatModelUpdate> updates)
     {
         Ended = true;
-        AddText(_filter.Finish(), updates);
+        var rest = _filter.Finish();
+        AddReasoning(_filter.TakeReasoning(), updates);
+        AddText(rest, updates);
         updates.AddRange(Calls().Select(call => new ChatModelToolCall(call)));
         if (Usage is not null)
         {
@@ -49,7 +51,20 @@ internal abstract class AnswerReader
 
     protected abstract IEnumerable<ChatToolCall> Calls();
 
-    protected void AddPiece(string? piece, List<ChatModelUpdate> updates) => AddText(_filter.Add(piece ?? string.Empty), updates);
+    protected void AddPiece(string? piece, List<ChatModelUpdate> updates)
+    {
+        var text = _filter.Add(piece ?? string.Empty);
+        AddReasoning(_filter.TakeReasoning(), updates);
+        AddText(text, updates);
+    }
+
+    protected void AddReasoning(string? text, List<ChatModelUpdate> updates)
+    {
+        if (includeReasoning && !string.IsNullOrEmpty(text))
+        {
+            updates.Add(new ChatModelReasoning(text));
+        }
+    }
 
     private static void AddText(string text, List<ChatModelUpdate> updates)
     {
@@ -84,7 +99,7 @@ internal abstract class AnswerReader
 }
 
 /// <summary>Server-sent events with <c>chat.completion.chunk</c> objects.</summary>
-internal sealed class OpenAIAnswerReader : AnswerReader
+internal sealed class OpenAIAnswerReader(bool includeReasoning) : AnswerReader(includeReasoning)
 {
     private readonly List<PartialCall> _calls = [];
 
@@ -134,6 +149,7 @@ internal sealed class OpenAIAnswerReader : AnswerReader
         {
             if (Property(choice, "delta") is { } delta)
             {
+                AddReasoning(Reasoning(delta), updates);
                 AddPiece(Content(delta), updates);
                 foreach (var call in Items(delta, "tool_calls"))
                 {
@@ -151,9 +167,16 @@ internal sealed class OpenAIAnswerReader : AnswerReader
 
     protected override IEnumerable<ChatToolCall> Calls() => _calls.Select(call => Call(call.Id, call.Name, call.Arguments.ToString()));
 
-    /// <summary>The text, also of servers that send it in parts of several types; reasoning has another type and is left out.</summary>
+    /// <summary>The text, also of servers that send it in parts of several types; reasoning has another type.</summary>
     private static string? Content(JsonElement delta) =>
         Text(delta, "content") ?? string.Concat(Items(delta, "content").Where(part => Text(part, "type") == "text").Select(part => Text(part, "text")));
+
+    /// <summary>The reasoning: servers name the field differently, and some send both names or a part of the content with a type of its own.</summary>
+    private static string? Reasoning(JsonElement delta) =>
+        Text(delta, "reasoning_content") is { Length: > 0 } content ? content
+        : Text(delta, "reasoning") is { Length: > 0 } reasoning ? reasoning
+        : string.Concat(Items(delta, "content").Where(part => Text(part, "type") == "thinking").Select(part =>
+            Text(part, "thinking") ?? string.Concat(Items(part, "thinking").Select(piece => Text(piece, "text")))));
 
     private void AddCall(JsonElement piece)
     {
@@ -178,7 +201,7 @@ internal sealed class OpenAIAnswerReader : AnswerReader
 }
 
 /// <summary>One JSON object per line, as Ollama sends them.</summary>
-internal sealed class OllamaAnswerReader : AnswerReader
+internal sealed class OllamaAnswerReader(bool includeReasoning) : AnswerReader(includeReasoning)
 {
     private readonly List<ChatToolCall> _calls = [];
 
@@ -201,6 +224,7 @@ internal sealed class OllamaAnswerReader : AnswerReader
         }
         if (Property(part, "message") is { } message)
         {
+            AddReasoning(Text(message, "thinking"), updates);
             AddPiece(Text(message, "content"), updates);
             foreach (var call in Items(message, "tool_calls"))
             {

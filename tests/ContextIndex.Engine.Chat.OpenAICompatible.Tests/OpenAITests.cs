@@ -147,6 +147,31 @@ public sealed class OpenAITests
         Assert.Equal(effort, server.Request.Json.TryGetProperty("reasoning_effort", out var sent) ? sent.GetString() : null);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Passes_on_the_reasoning_only_when_asked_for(bool include)
+    {
+        await using var server = new FakeChatServer().Events(
+            """{"choices":[{"delta":{"reasoning_content":"Hm.","reasoning":"Hm."}}]}""",
+            """{"choices":[{"delta":{"reasoning_content":"","reasoning":" Well."}}]}""",
+            """{"choices":[{"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":" So."}]},{"type":"text","text":"<thi"}]}}]}""",
+            Delta("nk>secret</th"), Delta("ink>\n\nYes."), Stop, Done);
+        using var model = server.OpenAI();
+        ChatModelUpdate[] reasoning =
+            [new ChatModelReasoning("Hm."), new ChatModelReasoning(" Well."), new ChatModelReasoning(" So."), new ChatModelReasoning("secret")];
+        Assert.Equal([.. include ? reasoning : [], new ChatModelText("Yes.")], await model.RunAsync(Ask() with { IncludeReasoning = include }));
+    }
+
+    [Fact]
+    public async Task Reasoning_that_never_ends_is_no_answer()
+    {
+        await using var server = new FakeChatServer().Events(Delta("<think>on and"), Delta(" on </th"), Stop, Done);
+        using var model = server.OpenAI();
+        var updates = await model.RunAsync(Ask() with { IncludeReasoning = true });
+        Assert.Equal("on and on </th", string.Concat(updates.Cast<ChatModelReasoning>().Select(update => update.Text)));
+    }
+
     [Fact]
     public async Task Leaves_out_the_fields_the_options_turn_off()
     {

@@ -207,6 +207,11 @@ public sealed record ChatOptions
     /// </summary>
     public string? ReplyLanguage { get; init; }
 
+    /// <summary>
+    /// Passes on what a model with <see cref="ChatModelInfo.SupportsReasoning"/> reasons as <see cref="ChatReasoningDelta"/>. False: it is left out.
+    /// </summary>
+    public bool IncludeReasoning { get; init; }
+
     /// <summary>How passages appear as citations in the prompt and in <see cref="ChatOrchestrator.FormatAnswer"/>.</summary>
     public ChatCitationFormatter CitationFormatter { get; init; } = ChatCitationFormatter.Default;
 

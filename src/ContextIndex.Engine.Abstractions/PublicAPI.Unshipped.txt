@@ -989,6 +989,8 @@ ContextIndex.Engine.GpuAdapter.Equals(ContextIndex.Engine.GpuAdapter? other) -> 
 ContextIndex.Engine.GpuAdapter.GpuAdapter(string! Id, string! Name) -> void
 ContextIndex.Engine.GpuAdapter.Id.get -> string!
 ContextIndex.Engine.GpuAdapter.Id.init -> void
+ContextIndex.Engine.GpuAdapter.Kind.get -> ContextIndex.Engine.GpuKind
+ContextIndex.Engine.GpuAdapter.Kind.init -> void
 ContextIndex.Engine.GpuAdapter.MemoryBytes.get -> long
 ContextIndex.Engine.GpuAdapter.MemoryBytes.init -> void
 ContextIndex.Engine.GpuAdapter.Name.get -> string!
@@ -1001,6 +1003,10 @@ ContextIndex.Engine.GpuAdapter.SubsystemId.get -> uint
 ContextIndex.Engine.GpuAdapter.SubsystemId.init -> void
 ContextIndex.Engine.GpuAdapter.VendorId.get -> uint
 ContextIndex.Engine.GpuAdapter.VendorId.init -> void
+ContextIndex.Engine.GpuKind
+ContextIndex.Engine.GpuKind.Discrete = 1 -> ContextIndex.Engine.GpuKind
+ContextIndex.Engine.GpuKind.Integrated = 2 -> ContextIndex.Engine.GpuKind
+ContextIndex.Engine.GpuKind.Unknown = 0 -> ContextIndex.Engine.GpuKind
 ContextIndex.Engine.IEngineMessageException
 ContextIndex.Engine.IEngineMessageException.EngineMessage.get -> ContextIndex.Engine.EngineMessage!
 ContextIndex.Engine.IEngineMessageException.ErrorCode.get -> string!
@@ -1874,6 +1880,7 @@ const ContextIndex.Engine.Embeddings.EmbeddingText.MaxLength = 4000 -> int
 const ContextIndex.Engine.EngineMessageCodes.ChangeTokenInvalid = "ChangeTokenInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChangeTokenTooLong = "ChangeTokenTooLong" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatGpuUnavailable = "ChatGpuUnavailable" -> string!
+const ContextIndex.Engine.EngineMessageCodes.ChatGpuFailed = "ChatGpuFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatImageInvalid = "ChatImageInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatImageTooLarge = "ChatImageTooLarge" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatImageUnsupported = "ChatImageUnsupported" -> string!

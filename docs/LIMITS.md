@@ -133,7 +133,7 @@ write that way fails with the code `StoreDamaged`.
 ## What the limits do not cover
 
 Only PDF files are read in a process of their own. TreeSitter, SQLite, ONNX Runtime and llama.cpp are native code inside the host process:
-no limit and no `catch` stops a crash there. The header of a GGUF file is checked before llama.cpp reads it, because llama.cpp ends the
+no limit and no `catch` stops a crash there, and `LlamaCppModelOptions.GpuFallback` helps only against failures that llama.cpp reports. The header of a GGUF file is checked before llama.cpp reads it, because llama.cpp ends the
 process for some damaged headers; this is no protection against a file made to attack it. Load model files only from a source you trust and
 check them against the SHA-256 of their manifest; the installer does that. A host that indexes code of strangers and must not stop runs the
 indexing in a process of its own.

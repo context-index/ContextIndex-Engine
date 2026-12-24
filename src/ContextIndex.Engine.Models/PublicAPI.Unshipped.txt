@@ -299,3 +299,5 @@ static ContextIndex.Engine.Models.ModelReplacement.operator !=(ContextIndex.Engi
 static ContextIndex.Engine.Models.ModelReplacement.operator ==(ContextIndex.Engine.Models.ModelReplacement? left, ContextIndex.Engine.Models.ModelReplacement? right) -> bool
 static ContextIndex.Engine.Models.ModelStatus.operator !=(ContextIndex.Engine.Models.ModelStatus? left, ContextIndex.Engine.Models.ModelStatus? right) -> bool
 static ContextIndex.Engine.Models.ModelStatus.operator ==(ContextIndex.Engine.Models.ModelStatus? left, ContextIndex.Engine.Models.ModelStatus? right) -> bool
+const ContextIndex.Engine.Models.ModelFormats.GgufChat = "gguf-chat-1" -> string!
+static ContextIndex.Engine.Models.ModelCatalog.BuiltInChat.get -> ContextIndex.Engine.Models.ModelCatalog!

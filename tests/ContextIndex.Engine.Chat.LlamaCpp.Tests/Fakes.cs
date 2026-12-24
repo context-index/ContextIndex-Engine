@@ -28,7 +28,32 @@ internal sealed class FakeBackend : ILlamaBackend
 
     public int TrainedContextTokens { get; set; }
 
-    public bool HasGpu { get; set; }
+    public bool HasGpu
+    {
+        get => Gpus.Count > 0;
+        set => Gpus = value ? [new GpuAdapter("gpu-1", "A card") { Kind = GpuKind.Discrete }] : [];
+    }
+
+    /// <summary>The graphics processors in the order of llama.cpp.</summary>
+    public IReadOnlyList<GpuAdapter> Gpus { get; set; } = [];
+
+    /// <summary>All layers of the model.</summary>
+    public int Layers { get; set; }
+
+    /// <summary>Runs at the beginning of a load, with its device.</summary>
+    public Action<LlamaTarget> OnLoadOn { get; set; } = _ => { };
+
+    /// <summary>Runs when an answer begins, with its device.</summary>
+    public Action<LlamaTarget> OnStartOn { get; set; } = _ => { };
+
+    /// <summary>Runs before each token, with its device.</summary>
+    public Action<LlamaTarget> OnNextOn { get; set; } = _ => { };
+
+    /// <summary>What the runtime reports while it loads.</summary>
+    public IReadOnlyList<double> Progress { get; set; } = [];
+
+    /// <summary>The device of every load: the id of a graphics processor, its place, or <c>cpu</c>.</summary>
+    public List<string> Targets { get; } = [];
 
     public IReadOnlyList<string> ControlTokens { get; set; } = [];
 
@@ -83,12 +108,20 @@ internal sealed class FakeBackend : ILlamaBackend
         return new Vocabulary(this);
     }
 
-    public ILlamaWeights LoadWeights(LlamaCppModelOptions options, CancellationToken cancellationToken)
+    IReadOnlyList<GpuAdapter>? ILlamaBackend.Gpus(LlamaCppModelOptions options) => Gpus;
+
+    public ILlamaWeights LoadWeights(LlamaCppModelOptions options, LlamaTarget target, Action<double> progress, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _loads);
+        Targets.Add(target.IsGpu ? target.Key : "cpu");
         OnLoad(cancellationToken);
+        OnLoadOn(target);
+        foreach (var share in Progress)
+        {
+            progress(share);
+        }
         Interlocked.Increment(ref _liveWeights);
-        return new Weights(this, options.GpuLayers > 0 && HasGpu);
+        return new Weights(this, target, target.IsGpu ? Math.Min(options.GpuLayers, Math.Max(1, Layers)) : 0);
     }
 
     private sealed class Vocabulary(FakeBackend backend) : ILlamaVocabulary
@@ -109,11 +142,15 @@ internal sealed class FakeBackend : ILlamaBackend
         public void Dispose() => backend.VocabularyOpen = false;
     }
 
-    private sealed class Weights(FakeBackend backend, bool usesGpu) : ILlamaWeights, ILlamaVisionWeights
+    private sealed class Weights(FakeBackend backend, LlamaTarget target, int gpuLayers) : ILlamaWeights, ILlamaVisionWeights
     {
         private bool _projector;
 
-        public bool UsesGpu => usesGpu;
+        public int GpuLayers => gpuLayers;
+
+        public int Layers => backend.Layers;
+
+        public long? GpuMemoryBytes => gpuLayers > 0 ? gpuLayers * 100L : null;
 
         public ILlamaImagePrompt Prepare(string prompt, IReadOnlyList<ChatImage> images, CancellationToken cancellationToken)
         {
@@ -138,11 +175,12 @@ internal sealed class FakeBackend : ILlamaBackend
         public ILlamaGeneration Start(string prompt, GenerationSettings settings)
         {
             backend.OnStart();
+            backend.OnStartOn(target);
             backend.Prompts.Add(prompt);
             backend.Settings = settings;
             var live = Interlocked.Increment(ref backend._liveGenerations);
             InterlockedMax(ref backend._mostGenerations, live);
-            return new Generation(backend, backend.Rounds.Count > 0 ? backend.Rounds.Dequeue() : backend.Answer);
+            return new Generation(backend, target, backend.Rounds.Count > 0 ? backend.Rounds.Dequeue() : backend.Answer);
         }
 
         public void Dispose()
@@ -170,13 +208,14 @@ internal sealed class FakeBackend : ILlamaBackend
         }
     }
 
-    private sealed class Generation(FakeBackend backend, IReadOnlyList<string> answer) : ILlamaGeneration
+    private sealed class Generation(FakeBackend backend, LlamaTarget target, IReadOnlyList<string> answer) : ILlamaGeneration
     {
         private int _next;
 
         public string? Next(CancellationToken cancellationToken)
         {
             backend.OnNext(cancellationToken);
+            backend.OnNextOn(target);
             cancellationToken.ThrowIfCancellationRequested();
             return _next < answer.Count ? answer[_next++] : null;
         }
