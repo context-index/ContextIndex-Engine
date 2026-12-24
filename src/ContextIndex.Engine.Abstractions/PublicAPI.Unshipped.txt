@@ -3009,3 +3009,7 @@ static ContextIndex.Engine.Runs.StageProgress.UnitOf(ContextIndex.Engine.Events.
 static ContextIndex.Engine.Runs.StageProgress.operator !=(ContextIndex.Engine.Runs.StageProgress? left, ContextIndex.Engine.Runs.StageProgress? right) -> bool
 static ContextIndex.Engine.Runs.StageProgress.operator ==(ContextIndex.Engine.Runs.StageProgress? left, ContextIndex.Engine.Runs.StageProgress? right) -> bool
 const ContextIndex.Engine.EngineMessageCodes.ChatLanguageUnsupported = "ChatLanguageUnsupported" -> string!
+ContextIndex.Engine.Resources.ResourceLimits.MaxGpuTimePercent.get -> int?
+ContextIndex.Engine.Resources.ResourceLimits.MaxGpuTimePercent.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.MaxCpuTimePercent.get -> int?
+ContextIndex.Engine.Resources.ResourceLimits.MaxCpuTimePercent.init -> void

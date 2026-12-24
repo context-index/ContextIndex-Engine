@@ -74,6 +74,12 @@ internal sealed class FakeBackend : ILlamaBackend
     /// <summary>Runs before each token.</summary>
     public Action<CancellationToken> OnNext { get; set; } = _ => { };
 
+    /// <summary>The parts of a prompt that can be read before the first token.</summary>
+    public int PromptParts { get; set; }
+
+    /// <summary>Runs before each of these parts, with its device.</summary>
+    public Action<LlamaTarget> OnPromptPart { get; set; } = _ => { };
+
     public Func<IReadOnlyList<TemplateMessage>, string>? Template { get; set; }
 
     public int Loads => _loads;
@@ -227,6 +233,15 @@ internal sealed class FakeBackend : ILlamaBackend
     private sealed class Generation(FakeBackend backend, LlamaTarget target, IReadOnlyList<string> answer) : ILlamaGeneration
     {
         private int _next;
+        private int _parts = backend.PromptParts;
+
+        public bool HasPromptParts => _parts > 0;
+
+        public void ReadPromptPart(CancellationToken cancellationToken)
+        {
+            backend.OnPromptPart(target);
+            _parts--;
+        }
 
         public string? Next(CancellationToken cancellationToken)
         {
@@ -289,6 +304,52 @@ internal sealed class ManualTime : TimeProvider
             Dispose();
             return ValueTask.CompletedTask;
         }
+    }
+}
+
+/// <summary>
+/// A clock that jumps: a wait is over at once, and the clock then shows a later time. Computing takes the time a test says (<see cref="Spend"/>).
+/// Timers that are only set later, as the one that unloads an idle model, never fire.
+/// </summary>
+internal sealed class JumpingTime : TimeProvider
+{
+    private long _ticks;
+    private int _waits;
+
+    /// <summary>How much later than asked a wait ends.</summary>
+    public TimeSpan Late { get; set; }
+
+    /// <summary>Runs at the end of every wait, with its number, from 1.</summary>
+    public Action<int> OnWait { get; set; } = _ => { };
+
+    public TimeSpan Now => new(Interlocked.Read(ref _ticks));
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+
+    public void Spend(TimeSpan time) => Interlocked.Add(ref _ticks, time.Ticks);
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        if (dueTime != Timeout.InfiniteTimeSpan)
+        {
+            Spend(dueTime + Late);
+            OnWait(Interlocked.Increment(ref _waits));
+            ThreadPool.QueueUserWorkItem(_ => callback(state));
+        }
+        return new Timer();
+    }
+
+    private sealed class Timer : ITimer
+    {
+        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }
 

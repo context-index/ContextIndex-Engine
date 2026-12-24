@@ -357,6 +357,7 @@ public sealed class ResourceBudgetTests : StoreTestBase<InMemoryStoreFactory>
             limits with { GpuId = null }, limits with { MaxGpuMemoryPercent = null }, limits with { GpuLimits = [] }, limits with { MaxThreads = 1 },
             limits with { GpuLimits = [new GpuLimit("gpu-a", 71), new GpuLimit("gpu-b", 0)] }, limits with { MaxMemoryBytes = 1 },
             limits with { AllowGpu = false }, limits with { AllowNpu = true }, limits with { Background = true },
+            limits with { MaxGpuTimePercent = 30 }, limits with { MaxCpuTimePercent = 30 },
         ];
         Assert.All(others, other => Assert.NotEqual(limits, other));
 
@@ -372,6 +373,24 @@ public sealed class ResourceBudgetTests : StoreTestBase<InMemoryStoreFactory>
         Assert.Throws<ArgumentOutOfRangeException>(() => new ResourceLimits { MaxGpuMemoryPercent = 101 });
         Assert.Throws<ArgumentException>(() => new ResourceLimits { GpuLimits = [new GpuLimit("gpu-a", 1), new GpuLimit("gpu-a", 2)] });
         Assert.Throws<ArgumentException>(() => new ResourceLimits { GpuLimits = [null!] });
+    }
+
+    [Fact]
+    public void The_shares_of_the_computing_time_are_checked_compared_and_kept_in_JSON()
+    {
+        var limits = new ResourceLimits { MaxGpuTimePercent = 30, MaxCpuTimePercent = 60 };
+        var same = limits with { };
+        Assert.Equal((limits, limits.GetHashCode()), (same, same.GetHashCode()));
+        Assert.NotEqual(limits, limits with { MaxGpuTimePercent = 60, MaxCpuTimePercent = 30 });
+        Assert.Equal(limits, System.Text.Json.JsonSerializer.Deserialize<ResourceLimits>(System.Text.Json.JsonSerializer.Serialize(limits)));
+        // JSON that was written before the members existed.
+        Assert.Equal(ResourceLimits.None, System.Text.Json.JsonSerializer.Deserialize<ResourceLimits>("{}"));
+        Assert.Equal((null, null), (ResourceLimits.None.MaxGpuTimePercent, ResourceLimits.None.MaxCpuTimePercent));
+        foreach (var percent in new[] { -1, 0, 101 })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ResourceLimits { MaxGpuTimePercent = percent });
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ResourceLimits { MaxCpuTimePercent = percent });
+        }
     }
 
     [Fact]

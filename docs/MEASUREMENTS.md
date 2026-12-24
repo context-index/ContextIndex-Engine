@@ -312,3 +312,30 @@ Where the difference comes from:
 
 Gemma 2 9B, Gemma 3 4B, Gemma 3n E4B, Phi 4 mini, Qwen 3.5 9B, Nemotron 3 Nano 4B and Granite 4.0 H Tiny were measured once each with Vulkan before the
 change: at most 13 MiB above the estimate of that time and up to 587 MiB below it. Flash attention was on for all of them.
+
+## Computing time of a chat model
+
+How measured: `RealBusyTimeTests` of `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` on 2026-12-24, on the machine of "Share of a GPU" (24 logical processors), Debug build, other
+programs open, LLamaSharp 0.30.0. One or two answers run on while the limit changes; each value is the mean of 4 seconds, one second after the change. For the GPU it is what Windows
+counts for the process (`GPU Engine`, `Utilization Percentage`, the engine that computes), with the Vulkan build and all layers on the GPU. For the processor it is the processor time of the process, as a share
+of the 4 threads the model has.
+
+| Limit | GPU, Llama 3.1 8B Q6_K: 1 / 2 answers | GPU, Ministral 3 3B Q4_K_M: 1 / 2 answers | Processor, Gemma 3 1B Q4_0: 1 / 2 answers |
+|---:|---:|---:|---:|
+| none | 94 / 95 % | 50 / 55 % | 65 / 71 % |
+| 75 % | 71 / 70 % | 49 / 50 % | 45 / 49 % |
+| 50 % | 47 / 46 % | 32 / 32 % | 30 / 31 % |
+| 25 % | 23 / 23 % | 15 / 15 % | 15 / 15 % |
+
+| Tokens per second | GPU, Llama 3.1 8B | GPU, Ministral 3 3B | Processor, Gemma 3 1B |
+|---:|---:|---:|---:|
+| none | 52.7 / 28.9 each | 83.7 / 42.3 each | 41.9 / 23.8 each |
+| 50 % | 33.0 / 16.4 each | 49.3 / 25.7 each | 22.5 / 10.9 each |
+| 25 % | 16.5 / 8.4 each | 24.2 / 12.6 each | 10.8 / 5.2 each |
+
+- **No value is above its limit**, and two answers share it equally.
+- **They are below it** by what the engine counts and the device does not: the time to prepare and hand over a step and to wait for its end. That is a part of every token, so it weighs more
+  for a small model. It uses the GPU for only half of the time also without a limit, and 75 percent then change nothing.
+- The tests accept 5 points above the limit and, measured against the share without a limit, 10 points below it. They need a computer that is otherwise idle.
+- **Threads that do not sleep** (`OMP_WAIT_POLICY` not set, the limit set after the library was loaded): 164, 164 and 127 percent of 4 threads with limits of 75, 50 and 25 percent, 101 percent without a limit.
+  With `PASSIVE` the model without a limit made 42 to 46 tokens per second instead of 63 to 66.

@@ -227,7 +227,7 @@ Decided while it was built, each time with the safest default.
 
 | # | Question | Decision |
 |---|---|---|
-| G1 | Percent of what | Of all the memory of the GPU. No runtime can limit the computing time, and a share of the free memory would change with every other program. |
+| G1 | Percent of what | Of all the memory of the GPU. No runtime can limit the computing time by itself (for a chat model the engine does since [BT1](#2026-12-24-limit-of-the-computing-time-for-a-chat-model)), and a share of the free memory would change with every other program. |
 | G2 | How a GPU is named | By `GpuAdapter.Id`, never by its place: the order can change, and a limit would then hit another card. |
 | G3 | How `LlamaCppChatModel` keeps the limit | By the number of layers. llama.cpp has no limit for memory, and no native call is added. The sizes come from the header of the file; contexts are counted for all parallel answers with the whole context window, because layers cannot move while an answer runs. |
 | G4 | The memory of the GPU or the sizes of the model are not known | The GPU is not used and the status says so. A limit that cannot be checked would only look like one. |
@@ -358,6 +358,18 @@ The reasons and what existed before are in [GGUF chat models](proposals/GGUF-CAT
 | GC4 | Manifests without roles | Stay valid. `FileOf` returns null instead of guessing from names. |
 | GC8 | An estimate when a fact is missing | None. Without the buffers to compute in it could be a gigabyte too low. |
 | GC9 | A placement of models | No second one. `LlamaCppModelOptions.GpuId` and `Budget` place a model; `FitsOn` answers before the download, with the same rules and limits. |
+
+## 2026-12-24: limit of the computing time for a chat model
+
+All nine decisions and how it works are in [Limit of the computing time](proposals/GPU-BUSYTIME-LIMIT.md). The main ones:
+
+| # | Question | Decision |
+|---|---|---|
+| BT1 | Where the limit is | `ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent`, beside the limits of the memory and independent of them. |
+| BT3 | What is measured | The time the steps really took, not an estimate from tokens per second. |
+| BT5 | Answers at the same time | They take turns on the device, token by token, and share one account. Without a limit they compute at the same time, as before. |
+| BT6 | When a changed limit counts | From the next token. The model is not loaded again. |
+| BT9 | A limit of the processor that is set after the native library was loaded | Documented as not exact. Threads that sleep make a model slower also without a limit, so the engine asks for them only when a limit is there at the first load. |
 
 ## Proposals without a decision
 

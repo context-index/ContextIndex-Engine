@@ -168,3 +168,7 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.LayerMemoryBytes.set -> vo
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.UseLibrary(string? path) -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.SupportedReplyLanguages.get -> System.Collections.Generic.IReadOnlyList<string!>?
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.SupportedReplyLanguages.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.MaxGpuTimePercent.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.MaxGpuTimePercent.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.MaxCpuTimePercent.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.MaxCpuTimePercent.init -> void

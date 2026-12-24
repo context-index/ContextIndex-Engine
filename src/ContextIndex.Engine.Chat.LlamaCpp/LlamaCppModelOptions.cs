@@ -36,7 +36,8 @@ public sealed record LlamaCppLoadProgress(double Share)
 /// <param name="PromptTokens">The tokens of the prompt, with its images.</param>
 /// <param name="OutputTokens">The tokens generated so far, also those of reasoning and tool calls.</param>
 /// <param name="MaxOutputTokens">The most tokens this answer can have: the maximum of the request, or what the context has left.</param>
-/// <param name="Elapsed">The time since the model began with this answer; loading and waiting for other answers do not count.</param>
+/// <param name="Elapsed">The time since the model began with this answer; loading and waiting for a place do not count,
+/// pauses and rests of the resource budget do.</param>
 public sealed record LlamaCppTokenBudget(int PromptTokens, int OutputTokens, int MaxOutputTokens, TimeSpan Elapsed);
 
 /// <summary>How a local model is loaded and run.</summary>
@@ -148,6 +149,13 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// memory of the graphics processor or the sizes are not known, it is not used. <see cref="LlamaCppModelStatus.Warning"/> then has
     /// <see cref="EngineMessageCodes.ChatGpuLimited"/>.</item>
     /// <item><see cref="ResourceLimits.MaxThreads"/>: at most this many threads of <see cref="Threads"/>.</item>
+    /// <item><see cref="ResourceLimits.MaxGpuTimePercent"/>: the graphics processor computes for at most this share of the time, and rests before the
+    /// next token when it computed longer. It counts while layers of the model run there.</item>
+    /// <item><see cref="ResourceLimits.MaxCpuTimePercent"/>: the same for the threads of an answer. It counts while the processor computes layers of the
+    /// model. When both devices do, the lower share counts for both. On Windows, set it before the first model of the process is opened, or the variable
+    /// <c>OMP_WAIT_POLICY</c> to <c>PASSIVE</c>: otherwise the threads of llama.cpp do not sleep while they rest.</item>
+    /// <item>With such a share, answers at the same time take turns on the device, token by token, and share it; so do all models with the same
+    /// budget object. These two limits are read before every token.</item>
     /// <item>While the work is paused, no answer begins, no weights are loaded and running answers wait before their next token.</item>
     /// <item>The other limits have no effect, and neither has any on the threads of an image projector.</item>
     /// </list>
@@ -238,4 +246,16 @@ public sealed record LlamaCppModelStatus(bool IsLoaded, bool UsesGpu, TimeSpan L
     /// needs memory for its context besides. For an integrated GPU this is memory of the computer.
     /// </summary>
     public long? GpuMemoryBytes { get; init; }
+
+    /// <summary>
+    /// The share of the time the graphics processor may compute for the loaded model now, in percent
+    /// (<see cref="ResourceLimits.MaxGpuTimePercent"/> of <see cref="LlamaCppModelOptions.Budget"/>); null: no limit, or no layer runs there.
+    /// </summary>
+    public int? MaxGpuTimePercent { get; init; }
+
+    /// <summary>
+    /// The share of the time the processor may compute for the loaded model now, in percent (<see cref="ResourceLimits.MaxCpuTimePercent"/>); null: no
+    /// limit, or all layers run on the graphics processor.
+    /// </summary>
+    public int? MaxCpuTimePercent { get; init; }
 }

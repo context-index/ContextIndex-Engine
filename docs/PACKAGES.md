@@ -1427,6 +1427,23 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowG
 | `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time, a pool on all its devices together | the estimated working memory stays within it too | the devices of that kind are left out; without another one the processor works. The model is loaded again at the next call when its devices change | passages at a thread priority below normal |
 | `LlamaCppChatModel` (`LlamaCppModelOptions.Budget`) | before an answer, before a load and before every token | at most this many threads for an answer | no effect | the model runs on the processor; it uses no NPU | no effect |
 
+**A part of the time.** `MaxGpuTimePercent` and `MaxCpuTimePercent` limit how long a device computes for a local chat model:
+
+```csharp
+budget.SetLimits(WorkKind.Chat, new ResourceLimits { MaxGpuTimePercent = 30 });   // the GPU rests for 70 percent of the time
+```
+
+- `LlamaCppChatModel` measures every token and lets the device rest before the next one, and between the parts of a long prompt. Answers take longer, their text is the same.
+- Answers at the same time take turns, token by token, and share the limit; so do all models with the same budget object.
+- They count beside the limits of the memory and `MaxThreads`. `MaxGpuTimePercent` counts while layers of the model run on the GPU, `MaxCpuTimePercent` while the processor
+  computes layers; when both do, the lower one counts for both.
+- A changed limit counts from the next token, without loading the model again. `Status.MaxGpuTimePercent` and `Status.MaxCpuTimePercent` are the limits that count now for the
+  loaded model, null for none.
+- **`MaxCpuTimePercent` needs threads that sleep while they rest.** On Windows the engine asks for them when the limit is already set as the first model is opened. An application
+  whose user can set it later calls `Environment.SetEnvironmentVariable("OMP_WAIT_POLICY", "PASSIVE")` before it uses the package for the first time; on Linux the variable must
+  be there when the process starts. The model is then slower also without a limit.
+- No other component keeps these two limits. What they cannot do: [LIMITS.md](LIMITS.md), "Computing time of a chat model".
+
 **One GPU, or a part of it.** Three limits are for GPUs, with the ids of `GpuAdapter.Id` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)):
 
 ```csharp
@@ -1441,7 +1458,7 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { GpuId = gpus[0].Id });
 | `GpuLimits`, or `MaxGpuMemoryPercent` for all others: 0 | this GPU is not used. When the application chose it, the model runs on the processor, or on the next GPU with `GpuFallback = NextGpu` | this GPU is left out |
 | the same, 1 to 99 | only as many layers go to the GPU as fit into this share of its memory; the processor computes the others | the estimated working memory of the inferences stays within the share, when the memory of the GPU is known. The weights are not counted |
 
-- The percentage is a share of **all the memory** of the GPU, for this model alone. It says nothing about the computing time, and memory that other
+- The percentage is a share of **all the memory** of the GPU, for this model alone. It says nothing about the computing time (`MaxGpuTimePercent`), and memory that other
   programs use is not subtracted. For an integrated GPU it is a share of the memory of the computer that the GPU can use.
 - `LlamaCppChatModel` reads the size of every layer from the GGUF file and estimates the contexts of `MaxParallelGenerations` answers with the whole
   context window. When fewer layers fit than `GpuLayers` asks for, `Status.Warning` has `ChatGpuLimited` and `Status.GpuLayers` the number. When
@@ -1456,7 +1473,7 @@ programs while an NPU goes on. The kind of a device comes from `IExecutionProvid
 does not have the member counts as a GPU, unless its id is `cpu`. `EmbeddingDeviceKind.Remote` counts as a GPU too. The other values of the
 record are for your own settings page; the engine does not decide by them.
 
-The limits are read at the start of every source and every call, so a change counts from the next one. A paused index run stays `Running` in
+The limits are read at the start of every source and every call, so a change counts from the next one; those of the computing time before every token. A paused index run stays `Running` in
 the journal and keeps its write lease. Cancelling it while it waits ends it `Cancelled`, and the next run goes on after the committed
 documents.
 
@@ -2016,7 +2033,7 @@ the answer as its maximum would; what came so far stays, and the usage is report
 BeforeToken = (budget, ct) => ValueTask.FromResult(budget.Elapsed < TimeSpan.FromSeconds(30))
 ```
 
-**Resource budget.** `LlamaCppModelOptions.Budget` limits the threads and the share of a graphics processor, and pauses answers
+**Resource budget.** `LlamaCppModelOptions.Budget` limits the threads, the share of a graphics processor and the computing time, and pauses answers
 ([Resource budget](#resource-budget)).
 
 **Graphics processor.** `GpuLayers` sets how many layers run there (`AllGpuLayers`: all). If none is available, the model runs on the processor and

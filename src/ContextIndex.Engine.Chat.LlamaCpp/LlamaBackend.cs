@@ -88,6 +88,20 @@ internal interface ILlamaWeights : IDisposable
 
 internal interface ILlamaGeneration : IDisposable
 {
+    /// <summary>How long the device computed in the last step, without the choice of the token; null: not known.</summary>
+    TimeSpan? DeviceTime => null;
+
+    /// <summary>Whether the prompt has parts left that <see cref="ReadPromptPart"/> can read before the first <see cref="Next"/>.</summary>
+    bool HasPromptParts => false;
+
+    /// <summary>
+    /// Reads one part of the prompt and waits until the device has computed it, so that it can rest between the parts. Without it, <see cref="Next"/>
+    /// reads all that is left.
+    /// </summary>
+    void ReadPromptPart(CancellationToken cancellationToken)
+    {
+    }
+
     /// <summary>The text of the next token, empty when it completes no character; null at the end of the answer.</summary>
     string? Next(CancellationToken cancellationToken);
 

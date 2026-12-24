@@ -64,6 +64,10 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - `LlamaCppModelOptions.Budget` (`ContextIndex.Engine.Chat.LlamaCpp`): a local chat model now follows `WorkKind.Chat`. It takes the chosen GPU, puts only as
   many layers on it as its share of memory holds, limits its threads, and waits while the work is paused. New: `EngineMessageCodes.ChatGpuLimited`, and
   `LlamaCppTestRuntime.LayerMemoryBytes` to test limits without a GPU. Without a budget nothing changes.
+- A share of the computing time (`ContextIndex.Engine.Abstractions`): `ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent`. `LlamaCppChatModel` lets the GPU or the processor rest
+  between tokens, so that it computes for at most this part of the time; answers at the same time take turns and share it. It counts beside the limits of the memory and from
+  the next token. `LlamaCppModelStatus` (`ContextIndex.Engine.Chat.LlamaCpp`) shows the limits that count now. `ToString()`, the equality and the JSON of `ResourceLimits` and the
+  `ToString()` and equality of `LlamaCppModelStatus` include the new members. A chat model now asks its budget for the limits before every token. `docs/PACKAGES.md`, "Resource budget".
 - `OnnxEmbeddingProvider` (`ContextIndex.Engine.Embeddings.Onnx`) leaves out GPUs with 0 percent and those that were not chosen, and keeps the working memory
   of its inferences within the share. A device says which GPU it is with the new `EmbeddingDeviceInfo.GpuId`; `ExecutionProviders.DirectMlAdapter(id)`
   does, and knows its memory once it was loaded. `ToString()`, the equality and the JSON of `EmbeddingDeviceInfo` include the new member.

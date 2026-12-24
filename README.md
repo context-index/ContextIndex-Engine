@@ -147,6 +147,7 @@ dotnet test --solution ContextIndex.Engine.slnx
 - [Embedding runtime: device pools, NPU, WebGPU, any model (proposal)](docs/proposals/EMBEDDING-RUNTIME.md)
 - [Models: chat models, records, adoption, removal (proposal)](docs/proposals/MODELS-API.md)
 - [Reply language of the chat](docs/proposals/REPLY-LANGUAGE.md)
+- [Limit of the computing time for a chat model](docs/proposals/GPU-BUSYTIME-LIMIT.md)
 - [Performance](docs/PERFORMANCE.md)
 - [Measurements](docs/MEASUREMENTS.md)
 - [Changelog](CHANGELOG.md)

@@ -15,6 +15,8 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// <summary>The native library of this process, and the translation of its failures.</summary>
 internal static partial class LlamaNative
 {
+    private const string WaitPolicy = "OMP_WAIT_POLICY";
+
     internal static readonly Lock Setup = new();
     private static bool _loaded;
     private static bool _configured;
@@ -34,7 +36,13 @@ internal static partial class LlamaNative
     private delegate SafeLlamaModelHandle LoadModelFromFile([MarshalAs(UnmanagedType.LPUTF8Str)] string path, LLamaModelParams parameters);
 
     /// <summary>Loads the native library once per process. Which build is taken is decided by the first call.</summary>
-    public static void EnsureLoaded(bool gpu, bool configure)
+    /// <param name="gpu">Builds for graphics processors are looked for.</param>
+    /// <param name="configure">See <see cref="LlamaCppModelOptions.ConfigureNativeLibrary"/>.</param>
+    /// <param name="processorRests">
+    /// The processor has a limit of its computing time. OpenMP reads only when it is loaded whether its threads sleep or go on running while they wait.
+    /// Other systems than Windows would not see a variable that is set here.
+    /// </param>
+    public static void EnsureLoaded(bool gpu, bool configure, bool processorRests = false)
     {
         lock (Setup)
         {
@@ -50,6 +58,10 @@ internal static partial class LlamaNative
                     var named = LlamaCppNativeLibrary.Library;
                     var chosen = gpu && named is null ? LlamaCppNativeLibrary.ChosenGpuBuilds() : null;
                     LoadVulkanLoaderFromSystemFolder();
+                    if (processorRests && OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable(WaitPolicy) is null)
+                    {
+                        Environment.SetEnvironmentVariable(WaitPolicy, "PASSIVE");
+                    }
                     var config = NativeLibraryConfig.All.WithLogCallback(Log).WithCuda(gpu).WithVulkan(gpu).WithAutoFallback(named is null)
                         .WithSearchDirectories(LlamaCppNativeLibrary.Folders);
                     if (named is not null)
