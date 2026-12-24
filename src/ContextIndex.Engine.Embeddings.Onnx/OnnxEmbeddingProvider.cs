@@ -141,6 +141,13 @@ public sealed record OnnxEmbeddingOptions
     /// <item><see cref="ResourceLimits.AllowGpu"/> and <see cref="ResourceLimits.AllowNpu"/> false: GPUs or NPUs are left out
     /// (<see cref="IExecutionProviderModule.Info"/>). When no device of <see cref="Devices"/> is left, the processor works, also when they do not name
     /// it. A model loaded with other devices than the allowed ones is loaded again at the next call.</item>
+    /// <item><see cref="ResourceLimits.GpuLimits"/> and <see cref="ResourceLimits.MaxGpuMemoryPercent"/>: with 0 percent a GPU is left out in the same
+    /// way. From 1 to 99 an inference on the GPU starts only while the estimated working memory of all inferences stays within this share of its
+    /// memory, when that is known (<see cref="EmbeddingDeviceInfo.MemoryBytes"/>; the devices of
+    /// <see cref="ExecutionProviders.DirectMlAdapter(string)"/> know it). The weights of the model are not counted: ONNX Runtime has no limit for them.</item>
+    /// <item><see cref="ResourceLimits.GpuId"/>: the GPUs with another <see cref="EmbeddingDeviceInfo.GpuId"/> are left out. The choice, and a limit
+    /// for one GPU, cannot reach a device that does not say its id, as those of <see cref="ExecutionProviders.DirectMl(int)"/> and
+    /// <see cref="ExecutionProviders.Cuda(int)"/>.</item>
     /// <item><see cref="ResourceLimits.Background"/>: passages are computed at a thread priority below normal, where the operating system
     /// allows it.</item>
     /// <item>While embedding is paused, a call for passages waits before its next inference. Queries never wait.</item>
@@ -1142,7 +1149,10 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             Math.Min(Memory.Budget, call.Limits.MaxMemoryBytes ?? long.MaxValue),
             Background: passages && call.Limits.Background,
             Pauses: passages,
-            call.Pool);
+            call.Pool)
+        {
+            Limits = call.Limits,
+        };
         var work = new WorkList(texts, text => call.Encoded[text]!.Length);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await Task.WhenAll(Enumerable.Range(0, Math.Min(budget.Workers, texts.Length))
@@ -1207,7 +1217,21 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     /// <param name="Background">Inferences at a lower thread priority.</param>
     /// <param name="Pauses">The call waits before every inference while embedding is paused.</param>
     /// <param name="Pool">What the calls of a pool share; null for any other call.</param>
-    private sealed record CallBudget(int Workers, long MemoryLimit, bool Background, bool Pauses, PoolWork? Pool);
+    private sealed record CallBudget(int Workers, long MemoryLimit, bool Background, bool Pauses, PoolWork? Pool)
+    {
+        /// <summary>The limits of single GPUs are in them.</summary>
+        public ResourceLimits Limits { get; init; } = ResourceLimits.None;
+
+        /// <summary>The estimated working memory on a device: that of the call and, when the memory of a GPU is known, its share of it.</summary>
+        public long MemoryLimitOn(IExecutionProviderModule device)
+        {
+            var info = device.Info;
+            var percent = Limits.GetMaxGpuMemoryPercent(info.GpuId);
+            return percent == 100 || info.MemoryBytes is not { } memory || memory <= 0
+                || DeviceChoice.KindOf(device) is EmbeddingDeviceKind.Cpu or EmbeddingDeviceKind.Npu
+                ? MemoryLimit : Math.Clamp(memory / 100 * percent, 1, MemoryLimit);
+        }
+    }
 
     private async Task WorkAsync(
         LoadedModel loaded, WorkList work, int[]?[] encoded, EmbeddingResult[] results, CallBudget call, CancellationTokenSource stop)
@@ -1233,7 +1257,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                 try
                 {
                     using var thread = call.Pool is { } pool ? await pool.EnterAsync(stop.Token) : null;
-                    var texts = work.Take(next => CountFor(device, next, encoded, call.MemoryLimit));
+                    var texts = work.Take(next => CountFor(device, next, encoded, call.MemoryLimitOn(device.Module)));
                     if (texts.Length > 0)
                     {
                         await RunAsync(loaded, device, work, texts, encoded, results, call, stop.Token);
@@ -1311,7 +1335,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         PooledDevice device, int[][] ids, int length, CallBudget call, CancellationToken cancellationToken)
     {
         var (texts, tokens) = device.Session.SizeOf(ids, length);
-        using (await Memory.EnterAsync(MemoryGate.Estimate(texts, tokens, _model.ModelDimensions), call.MemoryLimit, cancellationToken))
+        using (await Memory.EnterAsync(MemoryGate.Estimate(texts, tokens, _model.ModelDimensions), call.MemoryLimitOn(device.Module), cancellationToken))
         {
             try
             {

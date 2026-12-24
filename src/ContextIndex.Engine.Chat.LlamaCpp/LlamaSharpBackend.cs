@@ -19,7 +19,7 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 internal sealed class LlamaSharpBackend : ILlamaBackend
 {
     /// <summary>The prompt is read in parts of this size.</summary>
-    private const int BatchTokens = 512;
+    private const int BatchTokens = LlamaModelMemory.BatchTokens;
 
     /// <summary>Only read: the values LLamaSharp uses when a request sets none. It never samples, so it holds no native memory.</summary>
     private static readonly DefaultSamplingPipeline SamplerDefaults = new();
@@ -38,6 +38,8 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         // The library can compute on one: without a description it is still used.
         return gpus.Count > 0 ? gpus : null;
     }
+
+    public LlamaModelMemory? Memory(LlamaCppModelOptions options, int contextTokens) => LlamaModelMemory.Read(options, contextTokens);
 
     public ILlamaWeights LoadWeights(LlamaCppModelOptions options, LlamaTarget target, Action<double> progress, CancellationToken cancellationToken)
     {

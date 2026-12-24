@@ -207,6 +207,29 @@ revision includes them.
 | VP11 | `TrustedSchema` | True by default, which leaves the setting of SQLite as it is. |
 | VP12 | `BeforeReset` | A callback under the write lock with a copy as the only operation. When it throws, nothing is discarded: losing data is worse than a failed open. |
 
+## 2026-12-24: share of a GPU in the resource budget
+
+Decided while it was built, each time with the safest default.
+
+| # | Question | Decision |
+|---|---|---|
+| G1 | Percent of what | Of all the memory of the GPU. No runtime can limit the computing time, and a share of the free memory would change with every other program. |
+| G2 | How a GPU is named | By `GpuAdapter.Id`, never by its place: the order can change, and a limit would then hit another card. |
+| G3 | How `LlamaCppChatModel` keeps the limit | By the number of layers. llama.cpp has no limit for memory, and no native call is added. The sizes come from the header of the file; contexts are counted for all parallel answers with the whole context window, because layers cannot move while an answer runs. |
+| G4 | The memory of the GPU or the sizes of the model are not known | The GPU is not used and the status says so. A limit that cannot be checked would only look like one. |
+| G5 | The limit leaves no layer on a GPU the application chose | The processor, not another GPU: that needs `GpuFallback = NextGpu`, as after a failure. Without a choice, the next GPU that has room is used. |
+| G6 | A limit changes while an answer runs | The answer goes on. The next answer that finds the model free loads it again: a second copy would take more memory than allowed. |
+| G7 | 1 to 99 percent for embeddings | Limits only the working memory, and only on a GPU whose memory is known. Leaving out every other GPU would turn off CUDA for applications that set one percentage for all. 0 percent and the choice of a GPU are exact. |
+| G8 | `MaxMemoryBytes` and `Background` for a chat model | No effect, and documented so. The weights cannot be made smaller, and an answer is work somebody waits for. |
+## 2026-12-24: token ids of 0.1.0-preview.4 for BPE files
+
+| # | Question | Decision |
+|---|---|---|
+| TI1 | A value of its own for BPE, or the one there is | `EmbeddingTokenizerIds.Preview4` for both kinds: it names a version, and an application wants all ids of that version. |
+| TI2 | `Preview4` for a file that version refused | The reference ids, not an error. No vectors were made with such a file, and an application can then use one value for all its models. |
+| TI3 | How exact the old ids are | Exact for every file and text, also where the old result makes no sense (a token for a text of which the normalizer leaves nothing). The tests compare with the released tokenizer, kept unchanged in the test project. |
+| TI4 | A model that already had `Preview4` with 0.1.0-preview.5 | Its BPE ids change, and the changelog says so. There the value had no effect, against its name; a third value for one preview would keep that mistake. |
+
 ## Proposals without a decision
 
 | Proposal | State |
