@@ -98,7 +98,8 @@ name 1,000 keys and 1,000 targets, and a page has at most `IndexStoreBase.MaxLis
 | `ModelInstallerOptions.StallTimeout` | 1 minute without a byte | the transfer has failed |
 | `ModelInstallerOptions.FreeSpaceReserveBytes` | 512 MiB | the model is not installed |
 
-Fixed limits: an installation waits at most 30 seconds for applications that use the model (`ModelInUse`); an answer of the model server has at most 8 MiB, a file list at most 50 pages, a manifest at most 1,000 files. A pattern in a
+Fixed limits: an installation waits at most 30 seconds for applications that use the model (`ModelInUse`); an answer of the model server has at most 8 MiB, a file list at most 50 pages, a manifest at most 1,000 files. An
+`EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load. A pattern in a
 `tokenizer.json` may work for 5 seconds on one text; then this text gets no vector.
 
 ## Stores

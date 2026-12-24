@@ -42,8 +42,8 @@ New public API, no change of existing signatures, stored data or schema versions
 - Local chat models on graphics processors (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelOptions.GpuFallback` loads the model on the next graphics
   processor or on the processor when one fails; an answer that has not begun yet starts again there. The default is no fallback, as before.
   Without `GpuIndex` and `GpuId` the first discrete GPU is used, an integrated one only when there is no other. `LlamaCppModelStatus` says which
-  adapter is used, how many layers are on it and how much of its memory the weights take. New: `EngineMessageCodes.ChatGpuFailed` and
-  `ModelUnloadReason.DeviceFailed`. `docs/PACKAGES.md`, "Local chat models".
+  adapter is used, how many layers are on it and how much of its memory the weights take. New:
+  `EngineMessageCodes.ChatGpuFailed`; the unload event says `ModelUnloadReason.DeviceLost`. `docs/PACKAGES.md`, "Local chat models".
 - `LlamaCppGpus.ListInstalled` (`ContextIndex.Engine.Chat.LlamaCpp`) lists the graphics cards without loading the native library, with the same ids as
   `List`. On Windows, `GpuAdapter.Kind` comes from DXCore, also for `ExecutionProviders.DirectMlAdapters`.
 - Choosing the native build (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppNativeLibrary.ChooseGpuBuild` lets the application decide between Vulkan and
@@ -52,6 +52,15 @@ New public API, no change of existing signatures, stored data or schema versions
 - `GpuAdapter.Kind` (`ContextIndex.Engine.Abstractions`) says whether a GPU is discrete or integrated. **Changed value:** for an integrated GPU,
   `LlamaCppGpus.List` no longer reports the memory of the computer as `MemoryBytes`; it is in `SharedMemoryBytes`. The ids stay. `ToString()`, the
   equality and the JSON of `GpuAdapter` and `LlamaCppModelStatus` include the new members.
+- A lost GPU (`ContextIndex.Engine.Embeddings.Onnx`): with `OnnxEmbeddingOptions.DeviceLoss = EmbeddingDeviceLoss.UseNextDevice` the next device of
+  the list takes over the unfinished texts of the call, after it was compared with the stored vectors or with those of the lost device. The
+  lost device is not tried again before `Unload` or `ChangeDevices`. The default stays `FailTexts`: the texts fail, and the application decides.
+  New members: `EmbeddingDeviceStatus.Reference` and `ModelUnloadReason.DeviceLost`; `DeviceVectorReference.LostDevice` is now used. `ToString()`,
+  the equality and the JSON of `EmbeddingDeviceStatus` include the new member. `docs/PACKAGES.md`, "Search by meaning".
+- Taking over the device check of an application: `OnnxEmbeddingOptions.ImportedProbes` (`EmbeddingProbeRecord`, `ContextIndex.Engine.Embeddings.Onnx`)
+  takes texts and vectors the application has kept. Devices are compared with them until one fits and stores the vectors of the engine
+  (`DeviceVectorReference.Imported`). `VectorSpaceGuard.ImportAsync` (`ContextIndex.Engine`) records the vector space of a collection and never
+  replaces another one. `docs/PACKAGES.md`, "Search by meaning".
 - Tokenizers (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingTokenizer.Load` and the provider now read byte-level BPE files with `use_regex`, the form
   of GPT-2, RoBERTa and ModernBERT, also the older files that name neither `use_regex` nor the type of the model. The token ids are those of the
   `tokenizers` library of Hugging Face. `docs/PACKAGES.md`, "Search by meaning".

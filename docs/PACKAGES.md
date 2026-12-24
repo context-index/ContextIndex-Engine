@@ -397,6 +397,30 @@ To keep the vectors of such a device apart instead, create a second provider for
 added to `VectorSpace.Id`, so the two kinds of vectors never meet in one ranking, and the passages are embedded again. Without a variant the id
 stays as it was.
 
+**An index with a device check of its own.** An application that had such a check before it used the engine has kept other texts under another
+key, which the engine cannot read. It hands them over instead of trusting the first device that loads the model:
+
+```csharp
+// The texts as the tokenizer got them, and the vector each one had alone, from the application's own file.
+var record = new EmbeddingProbeRecord(texts, vectors);
+var provider = new OnnxEmbeddingProvider(model, source, new OnnxEmbeddingOptions
+{
+    Devices = devices, ProbeVectors = new StoreProbeVectors(store), ImportedProbes = record,
+    DeviceVectors = DeviceVectorPolicies.RefuseBelow(0.999), // the limit of the application
+});
+// Which vector space the collection has. False: recorded already; another one: VectorSpaceMismatch, and nothing is changed.
+await VectorSpaceGuard.ImportAsync(store, collectionId, provider.Space);
+```
+
+- While `ProbeVectors` has nothing, every device computes the texts of the record at the load, and `DeviceVectors` decides with
+  `DeviceVectorComparison.Reference` `Imported`. The first device that fits stores the vectors of the engine's own texts; from then on
+  these are used, and the application can delete its record. A device that does not fit stores nothing.
+- Without `ProbeVectors` the record is used at every load.
+- A record has 1 to 64 texts. Texts the tokenizer cannot encode, or vectors of another model, count as cosine 0.
+- `EmbeddingDeviceStatus` says for each device what it was compared with (`Reference`), the result (`StoredCosine`) and what was decided
+  (`Decision`, `State`, `Error`). `OnnxEmbeddingOptions.HardwareProfiles` receives it after every load, so an application can keep it.
+- The vectors themselves are moved with `ImportAsync` of the store, under `VectorSpace.Id` as the name of the model.
+
 **Token ids of older versions.** Up to 0.1.0-preview.4, Unigram tokenizers whose file splits at white space first (`pre_tokenizer`:
 `WhitespaceSplit`, then `Metaspace`; for example gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-large) gave extra
 or other tokens for several spaces in a row, line breaks and white space at the start or the end of a text. Now their ids are those of the
@@ -418,9 +442,9 @@ the same. New devices are checked like those of any load: set `ProbeVectors`, or
 
 **A lost device.** The driver of a GPU can be reset, or the card removed, while a model is loaded. ONNX Runtime reports that with the same
 exception as a text it cannot process. So when a text fails alone on a device other than the processor, the provider runs a short test text there.
-When that fails too, the device is lost:
+When that fails too, the device is lost, and `OnnxEmbeddingProvider.Devices` has the state `Lost` and the error `EmbeddingDeviceLost` for it.
+`OnnxEmbeddingOptions.DeviceLoss` says what happens then. By default (`EmbeddingDeviceLoss.FailTexts`):
 
-- `OnnxEmbeddingProvider.Devices` has the state `Lost` and the error `EmbeddingDeviceLost` for it.
 - Its texts fail with `EmbeddingTextFailed`; in an index the passages stay pending. Vectors that were finished are kept.
 - **No other device takes over by itself**, also when the list names one. That list is for a load: after an idle time (`UnloadAfter`) or
   `Unload` the next call loads the model again, begins with the first device and uses the next one when it cannot be opened.
@@ -436,6 +460,24 @@ if (provider.Devices.Any(device => device.State == EmbeddingDeviceState.Lost))
     // Then embed again what failed; CollectionEmbedder continues with the pending passages.
 }
 ```
+
+With `DeviceLoss = EmbeddingDeviceLoss.UseNextDevice` the next device of the list takes over in the same call:
+
+- Vectors that are finished are kept, and the other texts of the call run on the next device. Each text gets one result, and
+  `EmbeddingResult.DeviceId` says from which device.
+- Only devices of `Devices` take over. Without the processor in the list there is no fallback to it.
+- **The next device is checked first**: against the stored vectors of `ProbeVectors` or, without them, against those the lost device had
+  computed when it was loaded. `DeviceVectors` decides, with `DeviceVectorComparison.Reference` `Stored` or `LostDevice`;
+  `EmbeddingDeviceStatus.Reference` keeps it. A device that does not fit is refused as at any load, and the one after it is tried.
+- Texts that nothing could take over fail with `EmbeddingDeviceMismatch` (refused) or `EmbeddingDeviceLost` (no device left); in an index
+  they stay pending. Later calls throw an `EmbeddingException` with the same code.
+- The lost device is not tried again, also not after an idle time, so a faulty driver is not started again and again. `Unload` or
+  `ChangeDevices` lets the next load try it.
+- With `DeviceUse.All` the other devices go on without a new load. A load follows only when the last one is lost.
+- A call that still runs on devices replaced by `ChangeDevices` goes on with the new ones only when `ProbeVectors` has compared them.
+- The event `ModelUnloaded` has the reason `DeviceLost`. A call that lost a device gives no speed sample.
+
+This was tested with stand-ins for GPUs, not yet with the loss of a real one.
 
 A call that hangs in a driver is not recognised, and a text that needs more memory than the GPU has fails alone, without the device being lost.
 

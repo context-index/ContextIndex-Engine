@@ -123,7 +123,7 @@ public sealed class GpuFallbackTests
         Assert.Equal((1, 0), (_backend.LiveWeights, _backend.LiveGenerations));
         Assert.Equal(EngineMessageCodes.ChatGpuFailed, model.Status.Warning?.Code);
         Assert.True(model.Status is { IsLoaded: true, UsesGpu: false, Gpu: null, GpuLayers: 0 });
-        Assert.Equal(3, sink.Events.OfType<ModelUnloaded>().Count(unloaded => unloaded.Reason == ModelUnloadReason.DeviceFailed));
+        Assert.Equal(3, sink.Events.OfType<ModelUnloaded>().Count(unloaded => unloaded.Reason == ModelUnloadReason.DeviceLost));
 
         // The next answer does not try the lost ones again.
         await model.AskAsync();

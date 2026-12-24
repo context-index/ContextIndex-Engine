@@ -84,8 +84,8 @@ public enum ModelUnloadReason
     /// <summary>Its owner was disposed.</summary>
     Disposed,
 
-    /// <summary>Its graphics processor failed. The next use loads it on another device.</summary>
-    DeviceFailed,
+    /// <summary>The device it worked on was lost or failed, and another device takes over.</summary>
+    DeviceLost,
 }
 
 /// <summary>A loaded model left the memory. Carries no path, model file name or text.</summary>

@@ -588,7 +588,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 if (loaded.Users == 0)
                 {
                     _retired--;
-                    reason = ModelUnloadReason.DeviceFailed;
+                    reason = ModelUnloadReason.DeviceLost;
                     loaded.Weights.Dispose();
                 }
                 return;
