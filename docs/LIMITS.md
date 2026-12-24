@@ -116,6 +116,8 @@ Fixed limits: of an error answer 64 KiB are looked at; the name of a model has a
 Fixed limits: an installation waits at most 30 seconds for applications that use the model (`ModelInUse`); an answer of the model server has at most 8 MiB, a file list at most 50 pages, a manifest at most 1,000 files. A pool of devices looks once
 a second for changed limits of the resource budget; an index run with a scheduler counts the pending passages in pages of 1,000 first. A scheduler can hold a
 batch for 2 seconds; `EmbeddingSchedulers.FastDevices` holds one for up to four times as long as the faster devices need for a batch, and at least 2 seconds.
+While nothing changes, `IEmbeddingScheduler.Repeat` is asked again after 10 milliseconds at the earliest and an hour at the latest. A batch runs on at most two
+devices at the same time. `EmbeddingDispatcherOptions.DeviceRetryDelay` is at most a minute, and a device tries a batch at most twice.
 It judges a device by its 5 latest batches, starts with batches of at most 32 texts, and gives a device that it leaves out at most 5 % of the time. An
 `EmbeddingProbeRecord` has at most 64 texts, because every device computes them at a load. A comparison of devices ends after
 `EmbeddingCalibrationOptions.TimeLimit` (90 seconds, at most a day; with a `WarmUpTimeLimit`, also at most a day, it begins after the warm-up) and gives a device at most 64 calls at the same time; a `JsonCalibrationStore` keeps the

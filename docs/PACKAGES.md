@@ -847,9 +847,9 @@ has an example of both: an integrated GPU and the processor were 12 % faster tog
 | `IEmbeddingPoolSource` | lists the devices and opens some of them as a pool |
 | `IEmbeddingPool` | the devices that work now. Others can join during a run (`WaitForChangeAsync`) |
 | `IEmbeddingExecutor` | one device with the whole model: turns passages into vectors, up to `MaxConcurrentBatches` calls at the same time |
-| `IEmbeddingScheduler` | `PlanAsync` chooses the devices before a run; `Route` can choose the device of each batch or hold it; `Completed` tells it what a batch took |
+| `IEmbeddingScheduler` | `PlanAsync` chooses the devices before a run; `Route` can choose the device of each batch or hold it; `Repeat` can choose which of the last batches is computed twice; `Completed` tells it what a batch took |
 | `EmbeddingSchedulers` (in `Engine`) | `AllDevices`: every device that can run the model. `Only(ids)`: a selection. With both, a free device takes the next batch. `FastDevices()`: without the devices that are much slower than the fastest one |
-| `EmbeddingDispatcher` (in `Engine`) | one run: `RunAsync` takes `EmbeddingWork` and returns `EmbeddedWork` in batches |
+| `EmbeddingDispatcher` (in `Engine`) | one run: `RunAsync` takes `EmbeddingWork` and returns `EmbeddedWork` in batches. `ChangePlan` gives it another plan, also during the run |
 
 ```csharp
 var plan = await scheduler.PlanAsync(new EmbeddingPoolRequest(modelId, pending, await source.ListPoolDevicesAsync()));
@@ -870,7 +870,8 @@ if (plan is { Devices.Count: > 0 })
   one it is.
 - A text that fails comes back with its error and is not tried on another device.
 - A device that throws gets no more work in this run, and its batch goes to another device: `EmbeddingDeviceLost` for a device that stopped working,
-  any other exception for one that failed. When no device is left and none will join, the finished results come first and then an
+  any other exception for one that failed. With `EmbeddingDispatcherOptions.DeviceRetryDelay` a device that failed tries the batch once more
+  after that time, before it leaves the run; a lost one does not. When no device is left and none will join, the finished results come first and then an
   `EmbeddingException`.
 - Memory is bounded: at most `MaxWaitingBatches` (4) batches of texts and vectors besides those that run. When the caller stores slowly, reading
   stops. Each device holds a copy of the model; that is not part of it.
@@ -882,6 +883,25 @@ if (plan is { Devices.Count: > 0 })
 `PreferredBatchSize` of the provider, because small batches slow a GPU down. `MaxBatchTexts` is a smaller one for single devices. With
 `RepeatLastBatches`, a free device also computes the last batches of a slower one at the end of a run; the first result counts, the other attempt is
 cancelled.
+
+**Another plan during a run.** `EmbeddingDispatcher.ChangePlan` replaces the devices, the batch sizes and `RepeatLastBatches` from the next batch on. For
+example, a run begins at once on the device that is open and goes on with more when they are ready:
+
+```csharp
+var dispatcher = new EmbeddingDispatcher(pool, scheduler, new EmbeddingPoolPlan([new("own")]) { BatchTexts = 16 });
+// Later, from any thread. The pool lists the new devices as soon as they are open.
+dispatcher.ChangePlan(new EmbeddingPoolPlan([new("gpu-0"), new("gpu-1")]) { BatchTexts = 64, RepeatLastBatches = true });
+```
+
+- The plan opens no device. The pool must list the devices, and `WaitForChangeAsync` must report them. The pools of `OnnxEmbeddingProvider` have the
+  devices they were opened with; to add others, write an `IEmbeddingPool` of your own that lists the executors of both. It returns true from
+  `WaitForChangeAsync` as long as a device can join.
+- Running batches are finished where they are. Until a device of the new plan is in the pool, the earlier ones go on.
+- The earlier devices stay in reserve as long as the pool lists them: they take over, with their own batch size, when all devices of the new plan have failed
+  or left the pool.
+- A device that failed gets no more work in this run, whatever a new plan says.
+- `FastDevices` measures a device anew when its batch size changes.
+- An index run of the engine has one plan: this is for an application with a loop of its own.
 
 **`EmbeddingSchedulers.FastDevices(minShare)`** is for a computer with one fast GPU, where `AllDevices` makes a run slower. A device needs a part of the
 speed of the fastest one, 0.3 by default:
@@ -903,7 +923,33 @@ speed of the fastest one, 0.3 by default:
 
 **A scheduler of your own** cannot damage an index: it only names devices. When it throws, or names a device that is unknown or busy, the free device
 with the fewest batches gets the batch, and one `EmbeddingSchedulerIssue` per run and kind of mistake says so. `EmbeddingRoute.Hold` keeps a batch for a
-busy device, for at most 2 seconds. The engine sets no time limit for the scheduler: `Route` and `Completed` have to return at once.
+busy device, for at most 2 seconds. The engine sets no time limit for the scheduler: `Route`, `Repeat` and `Completed` have to return at once.
+
+`EmbeddingRouteRequest` says how much is left: `QueuedPassages` wait behind the batch, `RemainingPassages` have not been started, and `UnfinishedPassages` have no
+result yet. The last two are null while the source may give more; an application that knows its total counts for itself.
+
+**The last batches by a rule of your own.** With `RepeatLastBatches` the dispatcher asks `IEmbeddingScheduler.Repeat` when nothing waits, a device is free and a
+batch runs on one device only. The request has these batches, with the time each has taken, and the speed of the devices. The answers:
+`Automatic` (the default: the fastest free device repeats the oldest batch of a slower one), `On(batch, deviceId)`, `None`, and `NotBefore(time)` to be asked
+again later. A wrong answer counts as `Automatic`. This one repeats a batch only when that saves a third of the time or more:
+
+```csharp
+public EmbeddingRepeat Repeat(EmbeddingRepeatRequest request)
+{
+    var speeds = request.Devices.ToDictionary(device => device.DeviceId, device => device.PassagesPerSecond / device.MaxConcurrentBatches);
+    var free = request.Devices.Where(device => device.Running == 0 && device.PassagesPerSecond > 0).MaxBy(device => speeds[device.DeviceId]);
+    for (var i = 0; free is not null && i < request.Batches.Count; i++)
+    {
+        var batch = request.Batches[i];
+        var left = batch.Texts / speeds.GetValueOrDefault(batch.DeviceId) - batch.Elapsed.TotalSeconds;
+        if (left > 1.5 * batch.Texts / speeds[free.DeviceId])
+        {
+            return EmbeddingRepeat.On(i, free.DeviceId);
+        }
+    }
+    return EmbeddingRepeat.NotBefore(TimeSpan.FromMilliseconds(200));
+}
+```
 
 **An executor of your own** finds out itself whether a text or the device is to blame, for example with a short text that is known to work. It returns
 an error for the text and throws for the device. All devices of a pool must compute the same vectors; the pool checks that before it lists a device.
