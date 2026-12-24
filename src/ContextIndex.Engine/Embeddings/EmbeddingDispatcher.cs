@@ -45,6 +45,13 @@ public sealed record EmbeddingDispatcherOptions
     /// </summary>
     public IndexRunReporter? Progress { get; init; }
 
+    /// <summary>
+    /// When a device fails with a batch, it tries the batch once more after this time, for example because a server dropped the connection. Only when
+    /// that fails too does it leave the run. A device that reports <see cref="EngineMessageCodes.EmbeddingDeviceLost"/> does not try again. The
+    /// wait and both calls count as the time of the batch. From zero to one minute. Default: null, a device that fails leaves the run at once.
+    /// </summary>
+    public TimeSpan? DeviceRetryDelay { get; init; }
+
     /// <summary>The clock; replaced in tests.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 }
@@ -55,11 +62,17 @@ public sealed record EmbeddingDispatcherOptions
 /// </summary>
 public sealed class EmbeddingDispatcher
 {
+    private static readonly TimeSpan MaxDeviceRetryDelay = TimeSpan.FromMinutes(1);
+
     private readonly IEmbeddingPool _pool;
     private readonly IEmbeddingScheduler _scheduler;
-    private readonly EmbeddingPoolPlan _plan;
     private readonly EmbeddingDispatcherOptions _options;
+    private readonly Lock _gate = new();
     private int _running;
+
+    // Under _gate, so that a new plan reaches the run that is going on or the next one, whichever takes it.
+    private EmbeddingPoolPlan _plan;
+    private EmbeddingDispatcherRun? _run;
 
     /// <summary>Creates a dispatcher. The pool stays the caller's, who disposes it after the last run.</summary>
     /// <param name="pool">The pool, opened with the devices of the plan.</param>
@@ -71,11 +84,7 @@ public sealed class EmbeddingDispatcher
     {
         ArgumentNullException.ThrowIfNull(pool);
         ArgumentNullException.ThrowIfNull(scheduler);
-        ArgumentNullException.ThrowIfNull(plan);
-        if (plan.Devices is not { Count: > 0 })
-        {
-            throw new ArgumentException("The plan has no device: such a run works without a pool.", nameof(plan));
-        }
+        CheckPlan(plan);
         _pool = pool;
         _scheduler = scheduler;
         _plan = plan;
@@ -83,10 +92,52 @@ public sealed class EmbeddingDispatcher
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MaxWaitingBatches, 1, nameof(options));
         ArgumentNullException.ThrowIfNull(_options.Budget, nameof(options));
         ArgumentNullException.ThrowIfNull(_options.TimeProvider, nameof(options));
+        if (_options.DeviceRetryDelay is { } delay)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(delay, TimeSpan.Zero, nameof(options));
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(delay, MaxDeviceRetryDelay, nameof(options));
+        }
     }
 
     /// <summary>What each device did in the last run that came to its end.</summary>
     internal IReadOnlyList<EmbeddingDeviceWork> LastWork { get; private set; } = [];
+
+    /// <summary>
+    /// Replaces the plan: its devices, batch sizes and <see cref="EmbeddingPoolPlan.RepeatLastBatches"/>. It holds for the run that is going on, from
+    /// the next batch on, and for later runs. For example, a run begins on one device and goes on with more when they have been opened.
+    /// <para>
+    /// Batches that run are finished where they are. A device the new plan does not name gets no more work, but stays in reserve: it works while none
+    /// of the named ones is in the pool, and when all of them have failed. A device that failed in this run gets no more work in it, also when the
+    /// new plan names it.
+    /// </para>
+    /// <para>
+    /// The plan opens no device. The pool has to list it (<see cref="IEmbeddingPool.Executors"/>), and until the first one is there the earlier ones go on.
+    /// <see cref="EmbeddingPoolDeviceUse.ParallelBatches"/> does not change a device that is open.
+    /// </para>
+    /// <para>
+    /// May be called from any thread, also by the scheduler. A plan that is given in <see cref="IEmbeddingScheduler.Completed"/> applies before the run
+    /// can end for lack of a device.
+    /// </para>
+    /// </summary>
+    /// <param name="plan">The whole new plan; it has at least one device.</param>
+    public void ChangePlan(EmbeddingPoolPlan plan)
+    {
+        CheckPlan(plan);
+        lock (_gate)
+        {
+            _plan = plan;
+            _run?.ChangePlan(plan);
+        }
+    }
+
+    private static void CheckPlan(EmbeddingPoolPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (plan.Devices is not { Count: > 0 })
+        {
+            throw new ArgumentException("The plan has no device: such a run works without a pool.", nameof(plan));
+        }
+    }
 
     /// <summary>
     /// Embeds the work. Each item comes back exactly once, in batches, in the order in which they finish. Reading the work stops while the caller
@@ -118,7 +169,7 @@ public sealed class EmbeddingDispatcher
         }
         try
         {
-            await using var run = new EmbeddingDispatcherRun(_pool, _scheduler, _plan, _options, work, cancellationToken);
+            await using var run = BeginRun(work, cancellationToken);
             await foreach (var batch in run.ReadResultsAsync(cancellationToken))
             {
                 yield return batch;
@@ -132,7 +183,19 @@ public sealed class EmbeddingDispatcher
         }
         finally
         {
+            lock (_gate)
+            {
+                _run = null;
+            }
             Volatile.Write(ref _running, 0);
+        }
+    }
+
+    private EmbeddingDispatcherRun BeginRun(IAsyncEnumerable<EmbeddingWork> work, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            return _run = new EmbeddingDispatcherRun(_pool, _scheduler, _plan, _options, work, cancellationToken);
         }
     }
 }

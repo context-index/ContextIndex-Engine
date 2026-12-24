@@ -259,6 +259,7 @@ Decided while it was built, each time with the safest default.
 | LP8 | The embedding after a completed run | Shown as part of the run. The end in the monitor is the state in the journal; a failed embedding is seen at its stage. |
 | LP9 | Where the monitor is given | For each run (`IndexRunOptions`, `RebuildOptions`), not for the engine: an engine can run several collections at once. |
 | LP10 | Times, speed and time left | Not part of it. The application has a clock and the numbers; the measured times are in `StageMeasured`. |
+
 ## 2026-12-24: options for comparing devices
 
 Decided while it was built, each time with the safest default.
@@ -271,6 +272,29 @@ Decided while it was built, each time with the safest default.
 | CD4 | A winner after such a stop | None, also when three or more devices were compared and enough rounds were complete: the application asked for all devices or no choice. The complete rounds of the others stay in the result. |
 | CD5 | Where the original exception is | In `EmbeddingCalibration.Exceptions`, by the id of the device. `EmbeddingDeviceStatus` is also used for pools and events, which must not carry a message with private values. |
 | CD6 | Exceptions in a stored result | Left out by `System.Text.Json`, and so by `JsonCalibrationStore`. A message can contain paths, and an exception cannot be read back. |
+## 2026-12-24: a plan that changes during an embedding run
+
+| # | Question | Decision |
+|---|---|---|
+| DP1 | How a run gets another plan | `EmbeddingDispatcher.ChangePlan`, from any thread, for this run and later ones. The application knows when its devices are ready; a scheduler that is asked again and again would only guess. Without a call nothing changes. |
+| DP2 | Another plan or another pool | Only another plan. A pool can already get devices during a run, and two pools in one dispatcher would need rules for ids, for the check of the vectors and for the end of the run. |
+| DP3 | The devices of the earlier plan | They get no more work, but stay in reserve while the pool lists them, as every device outside the plan does. So a run goes on until the new devices are there, and after all of them have failed. They keep their batch size, because a larger one may not fit into their memory. |
+| DP4 | A device that failed, named again by a new plan | It stays out until the run ends. Otherwise a run could fail for ever. |
+| DP5 | A second try on the same device | `DeviceRetryDelay`, off by default: one more call after a fixed time, for devices behind a connection. A lost device does not try again, and neither does one that returns the wrong number of results. |
+| DP6 | Where the rule for the last batches belongs | In the scheduler (`IEmbeddingScheduler.Repeat`, with a default). It has the speeds, and the engine already handles its mistakes. `RepeatLastBatches` stays the switch, so a scheduler alone cannot cause double work. |
+| DP7 | The number of passages that are left | The dispatcher counts what it has read (`QueuedPassages`, `UnfinishedPassages`). It does not ask for a total: that can grow during a run, and the application knows it. |
+| DP8 | `FastDevices` after a new plan | It keeps what it measured of a device with the same batch size and measures the others anew. |
+
+## 2026-12-24: addresses of the web search
+
+| # | Question | Decision |
+|---|---|---|
+| W1 | A rule in the engine, or a callback of the application | Both. The rule was there and stays the default: only public addresses, checked when the connection is opened and for every redirect. `ConnectionFilter` is asked after it. |
+| W2 | May the callback open an address the rule refuses | No, it can only refuse. A function that forgets one range would open metadata services and the own network to every search result. Servers in the own network are opened by name and port in `InternalTargets`, as before. |
+| W3 | A switch that opens the whole own network | None. A search result comes from a stranger and would reach every device there. |
+| W4 | When the callback is asked | For each new connection with the checked address, so an answer of the name server cannot change afterwards. Not for each request on an open connection: host and address are the same. |
+| W5 | A callback that throws | Nothing is connected, and the request fails with `WebRequestFailed`. |
+| W6 | The rule for other connections of an application | `WebAddresses.IsPublic`, in the web search package. The lists of ranges stay internal, so that they can grow. |
 
 ## 2026-12-24: reference speeds of embedding models
 

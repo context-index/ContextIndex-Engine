@@ -33,6 +33,12 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
   keyword index is in memory. `docs/PACKAGES.md`, "Search by words".
 - Common words (`ContextIndex.Engine`): `LeaveOutCommonTerms` of `HybridSearchOptions` and `StoreSetOptions` turns off that a hybrid search leaves them
   out, and `IsCommonTerm` lets the application name such words, for hybrid and keyword searches. The defaults search as before.
+- Embedding on several devices (`ContextIndex.Engine`): `EmbeddingDispatcher.ChangePlan` gives a run other devices and batch sizes while it goes on. The devices of
+  the earlier plan take over when all of the new one have failed. `EmbeddingDispatcherOptions.DeviceRetryDelay` lets a device that failed
+  try its batch once more. Both only when they are used. `docs/PACKAGES.md`, "Several devices".
+- Schedulers of an application (`ContextIndex.Engine.Abstractions`): `IEmbeddingScheduler.Repeat` chooses which of the last batches a free device computes as well;
+  by default the rule stays as it was. `EmbeddingRouteRequest` has `QueuedPassages` and `UnfinishedPassages`. New values of
+  `EmbeddingSchedulerProblem`: `RepeatFailed` and `RepeatInvalid`.
 - The order of equal scores is documented and tested: store id, document id, passage id.
 - Live progress of a run: `IndexRunMonitor` (`ContextIndex.Engine.Abstractions`) shows at any moment the stages with their state, what is done and the
   total, the running workers, the devices, the source and the pauses. Give one to `IndexRunOptions.Monitor` or `RebuildOptions.Monitor`
@@ -65,6 +71,12 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - **`OnnxEmbeddingSession.ProbeIdentity`**: the versions of the driver, of ONNX Runtime, of DirectML and of the operating system, and the instruction set.
   An application that stores it knows when to check again. The driver is known for DirectML devices only (`docs/LIMITS.md`).
 - **`EmbeddingProbeRecord.CompareWith`** compares two records, for example of two devices, without opening one.
+
+### Addresses of the web search
+
+- Addresses of the web search (`ContextIndex.Engine.WebSearch`): `ConnectionFilter` of `WebPageFetcherOptions` and `SearxngOptions` lets the application
+  refuse connections the address rules allow, also after redirects. It cannot open an address they refuse. `WebAddresses.IsPublic` is the
+  rule for connections an application opens itself. The defaults are as before: only public addresses. `docs/PACKAGES.md`, "Web search".
 
 ### Protection of stored values
 

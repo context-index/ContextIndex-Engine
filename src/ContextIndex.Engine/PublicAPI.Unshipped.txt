@@ -144,12 +144,15 @@ ContextIndex.Engine.Embeddings.EmbeddedWork.Id.init -> void
 ContextIndex.Engine.Embeddings.EmbeddedWork.Result.get -> ContextIndex.Engine.Embeddings.EmbeddingResult!
 ContextIndex.Engine.Embeddings.EmbeddedWork.Result.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingDispatcher
+ContextIndex.Engine.Embeddings.EmbeddingDispatcher.ChangePlan(ContextIndex.Engine.Embeddings.EmbeddingPoolPlan! plan) -> void
 ContextIndex.Engine.Embeddings.EmbeddingDispatcher.EmbeddingDispatcher(ContextIndex.Engine.Embeddings.IEmbeddingPool! pool, ContextIndex.Engine.Embeddings.IEmbeddingScheduler! scheduler, ContextIndex.Engine.Embeddings.EmbeddingPoolPlan! plan, ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions? options = null) -> void
 ContextIndex.Engine.Embeddings.EmbeddingDispatcher.RunAsync(System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.Embeddings.EmbeddingWork!>! work, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddedWork!>!>!
 ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions
 ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions!
 ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.Budget.get -> ContextIndex.Engine.Resources.IResourceBudget!
 ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.Budget.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.DeviceRetryDelay.get -> System.TimeSpan?
+ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.DeviceRetryDelay.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.EmbeddingDispatcherOptions() -> void
 ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.Equals(ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions? other) -> bool
 ContextIndex.Engine.Embeddings.EmbeddingDispatcherOptions.Events.get -> ContextIndex.Engine.Events.IEngineEventSink?

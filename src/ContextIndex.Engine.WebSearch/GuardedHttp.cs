@@ -27,6 +27,8 @@ internal sealed record GuardedHttpSettings(string UserAgent)
 
     public required IWebHostResolver? Resolver { get; init; }
 
+    public required Func<WebConnectionTarget, bool>? ConnectionFilter { get; init; }
+
     public required IEngineEventSink? Events { get; init; }
 
     public required TimeProvider TimeProvider { get; init; }
@@ -311,15 +313,21 @@ internal sealed class GuardedHttp : IDisposable
     {
         var (host, port) = (context.DnsEndPoint.Host, context.DnsEndPoint.Port);
         var target = FindTarget(host, port);
-        var addresses = WebAddressRules.TryParseLiteral(host, out var literal)
+        var isLiteral = WebAddressRules.TryParseLiteral(host, out var literal);
+        var addresses = isLiteral
             ? [literal]
             : await _resolver.ResolveAsync(host, cancellationToken);
         if (addresses.Count == 0)
         {
             throw WebSearchException.Create(EngineMessageCodes.WebRequestFailed, ("Error", nameof(HttpRequestError.NameResolutionError)));
         }
+        // The filter is asked after the rules, so it can only refuse. When it throws, nothing is connected.
+        var name = isLiteral ? literal.ToString() : host.TrimEnd('.').ToLowerInvariant();
         IPAddress[] allowed =
-            [.. addresses.Select(WebAddressRules.Normalize).Where(address => IsAllowed(address, target)).Distinct().Take(MaxAddresses)];
+        [
+            .. addresses.Select(WebAddressRules.Normalize).Where(address => IsAllowed(address, target)).Distinct()
+                .Where(address => _settings.ConnectionFilter?.Invoke(new WebConnectionTarget(name, port, address)) ?? true).Take(MaxAddresses),
+        ];
         if (allowed.Length == 0)
         {
             throw WebSearchException.Create(EngineMessageCodes.WebAddressBlocked);
