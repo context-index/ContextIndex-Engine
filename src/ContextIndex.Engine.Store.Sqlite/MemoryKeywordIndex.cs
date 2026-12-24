@@ -12,8 +12,8 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite;
 
 /// <summary>
-/// The keyword index of a <see cref="SqliteIndexStore"/> in memory: a database without a file, with the same full-text table as an index file, so
-/// words, ranking and scores are the same. It follows the index file by itself. Before a search it compares the state of the file with its own;
+/// The keyword index of a <see cref="SqliteIndexStore"/> in memory: a database without a file, with a full-text table of the same words and
+/// tokenizer as an index file, so words, ranking and scores are the same. It follows the index file by itself. Before a search it compares the state of the file with its own;
 /// passages are never changed and their ids never used again, so it adds those with a higher id and removes those that are gone.
 /// One search or update runs at a time.
 /// </summary>
@@ -26,7 +26,7 @@ internal sealed class MemoryKeywordIndex(Func<string, string?, string> readText)
     private const string Create =
         "PRAGMA temp_store = MEMORY; " +
         "CREATE TABLE scopes(id INTEGER PRIMARY KEY, collection_id TEXT NOT NULL, source_id TEXT NOT NULL); " +
-        "CREATE TABLE chunks(id INTEGER PRIMARY KEY, scope INTEGER NOT NULL); " + SqliteSchema.CreateKeywordIndex;
+        "CREATE TABLE chunks(id INTEGER PRIMARY KEY, scope INTEGER NOT NULL); " + SqliteSchema.CreateKeywordIndexWithText;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.General);
 

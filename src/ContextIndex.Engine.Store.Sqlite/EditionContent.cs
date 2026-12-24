@@ -86,8 +86,9 @@ internal sealed class EditionContent : IAsyncDisposable
     private static readonly HashSet<string> AllowedObjects =
     [
         .. Tables.Select(table => "table " + table.Name), "table chunks_fts", "table " + ManifestTable,
-        "index sqlite_autoindex_documents_1", "index sqlite_autoindex_chunks_1", "index documents_collection_kind",
-        "index chunks_text_hash", "index embeddings_model", "index graph_edges_collection",
+        "view chunk_search",
+        "index sqlite_autoindex_documents_1", "index sqlite_autoindex_chunks_1", "index sqlite_autoindex_embeddings_1",
+        "index documents_collection_kind", "index chunks_text_hash", "index embeddings_model", "index graph_edges_collection",
         .. FactTables.Select(table => "table " + table.Name), "index sqlite_autoindex_fact_sets_1",
         "index facts_set", "index facts_key", "index facts_target", "index facts_name", "index facts_parent", "index facts_link",
     ];

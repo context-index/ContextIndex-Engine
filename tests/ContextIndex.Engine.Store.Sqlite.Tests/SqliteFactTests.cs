@@ -40,11 +40,10 @@ public sealed class SqliteFactTests : IAsyncDisposable
     // ---------------------------------------------------------------- the files of preview.3
 
     [Fact]
-    public async Task An_index_without_facts_has_the_schema_of_preview_3()
+    public async Task Only_a_fact_creates_the_tables_of_the_facts()
     {
-        var old = CopyOfPreview3("index.db");
-        var expected = await SchemaAsync(old);
         await using var store = await _fixture.CreateStoreAsync("new");
+        var expected = await SchemaAsync(store.DatabasePath);
         // Nothing about facts that writes no fact creates a table.
         await store.FindFactsAsync(Query(), Ct);
         await store.GetPendingFactsPageAsync("c", "reader", "1", null, 10, Ct);
@@ -64,6 +63,7 @@ public sealed class SqliteFactTests : IAsyncDisposable
     {
         var path = CopyOfPreview3("index.db");
         var before = await DumpAsync(path);
+        var schema = await SchemaAsync(path);
         await using (var store = new SqliteIndexStore(path))
         {
             var info = await store.OpenAsync(cancellationToken: Ct);
@@ -72,6 +72,8 @@ public sealed class SqliteFactTests : IAsyncDisposable
             Assert.Single(await store.KeywordSearchAsync(new KeywordQuery("alpha", ["alpha"], new SearchFilter(["c"])), Ct));
         }
         Assert.Equal(before, await DumpAsync(path));
+        // It keeps its layout: an open rewrites nothing.
+        Assert.Equal(schema, await SchemaAsync(path));
 
         await using (var store = await OpenAsync(path))
         {
@@ -264,7 +266,8 @@ public sealed class SqliteFactTests : IAsyncDisposable
         await EditionFixture.ExecuteAsync(path, $"PRAGMA user_version = {SqliteIndexStore.SchemaVersion - 1};");
         await using var reset = new SqliteIndexStore(path);
         Assert.True((await reset.OpenAsync(cancellationToken: Ct)).WasReset);
-        Assert.Equal(await SchemaAsync(CopyOfPreview3("index.db")), await SchemaAsync(path));
+        await using var fresh = await _fixture.CreateStoreAsync("fresh");
+        Assert.Equal(await SchemaAsync(fresh.DatabasePath), await SchemaAsync(path));
         await reset.UpsertDocumentsAsync([EditionFixture.Document("a", "text")], Ct);
         Assert.Empty(await KeysAsync(reset));
     }

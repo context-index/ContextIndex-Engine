@@ -263,6 +263,8 @@ public sealed class SqliteEditionTests : IAsyncDisposable
     [Theory]
     [InlineData("DROP TABLE documents; CREATE VIEW documents AS WITH RECURSIVE n(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM n) SELECT id FROM n;")]
     [InlineData("CREATE VIEW extra AS SELECT 1 AS a;")]
+    [InlineData("DROP VIEW chunk_search; CREATE VIEW chunk_search(id, search_text) AS SELECT id, hex(randomblob(400000000)) FROM chunks;")]
+    [InlineData("DROP VIEW chunk_search;")]
     [InlineData("CREATE TRIGGER extra AFTER INSERT ON meta BEGIN DELETE FROM documents; END;")]
     [InlineData("CREATE INDEX extra ON documents(hex(randomblob(title)));", false)]
     [InlineData("CREATE INDEX extra ON documents(upper(title));")]

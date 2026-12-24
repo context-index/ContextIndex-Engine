@@ -9,7 +9,14 @@ using Microsoft.Data.Sqlite;
 
 namespace ContextIndex.Engine.Store.Sqlite;
 
-/// <summary>The schema of <see cref="SqliteIndexStore"/>. Indexes are rebuilt, never migrated: an older schema is dropped and recreated.</summary>
+/// <summary>
+/// The schema of <see cref="SqliteIndexStore"/>. Indexes are rebuilt, never migrated: an older schema is dropped and recreated.
+/// <para>
+/// Version <see cref="SqliteIndexStore.SchemaVersion"/> has two layouts of the vectors and of the keyword index. Files are created with the
+/// compact one. Files of 0.1.0-preview.6 and earlier keep theirs until they are built again. The statements of the store are the same for
+/// both, also those of the earlier engines, so neither a reset nor a new version is needed.
+/// </para>
+/// </summary>
 internal static class SqliteSchema
 {
     /// <summary>
@@ -18,13 +25,59 @@ internal static class SqliteSchema
     /// </summary>
     public const string InstanceProperty = "instance_id";
 
-    /// <summary>The keyword index. A file whose keyword index is in memory does not have it (<see cref="MemoryKeywordIndex"/> creates it there).</summary>
-    public const string CreateKeywordIndex = """
-        CREATE VIRTUAL TABLE chunks_fts USING fts5(
-            search_text,
-            tokenize = "unicode61 remove_diacritics 0 categories 'L* N* Co M*'");
+    private const string Tokenizer = """
+        tokenize = "unicode61 remove_diacritics 0 categories 'L* N* Co M*'"
         """;
 
+    /// <summary>
+    /// The keyword index of a file. A file whose keyword index is in memory does not have it. It keeps no text of its own: it reads that of a
+    /// passage through a view, also to take its words out again. So a passage is in <c>chunks</c> before it is added and until it is removed.
+    /// <c>contentless_delete</c> would not need the view, but it changes the scores after deletions and keeps the words of deleted passages.
+    /// </summary>
+    public const string CreateKeywordIndex = $"""
+        CREATE VIEW chunk_search(id, search_text) AS SELECT id, IFNULL(search_text, text) FROM chunks;
+        CREATE VIRTUAL TABLE chunks_fts USING fts5(
+            search_text,
+            content = 'chunk_search', content_rowid = 'id',
+            {Tokenizer});
+        """;
+
+    /// <summary>
+    /// The keyword index with a copy of its text: the one of <see cref="MemoryKeywordIndex"/>, which has no passages to read it from, and of
+    /// files of the earlier layout.
+    /// </summary>
+    public const string CreateKeywordIndexWithText = $"""
+        CREATE VIRTUAL TABLE chunks_fts USING fts5(
+            search_text,
+            {Tokenizer});
+        """;
+
+    private const string DropKeywordIndex = "DROP TABLE IF EXISTS chunks_fts; DROP VIEW IF EXISTS chunk_search;";
+
+    /// <summary>
+    /// A table with row ids: in a <c>WITHOUT ROWID</c> table a row of more than about a quarter of a page continues on overflow pages of its
+    /// own, so every vector of 384 numbers or more took more than a whole page.
+    /// </summary>
+    private const string CreateEmbeddings = """
+        CREATE TABLE embeddings(
+            chunk_id INTEGER NOT NULL,
+            model TEXT NOT NULL,
+            dimensions INTEGER NOT NULL,
+            vector BLOB NOT NULL,
+            UNIQUE(chunk_id, model));
+        """;
+
+    /// <summary>The table of the vectors in files of the earlier layout.</summary>
+    private const string CreateEmbeddingsWithoutRowIds = """
+        CREATE TABLE embeddings(
+            chunk_id INTEGER NOT NULL,
+            model TEXT NOT NULL,
+            dimensions INTEGER NOT NULL,
+            vector BLOB NOT NULL,
+            PRIMARY KEY(chunk_id, model)) WITHOUT ROWID;
+        """;
+
+    /// <summary>Everything but the table of the vectors and the keyword index, which differ between the two layouts.</summary>
     private const string CreateTables = """
         CREATE TABLE store_props(name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
@@ -63,13 +116,6 @@ internal static class SqliteSchema
             page INTEGER,
             UNIQUE(document_id, ordinal));
         CREATE INDEX chunks_text_hash ON chunks(text_hash);
-        CREATE TABLE embeddings(
-            chunk_id INTEGER NOT NULL,
-            model TEXT NOT NULL,
-            dimensions INTEGER NOT NULL,
-            vector BLOB NOT NULL,
-            PRIMARY KEY(chunk_id, model)) WITHOUT ROWID;
-        CREATE INDEX embeddings_model ON embeddings(model, chunk_id);
         CREATE TABLE graph_nodes(
             collection_id TEXT NOT NULL,
             node_id TEXT NOT NULL,
@@ -86,6 +132,8 @@ internal static class SqliteSchema
             kind TEXT NOT NULL);
         CREATE INDEX graph_edges_collection ON graph_edges(collection_id);
         """;
+
+    private const string CreateVectorIndex = "CREATE INDEX embeddings_model ON embeddings(model, chunk_id);";
 
     private static readonly string[] Tables =
     [
@@ -130,11 +178,13 @@ internal static class SqliteSchema
             ? await connection.ExecuteScalarAsync<long?>(
                 "SELECT seq FROM sqlite_sequence WHERE name = 'chunks';", transaction: transaction)
             : null;
+        // The keyword index first: its view reads a table that goes below.
+        await connection.ExecuteAsync(DropKeywordIndex, transaction: transaction);
         foreach (var table in Tables)
         {
             await connection.ExecuteAsync($"DROP TABLE IF EXISTS {table};", transaction: transaction);
         }
-        await connection.ExecuteAsync(CreateTables + CreateKeywordIndex, transaction: transaction);
+        await connection.ExecuteAsync(CreateTables + CreateEmbeddings + CreateVectorIndex + CreateKeywordIndex, transaction: transaction);
         await connection.ExecuteAsync(
             "INSERT INTO generations(collection_id, generation) VALUES(@Collection, @Generation);",
             generations.Select(g => new { g.Collection, Generation = g.Generation + 1 }), transaction);
@@ -152,21 +202,26 @@ internal static class SqliteSchema
     }
 
     /// <summary>
-    /// Whether the file has exactly this schema. A schema is code: a view, a computed column or an index with an expression in a file from
+    /// Whether the file has exactly this schema, in either layout. A schema is code: a view, a computed column or an index with an expression in a file from
     /// elsewhere would run inside the queries of the store. Further tables and their plain indexes may exist; the store never reads them.
     /// </summary>
     public static async Task<bool> IsUnchangedAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
         // The tables of the facts are not in every index. Those of a newer engine are further tables: nothing here reads them.
         // An index whose keyword index is in memory has no table for it.
+        var found = await ReadAsync(connection, cancellationToken);
+        // The definitions of the file only choose between the two layouts of the engine; the comparison below is exact.
+        var keywords = found.FirstOrDefault(o => o.Name == "chunks_fts");
         var create = CreateTables
-            + (await HasKeywordIndexAsync(connection, null) ? CreateKeywordIndex : "")
+            + (found.Any(o => o.Name == "embeddings" && o.Sql.EndsWith("WITHOUT ROWID", StringComparison.Ordinal))
+                ? CreateEmbeddingsWithoutRowIds : CreateEmbeddings)
+            + CreateVectorIndex
+            + (keywords is null ? "" : keywords.Sql.Contains("chunk_search", StringComparison.Ordinal) ? CreateKeywordIndex : CreateKeywordIndexWithText)
             + (await SqliteFactSchema.ReadLayoutAsync(connection, null, cancellationToken) == FactLayout.Current ? SqliteFactSchema.Create : "");
         if (!Expected.TryGetValue(create, out var expected))
         {
             Expected[create] = expected = await ReadExpectedAsync(create, cancellationToken);
         }
-        var found = await ReadAsync(connection, cancellationToken);
         return expected.IsSubsetOf(found) && found.Except(expected).All(extra =>
             extra.Type == "table" || (extra.Type == "index" && !expected.Any(own => own.Table.Equals(extra.Table, StringComparison.OrdinalIgnoreCase))));
     }
@@ -191,7 +246,7 @@ internal static class SqliteSchema
         {
             return false;
         }
-        await connection.ExecuteAsync(intoFile ? CreateKeywordIndex : "DROP TABLE chunks_fts;", transaction: transaction);
+        await connection.ExecuteAsync(intoFile ? DropKeywordIndex + CreateKeywordIndex : DropKeywordIndex, transaction: transaction);
         await transaction.CommitAsync(cancellationToken);
         if (!intoFile)
         {

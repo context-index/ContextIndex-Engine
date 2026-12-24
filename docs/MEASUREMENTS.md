@@ -357,3 +357,43 @@ of the 4 threads the model has.
 - The tests accept 5 points above the limit and, measured against the share without a limit, 10 points below it. They need a computer that is otherwise idle.
 - **Threads that do not sleep** (`OMP_WAIT_POLICY` not set, the limit set after the library was loaded): 164, 164 and 127 percent of 4 threads with limits of 75, 50 and 25 percent, 101 percent without a limit.
   With `PASSIVE` the model without a limit made 42 to 46 tokens per second instead of 63 to 66.
+
+## Size of a SQLite index
+
+How measured: 213 Markdown files of public documentation in several languages (6.1 MB) are indexed through the engine with its default
+chunking (4,394 passages, keyword index in the file) and vectors of random numbers, which take the room real ones take. The file is measured
+after the store is closed, and its pages are counted per table and index. Measured on 2026-12-24 with SQLite 3.53.4 and pages of 4 KiB.
+
+The layout of 0.1.0-preview.6, 384 dimensions, 48.9 MB (8 times the text):
+
+| Part | MB | Share | What it holds |
+|---|---:|---:|---|
+| `embeddings` | 20.6 | 42 % | 6.7 MB of vectors |
+| `chunks` | 15.9 | 32 % | 6.1 MB of text and 6.7 MB of search text |
+| `chunks_fts_content` | 9.2 | 19 % | a second copy of the search text |
+| `chunks_fts_data` | 2.3 | 5 % | the words of the keyword index |
+| everything else | 0.9 | 2 % | documents and the indexes of the tables |
+
+- A vector of 384 dimensions (1,536 bytes) takes more than 4 KiB: a row of a `WITHOUT ROWID` table keeps at most about a quarter of a page
+  in the tree, and the rest gets a whole overflow page. With 768 dimensions the file has exactly the same size.
+- The search text is in the file twice beside the text itself.
+- No vector index is stored: it is built in memory at the first search.
+
+The compact layout of a new file keeps the vectors in a table with row ids and lets the keyword index read the search text from the passages
+(FTS5 with external content). The same files:
+
+| Dimensions | Before (MB) | Compact (MB) | Smaller by |
+|---:|---:|---:|---:|
+| 384 | 48.9 | 28.5 | 42 % |
+| 768 | 48.9 | 37.5 | 23 % |
+| 1,024 | 49.0 | 39.8 | 19 % |
+
+At 384 dimensions `chunks` is now the largest part (15.9 MB), then `embeddings` (9.0 MB) and the words of the keyword index (2.3 MB).
+
+What was tried on copies of the file and not taken:
+
+- **A contentless keyword index** (`contentless_delete`). After deletions its BM25 scores and their order differ from those of an index that has
+  the text, and the words of deleted passages stay in the file also with `SecureDelete`.
+- **Pages of 16 KiB.** 7 % smaller at 384 dimensions, 10 % at 768, but 9 % larger at 1,024.
+- **The search text without its copy of the text** (only the title, headings and identifiers around it). The 384-dimension file would be about
+  24 MB instead of 29 MB. Earlier engines would read such a column wrongly, so it needs a new schema version, and every index would be built again.
