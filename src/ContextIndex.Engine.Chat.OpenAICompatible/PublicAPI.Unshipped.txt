@@ -1,0 +1,90 @@
+#nullable enable
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.AllowInternalAddress.get -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.AllowInternalAddress.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.BaseUrl.get -> System.Uri!
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.BaseUrl.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.ChatServerOptions(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions! original) -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.ConnectTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.ConnectTimeout.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.ContextTokens.get -> int
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.ContextTokens.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.GetApiKeyAsync.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<string?>>?
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.GetApiKeyAsync.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.ImageTokens.get -> int
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.ImageTokens.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.MaxResponseBytes.get -> int
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.MaxResponseBytes.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.MaxRetries.get -> int
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.MaxRetries.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.MaxRetryDelay.get -> System.TimeSpan
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.MaxRetryDelay.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.Model.get -> string!
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.Model.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.ResponseTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.ResponseTimeout.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.RetryDelay.get -> System.TimeSpan
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.RetryDelay.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.StallTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.StallTimeout.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.SupportsImages.get -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.SupportsImages.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.SupportsReasoning.get -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.SupportsReasoning.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.SupportsTools.get -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.SupportsTools.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.TimeProvider.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.TokenCounter.get -> System.Func<string!, int>?
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.TokenCounter.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatModel
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatModel.CountTokens(string! text) -> int
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatModel.Dispose() -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatModel.GenerateAsync(ContextIndex.Engine.Chat.ChatModelRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.Chat.ChatModelUpdate!>!
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatModel.Info.get -> ContextIndex.Engine.Chat.ChatModelInfo!
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatModel.OllamaChatModel(ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions! options) -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.Deconstruct(out System.Uri! BaseUrl, out string! Model, out int ContextTokens) -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.Equals(ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions? other) -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.KeepAlive.get -> System.TimeSpan?
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.KeepAlive.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.OllamaChatOptions(System.Uri! BaseUrl, string! Model, int ContextTokens) -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatModel
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatModel.CountTokens(string! text) -> int
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatModel.Dispose() -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatModel.GenerateAsync(ContextIndex.Engine.Chat.ChatModelRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.Chat.ChatModelUpdate!>!
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatModel.Info.get -> ContextIndex.Engine.Chat.ChatModelInfo!
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatModel.OpenAICompatibleChatModel(ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions! options) -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.Deconstruct(out System.Uri! BaseUrl, out string! Model, out int ContextTokens) -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.Equals(ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions? other) -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.OpenAICompatibleChatOptions(System.Uri! BaseUrl, string! Model, int ContextTokens) -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.RequestUsage.get -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.RequestUsage.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.SendTemperature.get -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.SendTemperature.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.UseMaxCompletionTokens.get -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.UseMaxCompletionTokens.init -> void
+abstract ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.<Clone>$() -> ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions!
+override ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.GetHashCode() -> int
+override ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.ToString() -> string!
+override ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.<Clone>$() -> ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions!
+override ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.GetHashCode() -> int
+override ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.ToString() -> string!
+override ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.<Clone>$() -> ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions!
+override ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.GetHashCode() -> int
+override ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.ToString() -> string!
+override sealed ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.Equals(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions? other) -> bool
+override sealed ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.Equals(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions? other) -> bool
+static ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.operator !=(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions? left, ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions? right) -> bool
+static ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.operator ==(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions? left, ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions? right) -> bool
+static ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.operator !=(ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions? left, ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions? right) -> bool
+static ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions.operator ==(ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions? left, ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions? right) -> bool
+static ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.operator !=(ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions? left, ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions? right) -> bool
+static ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.operator ==(ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions? left, ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions? right) -> bool
+virtual ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.EqualityContract.get -> System.Type!
+virtual ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.Equals(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions? other) -> bool
+virtual ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.PrintMembers(System.Text.StringBuilder! builder) -> bool

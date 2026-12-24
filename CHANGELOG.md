@@ -52,7 +52,7 @@ New public API, no change of existing signatures, stored data or schema versions
   installer and `ContextIndex.Engine.Chat.LlamaCpp`. `BuiltIn` and the formats an installer takes by default are unchanged.
 - `LlamaCppTestRuntime` (`ContextIndex.Engine.Chat.LlamaCpp`): a made-up llama.cpp for the tests of an application, with GPUs that can be lost. No native
   library, model file or GPU is needed.
-- Reasoning (`ContextIndex.Engine.Chat`, `ContextIndex.Engine.Chat.LlamaCpp`): with `ChatOptions.IncludeReasoning` a turn passes on what the model reasons as
+- Reasoning (`ContextIndex.Engine.Chat` and both packages with chat models): with `ChatOptions.IncludeReasoning` a turn passes on what the model reasons as
   `ChatReasoningDelta`. For a model of your own the switch is `ChatModelRequest.IncludeReasoning` and the update `ChatModelReasoning`. Off by default.
 - `LlamaCppGpus.ListInstalled` (`ContextIndex.Engine.Chat.LlamaCpp`) lists the graphics cards without loading the native library, with the same ids as
   `List`. On Windows, `GpuAdapter.Kind` comes from DXCore, also for `ExecutionProviders.DirectMlAdapters`.
@@ -76,6 +76,10 @@ New public API, no change of existing signatures, stored data or schema versions
   `EmbeddingProbeTextsFailed`, and `HardwareProfile.SkippedProbeTexts`. When no text is left to compare a device with an index, only the
   processor works, or a device that fits `ImportedProbes`. `EmbeddingProbes.Compare` leaves out a pair with a vector that is all zero.
   `docs/PACKAGES.md`, "Search by meaning".
+- New package `ContextIndex.Engine.Chat.OpenAICompatible`: chat models on a server as `IChatModel`. `OpenAICompatibleChatModel` for every server with the
+  OpenAI-compatible interface, `OllamaChatModel` for Ollama; streamed answers, tool calls, images, sampling with a seed, reasoning on and off, time limits
+  and repetitions. Addresses in the own network need `AllowInternalAddress`, public ones https. New codes in `EngineMessageCodes`: `ChatServerKeyRefused`,
+  `ChatServerModelNotFound`, `ChatServerAnswerInvalid`. `docs/PACKAGES.md`, "Chat models on a server".
 - Tokenizers (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingTokenizer.Load` and the provider now read byte-level BPE files with `use_regex`, the form
   of GPT-2, RoBERTa and ModernBERT, also the older files that name neither `use_regex` nor the type of the model. The token ids are those of the
   `tokenizers` library of Hugging Face. `docs/PACKAGES.md`, "Search by meaning".

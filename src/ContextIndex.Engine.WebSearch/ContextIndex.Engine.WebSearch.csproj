@@ -14,6 +14,9 @@
     <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\Web\*.cs" LinkBase="Web" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="AngleSharp" />
   </ItemGroup>
   <ItemGroup>
