@@ -173,36 +173,33 @@ public abstract class PagedSourceTests<TFactory> : StoreTestBase<TFactory>
     {
         _connector.With("a b", "c d", "e f").Token = token;
         var store = CreateStore();
-        await using (var _ = store)
-        {
-            var pipeline = await PipelineAsync(store);
-            await WriteAsync(store, Doc("gone", "deleted in the source"));
-            FailAtPage(2);
-            var failed = await RunAsync(pipeline);
-            Assert.Equal((IndexRunState.Failed, nameof(IOException)), (failed.Run.State, failed.Run.ReasonCode));
-            Assert.Equal(4, failed.Run.Counts.Reindexed);
-            Assert.Equal("a b c d gone", await KeysAsync(store));
+        var pipeline = await PipelineAsync(store);
+        await WriteAsync(store, Doc("gone", "deleted in the source"));
+        FailAtPage(2);
+        var failed = await RunAsync(pipeline);
+        Assert.Equal((IndexRunState.Failed, nameof(IOException)), (failed.Run.State, failed.Run.ReasonCode));
+        Assert.Equal(4, failed.Run.Counts.Reindexed);
+        Assert.Equal("a b c d gone", await KeysAsync(store));
 
-            // Another pipeline, as after a restart.
-            _connector.Clear();
-            var resumed = Completed(await RunAsync(await PipelineAsync(store)));
-            Assert.Equal(["at:2"], _connector.Cursors);
-            Assert.Equal(["e", "f"], _connector.Reads);
-            Assert.True(resumed.ResumedAtCursor);
-            Assert.False(resumed.IsComplete);
-            Assert.Equal((2, 0), (resumed.Documents.Reindexed, resumed.Documents.Removed));
-            Assert.Equal("a b c d e f gone", await KeysAsync(store));
-            Assert.Null(await store.GetMetaAsync(CheckpointKey, Ct));
+        // Another pipeline, as after a restart.
+        _connector.Clear();
+        var resumed = Completed(await RunAsync(await PipelineAsync(store)));
+        Assert.Equal(["at:2"], _connector.Cursors);
+        Assert.Equal(["e", "f"], _connector.Reads);
+        Assert.True(resumed.ResumedAtCursor);
+        Assert.False(resumed.IsComplete);
+        Assert.Equal((2, 0), (resumed.Documents.Reindexed, resumed.Documents.Removed));
+        Assert.Equal("a b c d e f gone", await KeysAsync(store));
+        Assert.Null(await store.GetMetaAsync(CheckpointKey, Ct));
 
-            // The next run sees everything again.
-            _connector.Clear();
-            var complete = Completed(await RunAsync(pipeline));
-            Assert.Equal([null, "at:1", "at:2"], _connector.Cursors);
-            Assert.True(complete.IsComplete);
-            Assert.False(complete.ResumedAtCursor);
-            Assert.Equal(1, complete.Documents.Removed);
-            Assert.Equal("a b c d e f", await KeysAsync(store));
-        }
+        // The next run sees everything again.
+        _connector.Clear();
+        var complete = Completed(await RunAsync(pipeline));
+        Assert.Equal([null, "at:1", "at:2"], _connector.Cursors);
+        Assert.True(complete.IsComplete);
+        Assert.False(complete.ResumedAtCursor);
+        Assert.Equal(1, complete.Documents.Removed);
+        Assert.Equal("a b c d e f", await KeysAsync(store));
     }
 
     [Fact]

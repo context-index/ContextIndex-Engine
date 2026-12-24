@@ -501,16 +501,12 @@ public static class SourceSynchronizer
         await FlushAsync();
 
         var removed = 0;
-        if (!removes)
-        {
-            // What was not offered may still exist.
-        }
-        else if (run is not null)
+        if (removes && run is not null)
         {
             using var write = options.Run?.Measure(EngineStage.Write);
             removed = await store.RemoveUnseenAsync(run, cancellationToken);
         }
-        else if (sweepLevel == CapabilityLevel.NotSupported)
+        else if (removes && sweepLevel == CapabilityLevel.NotSupported)
         {
             using var write = options.Run?.Measure(EngineStage.Write);
             var missing = stored.Keys.Where(key => !kept.Contains(key)).ToArray();
