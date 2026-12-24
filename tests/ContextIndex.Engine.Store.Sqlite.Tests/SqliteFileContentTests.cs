@@ -13,12 +13,21 @@ namespace ContextIndex.Engine.Store.Sqlite.Tests;
 /// <summary>Looks for texts and bytes in an index file and the files beside it.</summary>
 internal static class FileText
 {
+    /// <summary>An open store still has the file: read beside it.</summary>
+    private static byte[] ReadShared(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var bytes = new byte[file.Length];
+        file.ReadExactly(bytes);
+        return bytes;
+    }
+
     /// <summary>Whether the text is there in UTF-8 or UTF-16, in any case.</summary>
     public static bool Contains(string path, string text) => new[] { text, text.ToLowerInvariant(), text.ToUpperInvariant() }
         .Any(form => Contains(path, Encoding.UTF8.GetBytes(form)) || Contains(path, Encoding.Unicode.GetBytes(form)));
 
     public static bool Contains(string path, byte[] value) =>
-        new[] { path, path + "-wal", path + "-shm", path + "-journal" }.Any(file => File.Exists(file) && File.ReadAllBytes(file).AsSpan().IndexOf(value) >= 0);
+        new[] { path, path + "-wal", path + "-shm", path + "-journal" }.Any(file => File.Exists(file) && ReadShared(file).AsSpan().IndexOf(value) >= 0);
 }
 
 /// <summary>What an index file holds: <see cref="SqliteIndexStore.SecureDelete"/>, and a store with everything protected.</summary>
