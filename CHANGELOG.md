@@ -21,6 +21,9 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 
 ### Changes
 
+- Search over several stores (`ContextIndex.Engine`, `StoreSet`): the keyword hits of all stores are fused as one ranking. Before, every store's
+  keyword ranking counted by itself, so with six stores six keyword hits stood as high as the best hit found by its meaning, and pages whose
+  words are spread over many pages were found much less often than in one store. A store searched alone ranks as before.
 - Many collections in one PostgreSQL schema (`ContextIndex.Engine.Store.PostgreSql`): writes to different collections run at the same time. Only writes
   to the same collection wait for each other, and all wait for the few that concern the whole index. Before, one write at a time ran in the
   whole schema. `docs/LIMITS.md`, "Many collections in PostgreSQL".
