@@ -101,6 +101,27 @@ public abstract class StoreSetTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task The_options_for_common_words_and_beginnings_apply_to_every_store()
+    {
+        await FillAsync("a", ("rare", "kelvano", 0), ("common", "the", 0));
+        await FillAsync("b", ("both", "the kelvano", 0), ("other", "the text", 0));
+        async Task<string[]> FindAsync(StoreSetOptions options)
+        {
+            await using var set = new StoreSet(options);
+            set.Register(Registration("a"));
+            set.Register(Registration("b"));
+            var result = await set.SearchAsync(new SearchQuery("the kelvano", [CollectionA], SearchMode.Keyword), cancellationToken: Ct);
+            Assert.Empty(result.Failures);
+            return [.. Found(result).Order(StringComparer.Ordinal)];
+        }
+        var options = Options() with { IsCommonTerm = static term => term == "the" };
+
+        Assert.Equal((string[])["a/rare", "b/both"], await FindAsync(options));
+        Assert.Equal((string[])["a/common", "a/rare", "b/both", "b/other"], await FindAsync(options with { LeaveOutCommonTerms = false }));
+        Assert.Equal((string[])["a/rare", "b/both"], await FindAsync(options with { KeywordTerms = static _ => ["the"], KeywordPrefixTerms = static _ => ["kelvano"] }));
+    }
+
+    [Fact]
     public async Task Hybrid_results_fuse_both_rankings_and_pages_have_no_gaps_or_repetition()
     {
         await FillAsync("a", ("both", "alpha", 0.9), ("words", "alpha beta", 0.1));

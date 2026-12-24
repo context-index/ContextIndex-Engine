@@ -352,6 +352,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(query.OriginalText, nameof(query));
         ArgumentNullException.ThrowIfNull(query.Terms, nameof(query));
+        ArgumentNullException.ThrowIfNull(query.PrefixTerms, nameof(query));
         ValidateFilter(query.Filter);
         ArgumentOutOfRangeException.ThrowIfLessThan(query.Limit, 1, nameof(query));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(query.Limit, MaxSearchLimit, nameof(query));

@@ -341,6 +341,7 @@ public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
     protected override ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(KeywordQuery query, CancellationToken cancellationToken)
     {
         var terms = query.Terms.Where(t => !string.IsNullOrWhiteSpace(t)).ToHashSet(StringComparer.Ordinal);
+        string[] prefixes = [.. query.PrefixTerms.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.Ordinal)];
         lock (Storage.Gate)
         {
             if (query.LeaveOutCommonTerms)
@@ -348,7 +349,9 @@ public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
                 var passages = Storage.Chunks.Values.Select(c => Tokenize(c.SearchText ?? c.Text).ToHashSet(StringComparer.Ordinal)).ToList();
                 var limit = KeywordQuery.CommonTermLimit(passages.Count);
                 var rare = terms.Where(term => passages.Count(words => words.Contains(term)) <= limit).ToHashSet(StringComparer.Ordinal);
-                terms = rare.Count == 0 ? terms : rare;
+                string[] rarePrefixes =
+                    [.. prefixes.Where(prefix => passages.Count(words => words.Any(word => word.StartsWith(prefix, StringComparison.Ordinal))) <= limit)];
+                (terms, prefixes) = rare.Count + rarePrefixes.Length == 0 ? (terms, prefixes) : (rare, rarePrefixes);
             }
             var hits = new List<KeywordHit>();
             foreach (var chunk in Storage.Chunks.Values)
@@ -358,7 +361,8 @@ public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
                 {
                     continue;
                 }
-                var score = Tokenize(chunk.SearchText ?? chunk.Text).Count(terms.Contains);
+                var score = Tokenize(chunk.SearchText ?? chunk.Text)
+                    .Sum(word => (terms.Contains(word) ? 1 : 0) + prefixes.Count(prefix => word.StartsWith(prefix, StringComparison.Ordinal)));
                 if (score > 0)
                 {
                     hits.Add(new KeywordHit(chunk.Id, document.Id, document.SourceId, document.Key, document.Kind, score));
