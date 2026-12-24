@@ -198,6 +198,8 @@ public sealed class IndexEngine : IAsyncDisposable
     /// <item>It is one run in the journal and has the write lease until its end: other runs of the collection end Cancelled.</item>
     /// <item>Cancelled, failed or interrupted, it leaves the old version in use, and the next call goes on where it stopped.
     /// <see cref="RevertRebuildAsync"/> discards it instead.</item>
+    /// <item>Facts of extractors and analyzers are made again. For every document whose content is the same, the facts the application wrote are
+    /// copied, and so are the links it set; the other sets are pending (<see cref="RebuildResult.PendingFactSets"/>).</item>
     /// </list>
     /// </summary>
     /// <param name="collectionId">A collection of <see cref="SetCollection"/>.</param>

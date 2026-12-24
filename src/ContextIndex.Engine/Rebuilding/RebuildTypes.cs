@@ -5,6 +5,7 @@
 
 using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Indexing;
+using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Rebuilding;
 
@@ -61,6 +62,13 @@ public sealed record RebuildResult(IndexRunResult Run)
 
     /// <summary>What the embedding did; null without a provider or when the run ended before it.</summary>
     public CollectionEmbeddingResult? Embeddings { get; init; }
+
+    /// <summary>
+    /// Sets of facts of the application that were not copied, because their document has another content now or the store cannot export. They
+    /// are pending in the new version (<see cref="IndexStoreBase.GetPendingFactsPageAsync"/>) and do not stop the rebuild. Facts of a document
+    /// that is gone are not counted, and those of extractors and analyzers are made again.
+    /// </summary>
+    public long PendingFactSets { get; init; }
 
     /// <summary>
     /// Why the replaced version could not be deleted, for the host's log. The new version is in use all the same, and the next run of the

@@ -5,6 +5,7 @@
 
 using System.Text;
 using ContextIndex.Engine.Analysis;
+using ContextIndex.Engine.Facts;
 using ContextIndex.Engine.Sources;
 
 namespace ContextIndex.Engine.Analyzers.Documents.Tests;
@@ -53,6 +54,26 @@ public sealed class AnalyzerTests
         Assert.Equal("Handbook", document.Title);
         Assert.False(document.HasSourceLines);
         Assert.Equal("From the properties", (await AnalyzeAsync("docm", file.Title(" From the\n properties ").ToBytes())).Title);
+    }
+
+    /// <summary>The numbered sections of <see cref="SectionFactExtractor"/> in what the analyzers find.</summary>
+    [Fact]
+    public async Task Numbered_headings_of_Markdown_and_Word_become_sections()
+    {
+        static async Task<string[]> SectionsAsync(string kind, AnalyzedDocument document) =>
+        [
+            .. (await new SectionFactExtractor().ExtractAsync(
+                new FactDocument("c", Guid.Empty, "a", kind, document.Text) { Headings = document.Headings }, Ct))
+                .Select(fact => $"{fact.Key}|{fact.Name}|{fact.Parent}|{fact.Lines}"),
+        ];
+        var markdown = await AnalyzeAsync("markdown", "# Contract\n\n## 4. Payment\n\nText\n\n### 4.2 Due date\n\nThirty days.\n\n## § 12 End\n");
+        var expected = new LineRange(3, 10);
+        Assert.Equal([$"4|Payment||{expected}", $"4.2|Due date|4|{new LineRange(7, 10)}", $"§ 12|End||{new LineRange(11, 11)}"],
+            await SectionsAsync("markdown", markdown));
+        var word = OfficeFile.Word(
+            OfficeFile.Paragraph("4 Payment", "berschrift1") + OfficeFile.Paragraph("Text") + OfficeFile.Paragraph("4.2 Due date", "Firma"));
+        Assert.Equal([$"4|Payment||{new LineRange(1, 5)}", $"4.2|Due date|4|{new LineRange(5, 5)}"],
+            await SectionsAsync("docx", await AnalyzeAsync("docx", word.ToBytes())));
     }
 
     [Fact]

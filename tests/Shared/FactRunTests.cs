@@ -572,6 +572,62 @@ public abstract class FactRunTests<TFactory> : StoreTestBase<TFactory>
         Assert.Empty(await SetsAsync(open.Store));
     }
 
+    /// <summary>The extractor of the engine may use its kind, costs no vector in an existing index, and leads to a passage.</summary>
+    [Fact]
+    public async Task Numbered_sections_are_found_by_their_number()
+    {
+        var open = await OpenAsync();
+        TextHeading[] headings = [new(1, 1, "Contract"), new(3, 2, "4 Payment"), new(7, 3, "4.2 Due date"), new(11, 2, "Annex")];
+        const string text = "Contract\n\n4 Payment\n\nIn euros.\n\n4.2 Due date\n\nThirty days.\n\nAnnex\n\nForms.";
+        var markdown = new FactAnalyzer("markdown", content => new AnalyzedDocument(content) { Headings = headings, HasSourceLines = true })
+        {
+            FactsVersion = null, Format = new AnalyzerFormat("markdown", 1_000_000) { IsText = true },
+        };
+        var word = new FactAnalyzer("docx", _ => new AnalyzedDocument(text) { Headings = headings, Pages = [new TextPage(1, 1), new TextPage(7, 2)] })
+        {
+            FactsVersion = null,
+        };
+        var options = new IndexPipelineOptions { Analyzers = [markdown, word] };
+        _connector.Set("a.md", text, "1");
+        _connector.SetBytes("b.docx", [1], "1");
+        _connector.Set("c.txt", "4.2 Plain text has no headings", "1");
+        await RunAsync(Pipeline(open, options), paths: true);
+        await EmbedAllAsync(open.Store);
+        var passages = await PassagesAsync(open.Store);
+
+        // Another extractor still cannot use a kind of the engine.
+        var foreign = new LineFactExtractor { Instead = (_, _) => [new DocumentFact(SectionFactExtractor.SectionKind, "4.2")] };
+        options = options with { FactExtractors = [new SectionFactExtractor(), foreign] };
+        var result = await RunAsync(Pipeline(open, options), paths: true);
+        Assert.Equal((3, 0, 6), (result.Unchanged, result.Reindexed, result.FactSets));
+        Assert.Equal(
+            ["a.md:" + EngineMessageCodes.FactInvalid, "b.docx:" + EngineMessageCodes.FactInvalid, "c.txt:" + EngineMessageCodes.FactInvalid],
+            Problems(result).Order(StringComparer.Ordinal));
+        Assert.Equal(passages, await PassagesAsync(open.Store));
+        Assert.Equal(0, await WithoutVectorAsync(open.Store));
+        Assert.Equal(3, (await RunAsync(Pipeline(open, options), paths: true)).Skipped);
+
+        var query = new FactQuery(new SearchFilter([CollectionA])) { Kinds = [SectionFactExtractor.SectionKind], Keys = ["4.2"] };
+        var found = (await open.Store.FindFactsAsync(query, Ct)).Items.OrderBy(fact => fact.DocumentKey, StringComparer.Ordinal).ToArray();
+        Assert.Equal(["a.md", "b.docx"], found.Select(fact => fact.DocumentKey));
+        Assert.All(found, fact => Assert.Equal(("Due date", "4", "3"), (fact.Fact.Name, fact.Fact.Parent, fact.Fact.Attributes!["level"])));
+        Assert.Equal((new LineRange(7, 10), null), (found[0].Fact.Lines, found[0].Fact.Page));
+        Assert.Equal((null, 2), (found[1].Fact.Lines, found[1].Fact.Page));
+        foreach (var fact in found)
+        {
+            var document = await open.Store.FindDocumentAsync(CollectionA, SourceA, fact.DocumentKey, Ct);
+            Assert.Contains("4.2 Due date", (await ChunksOfAsync(open.Store, document!.Id))[fact.Fact.PassageOrdinal!.Value].Text, StringComparison.Ordinal);
+        }
+        Assert.Equal(["a.md:engine.section 4", "a.md:engine.section 4.2", "b.docx:engine.section 4", "b.docx:engine.section 4.2"], await FactsAsync(open.Store));
+
+        // Other options are another version: the same documents, no new passage.
+        options = options with { FactExtractors = [new SectionFactExtractor(new SectionFactOptions { IncludeUnnumbered = true })] };
+        Assert.Equal((3, 3), (await RunAsync(Pipeline(open, options), paths: true)) is var renewed ? (renewed.Unchanged, renewed.FactSets) : default);
+        Assert.Equal(8, (await FactsAsync(open.Store)).Length);
+        Assert.Equal(passages, await PassagesAsync(open.Store));
+        Assert.Equal(0, await WithoutVectorAsync(open.Store));
+    }
+
     [Fact]
     public async Task An_analyzer_that_did_not_read_a_large_text_says_so()
     {

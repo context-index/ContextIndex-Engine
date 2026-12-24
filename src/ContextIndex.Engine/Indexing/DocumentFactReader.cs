@@ -83,7 +83,8 @@ internal sealed class DocumentFactReader(IndexPipelineOptions options, IndexRunC
             }
             DocumentFact[] facts = [.. found.Select(Places.Complete)];
             var invalid = FactRules.Validate(new FactSet(producer.Id, producer.Version, facts)) ?? (
-                facts.Any(fact => fact.Kind.StartsWith(FactRules.ReservedKindPrefix, StringComparison.Ordinal))
+                producer.Extractor is not SectionFactExtractor
+                && facts.Any(fact => fact.Kind.StartsWith(FactRules.ReservedKindPrefix, StringComparison.Ordinal))
                     ? EngineMessage.Create(
                         EngineMessageCodes.FactInvalid, ("Producer", producer.Id), ("Reason", "the kind begins with the reserved prefix engine."))
                     : null);
@@ -132,7 +133,8 @@ internal sealed class PassagePlaces(IReadOnlyList<LineRange> passages, IReadOnly
         return fact with { Page = page, PassageOrdinal = page is null ? null : FirstPassageOf(page.Value) };
     }
 
-    private int? PassageAt(int line)
+    /// <summary>The index of the passage with a line, or null.</summary>
+    public int? PassageAt(int line)
     {
         // The first passage that ends at the line or later: of a line that was cut, the one with its beginning.
         int low = 0, high = passages.Count;

@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Facts;
 using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Testing;
@@ -130,4 +131,22 @@ public sealed class FaultyStore(IndexStoreBase inner) : DelegatingIndexStore(inn
 
     protected override ValueTask DeleteCollectionCoreAsync(string collectionId, CancellationToken cancellationToken) =>
         CallAsync("DeleteCollection", () => base.DeleteCollectionCoreAsync(collectionId, cancellationToken));
+
+    protected override ValueTask ExportCoreAsync(string collectionId, IStoreExportWriter writer, CancellationToken cancellationToken) =>
+        CallAsync("Export", () => base.ExportCoreAsync(collectionId, writer, cancellationToken));
+
+    protected override ValueTask<IReadOnlyList<FactSetState>> GetFactSetStatesCoreAsync(
+        string collectionId, Guid sourceId, CancellationToken cancellationToken) =>
+        CallAsync("FactStates", () => base.GetFactSetStatesCoreAsync(collectionId, sourceId, cancellationToken));
+
+    protected override ValueTask<FactWriteResult> ReplaceFactSetsCoreAsync(
+        string collectionId, IReadOnlyList<FactSetWrite> writes, CancellationToken cancellationToken) =>
+        CallAsync("WriteFacts", () => base.ReplaceFactSetsCoreAsync(collectionId, writes, cancellationToken));
+
+    protected override ValueTask<int> SetFactLinksCoreAsync(
+        string collectionId, IReadOnlyList<FactLinkUpdate> updates, CancellationToken cancellationToken) =>
+        CallAsync("Links", () => base.SetFactLinksCoreAsync(collectionId, updates, cancellationToken));
+
+    protected override ValueTask<int> DeleteFactSetsCoreAsync(string collectionId, string producer, CancellationToken cancellationToken) =>
+        CallAsync("DeleteFacts", () => base.DeleteFactSetsCoreAsync(collectionId, producer, cancellationToken));
 }
