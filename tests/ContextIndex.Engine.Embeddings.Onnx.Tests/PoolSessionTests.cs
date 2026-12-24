@@ -315,9 +315,57 @@ public sealed class PoolSessionTests : PoolTestBase
         await using var pool = await OpenAsync(provider, "gpu:0");
         gpu.Broken = true;
         await Task.WhenAll(Enumerable.Range(0, calls).Select(_ => LostAsync(() => EmbedAsync(pool.Executors is [var first, ..] ? first : throw TestLost(), Texts(12)))));
-        Assert.Equal(1, gpu.Freed);
+        Assert.Equal((1, 1), (gpu.Opened, gpu.Freed));
 
         static EmbeddingException TestLost() => new(new EngineMessage(EngineMessageCodes.EmbeddingDeviceLost));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_device_that_is_lost_while_its_load_still_ends_is_not_opened_again(bool worksAgain)
+    {
+        var gpu = Device();
+        var profiles = new HeldProfiles();
+        await using var provider = Provider(new OnnxEmbeddingOptions { Devices = [gpu, ExecutionProviders.Cpu], HardwareProfiles = profiles });
+        // The pool has the device and computes, and the load that opened it has yet to say for the last time what became of its devices.
+        await using var pool = await OpenAsync(provider, "gpu:0");
+        await profiles.Asked.Task.WaitAsync(Limit, Ct);
+        gpu.Broken = true;
+        await LostAsync(() => EmbedAsync(pool.Executors[0], "red"));
+        Assert.Equal((1, 1), (gpu.Opened, gpu.Freed));
+
+        // A second session would bring the device back into the pool, or fail at once and be freed too.
+        gpu.Broken = !worksAgain;
+        profiles.Go.SetResult();
+        await SettledAsync(pool);
+
+        Assert.Equal((1, 1), (gpu.Opened, gpu.Freed));
+        Assert.Empty(pool.Executors);
+        AssertDevices(pool, ("gpu:0", EmbeddingDeviceState.Lost));
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_device_that_is_lost_while_the_next_one_opens_is_not_opened_again()
+    {
+        using var wait = new ManualResetEventSlim();
+        var (gpu, slow) = (Device(), Device("gpu:1"));
+        slow.Opening = () => wait.Wait(Limit, Ct);
+        await using var provider = Provider(gpu, slow, ExecutionProviders.Cpu);
+        await using var pool = await OpenAsync(provider, "gpu:0", "gpu:1");
+        gpu.Broken = true;
+        await LostAsync(() => EmbedAsync(On(pool, "gpu:0"), "red"));
+
+        gpu.Broken = false;
+        wait.Set();
+        await SettledAsync(pool);
+
+        Assert.Equal("gpu:1", Assert.Single(pool.Executors).DeviceId);
+        AssertDevices(pool, ("gpu:0", EmbeddingDeviceState.Lost), ("gpu:1", EmbeddingDeviceState.Active));
+        Assert.Equal((1, 1), (gpu.Opened, gpu.Freed));
+        Assert.Equal((1, 0), (slow.Opened, slow.Freed));
     }
 
     [Fact]
@@ -384,5 +432,21 @@ public sealed class PoolSessionTests : PoolTestBase
         AssertComputed(["red", "blue"], await call, "gpu:0");
         Assert.Equal(1, gpu.Freed);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => EmbedAsync(executor, "red"));
+    }
+
+    /// <summary>Holds the end of a load: it saves the profile after the pool got its devices.</summary>
+    private sealed class HeldProfiles : IHardwareProfileStore
+    {
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Go { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask SaveAsync(HardwareProfile profile, CancellationToken cancellationToken = default)
+        {
+            Asked.TrySetResult();
+            await Go.Task.WaitAsync(Limit, cancellationToken);
+        }
+
+        public ValueTask<IReadOnlyList<HardwareProfile>> ReadAsync(CancellationToken cancellationToken = default) => new([]);
     }
 }

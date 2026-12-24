@@ -50,8 +50,12 @@ internal sealed class PoolLoad(
         join(model, pooledReference);
     }
 
-    /// <summary>What became of the devices so far.</summary>
-    public void Tried(IReadOnlyList<EmbeddingDeviceStatus> statuses) => tried(statuses);
+    /// <summary>
+    /// What became of the devices so far, without those that joined: they compute already, so the pool can know more about them than this load.
+    /// One that was lost meanwhile would be active again, and be opened a second time.
+    /// </summary>
+    public void Tried(IReadOnlyList<EmbeddingDeviceStatus> statuses) =>
+        tried([.. statuses.Where(status => !_devices.Exists(device => device.Module.DeviceId == status.DeviceId))]);
 }
 
 /// <summary>
