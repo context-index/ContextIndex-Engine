@@ -246,6 +246,18 @@ Decided while it was built, each time with the safest default.
 | LP8 | The embedding after a completed run | Shown as part of the run. The end in the monitor is the state in the journal; a failed embedding is seen at its stage. |
 | LP9 | Where the monitor is given | For each run (`IndexRunOptions`, `RebuildOptions`), not for the engine: an engine can run several collections at once. |
 | LP10 | Times, speed and time left | Not part of it. The application has a clock and the numbers; the measured times are in `StageMeasured`. |
+## 2026-12-24: options for comparing devices
+
+Decided while it was built, each time with the safest default.
+
+| # | Question | Decision |
+|---|---|---|
+| CD1 | How the time limit begins after the warm-up | A second limit, `WarmUpTimeLimit`, and not a switch: with a switch, a device that hangs in the warm-up would never be stopped. Null keeps one limit for everything. |
+| CD2 | The warm-up takes longer than its limit | As when `TimeLimit` ends the comparison: a result without rounds, and the device does not count as failed. |
+| CD3 | Which failures `StopAtFirstFailure` means | All that would be in `Failures`, also in the warm-up and also an error for one text. The round in which it happens does not count. |
+| CD4 | A winner after such a stop | None, also when three or more devices were compared and enough rounds were complete: the application asked for all devices or no choice. The complete rounds of the others stay in the result. |
+| CD5 | Where the original exception is | In `EmbeddingCalibration.Exceptions`, by the id of the device. `EmbeddingDeviceStatus` is also used for pools and events, which must not carry a message with private values. |
+| CD6 | Exceptions in a stored result | Left out by `System.Text.Json`, and so by `JsonCalibrationStore`. A message can contain paths, and an exception cannot be read back. |
 
 ## Proposals without a decision
 
