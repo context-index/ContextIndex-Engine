@@ -27,6 +27,13 @@ public sealed class LlamaCppTestRuntime
     /// <summary>All layers of the model, for <see cref="LlamaCppModelStatus.ModelLayers"/>.</summary>
     public int ModelLayers { get; set; } = 25;
 
+    /// <summary>
+    /// What each layer takes of the memory of a graphics processor, with its part of the contexts, for the limits of
+    /// <see cref="LlamaCppModelOptions.Budget"/> in percent. 0: not known, so that a graphics processor with such a limit is not used. A made-up
+    /// graphics processor needs <see cref="GpuAdapter.MemoryBytes"/> for them too. Default: 100 MiB.
+    /// </summary>
+    public long LayerMemoryBytes { get; set; } = 100L << 20;
+
     /// <summary>The context window the model was trained for; 0: not stated.</summary>
     public int TrainedContextTokens { get; set; }
 
@@ -122,6 +129,9 @@ public sealed class LlamaCppTestRuntime
         public ILlamaVocabulary OpenVocabulary(LlamaCppModelOptions options) => new Vocabulary(runtime);
 
         public IReadOnlyList<GpuAdapter>? Gpus(LlamaCppModelOptions options) => runtime.Gpus;
+
+        public LlamaModelMemory? Memory(LlamaCppModelOptions options, int contextTokens) => runtime is { LayerMemoryBytes: > 0, ModelLayers: > 0 }
+            ? new LlamaModelMemory([.. Enumerable.Repeat(runtime.LayerMemoryBytes, runtime.ModelLayers - 1)], runtime.LayerMemoryBytes, 0, 0) : null;
 
         public ILlamaWeights LoadWeights(LlamaCppModelOptions options, LlamaTarget target, Action<double> progress, CancellationToken cancellationToken)
         {

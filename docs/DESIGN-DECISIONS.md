@@ -152,6 +152,21 @@ revision includes them.
 | C5 | The API key | A function, never a value in the options, so no text of a type can show it. The error text of a server is never passed on. |
 | C6 | What a model can do | The application says it. The package does not ask the server and does not guess from the name. |
 
+## 2026-12-24: share of a GPU in the resource budget
+
+Decided while it was built, each time with the safest default.
+
+| # | Question | Decision |
+|---|---|---|
+| G1 | Percent of what | Of all the memory of the GPU. No runtime can limit the computing time, and a share of the free memory would change with every other program. |
+| G2 | How a GPU is named | By `GpuAdapter.Id`, never by its place: the order can change, and a limit would then hit another card. |
+| G3 | How `LlamaCppChatModel` keeps the limit | By the number of layers. llama.cpp has no limit for memory, and no native call is added. The sizes come from the header of the file; contexts are counted for all parallel answers with the whole context window, because layers cannot move while an answer runs. |
+| G4 | The memory of the GPU or the sizes of the model are not known | The GPU is not used and the status says so. A limit that cannot be checked would only look like one. |
+| G5 | The limit leaves no layer on a GPU the application chose | The processor, not another GPU: that needs `GpuFallback = NextGpu`, as after a failure. Without a choice, the next GPU that has room is used. |
+| G6 | A limit changes while an answer runs | The answer goes on. The next answer that finds the model free loads it again: a second copy would take more memory than allowed. |
+| G7 | 1 to 99 percent for embeddings | Limits only the working memory, and only on a GPU whose memory is known. Leaving out every other GPU would turn off CUDA for applications that set one percentage for all. 0 percent and the choice of a GPU are exact. |
+| G8 | `MaxMemoryBytes` and `Background` for a chat model | No effect, and documented so. The weights cannot be made smaller, and an answer is work somebody waits for. |
+
 ## Proposals without a decision
 
 | Proposal | State |

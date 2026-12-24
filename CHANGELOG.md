@@ -7,6 +7,20 @@
 All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
 `RebuildRequired` and the host indexes again; nothing is migrated.
 
+## Unreleased
+
+New public API, no change of existing signatures, stored data or schema versions.
+
+- A share of a GPU in the resource budget (`ContextIndex.Engine.Abstractions`): `ResourceLimits.GpuLimits` (`GpuLimit`: at most this percentage of the
+  memory of one GPU), `MaxGpuMemoryPercent` for all other GPUs, and `GpuId` for the GPU to use. `ToString()`, the equality and the JSON of
+  `ResourceLimits` include the new members. `docs/PACKAGES.md`, "Resource budget"; what the limits do not cover: `docs/LIMITS.md`, "Share of a GPU".
+- `LlamaCppModelOptions.Budget` (`ContextIndex.Engine.Chat.LlamaCpp`): a local chat model now follows `WorkKind.Chat`. It takes the chosen GPU, puts only as
+  many layers on it as its share of memory holds, limits its threads, and waits while the work is paused. New: `EngineMessageCodes.ChatGpuLimited`, and
+  `LlamaCppTestRuntime.LayerMemoryBytes` to test limits without a GPU. Without a budget nothing changes.
+- `OnnxEmbeddingProvider` (`ContextIndex.Engine.Embeddings.Onnx`) leaves out GPUs with 0 percent and those that were not chosen, and keeps the working memory
+  of its inferences within the share. A device says which GPU it is with the new `EmbeddingDeviceInfo.GpuId`; `ExecutionProviders.DirectMlAdapter(id)`
+  does, and knows its memory once it was loaded. `ToString()`, the equality and the JSON of `EmbeddingDeviceInfo` include the new member.
+
 ## 0.1.0-preview.5 (2026-12-24)
 
 New public API, no change of existing signatures, stored data or schema versions. An index rebuild is required only for the models under
