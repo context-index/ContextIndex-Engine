@@ -199,6 +199,12 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
         }
     }
 
+    /// <summary>
+    /// The count of the thread is not only the reporter's own. Under the load of the whole suite, in Release, the runtime now and then charges
+    /// the thread once with a few kilobytes, less than one allocation quantum (seen: 3856, 7848 and 8104 bytes in 4 of 37 runs, never in
+    /// Debug or alone), inside one call of the 90,000 that allocate nothing, a different call each time, with no collection and no
+    /// compilation on the thread. An allocation of the reporter happens in every round, so a round without one is enough.
+    /// </summary>
     [Fact]
     public void A_report_allocates_nothing()
     {
@@ -220,10 +226,17 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
             }
         }
         Report(10);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        Report(10_000);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.Equal(10_010, Of(_monitor.GetSnapshot(), EngineStage.Embed).Done);
+        var fewest = long.MaxValue;
+        var rounds = 0;
+        while (fewest != 0 && rounds < 3)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Report(10_000);
+            fewest = Math.Min(fewest, GC.GetAllocatedBytesForCurrentThread() - before);
+            rounds++;
+        }
+        Assert.Equal(0, fewest);
+        Assert.Equal(10 + (10_000 * rounds), Of(_monitor.GetSnapshot(), EngineStage.Embed).Done);
     }
 
     [Fact]
