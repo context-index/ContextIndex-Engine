@@ -44,8 +44,7 @@ public sealed partial class PostgreSqlIndexStore
     protected override async ValueTask UpsertDocumentsCoreAsync(
         IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
-        await PrepareFactsAsync(write.Facts, documents, cancellationToken);
+        await using var write = await BeginDocumentWriteAsync(documents, cancellationToken);
         var writer = new DocumentWriter(this, write);
         foreach (var document in documents)
         {
@@ -65,8 +64,7 @@ public sealed partial class PostgreSqlIndexStore
     protected override async ValueTask<UpsertResult> UpsertStreamedDocumentCoreAsync(
         IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
-        await PrepareFactsAsync(write.Facts, [document], cancellationToken);
+        await using var write = await BeginDocumentWriteAsync([document], cancellationToken);
         if (await new DocumentWriter(this, write).WriteStreamedAsync(document, chunks, cancellationToken) is { } reason)
         {
             return new UpsertResult(0, [new DocumentRejection(document.CollectionId, document.SourceId, document.Key, reason)]);
@@ -76,17 +74,28 @@ public sealed partial class PostgreSqlIndexStore
         return new UpsertResult(1, []);
     }
 
-    /// <summary>Before documents are written: discards facts that do not fit any more, and creates the tables when there are new ones.</summary>
-    private static async Task PrepareFactsAsync(
-        FactWriter facts, IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken)
+    /// <summary>
+    /// Opens the transaction that writes documents, with the tables for their facts, and discards older facts that do not fit any more.
+    /// </summary>
+    private async ValueTask<WriteTransaction> BeginDocumentWriteAsync(
+        IReadOnlyList<IndexDocument> documents, CancellationToken cancellationToken)
     {
-        if (documents.Any(document => document.FactSets is { Count: > 0 }))
+        var collectionIds = documents.Select(d => d.CollectionId).Distinct(StringComparer.Ordinal).ToArray();
+        var write = documents.Any(document => document.FactSets is { Count: > 0 })
+            ? await BeginFactWriteAsync(collectionIds, cancellationToken)
+            : await OpenWriteAsync(collectionIds, cancellationToken);
+        try
         {
-            await facts.RequireAsync(cancellationToken);
+            foreach (var collectionId in collectionIds)
+            {
+                await write.Facts.SynchronizeAsync(collectionId, cancellationToken);
+            }
+            return write;
         }
-        foreach (var collectionId in documents.Select(d => d.CollectionId).Distinct(StringComparer.Ordinal))
+        catch
         {
-            await facts.SynchronizeAsync(collectionId, cancellationToken);
+            await write.DisposeAsync();
+            throw;
         }
     }
 
@@ -94,7 +103,7 @@ public sealed partial class PostgreSqlIndexStore
     protected override async ValueTask<int> UpdateRevisionsCoreAsync(
         string collectionId, IReadOnlyList<RevisionUpdate> updates, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
         var updated = 0;
         foreach (var update in updates)
         {
@@ -219,7 +228,7 @@ public sealed partial class PostgreSqlIndexStore
     protected override async ValueTask<int> DeleteDocumentsCoreAsync(
         string collectionId, Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
         var deleted = await DeleteDocumentsWhereAsync(
             write, "collection_id = $1 AND source_id = $2 AND key_hash IN (SELECT unnest($3))",
             [collectionId, sourceId, keys.Select(Sql.KeyHash).ToArray()], cancellationToken);
@@ -231,7 +240,7 @@ public sealed partial class PostgreSqlIndexStore
     /// <inheritdoc/>
     protected override async ValueTask<int> DeleteSourceCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
         object[] source = [collectionId, sourceId];
         var deleted = await DeleteDocumentsWhereAsync(
             write, "collection_id = $1 AND source_id = $2", source, cancellationToken);
@@ -245,9 +254,9 @@ public sealed partial class PostgreSqlIndexStore
     /// <inheritdoc/>
     protected override async ValueTask DeleteCollectionCoreAsync(string collectionId, CancellationToken cancellationToken)
     {
-        await using var write = await BeginWriteAsync(cancellationToken);
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
         await DeleteDocumentsWhereAsync(write, "collection_id = $1", [collectionId], cancellationToken);
-        foreach (var table in new[] { _t.SweepRuns, _t.GraphNodes, _t.GraphEdges })
+        foreach (var table in new[] { _t.Corpus, _t.SweepRuns, _t.GraphNodes, _t.GraphEdges })
         {
             await write.Connection.ExecuteAsync($"DELETE FROM {table} WHERE collection_id = $1", [collectionId], cancellationToken);
         }
@@ -260,16 +269,17 @@ public sealed partial class PostgreSqlIndexStore
     private async Task<int> DeleteDocumentsWhereAsync(
         WriteTransaction write, string where, object[] values, CancellationToken cancellationToken) =>
         (int)await write.Connection.ScalarAsync<long>(
-            $"WITH doomed AS (DELETE FROM {_t.Documents} WHERE {where} RETURNING id), {DeleteChunksOfDoomed()}" +
+            $"WITH doomed AS (DELETE FROM {_t.Documents} WHERE {where} RETURNING id, collection_id), {DeleteChunksOfDoomed()}" +
             $"{await write.Facts.DeleteOfDoomedAsync(cancellationToken)} SELECT count(*) FROM doomed",
             values, cancellationToken);
 
-    /// <summary>Common table expressions that delete the chunks and vectors of the documents in <c>doomed(id)</c>.</summary>
+    /// <summary>Common table expressions that delete the chunks and vectors of the documents in <c>doomed(id, collection_id)</c>.</summary>
     private string DeleteChunksOfDoomed() =>
-        $"gone AS (DELETE FROM {_t.Chunks} c USING doomed WHERE c.document_id = doomed.id RETURNING c.id, c.word_count), " +
+        $"gone AS (DELETE FROM {_t.Chunks} c USING doomed WHERE c.document_id = doomed.id RETURNING c.id, c.word_count, doomed.collection_id), " +
         $"vectors AS (DELETE FROM {_t.Embeddings} e USING gone WHERE e.chunk_id = gone.id), " +
-        $"totals AS (UPDATE {_t.Corpus} SET chunks = chunks - (SELECT count(*) FROM gone), " +
-        "words = words - (SELECT coalesce(sum(word_count), 0) FROM gone))";
+        $"totals AS (UPDATE {_t.Corpus} t SET chunks = t.chunks - g.chunks, words = t.words - g.words " +
+        "FROM (SELECT collection_id, count(*) AS chunks, sum(word_count) AS words FROM gone GROUP BY collection_id) g " +
+        "WHERE t.collection_id = g.collection_id)";
 
     // ---------------------------------------------------------------- row readers
 
@@ -359,9 +369,9 @@ public sealed partial class PostgreSqlIndexStore
                 var language = TextLanguage.Find(document.Language, store._dictionaries);
                 foreach (var chunk in document.Chunks)
                 {
-                    await AddAsync(id, language, chunk, cancellationToken);
+                    await AddAsync(document.CollectionId, id, language, chunk, cancellationToken);
                 }
-                await FlushAsync(id, language, cancellationToken);
+                await FlushAsync(document.CollectionId, id, language, cancellationToken);
             }
             await WriteFactsAsync(id, document, cancellationToken);
             return id;
@@ -383,10 +393,10 @@ public sealed partial class PostgreSqlIndexStore
                 }
                 previous = chunk.Ordinal;
                 count++;
-                await AddAsync(id, language, chunk, cancellationToken);
+                await AddAsync(document.CollectionId, id, language, chunk, cancellationToken);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            await FlushAsync(id, language, cancellationToken);
+            await FlushAsync(document.CollectionId, id, language, cancellationToken);
             await _connection.ExecuteAsync(
                 $"UPDATE {_t.Documents} SET chunk_count = $1 WHERE id = $2", [count, id], cancellationToken);
             await WriteFactsAsync(id, document, cancellationToken);
@@ -452,8 +462,9 @@ public sealed partial class PostgreSqlIndexStore
                 return (stored.Id, true);
             }
             await _connection.ExecuteAsync(
-                $"WITH doomed(id) AS (SELECT $1::bigint), {store.DeleteChunksOfDoomed()}" +
-                $"{(isUnchanged ? "" : await write.Facts.DeleteOfDoomedAsync(cancellationToken))} SELECT", [stored.Id], cancellationToken);
+                $"WITH doomed(id, collection_id) AS (SELECT $1::bigint, $2), {store.DeleteChunksOfDoomed()}" +
+                $"{(isUnchanged ? "" : await write.Facts.DeleteOfDoomedAsync(cancellationToken))} SELECT",
+                [stored.Id, document.CollectionId], cancellationToken);
             await _connection.ExecuteAsync(
                 $"UPDATE {_t.Documents} SET {setFields}, content_hash = $7, analyzer_fingerprint = $8, chunk_count = $9 WHERE id = $10",
                 [.. fields, Sql.Encode(document.ContentHash), Sql.Text(document.AnalyzerFingerprint), document.Chunks.Count, stored.Id],
@@ -474,17 +485,18 @@ public sealed partial class PostgreSqlIndexStore
             return run;
         }
 
-        private async Task AddAsync(long documentId, TextLanguage? language, DocumentChunk chunk, CancellationToken cancellationToken)
+        private async Task AddAsync(
+            string collectionId, long documentId, TextLanguage? language, DocumentChunk chunk, CancellationToken cancellationToken)
         {
             _group.Add(chunk);
             _groupCharacters += chunk.Text.Length + (chunk.SearchText?.Length ?? 0);
             if (_group.Count >= MaxGroupChunks || _groupCharacters >= MaxGroupCharacters)
             {
-                await FlushAsync(documentId, language, cancellationToken);
+                await FlushAsync(collectionId, documentId, language, cancellationToken);
             }
         }
 
-        private async Task FlushAsync(long documentId, TextLanguage? language, CancellationToken cancellationToken)
+        private async Task FlushAsync(string collectionId, long documentId, TextLanguage? language, CancellationToken cancellationToken)
         {
             if (_group.Count == 0)
             {
@@ -499,7 +511,8 @@ public sealed partial class PostgreSqlIndexStore
                 "FROM unnest($2, $3, $4, $5, $6, $7, $8, $9, $10, $11) WITH ORDINALITY " +
                 "AS n(ordinal, body, search_text, text_hash, line_start, line_end, heading_path, page, word_count, words, no) " +
                 "ORDER BY no) " +
-                $"UPDATE {_t.Corpus} SET chunks = chunks + $12, words = words + $13",
+                $"INSERT INTO {_t.Corpus} AS t (collection_id, chunks, words) VALUES ($14, $12, $13) " +
+                "ON CONFLICT (collection_id) DO UPDATE SET chunks = t.chunks + excluded.chunks, words = t.words + excluded.words",
                 [
                     documentId,
                     _group.Select(c => c.Ordinal).ToArray(),
@@ -514,6 +527,7 @@ public sealed partial class PostgreSqlIndexStore
                     vectors,
                     (long)_group.Count,
                     counts.Sum(count => (long)count),
+                    collectionId,
                 ],
                 cancellationToken);
             _group.Clear();
