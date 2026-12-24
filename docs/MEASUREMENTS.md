@@ -339,3 +339,24 @@ of the 4 threads the model has.
 - The tests accept 5 points above the limit and, measured against the share without a limit, 10 points below it. They need a computer that is otherwise idle.
 - **Threads that do not sleep** (`OMP_WAIT_POLICY` not set, the limit set after the library was loaded): 164, 164 and 127 percent of 4 threads with limits of 75, 50 and 25 percent, 101 percent without a limit.
   With `PASSIVE` the model without a limit made 42 to 46 tokens per second instead of 63 to 66.
+
+## Size of a SQLite index
+
+How measured: 213 Markdown files of public documentation in several languages (6.1 MB) are indexed through the engine with its default
+chunking (4,394 passages, keyword index in the file) and vectors of random numbers, which take the room real ones take. The file is measured
+after the store is closed, and its pages are counted per table and index. Measured on 2026-12-24 with SQLite 3.53.4 and pages of 4 KiB.
+
+The layout of 0.1.0-preview.6, 384 dimensions, 48.9 MB (8 times the text):
+
+| Part | MB | Share | What it holds |
+|---|---:|---:|---|
+| `embeddings` | 20.6 | 42 % | 6.7 MB of vectors |
+| `chunks` | 15.9 | 32 % | 6.1 MB of text and 6.7 MB of search text |
+| `chunks_fts_content` | 9.2 | 19 % | a second copy of the search text |
+| `chunks_fts_data` | 2.3 | 5 % | the words of the keyword index |
+| everything else | 0.9 | 2 % | documents and the indexes of the tables |
+
+- A vector of 384 dimensions (1,536 bytes) takes more than 4 KiB: a row of a `WITHOUT ROWID` table keeps at most about a quarter of a page
+  in the tree, and the rest gets a whole overflow page. With 768 dimensions the file has exactly the same size.
+- The search text is in the file twice beside the text itself.
+- No vector index is stored: it is built in memory at the first search.
