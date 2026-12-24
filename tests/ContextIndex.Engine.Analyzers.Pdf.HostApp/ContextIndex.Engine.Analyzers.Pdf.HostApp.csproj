@@ -9,6 +9,8 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>ContextIndex.Engine.Analyzers.Pdf.HostApp</RootNamespace>
     <DefineConstants Condition="'$(WithVelopack)' == 'true'">$(DefineConstants);VELOPACK</DefineConstants>
+    <!-- Set here and not on the command line, which would make the referenced PDF project self-contained too; it has no executable. -->
+    <SelfContained Condition="'$(Packaged)' == 'true'">true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Pdf\ContextIndex.Engine.Analyzers.Pdf.csproj" />

@@ -41,7 +41,7 @@ test_app() {
 }
 
 publish() {
-  dotnet publish "$project" -c Release -r "$rid" --self-contained true "$@"
+  dotnet publish "$project" -c Release -r "$rid" -p:Packaged=true "$@"
 }
 
 rm -rf "$work"

@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine;
 using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Analyzers.Pdf;
 using ContextIndex.Engine.Events;
