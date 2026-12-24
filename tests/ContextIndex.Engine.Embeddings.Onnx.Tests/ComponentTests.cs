@@ -200,7 +200,10 @@ public sealed class JsonStoreTests : IDisposable
         }
         await store.SaveAsync("key 0", Calibration, Ct);
         Assert.NotNull(await store.ReadAsync("key 1", Ct));
-        await store.SaveAsync("one more", Calibration, Ct);
+        for (var i = 0; i < 3; i++)
+        {
+            await store.SaveAsync("one more", Calibration, Ct);
+        }
         Assert.Null(await store.ReadAsync("key 1", Ct));
         foreach (var key in (string[])["key 0", "key 2", "one more"])
         {
