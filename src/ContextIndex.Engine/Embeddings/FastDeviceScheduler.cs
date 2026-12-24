@@ -54,7 +54,7 @@ internal sealed class FastDeviceRun(EmbeddingPoolPlan plan, int batchTexts, doub
     /// <summary>The batches a device is judged by: the latest ones, so that a change shows.</summary>
     private const int MaxSamples = 5;
 
-    /// <summary>A device that is left out gets a batch again after this many times the duration of its last one, so it works 5 % of the time.</summary>
+    /// <summary>A device that is left out gets a batch again after this many times the duration of that batch, so it works 5 % of the time.</summary>
     private const int RetryPause = 19;
 
     /// <summary>A batch waits for a faster device this many times as long as that one usually needs. Then the device hangs.</summary>
@@ -95,7 +95,7 @@ internal sealed class FastDeviceRun(EmbeddingPoolPlan plan, int batchTexts, doub
         _present = [.. present];
         // The fastest one first; those that were never measured come last.
         var next = free.Where(device => !IsLeftOut(device)).OrderByDescending(device => device.TextsPerSecond).FirstOrDefault()
-            ?? free.Find(device => device.Running == 0 && Now - device.LastEnded >= RetryPause * device.LastDuration);
+            ?? free.Find(device => device.Running == 0 && Now - device.LastEnded >= RetryPause * device.NextDuration);
         if (next is null || IsTooLate(next, request))
         {
             var longest = _present.Where(device => device.TextsPerSecond > 0 && !IsLeftOut(device))
@@ -115,7 +115,7 @@ internal sealed class FastDeviceRun(EmbeddingPoolPlan plan, int batchTexts, doub
             return;
         }
         device.LastEnded = Now;
-        device.LastDuration = completion.Duration;
+        device.NextDuration = completion.Duration * Math.Max(1, (double)device.Size / completion.Texts);
         // The time of a batch is shared by those that ran beside it.
         var parallel = Math.Max(1, device.Running) / completion.Duration.TotalSeconds;
         var sample = new Sample(completion.Texts * parallel, completion.Tokens * parallel);
@@ -229,7 +229,8 @@ internal sealed class FastDeviceRun(EmbeddingPoolPlan plan, int batchTexts, doub
 
         public TimeSpan LastEnded { get; set; }
 
-        public TimeSpan LastDuration { get; set; }
+        /// <summary>What a whole batch will take, by the latest one: that one can have been a small one.</summary>
+        public TimeSpan NextDuration { get; set; }
 
         /// <summary>The middle one of the latest batches; of an even number the slower one of the two.</summary>
         public Sample Median
