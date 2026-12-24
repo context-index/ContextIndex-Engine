@@ -360,3 +360,22 @@ The layout of 0.1.0-preview.6, 384 dimensions, 48.9 MB (8 times the text):
   in the tree, and the rest gets a whole overflow page. With 768 dimensions the file has exactly the same size.
 - The search text is in the file twice beside the text itself.
 - No vector index is stored: it is built in memory at the first search.
+
+The compact layout of a new file keeps the vectors in a table with row ids and lets the keyword index read the search text from the passages
+(FTS5 with external content). The same files:
+
+| Dimensions | Before (MB) | Compact (MB) | Smaller by |
+|---:|---:|---:|---:|
+| 384 | 48.9 | 28.5 | 42 % |
+| 768 | 48.9 | 37.5 | 23 % |
+| 1,024 | 49.0 | 39.8 | 19 % |
+
+At 384 dimensions `chunks` is now the largest part (15.9 MB), then `embeddings` (9.0 MB) and the words of the keyword index (2.3 MB).
+
+What was tried on copies of the file and not taken:
+
+- **A contentless keyword index** (`contentless_delete`). After deletions its BM25 scores and their order differ from those of an index that has
+  the text, and the words of deleted passages stay in the file also with `SecureDelete`.
+- **Pages of 16 KiB.** 7 % smaller at 384 dimensions, 10 % at 768, but 9 % larger at 1,024.
+- **The search text without its copy of the text** (only the title, headings and identifiers around it). The 384-dimension file would be about
+  24 MB instead of 29 MB. Earlier engines would read such a column wrongly, so it needs a new schema version, and every index would be built again.

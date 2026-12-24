@@ -21,6 +21,12 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 
 ### Changes
 
+- Smaller SQLite index files (`ContextIndex.Engine.Store.Sqlite`): a new file holds the text of a passage once less, because the keyword index reads
+  it from the passages, and a vector no longer takes pages of its own. A file of documentation is 42 % smaller with 384 dimensions, 23 % with
+  768 and 19 % with 1,024 (`docs/MEASUREMENTS.md`, "Size of a SQLite index"). Search results and scores are the same. Nothing is rebuilt: an existing file
+  keeps its layout and works as before, and gets smaller only when its content is indexed into a new file. Engines of 0.1.0-preview.6 and earlier read and
+  write a new file too, but refuse a sealed edition made from one (`StoreDamaged`; `EditionVerifier` reports `ContentChanged`): update the
+  readers of editions before their publisher.
 - Many collections in one PostgreSQL schema (`ContextIndex.Engine.Store.PostgreSql`): writes to different collections run at the same time. Only writes
   to the same collection wait for each other, and all wait for the few that concern the whole index. Before, one write at a time ran in the
   whole schema. `docs/LIMITS.md`, "Many collections in PostgreSQL".
