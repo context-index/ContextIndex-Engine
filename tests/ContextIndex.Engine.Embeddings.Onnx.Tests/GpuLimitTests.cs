@@ -19,11 +19,12 @@ public sealed class GpuLimitTests : IDisposable
 
     public void Dispose() => _files.Dispose();
 
-    private sealed class Card(string deviceId, string? gpuId, EmbeddingDeviceKind kind = EmbeddingDeviceKind.Gpu, long? memory = null) : IExecutionProviderModule
+    private sealed class Card(string deviceId, string? gpuId, EmbeddingDeviceKind kind = EmbeddingDeviceKind.Gpu, long? memory = null, bool batches = false)
+        : IExecutionProviderModule
     {
         public string DeviceId => deviceId;
 
-        public bool UsesBatches => false;
+        public bool UsesBatches => batches;
 
         public EmbeddingDeviceInfo Info { get; } = new(kind) { GpuId = gpuId, MemoryBytes = memory };
 
@@ -99,22 +100,28 @@ public sealed class GpuLimitTests : IDisposable
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task The_working_memory_stays_within_the_share_of_the_GPU()
     {
+        // One batch would hold them all: its size does not depend on how many inferences happen to run at the same time.
         string[] texts = [.. Enumerable.Repeat("red green blue", 40)];
-        var one = MemoryGate.Estimate(1, 5, TestModel.Dimensions);
+        var one = MemoryGate.Estimate(1, 16, TestModel.Dimensions);
 
-        async Task<long> PeakAsync(int percent)
+        async Task<long> PeakAsync(ResourceLimits limits, long? memory)
         {
             var budget = new ResourceBudget();
-            budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxGpuMemoryPercent = percent });
+            budget.SetLimits(WorkKind.Embedding, limits);
             await using var provider = new OnnxEmbeddingProvider(TestModel.Definition, _files.Source, new OnnxEmbeddingOptions
             {
-                Devices = [new Card("a", "gpu-a", memory: one * 200)], Budget = budget, Parallelism = 4,
+                Devices = [new Card("a", "gpu-a", memory: memory, batches: true)], Budget = budget, Parallelism = 4,
             });
             Assert.All(await provider.EmbedAsync(texts, EmbeddingPurpose.Passage, Ct), result => Assert.Null(result.Error));
             return provider.Memory.Peak;
         }
 
-        Assert.InRange(await PeakAsync(1), 1, one * 2);
+        var unlimited = await PeakAsync(ResourceLimits.None, one * 200);
+        Assert.True(unlimited > one * 2, $"{unlimited} bytes");
+        Assert.InRange(await PeakAsync(new ResourceLimits { MaxGpuMemoryPercent = 1 }, one * 200), 1, one * 2);
+        Assert.InRange(await PeakAsync(new ResourceLimits { MaxGpuMemoryPercent = 100, GpuLimits = [new GpuLimit("gpu-a", 1)] }, one * 200), 1, one * 2);
+        // The memory of the GPU is not known: the share cannot be computed and has no effect.
+        Assert.Equal(unlimited, await PeakAsync(new ResourceLimits { MaxGpuMemoryPercent = 1 }, null));
     }
 
     [Fact]
