@@ -34,6 +34,12 @@ public sealed record EmbeddingDeviceInfo(EmbeddingDeviceKind Kind)
     /// <summary>The PCI vendor id, for example 0x10DE; null: not known.</summary>
     public int? VendorId { get; init; }
 
+    /// <summary>
+    /// The GPU by its <see cref="GpuAdapter.Id"/>, so that <see cref="Resources.ResourceLimits.GpuLimits"/> and
+    /// <see cref="Resources.ResourceLimits.GpuId"/> find it. Null: no GPU, or not known.
+    /// </summary>
+    public string? GpuId { get; init; }
+
     /// <summary>The device computes in the memory of the computer, as an integrated GPU or an NPU does. False: it has its own, or it is not known.</summary>
     public bool SharesSystemMemory { get; init; }
 

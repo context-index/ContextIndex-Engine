@@ -17,18 +17,20 @@ public sealed class ReferenceTokenTests
 
     public static TheoryData<string> Kinds => [.. AllKinds];
 
-    private sealed record Reference(int PadId, IReadOnlyList<Case> Cases);
+    internal sealed record Reference(int PadId, IReadOnlyList<Case> Cases);
 
-    private sealed record Case(string Name, int MaxTokens, string Text, int[] Ids);
+    internal sealed record Case(string Name, int MaxTokens, string Text, int[] Ids);
 
     internal static string TokenizerFile(string kind) => Path.Combine(AppContext.BaseDirectory, "ReferenceData", $"tokenizer-{kind}.json");
+
+    internal static Reference Expected(string kind) => JsonSerializer.Deserialize<Reference>(
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReferenceData", $"expected-{kind}.json")), JsonSerializerOptions.Web)!;
 
     [Theory]
     [MemberData(nameof(Kinds))]
     public void Tokens_are_those_of_the_reference(string kind)
     {
-        var reference = JsonSerializer.Deserialize<Reference>(
-            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReferenceData", $"expected-{kind}.json")), JsonSerializerOptions.Web)!;
+        var reference = Expected(kind);
         var tokenizer = EmbeddingTokenizer.Load(TokenizerFile(kind));
         Assert.Equal(reference.PadId, tokenizer.PadId);
         Assert.Equal(101, reference.Cases.Count);

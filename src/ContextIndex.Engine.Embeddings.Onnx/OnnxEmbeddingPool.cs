@@ -273,7 +273,7 @@ internal sealed class OnnxEmbeddingPool : IEmbeddingPool
 
     /// <summary>Whether the limits of the budget allow this device now. They are read at every call.</summary>
     internal bool IsAllowed(OnnxPoolExecutor member) =>
-        DeviceChoice.IsAllowed(member.Info.Kind, _provider.LimitCheck is null ? new AllowedDevices(true, true) : _provider.AllowedNow());
+        DeviceChoice.IsAllowed(member.Info.Kind, member.Info.GpuId, _provider.LimitCheck is null ? new AllowedDevices(true, true) : _provider.AllowedNow());
 
     internal async ValueTask<IReadOnlyList<EmbeddingResult>> EmbedAsync(
         OnnxPoolExecutor member, IReadOnlyList<string> texts, CancellationToken cancellationToken)
@@ -427,7 +427,7 @@ internal sealed class OnnxEmbeddingPool : IEmbeddingPool
     {
         foreach (var member in Members())
         {
-            if (!DeviceChoice.IsAllowed(member.Info.Kind, allowed))
+            if (!DeviceChoice.IsAllowed(member.Info.Kind, member.Info.GpuId, allowed))
             {
                 Remove(member, isClosed: true);
             }
@@ -450,7 +450,7 @@ internal sealed class OnnxEmbeddingPool : IEmbeddingPool
         lock (_gate)
         {
             var open = _uses.Where(use => use.Module is not null && !IsRefused(use.Use.DeviceId)).Select(use => use.Module!).ToArray();
-            if (Array.FindAll(open, module => DeviceChoice.IsAllowed(DeviceChoice.KindOf(module), allowed)) is { Length: > 0 } usable)
+            if (Array.FindAll(open, module => DeviceChoice.IsAllowed(DeviceChoice.KindOf(module), module.Info.GpuId, allowed)) is { Length: > 0 } usable)
             {
                 return Array.FindAll(usable, module => !_members.Exists(member => member.DeviceId == module.DeviceId));
             }

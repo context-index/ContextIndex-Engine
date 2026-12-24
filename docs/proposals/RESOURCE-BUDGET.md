@@ -4,8 +4,9 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Resource budget: limits, background priority and pause
 
-Status: implemented for the index pipeline, the collection embedder and `OnnxEmbeddingProvider`. The local chat model gets the work kind
-only (`WorkKind.Chat`); `LlamaCppChatModel` does not read the budget yet.
+Status: implemented for the index pipeline, the collection embedder, `OnnxEmbeddingProvider` and, since 2026-12-24, `LlamaCppChatModel`. The limits for
+single GPUs came with it; they and their decisions are in [PACKAGES.md](../PACKAGES.md), "Resource budget", and
+[DESIGN-DECISIONS.md](../DESIGN-DECISIONS.md), "Share of a GPU in the resource budget". The text below is the design before that.
 
 A downstream application asked for one port through which it can tell the engine how much of the computer each kind of work may use, that
 work is background work, and that work has to stop for a while (the computer runs on battery, the user is working). This page is the

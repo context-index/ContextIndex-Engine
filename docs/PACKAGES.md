@@ -532,19 +532,26 @@ small vocabulary and no token for unknown characters cannot encode all of them. 
 `OnnxEmbeddingProvider.ProbeProblem` has the code `EmbeddingProbeTextsFailed` and the number of texts, `HardwareProfile.SkippedProbeTexts` the
 number. A damaged `tokenizer.json` still fails with `EmbeddingModelInvalid`.
 
-**Token ids of older versions.** Up to 0.1.0-preview.4, Unigram tokenizers whose file splits at white space first (`pre_tokenizer`:
-`WhitespaceSplit`, then `Metaspace`; for example gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-large) gave extra
-or other tokens for several spaces in a row, line breaks and white space at the start or the end of a text. Now their ids are those of the
-reference. The built-in models are not affected. The engine cannot see in an index which ids its vectors were made from, so an application
-that has vectors of such a model chooses:
+**Token ids of older versions.** Up to 0.1.0-preview.4, some tokenizer files gave other ids than the reference. Now their ids are those of the
+reference. The built-in models are not affected.
+
+| Kind | Which files | Which texts |
+|---|---|---|
+| Unigram | the file splits at white space first (`pre_tokenizer`: `WhitespaceSplit`, then `Metaspace`), for example gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-large | several spaces in a row, line breaks, white space at the start or the end |
+| BPE | a `ByteLevel` step that does not name `use_regex`, for example all-distilroberta-v1 | nearly all |
+| BPE | a `ByteLevel` step with `add_prefix_space` after another step | nearly all |
+| BPE | added tokens with `lstrip`, `rstrip`, `single_word` or `normalized` | those with such a token |
+
+The engine cannot see in an index which ids its vectors were made from, so an application that has vectors of such a model chooses:
 
 | Choice | Setting |
 |---|---|
 | embed the passages again (recommended) | a new `OnnxEmbeddingModel.SpaceVariant`; old and new vectors never meet |
 | keep the stored vectors | `OnnxEmbeddingModel.TokenizerIds = EmbeddingTokenizerIds.Preview4`, for passages and queries; `ToJson` stores it with the definition |
 
-Some byte-level BPE files of an application's own model also gave wrong ids up to that version (the changelog says which). For them there is no
-such choice: embed the passages again.
+`Preview4` changes nothing for all other files. That includes files 0.1.0-preview.4 refused, such as BPE files with `use_regex` or without the type of the
+model: no vectors were made with them, so they give the reference ids. An application can therefore set it for all models it had before.
+In 0.1.0-preview.5 the setting had no effect on BPE files.
 
 **Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
 its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still
@@ -1257,7 +1264,31 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowG
 | `CollectionEmbedder` (`CollectionEmbedderOptions.Budget`; the engine passes its own) | before every page; with a scheduler as `EmbeddingDispatcher`, and before the pool is opened | met already: one call at a time; with a scheduler as `EmbeddingDispatcher` | the provider's | the provider's | the provider's |
 | `EmbeddingDispatcher` (`EmbeddingDispatcherOptions.Budget`) | before every batch; the running ones go on | at most this many batches at the same time, on all devices together | the pool's | the pool's: it closes the devices of that kind | the pool's |
 | `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time, a pool on all its devices together | the estimated working memory stays within it too | the devices of that kind are left out; without another one the processor works. The model is loaded again at the next call when its devices change | passages at a thread priority below normal |
-| `LlamaCppChatModel` | not yet | not yet | not yet | not yet | not yet |
+| `LlamaCppChatModel` (`LlamaCppModelOptions.Budget`) | before an answer, before a load and before every token | at most this many threads for an answer | no effect | the model runs on the processor; it uses no NPU | no effect |
+
+**One GPU, or a part of it.** Three limits are for GPUs, with the ids of `GpuAdapter.Id` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)):
+
+```csharp
+var gpus = LlamaCppGpus.List();
+budget.SetLimits(WorkKind.Chat, new ResourceLimits { GpuLimits = [new GpuLimit(gpus[1].Id, 70)] });   // at most 70 percent of this GPU
+budget.SetLimits(WorkKind.Embedding, new ResourceLimits { GpuId = gpus[0].Id });                       // work on this one
+```
+
+| Limit | `LlamaCppChatModel` | `OnnxEmbeddingProvider` |
+|---|---|---|
+| `GpuId` | the model uses this GPU, before `LlamaCppModelOptions.GpuId` and `GpuIndex`. When it is missing, as with the option: `GpuAdapterMissing` | the GPUs with another id are left out |
+| `GpuLimits`, or `MaxGpuMemoryPercent` for all others: 0 | this GPU is not used. When the application chose it, the model runs on the processor, or on the next GPU with `GpuFallback = NextGpu` | this GPU is left out |
+| the same, 1 to 99 | only as many layers go to the GPU as fit into this share of its memory; the processor computes the others | the estimated working memory of the inferences stays within the share, when the memory of the GPU is known. The weights are not counted |
+
+- The percentage is a share of **all the memory** of the GPU, for this model alone. It says nothing about the computing time, and memory that other
+  programs use is not subtracted. For an integrated GPU it is a share of the memory of the computer that the GPU can use.
+- `LlamaCppChatModel` reads the size of every layer from the GGUF file and estimates the contexts of `MaxParallelGenerations` answers with the whole
+  context window. When fewer layers fit than `GpuLayers` asks for, `Status.Warning` has `ChatGpuLimited` and `Status.GpuLayers` the number. When
+  the memory of the GPU or the sizes are not known, the GPU is not used. What the estimate leaves out: [LIMITS.md](LIMITS.md), "Share of a GPU".
+- A changed limit counts from the next answer. The model is loaded again only when its GPU or its number of layers changes, and not while another
+  answer uses it. To free the memory at once, call `UnloadAsync`.
+- A device for embeddings needs an id: `ExecutionProviders.DirectMlAdapter(id)` has one, a device of your own says it with `EmbeddingDeviceInfo.GpuId`.
+  Without an id (`DirectMl(0)`, `Cuda(0)`, `WebGpu`) only `AllowGpu` and `MaxGpuMemoryPercent` reach it.
 
 **GPU or NPU?** Without a value, `AllowNpu` follows `AllowGpu`. `new ResourceLimits { AllowGpu = false, AllowNpu = true }` leaves the GPU to other
 programs while an NPU goes on. The kind of a device comes from `IExecutionProviderModule.Info` (`EmbeddingDeviceInfo`). A device of your own that
@@ -1746,6 +1777,9 @@ the answer as its maximum would; what came so far stays, and the usage is report
 BeforeToken = (budget, ct) => ValueTask.FromResult(budget.Elapsed < TimeSpan.FromSeconds(30))
 ```
 
+**Resource budget.** `LlamaCppModelOptions.Budget` limits the threads and the share of a graphics processor, and pauses answers
+([Resource budget](#resource-budget)).
+
 **Graphics processor.** `GpuLayers` sets how many layers run there (`AllGpuLayers`: all). If none is available, the model runs on the processor and
 `Status.Warning` carries `ChatGpuUnavailable`. The native library is chosen once per process, by the first model: if that one asks for no
 graphics processor, later ones get none from Vulkan or CUDA either.
@@ -1776,6 +1810,7 @@ not fit beside a running one, only that second answer fails.
 | `ChatRuntimeMissing` | no backend package for this platform, or its files cannot be loaded; on Linux often because the system package `libgomp1` is missing. The process must be restarted after installing one |
 | `ChatNativeFolderInvalid` | a build that `ChooseGpuBuild` returned is not complete, or a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform (`Reason`; the folder is not named). The folders of an earlier call stay |
 | `ChatNativeFolderTooLate` | `ChooseGpuBuild` was called, or `UseFolders` with other folders, after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` and the first model |
+| `ChatGpuLimited` | only in `Status.Warning`: the resource budget leaves fewer layers on the graphics processor than `GpuLayers` asks for, or none |
 | `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise |
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
 | `ChatModelFailed` | the generation failed |
