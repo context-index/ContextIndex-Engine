@@ -127,6 +127,7 @@ revision includes them.
 | # | Question | Decision |
 |---|---|---|
 | Q1 | A lost GPU: fail the texts or use the next device | Both, as a choice of the application (`EmbeddingDeviceLoss`). `FailTexts` stays the default; the next device takes over only after it was compared with the vectors that are there. |
+| Q2 | Probe vectors an application has kept for texts of its own | It hands them over (`ImportedProbes`). The engine does not read files of applications and does not take the vectors for its own: a device that fits them stores the engine's. |
 
 ## Proposals without a decision
 

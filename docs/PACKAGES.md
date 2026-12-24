@@ -397,6 +397,30 @@ To keep the vectors of such a device apart instead, create a second provider for
 added to `VectorSpace.Id`, so the two kinds of vectors never meet in one ranking, and the passages are embedded again. Without a variant the id
 stays as it was.
 
+**An index with a device check of its own.** An application that had such a check before it used the engine has kept other texts under another
+key, which the engine cannot read. It hands them over instead of trusting the first device that loads the model:
+
+```csharp
+// The texts as the tokenizer got them, and the vector each one had alone, from the application's own file.
+var record = new EmbeddingProbeRecord(texts, vectors);
+var provider = new OnnxEmbeddingProvider(model, source, new OnnxEmbeddingOptions
+{
+    Devices = devices, ProbeVectors = new StoreProbeVectors(store), ImportedProbes = record,
+    DeviceVectors = DeviceVectorPolicies.RefuseBelow(0.999), // the limit of the application
+});
+// Which vector space the collection has. False: recorded already; another one: VectorSpaceMismatch, and nothing is changed.
+await VectorSpaceGuard.ImportAsync(store, collectionId, provider.Space);
+```
+
+- While `ProbeVectors` has nothing, every device computes the texts of the record at the load, and `DeviceVectors` decides with
+  `DeviceVectorComparison.Reference` `Imported`. The first device that fits stores the vectors of the engine's own texts; from then on
+  these are used, and the application can delete its record. A device that does not fit stores nothing.
+- Without `ProbeVectors` the record is used at every load.
+- A record has 1 to 64 texts. Texts the tokenizer cannot encode, or vectors of another model, count as cosine 0.
+- `EmbeddingDeviceStatus` says for each device what it was compared with (`Reference`), the result (`StoredCosine`) and what was decided
+  (`Decision`, `State`, `Error`). `OnnxEmbeddingOptions.HardwareProfiles` receives it after every load, so an application can keep it.
+- The vectors themselves are moved with `ImportAsync` of the store, under `VectorSpace.Id` as the name of the model.
+
 **Token ids of older versions.** Up to 0.1.0-preview.4, Unigram tokenizers whose file splits at white space first (`pre_tokenizer`:
 `WhitespaceSplit`, then `Metaspace`; for example gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-large) gave extra
 or other tokens for several spaces in a row, line breaks and white space at the start or the end of a text. Now their ids are those of the

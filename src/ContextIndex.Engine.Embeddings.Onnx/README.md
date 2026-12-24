@@ -112,7 +112,8 @@ using (session)
 - DirectML runs one inference at a time per session, so calls on one session wait for each other. Open several sessions for more; each has its
   own copy of the weights.
 - `ComputeProbes` gives the vectors an index keeps to check other devices against. For an index that has vectors but none of these, save them
-  with a session on the device that made it, under `EmbeddingProbes.KeyFor(model.Space)`, before a provider loads the model.
+  with a session on the device that made it, under `EmbeddingProbes.KeyFor(model.Space)`, before a provider loads the model. When the application
+  has texts and vectors of a check of its own, set `OnnxEmbeddingOptions.ImportedProbes` instead.
 - `Measure` gives the speed of the device ([below](#measuring-a-device)).
 - Before an `InferenceSession` of your own, call `OnnxRuntimeSetup.Prepare()`: it switches the telemetry off and checks the native library.
 
