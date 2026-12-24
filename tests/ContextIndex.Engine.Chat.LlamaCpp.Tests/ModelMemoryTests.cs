@@ -65,8 +65,8 @@ public sealed class ModelMemoryTests
         Assert.Equal((352L, 3), (memory.OutputBytes, memory.Layers));
         // 256 tokens, 4 heads with 16 numbers for the key and 16 for the value, 2 bytes each.
         Assert.Equal(256L * 4 * 32 * 2, memory.ContextBytesPerLayer);
-        // A batch of 512, 4 bytes, the larger one of the vocabulary and the attention (256 x 4), and 8 times the width.
-        Assert.Equal(512L * 4 * (1024 + (8 * 64)), memory.FixedBytes);
+        // The driver, and a batch of 512, 4 bytes, the larger one of the vocabulary and the attention (256 x 4), and 8 times the width.
+        Assert.Equal((300L << 20) + (512L * 4 * (1024 + (8 * 64))), memory.FixedBytes);
     }
 
     [Fact]
@@ -79,7 +79,8 @@ public sealed class ModelMemoryTests
         var one = Read(Gguf(Shape(), Tensors), contextTokens: 257)!;
         var two = Read(Gguf(Shape(), Tensors), contextTokens: 512, parallel: 2, projector: 7)!;
         Assert.Equal(one.ContextBytesPerLayer * 2, two.ContextBytesPerLayer);
-        Assert.Equal((one.FixedBytes * 2) + 7, two.FixedBytes);
+        // The driver is there once.
+        Assert.Equal(((one.FixedBytes - LlamaModelMemory.RuntimeBytes) * 2) + LlamaModelMemory.RuntimeBytes + 7, two.FixedBytes);
     }
 
     [Fact]

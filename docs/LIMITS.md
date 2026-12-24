@@ -146,12 +146,25 @@ switch for a percentage, so these are estimates and no guarantee:
 
 | Component | How the limit is kept | Not counted |
 |---|---|---|
-| `LlamaCppChatModel` | by the number of layers on the GPU. Weights: the sizes in the file. Contexts: keys and values in 16 bits for the whole context window, and one buffer to compute in, for each of `MaxParallelGenerations` answers. An image projector counts with the size of its file | what the driver and the runtime (Vulkan, CUDA) take for themselves, often some hundred MiB; the memory an image projector computes in |
+| `LlamaCppChatModel` | by the number of layers on the GPU. Weights: the sizes in the file. Contexts: keys and values in 16 bits for the whole context window, and one buffer to compute in, for each of `MaxParallelGenerations` answers. 300 MiB for the driver and the runtime (Vulkan, CUDA). An image projector counts with the size of its file | the memory an image projector computes in; the case without flash attention below |
 | `OnnxEmbeddingProvider` | by the number of inferences at the same time and the size of a batch (`MemoryGate`, an estimate). One text that is larger than the share runs alone | the weights, and what ONNX Runtime keeps for later. A GPU whose memory is not known has no limit from 1 to 99 percent |
 
 - The **computing time** of a GPU cannot be limited: a model with 70 percent of the memory can use the whole GPU while it computes.
-- Memory that other programs or other models of the application use is not subtracted: two models with 70 percent each do not fit together.
+- Memory that other programs or other models of the application use is not subtracted: two models with 70 percent each do not fit together. Measured: two
+  models with 50 percent each took 67 percent of the GPU together.
 - The estimate for a chat model is rather too high, above all with a large context window. A smaller `ContextTokens` leaves room for more layers.
+  Measured on one GPU with 16 GB, two models in memory at the same time, 16,384 tokens for each (`docs/MEASUREMENTS.md`, "Share of a GPU"):
+
+  | Limit | Larger model: layers on the GPU | Estimate (MiB) | Measured with Vulkan / CUDA (MiB) | Share really used |
+  |---:|---:|---:|---:|---:|
+  | 30 % | 13 of 33 | 4,679 | 3,537 / 3,715 | 22 / 23 % |
+  | 50 % | 27 of 33 | 7,964 | 6,820 / 6,996 | 43 / 43 % |
+  | 70 % (a larger model) | 41 / 42 of 49 | 11,138 / 11,350 | 9,785 / 10,159 | 61 / 62 % |
+
+- The difference is mostly the buffer to compute in. With flash attention, which llama.cpp turns on by itself where the GPU can do it, it does not grow with
+  the context window. The engine cannot know that before the load, so it counts the buffer without it.
+- **Without flash attention the limit can be exceeded with Vulkan** when that buffer (2 KiB x context window x attention heads) reaches 1 GiB, for example with
+  16,384 tokens and 32 heads: it then took twice the memory, 0.8 GiB more than the estimate. Choose a smaller context window for such a GPU.
 - Leave room: with 90 percent or more, the parts that are not counted can exceed the memory of the GPU.
 
 ## Preparing a model for an NPU

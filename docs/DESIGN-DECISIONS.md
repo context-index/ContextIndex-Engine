@@ -235,6 +235,9 @@ Decided while it was built, each time with the safest default.
 | G6 | A limit changes while an answer runs | The answer goes on. The next answer that finds the model free loads it again: a second copy would take more memory than allowed. |
 | G7 | 1 to 99 percent for embeddings | Limits only the working memory, and only on a GPU whose memory is known. Leaving out every other GPU would turn off CUDA for applications that set one percentage for all. 0 percent and the choice of a GPU are exact. |
 | G8 | `MaxMemoryBytes` and `Background` for a chat model | No effect, and documented so. The weights cannot be made smaller, and an answer is work somebody waits for. |
+| G9 | The estimate of a chat model after measuring it on a GPU | 300 MiB more for the driver and the runtime. Without them, a model took 121 to 155 MiB more than its limit with CUDA. One number for Vulkan and CUDA: Vulkan needs less, which costs a layer or two and is on the safe side. |
+| G10 | The buffer to compute in, which is much smaller with flash attention | Still counted without it, although that is 0.8 to 1.0 GiB too much for models with 32 to 40 heads and 16,384 tokens. Whether the GPU can do flash attention is known only when the context is made, after the layers were placed. |
+| G11 | Vulkan without flash attention takes a buffer of 1 GiB or more twice | Documented, not counted. It was seen only with flash attention turned off by hand; counting it would take another GiB from every GPU that has it. |
 
 ## 2026-12-24: token ids of 0.1.0-preview.4 for BPE files
 

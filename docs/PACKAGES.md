@@ -69,7 +69,8 @@ a server, see below), `tests/ContextIndex.Engine.Analyzers.Documents.Tests`,
 library), `tests/ContextIndex.Engine.Chat.Tests` (chat with a scripted model),
 `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` (the llama.cpp adapter with a fake runtime; with a real model when
 `CONTEXTINDEX_ENGINE_TEST_GGUF` names a small GGUF chat model, and with a vision model when `CONTEXTINDEX_ENGINE_TEST_VISION_GGUF` and
-`CONTEXTINDEX_ENGINE_TEST_VISION_MMPROJ` name one and its projector; it starts `tests/ContextIndex.Engine.Chat.LlamaCpp.BareApp`, an
+`CONTEXTINDEX_ENGINE_TEST_VISION_MMPROJ` name one and its projector; `RealGpuShareTests` measures the share of a real GPU and says which variables it
+needs; it starts `tests/ContextIndex.Engine.Chat.LlamaCpp.BareApp`, an
 application without the native library), `tests/ContextIndex.Engine.Chat.OpenAICompatible.Tests` (chat models on a server, against a
 fake HTTP server in the test process), `tests/ContextIndex.Engine.WebSearch.Tests` (web search against a local
 fake web), `tests/ContextIndex.Engine.Scheduling.Tests` (the scheduler on a virtual clock, and with the real engine),

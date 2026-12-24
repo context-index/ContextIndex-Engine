@@ -14,11 +14,16 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// <param name="LayerBytes">The weights of each layer without the output, in their order.</param>
 /// <param name="OutputBytes">The weights of the output, which counts as one more layer.</param>
 /// <param name="ContextBytesPerLayer">The memory of all contexts for one layer (keys and values).</param>
-/// <param name="FixedBytes">What is needed as soon as one layer is there: the buffers to compute in, and the image projector.</param>
+/// <param name="FixedBytes">What is needed as soon as one layer is there: the driver, the buffers to compute in, and the image projector.</param>
 internal sealed record LlamaModelMemory(IReadOnlyList<long> LayerBytes, long OutputBytes, long ContextBytesPerLayer, long FixedBytes)
 {
     /// <summary>The prompt is read in parts of this size (<see cref="LlamaSharpBackend"/>).</summary>
     internal const int BatchTokens = 512;
+
+    /// <summary>
+    /// For the driver and what llama.cpp needs beside its large buffers. Measured: up to 260 MiB with CUDA, 50 MiB with Vulkan (docs/MEASUREMENTS.md).
+    /// </summary>
+    internal const long RuntimeBytes = 300L << 20;
 
     /// <summary>All layers, counted as llama.cpp does: the output is one.</summary>
     public int Layers => LayerBytes.Count + 1;
@@ -146,8 +151,9 @@ internal sealed record LlamaModelMemory(IReadOnlyList<long> LayerBytes, long Out
             var value = NumberOr("attention.value_length", (width + heads - 1) / heads);
             var context = cells * pairs * (key + value) * 2 * parallel;
             // The largest results of a batch in 32-bit numbers: a number per token of the vocabulary, or the attention where it is not computed in parts.
+            // llama.cpp decides that when it makes the context (flash attention), so the larger one counts.
             var compute = BatchTokens * 4L * (Math.Max(sizes.Tokens, cells * heads) + (8 * width)) * parallel;
-            return new LlamaModelMemory(weights, output, context, compute + projectorBytes);
+            return new LlamaModelMemory(weights, output, context, RuntimeBytes + compute + projectorBytes);
         }
 
         long NumberOr(string name, long other)

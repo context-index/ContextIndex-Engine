@@ -7,6 +7,8 @@
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- The counters of the graphics memory (RealGpuShareTests). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>ContextIndex.Engine.Chat.LlamaCpp.Tests</RootNamespace>
     <!-- xUnit1051: tests pass TestContext.Current.CancellationToken where it matters; not every call needs it. -->
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>

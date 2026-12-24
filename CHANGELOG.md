@@ -67,6 +67,8 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - `OnnxEmbeddingProvider` (`ContextIndex.Engine.Embeddings.Onnx`) leaves out GPUs with 0 percent and those that were not chosen, and keeps the working memory
   of its inferences within the share. A device says which GPU it is with the new `EmbeddingDeviceInfo.GpuId`; `ExecutionProviders.DirectMlAdapter(id)`
   does, and knows its memory once it was loaded. `ToString()`, the equality and the JSON of `EmbeddingDeviceInfo` include the new member.
+- The share of a GPU for a chat model (`ContextIndex.Engine.Chat.LlamaCpp`) counts 300 MiB for the driver and the runtime. Measured on a real GPU: without
+  them a model could take more than its limit with CUDA, now none of those measured with flash attention does. `docs/LIMITS.md`, "Share of a GPU", has the numbers.
 
 ### Checking a device with texts of the application
 

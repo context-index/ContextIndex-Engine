@@ -276,3 +276,39 @@ model.
 
 An unchanged document is still skipped without being read; the look at the versions of its sets costs 0.04 ms for each document. Writing a million
 facts is nearly all of the time of the other runs.
+
+## Share of a GPU
+
+How measured: `RealGpuShareTests` of `tests/ContextIndex.Engine.Chat.LlamaCpp.Tests` on 2026-12-24, one process for each run, with the Vulkan and the CUDA 12
+build of LLamaSharp 0.30.0. Two chat models are loaded one after the other with the same limit (`GpuLimits`), all layers asked for and a context window of
+16,384 tokens. Each begins an answer that may fill the window and stays open, so that the weights and contexts of both are in memory at the same time.
+"Measured" is what Windows counts for the process (`GPU Process Memory`, `Dedicated Usage`); what the driver takes for the process counts with the
+first model. For the first pair, `nvidia-smi` showed the same for the whole card, within 20 MiB. "Estimate" is what the engine expects for the layers it chose.
+
+Machine (2026-12-24): NVIDIA GeForce RTX 5080 Laptop GPU (16 GB; 16,003 MiB for Vulkan, 16,303 MiB for CUDA; driver 591.84), Windows 11, 32 GB RAM, Debug
+build, other programs open.
+
+| Limit | Model | Layers, Vulkan / CUDA | Limit (MiB) | Estimate (MiB) | Measured (MiB) |
+|---:|---|---:|---:|---:|---:|
+| 30 % | Llama 3.1 8B Q6_K | 13 / 13 of 33 | 4,801 / 4,891 | 4,679 / 4,679 | 3,537 / 3,715 |
+| 30 % | Ministral 3 3B Q4_K_M | 24 / 25 of 27 | 4,801 / 4,891 | 4,737 / 4,871 | 3,573 / 3,701 |
+| 50 % | Llama 3.1 8B Q6_K | 27 / 27 of 33 | 8,001 / 8,151 | 7,964 / 7,964 | 6,820 / 6,996 |
+| 50 % | Ministral 3 3B Q4_K_M | all 27 | 8,001 / 8,151 | 5,076 / 5,076 | 3,978 / 3,971 |
+| 70 % | Llama 3.1 8B Q6_K | all 33 | 11,202 / 11,412 | 9,308 / 9,308 | 8,226 / 8,400 |
+| 70 % | Ministral 3 3B Q4_K_M | all 27 | 11,202 / 11,412 | 5,076 / 5,076 | 3,978 / 3,971 |
+| 70 % | DeepSeek R1 Distill Qwen 14B Q4_K_M | 41 / 42 of 49 | 11,202 / 11,412 | 11,138 / 11,350 | 9,785 / 10,159 |
+| 70 % | Gemma 3 1B Q4_0, beside it | all 27 | 11,202 / 11,412 | 1,927 / 1,927 | 1,647 / 1,645 |
+
+Where the difference comes from:
+
+- **Weights and contexts** agree with the buffers llama.cpp reports, except that one layer of contexts too many is counted when not all layers are on the GPU,
+  because the output counts as a layer.
+- **The buffer to compute in** was 259 to 541 MiB with flash attention; the estimate has 530 to 1,360 MiB, because it counts the attention as without it.
+- **The driver.** A process with CUDA has 194 MiB before the first model, one with Vulkan 2 MiB. Until 2026-12-24 the estimate did not have it. Gemma 3 4B Q6_K
+  with 4,096 tokens and CUDA then took 3,871, 4,051 and 4,231 MiB with limits of 3,750, 3,913 and 4,076 MiB (23, 24 and 25 percent). With 300 MiB counted for
+  it, 3,602, 3,781 and 3,871 MiB.
+- **Without flash attention** (turned off for this measurement, 16,384 tokens, 32 heads) the buffer took 1,088 MiB with CUDA, as estimated, and 2,116 MiB with
+  Vulkan. With 8,192 tokens Vulkan took 564 MiB, as estimated.
+
+Gemma 2 9B, Gemma 3 4B, Gemma 3n E4B, Phi 4 mini, Qwen 3.5 9B, Nemotron 3 Nano 4B and Granite 4.0 H Tiny were measured once each with Vulkan before the
+change: at most 13 MiB above the estimate of that time and up to 587 MiB below it. Flash attention was on for all of them.
