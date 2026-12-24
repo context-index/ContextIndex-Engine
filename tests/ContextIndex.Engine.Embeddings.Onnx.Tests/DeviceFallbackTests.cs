@@ -5,6 +5,7 @@
 
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Testing;
+using Microsoft.ML.OnnxRuntime;
 
 namespace ContextIndex.Engine.Embeddings.Onnx.Tests;
 
@@ -73,6 +74,30 @@ public sealed class DeviceFallbackTests : StoreTestBase<InMemoryStoreFactory>, I
         }
 
         public ValueTask<IReadOnlyList<SpeedMeasurement>> ReadAsync(CancellationToken cancellationToken = default) => new([]);
+    }
+
+    /// <summary>
+    /// A device that tells the test when its id is read. The provider reads it while it writes down a loss, under its lock. With a known kind the id is
+    /// not read to find out whether the device is the processor.
+    /// </summary>
+    private sealed class WatchedDevice(SwitchDevice device) : IExecutionProviderModule
+    {
+        public Action? ReadingId { get; set; }
+
+        public string DeviceId
+        {
+            get
+            {
+                ReadingId?.Invoke();
+                return device.DeviceId;
+            }
+        }
+
+        public bool UsesBatches => device.UsesBatches;
+
+        public EmbeddingDeviceInfo Info { get; } = new(EmbeddingDeviceKind.Gpu);
+
+        public void Configure(SessionOptions options) => device.Configure(options);
     }
 
     private OnnxEmbeddingProvider Provider(OnnxEmbeddingOptions options) => new(TestModel.Definition, _files.Source, options with
@@ -362,6 +387,51 @@ public sealed class DeviceFallbackTests : StoreTestBase<InMemoryStoreFactory>, I
         AssertDevices(provider, ("cpu", EmbeddingDeviceState.Active), ("gpu:0", EmbeddingDeviceState.Lost));
         Assert.True(provider.IsLoaded);
         Assert.Equal(["Loaded"], Events());
+    }
+
+    /// <summary>
+    /// The first worker is held while it writes down the loss, until the second one has reacted to its own failure: it gave its text an error, or it tried
+    /// the probe text and then has to wait for the first one.
+    /// </summary>
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_loss_that_another_worker_is_writing_down_gives_no_text_an_error()
+    {
+        var bothAsk = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gpu = new WatchedDevice(_gpu);
+        await using var provider = Provider(new OnnxEmbeddingOptions
+        {
+            Devices = [gpu, ExecutionProviders.Cpu], BatchesPerDevice = 2, MaxBatchTokens = 1,
+            Budget = new StepBudget(step =>
+            {
+                if (step == 2)
+                {
+                    bothAsk.SetResult();
+                }
+                return step switch { 1 => bothAsk.Task, 2 => writing.Task, _ => Task.CompletedTask };
+            }),
+        });
+        await provider.LoadAsync(Ct);
+        _gpu.Broken = true;
+        var reads = 0;
+        var reacted = false;
+        gpu.ReadingId = () =>
+        {
+            if (Interlocked.Increment(ref reads) == 1)
+            {
+                writing.SetResult();
+                // A result with an error has the id of the device. Otherwise each worker computes its text and the probe text: four inferences.
+                reacted = SpinWait.SpinUntil(() => Volatile.Read(ref reads) > 1 || provider.Memory.Entries >= 4, Limit);
+            }
+        };
+
+        var results = await PassagesAsync(provider, "red", "blue");
+
+        Assert.True(reacted);
+        AssertComputed(["red", "blue"], results, "cpu");
+        AssertDevices(provider, ("gpu:0", EmbeddingDeviceState.Lost), ("cpu", EmbeddingDeviceState.Active));
+        Assert.Equal(["Loaded", "DeviceLost", "Loaded"], Events());
     }
 
     [Fact]
