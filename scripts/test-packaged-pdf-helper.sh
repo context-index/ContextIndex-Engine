@@ -60,7 +60,7 @@ case "$rid" in
 esac
 # vpk is built for an older .NET than the engine.
 DOTNET_ROLL_FORWARD=Major "$work/vpk/vpk" pack --packId ContextIndexPdfHost --packVersion 1.0.0 --packDir "$work/folder" \
-  --mainExe "$app$extension" --outputDir "$work/releases" "${options[@]}"
+  --mainExe "$app$extension" --runtime "$rid" --outputDir "$work/releases" "${options[@]}"
 
 mkdir -p "$work/unpacked"
 case "$rid" in
@@ -73,7 +73,8 @@ case "$rid" in
     packed=("$work"/unpacked/*.app/Contents/MacOS/"$app")
     ;;
   win-*)
-    unzip -q "$work"/releases/*-Portable.zip -d "$work/unpacked"
+    # The tar of Windows reads zip files; Git Bash has no unzip everywhere.
+    "$SYSTEMROOT/System32/tar.exe" -xf "$work"/releases/*-Portable.zip -C "$work/unpacked"
     packed=("$work/unpacked/current/$app.exe")
     ;;
 esac
