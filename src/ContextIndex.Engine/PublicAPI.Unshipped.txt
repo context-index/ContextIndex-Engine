@@ -84,6 +84,8 @@ ContextIndex.Engine.Embeddings.EmbeddingModelCost.Parameters.get -> long?
 ContextIndex.Engine.Embeddings.EmbeddingModelCost.Parameters.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingModelCost.Precision.get -> ContextIndex.Engine.Embeddings.EmbeddingPrecision
 ContextIndex.Engine.Embeddings.EmbeddingModelCost.Precision.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.ReferenceSpeeds.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed!>!
+ContextIndex.Engine.Embeddings.EmbeddingModelCost.ReferenceSpeeds.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingModelCost.WeightBytes.get -> long?
 ContextIndex.Engine.Embeddings.EmbeddingModelCost.WeightBytes.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingPrecision
@@ -93,15 +95,32 @@ ContextIndex.Engine.Embeddings.EmbeddingPrecision.Int4 = 4 -> ContextIndex.Engin
 ContextIndex.Engine.Embeddings.EmbeddingPrecision.Int8 = 3 -> ContextIndex.Engine.Embeddings.EmbeddingPrecision
 ContextIndex.Engine.Embeddings.EmbeddingPrecision.Unknown = 0 -> ContextIndex.Engine.Embeddings.EmbeddingPrecision
 ContextIndex.Engine.Embeddings.EmbeddingProviderExtensions
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed!
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.Deconstruct(out ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo! Device, out int Threads, out double PassagesPerSecond) -> void
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.Device.get -> ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo!
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.Device.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.EmbeddingReferenceSpeed(ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo! Device, int Threads, double PassagesPerSecond) -> void
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.Equals(ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed? other) -> bool
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.InstructionSet.get -> string?
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.InstructionSet.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.PassagesPerSecond.get -> double
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.PassagesPerSecond.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.Threads.get -> int
+ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.Threads.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate!
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Confidence.get -> ContextIndex.Engine.Embeddings.SpeedConfidence
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Confidence.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Correction.get -> double?
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Correction.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Deconstruct(out string! DeviceId, out double PassagesPerSecond, out ContextIndex.Engine.Embeddings.SpeedConfidence Confidence) -> void
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.DeviceId.get -> string!
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.DeviceId.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.EmbeddingSpeedEstimate(string! DeviceId, double PassagesPerSecond, ContextIndex.Engine.Embeddings.SpeedConfidence Confidence) -> void
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Equals(ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate? other) -> bool
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Expected.get -> ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate?
+ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Expected.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.PassagesPerSecond.get -> double
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.PassagesPerSecond.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.TimeFor(long passages) -> System.TimeSpan
@@ -109,6 +128,7 @@ ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimator
 ContextIndex.Engine.Embeddings.SpeedConfidence
 ContextIndex.Engine.Embeddings.SpeedConfidence.Adjusted = 1 -> ContextIndex.Engine.Embeddings.SpeedConfidence
 ContextIndex.Engine.Embeddings.SpeedConfidence.Measured = 2 -> ContextIndex.Engine.Embeddings.SpeedConfidence
+ContextIndex.Engine.Embeddings.SpeedConfidence.Reference = -1 -> ContextIndex.Engine.Embeddings.SpeedConfidence
 ContextIndex.Engine.Embeddings.SpeedConfidence.Rough = 0 -> ContextIndex.Engine.Embeddings.SpeedConfidence
 ContextIndex.Engine.Embeddings.EmbeddedWork
 ContextIndex.Engine.Embeddings.EmbeddedWork.<Clone>$() -> ContextIndex.Engine.Embeddings.EmbeddedWork!
@@ -864,6 +884,9 @@ override ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.ToString() -> string
 override ContextIndex.Engine.Embeddings.EmbeddingModelCost.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.EmbeddingModelCost.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.EmbeddingModelCost.ToString() -> string!
+override ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.ToString() -> string!
 override ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.Equals(object? obj) -> bool
 override ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.GetHashCode() -> int
 override ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.ToString() -> string!
@@ -1006,6 +1029,8 @@ static ContextIndex.Engine.Embeddings.EmbeddingDeviceWork.operator ==(ContextInd
 static ContextIndex.Engine.Embeddings.EmbeddingModelCost.operator !=(ContextIndex.Engine.Embeddings.EmbeddingModelCost? left, ContextIndex.Engine.Embeddings.EmbeddingModelCost? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingModelCost.operator ==(ContextIndex.Engine.Embeddings.EmbeddingModelCost? left, ContextIndex.Engine.Embeddings.EmbeddingModelCost? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingProviderExtensions.ToQueryEmbedder(this ContextIndex.Engine.Embeddings.IEmbeddingProvider! provider) -> ContextIndex.Engine.Searching.QueryEmbedder!
+static ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.operator !=(ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed? left, ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed? right) -> bool
+static ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed.operator ==(ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed? left, ContextIndex.Engine.Embeddings.EmbeddingReferenceSpeed? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.operator !=(ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate? left, ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate.operator ==(ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate? left, ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate? right) -> bool
 static ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimator.Estimate(string! modelId, ContextIndex.Engine.Embeddings.EmbeddingModelCost! cost, string! deviceId, ContextIndex.Engine.Embeddings.EmbeddingDeviceInfo! device, int threads, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.SpeedMeasurement!>! measured, System.Func<string!, ContextIndex.Engine.Embeddings.EmbeddingModelCost?>? costOf = null) -> ContextIndex.Engine.Embeddings.EmbeddingSpeedEstimate?
