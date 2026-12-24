@@ -235,7 +235,8 @@ public sealed class ValueProtectionOptionsTests : StoreTestBase<FullyProtectedSt
         await KnownVectors.EmbedAsync(store, CollectionA, Model, [1, 2]);
         Assert.Equal("value", await store.GetMetaAsync("name", Ct));
         Assert.Equal("a", (await store.FindDocumentAsync(CollectionA, SourceA, "a", Ct))!.Key);
-        Assert.Equal([1f, 2f], Assert.Single((await store.ReadVectorsAsync(CollectionA, Model, null, 10, Ct)).Items).Vector.ToArray());
+        var vectors = await store.ReadVectorsAsync(CollectionA, Model, null, 10, Ct);
+        Assert.Equal([1f, 2f], Assert.Single(vectors.Items).Vector.ToArray());
     }
 
     [Fact]
