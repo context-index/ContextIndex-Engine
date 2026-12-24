@@ -8,6 +8,7 @@ namespace ContextIndex.Engine.Sources;
 /// <summary>
 /// Lists and reads the documents of one source: files, database objects, books. A connector is strictly read-only and
 /// needs no path, line or file hash; the file scanner is one connector among others. One instance serves one source.
+/// <see cref="IPagedSourceConnector"/> lists a large source page by page.
 /// </summary>
 public interface ISourceConnector
 {
@@ -49,11 +50,17 @@ public sealed record SourceScan(IReadOnlyList<SourceEntry> Entries)
     /// <summary>Parts of the source that could not be listed: the scan is incomplete.</summary>
     public IReadOnlyList<SourceProblem> Problems { get; init; } = [];
 
+    /// <summary>
+    /// Parts of the source that could not be read, when the connector knows how the keys of their documents begin: only their documents are
+    /// kept, and missing documents of the other parts are removed. The scan is incomplete.
+    /// </summary>
+    public IReadOnlyList<UnreadSourcePart> UnreadParts { get; init; } = [];
+
     /// <summary>Remarks that do not make the scan incomplete, for example an invalid ignore pattern.</summary>
     public IReadOnlyList<SourceProblem> Notices { get; init; } = [];
 
     /// <summary>False when a part of the source could not be listed. Documents missing from such a scan may still exist: keep them.</summary>
-    public bool IsComplete => Problems.Count == 0;
+    public bool IsComplete => Problems.Count == 0 && UnreadParts.Count == 0;
 
     /// <summary>True when the source holds files of a cloud drive, so that reading may download them.</summary>
     public bool IsCloudBacked { get; init; }

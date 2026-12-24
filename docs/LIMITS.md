@@ -20,6 +20,7 @@ bounded amount of time and memory. This page lists them with their defaults. MiB
 |---|---|---|
 | `ScanPolicy.MaxFileSizeBytes` | 256 MiB | the file is reported as skipped |
 | `IndexPipelineOptions.MaxBufferedBytes` | 1 MiB | the document is streamed instead of held in memory |
+| `SourcePage.MaxCursorLength` | 8,192 characters, fixed | the source fails (`InvalidOperationException`); the pages before it stay. The same for an empty cursor and for one the connector gave before in this run |
 | `IndexPipelineOptions.MaxAnalysisTime` | 2 minutes | refused, as soon as the analyzer notices |
 | `DocumentAnalyzerOptions.MaxOfficeBytes` | 256 MiB | refused |
 | `DocumentAnalyzerOptions.MaxUnpackedBytes` | 512 MiB | refused; counts what is really unpacked, not what the file declares |
@@ -52,6 +53,13 @@ open at the same time that need more, ended the process on Linux and macOS); the
 each other in a loop reach it too; PDFium draws 40 levels and leaves out deeper forms); and the PDF helper reads with a stack of 1.5 MiB on
 every system (a file that goes deeper ends the helper and is refused with `DocumentReaderCrashed`; before, Linux and macOS read files with an
 8 MiB stack that ended the helper on Windows).
+
+A JSON Pointer of `StructuredTextChunker.TryChunkJson` has at most `JsonPassage.MaxPointerLength` (4,096) characters. An element with a longer
+one is named by the closest element around it whose pointer is short enough. Without this limit, a text with very long member names would
+multiply its size, because every passage names its elements.
+A paged source (`IPagedSourceConnector`) has no limit for the number of pages or the documents of a page. In memory are the current page with its
+`Texts`, and for the whole source the key and state of every stored document, the keys listed so far and the entries of `Skipped`,
+`Problems`, `UnreadParts` and `Notices`.
 
 `IndexEngine.ReadLinesAsync` reads at most `SourceLines.MaxLines` (10,000) lines and returns at most `SourceLines.MaxCharacters` (1,048,576)
 characters; a longer range is refused before anything is read, a longer text is cut and marked `Truncated`. A large document is read only up

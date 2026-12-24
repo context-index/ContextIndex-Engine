@@ -71,7 +71,7 @@ internal sealed class CollectionRebuilder(
                     collectionId,
                     building.StoredId,
                     sources,
-                    new IndexRunOptions(),
+                    new IndexRunOptions { ListsFromFirstPage = true },
                     new DocumentProgress(step => Report(RebuildPhase.Documents, step.Processed, step.Total, step.SourceId)),
                     reports,
                     context,

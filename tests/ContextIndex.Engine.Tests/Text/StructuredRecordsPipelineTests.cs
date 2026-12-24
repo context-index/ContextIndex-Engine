@@ -60,6 +60,12 @@ public sealed class StructuredRecordsPipelineTests
             Assert.Equal(text.TrimEnd('\n'), (await store.GetDocumentContentAsync(document.Id, Ct))!.TrimEnd('\n'));
         }
 
+        // The index keeps no pointers: they come from the same text and settings again, by the ordinal of the passage.
+        Assert.True(StructuredTextChunker.TryChunkJson(json, StructuredFormat.Json, structured, out var passages));
+        Assert.Equal(
+            passages.Select(passage => (passage.Chunk.Ordinal, passage.Chunk.Text.TrimEnd('\n'))),
+            jsonChunks.Select(chunk => (chunk.Ordinal, chunk.Text.TrimEnd('\n'))));
+
         async Task<SyncResult> RunAsync(ChunkerOptions chunking)
         {
             var result = await pipeline.RunAsync(

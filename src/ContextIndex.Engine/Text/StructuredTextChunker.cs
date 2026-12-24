@@ -89,7 +89,33 @@ public static class StructuredTextChunker
         string text, StructuredFormat format, ChunkerOptions? options, [NotNullWhen(true)] out IReadOnlyList<DocumentChunk>? chunks)
     {
         ArgumentNullException.ThrowIfNull(text);
-        options ??= ChunkerOptions.Default;
+        return TryChunkCore(text, format, options ?? ChunkerOptions.Default, null, out chunks);
+    }
+
+    /// <summary>
+    /// Chunks a JSON or JSON Lines text as <see cref="TryChunk"/> does and says for each passage which elements it holds, as JSON Pointers
+    /// (RFC 6901). False, without passages, when the text is not of the format or the format is another one. An empty text has no passages.
+    /// </summary>
+    /// <remarks>
+    /// With <see cref="StructuredFormat.Json"/>, a text of several values on their own lines is read as JSON Lines here too; its pointers then begin
+    /// with the index of the record. The pointers are not part of <see cref="DocumentChunk"/> and no store keeps them.
+    /// </remarks>
+    public static bool TryChunkJson(
+        string text, StructuredFormat format, ChunkerOptions? options, [NotNullWhen(true)] out IReadOnlyList<JsonPassage>? passages)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var found = new List<JsonPassage>();
+        var read = format is StructuredFormat.Json or StructuredFormat.JsonLines
+            && TryChunkCore(text, format, options ?? ChunkerOptions.Default, found, out _);
+        passages = read ? found : null;
+        return read;
+    }
+
+    /// <summary>The chunks and, when <paramref name="passages"/> is a list (only for JSON), the same chunks with their pointers.</summary>
+    private static bool TryChunkCore(
+        string text, StructuredFormat format, ChunkerOptions options, List<JsonPassage>? passages,
+        [NotNullWhen(true)] out IReadOnlyList<DocumentChunk>? chunks)
+    {
         chunks = null;
         if (text.Length == 0 && format != StructuredFormat.None)
         {
@@ -98,10 +124,11 @@ public static class StructuredTextChunker
         }
         var atoms = new List<Atom>();
         string? header = null;
+        var root = passages is null ? null : JsonElementPath.Root();
         var read = format switch
         {
-            StructuredFormat.Json => ReadJson(text, options, atoms) || (Lines(text) > 1 && ReadJsonLines(text, options, atoms)),
-            StructuredFormat.JsonLines => ReadJsonLines(text, options, atoms),
+            StructuredFormat.Json => ReadJson(text, options, root, atoms) || (Lines(text) > 1 && ReadJsonLines(text, options, root, atoms)),
+            StructuredFormat.JsonLines => ReadJsonLines(text, options, root, atoms),
             StructuredFormat.Csv => ReadRows(text, ',', options, atoms, out header),
             StructuredFormat.Tsv => ReadRows(text, '\t', options, atoms, out header),
             _ => false,
@@ -110,13 +137,13 @@ public static class StructuredTextChunker
         {
             return false;
         }
-        chunks = Pack(text, atoms, options, header is null ? null : ["columns: " + header]);
+        chunks = Pack(text, atoms, options, header is null ? null : ["columns: " + header], passages);
         return true;
     }
 
     // --- JSON ---------------------------------------------------------------------------------------------------------------------------
 
-    private static bool ReadJson(string text, ChunkerOptions options, List<Atom> atoms)
+    private static bool ReadJson(string text, ChunkerOptions options, JsonElementPath? root, List<Atom> atoms)
     {
         atoms.Clear();
         var nodes = new List<JsonNode>();
@@ -125,11 +152,11 @@ public static class StructuredTextChunker
             return false;
         }
         // The document is cut into its records once it is larger than a passage should be; a record only once it does not fit into one.
-        Decompose(text, nodes, 0, 0, text.Length, [], options.EffectiveTarget, options.EffectiveMax, atoms);
+        Decompose(text, nodes, 0, 0, text.Length, [], root, options.EffectiveTarget, options.EffectiveMax, atoms);
         return true;
     }
 
-    private static bool ReadJsonLines(string text, ChunkerOptions options, List<Atom> atoms)
+    private static bool ReadJsonLines(string text, ChunkerOptions options, JsonElementPath? root, List<Atom> atoms)
     {
         atoms.Clear();
         var nodes = new List<JsonNode>();
@@ -159,28 +186,29 @@ public static class StructuredTextChunker
                 atoms.Clear();
                 return false;
             }
-            Decompose(text, nodes, 0, start, end, [Index(i)], options.EffectiveMax, options.EffectiveMax, atoms);
+            Decompose(text, nodes, 0, start, end, [Index(i)], root?.Item(i), options.EffectiveMax, options.EffectiveMax, atoms);
         }
         return true;
     }
 
     /// <summary>
     /// The atoms of <c>text[from..to)</c>, which holds the value <paramref name="index"/>: one record when it is at most
-    /// <paramref name="whole"/> long, else the opening of the container, its children and its closing.
+    /// <paramref name="whole"/> long, else the opening of the container, its children and its closing. <paramref name="element"/> is null
+    /// when nobody asks for pointers.
     /// </summary>
     private static void Decompose(
-        string text, List<JsonNode> nodes, int index, int from, int to, string[] path, int whole, int max, List<Atom> atoms)
+        string text, List<JsonNode> nodes, int index, int from, int to, string[] path, JsonElementPath? element, int whole, int max, List<Atom> atoms)
     {
         if (to - from <= whole)
         {
-            atoms.Add(new Atom(from, to, AtomRole.Record, path));
+            atoms.Add(new Atom(from, to, AtomRole.Record, path, element));
             return;
         }
         var node = nodes[index];
         var children = node.Kind == JsonValueKind.Scalar ? [] : JsonOutline.Children(nodes, index);
         if (children.Count == 0)
         {
-            AddPieces(text, from, to, AtomRole.Record, path, max, atoms);
+            AddPieces(text, from, to, AtomRole.Record, path, element, max, atoms);
             return;
         }
         var boundaries = new int[children.Count];
@@ -192,14 +220,15 @@ public static class StructuredTextChunker
             lowest = child.End;
         }
         var closing = LineStart(text, node.End - 1, lowest);
-        AddPieces(text, from, boundaries[0], AtomRole.Opening, path, max, atoms);
+        AddPieces(text, from, boundaries[0], AtomRole.Opening, path, element, max, atoms);
         for (var i = 0; i < children.Count; i++)
         {
             var child = nodes[children[i]];
             var name = child.KeyStart >= 0 ? Clip(text.AsSpan(child.KeyStart + 1, child.KeyEnd - child.KeyStart - 2), MaxNameLength) : Index(i);
-            Decompose(text, nodes, children[i], boundaries[i], i + 1 < children.Count ? boundaries[i + 1] : closing, [.. path, name], max, max, atoms);
+            var place = child.KeyStart >= 0 ? element?.Member(child.KeyStart, child.KeyEnd) : element?.Item(i);
+            Decompose(text, nodes, children[i], boundaries[i], i + 1 < children.Count ? boundaries[i + 1] : closing, [.. path, name], place, max, max, atoms);
         }
-        AddPieces(text, closing, to, AtomRole.Closing, path, max, atoms);
+        AddPieces(text, closing, to, AtomRole.Closing, path, element, max, atoms);
     }
 
     /// <summary>The start of the line of <paramref name="position"/> when only spaces and tabs come before it there, else the position.</summary>
@@ -281,7 +310,7 @@ public static class StructuredTextChunker
                 var row = text.AsSpan(rowStart, end - rowStart).Trim().ToString().Replace("\r\n", " ").Replace('\n', ' ');
                 columns = Clip(row, MaxHeaderLength);
             }
-            AddPieces(text, rowStart, end, atoms.Count == 0 ? AtomRole.Opening : AtomRole.Record, [], options.EffectiveMax, atoms);
+            AddPieces(text, rowStart, end, atoms.Count == 0 ? AtomRole.Opening : AtomRole.Record, [], null, options.EffectiveMax, atoms);
             rowStart = end;
         }
     }
@@ -289,28 +318,29 @@ public static class StructuredTextChunker
     // --- Atoms and passages -------------------------------------------------------------------------------------------------------------
 
     /// <summary>One atom, or pieces of at most <paramref name="max"/> characters when the slice is longer.</summary>
-    private static void AddPieces(string text, int from, int to, AtomRole role, string[] path, int max, List<Atom> atoms)
+    private static void AddPieces(string text, int from, int to, AtomRole role, string[] path, JsonElementPath? element, int max, List<Atom> atoms)
     {
         if (to - from <= max)
         {
-            atoms.Add(new Atom(from, to, role, path));
+            atoms.Add(new Atom(from, to, role, path, element));
             return;
         }
         var start = from;
         while (to - start > max)
         {
             var length = TextBreaks.Find(text.AsSpan(start, to - start), max);
-            atoms.Add(new Atom(start, start + length, AtomRole.Piece, path));
+            atoms.Add(new Atom(start, start + length, AtomRole.Piece, path, element));
             start += length;
         }
-        atoms.Add(new Atom(start, to, AtomRole.Piece, path));
+        atoms.Add(new Atom(start, to, AtomRole.Piece, path, element));
     }
 
     /// <summary>
     /// Merges atoms into passages of at most the maximum: an opening joins what follows it and a closing what comes before it; records are
     /// added while the passage is below the target, and a passage of a quarter of the target already ends where another container starts.
     /// </summary>
-    private static List<DocumentChunk> Pack(string text, List<Atom> atoms, ChunkerOptions options, IReadOnlyList<string>? fixedHeading)
+    private static List<DocumentChunk> Pack(
+        string text, List<Atom> atoms, ChunkerOptions options, IReadOnlyList<string>? fixedHeading, List<JsonPassage>? passages)
     {
         var target = options.EffectiveTarget;
         var max = options.EffectiveMax;
@@ -320,6 +350,8 @@ public static class StructuredTextChunker
         var end = 0;
         var paths = new List<string[]>();
         var recordPaths = new List<string[]>();
+        var elements = new Elements();
+        var recordElements = new Elements();
         string[]? group = null;
         var previous = AtomRole.Record;
         foreach (var atom in atoms)
@@ -341,6 +373,8 @@ public static class StructuredTextChunker
                 start = atom.Start;
                 paths.Clear();
                 recordPaths.Clear();
+                elements = default;
+                recordElements = default;
             }
             end = atom.End;
             previous = atom.Role;
@@ -349,7 +383,12 @@ public static class StructuredTextChunker
                 group = GroupOf(atom);
             }
             // Openings and closings only name their container; the records say what the passage is about.
-            (atom.Role is AtomRole.Record or AtomRole.Piece ? recordPaths : paths).Add(atom.Path);
+            var isRecord = atom.Role is AtomRole.Record or AtomRole.Piece;
+            (isRecord ? recordPaths : paths).Add(atom.Path);
+            if (atom.Element is { } element)
+            {
+                (isRecord ? ref recordElements : ref elements).Add(element);
+            }
         }
         if (start >= 0)
         {
@@ -367,6 +406,17 @@ public static class StructuredTextChunker
                 Lines = options.LineNumbers ? new LineRange(line, Math.Max(line, last)) : null,
                 HeadingPath = fixedHeading ?? CommonPath(recordPaths.Count > 0 ? recordPaths : paths),
             });
+            if (passages is not null && (recordElements.First is null ? elements : recordElements) is { First: { } first, Last: { } final })
+            {
+                passages.Add(new JsonPassage
+                {
+                    Chunk = chunks[^1],
+                    // The atoms are in the order of the text, so what contains the first and the last contains all between them.
+                    Pointer = JsonElementPath.Common(first, final).Pointer(text),
+                    FirstPointer = first.Pointer(text),
+                    LastPointer = final.Pointer(text),
+                });
+            }
             line += breaks;
             start = -1;
         }
@@ -423,5 +473,19 @@ public static class StructuredTextChunker
     }
 
     /// <summary>A slice <c>[Start, End)</c> of the text that is not cut.</summary>
-    private readonly record struct Atom(int Start, int End, AtomRole Role, string[] Path);
+    private readonly record struct Atom(int Start, int End, AtomRole Role, string[] Path, JsonElementPath? Element);
+
+    /// <summary>The first and the last element of a passage.</summary>
+    private struct Elements
+    {
+        public JsonElementPath? First { get; private set; }
+
+        public JsonElementPath? Last { get; private set; }
+
+        public void Add(JsonElementPath element)
+        {
+            First ??= element;
+            Last = element;
+        }
+    }
 }

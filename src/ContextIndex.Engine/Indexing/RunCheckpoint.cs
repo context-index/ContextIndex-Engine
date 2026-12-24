@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ContextIndex.Engine.Storage;
 
 namespace ContextIndex.Engine.Indexing;
@@ -14,6 +15,14 @@ namespace ContextIndex.Engine.Indexing;
 /// </summary>
 internal sealed record RunCheckpoint(string CollectionId, string Fingerprint, bool IgnoreChangeTokens, string Key)
 {
+    /// <summary>The next page of a source that is listed page by page; <see cref="Key"/> is then empty. Null for every other source.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Cursor { get; init; }
+
+    /// <summary>With <see cref="Cursor"/>: how many documents of the pages before it the store had.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Documents { get; init; }
+
     private static string MetaKey(Guid sourceId) => $"engine.run.{sourceId:D}.checkpoint";
 
     /// <summary>The stored checkpoint, also one of another kind of run; null when there is none or it is not readable.</summary>
