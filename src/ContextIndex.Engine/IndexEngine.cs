@@ -171,7 +171,7 @@ public sealed class IndexEngine : IAsyncDisposable
     /// <summary>Embeds the new passages of a run after each of its pages (<see cref="IndexRunOptions.EmbedAfterEachPage"/>).</summary>
     private sealed class PageEmbedding(CollectionEmbedder embedder, Func<SourcePageCommit, CancellationToken, ValueTask>? next)
     {
-        private int _reindexed;
+        private long _reindexed;
 
         /// <summary>What the pages got together, or null.</summary>
         public CollectionEmbeddingResult? Done { get; private set; }
