@@ -185,6 +185,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     private DeviceChoice _chosen;
     private LoadedModel? _loaded;
     private IReadOnlyList<EmbeddingDeviceStatus> _devices = [];
+    private EngineMessage? _probeProblem;
     private long _lastUsed;
     private bool _disposed;
 
@@ -251,6 +252,14 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
     /// <see cref="EmbeddingDeviceState.Lost"/>.
     /// </summary>
     public IReadOnlyList<EmbeddingDeviceStatus> Devices => Volatile.Read(ref _devices);
+
+    /// <summary>
+    /// The last load could not encode all of the short texts that devices are checked with
+    /// (<see cref="EngineMessageCodes.EmbeddingProbeTextsFailed"/>); null for almost every model, and before the first load. The devices are checked
+    /// with the texts that are left. When none is left to compare a device with an index, only the processor works, or a device that fits
+    /// <see cref="OnnxEmbeddingOptions.ImportedProbes"/>.
+    /// </summary>
+    public EngineMessage? ProbeProblem => Volatile.Read(ref _probeProblem);
 
     /// <summary>The key of this model in <see cref="OnnxEmbeddingOptions.ProbeVectors"/>.</summary>
     public string ProbeKey => EmbeddingProbes.KeyFor(Space);
@@ -651,7 +660,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         using var lease = await _source.OpenModelAsync(_model.Id, cancellationToken)
             ?? throw new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingModelMissing));
         var (modelPath, tokenizerPath) = ModelFiles.Check(_model, lease);
-        var (tokenizer, probes) = LoadTokenizer(tokenizerPath);
+        var tokenizer = EmbeddingTokenizer.Load(tokenizerPath, _model.TokenizerIds);
+        var probes = EmbeddingProbes.Encode(tokenizer, _model.MaxInputTokens);
 
         var devices = new List<PooledDevice>();
         var statuses = new List<EmbeddingDeviceStatus>();
@@ -666,6 +676,9 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         var stored = _options.ProbeVectors is { } probeStore ? await probeStore.ReadAsync(ProbeKey, cancellationToken) : null;
         var imported = stored is null ? _options.ImportedProbes : null;
         var importedTexts = imported?.Encode(tokenizer, _model.MaxInputTokens);
+        // What the devices compute at the load. The texts of the application stand in when the tokenizer cannot encode those of the engine.
+        var tests = probes.Comparable ? probes.Texts : importedTexts ?? probes.Texts;
+        var checkable = probes.Comparable || importedTexts is not null;
         DeviceVectorReference? comparedWith = stored is not null ? DeviceVectorReference.Stored
             : imported is not null ? DeviceVectorReference.Imported
             : lost is not null ? DeviceVectorReference.LostDevice
@@ -685,21 +698,26 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 DeviceGraph? graph = null;
                 try
                 {
+                    if (!checkable && !DeviceChoice.IsProcessor(module))
+                    {
+                        // Nothing could tell that its vectors are wrong, or that it was lost.
+                        throw new EmbeddingException(probes.Problem!);
+                    }
                     var shapes = FixedShapes.Of(module, _model);
                     graph = await DeviceGraph.OpenAsync(_options.Graphs, _model, lease, modelPath, module.DeviceId, cancellationToken);
                     ReportLibrary(module);
                     var session = opened = ModelSession.Open(Open, module, shapes, graph, _model, tokenizer.PadId, cancellationToken);
-                    session.CheckShapes(probes, cancellationToken);
-                    var vectors = RunProbes(session, probes, cancellationToken);
+                    session.CheckShapes(tests, cancellationToken);
+                    var vectors = RunProbes(session, tests, cancellationToken);
                     var status = new EmbeddingDeviceStatus(module.DeviceId, EmbeddingDeviceState.Active);
                     if (comparedWith is { } comparison)
                     {
                         var cosine = comparison switch
                         {
-                            DeviceVectorReference.Stored => StoredCosine(stored!, vectors[EmbeddingProbes.Stored]),
+                            DeviceVectorReference.Stored => StoredCosine(stored!, probes.StoredOf(vectors, Space.Dimensions)),
                             DeviceVectorReference.Imported => importedTexts is null
                                 ? 0 : StoredCosine(imported!.Vectors, RunProbes(session, importedTexts, cancellationToken)),
-                            _ => MinCosine(lost!.Reference[EmbeddingProbes.Stored], vectors[EmbeddingProbes.Stored]),
+                            _ => MinCosine(lost!.Reference, vectors),
                         };
                         status = await CompareAsync(status, cosine, comparison, cancellationToken);
                         if (status.Decision != DeviceVectorDecision.Use)
@@ -762,7 +780,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             chosen.Replaced.ThrowIfCancellationRequested();
             var found = statuses.AsReadOnly();
             Volatile.Write(ref _devices, found);
-            await SaveProfileAsync(statuses);
+            Volatile.Write(ref _probeProblem, probes.Problem);
+            await SaveProfileAsync(statuses, EmbeddingProbes.Texts.Length - probes.Texts.Length);
             if (devices.Count == 0)
             {
                 throw mismatch is not null ? new EmbeddingException(mismatch)
@@ -774,11 +793,11 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 // After a loss those of the lost device: it has made the vectors that are there. With imported vectors those of a device that
                 // fits them, if there is one.
                 var maker = imported is null ? lost?.Reference ?? reference : reference;
-                await SaveProbesAsync(maker?[EmbeddingProbes.Stored] ?? []);
+                await SaveProbesAsync(maker is null || !probes.Comparable ? [] : probes.StoredOf(maker, Space.Dimensions));
             }
             return new LoadedModel(tokenizer, devices)
             {
-                Allowed = allowed, PassagesRefused = passagesRefused, Statuses = found, ShortestProbe = probes.MinBy(probe => probe.Length)!,
+                Allowed = allowed, PassagesRefused = passagesRefused, Statuses = found, ShortestProbe = tests.MinBy(probe => probe.Length) ?? [],
                 Choice = chosen, Reference = lost?.Reference ?? working!, ComparedWith = comparedWith,
             };
         }
@@ -803,7 +822,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             IExecutionProviderModule module, ModelSession session, DeviceGraph graph, float[]?[] vectors, EmbeddingDeviceStatus status, int? place = null)
         {
             var independent = !module.UsesBatches
-                || MinCosine(vectors, session.RunTogether(probes, cancellationToken)) >= MinBatchCosine;
+                || tests.Length > 0 && MinCosine(vectors, session.RunTogether(tests, cancellationToken)) >= MinBatchCosine;
             status = status with { State = EmbeddingDeviceState.Active, Error = null, BatchIndependent = independent };
             devices.Add(Pool(module, session, graph, tokenizer.PadId, module.UsesBatches && independent, cancellationToken) with
             {
@@ -835,8 +854,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 {
                     var session = opened = ModelSession.Open(
                         Open, module, FixedShapes.Of(module, _model), graph, _model, tokenizer.PadId, cancellationToken);
-                    session.CheckShapes(probes, cancellationToken);
-                    Add(module, session, graph, RunProbes(session, probes, cancellationToken), statuses[place], place);
+                    session.CheckShapes(tests, cancellationToken);
+                    Add(module, session, graph, RunProbes(session, tests, cancellationToken), statuses[place], place);
                     return;
                 }
                 catch (Exception exception)
@@ -929,12 +948,6 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         ? ValueTask.CompletedTask
         : IgnoreStoreFailureAsync(() => store.SaveAsync(ProbeKey, [.. vectors.Select(vector => new ReadOnlyMemory<float>(vector))]));
 
-    private (IEmbeddingTokenizer Tokenizer, int[][] Probes) LoadTokenizer(string path)
-    {
-        var tokenizer = EmbeddingTokenizer.Load(path, _model.TokenizerIds);
-        return (tokenizer, EmbeddingProbes.Encode(tokenizer, _model.MaxInputTokens, ..));
-    }
-
     /// <summary>The version of the managed part of ONNX Runtime, in the three numbers of its package.</summary>
     private static Version ManagedVersion { get; } =
         typeof(InferenceSession).Assembly.GetName().Version is { } version ? new Version(version.Major, version.Minor, version.Build) : new Version(0, 0);
@@ -961,7 +974,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         (null, null) => 1,
         (null, _) or (_, null) => 0,
         _ => PoolingMath.Cosine(x, y),
-    }).Min();
+    }).DefaultIfEmpty(1).Min();
 
     /// <summary>One call: what was asked for, and what is known about each text by now.</summary>
     /// <param name="Purpose">Queries or passages.</param>
@@ -1284,7 +1297,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
         await IgnoreStoreFailureAsync(() => store.RecordAsync(sample));
     }
 
-    private ValueTask SaveProfileAsync(List<EmbeddingDeviceStatus> devices) => _options.HardwareProfiles is not { } store
+    private ValueTask SaveProfileAsync(List<EmbeddingDeviceStatus> devices, int skippedProbeTexts) => _options.HardwareProfiles is not { } store
         ? ValueTask.CompletedTask
         : IgnoreStoreFailureAsync(() => store.SaveAsync(new HardwareProfile(_model.Id)
         {
@@ -1294,6 +1307,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
             OperatingSystem = RuntimeInformation.OSDescription.Trim(),
             RuntimeVersion = typeof(InferenceSession).Assembly.GetName().Version?.ToString() ?? "",
             Devices = [.. devices],
+            SkippedProbeTexts = skippedProbeTexts,
             MeasuredAt = _options.TimeProvider.GetUtcNow(),
         }));
 

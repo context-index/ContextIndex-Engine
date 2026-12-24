@@ -220,6 +220,11 @@ public static class EngineMessageCodes
     public const string EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch";
     /// <summary>The device stopped working after the model was loaded, for example because its driver was reset or the card was removed.</summary>
     public const string EmbeddingDeviceLost = "EmbeddingDeviceLost";
+
+    /// <summary>
+    /// The tokenizer cannot encode some or all of the short texts that devices are checked with. Arguments: <c>Failed</c>, <c>Total</c>.
+    /// </summary>
+    public const string EmbeddingProbeTextsFailed = "EmbeddingProbeTextsFailed";
     /// <summary>The scheduler of a device pool threw or named a device that cannot take the work; the run went on without its answer.</summary>
     public const string EmbeddingSchedulerFailed = "EmbeddingSchedulerFailed";
     /// <summary>The device has fixed input sizes, and the longest one is shorter than the texts the model takes; the application can give it a longer one.</summary>
@@ -398,6 +403,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.GpuAdapterMissing] = "The chosen graphics adapter is not available.",
         [EngineMessageCodes.EmbeddingDeviceMismatch] = "The device {Device} computes other vectors than the ones the index was built with (cosine {Cosine}).",
         [EngineMessageCodes.EmbeddingDeviceLost] = "The device that computes the vectors stopped working.",
+        [EngineMessageCodes.EmbeddingProbeTextsFailed] = "The tokenizer of the model cannot encode {Failed} of the {Total} test texts for devices.",
         [EngineMessageCodes.EmbeddingSchedulerFailed] = "The scheduler of the embedding devices made a mistake; the run went on without its answer.",
         [EngineMessageCodes.EmbeddingDeviceShapesTooShort] =
             "The device {Device} computes at most {Longest} tokens per text, but the embedding model takes {Needed}.",

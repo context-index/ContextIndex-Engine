@@ -421,6 +421,17 @@ await VectorSpaceGuard.ImportAsync(store, collectionId, provider.Space);
   (`Decision`, `State`, `Error`). `OnnxEmbeddingOptions.HardwareProfiles` receives it after every load, so an application can keep it.
 - The vectors themselves are moved with `ImportAsync` of the store, under `VectorSpace.Id` as the name of the model.
 
+**A tokenizer without tokens for the test texts.** The texts devices are checked with are in English, German, Arabic and SQL. A tokenizer with a
+small vocabulary and no token for unknown characters cannot encode all of them. The model works all the same, as far as that is safe:
+
+| The tokenizer can encode | What happens |
+|---|---|
+| some of the texts that are stored | devices are checked with them. In `ProbeVectors` a vector of zeros stands for a text that was left out |
+| none of them | the processor works. Another device is refused (`Failed`, `EmbeddingProbeTextsFailed`), because nothing could tell that its vectors are wrong; `ImportedProbes` with texts the model knows makes it possible |
+
+`OnnxEmbeddingProvider.ProbeProblem` has the code `EmbeddingProbeTextsFailed` and the number of texts, `HardwareProfile.SkippedProbeTexts` the
+number. A damaged `tokenizer.json` still fails with `EmbeddingModelInvalid`.
+
 **Token ids of older versions.** Up to 0.1.0-preview.4, Unigram tokenizers whose file splits at white space first (`pre_tokenizer`:
 `WhitespaceSplit`, then `Metaspace`; for example gte-multilingual-base, jina-embeddings-v3 or the original multilingual-e5-large) gave extra
 or other tokens for several spaces in a row, line breaks and white space at the start or the end of a text. Now their ids are those of the

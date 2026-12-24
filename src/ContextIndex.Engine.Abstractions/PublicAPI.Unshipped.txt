@@ -381,6 +381,8 @@ ContextIndex.Engine.Embeddings.HardwareProfile.OperatingSystem.get -> string!
 ContextIndex.Engine.Embeddings.HardwareProfile.OperatingSystem.init -> void
 ContextIndex.Engine.Embeddings.HardwareProfile.RuntimeVersion.get -> string!
 ContextIndex.Engine.Embeddings.HardwareProfile.RuntimeVersion.init -> void
+ContextIndex.Engine.Embeddings.HardwareProfile.SkippedProbeTexts.get -> int
+ContextIndex.Engine.Embeddings.HardwareProfile.SkippedProbeTexts.init -> void
 ContextIndex.Engine.Embeddings.IDeviceVectorPolicy
 ContextIndex.Engine.Embeddings.IDeviceVectorPolicy.DecideAsync(ContextIndex.Engine.Embeddings.DeviceVectorComparison! comparison, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.DeviceVectorDecision>
 ContextIndex.Engine.Embeddings.IEmbeddingExecutor
@@ -1917,6 +1919,7 @@ const ContextIndex.Engine.EngineMessageCodes.EmbeddingDirectMlTooOld = "Embeddin
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingIncomplete = "EmbeddingIncomplete" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingModelInvalid = "EmbeddingModelInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingModelMissing = "EmbeddingModelMissing" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingProbeTextsFailed = "EmbeddingProbeTextsFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingProviderLibraryFailed = "EmbeddingProviderLibraryFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingRuntimeMissing = "EmbeddingRuntimeMissing" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingRuntimeTooOld = "EmbeddingRuntimeTooOld" -> string!

@@ -107,7 +107,9 @@ public sealed record EmbeddingDeviceStatus(string DeviceId, EmbeddingDeviceState
 /// </summary>
 public interface IProbeVectorStore
 {
-    /// <summary>The stored vectors, or null when there are none.</summary>
+    /// <summary>
+    /// The stored vectors, or null when there are none. One that is all zero stands for a text the tokenizer of the model cannot encode.
+    /// </summary>
     /// <param name="key">The vector space and the version of the probe texts.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     ValueTask<IReadOnlyList<ReadOnlyMemory<float>>?> ReadAsync(string key, CancellationToken cancellationToken = default);
@@ -137,6 +139,11 @@ public sealed record HardwareProfile(string ModelId)
 
     /// <summary>The devices that were tried, in order.</summary>
     public IReadOnlyList<EmbeddingDeviceStatus> Devices { get; init; } = [];
+
+    /// <summary>
+    /// The test texts for devices that the tokenizer of the model cannot encode; 0 for almost every model. The devices were checked with the others.
+    /// </summary>
+    public int SkippedProbeTexts { get; init; }
 
     /// <summary>When the model was loaded.</summary>
     public DateTimeOffset MeasuredAt { get; init; }

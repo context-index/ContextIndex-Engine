@@ -48,6 +48,11 @@ New public API, no change of existing signatures, stored data or schema versions
   takes texts and vectors the application has kept. Devices are compared with them until one fits and stores the vectors of the engine
   (`DeviceVectorReference.Imported`). `VectorSpaceGuard.ImportAsync` (`ContextIndex.Engine`) records the vector space of a collection and never
   replaces another one. `docs/PACKAGES.md`, "Search by meaning".
+- Fixed in `ContextIndex.Engine.Embeddings.Onnx`: a model whose tokenizer has no tokens for one of the short test texts for devices could not be
+  loaded at all (`EmbeddingModelInvalid`). Now such a text is left out and reported: `OnnxEmbeddingProvider.ProbeProblem` with the new code
+  `EmbeddingProbeTextsFailed`, and `HardwareProfile.SkippedProbeTexts`. When no text is left to compare a device with an index, only the
+  processor works, or a device that fits `ImportedProbes`. `EmbeddingProbes.Compare` leaves out a pair with a vector that is all zero.
+  `docs/PACKAGES.md`, "Search by meaning".
 - Tokenizers (`ContextIndex.Engine.Embeddings.Onnx`): `EmbeddingTokenizer.Load` and the provider now read byte-level BPE files with `use_regex`, the form
   of GPT-2, RoBERTa and ModernBERT, also the older files that name neither `use_regex` nor the type of the model. The token ids are those of the
   `tokenizers` library of Hugging Face. `docs/PACKAGES.md`, "Search by meaning".
