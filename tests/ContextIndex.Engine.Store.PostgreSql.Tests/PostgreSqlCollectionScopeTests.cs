@@ -82,9 +82,10 @@ public sealed class PostgreSqlCollectionScopeTests : IAsyncDisposable
     {
         var random = new Random(5);
         string[] words = ["alpha", "beta", "gamma", "delta", "common"];
-        IndexDocument[] Documents(string collectionId, int count, int range) => [.. Enumerable.Range(0, count).Select(i => Document(
-            collectionId, $"d{i}", "common " + string.Join(' ', Enumerable.Range(0, 1 + random.Next(12)).Select(_ => words[random.Next(range)]))))];
-        var (small, large) = (Documents("small", 40, 4), Documents("large", 300, 2));
+        // "seldom" is in every tenth passage of the one and in every second of the other: counted over both, it would weigh much less.
+        IndexDocument[] Documents(string collectionId, int count, int range, int seldom) => [.. Enumerable.Range(0, count).Select(i => Document(
+            collectionId, $"d{i}", (i % seldom == 0 ? "seldom " : "") + "common " + string.Join(' ', Enumerable.Range(0, 1 + random.Next(12)).Select(_ => words[random.Next(range)]))))];
+        var (small, large) = (Documents("small", 40, 4, 10), Documents("large", 300, 2, 2));
         var folder = Directory.CreateTempSubdirectory("contextindex-engine-tests");
         try
         {
@@ -107,7 +108,7 @@ public sealed class PostgreSqlCollectionScopeTests : IAsyncDisposable
                 Assert.NotEmpty(hits);
                 Assert.Equal(Ranked(await expected.KeywordSearchAsync(query, Ct)), Ranked(hits));
             }
-            foreach (var terms in new[] { new[] { "alpha" }, ["gamma"], ["alpha", "gamma", "delta"], ["common", "delta"] })
+            foreach (var terms in new[] { new[] { "alpha" }, ["gamma"], ["seldom"], ["seldom", "alpha"], ["alpha", "gamma", "delta"], ["common", "delta"] })
             {
                 foreach (var leaveOut in new[] { false, true })
                 {
