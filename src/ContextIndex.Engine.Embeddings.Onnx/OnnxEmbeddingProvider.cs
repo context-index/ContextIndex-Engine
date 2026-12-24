@@ -1217,7 +1217,6 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 // Another slot of the device has found it out at the same time.
                 return;
             }
-            device.Health.Lost = failed;
             var (before, after, error) = failed
                 ? (EmbeddingDeviceState.Active, EmbeddingDeviceState.Lost, EngineMessageCodes.EmbeddingDeviceLost)
                 : (EmbeddingDeviceState.Lost, EmbeddingDeviceState.Active, (string?)null);
@@ -1241,6 +1240,8 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IAsyncDisposable
                 }
                 detached = loaded.Remove(device) && ReferenceEquals(_loaded, loaded) && Detach();
             }
+            // Last: a slot that sees it without the lock also sees that the device was removed, and gives its text back.
+            device.Health.Lost = failed;
         }
         PublishUnloaded(detached, ModelUnloadReason.DeviceLost);
     }

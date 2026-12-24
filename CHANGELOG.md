@@ -67,6 +67,8 @@ New public API, no change of existing signatures, stored data or schema versions
   lost device is not tried again before `Unload` or `ChangeDevices`. The default stays `FailTexts`: the texts fail, and the application decides.
   New members: `EmbeddingDeviceStatus.Reference` and `ModelUnloadReason.DeviceLost`; `DeviceVectorReference.LostDevice` is now used. `ToString()`,
   the equality and the JSON of `EmbeddingDeviceStatus` include the new member. `docs/PACKAGES.md`, "Search by meaning".
+- Fixed (`ContextIndex.Engine.Embeddings.Onnx`): with `EmbeddingDeviceLoss.UseNextDevice` and several inferences at the same time, a text could get
+  `EmbeddingTextFailed` instead of moving to the next device when the GPU was lost.
 - Taking over the device check of an application: `OnnxEmbeddingOptions.ImportedProbes` (`EmbeddingProbeRecord`, `ContextIndex.Engine.Embeddings.Onnx`)
   takes texts and vectors the application has kept. Devices are compared with them until one fits and stores the vectors of the engine
   (`DeviceVectorReference.Imported`). `VectorSpaceGuard.ImportAsync` (`ContextIndex.Engine`) records the vector space of a collection and never
