@@ -23,7 +23,8 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 {
     /// <summary>
     /// Schema version in <c>PRAGMA user_version</c>. A change resets older files (they are rebuilt). Version 2: chunk ids are
-    /// AUTOINCREMENT (never reused, which the incremental vector refresh relies on).
+    /// AUTOINCREMENT (never reused, which the incremental vector refresh relies on). Files created after 0.1.0-preview.6 keep vectors and
+    /// keyword index more compactly under the same version; older files keep their layout.
     /// </summary>
     public const int SchemaVersion = 2;
 

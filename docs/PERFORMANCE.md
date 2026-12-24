@@ -120,15 +120,18 @@ PDF files are read in a helper process, which is limited to 1 GB. Its peak is sa
 
 ## Size on disk
 
-100,000 passages of about 1,350 characters (159 MB of text in UTF-8), SQLite store, 384 dimensions. All three repetitions gave the same sizes.
+100,000 passages of about 1,350 characters (159 MB of text in UTF-8), SQLite store, 384 dimensions, a new file (the compact layout). Measured
+once on 2026-12-24 on another computer than the rest of this file (AMD Ryzen AI 9 HX 370); the sizes do not depend on it.
 
 | File | Without vectors | With vectors |
 |---|---:|---:|
-| Index | 751 MB | 1,204 MB |
-| Sealed edition | 750 MB | 1,195 MB |
+| Index | 482 MB | 689 MB |
+| Sealed edition | 480 MB | 686 MB |
 
-The index without vectors is 4.7 times as large as its text, because a passage is stored as text, as search text and again in the full-text
-index. The vectors add 452 MB, although their numbers alone are 146 MB.
+The index without vectors is 3.0 times as large as its text, because a passage is stored as text and as search text, and its words in the
+full-text index. The vectors add 207 MB, of which their numbers are 146 MB. An index of 0.1.0-preview.6 or earlier keeps its layout: 751 MB
+and 1,204 MB for the same passages (`docs/MEASUREMENTS.md`, "Size of a SQLite index"). The disk sizes under "Rebuild and swap" were measured
+with that layout.
 
 ## Size of an application
 

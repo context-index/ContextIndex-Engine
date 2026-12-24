@@ -371,6 +371,17 @@ All nine decisions and how it works are in [Limit of the computing time](proposa
 | BT6 | When a changed limit counts | From the next token. The model is not loaded again. |
 | BT9 | A limit of the processor that is set after the native library was loaded | Documented as not exact. Threads that sleep make a model slower also without a limit, so the engine asks for them only when a limit is there at the first load. |
 
+## 2026-12-24: size of a SQLite index
+
+Measurements: [Size of a SQLite index](MEASUREMENTS.md#size-of-a-sqlite-index).
+
+| # | Question | Decision |
+|---|---|---|
+| IS1 | A new schema version or a second layout of version 2 | A second layout. New files are compact, existing files and editions keep theirs, and no index loses its vectors. The statements of the store are the same for both. |
+| IS2 | How the keyword index stops keeping a copy of the text | External content through a view, not `contentless_delete`: scores, their order and `SecureDelete` stay as they were. |
+| IS3 | The table of the vectors | A table with row ids. In a `WITHOUT ROWID` table every vector of 384 numbers or more had an overflow page of its own. |
+| IS4 | The search text, which repeats the text | Stays. Storing it shorter needs a new schema version: worth it when one comes for another reason. |
+
 ## Proposals without a decision
 
 | Proposal | State |
