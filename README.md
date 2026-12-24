@@ -18,8 +18,8 @@ them: `ContextIndex.Engine.Models` to download a model, `ContextIndex.Engine.Web
 [ContextIndex](https://github.com/context-index/ContextIndex) and is made for other applications.
 
 > [!IMPORTANT]
-> **Status: preview.** The packages are on nuget.org as pre-releases. The API and the index format still change between previews; an index of
-> another format is rebuilt, never migrated.
+> **Status: preview.** The packages are on nuget.org as pre-releases. The API and the index format still change between previews; an index of an
+> earlier preview is upgraded in place when it is opened, and nothing is indexed again.
 
 ## Packages
 

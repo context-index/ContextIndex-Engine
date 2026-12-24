@@ -43,7 +43,19 @@ public sealed record RebuildRequired(string EngineFormat, bool HasStoredFormat) 
 }
 
 /// <summary>
-/// The store discarded its content when it opened (an outdated schema was reset). The reset gave it a new id: a host
+/// The store converted its content to the current schema or layout in place when it opened. Nothing was lost and nothing is built again; the
+/// store keeps its id.
+/// </summary>
+/// <param name="FromSchemaVersion">The schema version before; equal to <paramref name="SchemaVersion"/> when only the layout changed.</param>
+/// <param name="SchemaVersion">The schema version the store has now.</param>
+public sealed record StoreUpgraded(int FromSchemaVersion, int SchemaVersion) : EngineEvent
+{
+    /// <summary>The store (<see cref="StoreInfo.InstanceId"/>).</summary>
+    public string? InstanceId { get; init; }
+}
+
+/// <summary>
+/// The store discarded its content when it opened (an outdated schema that cannot be converted was reset). The reset gave it a new id: a host
 /// that remembers stores by id replaces <see cref="PreviousInstanceId"/> with <see cref="InstanceId"/>.
 /// </summary>
 /// <param name="SchemaVersion">The schema version the store has since the reset.</param>

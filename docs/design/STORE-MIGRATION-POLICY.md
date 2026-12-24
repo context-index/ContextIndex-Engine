@@ -4,72 +4,76 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Store schema changes
 
-Status: describes the behaviour of the code as it is, and the steps of a schema change. It gives **no compatibility guarantee**; see the
-[open decision](#open-the-owner-must-decide-the-compatibility-guarantee-level) at the end.
+Status: the guarantee decided by the owner and the way the code keeps it.
+
+**An index of an older format is always upgraded in place automatically, without loss.** The first open that may upgrade converts it: no passage,
+vector, keyword entry, fact or meta value is lost, no document is read again and no embedding is computed again. The index keeps its id, its
+passage ids and its generations. A reset is reported only when the content cannot be converted because the index is damaged (a table or column that
+every engine of that version wrote is missing). No released format is exempt.
 
 ## What has a version
 
 | Content | Version, today | Where it is stored | An older one | A newer one |
 |---|---|---|---|---|
-| SQLite index | `SqliteIndexStore.SchemaVersion` = 2 | `PRAGMA user_version` | discarded and created empty | open refused, `StoreSchemaNewer` |
-| PostgreSQL index | `PostgreSqlIndexStore.SchemaVersion` = 2 | a property in the schema | emptied, new tables | open refused, `StoreSchemaNewer` |
-| Facts (SQLite / PostgreSQL) | `SqliteFactSchema.Version` = 1 / `PostgreSqlFactSchema.Version` = 2 | a property of the index | read as no facts, and discarded by the next write of facts that may upgrade; passages and vectors stay | reads and writes of facts refused, `StoreSchemaNewer` |
-| Engine format of the content | `EngineFormat.Current` = `contextindex-engine-format-1` | a property of the index | nothing changes, `RebuildRequired` | the same: any other value |
-| Conversations | part of the table name, `chat_turn_1` | the table | not read | not read |
-| Run journal | part of the table name, `run_journal_1` | the table | not read | not read |
-| Sealed edition | the schema version of its index, also in the signed manifest | header and manifest | refused | refused |
+| SQLite index | `SqliteIndexStore.SchemaVersion` = 2 | `PRAGMA user_version` | converted in place | open refused, `StoreSchemaNewer` |
+| PostgreSQL index | `PostgreSqlIndexStore.SchemaVersion` = 2 | a property in the schema | converted into the tables of version 2 | open refused, `StoreSchemaNewer` |
+| Facts (SQLite / PostgreSQL) | `SqliteFactSchema.Version` = 1 / `PostgreSqlFactSchema.Version` = 2 | a property of the index | PostgreSQL version 1: converted with the index | reads and writes of facts refused, `StoreSchemaNewer` |
+| Engine format of the content | `EngineFormat.Current` = `contextindex-engine-format-1` | a property of the index | nothing is deleted, `RebuildRequired` | the same: any other value |
+| Conversations | part of the table name, `chat_turn_1` | the table | there is none | not read |
+| Run journal | part of the table name, `run_journal_1` | the table | there is none | not read |
+| Sealed edition | the schema version of its index, also in the signed manifest | header and manifest | never written; see below | refused |
 
-There is no migration of index content anywhere: nothing converts an old schema into a new one. This is what
-[API compatibility](../API-COMPATIBILITY.md) says about the layout of an index.
+## Every format an engine has written
 
-## Opening a SQLite index
+| Written by | SQLite | PostgreSQL |
+|---|---|---|
+| builds before 0.1.0-preview.1 | version 1: converted to 2 | version 1 |
+| 0.1.0-preview.1 to preview.4 | version 2, earlier layout: converted to the compact one | version 1: converted to 2 |
+| 0.1.0-preview.5 | the same, with facts and conversations in the file | version 1 with facts version 1: both converted |
+| 0.1.0-preview.6 | version 2, earlier layout, keyword index in the file or in memory, optionally protected values: converted | version 2, current |
+| this engine | version 2, compact layout | version 2 |
 
-`SqliteIndexStore.OpenCoreAsync` reads `user_version` and compares it with `SchemaVersion`. `IndexStoreBase.OpenAsync` turns
-`StoreOpenMode.ReadOnly` into `StoreUpgradePolicy.NoUpgrades`; the default is `ReadWrite` with `AllowUpgrades`.
+The test projects of both stores hold an index written by these engines (`OldFormats`, made with
+[tools/old-format-fixtures](../../tools/old-format-fixtures/README.md)) and check that everything is there after the upgrade.
 
-| The file | `AllowUpgrades` (default) | `NoUpgrades` or read-only |
+## What an open reports
+
+| The index | `AllowUpgrades` (default) | `NoUpgrades` or read-only |
 |---|---|---|
 | does not exist | created | `StoreSchemaMissing` |
-| version 0 | the tables are created; tables with the engine's names are dropped first | `StoreSchemaMissing` |
-| version 1 (older) | `BeforeReset` is called when the host set it, then the content is **discarded**; `WasReset` | `StoreSchemaOutdated`, unchanged |
-| version 2 | opened | opened |
-| version 3 or later | `StoreSchemaNewer`, unchanged | `StoreSchemaNewer`, unchanged |
+| older version | converted: `StoreInfo.UpgradedFromSchemaVersion`, the event `StoreUpgraded` | `StoreSchemaOutdated`, unchanged |
+| SQLite version 2, earlier layout | converted: `UpgradedFromSchemaVersion` = 2, `StoreUpgraded` | opened as it is |
+| current | opened | opened |
+| newer version | `StoreSchemaNewer`, unchanged | `StoreSchemaNewer`, unchanged |
+| older version that is damaged | reset: `StoreInfo.WasReset`, the event `IndexReset` | `StoreSchemaOutdated`, unchanged |
 
-The reset (`SqliteSchema.ResetIfOlderAsync`) runs in one transaction under the write lock, so of several processes only the first one resets. It drops
-the index, keyword, graph and fact tables and the meta values. It keeps the collection generations (raised by one) and the last passage id, because
-open vector indexes compare them, and it writes a new instance id (`PreviousInstanceId` has the old one). Conversations and the run journal in the
-same file stay.
+`WasReset` and `IndexReset` mean that content is gone; an upgrade never sets them. A host that keeps a record of what it has indexed need not do
+anything after an upgrade.
 
-`PostgreSqlIndexStore` follows the same rules. It has no `BeforeReset`.
+## How a conversion runs
 
-## Why a default open of an old file reports `RebuildRequired = false`
-
-`RebuildRequired` answers one question: *is there content that another engine format built?* It does not answer *was content lost?*
-
-1. `EngineStoreOpener.OpenAsync` opens the store with the default `AllowUpgrades`.
-2. The store finds an older schema version and discards the content. The stored format fingerprint is a property of the index, so it goes too.
-3. The store returns `WasReset = true` and no fingerprint. The opener raises the event `IndexReset`, when it was given an event sink.
-4. A writable store without a fingerprint gets the engine's, and the result is `RebuildRequired = false`: the index is empty and current, and
-   nothing in it is of another format.
-
-`IndexEngine.RebuildRequired` and the host status take their value from this result, so they are false as well, and index runs are not blocked.
-`SqliteEngineEventTests.A_file_of_an_older_schema_is_reset_and_raises_IndexReset_once` fixes this behaviour.
-
-`RebuildRequired = true` is the other case: the schema version is current and the fingerprint differs. The content stays and searches work, index
-runs fail with `StoreRebuildRequired` until `IndexEngine.RebuildAsync`.
-
-**What a host has to do with this today.** A schema reset shows only as `StoreInfo.WasReset` (`EngineStoreOpenResult.Info`) and the `IndexReset`
-event. A host that feeds the index from its own record of what changed has to watch one of them and send everything again. A host that must not lose
-the content opens with `NoUpgrades` first, or sets `SqliteIndexStore.BeforeReset` and keeps a copy.
-
-The introduction of the [changelog](../../CHANGELOG.md) says that for a change of the index format "the store reports `RebuildRequired`". That is true
-for a change of the engine format, not for a change of a schema version.
+- It runs under the write lock in one transaction. When it fails or is interrupted (an error, a full disk, a process that ends), the index is as it
+  was, and the next open tries again. Of several stores that open the same index together, one converts it.
+- It copies with SQL inside the database. SQLite builds the keyword index again from the passages; PostgreSQL copies the words of the keyword
+  index with the passages. Both need free space of about the size of the index while they run.
+- It takes longer than a normal open on a large index. In PostgreSQL other processes wait at most `WriteLockTimeout` for the write lock, so their
+  open or write can fail while a conversion runs and succeeds when tried again.
+- SQLite version 1 must be converted before the engine can use it: a failure fails the open. The earlier layout of version 2 works as it is: when
+  the conversion cannot run (another writer, a full disk), the store opens the file as it is, reports no upgrade, and a later open tries again.
+  After it the file is compacted (`VACUUM`); when that fails, later writes use the free pages.
+- PostgreSQL builds approximate (HNSW) vector indexes only in `MaintainVectorIndexAsync`. A converted index has none until the next call; until
+  then vector searches are exact.
+- The old PostgreSQL tables (names that end in `_1`) are emptied and stay in the schema. A process with an older engine must not use the schema any
+  more: it refuses the index (`StoreSchemaNewer`), and what an already open store of it writes into the old tables is not read by anyone.
+- A sealed edition is never written, because its signature covers its layout. An edition of an earlier layout of the current version is read as it
+  is.
 
 ## Two layouts under SQLite version 2
 
-Files created after 0.1.0-preview.6 keep the vectors in a table with row ids and a keyword index without a copy of the text. Older files keep their
-layout and are not converted; the statements of the store work on both. `SqliteSchema.IsUnchangedAsync` accepts either. Engines up to preview.6 read
-and write a new file, but refuse a sealed edition made from one (`StoreDamaged`).
+Files created after 0.1.0-preview.6 keep the vectors in a table with row ids and a keyword index without a copy of the text. Older files are
+converted to this layout; the statements of the store work on both, so a store that may not upgrade reads them as they are.
+`SqliteSchema.IsUnchangedAsync` accepts either. Engines up to preview.6 read and write the new layout, but refuse a sealed edition made from one
+(`StoreDamaged`).
 
 So a change of the layout does not always need a new version. It needs one when an engine that knows only one of the two layouts would read or write
 wrong data in the other.
@@ -81,24 +85,23 @@ First decide which case it is:
 | Change | What to do |
 |---|---|
 | New tables that older engines can ignore, such as the facts | a version of their own; do not raise `SchemaVersion` |
-| Another layout that older engines read and write correctly | no new version; accept both layouts, test each with the statements of the released engine |
-| The same tables, but content built in another way | raise `EngineFormat.Current`: `RebuildRequired`, nothing is deleted |
-| Older engines would read or write wrong data | raise `SchemaVersion` of the store: every index is discarded and built again |
+| Another layout that older engines read and write correctly | no new version; accept both layouts and convert the earlier one |
+| The same tables, but content built in another way | raise `EngineFormat.Current`: `RebuildRequired`. A rebuild computes vectors again, so this needs a decision of the owner |
+| Older engines would read or write wrong data | raise `SchemaVersion` of the store and write the conversion from every earlier version |
 
 For a new `SchemaVersion`:
 
 1. Raise the constant and say in its documentation comment what the version is for. SQLite and PostgreSQL have their own.
-2. Create the new layout, and keep the reset complete: every table of every earlier version is dropped or emptied (`SqliteSchema.Tables`;
-   PostgreSQL keeps a list of the tables of version 1). Keep what outlives a reset: generations and passage ids.
-3. Update what checks a file exactly: `SqliteSchema.IsUnchangedAsync` and the allowed objects of `EditionContent`. Editions of the old version are
-   refused, so publishers seal them again, and readers and publishers are updated together.
-4. Note that an older engine refuses the new index (`StoreSchemaNewer`), so every process that shares it is updated together. A rollback to the
-   older engine needs the copy from before, or a new index.
-5. Test: an old file with `NoUpgrades` fails and is unchanged; with `AllowUpgrades` it is reset once, also with several stores at the same time;
-   a newer file is refused; the store contract tests pass (`MarkSchemaOutdatedAsync` of the store factory).
-6. Say in the [changelog](../../CHANGELOG.md), under "Index rebuild required", which indexes are affected, what is lost (passages, vectors, facts,
-   meta values), what a host has to watch (`WasReset`) and what an older engine does. Update [API compatibility](../API-COMPATIBILITY.md) if the
-   statement there no longer fits.
+2. Write the conversion (`SqliteSchema.Upgrade.cs`, `PostgreSqlSchema.Upgrade.cs`) from **every** earlier version, in the transaction of the update,
+   without calling a model or a source. Keep ids and generations. Keep the reset of a damaged index complete.
+3. A new version of the facts needs a conversion of the earlier facts too.
+4. Update what checks a file exactly: `SqliteSchema.IsUnchangedAsync` and the allowed objects of `EditionContent`. Editions of an older version
+   cannot be converted: decide how they stay readable before the version is raised.
+5. Note that an older engine refuses the converted index (`StoreSchemaNewer`), so every process that shares it is updated together.
+6. Test: add a fixture of the version that was current before (`tools/old-format-fixtures`); everything is there after the upgrade; an old index
+   with `NoUpgrades` fails and is unchanged; an interrupted conversion leaves it unchanged; of several stores one converts it; a newer index is
+   refused; the store contract tests pass.
+7. Say in the [changelog](../../CHANGELOG.md) what is converted and what an older engine does.
 
 ## Conversations and the run journal are different
 
@@ -112,13 +115,7 @@ be shown. A change of this table therefore needs, in the same change:
 
 A change that only adds an index or a query needs no new name.
 
-## Open: the owner must decide the compatibility guarantee level
+## Not decided
 
-Nothing above is a promise to applications. **Not decided** (a product commitment, for the owner):
-
-- whether any range of versions of the engine is guaranteed to read an existing index;
-- whether an upgrade of an index may discard it, as today, or a conversion is ever provided;
-- whether stored conversations, which cannot be rebuilt, get a stronger guarantee than indexes;
-- how long in advance a change that discards content is announced, and in which releases (preview, minor, patch) it is allowed.
-
-Until then this page gives no answer to these questions.
+The guarantee above covers upgrades. Still open for the owner: whether an older engine is ever guaranteed to read an index that a newer one has
+converted, and what happens to stored conversations when their table gets a new layout (see above).

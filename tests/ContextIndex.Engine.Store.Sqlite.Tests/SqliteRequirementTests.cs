@@ -76,7 +76,7 @@ public sealed class SqliteRequirementTests : IAsyncDisposable
     {
         var path = _factory.PathOf("reset");
         var old = (await OpenAndCloseAsync(path)).InstanceId;
-        await ExecuteAsync(path, $"PRAGMA user_version = {SqliteIndexStore.SchemaVersion - 1};");
+        await ExecuteAsync(path, SqliteStoreFactory.MakeUnconvertible);
         var events = new RecordingEventSink();
         await using var store = new SqliteIndexStore(path);
         var info = (await EngineStoreOpener.OpenAsync(store, events: events, cancellationToken: Ct)).Info;

@@ -45,6 +45,7 @@ public static class EngineEventContract
         ["SchedulerPortFailed.ErrorCode"] = EventTextKind.EngineCode,
         ["EmbeddingSchedulerIssue.ErrorCode"] = EventTextKind.EngineCode,
         ["RebuildRequired.InstanceId"] = EventTextKind.EngineId,
+        ["StoreUpgraded.InstanceId"] = EventTextKind.EngineId,
         ["IndexReset.InstanceId"] = EventTextKind.EngineId,
         ["IndexReset.PreviousInstanceId"] = EventTextKind.EngineId,
         ["IndexingElsewhere.InstanceId"] = EventTextKind.EngineId,

@@ -10,6 +10,8 @@
     <RootNamespace>ContextIndex.Engine.Store.Sqlite.Tests</RootNamespace>
     <!-- xUnit1051: tests pass TestContext.Current.CancellationToken where it matters; not every call needs it. -->
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+    <!-- The content of tools/old-format-fixtures, also with the facts. -->
+    <DefineConstants>$(DefineConstants);FACTS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -30,6 +32,9 @@
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
     <!-- The invented JSON, CSV and JSON Lines documents of the structured chunking tests. -->
     <Compile Include="..\ContextIndex.Engine.Tests\Text\StructuredSamples.cs" LinkBase="Shared" />
+    <!-- Indexes written by earlier engines, and the content the upgraded ones must have. -->
+    <None Include="OldFormats\*.db" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\..\tools\old-format-fixtures\Content.cs" LinkBase="OldFormats" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

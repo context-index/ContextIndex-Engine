@@ -4,20 +4,26 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Changelog
 
-All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
-`RebuildRequired` and the host indexes again; nothing is migrated.
+All packages share one version. An index of an earlier version of a store is upgraded in place when it is opened: nothing is lost and nothing is
+indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine format is listed under "Index rebuild required": the store reports
+`RebuildRequired`.
 
 ## Unreleased
 
-New public API, no change of existing signatures. Only PostgreSQL indexes are built again.
+New public API, no change of existing signatures. No index is built again.
 
-### Index rebuild required
+### Index upgrades
 
-- **Every PostgreSQL index** (`ContextIndex.Engine.Store.PostgreSql`): `PostgreSqlIndexStore.SchemaVersion` is 2. The first `OpenAsync` that may
-  upgrade creates new tables and reports `WasReset`; the host indexes again. Nothing is migrated: passages, vectors, facts and meta values of the
-  old index are gone. The generation counters and the run journal stay. The old tables (`documents_1`, `chunks_1` and the others
-  that end in `_1`) are emptied and stay in the schema. An administrator can drop them, but not `run_journal_1`, which is still used. A process with an
-  older engine must not use the schema any more: it finds an empty index, or refuses to open it with `StoreSchemaNewer`. SQLite indexes are not affected.
+- **Every index of 0.1.0-preview.1 to preview.6 is upgraded in place** on the first `OpenAsync` that may upgrade (the default). Passages, vectors,
+  keyword index, facts, meta values, the store id, passage ids and generations stay; no document is read again and no embedding is computed again.
+  The store reports it: `StoreInfo.UpgradedFromSchemaVersion` and the new event `StoreUpgraded`. `WasReset` and `IndexReset` now mean only that the
+  content of a damaged index had to be discarded. `docs/design/STORE-MIGRATION-POLICY.md`.
+- PostgreSQL (`PostgreSqlIndexStore.SchemaVersion` is 2): the rows of preview.1 to preview.5 are copied into new tables. The old tables
+  (`documents_1`, `chunks_1` and the others that end in `_1`) are emptied and stay in the schema. An administrator can drop them, but not
+  `run_journal_1`, which is still used. A process with an older engine must not use the schema any more: it refuses it with `StoreSchemaNewer`.
+  Approximate vector indexes are built again by the next `MaintainVectorIndexAsync`; until then searches are exact.
+- SQLite (`SchemaVersion` stays 2): a file with the earlier layout is converted to the smaller one described below. Engines of preview.6 and earlier
+  still read and write it.
 
 ### Changes
 
@@ -41,7 +47,7 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - Smaller SQLite index files (`ContextIndex.Engine.Store.Sqlite`): a new file holds the text of a passage once less, because the keyword index reads
   it from the passages, and a vector no longer takes pages of its own. A file of documentation is 42 % smaller with 384 dimensions, 23 % with
   768 and 19 % with 1,024 (`docs/MEASUREMENTS.md`, "Size of a SQLite index"). Search results and scores are the same. Nothing is rebuilt: an existing file
-  keeps its layout and works as before, and gets smaller only when its content is indexed into a new file. Engines of 0.1.0-preview.6 and earlier read and
+  is converted when it is opened (see "Index upgrades"). Engines of 0.1.0-preview.6 and earlier read and
   write a new file too, but refuse a sealed edition made from one (`StoreDamaged`; `EditionVerifier` reports `ContentChanged`): update the
   readers of editions before their publisher.
 - Many collections in one PostgreSQL schema (`ContextIndex.Engine.Store.PostgreSql`): writes to different collections run at the same time. Only writes

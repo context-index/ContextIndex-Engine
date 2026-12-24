@@ -10,14 +10,15 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite;
 
 /// <summary>
-/// The schema of <see cref="SqliteIndexStore"/>. Indexes are rebuilt, never migrated: an older schema is dropped and recreated.
+/// The schema of <see cref="SqliteIndexStore"/>. An older file is converted in place when it is opened (SqliteSchema.Upgrade.cs); it is
+/// dropped and recreated only when its content cannot be converted.
 /// <para>
 /// Version <see cref="SqliteIndexStore.SchemaVersion"/> has two layouts of the vectors and of the keyword index. Files are created with the
-/// compact one. Files of 0.1.0-preview.6 and earlier keep theirs until they are built again. The statements of the store are the same for
-/// both, also those of the earlier engines, so neither a reset nor a new version is needed.
+/// compact one, and those of 0.1.0-preview.6 and earlier are converted to it. The statements of the store are the same for both, also those
+/// of the earlier engines, so no new version is needed, and a store that may not upgrade works with the earlier layout.
 /// </para>
 /// </summary>
-internal static class SqliteSchema
+internal static partial class SqliteSchema
 {
     /// <summary>
     /// Property with a random id written whenever the schema is created (public as <c>StoreInfo.InstanceId</c>): it tells the content before a reset from the content after
@@ -77,8 +78,25 @@ internal static class SqliteSchema
             PRIMARY KEY(chunk_id, model)) WITHOUT ROWID;
         """;
 
+    /// <summary>The passages: a table of its own, because the upgrade of version 1 creates it again.</summary>
+    private const string CreateChunks = """
+        CREATE TABLE chunks(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            document_id INTEGER NOT NULL,
+            ordinal INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            search_text TEXT,
+            text_hash TEXT NOT NULL,
+            line_start INTEGER,
+            line_end INTEGER,
+            heading_path TEXT,
+            page INTEGER,
+            UNIQUE(document_id, ordinal));
+        CREATE INDEX chunks_text_hash ON chunks(text_hash);
+        """;
+
     /// <summary>Everything but the table of the vectors and the keyword index, which differ between the two layouts.</summary>
-    private const string CreateTables = """
+    private const string CreateTables = $"""
         CREATE TABLE store_props(name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE generations(collection_id TEXT PRIMARY KEY, generation INTEGER NOT NULL) WITHOUT ROWID;
@@ -103,19 +121,7 @@ internal static class SqliteSchema
             seen_run INTEGER NOT NULL DEFAULT 0,
             UNIQUE(collection_id, source_id, doc_key));
         CREATE INDEX documents_collection_kind ON documents(collection_id, kind);
-        CREATE TABLE chunks(
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            document_id INTEGER NOT NULL,
-            ordinal INTEGER NOT NULL,
-            text TEXT NOT NULL,
-            search_text TEXT,
-            text_hash TEXT NOT NULL,
-            line_start INTEGER,
-            line_end INTEGER,
-            heading_path TEXT,
-            page INTEGER,
-            UNIQUE(document_id, ordinal));
-        CREATE INDEX chunks_text_hash ON chunks(text_hash);
+        {CreateChunks}
         CREATE TABLE graph_nodes(
             collection_id TEXT NOT NULL,
             node_id TEXT NOT NULL,
@@ -142,15 +148,17 @@ internal static class SqliteSchema
     ];
 
     /// <summary>
-    /// Drops every table of an older schema and creates the current one. Two counters continue, because vector indexes of other
+    /// Brings an older file to the current version. Content that this engine can convert stays as it is (<see cref="CanConvertAsync"/>);
+    /// otherwise every table is dropped and the current ones are created. After a drop two counters continue, because vector indexes of other
     /// open stores and processes still compare with them: generations rise by one, so none returns to a value from before the
     /// reset, and chunk ids are not reused, so an incremental refresh cannot keep an old vector under a new chunk's id.
-    /// The version is read under the write lock. Nothing is dropped when it is already current or newer: another store reset the
-    /// file first and may have written to it. <paramref name="beforeDrop"/> gets the version of older content before it goes; an exception
-    /// of it keeps the content. Returns the version that was found (0: no schema yet) and the instance id before the reset.
+    /// The version is read under the write lock. Nothing changes when it is already current or newer: another store updated the
+    /// file first and may have written to it. <paramref name="beforeDrop"/> gets the version of older content before it is dropped; an
+    /// exception of it keeps the content. <paramref name="beforeUpgradeCommit"/> runs when the content is converted and not yet committed; an
+    /// exception of it, like any other failure of the conversion, leaves the file as it was.
     /// </summary>
-    public static async Task<(long Found, string? PreviousInstanceId)> ResetIfOlderAsync(
-        SqliteConnection connection, Func<long, Task>? beforeDrop, CancellationToken cancellationToken)
+    public static async Task<SchemaUpdate> UpdateIfOlderAsync(
+        SqliteConnection connection, Func<long, Task>? beforeDrop, Func<Task>? beforeUpgradeCommit, CancellationToken cancellationToken)
     {
         // journal_mode cannot change inside a transaction: set it first.
         await connection.ExecuteAsync(new CommandDefinition("PRAGMA journal_mode = WAL;", cancellationToken: cancellationToken));
@@ -159,7 +167,18 @@ internal static class SqliteSchema
         var found = await connection.ExecuteScalarAsync<long>("PRAGMA user_version;", transaction: transaction);
         if (found >= SqliteIndexStore.SchemaVersion)
         {
-            return (found, null);
+            return new SchemaUpdate(found, Upgraded: false, PreviousInstanceId: null);
+        }
+        if (await CanConvertAsync(connection, transaction, found))
+        {
+            await ConvertVersion1Async(connection, transaction, cancellationToken);
+            await WriteVersionAsync(connection, transaction);
+            if (beforeUpgradeCommit is not null)
+            {
+                await beforeUpgradeCommit();
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return new SchemaUpdate(found, Upgraded: true, PreviousInstanceId: null);
         }
         if (found > 0 && beforeDrop is not null)
         {
@@ -196,20 +215,24 @@ internal static class SqliteSchema
         await connection.ExecuteAsync(
             "INSERT INTO store_props(name, value) VALUES(@name, @value);",
             new { name = InstanceProperty, value = Guid.NewGuid().ToString("N") }, transaction);
-        await connection.ExecuteAsync($"PRAGMA user_version = {SqliteIndexStore.SchemaVersion};", transaction: transaction);
+        await WriteVersionAsync(connection, transaction);
         await transaction.CommitAsync(cancellationToken);
-        return (found, previousInstanceId);
+        return new SchemaUpdate(found, Upgraded: false, previousInstanceId);
     }
+
+    private static Task WriteVersionAsync(SqliteConnection connection, SqliteTransaction transaction) =>
+        connection.ExecuteAsync($"PRAGMA user_version = {SqliteIndexStore.SchemaVersion};", transaction: transaction);
 
     /// <summary>
     /// Whether the file has exactly this schema, in either layout. A schema is code: a view, a computed column or an index with an expression in a file from
     /// elsewhere would run inside the queries of the store. Further tables and their plain indexes may exist; the store never reads them.
     /// </summary>
-    public static async Task<bool> IsUnchangedAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    public static async Task<bool> IsUnchangedAsync(
+        SqliteConnection connection, CancellationToken cancellationToken, SqliteTransaction? transaction = null)
     {
         // The tables of the facts are not in every index. Those of a newer engine are further tables: nothing here reads them.
         // An index whose keyword index is in memory has no table for it.
-        var found = await ReadAsync(connection, cancellationToken);
+        var found = await ReadAsync(connection, transaction, cancellationToken);
         // The definitions of the file only choose between the two layouts of the engine; the comparison below is exact.
         var keywords = found.FirstOrDefault(o => o.Name == "chunks_fts");
         var create = CreateTables
@@ -217,7 +240,7 @@ internal static class SqliteSchema
                 ? CreateEmbeddingsWithoutRowIds : CreateEmbeddings)
             + CreateVectorIndex
             + (keywords is null ? "" : keywords.Sql.Contains("chunk_search", StringComparison.Ordinal) ? CreateKeywordIndex : CreateKeywordIndexWithText)
-            + (await SqliteFactSchema.ReadLayoutAsync(connection, null, cancellationToken) == FactLayout.Current ? SqliteFactSchema.Create : "");
+            + (await SqliteFactSchema.ReadLayoutAsync(connection, transaction, cancellationToken) == FactLayout.Current ? SqliteFactSchema.Create : "");
         if (!Expected.TryGetValue(create, out var expected))
         {
             Expected[create] = expected = await ReadExpectedAsync(create, cancellationToken);
@@ -263,13 +286,14 @@ internal static class SqliteSchema
         await using var connection = new SqliteConnection("Data Source=:memory:;Pooling=False");
         await connection.OpenAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(create, cancellationToken: cancellationToken));
-        return await ReadAsync(connection, cancellationToken);
+        return await ReadAsync(connection, null, cancellationToken);
     }
 
-    private static async Task<HashSet<SchemaObject>> ReadAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    private static async Task<HashSet<SchemaObject>> ReadAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, CancellationToken cancellationToken)
     {
         var objects = await connection.QueryAsync<(string Type, string Name, string Table, string? Sql)>(new CommandDefinition(
-            "SELECT type, name, tbl_name, sql FROM main.sqlite_master;", cancellationToken: cancellationToken));
+            "SELECT type, name, tbl_name, sql FROM main.sqlite_master;", transaction: transaction, cancellationToken: cancellationToken));
         // The line breaks in the text are those of the computer that built the package.
         return [.. objects.Select(o => new SchemaObject(
             o.Type, o.Name, o.Table, string.Join(' ', (o.Sql ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))))];

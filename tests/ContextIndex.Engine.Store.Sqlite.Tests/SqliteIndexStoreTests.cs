@@ -349,7 +349,11 @@ public sealed class SqliteIndexStoreTests : IAsyncDisposable
     private async Task<string> CreateOutdatedAsync(string name)
     {
         var path = await CreateWithDocumentAsync(name);
-        await WriteUserVersionAsync(path, SqliteIndexStore.SchemaVersion - 1);
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        await connection.OpenAsync(Ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = SqliteStoreFactory.MakeUnconvertible;
+        await command.ExecuteNonQueryAsync(Ct);
         return path;
     }
 

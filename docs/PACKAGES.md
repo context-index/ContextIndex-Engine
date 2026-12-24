@@ -256,8 +256,9 @@ the collection id as always; calls such as `ListDocumentsAsync` need the id of `
 **Several collections in one store.** Each collection records its own format (`engine.collection.<id>.versions` in the store's meta). The store
 counts as rebuilt when all collections set in the engine are.
 
-**Not covered:** a change of the database schema. `SqliteIndexStore` still empties an index with an older schema when it opens it
-(`IndexReset`), so there is no old version to search during that rebuild. `SqliteIndexStore.BeforeReset` lets the host keep a copy first.
+**A change of the database schema needs no rebuild.** The stores upgrade an older index in place when they open it, without loss and without
+embedding anything again (`StoreInfo.UpgradedFromSchemaVersion`, the event `StoreUpgraded`;
+[Store schema changes](design/STORE-MIGRATION-POLICY.md)).
 
 ## Indexing a collection
 
@@ -2646,9 +2647,9 @@ var protecting = new ValueProtectingIndexStore(store, codec)
 - **`SecureDelete`** sets `PRAGMA secure_delete` and the same setting of the keyword index. Older pages can stay in the write-ahead log until the last
   connection closes, and a drive keeps its own copies: use disk encryption as well. The side files (`SqliteRunJournal`,
   `SqliteConversationStore`) do not have these options.
-- **`BeforeReset`** runs before an index of an older schema version is emptied, while the write lock is held. `CopyToAsync` writes one complete file and
-  never replaces one. When the callback throws, the index stays as it is and the open fails with that exception. The copy is as protected as the
-  index was. Open it with the version of the engine that wrote it: this one would empty it as well.
+- **`BeforeReset`** runs before a damaged index of an older schema version is emptied, while the write lock is held; an index that can be upgraded
+  is upgraded and nothing is emptied. `CopyToAsync` writes one complete file and never replaces one. When the callback throws, the index stays as it
+  is and the open fails with that exception. The copy is as protected as the index was.
 - **A codec of your own** can implement `Protect` and `Unprotect` with a context (`vector:<model>`, `meta:<name>`, `document-key`) and bind it, so
   that a value copied to another place is refused. The default implementations ignore the context.
 
@@ -2890,7 +2891,7 @@ id, a computer name as lease holder) gives the engine opaque ids, or maps them i
 | Where | Events |
 |---|---|
 | `SqliteIndexStore.Events`, `PostgreSqlIndexStore.Events` | `FactSetsDiscarded` (why the stored facts of a collection were dropped) |
-| `EngineBuilder.UseEvents`, `IndexBuilder.UseEvents`, `IndexRunnerOptions.Events` | `StageMeasured` per stage of a run, then one `IndexRunFinished` (run id, state, wall time, `RunCounts`, reason code); `StageMeasured` per search; `RebuildRequired`, `IndexReset`, `StoreFeatureUnavailable`, `IndexingElsewhere`, `RebuildProgress`, `IndexSwapped` |
+| `EngineBuilder.UseEvents`, `IndexBuilder.UseEvents`, `IndexRunnerOptions.Events` | `StageMeasured` per stage of a run, then one `IndexRunFinished` (run id, state, wall time, `RunCounts`, reason code); `StageMeasured` per search; `RebuildRequired`, `StoreUpgraded`, `IndexReset`, `StoreFeatureUnavailable`, `IndexingElsewhere`, `RebuildProgress`, `IndexSwapped` |
 | `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed, device lost). The devices of a pool count as one load. `EmbeddingLibraryChecked` before a provider library is loaded for a device (kind of the device, telemetry of the library) |
 | `EmbeddingDispatcherOptions.Events`; `CollectionEmbedderOptions.Events` with a scheduler, so also the events of the engine | `EmbeddingDeviceMeasured` per device and run (passages, tokens, busy time, state) and `EmbeddingSchedulerIssue` |
 | `LlamaCppModelOptions.Events` | the same two for the weights of a chat model (`ModelKind.Chat`) |

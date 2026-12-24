@@ -1,4 +1,23 @@
 #nullable enable
+ContextIndex.Engine.Events.StoreUpgraded
+ContextIndex.Engine.Events.StoreUpgraded.FromSchemaVersion.get -> int
+ContextIndex.Engine.Events.StoreUpgraded.FromSchemaVersion.init -> void
+ContextIndex.Engine.Events.StoreUpgraded.InstanceId.get -> string?
+ContextIndex.Engine.Events.StoreUpgraded.InstanceId.init -> void
+ContextIndex.Engine.Events.StoreUpgraded.SchemaVersion.get -> int
+ContextIndex.Engine.Events.StoreUpgraded.SchemaVersion.init -> void
+ContextIndex.Engine.Events.StoreUpgraded.StoreUpgraded(int FromSchemaVersion, int SchemaVersion) -> void
+ContextIndex.Engine.Events.StoreUpgraded.Deconstruct(out int FromSchemaVersion, out int SchemaVersion) -> void
+ContextIndex.Engine.Events.StoreUpgraded.Equals(ContextIndex.Engine.Events.StoreUpgraded? other) -> bool
+override ContextIndex.Engine.Events.StoreUpgraded.<Clone>$() -> ContextIndex.Engine.Events.StoreUpgraded!
+override ContextIndex.Engine.Events.StoreUpgraded.Equals(object? obj) -> bool
+override ContextIndex.Engine.Events.StoreUpgraded.GetHashCode() -> int
+override ContextIndex.Engine.Events.StoreUpgraded.ToString() -> string!
+override sealed ContextIndex.Engine.Events.StoreUpgraded.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+static ContextIndex.Engine.Events.StoreUpgraded.operator !=(ContextIndex.Engine.Events.StoreUpgraded? left, ContextIndex.Engine.Events.StoreUpgraded? right) -> bool
+static ContextIndex.Engine.Events.StoreUpgraded.operator ==(ContextIndex.Engine.Events.StoreUpgraded? left, ContextIndex.Engine.Events.StoreUpgraded? right) -> bool
+ContextIndex.Engine.Storage.StoreInfo.UpgradedFromSchemaVersion.get -> int?
+ContextIndex.Engine.Storage.StoreInfo.UpgradedFromSchemaVersion.init -> void
 const ContextIndex.Engine.EngineMessageCodes.FactInvalid = "FactInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.FactsFailed = "FactsFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.FactsOutdated = "FactsOutdated" -> string!

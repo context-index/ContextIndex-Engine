@@ -1,0 +1,35 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<!-- Writes index files and schemas in the layouts of earlier engines (the README says how). Not part of the solution: it compiles
+     against a published package (EngineVersion) or against the sources of an earlier commit (EngineSource), never against the sources
+     beside it. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>OldFormatFixtures</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <EngineVersion Condition="'$(EngineVersion)' == ''">0.1.0-preview.6</EngineVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(EngineSource)' != ''">
+    <DefineConstants>$(DefineConstants);SOURCES</DefineConstants>
+  </PropertyGroup>
+  <!-- What the earlier engine has. -->
+  <PropertyGroup Condition="'$(EngineSource)' == '' And ('$(EngineVersion)' == '0.1.0-preview.5' Or '$(EngineVersion)' == '0.1.0-preview.6')">
+    <DefineConstants>$(DefineConstants);FACTS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(EngineSource)' == '' And '$(EngineVersion)' == '0.1.0-preview.6'">
+    <DefineConstants>$(DefineConstants);OPTIONS_OF_PREVIEW6</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EngineSource)' == ''">
+    <PackageReference Include="ContextIndex.Engine.Store.Sqlite" Version="$(EngineVersion)" />
+    <PackageReference Include="ContextIndex.Engine.Store.PostgreSql" Version="$(EngineVersion)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EngineSource)' != ''">
+    <ProjectReference Include="$(EngineSource)/src/ContextIndex.Engine.Store.Sqlite/ContextIndex.Engine.Store.Sqlite.csproj" />
+    <Compile Remove="PostgreSqlFixture.cs" />
+  </ItemGroup>
+</Project>

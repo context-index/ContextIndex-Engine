@@ -10,6 +10,8 @@
     <RootNamespace>ContextIndex.Engine.Store.PostgreSql.Tests</RootNamespace>
     <!-- xUnit1051: tests pass TestContext.Current.CancellationToken where it matters; not every call needs it. -->
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+    <!-- The content of tools/old-format-fixtures, also with the facts. -->
+    <DefineConstants>$(DefineConstants);FACTS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -25,6 +27,9 @@
   <ItemGroup>
     <!-- The closure reader of the repository's own architecture tests (not part of the Testing package). -->
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <!-- Indexes written by earlier engines, and the content the upgraded ones must have. -->
+    <None Include="OldFormats\*.sql" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\..\tools\old-format-fixtures\Content.cs" LinkBase="OldFormats" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

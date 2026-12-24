@@ -34,7 +34,7 @@ public sealed class SqliteIndexSizeTests : IAsyncDisposable
     [InlineData(1024, 0.90)]
     public async Task A_new_index_is_smaller_than_one_of_the_earlier_layout(int dimensions, double atMost)
     {
-        var earlier = await WriteAsync(await EarlierLayoutAsync("earlier"), dimensions);
+        var earlier = await WriteAsync(await EarlierLayoutAsync("earlier"), dimensions, StoreUpgradePolicy.NoUpgrades);
         var compact = await WriteAsync(_factory.PathOf("compact"), dimensions);
 
         var ratio = (double)compact.Bytes / earlier.Bytes;
@@ -51,9 +51,11 @@ public sealed class SqliteIndexSizeTests : IAsyncDisposable
         var results = new List<string>[2];
         for (var i = 0; i < paths.Length; i++)
         {
-            await WriteAsync(paths[i], dimensions: 8);
+            // The first file keeps the earlier layout only for a store that may not upgrade it.
+            var policy = i == 0 ? StoreUpgradePolicy.NoUpgrades : StoreUpgradePolicy.AllowUpgrades;
+            await WriteAsync(paths[i], dimensions: 8, policy);
             await using var store = new SqliteIndexStore(paths[i]);
-            await store.OpenAsync(cancellationToken: Ct);
+            await store.OpenAsync(policy: policy, cancellationToken: Ct);
             // Other text for some documents, without search text for one, and others gone.
             var random = new Random(11);
             await store.UpsertDocumentsAsync([.. Enumerable.Range(0, 30).Select(d => Document(d, Text(random)))], Ct);
@@ -88,20 +90,21 @@ public sealed class SqliteIndexSizeTests : IAsyncDisposable
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Preview3", "index.db"), path);
         File.SetAttributes(path, FileAttributes.Normal);
         await using var store = new SqliteIndexStore(path);
-        await store.OpenAsync(cancellationToken: Ct);
+        await store.OpenAsync(policy: StoreUpgradePolicy.NoUpgrades, cancellationToken: Ct);
         await store.DeleteCollectionAsync("c", Ct);
         return path;
     }
 
     /// <summary>The same generated documents, cut and prepared as the index pipeline does it, each passage with a vector.</summary>
-    private static async Task<(long Bytes, int Chunks, long TextBytes)> WriteAsync(string path, int dimensions)
+    private static async Task<(long Bytes, int Chunks, long TextBytes)> WriteAsync(
+        string path, int dimensions, StoreUpgradePolicy policy = StoreUpgradePolicy.AllowUpgrades)
     {
         var chunks = 0;
         var textBytes = 0L;
         var random = new Random(7);
         await using (var store = new SqliteIndexStore(path))
         {
-            await store.OpenAsync(cancellationToken: Ct);
+            await store.OpenAsync(policy: policy, cancellationToken: Ct);
             var documents = Enumerable.Range(0, Documents).Select(d => Document(d, Text(random))).ToList();
             await store.UpsertDocumentsAsync(documents, Ct);
             chunks = documents.Sum(document => document.Chunks.Count);

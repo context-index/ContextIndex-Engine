@@ -12,15 +12,17 @@ namespace ContextIndex.Engine.Store.PostgreSql;
 /// The tables of one index, all in one schema. <c>store_props</c>, <c>generations</c> and the sequence <c>chunk_ids</c> keep their names
 /// for ever: every engine version reads the schema version there, and both counters continue over a reset. The names of all other
 /// tables end in the schema version: an engine with a newer schema creates its own tables, so a reset never waits for a reader of
-/// the old ones. Indexes are rebuilt, never migrated.
+/// the old ones. An older version is converted into the new tables when it can be (PostgreSqlSchema.Upgrade.cs), and discarded otherwise.
 /// </summary>
-internal sealed class PostgreSqlSchema
+internal sealed partial class PostgreSqlSchema
 {
     public const string VersionProperty = "schema_version";
     public const string InstanceProperty = "instance_id";
     public const string FormatProperty = "format_fingerprint";
 
-    /// <summary>The tables of version 1 that hold content. A reset empties them, or the old text would stay in the database.</summary>
+    /// <summary>
+    /// The tables of version 1 that hold content. A conversion and a reset empty them, or the old text would stay in the database.
+    /// </summary>
     private static readonly string[] s_tablesOfVersion1 =
     [
         "embeddings_1", "chunks_1", "documents_1", "models_1", "sweep_runs_1", "meta_1", "graph_nodes_1", "graph_edges_1",
@@ -140,18 +142,23 @@ internal sealed class PostgreSqlSchema
     }
 
     /// <summary>
-    /// Creates the current tables, or empties them when an index with an older version is there. Two counters continue, because vector
+    /// Creates the current tables, or brings an index with an older version to them. Content that can be converted stays, with its ids and
+    /// generations (<see cref="CanConvertAsync"/>). Otherwise the tables are emptied, and two counters continue, because vector
     /// indexes of other open stores and processes still compare with them: generations rise by one and chunk ids are not reused.
-    /// The caller holds the write lock alone. Returns the version that was found and the instance id before the reset; a current or
-    /// newer index is left alone (another store reset it first).
+    /// The caller holds the write lock alone. A current or newer index is left alone (another store updated it first).
     /// </summary>
-    public async Task<(int? Found, string? PreviousInstanceId)> ResetIfOlderAsync(
-        NpgsqlConnection connection, CancellationToken cancellationToken)
+    public async Task<SchemaUpdate> UpdateIfOlderAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         var found = await ReadVersionAsync(connection, cancellationToken);
         if (found >= PostgreSqlIndexStore.SchemaVersion)
         {
-            return (found, null);
+            return new SchemaUpdate(found, Upgraded: false, PreviousInstanceId: null);
+        }
+        if (await CanConvertAsync(connection, found, cancellationToken))
+        {
+            await ConvertVersion1Async(connection, cancellationToken);
+            await WriteVersionAsync(connection, cancellationToken);
+            return new SchemaUpdate(found, Upgraded: true, PreviousInstanceId: null);
         }
         string? previousInstanceId = null;
         if (found is null)
@@ -189,10 +196,12 @@ internal sealed class PostgreSqlSchema
                 }
             }
         }
-        await WritePropertyAsync(
-            connection, VersionProperty, PostgreSqlIndexStore.SchemaVersion.ToString(CultureInfo.InvariantCulture), cancellationToken);
-        return (found, previousInstanceId);
+        await WriteVersionAsync(connection, cancellationToken);
+        return new SchemaUpdate(found, Upgraded: false, previousInstanceId);
     }
+
+    private Task WriteVersionAsync(NpgsqlConnection connection, CancellationToken cancellationToken) => WritePropertyAsync(
+        connection, VersionProperty, PostgreSqlIndexStore.SchemaVersion.ToString(CultureInfo.InvariantCulture), cancellationToken);
 
     /// <summary>
     /// Whether a table or index of this schema exists. Reads the catalog itself: to_regclass answers from a cache of the session that a

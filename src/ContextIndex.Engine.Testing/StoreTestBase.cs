@@ -16,8 +16,8 @@ public interface IStoreFactory : IAsyncDisposable
     IndexStoreBase Create(string storage);
 
     /// <summary>
-    /// Makes the stored schema look outdated, so that the next open with <see cref="StoreUpgradePolicy.AllowUpgrades"/> resets the
-    /// storage. Stores on the storage may be open. Returns false when the storage cannot be reset (the reset tests then do nothing).
+    /// Makes the stored schema look outdated in a way the store cannot convert, so that the next open with
+    /// <see cref="StoreUpgradePolicy.AllowUpgrades"/> resets the storage. Stores on the storage may be open. Returns false when the storage cannot be reset (the reset tests then do nothing).
     /// </summary>
     ValueTask<bool> MarkSchemaOutdatedAsync(string storage, CancellationToken cancellationToken) => ValueTask.FromResult(false);
 

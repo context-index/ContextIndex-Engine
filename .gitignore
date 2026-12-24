@@ -27,6 +27,7 @@ local-feed/
 *.db-shm
 *.db-wal
 !tests/**/Preview3/*.db
+!tests/**/OldFormats/*.db
 *.sqlite
 # ... but not the folders of the SQLite store and its tests (Git matches case-insensitively on Windows).
 !src/ContextIndex.Engine.Store.Sqlite/

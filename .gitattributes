@@ -14,6 +14,9 @@
 *.pdf binary
 *.onnx binary
 tests/**/Preview3/*.db binary
+tests/**/OldFormats/*.db binary
+# The text of the passages has line breaks, which must stay as written.
+tests/**/OldFormats/*.sql text eol=lf
 # The same bytes on every system, so that applications can compare their copy.
 tests/ContextIndex.Engine.Embeddings.Onnx.Tests/ReferenceData/*.json text eol=lf
 scripts/git-hooks/* text eol=lf

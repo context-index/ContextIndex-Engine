@@ -24,13 +24,20 @@ public sealed class SqliteStoreFactory : IStoreFactory
 
     public IndexStoreBase Create(string storage) => new SqliteIndexStore(PathOf(storage));
 
+    /// <summary>
+    /// Turns a file into one of an older version that the engine cannot convert, so that it has to reset it: a column that the conversion
+    /// copies has another name.
+    /// </summary>
+    public static string MakeUnconvertible { get; } =
+        $"PRAGMA user_version = {SqliteIndexStore.SchemaVersion - 1}; ALTER TABLE graph_edges RENAME COLUMN kind TO unknown;";
+
     public async ValueTask<bool> MarkSchemaOutdatedAsync(string storage, CancellationToken cancellationToken)
     {
         await using var connection = new SqliteConnection(
             new SqliteConnectionStringBuilder { DataSource = PathOf(storage), Pooling = false }.ToString());
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = $"PRAGMA user_version = {SqliteIndexStore.SchemaVersion - 1};";
+        command.CommandText = MakeUnconvertible;
         await command.ExecuteNonQueryAsync(cancellationToken);
         return true;
     }

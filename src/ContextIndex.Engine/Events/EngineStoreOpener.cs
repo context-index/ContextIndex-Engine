@@ -10,8 +10,9 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Events;
 
 /// <summary>
-/// The version of everything that shapes stored content (chunker, keyword text, extraction, store schema).
-/// It is versioned apart from the packages; a change means old indexes are rebuilt, never migrated. The embedded text has its own version
+/// The version of everything that shapes stored content (chunker, keyword text, extraction).
+/// It is versioned apart from the packages; a change means old indexes are rebuilt from their documents (it is not a schema version, which
+/// the store converts in place). The embedded text has its own version
 /// (<see cref="Embeddings.EmbeddingText.Format"/>): a change of it needs new vectors, not a rebuild.
 /// </summary>
 public static class EngineFormat
@@ -39,7 +40,7 @@ public sealed record EngineStoreOpenOptions
 public sealed record EngineStoreOpenResult(StoreInfo Info, bool RebuildRequired);
 
 /// <summary>
-/// Opens a store the way the engine does: a reset schema raises <see cref="IndexReset"/>; a stored format different
+/// Opens a store the way the engine does: a converted one raises <see cref="StoreUpgraded"/>, a reset one <see cref="IndexReset"/>; a stored format different
 /// from the engine's raises <see cref="RebuildRequired"/> and changes nothing; a store without a format (new or just reset) gets the
 /// engine's format when it is writable.
 /// </summary>
@@ -56,6 +57,10 @@ public static class EngineStoreOpener
         options ??= new EngineStoreOpenOptions();
         ArgumentException.ThrowIfNullOrEmpty(options.EngineFormat, nameof(options));
         var info = await store.OpenAsync(options.Mode, options.Policy, cancellationToken);
+        if (info.UpgradedFromSchemaVersion is { } from)
+        {
+            events?.Publish(new StoreUpgraded(from, info.SchemaVersion) { InstanceId = info.InstanceId });
+        }
         if (info.WasReset)
         {
             events?.Publish(new IndexReset(info.SchemaVersion)
