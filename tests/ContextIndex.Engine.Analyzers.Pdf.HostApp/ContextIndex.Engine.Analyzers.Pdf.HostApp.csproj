@@ -4,18 +4,20 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- An application that is its own PDF helper (PdfHelperCommand.ThisApplication). HostAppTests starts it from its own output folder.
-       scripts/test-packaged-pdf-helper.sh publishes it as a single file and, with WithVelopack=true, packs it with Velopack. -->
+       scripts/test-packaged-pdf-helper.sh publishes it self-contained with Packaged=single-file and Packaged=velopack. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>ContextIndex.Engine.Analyzers.Pdf.HostApp</RootNamespace>
-    <DefineConstants Condition="'$(WithVelopack)' == 'true'">$(DefineConstants);VELOPACK</DefineConstants>
-    <!-- Set here and not on the command line, which would make the referenced PDF project self-contained too; it has no executable. -->
-    <SelfContained Condition="'$(Packaged)' == 'true'">true</SelfContained>
+    <DefineConstants Condition="'$(Packaged)' == 'velopack'">$(DefineConstants);VELOPACK</DefineConstants>
+    <!-- Set here and not on the command line, which would pass them to the referenced PDF project too; it has no executable and cannot be
+         published self-contained. -->
+    <SelfContained Condition="'$(Packaged)' != ''">true</SelfContained>
+    <PublishSingleFile Condition="'$(Packaged)' == 'single-file'">true</PublishSingleFile>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Pdf\ContextIndex.Engine.Analyzers.Pdf.csproj" />
   </ItemGroup>
-  <ItemGroup Condition="'$(WithVelopack)' == 'true'">
+  <ItemGroup Condition="'$(Packaged)' == 'velopack'">
     <PackageReference Include="Velopack" />
   </ItemGroup>
 </Project>

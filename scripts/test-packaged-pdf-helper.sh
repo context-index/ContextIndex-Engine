@@ -40,18 +40,19 @@ test_app() {
     --minimum-expected-tests 2 --fail-skips on
 }
 
+# publish <single-file|velopack> <output folder>
 publish() {
-  dotnet publish "$project" -c Release -r "$rid" -p:Packaged=true "$@"
+  dotnet publish "$project" -c Release -r "$rid" -p:Packaged="$1" -o "$2"
 }
 
 rm -rf "$work"
 
 echo "== single file"
-publish -p:PublishSingleFile=true -o "$work/single"
+publish single-file "$work/single"
 test_app "$work/single/$app$extension" ""
 
 echo "== Velopack $velopack"
-publish -p:WithVelopack=true -o "$work/folder"
+publish velopack "$work/folder"
 dotnet tool install vpk --version "$velopack" --tool-path "$work/vpk"
 case "$rid" in
   linux-*) options=(--icon docs/brand/icons/ContextIndex.Engine.Analyzers.Pdf.png) ;;
