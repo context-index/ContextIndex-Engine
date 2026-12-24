@@ -154,6 +154,14 @@ public sealed class NativeFolderTests : IDisposable
             (await RunAsync("folder=" + Pack, "choose=" + _folder, "open-gpu", "choose=", "open-gpu")).Take(7));
     }
 
+    /// <summary>The application adds the native libraries of the process at the end: there are none.</summary>
+    [Fact]
+    public async Task The_installed_graphics_processors_are_listed_without_a_native_library()
+    {
+        var output = await RunAsync("folder=" + Pack, "installed");
+        Assert.Equal([Ok, Ok], output.Where(line => !line.StartsWith("gpu ", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void Complete_builds_are_found_without_loading_them()
     {

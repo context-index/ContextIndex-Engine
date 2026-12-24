@@ -1500,8 +1500,8 @@ does not change, and answers to text go on.
 
 **Limits.**
 
-- Images: the path of a projector with letters other than ASCII is passed on by LLamaSharp as it is; whether llama.cpp opens it on Windows is
-  not tested. A model whose projector needs all tokens of an image in one batch (non-causal attention) can take images of at most 512 tokens.
+- Images: by their source code, LLamaSharp and llama.cpp open a projector whose path has letters other than ASCII on Windows too; this is not
+  tested. A model whose projector needs all tokens of an image in one batch (non-causal attention) can take images of at most 512 tokens.
   Tested with SmolVLM-256M-Instruct (Q8_0) on the processor only.
 - Tool calls in other formats are not read (Llama, Mistral, Gemma, Phi, models that write calls as XML). Such models get no tools.
 - A reasoning block is left out of the answer when it is written as `<think>...</think>` at the beginning. Other formats appear as text.
