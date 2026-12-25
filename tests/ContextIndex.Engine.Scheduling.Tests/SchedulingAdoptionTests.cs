@@ -221,8 +221,8 @@ public sealed class SchedulingAdoptionTests
         var store = new InMemoryScheduleStore();
         var clock = new ContextIndex.Engine.Testing.VirtualTimeProvider();
         var schedule = Plain("a") with { RescanInterval = TimeSpan.FromMinutes(60), RescanFromRunStart = fromStart };
+        // With an interval and no earlier run, a rescan is due at once.
         var first = new SchedulerHarness(options => options with { Store = store }, clock).Start(schedule);
-        first.Request("a");
         clock.Advance(TimeSpan.FromMinutes(20));
         first.Executor.Last.Complete();
         await first.StopAsync();
