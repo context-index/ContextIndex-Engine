@@ -208,7 +208,7 @@ internal sealed class MemoryKeywordIndex(Func<string, string?, string> readText)
         SqliteConnection memory, SqliteConnection source, SqliteTransaction? transaction, KeywordQuery query, IReadOnlyList<string> phrases,
         CancellationToken cancellationToken)
     {
-        var isFiltered = query.Filter.Kinds is not null || query.Filter.Languages is not null;
+        var isFiltered = query.Filter.Kinds is not null || query.Filter.Languages is not null || query.Filter.KeyPrefix is not null;
         await using var rank = Command(memory,
             "SELECT c.id, bm25(chunks_fts) AS score FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid JOIN scopes s ON s.id = c.scope " +
             "WHERE chunks_fts MATCH @q AND s.collection_id IN (SELECT value FROM json_each(@collections)) " +
@@ -250,7 +250,9 @@ internal sealed class MemoryKeywordIndex(Func<string, string?, string> readText)
             "SELECT c.id, c.document_id, d.source_id, d.doc_key, d.kind FROM chunks c JOIN documents d ON d.id = c.document_id " +
             "WHERE c.id IN (SELECT value FROM json_each(@ids))" +
             (filter.Kinds is null ? "" : " AND d.kind IN (SELECT value FROM json_each(@kinds))") +
-            (filter.Languages is null ? "" : " AND d.language IN (SELECT value FROM json_each(@languages))") + ";", transaction);
+            (filter.Languages is null ? "" : " AND d.language IN (SELECT value FROM json_each(@languages))") +
+            (filter.KeyPrefix is null ? "" : " AND substr(d.doc_key, 1, length(@keyPrefix)) = @keyPrefix") + ";", transaction);
+        command.Parameters.AddWithValue("@keyPrefix", filter.KeyPrefix ?? "");
         command.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(chunkIds, Json));
         command.Parameters.AddWithValue("@kinds", JsonSerializer.Serialize(filter.Kinds ?? [], Json));
         command.Parameters.AddWithValue("@languages", JsonSerializer.Serialize(filter.Languages ?? [], Json));

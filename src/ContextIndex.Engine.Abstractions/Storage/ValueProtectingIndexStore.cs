@@ -365,8 +365,26 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     protected internal override async ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(
         KeywordQuery query, CancellationToken cancellationToken)
     {
+        ThrowIfKeyPrefixIsProtected(query.Filter);
         var hits = await base.KeywordSearchCoreAsync(_memoryKeywords is null ? ProtectQuery(query) : query, cancellationToken);
         return Options.ProtectDocumentKeys ? [.. hits.Select(hit => hit with { DocumentKey = UnprotectKey(hit.DocumentKey) })] : hits;
+    }
+
+    /// <summary>A protected key begins with nothing of its plain text, so the inner store cannot filter by a prefix.</summary>
+    private void ThrowIfKeyPrefixIsProtected(SearchFilter filter)
+    {
+        if (filter.KeyPrefix is not null && Options.ProtectDocumentKeys)
+        {
+            throw new NotSupportedException("A key prefix cannot be searched when the document keys are protected.");
+        }
+    }
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
+        string collectionId, string keyPrefix, CancellationToken cancellationToken)
+    {
+        ThrowIfKeyPrefixIsProtected(new SearchFilter([collectionId]) { KeyPrefix = keyPrefix });
+        return base.FindDocumentIdsCoreAsync(collectionId, keyPrefix, cancellationToken);
     }
 
     /// <summary>
@@ -413,9 +431,13 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
 
     /// <summary>Not available with protected vectors: the inner store would rank cipher texts.</summary>
     protected internal override ValueTask<IReadOnlyList<VectorHit>> SearchVectorsCoreAsync(
-        VectorQuery query, CancellationToken cancellationToken) => Options.ProtectVectors
-        ? throw new StoreFeatureNotSupportedException(StoreFeature.VectorSearch)
-        : base.SearchVectorsCoreAsync(query, cancellationToken);
+        VectorQuery query, CancellationToken cancellationToken)
+    {
+        ThrowIfKeyPrefixIsProtected(query.Filter);
+        return Options.ProtectVectors
+            ? throw new StoreFeatureNotSupportedException(StoreFeature.VectorSearch)
+            : base.SearchVectorsCoreAsync(query, cancellationToken);
+    }
 
     /// <inheritdoc/>
     protected internal override async ValueTask<PendingChunkPage> GetPendingEmbeddingsPageCoreAsync(
@@ -483,6 +505,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     /// </summary>
     protected internal override async ValueTask<FactPage> FindFactsCoreAsync(FactQuery query, CancellationToken cancellationToken)
     {
+        ThrowIfKeyPrefixIsProtected(query.Filter);
         var stored = query with
         {
             Keys = query.Keys?.Select(key => Protect(key, deterministic: true)).ToArray(),

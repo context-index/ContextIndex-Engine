@@ -37,6 +37,31 @@ internal static class PdfFile
         return Write("/Info 4 0 R", [.. objects]);
     }
 
+    /// <summary>
+    /// A file with a page for every item: an image <paramref name="Width"/> by <paramref name="Height"/> units on the page of 600 by 800
+    /// (none when 0), and a line of text (none when empty). A full-page image without text is a scan.
+    /// </summary>
+    public static byte[] Scans(params (int Width, int Height, string Text)[] pages)
+    {
+        var objects = new List<byte[]>
+        {
+            Ascii("<</Type/Catalog/Pages 2 0 R>>"),
+            Ascii($"<</Type/Pages/Kids[{string.Join(' ', pages.Select((_, i) => $"{5 + (2 * i)} 0 R"))}]/Count {pages.Length}>>"),
+            Ascii(Helvetica),
+            Stream("/Type/XObject/Subtype/Image/Width 2/Height 2/ColorSpace/DeviceGray/BitsPerComponent 8", [0, 255, 255, 0]),
+        };
+        for (var i = 0; i < pages.Length; i++)
+        {
+            var (width, height, text) = pages[i];
+            var image = width == 0 ? "" : $"q {width} 0 0 {height} 0 0 cm /I Do Q ";
+            var line = text.Length == 0 ? "" : $"BT /F 12 Tf 50 700 Td ({text}) Tj ET";
+            objects.Add(Ascii($"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents {6 + (2 * i)} 0 R"
+                + "/Resources<</Font<</F 3 0 R>>/XObject<</I 4 0 R>>>>>>"));
+            objects.Add(Stream("", Ascii(image + line)));
+        }
+        return Write("", [.. objects]);
+    }
+
     /// <summary>A file that needs a password to open (RC4, 40 bits); the key belongs to no password.</summary>
     public static byte[] Encrypted() => Write(
         "/Encrypt 7 0 R/ID[<00112233445566778899AABBCCDDEEFF><00112233445566778899AABBCCDDEEFF>]",

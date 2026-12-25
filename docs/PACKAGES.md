@@ -198,6 +198,11 @@ With `UseStores(StoreSet)` a collection names its store (`CollectionSpec.StoreId
 searches several stores at once. The engine owns what it was given: disposing it cancels running work, waits for it and closes the stores.
 The engine does not store the collections; the host sets them after every start.
 
+`SearchQuery.KeyPrefix` searches only the documents whose key begins with a text, for example `books/atlas/` for one folder. It is ordinal,
+case-sensitive and without wildcards, and it narrows the candidates before `Limit` cuts them. `SearchFilter.KeyPrefix` does the same for the
+store searches and facts. A store of your own applies it too; the engine drops the other hits of one that ignores it, which then answers with
+too few. It is refused over a `ValueProtectingIndexStore` with `ProtectDocumentKeys`.
+
 ## Building an index in one call
 
 `IndexBuilder` is for a build tool, a test, or an index that ships with an application:
@@ -1598,10 +1603,17 @@ A helper that crashes refuses its document with `DocumentReaderCrashed`. When th
 minutes, after 30 seconds without one, when it fails, when the run is cancelled, and when the app ends. A new helper costs about 450 ms until
 it has read its first short file, a warm one a few milliseconds for each (measured on a 20-core Windows x64 computer).
 
-A page that cannot be read refuses the whole document. A file without a text layer is indexed without text. Lines with Arabic, Hebrew or
+A page that cannot be read refuses the whole document. A file without a text layer is indexed without text; see
+"Pages without a text layer" below. Lines with Arabic, Hebrew or
 Persian text are put into reading order and presentation forms become plain letters. Where the file states the text of a letter, a ligature or a
 word (`ActualText`, up to 64 characters with right-to-left letters), that text counts and not the Unicode values of the font. The cells of a
 table row that is drawn from right to left are separated by spaces and read from right to left.
+
+**Pages without a text layer.** A page that is a picture, such as a scan, needs text recognition (OCR), which the engine does not do. It is
+reported when it shows an image and has no text, or fewer than 32 visible characters beside an image that covers at least half of the page.
+Blank pages and pages of vector drawings are not reported. `StoredDocument.PagesWithoutTextLayer` lists the pages; a document of scans only has
+no passages and is found by no search, so read the list from the documents (`ListDocumentsAsync`). `SearchHit.PagesWithoutTextLayer` carries
+the list of the hit's document, and `SearchHit.PageLacksTextLayer` says that the passage's own page is one of them.
 
 The tests hold a corpus of six pages (Arabic, Persian, Urdu; a table, mixed lines, vowel marks) printed by Microsoft Edge in eight fonts
 (`tests/ContextIndex.Engine.Analyzers.Pdf.Tests/ArabicCorpus`). They count the words that are read right and in order and fail below a threshold

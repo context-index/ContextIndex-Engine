@@ -301,3 +301,4 @@ ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.Pages_list_eve
 ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.A_page_continues_although_its_last_conversation_was_deleted_or_answered_again() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.Conversations_are_counted_and_deleted_one_by_one() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.A_delete_by_age_takes_whole_conversations_by_their_newest_answer() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.A_key_prefix_narrows_keyword_and_vector_hits_before_the_limit() -> System.Threading.Tasks.Task!

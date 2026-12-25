@@ -311,6 +311,19 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return Guard(() => ListDocumentsCoreAsync(query, cancellationToken));
     }
 
+    /// <summary>
+    /// The ids of the documents of a collection whose key begins with <paramref name="keyPrefix"/> (<see cref="SearchFilter.KeyPrefix"/>),
+    /// in ascending order. The engine narrows its in-memory vector ranking with them.
+    /// </summary>
+    public ValueTask<IReadOnlyList<long>> FindDocumentIdsAsync(
+        string collectionId, string keyPrefix, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        DocumentKey.ThrowIfInvalid(keyPrefix);
+        EnsureOpen(cancellationToken);
+        return Guard(() => FindDocumentIdsCoreAsync(collectionId, keyPrefix, cancellationToken));
+    }
+
     /// <summary>The chunks with the given ids that exist, in the order of <paramref name="chunkIds"/>.</summary>
     public ValueTask<IReadOnlyList<StoredChunk>> GetChunksAsync(
         IReadOnlyList<long> chunkIds, CancellationToken cancellationToken = default)
@@ -843,6 +856,26 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// <summary>Implements <see cref="ListDocumentsAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<DocumentPage> ListDocumentsCoreAsync(DocumentListQuery query, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Implements <see cref="FindDocumentIdsAsync"/>; the arguments are already validated. Default: reads every document of the collection;
+    /// a store with an index of the keys overrides it.
+    /// </summary>
+    protected internal virtual async ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
+        string collectionId, string keyPrefix, CancellationToken cancellationToken)
+    {
+        var ids = new List<long>();
+        long? cursor = null;
+        do
+        {
+            var page = await ListDocumentsCoreAsync(
+                new DocumentListQuery(collectionId) { AfterId = cursor, Limit = MaxListLimit }, cancellationToken);
+            ids.AddRange(page.Items.Where(document => document.Key.StartsWith(keyPrefix, StringComparison.Ordinal)).Select(document => document.Id));
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+        return ids;
+    }
+
     /// <summary>Implements <see cref="GetChunksAsync"/>; the arguments are already validated.</summary>
     protected internal abstract ValueTask<IReadOnlyList<StoredChunk>> GetChunksCoreAsync(
         IReadOnlyList<long> chunkIds, CancellationToken cancellationToken);
@@ -1300,6 +1333,10 @@ public abstract class IndexStoreBase : IAsyncDisposable
         foreach (var collectionId in filter.CollectionIds)
         {
             CollectionId.ThrowIfInvalid(collectionId);
+        }
+        if (filter.KeyPrefix is not null)
+        {
+            DocumentKey.ThrowIfInvalid(filter.KeyPrefix);
         }
         if (filter.Kinds is not null)
         {

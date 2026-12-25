@@ -53,6 +53,13 @@ public sealed record SearchQuery(string Text, IReadOnlyList<string> CollectionId
     /// <summary>Only documents in these languages; null: every language.</summary>
     public IReadOnlyList<string>? Languages { get; init; }
 
+    /// <summary>
+    /// Only documents whose key (<see cref="DocumentKey"/>) begins with this text, for example <c>books/atlas/</c> for a folder of a file
+    /// source; null: every key. Ordinal and case-sensitive, without wildcards. The stores narrow the candidates before
+    /// <see cref="Limit"/> cuts them. Not available over a <see cref="Storage.ValueProtectingIndexStore"/> with protected document keys.
+    /// </summary>
+    public string? KeyPrefix { get; init; }
+
     /// <summary>The language of <see cref="Text"/>, when the host knows it; passed to the store's keyword search.</summary>
     public string? TextLanguage { get; init; }
 
@@ -133,6 +140,18 @@ public sealed record SearchHit(Citation Citation, string Text)
 
     /// <summary>With <see cref="SearchQuery.GroupByDocument"/>: how many more passages of the document were found.</summary>
     public int OtherMatchesInDocument { get; init; }
+
+    /// <summary>
+    /// The pages of the hit's document without a text layer (<see cref="StoredDocument.PagesWithoutTextLayer"/>): what they say was not
+    /// searched. Empty for most documents.
+    /// </summary>
+    public IReadOnlyList<int> PagesWithoutTextLayer { get; init; } = [];
+
+    /// <summary>
+    /// The page of this passage has (almost) no text layer: the passage is only the little text the picture carries, such as a stamp, and
+    /// the page needs text recognition (OCR).
+    /// </summary>
+    public bool PageLacksTextLayer => Citation.Page is { } page && PagesWithoutTextLayer.Contains(page);
 }
 
 /// <summary>The answer to a <see cref="SearchQuery"/>, best hit first.</summary>

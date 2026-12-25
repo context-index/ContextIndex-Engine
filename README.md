@@ -105,7 +105,7 @@ foreach (var hit in result.Hits)
 | Text, Markdown, source code and other text files | indexed |
 | Source code, SQL, project files | text with namespaces, types and members as headings, with the package `ContextIndex.Engine.Analyzers.Code` |
 | Word, PowerPoint, Excel, HTML | text with headings and pages, with the package `ContextIndex.Engine.Analyzers.Documents` |
-| PDF | text with pages, with the package `ContextIndex.Engine.Analyzers.Pdf`; scans without a text layer have no text |
+| PDF | text with pages, with the package `ContextIndex.Engine.Analyzers.Pdf`; scans without a text layer have no text and are reported for text recognition |
 | Keyword search | works without any model |
 | Search by meaning | with `ContextIndex.Engine.Embeddings.Onnx` and a model folder you provide, or with your own `IEmbeddingProvider` |
 | Chat over the index | a local GGUF model with `ContextIndex.Engine.Chat.LlamaCpp`, a model on a server with `ContextIndex.Engine.Chat.OpenAICompatible`, or your own model (`IChatModel`) |

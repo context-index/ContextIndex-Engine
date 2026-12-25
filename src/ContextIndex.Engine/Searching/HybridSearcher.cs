@@ -156,6 +156,7 @@ public sealed class HybridSearcher : IDisposable
             SourceIds = query.SourceIds,
             Kinds = query.Kinds,
             Languages = query.Languages,
+            KeyPrefix = query.KeyPrefix,
         };
 
     /// <summary>How many candidates each ranking contributes to a page.</summary>
@@ -243,6 +244,10 @@ public sealed class HybridSearcher : IDisposable
         foreach (var collectionId in query.CollectionIds)
         {
             CollectionId.ThrowIfInvalid(collectionId);
+        }
+        if (query.KeyPrefix is not null)
+        {
+            DocumentKey.ThrowIfInvalid(query.KeyPrefix);
         }
         foreach (var kind in query.Kinds ?? [])
         {
@@ -434,6 +439,7 @@ public sealed class HybridSearcher : IDisposable
     private static bool Passes(StoredDocument document, SearchFilter filter) =>
         filter.CollectionIds.Contains(document.CollectionId, StringComparer.Ordinal)
         && (filter.SourceIds is null || filter.SourceIds.Contains(document.SourceId))
+        && (filter.KeyPrefix is null || document.Key.StartsWith(filter.KeyPrefix, StringComparison.Ordinal))
         && (filter.Kinds is null || filter.Kinds.Contains(document.Kind, StringComparer.Ordinal))
         && (filter.Languages is null
             || (document.Language is { } language && filter.Languages.Contains(language, StringComparer.Ordinal)));
@@ -462,6 +468,7 @@ public sealed class HybridSearcher : IDisposable
             KeywordScore = hit.KeywordScore,
             VectorScore = hit.VectorScore,
             OtherMatchesInDocument = hit.OtherMatches,
+            PagesWithoutTextLayer = document.PagesWithoutTextLayer,
         };
     }
 }
