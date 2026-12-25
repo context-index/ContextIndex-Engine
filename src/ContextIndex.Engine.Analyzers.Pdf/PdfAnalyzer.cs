@@ -13,7 +13,7 @@ using ContextIndex.Engine.Text;
 
 namespace ContextIndex.Engine.Analyzers.Pdf;
 
-/// <summary>PDF files: the text of every page. A scan without a text layer has no text.</summary>
+/// <summary>PDF files: the text of every page. A scan without a text layer has no text; its pages are reported as such.</summary>
 internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand helper) : IDocumentAnalyzer
 {
     private const int MaxTitleLength = 300;
@@ -48,7 +48,7 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
 
     public string Id => "pdf";
 
-    public string Version => "1";
+    public string Version => "2";
 
     public IReadOnlyList<AnalyzerFormat> Formats { get; } = [new(DocumentKind.Pdf, options.MaxPdfBytes)];
 
@@ -233,6 +233,11 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
         }
         var title = string.Join(' ', string.Concat((answer.Title ?? "").Select(c => char.IsControl(c) ? ' ' : c))
             .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return new AnalyzedDocument(text.ToString()) { Title = title.Length is > 0 and <= MaxTitleLength ? title : null, Pages = pages };
+        return new AnalyzedDocument(text.ToString())
+        {
+            Title = title.Length is > 0 and <= MaxTitleLength ? title : null,
+            Pages = pages,
+            PagesWithoutTextLayer = answer.PagesWithoutTextLayer,
+        };
     }
 }

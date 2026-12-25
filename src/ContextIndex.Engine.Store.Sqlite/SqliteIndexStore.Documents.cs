@@ -322,6 +322,24 @@ public sealed partial class SqliteIndexStore
         return string.Join('\n', texts);
     }
 
+    /// <inheritdoc/>
+    protected override async ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
+        string collectionId, string keyPrefix, CancellationToken cancellationToken)
+    {
+        await using var lease = await OpenReadAsync(cancellationToken);
+        await using var command = Command(lease.Connection,
+            "SELECT id FROM documents WHERE collection_id = @collection AND substr(doc_key, 1, length(@keyPrefix)) = @keyPrefix ORDER BY id;");
+        command.Parameters.AddWithValue("@collection", collectionId);
+        command.Parameters.AddWithValue("@keyPrefix", keyPrefix);
+        var ids = new List<long>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            ids.Add(reader.GetInt64(0));
+        }
+        return ids;
+    }
+
     // ---------------------------------------------------------------- keyword search
 
     /// <inheritdoc/>
@@ -358,6 +376,12 @@ public sealed partial class SqliteIndexStore
         if (query.Filter.Kinds is { } kinds)
         {
             sql.Append(" AND d.kind IN ").Append(AddList(command, "k", kinds, v => v));
+        }
+        if (query.Filter.KeyPrefix is { } keyPrefix)
+        {
+            // Not LIKE or GLOB: the prefix is text, not a pattern, and it is case-sensitive.
+            sql.Append(" AND substr(d.doc_key, 1, length(@keyPrefix)) = @keyPrefix");
+            command.Parameters.AddWithValue("@keyPrefix", keyPrefix);
         }
         if (query.Filter.Languages is { } languages)
         {

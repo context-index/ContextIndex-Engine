@@ -267,6 +267,11 @@ public sealed partial class SqliteIndexStore
         {
             And(In("d.kind", "@documentKinds", [.. documentKinds]));
         }
+        if (query.Filter.KeyPrefix is { } keyPrefix)
+        {
+            And("substr(d.doc_key, 1, length(@keyPrefix)) = @keyPrefix");
+            command.Parameters.AddWithValue("@keyPrefix", keyPrefix);
+        }
         if (query.Filter.Languages is { } languages)
         {
             And(In("d.language", "@languages", [.. languages]));

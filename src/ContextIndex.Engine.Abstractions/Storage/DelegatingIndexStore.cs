@@ -127,6 +127,11 @@ public abstract class DelegatingIndexStore : IndexStoreBase
         Inner.GetDocumentContentCoreAsync(documentId, cancellationToken);
 
     /// <inheritdoc/>
+    protected internal override ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
+        string collectionId, string keyPrefix, CancellationToken cancellationToken) =>
+        Inner.FindDocumentIdsCoreAsync(collectionId, keyPrefix, cancellationToken);
+
+    /// <inheritdoc/>
     protected internal override ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(
         KeywordQuery query, CancellationToken cancellationToken) =>
         Inner.KeywordSearchCoreAsync(query, cancellationToken);

@@ -261,6 +261,12 @@ internal sealed class TextDocumentReader(
         {
             ContentHash = document.HasSourceLines ? chunker.ContentHash : HashOf(document),
             Title = document.Title,
+            Attributes = document.PagesWithoutTextLayer.Count == 0
+                ? null
+                : new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [PageNumbers.WithoutTextLayerAttribute] = PageNumbers.Write(document.PagesWithoutTextLayer),
+                },
             Facts = producers.IsEmpty ? null : new DocumentFactReader(options, run, kind)
             {
                 Document = new FactDocument(collectionId, source.Id, entry.Key, kind, document.Text)
@@ -284,6 +290,10 @@ internal sealed class TextDocumentReader(
         foreach (var page in document.Pages)
         {
             content.Append(CultureInfo.InvariantCulture, $"\0page {page.Line}:{page.Number}");
+        }
+        foreach (var page in document.PagesWithoutTextLayer)
+        {
+            content.Append(CultureInfo.InvariantCulture, $"\0no text layer {page}");
         }
         return ContentHash.Compute(content.ToString());
     }

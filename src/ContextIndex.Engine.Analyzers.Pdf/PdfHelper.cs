@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using UglyToad.PdfPig.Exceptions;
@@ -204,6 +205,7 @@ public static class PdfHelper
         }
         document.AddPageFactory<FormNesting, FormNesting.Factory>();
         var pages = new List<PdfPageText>();
+        var withoutTextLayer = new List<int>();
         long characters = 0;
         for (var number = 1; number <= document.NumberOfPages; number++)
         {
@@ -224,8 +226,46 @@ public static class PdfHelper
             {
                 pages.Add(new PdfPageText(number, WellFormed(text)));
             }
+            if (LacksTextLayer(page, text))
+            {
+                withoutTextLayer.Add(number);
+            }
         }
-        return new PdfText { Title = document.Information?.Title is { } title ? WellFormed(title) : null, Pages = pages };
+        return new PdfText
+        {
+            Title = document.Information?.Title is { } title ? WellFormed(title) : null,
+            Pages = pages,
+            PagesWithoutTextLayer = withoutTextLayer,
+        };
+    }
+
+    /// <summary>A page with fewer visible characters has at most a page number or a stamp on its picture.</summary>
+    private const int FewCharacters = 32;
+
+    /// <summary>
+    /// Whether the page is a picture whose words are not text: it shows an image and has no text at all, or only a few characters beside
+    /// an image that covers at least half of it. A blank page and a page of vector drawings have no image and are not reported.
+    /// </summary>
+    private static bool LacksTextLayer(Page page, string text)
+    {
+        var characters = 0;
+        foreach (var c in text)
+        {
+            if (!char.IsWhiteSpace(c) && !char.IsControl(c) && ++characters >= FewCharacters)
+            {
+                return false;
+            }
+        }
+        try
+        {
+            var half = page.Width * page.Height / 2;
+            return page.GetImages().Any(image => characters == 0 || Math.Abs(image.BoundingBox.Width * image.BoundingBox.Height) >= half);
+        }
+        catch (Exception)
+        {
+            // An image the library cannot read says nothing, and it must not cost the text of the document.
+            return false;
+        }
     }
 
     /// <summary>
@@ -305,7 +345,7 @@ internal sealed record PdfText
     /// Reads an answer; null when a part is missing. The helper has read a hostile file, so its answer is checked like other foreign data.
     /// </summary>
     public static PdfText? Parse(Stream answer) =>
-        JsonSerializer.Deserialize<PdfText>(answer, Json) is { Pages: { } pages } text && pages.All(page => page is { Text: not null })
+        JsonSerializer.Deserialize<PdfText>(answer, Json) is { Pages: { } pages } text && pages.All(page => page is { Text: not null }) && text.PagesWithoutTextLayer is not null
             ? text
             : null;
 
@@ -314,4 +354,6 @@ internal sealed record PdfText
     public string? Title { get; init; }
 
     public IReadOnlyList<PdfPageText> Pages { get; init; } = [];
+
+    public IReadOnlyList<int> PagesWithoutTextLayer { get; init; } = [];
 }

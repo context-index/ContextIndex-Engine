@@ -3055,3 +3055,19 @@ override ContextIndex.Engine.Chat.ConversationSummary.GetHashCode() -> int
 override ContextIndex.Engine.Chat.ConversationSummary.ToString() -> string!
 static ContextIndex.Engine.Chat.ConversationSummary.operator !=(ContextIndex.Engine.Chat.ConversationSummary? left, ContextIndex.Engine.Chat.ConversationSummary? right) -> bool
 static ContextIndex.Engine.Chat.ConversationSummary.operator ==(ContextIndex.Engine.Chat.ConversationSummary? left, ContextIndex.Engine.Chat.ConversationSummary? right) -> bool
+ContextIndex.Engine.Analysis.AnalyzedDocument.PagesWithoutTextLayer.get -> System.Collections.Generic.IReadOnlyList<int>!
+ContextIndex.Engine.Analysis.AnalyzedDocument.PagesWithoutTextLayer.init -> void
+ContextIndex.Engine.Storage.StoreCapabilities.KeyPrefixSearch.get -> ContextIndex.Engine.Storage.CapabilityLevel
+ContextIndex.Engine.Storage.StoreCapabilities.KeyPrefixSearch.init -> void
+ContextIndex.Engine.Storage.StoreFeature.KeyPrefixSearch = 15 -> ContextIndex.Engine.Storage.StoreFeature
+ContextIndex.Engine.SearchFilter.KeyPrefix.get -> string?
+ContextIndex.Engine.SearchFilter.KeyPrefix.init -> void
+ContextIndex.Engine.SearchHit.PageLacksTextLayer.get -> bool
+ContextIndex.Engine.SearchHit.PagesWithoutTextLayer.get -> System.Collections.Generic.IReadOnlyList<int>!
+ContextIndex.Engine.SearchHit.PagesWithoutTextLayer.init -> void
+ContextIndex.Engine.SearchQuery.KeyPrefix.get -> string?
+ContextIndex.Engine.SearchQuery.KeyPrefix.init -> void
+ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
+ContextIndex.Engine.StoredDocument.PagesWithoutTextLayer.get -> System.Collections.Generic.IReadOnlyList<int>!
+override ContextIndex.Engine.Storage.DelegatingIndexStore.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
