@@ -36,6 +36,8 @@ public sealed class EditionTamperTests : IAsyncDisposable
 
         // What the searches read instead of the rows.
         ["a passage hidden from the keyword search, its text unchanged"] = Sql("UPDATE chunks_fts SET search_text = 'zzz' WHERE rowid = 1;"),
+        ["another text for the keyword index to read"] = Sql(
+            "DROP VIEW chunk_search; CREATE VIEW chunk_search(id, search_text) AS SELECT id, 'zzz' FROM chunks;"),
         ["a keyword index without entries"] = Sql("DELETE FROM chunks_fts_data WHERE id > 10;"),
         ["another ranking of the keyword search"] = Sql("INSERT INTO chunks_fts(chunks_fts, rank) VALUES('rank', 'bm25(10.0)');"),
         ["an index that misses a row"] = (EditionStatus.ContentChanged, (_, path) => EmptyIndexAsync(path)),
@@ -215,10 +217,11 @@ public sealed class EditionTamperTests : IAsyncDisposable
         await using var connection = await EditionFixture.OpenAsync(path);
         var tables = await EditionFixture.ReadAsync(connection, "SELECT name FROM sqlite_schema WHERE type = 'table';");
         // The rows of the virtual table are those of its shadow tables; the manifest is signed itself.
+        // Only a file of the earlier layout keeps a copy of the text of the keyword index.
         Assert.Equal(
             tables.Select(row => row[0]).Except(["chunks_fts", "edition_manifest"]).Order(StringComparer.Ordinal),
-            EditionContent.Tables.Select(table => table.Name).Order(StringComparer.Ordinal));
-        foreach (var table in EditionContent.Tables)
+            EditionContent.Tables.Select(table => table.Name).Where(name => name != "chunks_fts_content").Order(StringComparer.Ordinal));
+        foreach (var table in EditionContent.Tables.Where(table => tables.Any(row => row[0] == table.Name)))
         {
             var columns = await EditionFixture.ReadAsync(connection, $"SELECT name FROM pragma_table_xinfo('{table.Name}') ORDER BY cid;");
             Assert.Equal(columns.Select(row => row[0]), table.Columns);
@@ -317,7 +320,7 @@ public sealed class EditionTamperTests : IAsyncDisposable
         }.ToString());
         await connection.OpenAsync(Ct);
         var text = new StringBuilder();
-        foreach (var sql in EditionContent.Tables.Where(table => table.Name != "sqlite_stat1").Select(table => table.Select).Concat(
+        foreach (var sql in EditionContent.Tables.Where(table => table.Name is not ("sqlite_stat1" or "chunks_fts_content")).Select(table => table.Select).Concat(
         [
             "SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH 'alpha' ORDER BY rank",
             "SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH 'beta' ORDER BY rank",

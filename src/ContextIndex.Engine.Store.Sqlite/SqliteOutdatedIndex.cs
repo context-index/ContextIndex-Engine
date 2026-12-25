@@ -8,7 +8,8 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite;
 
 /// <summary>
-/// An index file of an older schema version, just before the store discards its content (<see cref="SqliteIndexStore.BeforeReset"/>). Nobody
+/// An index file of an older schema version that cannot be converted, just before the store discards its content
+/// (<see cref="SqliteIndexStore.BeforeReset"/>). Nobody
 /// else can write to the file meanwhile.
 /// </summary>
 public sealed class SqliteOutdatedIndex

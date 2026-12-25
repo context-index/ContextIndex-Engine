@@ -33,6 +33,50 @@ public sealed record ChatTurn(string Question, string Answer)
     public DateTimeOffset FinishedAt { get; init; }
 }
 
+/// <summary>A conversation of a <see cref="IManagedConversationStore"/>, without its turns.</summary>
+/// <param name="Id">The id the application gave it.</param>
+/// <param name="Turns">How many turns it has.</param>
+/// <param name="LastFinishedAt">When its last answer was finished, in UTC.</param>
+public sealed record ConversationSummary(string Id, int Turns, DateTimeOffset LastFinishedAt);
+
+/// <summary>
+/// A conversation store that can also list, count and delete what it keeps, for a history screen and for the application's rule about how long
+/// conversations stay. A conversation exists when it has at least one turn.
+/// </summary>
+public interface IManagedConversationStore : IConversationStore
+{
+    /// <summary>
+    /// A page of the conversations, the one with the newest answer first; equal times are ordered by the id, in an order of the store. The page is
+    /// empty after the last conversation.
+    /// </summary>
+    /// <param name="limit">The most conversations to return, at least 1.</param>
+    /// <param name="after">The last entry of the page before; null for the first page. It may be deleted or have new turns meanwhile.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    ValueTask<IReadOnlyList<ConversationSummary>> ListPageAsync(int limit, ConversationSummary? after = null, CancellationToken cancellationToken = default);
+
+    /// <summary>How many conversations there are.</summary>
+    ValueTask<int> CountAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Whether the conversation has a turn.</summary>
+    ValueTask<bool> ExistsAsync(string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a conversation; false when there was none.</summary>
+    ValueTask<bool> DeleteAsync(string conversationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes every conversation whose newest answer was finished before <paramref name="cutoff"/>, each as a whole; one with a newer answer keeps
+    /// all its turns. A turn appended without <see cref="ChatTurn.FinishedAt"/> counts as older than any time.
+    /// </summary>
+    /// <param name="cutoff">Conversations last answered before this moment are deleted; one answered exactly then stays.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The number of deleted turns.</returns>
+    ValueTask<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes every conversation.</summary>
+    /// <returns>The number of deleted turns.</returns>
+    ValueTask<int> DeleteAllAsync(CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Host port that keeps conversations (optional; without one every turn stands alone). Only finished turns arrive: a cancelled or failed
 /// one leaves nothing behind. The host runs one turn of a conversation at a time and checks that the user may read the conversation. A store

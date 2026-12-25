@@ -68,6 +68,9 @@ public enum StoreFeature
 
     /// <summary>What documents state (<see cref="Facts.DocumentFact"/>), stored and queried with them.</summary>
     Facts,
+
+    /// <summary>Only the documents whose key begins with a text (<see cref="SearchFilter.KeyPrefix"/>).</summary>
+    KeyPrefixSearch,
 }
 
 /// <summary>
@@ -100,6 +103,7 @@ public sealed record StoreCapabilities
         VectorRead = CapabilityLevel.Native,
         InstanceId = CapabilityLevel.Native,
         Facts = CapabilityLevel.Native,
+        KeyPrefixSearch = CapabilityLevel.Native,
     };
 
     /// <summary>Writing a document whose chunks are produced while it is written (<see cref="StoreFeature.StreamedWrite"/>).</summary>
@@ -147,6 +151,9 @@ public sealed record StoreCapabilities
     /// <summary>NotSupported by default: without an index of their keys, every query would read all documents.</summary>
     public CapabilityLevel Facts { get; init; } = CapabilityLevel.NotSupported;
 
+    /// <summary>Emulated by default: the ids are found by reading every document of the collection.</summary>
+    public CapabilityLevel KeyPrefixSearch { get; init; } = CapabilityLevel.Emulated;
+
     /// <summary>The level of a feature.</summary>
     public CapabilityLevel Get(StoreFeature feature) => feature switch
     {
@@ -165,6 +172,7 @@ public sealed record StoreCapabilities
         StoreFeature.VectorRead => VectorRead,
         StoreFeature.InstanceId => InstanceId,
         StoreFeature.Facts => Facts,
+        StoreFeature.KeyPrefixSearch => KeyPrefixSearch,
         _ => throw new ArgumentOutOfRangeException(nameof(feature), feature, null),
     };
 

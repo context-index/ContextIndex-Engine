@@ -18,8 +18,8 @@ them: `ContextIndex.Engine.Models` to download a model, `ContextIndex.Engine.Web
 [ContextIndex](https://github.com/context-index/ContextIndex) and is made for other applications.
 
 > [!IMPORTANT]
-> **Status: preview.** The packages are on nuget.org as pre-releases. The API and the index format still change between previews; an index of
-> another format is rebuilt, never migrated.
+> **Status: preview.** The packages are on nuget.org as pre-releases. The API and the index format still change between previews; an index of an
+> earlier preview is upgraded in place when it is opened, and nothing is indexed again.
 
 ## Packages
 
@@ -105,7 +105,7 @@ foreach (var hit in result.Hits)
 | Text, Markdown, source code and other text files | indexed |
 | Source code, SQL, project files | text with namespaces, types and members as headings, with the package `ContextIndex.Engine.Analyzers.Code` |
 | Word, PowerPoint, Excel, HTML | text with headings and pages, with the package `ContextIndex.Engine.Analyzers.Documents` |
-| PDF | text with pages, with the package `ContextIndex.Engine.Analyzers.Pdf`; scans without a text layer have no text |
+| PDF | text with pages, with the package `ContextIndex.Engine.Analyzers.Pdf`; scans without a text layer have no text and are reported for text recognition |
 | Keyword search | works without any model |
 | Search by meaning | with `ContextIndex.Engine.Embeddings.Onnx` and a model folder you provide, or with your own `IEmbeddingProvider` |
 | Chat over the index | a local GGUF model with `ContextIndex.Engine.Chat.LlamaCpp`, a model on a server with `ContextIndex.Engine.Chat.OpenAICompatible`, or your own model (`IChatModel`) |
@@ -147,6 +147,7 @@ dotnet test --solution ContextIndex.Engine.slnx
 - [Embedding runtime: device pools, NPU, WebGPU, any model (proposal)](docs/proposals/EMBEDDING-RUNTIME.md)
 - [Models: chat models, records, adoption, removal (proposal)](docs/proposals/MODELS-API.md)
 - [Reply language of the chat](docs/proposals/REPLY-LANGUAGE.md)
+- [Limit of the computing time for a chat model](docs/proposals/GPU-BUSYTIME-LIMIT.md)
 - [Performance](docs/PERFORMANCE.md)
 - [Measurements](docs/MEASUREMENTS.md)
 - [Changelog](CHANGELOG.md)

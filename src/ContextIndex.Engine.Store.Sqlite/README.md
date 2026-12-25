@@ -31,10 +31,12 @@ The file contains the text of the indexed documents and is not encrypted. To enc
 using ContextIndex.Engine.Store.Sqlite;
 
 await using var conversations = new SqliteConversationStore("chat.db", subject: "user-17");
-foreach (var conversation in await conversations.ListAsync())
+foreach (var conversation in await conversations.ListPageAsync(limit: 50))
 {
     Console.WriteLine($"{conversation.Id}: {conversation.Turns} turns");
 }
+// The application's own rule about how long conversations stay.
+await conversations.DeleteOlderThanAsync(DateTimeOffset.UtcNow.AddDays(-90));
 ```
 
 An index can be published as one signed file. `SealSignedAsync` signs it with the publisher's key, and `EditionVerifier` shows the reader who published

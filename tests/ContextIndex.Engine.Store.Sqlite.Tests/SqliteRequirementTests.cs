@@ -14,6 +14,9 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite.Tests;
 
 [RequiresNative("SQLite")]
+public sealed class SqliteRankingQualityTests : RankingQualityTests<SqliteStoreFactory>;
+
+[RequiresNative("SQLite")]
 public sealed class SqliteStoreSetTests : StoreSetTests<SqliteStoreFactory>
 {
     protected override IndexStoreBase CreateFor(string storage, InMemoryVectorIndexOptions options) =>
@@ -73,7 +76,7 @@ public sealed class SqliteRequirementTests : IAsyncDisposable
     {
         var path = _factory.PathOf("reset");
         var old = (await OpenAndCloseAsync(path)).InstanceId;
-        await ExecuteAsync(path, $"PRAGMA user_version = {SqliteIndexStore.SchemaVersion - 1};");
+        await ExecuteAsync(path, SqliteStoreFactory.MakeUnconvertible);
         var events = new RecordingEventSink();
         await using var store = new SqliteIndexStore(path);
         var info = (await EngineStoreOpener.OpenAsync(store, events: events, cancellationToken: Ct)).Info;

@@ -112,6 +112,7 @@ internal sealed class HelperProcess : IAsyncDisposable
         }
         var helper = new HelperProcess(process, job, options);
         var ready = false;
+        Exception? refusal = null;
         try
         {
             if (OperatingSystem.IsWindows())
@@ -120,7 +121,14 @@ internal sealed class HelperProcess : IAsyncDisposable
             }
             using var time = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             time.CancelAfter(StartTime);
-            ready = await IsReadyAsync(process.StandardOutput.BaseStream, time.Token);
+            var greeting = new byte[PdfHelper.Ready.Length];
+            var length = await process.StandardOutput.BaseStream.ReadAtLeastAsync(
+                greeting, greeting.Length, throwOnEndOfStream: false, time.Token);
+            ready = greeting.AsSpan(0, length).SequenceEqual(PdfHelper.Ready);
+            if (greeting.AsSpan(0, length).SequenceEqual(PdfHelper.StartedAfterVelopack))
+            {
+                refusal = new InvalidOperationException(PdfHelper.VelopackStartedFirst);
+            }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -134,7 +142,7 @@ internal sealed class HelperProcess : IAsyncDisposable
         }
         if (!ready)
         {
-            return (null, null);
+            return (null, refusal);
         }
         helper._receiving = helper.ReceiveAsync(process.StandardOutput.BaseStream);
         return (helper, null);
@@ -228,13 +236,6 @@ internal sealed class HelperProcess : IAsyncDisposable
         // Code that the environment of the app adds to every .NET process is not for the helper.
         start.Environment.Remove("DOTNET_STARTUP_HOOKS");
         return start;
-    }
-
-    private static async Task<bool> IsReadyAsync(Stream output, CancellationToken cancellationToken)
-    {
-        var start = new byte[PdfHelper.Ready.Length];
-        var length = await output.ReadAtLeastAsync(start, start.Length, throwOnEndOfStream: false, cancellationToken);
-        return start.AsSpan(0, length).SequenceEqual(PdfHelper.Ready);
     }
 
     /// <summary>

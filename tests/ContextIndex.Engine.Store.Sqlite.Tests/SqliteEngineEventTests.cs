@@ -28,7 +28,7 @@ public sealed class SqliteEngineEventTests : IAsyncDisposable
             await EngineStoreOpener.OpenAsync(store, cancellationToken: Ct);
             await store.UpsertDocumentsAsync([Document("a")], Ct);
         }
-        await SetUserVersionAsync(path, SqliteIndexStore.SchemaVersion - 1);
+        await EditionFixture.ExecuteAsync(path, SqliteStoreFactory.MakeUnconvertible);
 
         var events = new RecordingEventSink();
         await using (var store = new SqliteIndexStore(path))

@@ -15,8 +15,8 @@ change in one package raises the version of all.
 - The target frameworks of a package: dropping one is a breaking change.
 - The behaviour that the documentation promises (for example the order of results, what a store does when it is full, what an event
   reports). A change of such a promise is a breaking change even when no signature changes.
-- Not part of it: internal types, the on-disk layout of an index (a change is announced as "Index rebuild required" in the
-  [changelog](../CHANGELOG.md); nothing is migrated), the text of exception messages and log messages, and the helper process protocol
+- Not part of it: internal types, the on-disk layout of an index (an earlier one is upgraded in place when it is opened,
+  [Store schema changes](design/STORE-MIGRATION-POLICY.md); the [changelog](../CHANGELOG.md) says when), the text of exception messages and log messages, and the helper process protocol
   of `ContextIndex.Engine.Analyzers.Pdf` (the helper and the package always have the same version).
 
 ## What is a breaking change

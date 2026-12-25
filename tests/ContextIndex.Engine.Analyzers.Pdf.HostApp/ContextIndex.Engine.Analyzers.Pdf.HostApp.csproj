@@ -1,0 +1,24 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An application that is its own PDF helper (PdfHelperCommand.ThisApplication). HostAppTests starts it from its own output folder.
+       scripts/test-packaged-pdf-helper.sh publishes it self-contained with Packaged=single-file and Packaged=velopack. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ContextIndex.Engine.Analyzers.Pdf.HostApp</RootNamespace>
+    <DefineConstants Condition="'$(Packaged)' == 'velopack'">$(DefineConstants);VELOPACK</DefineConstants>
+    <!-- Set here and not on the command line, which would pass them to the referenced PDF project too; it has no executable and cannot be
+         published self-contained. -->
+    <SelfContained Condition="'$(Packaged)' != ''">true</SelfContained>
+    <PublishSingleFile Condition="'$(Packaged)' == 'single-file'">true</PublishSingleFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Pdf\ContextIndex.Engine.Analyzers.Pdf.csproj" />
+  </ItemGroup>
+  <!-- In every build: the tests also start Velopack in the wrong order. Only the packaged Velopack app starts it in the right one. -->
+  <ItemGroup>
+    <PackageReference Include="Velopack" />
+  </ItemGroup>
+</Project>

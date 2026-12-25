@@ -13,13 +13,13 @@ namespace ContextIndex.Engine.Store.PostgreSql;
 /// <summary>
 /// The index store in a schema of a PostgreSQL database, every feature <see cref="CapabilityLevel.Native"/>. The server ranks: keywords by
 /// BM25 over its full-text index, vectors with the pgvector extension. Writes to one collection run one after the other, also across
-/// processes, in transactions that raise its generation counter; writes to different collections run side by side. Old schemas are reset, never
-/// migrated.
+/// processes, in transactions that raise its generation counter; writes to different collections run side by side. An index of an older version
+/// is converted when it is opened with <see cref="StoreUpgradePolicy.AllowUpgrades"/> (<see cref="StoreInfo.UpgradedFromSchemaVersion"/>).
 /// Construction never touches the server; <see cref="IndexStoreBase.OpenAsync"/> opens or creates the schema.
 /// </summary>
 public sealed partial class PostgreSqlIndexStore : IndexStoreBase
 {
-    /// <summary>Version of the tables. An index with an older one is reset when it is opened.</summary>
+    /// <summary>Version of the tables. An index with an older one is converted when it is opened.</summary>
     public const int SchemaVersion = 2;
 
     /// <summary>The schema a store uses when none is named.</summary>
@@ -78,8 +78,11 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
     /// <inheritdoc/>
     public override StoreCapabilities Capabilities => StoreCapabilities.AllNative;
 
-    /// <summary>For tests: runs after an open found an old or missing schema and before it takes the write lock for the reset.</summary>
+    /// <summary>For tests: runs after an open found an old or missing schema and before it takes the write lock to update it.</summary>
     internal Func<Task>? BeforeSchemaReset { get; init; }
+
+    /// <summary>For tests: runs when an open has converted an older index and not yet committed it.</summary>
+    internal Func<Task>? BeforeUpgradeCommit { get; init; }
 
     // ---------------------------------------------------------------- lifecycle
 
@@ -95,6 +98,7 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
         await using var connection = await _source.OpenConnectionAsync(cancellationToken);
         var version = await _t.ReadVersionAsync(connection, cancellationToken);
         string? previousInstanceId = null;
+        int? upgradedFrom = null;
         if (version is null or < SchemaVersion)
         {
             if (policy == StoreUpgradePolicy.NoUpgrades)
@@ -110,10 +114,20 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
             {
                 await BeforeSchemaReset();
             }
-            // Another store may have reset the schema since the read above: the version found under the write lock decides.
+            // Another store may have updated the schema since the read above: the version found under the write lock decides.
             await using var write = await BeginIndexWriteAsync(cancellationToken);
-            (version, previousInstanceId) = await _t.ResetIfOlderAsync(write.Connection, cancellationToken);
-            if (version is null or < SchemaVersion)
+            var update = await _t.UpdateIfOlderAsync(write.Connection, cancellationToken);
+            (version, previousInstanceId) = (update.Found, update.PreviousInstanceId);
+            if (update.Upgraded)
+            {
+                // The content is the same: the index keeps its id.
+                upgradedFrom = update.Found;
+                if (BeforeUpgradeCommit is not null)
+                {
+                    await BeforeUpgradeCommit();
+                }
+            }
+            else if (version is null or < SchemaVersion)
             {
                 await _t.WritePropertyAsync(write.Connection, PostgreSqlSchema.InstanceProperty, NewInstanceId(), cancellationToken);
             }
@@ -125,10 +139,12 @@ public sealed partial class PostgreSqlIndexStore : IndexStoreBase
         }
         _vector = await VectorExtension.FindAsync(connection, cancellationToken) ?? throw VectorExtension.Missing(null);
         _dictionaries = await TextLanguage.ReadDictionariesAsync(connection, cancellationToken);
-        return new StoreInfo(await ReadFingerprintAsync(connection, cancellationToken), SchemaVersion, WasReset: version < SchemaVersion)
+        return new StoreInfo(
+            await ReadFingerprintAsync(connection, cancellationToken), SchemaVersion, WasReset: upgradedFrom is null && version < SchemaVersion)
         {
             InstanceId = await _t.ReadPropertyAsync(connection, PostgreSqlSchema.InstanceProperty, cancellationToken),
             PreviousInstanceId = previousInstanceId,
+            UpgradedFromSchemaVersion = upgradedFrom,
         };
     }
 

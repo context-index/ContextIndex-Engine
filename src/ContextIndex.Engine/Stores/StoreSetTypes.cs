@@ -72,7 +72,7 @@ public sealed record StoreSetOptions
     public InMemoryVectorIndexOptions VectorIndex { get; init; } = InMemoryVectorIndexOptions.Default;
 
     /// <summary>
-    /// Receives one <see cref="StageMeasured"/> per answered search (not one per store), and <see cref="IndexReset"/> and
+    /// Receives one <see cref="StageMeasured"/> per answered search (not one per store), and <see cref="StoreUpgraded"/>, <see cref="IndexReset"/> and
     /// <see cref="RebuildRequired"/> whenever a store that raises them is opened.
     /// </summary>
     public IEngineEventSink? Events { get; init; }

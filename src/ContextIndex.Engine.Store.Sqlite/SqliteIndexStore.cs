@@ -16,14 +16,16 @@ namespace ContextIndex.Engine.Store.Sqlite;
 /// <summary>
 /// The reference index store: one SQLite file, every member of <see cref="IndexStoreBase"/> implemented and every
 /// feature <see cref="CapabilityLevel.Native"/>. Keys are stored as TEXT with the BINARY collation (ordinal, never normalised).
-/// Writes run in IMMEDIATE transactions that also raise the collection's generation counter. Old schemas are reset, never migrated.
+/// Writes run in IMMEDIATE transactions that also raise the collection's generation counter. A file of an older version or layout is
+/// converted in place when it is opened with <see cref="StoreUpgradePolicy.AllowUpgrades"/> (<see cref="StoreInfo.UpgradedFromSchemaVersion"/>).
 /// Construction never touches the file; <see cref="IndexStoreBase.OpenAsync"/> opens or creates it.
 /// </summary>
 public sealed partial class SqliteIndexStore : IndexStoreBase
 {
     /// <summary>
-    /// Schema version in <c>PRAGMA user_version</c>. A change resets older files (they are rebuilt). Version 2: chunk ids are
-    /// AUTOINCREMENT (never reused, which the incremental vector refresh relies on).
+    /// Schema version in <c>PRAGMA user_version</c>. Older files are converted in place; a change of the version comes with such a
+    /// conversion. Version 2: chunk ids are AUTOINCREMENT (never reused, which the incremental vector refresh relies on). Files created after
+    /// 0.1.0-preview.6 keep vectors and keyword index more compactly under the same version, and older files are converted to that layout.
     /// </summary>
     public const int SchemaVersion = 2;
 
@@ -57,8 +59,11 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
     /// <inheritdoc/>
     public override StoreCapabilities Capabilities => StoreCapabilities.AllNative;
 
-    /// <summary>For tests: runs after an open found an old or missing schema and before it takes the write lock for the reset.</summary>
+    /// <summary>For tests: runs after an open found an old or missing schema and before it takes the write lock to update it.</summary>
     internal Func<Task>? BeforeSchemaReset { get; init; }
+
+    /// <summary>For tests: runs when an open has converted an older file and not yet committed it.</summary>
+    internal Func<Task>? BeforeUpgradeCommit { get; init; }
 
     // ---------------------------------------------------------------- lifecycle
 
@@ -90,6 +95,8 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         await using var connection = await OpenConnectionAsync(cancellationToken);
         var version = await connection.ExecuteScalarAsync<long>("PRAGMA user_version;");
         string? previousInstanceId = null;
+        int? upgradedFrom = null;
+        var wasReset = false;
         if (version < SchemaVersion)
         {
             if (policy == StoreUpgradePolicy.NoUpgrades)
@@ -101,9 +108,13 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             {
                 await BeforeSchemaReset();
             }
-            // Another store may have reset the file since the read above: the version found under the write lock decides.
-            (version, previousInstanceId) = await SqliteSchema.ResetIfOlderAsync(
-                connection, BeforeReset is null ? null : found => OfferOldContentAsync(found, cancellationToken), cancellationToken);
+            // Another store may have updated the file since the read above: the version found under the write lock decides.
+            var update = await SqliteSchema.UpdateIfOlderAsync(
+                connection, BeforeReset is null ? null : found => OfferOldContentAsync(found, cancellationToken), BeforeUpgradeCommit,
+                cancellationToken);
+            (version, previousInstanceId) = (update.Found, update.PreviousInstanceId);
+            upgradedFrom = update.Upgraded ? (int)update.Found : null;
+            wasReset = !update.Upgraded && update.Found != 0 && update.Found < SchemaVersion;
         }
         if (version > SchemaVersion)
         {
@@ -115,7 +126,12 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             throw new StoreFailureException(new EngineMessage(EngineMessageCodes.StoreDamaged));
         }
         await PrepareKeywordIndexAsync(connection, mode, policy, cancellationToken);
-        var wasReset = version != 0 && version < SchemaVersion;
+        // A sealed edition is never written; its signature covers the layout it has.
+        if (mode == StoreOpenMode.ReadWrite && _mayUpgrade && !_sealed
+            && await SqliteSchema.TryCompactAsync(connection, BeforeUpgradeCommit, cancellationToken))
+        {
+            upgradedFrom ??= SchemaVersion;
+        }
         if (mode == StoreOpenMode.ReadWrite)
         {
             // Files written before the id existed have none. Another store may add it at the same moment: the first one wins.
@@ -129,6 +145,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             InstanceId = await ReadInstanceIdAsync(connection, cancellationToken),
             PreviousInstanceId = previousInstanceId,
             IsSealed = _sealed,
+            UpgradedFromSchemaVersion = upgradedFrom,
         };
         if (!HasKeywordsInFile)
         {

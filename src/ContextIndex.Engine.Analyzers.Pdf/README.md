@@ -46,26 +46,42 @@ if (PdfHelper.RunIfRequested(args))
 PdfAnalyzers.Create(new PdfAnalyzerOptions { Helper = PdfHelperCommand.ThisApplication });
 ```
 
+An app that uses [Velopack](https://velopack.io) makes this call before `VelopackApp.Build().Run()`: the startup code of Velopack can apply a
+downloaded update and restart the app, which a helper process must not do. `RunIfRequested` throws `InvalidOperationException` when Velopack
+has already started in the process, in the app and in a helper, so the wrong order shows at the first start. A document whose helper started
+Velopack first is refused as `DocumentReaderUnavailable`, with that exception as the cause. When `Run()` itself restarts or ends the process,
+`RunIfRequested` is not reached and cannot report it.
+
 ### Many short files
 
-Starting a helper costs much more than reading a short file: on a 4-core test machine about 100 ms to start the process and .NET, about
-375 ms for the first file (loading and compiling the reader), then about 25 ms for each further file of 5 pages. With
-`MaxDocumentsPerHelper` a helper reads several files one after the other:
+Starting a helper costs much more than reading a short file: about 450 ms until a new helper has read its first file (the start of the
+process and of .NET, and loading and compiling the reader), then a few milliseconds for each further short file. By default every file
+still gets a helper of its own (`MaxDocumentsPerHelper` is 1), so that no file can affect the reading of another. A host whose files may all
+affect each other can let a helper read several, one after the other. Time for each file of 2 short pages, one file after the other,
+measured on a 20-core Windows x64 computer:
+
+| `MaxDocumentsPerHelper` | 1 (default) | 2 | 4 | 8 | 16 | 32 | 64 | 128 |
+|---|---|---|---|---|---|---|---|---|
+| milliseconds for each file | 451 | 230 | 118 | 60 | 32 | 17 | 10 | 6 |
+
+Every limit still holds for each file. A helper that crashes, takes too long, uses too much memory or writes anything but the answer it was
+asked for ends, and only that file is refused; the next file gets a new helper. A helper also ends after `MaxHelperLifetime` (5 minutes),
+after 30 seconds without work and when the app ends.
+
+Files read by the same helper share its process: a file that took over the reader could see or change the text of later files. Raise the
+value only when that is acceptable, for example for one person's own files, never when the files come from people who must not affect each
+other, as in a server that indexes uploads:
 
 ```csharp
 using ContextIndex.Engine.Analyzers.Pdf;
 
-var analyzers = PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxDocumentsPerHelper = 100, MaxHelpers = 4 });
+var analyzers = PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxDocumentsPerHelper = 32 });
 ```
-
-Every limit still holds for each file. A helper that crashes, takes too long, uses too much memory or writes anything but the answer it was
-asked for ends, and only that file is refused; the next file gets a new helper. A helper also ends after `MaxHelperLifetime` (5 minutes)
-and after 30 seconds without work. Files read by the same helper share its process: keep the default of 1 when a file that could take over
-the reader must not see or change the text of later files.
 
 ## Limits of the format
 
-Scanned pages without a text layer have no text; text recognition is not included. Headings are not recognised. Arabic, Hebrew and Persian
+Scanned pages without a text layer have no text; text recognition is not included.
+Such pages are listed in `StoredDocument.PagesWithoutTextLayer`, so that the application can run its own. Headings are not recognised. Arabic, Hebrew and Persian
 text is put into reading order. Some fonts draw the dots of Arabic letters as glyphs of their own (Noto Naskh Arabic, Noto Kufi Arabic). Their
 words are complete when the file states the text of such letters (`ActualText`), as files printed by Edge do; without it many words are
 incomplete. The package is managed code without native files.

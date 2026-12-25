@@ -19,6 +19,16 @@ public sealed partial class PostgreSqlIndexStore
     /// <summary>For tests: the number of vector searches that the approximate index answered.</summary>
     internal int ApproximateSearches => Volatile.Read(ref _approximateSearches);
 
+    /// <inheritdoc/>
+    protected override async ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
+        string collectionId, string keyPrefix, CancellationToken cancellationToken)
+    {
+        await using var read = await OpenReadAsync(cancellationToken);
+        await using var command = read.Connection.Command(string.Empty, collectionId, keyPrefix);
+        command.CommandText = $"SELECT id FROM {_t.Documents} WHERE collection_id = $1 AND starts_with(doc_key, $2) ORDER BY id";
+        return await ReadListAsync(command, static reader => reader.GetInt64(0), cancellationToken);
+    }
+
     // ---------------------------------------------------------------- keyword search
 
     /// <summary>
@@ -155,6 +165,13 @@ public sealed partial class PostgreSqlIndexStore
         Any("d.source_id", filter.SourceIds?.ToArray());
         Any("d.kind", filter.Kinds?.ToArray());
         Any("d.language", filter.Languages?.Select(Sql.Encode).ToArray());
+        if (filter.KeyPrefix is not null)
+        {
+            // Not LIKE: the prefix is text, not a pattern.
+            command.Parameters.Add([filter.KeyPrefix]);
+            conditions.Append(CultureInfo.InvariantCulture,
+                $"{(conditions.Length > 0 ? " AND " : "")}starts_with(d.doc_key, ${command.Parameters.Count})");
+        }
         return conditions.ToString();
     }
 

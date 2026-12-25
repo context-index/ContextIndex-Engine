@@ -12,8 +12,8 @@ using Microsoft.Data.Sqlite;
 namespace ContextIndex.Engine.Store.Sqlite;
 
 /// <summary>
-/// The keyword index of a <see cref="SqliteIndexStore"/> in memory: a database without a file, with the same full-text table as an index file, so
-/// words, ranking and scores are the same. It follows the index file by itself. Before a search it compares the state of the file with its own;
+/// The keyword index of a <see cref="SqliteIndexStore"/> in memory: a database without a file, with a full-text table of the same words and
+/// tokenizer as an index file, so words, ranking and scores are the same. It follows the index file by itself. Before a search it compares the state of the file with its own;
 /// passages are never changed and their ids never used again, so it adds those with a higher id and removes those that are gone.
 /// One search or update runs at a time.
 /// </summary>
@@ -26,7 +26,7 @@ internal sealed class MemoryKeywordIndex(Func<string, string?, string> readText)
     private const string Create =
         "PRAGMA temp_store = MEMORY; " +
         "CREATE TABLE scopes(id INTEGER PRIMARY KEY, collection_id TEXT NOT NULL, source_id TEXT NOT NULL); " +
-        "CREATE TABLE chunks(id INTEGER PRIMARY KEY, scope INTEGER NOT NULL); " + SqliteSchema.CreateKeywordIndex;
+        "CREATE TABLE chunks(id INTEGER PRIMARY KEY, scope INTEGER NOT NULL); " + SqliteSchema.CreateKeywordIndexWithText;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.General);
 
@@ -208,7 +208,7 @@ internal sealed class MemoryKeywordIndex(Func<string, string?, string> readText)
         SqliteConnection memory, SqliteConnection source, SqliteTransaction? transaction, KeywordQuery query, IReadOnlyList<string> phrases,
         CancellationToken cancellationToken)
     {
-        var isFiltered = query.Filter.Kinds is not null || query.Filter.Languages is not null;
+        var isFiltered = query.Filter.Kinds is not null || query.Filter.Languages is not null || query.Filter.KeyPrefix is not null;
         await using var rank = Command(memory,
             "SELECT c.id, bm25(chunks_fts) AS score FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid JOIN scopes s ON s.id = c.scope " +
             "WHERE chunks_fts MATCH @q AND s.collection_id IN (SELECT value FROM json_each(@collections)) " +
@@ -250,7 +250,9 @@ internal sealed class MemoryKeywordIndex(Func<string, string?, string> readText)
             "SELECT c.id, c.document_id, d.source_id, d.doc_key, d.kind FROM chunks c JOIN documents d ON d.id = c.document_id " +
             "WHERE c.id IN (SELECT value FROM json_each(@ids))" +
             (filter.Kinds is null ? "" : " AND d.kind IN (SELECT value FROM json_each(@kinds))") +
-            (filter.Languages is null ? "" : " AND d.language IN (SELECT value FROM json_each(@languages))") + ";", transaction);
+            (filter.Languages is null ? "" : " AND d.language IN (SELECT value FROM json_each(@languages))") +
+            (filter.KeyPrefix is null ? "" : " AND substr(d.doc_key, 1, length(@keyPrefix)) = @keyPrefix") + ";", transaction);
+        command.Parameters.AddWithValue("@keyPrefix", filter.KeyPrefix ?? "");
         command.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(chunkIds, Json));
         command.Parameters.AddWithValue("@kinds", JsonSerializer.Serialize(filter.Kinds ?? [], Json));
         command.Parameters.AddWithValue("@languages", JsonSerializer.Serialize(filter.Languages ?? [], Json));

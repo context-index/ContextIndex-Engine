@@ -64,8 +64,20 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// <inheritdoc/>
     public ChatModelInfo Info { get; }
 
-    /// <summary>Whether the model is in memory, and where it runs.</summary>
-    public LlamaCppModelStatus Status => _status;
+    /// <summary>Whether the model is in memory, where it runs, and the limits of its computing time that count now.</summary>
+    public LlamaCppModelStatus Status
+    {
+        get
+        {
+            var status = _status;
+            if (!status.IsLoaded)
+            {
+                return status;
+            }
+            var limit = TimeLimit.Of(_options.Budget.GetLimits(WorkKind.Chat), status.GpuLayers, status.ModelLayers);
+            return limit.IsNone ? status : status with { MaxGpuTimePercent = limit.Gpu, MaxCpuTimePercent = limit.Processor };
+        }
+    }
 
     /// <summary>
     /// Opens a model: checks the file, the native runtime and the chat template, and reads the vocabulary. The weights are not loaded yet.
@@ -408,8 +420,14 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                         break;
                     }
                 }
-                var piece = await UnlessDeviceFailsAsync(
-                    () => generation.Next(token), loaded, attempt, starting: false, cancellationToken, token);
+                // With a limit of the computing time, the device also rests between the parts of a long prompt.
+                while (outputTokens == 0 && !attempt.BeginAgain && generation.HasPromptParts && !TimeLimitOf(weights).IsNone)
+                {
+                    await ComputeAsync(generation, () => { generation.ReadPromptPart(token); return string.Empty; }, loaded, attempt, cancellationToken, token);
+                }
+                var piece = attempt.BeginAgain
+                    ? null
+                    : await ComputeAsync(generation, () => generation.Next(token), loaded, attempt, cancellationToken, token);
                 if (attempt.BeginAgain)
                 {
                     yield break;
@@ -439,6 +457,57 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         finally
         {
             await ReleaseAsync(loaded);
+        }
+    }
+
+    private TimeLimit TimeLimitOf(ILlamaWeights weights) =>
+        TimeLimit.Of(_options.Budget.GetLimits(WorkKind.Chat), weights.GpuLayers, weights.Layers);
+
+    /// <summary>
+    /// One step of an answer. Without a limit of the computing time it runs at once. With one, it waits until it is its turn on the devices of the
+    /// weights and until they have rested enough; the time it computes counts for them.
+    /// </summary>
+    private async Task<T?> ComputeAsync<T>(
+        ILlamaGeneration generation, Func<T?> work, LoadedModel loaded, Attempt attempt, CancellationToken caller, CancellationToken token)
+        where T : class
+    {
+        using var turn = await TurnAsync(loaded, caller, token);
+        return await UnlessDeviceFailsAsync(
+            turn is null ? work : () => turn.Measure(work, () => generation.DeviceTime), loaded, attempt, starting: false, caller, token);
+    }
+
+    /// <summary>Waits for the turn of a step; null: nothing is limited. The limits are read again while it waits, so a higher one counts soon.</summary>
+    private async Task<BusyTimeTurn?> TurnAsync(LoadedModel loaded, CancellationToken caller, CancellationToken token)
+    {
+        var limit = TimeLimitOf(loaded.Weights);
+        if (limit.IsNone)
+        {
+            return null;
+        }
+        var turn = new BusyTimeTurn();
+        try
+        {
+            // Always in this order: two answers that need both can then never wait for each other.
+            if (limit.Processor is not null)
+            {
+                await UnlessDisposedAsync(turn.EnterProcessorAsync(_options.Budget, _options.TimeProvider, token), caller);
+            }
+            if (limit.Gpu is not null)
+            {
+                await UnlessDisposedAsync(turn.EnterGpuAsync(_options.Budget, loaded.Target.Key, _options.TimeProvider, token), caller);
+            }
+            while (turn.Rest(TimeLimitOf(loaded.Weights)) is { Ticks: > 0 } rest)
+            {
+                await UnlessDisposedAsync(Task.Delay(rest, _options.TimeProvider, token), caller);
+            }
+            // The work may have been paused meanwhile.
+            await WaitWhilePausedAsync(caller, token);
+            return turn;
+        }
+        catch
+        {
+            turn.Dispose();
+            throw;
         }
     }
 

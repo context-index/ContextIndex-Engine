@@ -18,7 +18,10 @@ public enum StoreOpenMode
 /// <summary>Whether the store may create or replace its schema when it opens.</summary>
 public enum StoreUpgradePolicy
 {
-    /// <summary>A missing schema is created; an outdated one is reset (indexes are rebuilt, never migrated).</summary>
+    /// <summary>
+    /// A missing schema is created; an outdated one is converted in place (<see cref="StoreInfo.UpgradedFromSchemaVersion"/>), and reset
+    /// only when its content cannot be converted.
+    /// </summary>
     AllowUpgrades,
 
     /// <summary>The schema is never changed; a missing or outdated schema fails the open.</summary>
@@ -26,8 +29,10 @@ public enum StoreUpgradePolicy
 }
 
 /// <summary>
-/// What the store reported when it opened. <see cref="WasReset"/> is true when this open discarded the content (outdated schema);
-/// the engine then raises <c>IndexReset</c>. When several stores open an outdated index at the same time, only one resets it.
+/// What the store reported when it opened. An older index is converted in place without loss: <see cref="UpgradedFromSchemaVersion"/> has
+/// its version, and the engine raises <c>StoreUpgraded</c>. <see cref="WasReset"/> is true only when this open discarded the content (an
+/// outdated schema that cannot be converted); the engine then raises <c>IndexReset</c>. When several stores open an outdated index at the
+/// same time, only one converts or resets it.
 /// A <see cref="FormatFingerprint"/> different from the engine's format raises <c>RebuildRequired</c>.
 /// </summary>
 /// <param name="FormatFingerprint">The engine format the content was built by, or null when the store has none.</param>
@@ -48,6 +53,13 @@ public sealed record StoreInfo(string? FormatFingerprint, int SchemaVersion, boo
 
     /// <summary>The store is a sealed edition: it never changes and opens only with <see cref="StoreOpenMode.ReadOnly"/>.</summary>
     public bool IsSealed { get; init; }
+
+    /// <summary>
+    /// The schema version the content had before this open converted it in place; null when this open converted nothing. It equals
+    /// <see cref="SchemaVersion"/> when only the layout within the version changed. The content, the ids and <see cref="InstanceId"/> stay;
+    /// no document is read again and no embedding is computed again.
+    /// </summary>
+    public int? UpgradedFromSchemaVersion { get; init; }
 }
 
 /// <summary>

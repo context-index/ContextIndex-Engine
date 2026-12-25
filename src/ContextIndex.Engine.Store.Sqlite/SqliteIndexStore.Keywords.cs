@@ -49,7 +49,8 @@ public sealed partial class SqliteIndexStore : IMemoryKeywordIndexStore
     public bool TrustedSchema { get; init; } = true;
 
     /// <summary>
-    /// Called when an open is about to discard the content of an older <see cref="SchemaVersion"/>, before anything is deleted; the host can keep a copy
+    /// Called when an open is about to discard the content of an older <see cref="SchemaVersion"/> that cannot be converted (a damaged file), before
+    /// anything is deleted; the host can keep a copy
     /// (<see cref="SqliteOutdatedIndex.CopyToAsync"/>). The write lock is held until the callback ends: return soon, and do not open the same file
     /// for writing. When it throws, nothing is discarded and the open fails with that exception. Of several stores that open the same file
     /// together only the one that discards the content calls it.

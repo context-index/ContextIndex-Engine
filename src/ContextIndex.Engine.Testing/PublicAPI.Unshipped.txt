@@ -292,3 +292,13 @@ ContextIndex.Engine.Testing.ConversationStoreContractTests.The_newest_turns_are_
 ContextIndex.Engine.Testing.ConversationStoreContractTests.Conversations_do_not_mix() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.ConversationStoreContractTests.A_turn_comes_back_with_its_citations_and_its_time() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.ConversationStoreContractTests.Turns_written_at_the_same_time_all_arrive() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.ManagedConversationStoreContractTests
+ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.ManagedConversationStoreContractTests() -> void
+abstract ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.CreateManagedStore() -> ContextIndex.Engine.Chat.IManagedConversationStore!
+override sealed ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.CreateStore() -> ContextIndex.Engine.Chat.IConversationStore!
+ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.An_empty_store_has_nothing_to_list_count_or_delete() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.Pages_list_every_conversation_once_with_the_newest_answer_first() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.A_page_continues_although_its_last_conversation_was_deleted_or_answered_again() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.Conversations_are_counted_and_deleted_one_by_one() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.A_delete_by_age_takes_whole_conversations_by_their_newest_answer() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.A_key_prefix_narrows_keyword_and_vector_hits_before_the_limit() -> System.Threading.Tasks.Task!

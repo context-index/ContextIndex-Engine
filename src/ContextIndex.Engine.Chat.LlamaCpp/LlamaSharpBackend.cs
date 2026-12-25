@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -12,6 +13,7 @@ using LLama.Exceptions;
 using LLama.Extensions;
 using LLama.Native;
 using LLama.Sampling;
+using ContextIndex.Engine.Resources;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
@@ -83,7 +85,8 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         }
         // Before llama.cpp sees the file: some damage makes it end the process instead of reporting a failure.
         LlamaNative.Run(() => GgufHeader.Check(options.ModelPath), EngineMessageCodes.ChatModelLoadFailed, cancellationToken);
-        LlamaNative.EnsureLoaded(options.GpuLayers > 0, options.ConfigureNativeLibrary);
+        LlamaNative.EnsureLoaded(
+            options.GpuLayers > 0, options.ConfigureNativeLibrary, options.Budget.GetLimits(WorkKind.Chat).MaxCpuTimePercent is < 100);
         var usesGpu = target is { IsGpu: true };
         var device = target is { Gpu: { } gpu }
             ? LlamaNative.Run(() => LlamaCppGpus.DeviceName(gpu.Id), EngineMessageCodes.ChatModelLoadFailed, cancellationToken)
@@ -233,6 +236,9 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
 
         private bool _afterImage;
 
+        /// <summary>The tokens of the prompt that were read part by part.</summary>
+        private int _promptRead;
+
         /// <summary>A prompt with images, read instead of the text prompt.</summary>
         public LlamaSharpImagePrompt? Images { get; init; }
 
@@ -251,12 +257,34 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate byte AbortCallback(IntPtr data);
 
+        public TimeSpan? DeviceTime { get; private set; }
+
+        /// <summary>The last part stays for <see cref="Next"/>, which needs its result. A prompt with images is read as a whole.</summary>
+        public bool HasPromptParts => Images is null && _last is null && _prompt.Length - _promptRead > BatchTokens;
+
+        public void ReadPromptPart(CancellationToken cancellationToken)
+        {
+            _running = cancellationToken;
+            LlamaNative.Run(
+                () =>
+                {
+                    var started = Stopwatch.GetTimestamp();
+                    Decode(_prompt.AsSpan(_promptRead, BatchTokens));
+                    EndOfComputing(started);
+                    _promptRead += BatchTokens;
+                    return true;
+                },
+                EngineMessageCodes.ChatModelFailed,
+                cancellationToken);
+        }
+
         public string? Next(CancellationToken cancellationToken)
         {
             _running = cancellationToken;
             return LlamaNative.Run(
                 () =>
                 {
+                    var started = Stopwatch.GetTimestamp();
                     if (_last is { } last)
                     {
                         Decode([last]);
@@ -276,11 +304,12 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                     }
                     else
                     {
-                        foreach (var part in _prompt.Chunk(BatchTokens))
+                        foreach (var part in _prompt.Skip(_promptRead).Chunk(BatchTokens))
                         {
                             Decode(part);
                         }
                     }
+                    EndOfComputing(started);
                     // After a prompt that ends with an image, the logits of the projector's last batch: the last ones of the context.
                     var token = (_constrained ?? _sampler).Sample(_context, _afterImage ? -1 : _batch.TokenCount - 1);
                     _afterImage = false;
@@ -294,6 +323,13 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                 },
                 EngineMessageCodes.ChatModelFailed,
                 cancellationToken);
+        }
+
+        /// <summary>A graphics processor can still be computing when llama.cpp returns; reading the result would wait for it as well.</summary>
+        private void EndOfComputing(long started)
+        {
+            _context.Synchronize();
+            DeviceTime = Stopwatch.GetElapsedTime(started);
         }
 
         public void Constrain(string? grammar)

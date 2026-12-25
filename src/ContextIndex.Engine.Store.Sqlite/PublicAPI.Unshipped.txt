@@ -218,3 +218,7 @@ ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SecureDelete.get -> bool
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SecureDelete.init -> void
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.TrustedSchema.get -> bool
 ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.TrustedSchema.init -> void
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.ListPageAsync(int limit, ContextIndex.Engine.Chat.ConversationSummary? after = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ConversationSummary!>!>
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.CountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.ExistsAsync(string! conversationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.DeleteOlderThanAsync(System.DateTimeOffset cutoff, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>

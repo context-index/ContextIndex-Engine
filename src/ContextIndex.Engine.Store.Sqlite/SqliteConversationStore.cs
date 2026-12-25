@@ -22,7 +22,7 @@ public sealed record StoredConversation(string Id, int Turns, DateTimeOffset Las
 /// also of several processes, can use one file. Use a file of its own, not the index file: conversations are private and an index is made
 /// again at any time. The file is not encrypted. Thread-safe.
 /// </summary>
-public sealed class SqliteConversationStore : IConversationStore, IAsyncDisposable
+public sealed class SqliteConversationStore : IManagedConversationStore, IAsyncDisposable
 {
     /// <summary>The longest subject and the longest conversation id, in UTF-16 code units.</summary>
     public const int MaxIdLength = 256;
@@ -119,29 +119,78 @@ public sealed class SqliteConversationStore : IConversationStore, IAsyncDisposab
     public async ValueTask<IReadOnlyList<StoredConversation>> ListAsync(int limit = 100, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
-        return await _file.RunAsync<IReadOnlyList<StoredConversation>>(async connection =>
+        var page = await ListPageAsync(limit, null, cancellationToken);
+        return [.. page.Select(summary => new StoredConversation(summary.Id, summary.Turns, summary.LastFinishedAt))];
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<IReadOnlyList<ConversationSummary>> ListPageAsync(
+        int limit, ConversationSummary? after = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        if (after is not null)
+        {
+            CheckId(after.Id, nameof(after));
+        }
+        var (afterTicks, afterId) = (after?.LastFinishedAt.UtcTicks, after?.Id);
+        return await _file.RunAsync<IReadOnlyList<ConversationSummary>>(async connection =>
         {
             var rows = await SqliteFailures.StoredAsync(connection.QueryAsync<(string Id, long Turns, long Ticks)>(new CommandDefinition(
                 """
                 SELECT conversation_id, COUNT(*), MAX(finished_ticks) FROM chat_turn_1 WHERE subject = @Subject
-                GROUP BY conversation_id ORDER BY MAX(finished_ticks) DESC, conversation_id LIMIT @limit;
+                GROUP BY conversation_id
+                HAVING @afterTicks IS NULL OR MAX(finished_ticks) < @afterTicks OR (MAX(finished_ticks) = @afterTicks AND conversation_id > @afterId)
+                ORDER BY MAX(finished_ticks) DESC, conversation_id LIMIT @limit;
                 """,
-                new { Subject, limit }, cancellationToken: cancellationToken)));
+                new { Subject, afterTicks, afterId, limit }, cancellationToken: cancellationToken)));
             return [.. rows.Select(row => SqliteFailures.Stored(
-                row, static row => new StoredConversation(row.Id, checked((int)row.Turns), new DateTimeOffset(row.Ticks, TimeSpan.Zero))))];
+                row, static row => new ConversationSummary(row.Id, checked((int)row.Turns), new DateTimeOffset(row.Ticks, TimeSpan.Zero))))];
         }, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<int> CountAsync(CancellationToken cancellationToken = default) => _file.RunAsync(
+        connection => connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(DISTINCT conversation_id) FROM chat_turn_1 WHERE subject = @Subject;",
+            new { Subject }, cancellationToken: cancellationToken)),
+        cancellationToken);
+
+    /// <inheritdoc/>
+    public async ValueTask<bool> ExistsAsync(string conversationId, CancellationToken cancellationToken = default)
+    {
+        CheckId(conversationId, nameof(conversationId));
+        return await _file.RunAsync(
+            connection => connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+                "SELECT EXISTS(SELECT 1 FROM chat_turn_1 WHERE subject = @Subject AND conversation_id = @conversationId);",
+                new { Subject, conversationId }, cancellationToken: cancellationToken)),
+            cancellationToken);
     }
 
     /// <summary>Deletes a conversation of the subject and overwrites its text in the file; false when there was none.</summary>
     public async ValueTask<bool> DeleteAsync(string conversationId, CancellationToken cancellationToken = default)
     {
         CheckId(conversationId, nameof(conversationId));
-        return await DeleteAsync(" AND conversation_id = @conversationId", conversationId, cancellationToken) > 0;
+        return await DeleteTurnsAsync(" AND conversation_id = @conversationId", new { Subject, conversationId }, cancellationToken) > 0;
     }
+
+    /// <summary>
+    /// Deletes the conversations of the subject whose newest answer was finished before <paramref name="cutoff"/>, each as a whole, and overwrites
+    /// their text in the file. A turn appended without <see cref="ChatTurn.FinishedAt"/> counts as older than any time.
+    /// </summary>
+    /// <param name="cutoff">Conversations last answered before this moment are deleted; one answered exactly then stays.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The number of deleted turns.</returns>
+    public ValueTask<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default) => DeleteTurnsAsync(
+        // One statement, so that an answer another process appends is counted before the conversation is chosen.
+        """
+         AND conversation_id IN (
+            SELECT conversation_id FROM chat_turn_1 WHERE subject = @Subject GROUP BY conversation_id HAVING MAX(finished_ticks) < @ticks)
+        """,
+        new { Subject, ticks = cutoff.UtcTicks }, cancellationToken);
 
     /// <summary>Deletes all conversations of the subject, for example with the account of a user, and overwrites their text in the file.</summary>
     /// <returns>The number of deleted turns.</returns>
-    public ValueTask<int> DeleteAllAsync(CancellationToken cancellationToken = default) => DeleteAsync("", null, cancellationToken);
+    public ValueTask<int> DeleteAllAsync(CancellationToken cancellationToken = default) => DeleteTurnsAsync("", new { Subject }, cancellationToken);
 
     /// <summary>Closes the pooled connections, so that the file can be moved or deleted.</summary>
     public ValueTask DisposeAsync()
@@ -150,12 +199,12 @@ public sealed class SqliteConversationStore : IConversationStore, IAsyncDisposab
         return ValueTask.CompletedTask;
     }
 
-    private ValueTask<int> DeleteAsync(string condition, string? conversationId, CancellationToken cancellationToken) => _file.RunAsync(
+    private ValueTask<int> DeleteTurnsAsync(string condition, object parameters, CancellationToken cancellationToken) => _file.RunAsync(
         async connection =>
         {
             await connection.ExecuteAsync(new CommandDefinition(EraseBefore, cancellationToken: cancellationToken));
             var deleted = await connection.ExecuteAsync(new CommandDefinition(
-                "DELETE FROM chat_turn_1 WHERE subject = @Subject" + condition + ";", new { Subject, conversationId }, cancellationToken: cancellationToken));
+                "DELETE FROM chat_turn_1 WHERE subject = @Subject" + condition + ";", parameters, cancellationToken: cancellationToken));
             // While somebody reads, the log stays until the next checkpoint: no error.
             await connection.ExecuteAsync(new CommandDefinition(EraseAfter, cancellationToken: cancellationToken));
             return deleted;

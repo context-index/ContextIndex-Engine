@@ -40,11 +40,10 @@ public sealed class SqliteFactTests : IAsyncDisposable
     // ---------------------------------------------------------------- the files of preview.3
 
     [Fact]
-    public async Task An_index_without_facts_has_the_schema_of_preview_3()
+    public async Task Only_a_fact_creates_the_tables_of_the_facts()
     {
-        var old = CopyOfPreview3("index.db");
-        var expected = await SchemaAsync(old);
         await using var store = await _fixture.CreateStoreAsync("new");
+        var expected = await SchemaAsync(store.DatabasePath);
         // Nothing about facts that writes no fact creates a table.
         await store.FindFactsAsync(Query(), Ct);
         await store.GetPendingFactsPageAsync("c", "reader", "1", null, 10, Ct);
@@ -64,14 +63,20 @@ public sealed class SqliteFactTests : IAsyncDisposable
     {
         var path = CopyOfPreview3("index.db");
         var before = await DumpAsync(path);
+        var schema = await SchemaAsync(path);
         await using (var store = new SqliteIndexStore(path))
         {
             var info = await store.OpenAsync(cancellationToken: Ct);
             Assert.False(info.WasReset);
+            Assert.Equal(SqliteIndexStore.SchemaVersion, info.UpgradedFromSchemaVersion);
             Assert.Equal(["a", "ملف"], (await store.GetPendingFactsPageAsync("c", "reader", "1", null, 10, Ct)).Items.Select(item => item.Key));
             Assert.Single(await store.KeywordSearchAsync(new KeywordQuery("alpha", ["alpha"], new SearchFilter(["c"])), Ct));
         }
         Assert.Equal(before, await DumpAsync(path));
+        // Only the layout changed: the one of a new file.
+        await using var fresh = await _fixture.CreateStoreAsync("fresh-layout");
+        Assert.NotEqual(schema, await SchemaAsync(path));
+        Assert.Equal(Sorted(await SchemaAsync(fresh.DatabasePath)), Sorted(await SchemaAsync(path)));
 
         await using (var store = await OpenAsync(path))
         {
@@ -99,16 +104,22 @@ public sealed class SqliteFactTests : IAsyncDisposable
             Assert.Equal(2, (await edition.GetPendingFactsPageAsync("c", "reader", "1", null, 10, Ct)).Items.Count);
         }
 
-        // The same index sealed by this engine, also after its facts were deleted again: schema and content are those of preview.3.
+        // The same index sealed by this engine without converting it: schema and content are those of preview.3.
         var index = CopyOfPreview3("index.db");
+        await using (var unchanged = new SqliteIndexStore(index))
+        {
+            await unchanged.OpenAsync(policy: StoreUpgradePolicy.NoUpgrades, cancellationToken: Ct);
+            Assert.Equal((old.Manifest!.SchemaHash, old.Manifest.ContentHash), await SealAsync(unchanged, "same"));
+        }
+        // Converted: the same after its facts were deleted again.
         await using var store = await OpenAsync(index);
-        Assert.Equal((old.Manifest!.SchemaHash, old.Manifest.ContentHash), await SealAsync(store, "same"));
+        var converted = await SealAsync(store, "converted");
         await store.SealAsync(_fixture.EditionPath("unsigned"), Ct);
         await WriteAsync(store, "a", "k");
-        Assert.NotEqual((old.Manifest.SchemaHash, old.Manifest.ContentHash), await SealAsync(store, "with facts"));
+        Assert.NotEqual(converted, await SealAsync(store, "with facts"));
         await store.DeleteFactSetsAsync("c", "reader", Ct);
         // The generation is a row of its own in the content, so only the schema can be compared here.
-        Assert.Equal(old.Manifest.SchemaHash, (await SealAsync(store, "deleted")).Schema);
+        Assert.Equal(converted.Schema, (await SealAsync(store, "deleted")).Schema);
         Assert.DoesNotContain(await SchemaAsync(_fixture.EditionPath("deleted")), line => line.Contains("fact", StringComparison.Ordinal));
     }
 
@@ -261,10 +272,11 @@ public sealed class SqliteFactTests : IAsyncDisposable
         {
             await store.UpsertDocumentsAsync([WithFacts("a", "text", "k")], Ct);
         }
-        await EditionFixture.ExecuteAsync(path, $"PRAGMA user_version = {SqliteIndexStore.SchemaVersion - 1};");
+        await EditionFixture.ExecuteAsync(path, SqliteStoreFactory.MakeUnconvertible);
         await using var reset = new SqliteIndexStore(path);
         Assert.True((await reset.OpenAsync(cancellationToken: Ct)).WasReset);
-        Assert.Equal(await SchemaAsync(CopyOfPreview3("index.db")), await SchemaAsync(path));
+        await using var fresh = await _fixture.CreateStoreAsync("fresh");
+        Assert.Equal(await SchemaAsync(fresh.DatabasePath), await SchemaAsync(path));
         await reset.UpsertDocumentsAsync([EditionFixture.Document("a", "text")], Ct);
         Assert.Empty(await KeysAsync(reset));
     }
@@ -367,6 +379,8 @@ public sealed class SqliteFactTests : IAsyncDisposable
     public async Task A_rebuild_of_an_index_of_preview_3_without_facts_keeps_its_schema()
     {
         var path = CopyOfPreview3("index.db");
+        // The first open converts the layout; the rebuild is what must not change the schema.
+        await (await OpenAsync(path)).DisposeAsync();
         var schema = await SchemaAsync(path);
         var connector = new ScriptedConnector();
         connector.Set("a", "alpha");
@@ -615,6 +629,8 @@ public sealed class SqliteFactTests : IAsyncDisposable
         [.. (await RowsAsync(path, "SELECT type || ' ' || name || ' ' || ifnull(sql, '') FROM sqlite_master WHERE name <> 'edition_manifest' ORDER BY type, name"))
             .Select(row => string.Join(' ', row[0].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))),
             .. (await RowsAsync(path, "PRAGMA user_version")).Select(row => "version " + row[0])];
+
+    private static List<string> Sorted(List<string> lines) => [.. lines.Order(StringComparer.Ordinal)];
 
     /// <summary>The rows an application must not lose: documents, passages, vectors and the instance id, with their ids.</summary>
     private static async Task<List<string>> DumpAsync(string path)

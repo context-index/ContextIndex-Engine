@@ -94,3 +94,121 @@ public abstract class ConversationStoreContractTests
         }
     }
 }
+
+/// <summary>
+/// The rules of <see cref="IManagedConversationStore"/>, and those of <see cref="IConversationStore"/> with them. Derive a class from it for a
+/// store of your own.
+/// </summary>
+public abstract class ManagedConversationStoreContractTests : ConversationStoreContractTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static DateTimeOffset At(int minute) => new(2026, 12, 24, 10, minute, 0, TimeSpan.Zero);
+
+    /// <summary>An empty store.</summary>
+    protected abstract IManagedConversationStore CreateManagedStore();
+
+    /// <inheritdoc/>
+    protected sealed override IConversationStore CreateStore() => CreateManagedStore();
+
+    private static async Task AppendAsync(IConversationStore store, string id, int minute) =>
+        await store.AppendAsync(id, new ChatTurn("q", "a") { FinishedAt = At(minute) }, Ct);
+
+    [Fact]
+    public async Task An_empty_store_has_nothing_to_list_count_or_delete()
+    {
+        var store = CreateManagedStore();
+        Assert.Empty(await store.ListPageAsync(10, cancellationToken: Ct));
+        Assert.Equal(0, await store.CountAsync(Ct));
+        Assert.False(await store.ExistsAsync("c", Ct));
+        Assert.False(await store.DeleteAsync("c", Ct));
+        Assert.Equal(0, await store.DeleteOlderThanAsync(DateTimeOffset.MaxValue, Ct));
+        Assert.Equal(0, await store.DeleteAllAsync(Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await store.ListPageAsync(0, cancellationToken: Ct));
+    }
+
+    [Fact]
+    public async Task Pages_list_every_conversation_once_with_the_newest_answer_first()
+    {
+        var store = CreateManagedStore();
+        await AppendAsync(store, "old", 1);
+        await AppendAsync(store, "tie-b", 2);
+        await AppendAsync(store, "tie-a", 2);
+        await AppendAsync(store, "tie-c", 2);
+        await AppendAsync(store, "old", 3);
+        await AppendAsync(store, "oldest", 0);
+
+        ConversationSummary[] expected =
+            [new("old", 2, At(3)), new("tie-a", 1, At(2)), new("tie-b", 1, At(2)), new("tie-c", 1, At(2)), new("oldest", 1, At(0))];
+        Assert.Equal(expected, await store.ListPageAsync(100, cancellationToken: Ct));
+        for (var size = 1; size <= expected.Length; size++)
+        {
+            var walked = new List<ConversationSummary>();
+            while (await store.ListPageAsync(size, walked.LastOrDefault(), Ct) is { Count: > 0 } page)
+            {
+                Assert.True(page.Count <= size);
+                walked.AddRange(page);
+                Assert.True(walked.Count <= expected.Length);
+            }
+            Assert.Equal(expected, walked);
+        }
+    }
+
+    [Fact]
+    public async Task A_page_continues_although_its_last_conversation_was_deleted_or_answered_again()
+    {
+        var store = CreateManagedStore();
+        for (var i = 1; i <= 4; i++)
+        {
+            await AppendAsync(store, "c" + i, i);
+        }
+        var first = await store.ListPageAsync(2, cancellationToken: Ct);
+        Assert.Equal(["c4", "c3"], first.Select(conversation => conversation.Id));
+        Assert.True(await store.DeleteAsync("c3", Ct));
+        Assert.Equal(["c2", "c1"], (await store.ListPageAsync(2, first[^1], Ct)).Select(conversation => conversation.Id));
+        await AppendAsync(store, "c4", 9);
+        Assert.Equal(["c2", "c1"], (await store.ListPageAsync(2, first[^1], Ct)).Select(conversation => conversation.Id));
+    }
+
+    [Fact]
+    public async Task Conversations_are_counted_and_deleted_one_by_one()
+    {
+        var store = CreateManagedStore();
+        await AppendAsync(store, "a", 1);
+        await AppendAsync(store, "a", 2);
+        await AppendAsync(store, "b", 3);
+        Assert.Equal(2, await store.CountAsync(Ct));
+        Assert.True(await store.ExistsAsync("a", Ct));
+        Assert.False(await store.ExistsAsync("A", Ct));
+
+        Assert.True(await store.DeleteAsync("a", Ct));
+        Assert.False(await store.DeleteAsync("a", Ct));
+        Assert.False(await store.ExistsAsync("a", Ct));
+        Assert.Empty(await store.LoadAsync("a", 10, Ct));
+        Assert.Equal(1, await store.CountAsync(Ct));
+        Assert.Single(await store.LoadAsync("b", 10, Ct));
+
+        await AppendAsync(store, "a", 4);
+        Assert.Single(await store.LoadAsync("a", 10, Ct));
+        Assert.Equal(2, await store.DeleteAllAsync(Ct));
+        Assert.Equal(0, await store.CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_delete_by_age_takes_whole_conversations_by_their_newest_answer()
+    {
+        var store = CreateManagedStore();
+        await AppendAsync(store, "old", 1);
+        await AppendAsync(store, "old", 2);
+        await AppendAsync(store, "still used", 1);
+        await AppendAsync(store, "still used", 9);
+        await AppendAsync(store, "at the cutoff", 5);
+        await store.AppendAsync("without a time", new ChatTurn("q", "a"), Ct);
+
+        // The same moment with another offset: only the moment counts.
+        Assert.Equal(3, await store.DeleteOlderThanAsync(At(5).ToOffset(TimeSpan.FromHours(3)), Ct));
+        Assert.Equal(["still used", "at the cutoff"], (await store.ListPageAsync(10, cancellationToken: Ct)).Select(conversation => conversation.Id));
+        Assert.Equal(2, (await store.LoadAsync("still used", 10, Ct)).Count);
+        Assert.Equal(0, await store.DeleteOlderThanAsync(At(5), Ct));
+    }
+}

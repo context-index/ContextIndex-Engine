@@ -7,9 +7,9 @@ using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Chat.Tests;
 
-public sealed class InMemoryConversationStoreContractTests : ConversationStoreContractTests
+public sealed class InMemoryConversationStoreContractTests : ManagedConversationStoreContractTests
 {
-    protected override IConversationStore CreateStore() => new InMemoryConversationStore();
+    protected override IManagedConversationStore CreateManagedStore() => new InMemoryConversationStore();
 }
 
 /// <summary>The conversation contracts moved to Abstractions: applications compiled against preview.4 still find them.</summary>

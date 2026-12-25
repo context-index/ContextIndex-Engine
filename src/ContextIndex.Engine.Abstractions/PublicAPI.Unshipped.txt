@@ -1,4 +1,23 @@
 #nullable enable
+ContextIndex.Engine.Events.StoreUpgraded
+ContextIndex.Engine.Events.StoreUpgraded.FromSchemaVersion.get -> int
+ContextIndex.Engine.Events.StoreUpgraded.FromSchemaVersion.init -> void
+ContextIndex.Engine.Events.StoreUpgraded.InstanceId.get -> string?
+ContextIndex.Engine.Events.StoreUpgraded.InstanceId.init -> void
+ContextIndex.Engine.Events.StoreUpgraded.SchemaVersion.get -> int
+ContextIndex.Engine.Events.StoreUpgraded.SchemaVersion.init -> void
+ContextIndex.Engine.Events.StoreUpgraded.StoreUpgraded(int FromSchemaVersion, int SchemaVersion) -> void
+ContextIndex.Engine.Events.StoreUpgraded.Deconstruct(out int FromSchemaVersion, out int SchemaVersion) -> void
+ContextIndex.Engine.Events.StoreUpgraded.Equals(ContextIndex.Engine.Events.StoreUpgraded? other) -> bool
+override ContextIndex.Engine.Events.StoreUpgraded.<Clone>$() -> ContextIndex.Engine.Events.StoreUpgraded!
+override ContextIndex.Engine.Events.StoreUpgraded.Equals(object? obj) -> bool
+override ContextIndex.Engine.Events.StoreUpgraded.GetHashCode() -> int
+override ContextIndex.Engine.Events.StoreUpgraded.ToString() -> string!
+override sealed ContextIndex.Engine.Events.StoreUpgraded.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
+static ContextIndex.Engine.Events.StoreUpgraded.operator !=(ContextIndex.Engine.Events.StoreUpgraded? left, ContextIndex.Engine.Events.StoreUpgraded? right) -> bool
+static ContextIndex.Engine.Events.StoreUpgraded.operator ==(ContextIndex.Engine.Events.StoreUpgraded? left, ContextIndex.Engine.Events.StoreUpgraded? right) -> bool
+ContextIndex.Engine.Storage.StoreInfo.UpgradedFromSchemaVersion.get -> int?
+ContextIndex.Engine.Storage.StoreInfo.UpgradedFromSchemaVersion.init -> void
 const ContextIndex.Engine.EngineMessageCodes.FactInvalid = "FactInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.FactsFailed = "FactsFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.FactsOutdated = "FactsOutdated" -> string!
@@ -3009,3 +3028,46 @@ static ContextIndex.Engine.Runs.StageProgress.UnitOf(ContextIndex.Engine.Events.
 static ContextIndex.Engine.Runs.StageProgress.operator !=(ContextIndex.Engine.Runs.StageProgress? left, ContextIndex.Engine.Runs.StageProgress? right) -> bool
 static ContextIndex.Engine.Runs.StageProgress.operator ==(ContextIndex.Engine.Runs.StageProgress? left, ContextIndex.Engine.Runs.StageProgress? right) -> bool
 const ContextIndex.Engine.EngineMessageCodes.ChatLanguageUnsupported = "ChatLanguageUnsupported" -> string!
+ContextIndex.Engine.Resources.ResourceLimits.MaxGpuTimePercent.get -> int?
+ContextIndex.Engine.Resources.ResourceLimits.MaxGpuTimePercent.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.MaxCpuTimePercent.get -> int?
+ContextIndex.Engine.Resources.ResourceLimits.MaxCpuTimePercent.init -> void
+ContextIndex.Engine.Chat.IManagedConversationStore
+ContextIndex.Engine.Chat.IManagedConversationStore.ListPageAsync(int limit, ContextIndex.Engine.Chat.ConversationSummary? after = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ConversationSummary!>!>
+ContextIndex.Engine.Chat.IManagedConversationStore.CountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+ContextIndex.Engine.Chat.IManagedConversationStore.ExistsAsync(string! conversationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Chat.IManagedConversationStore.DeleteOlderThanAsync(System.DateTimeOffset cutoff, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+ContextIndex.Engine.Chat.IManagedConversationStore.DeleteAsync(string! conversationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Chat.IManagedConversationStore.DeleteAllAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+ContextIndex.Engine.Chat.ConversationSummary
+ContextIndex.Engine.Chat.ConversationSummary.ConversationSummary(string! Id, int Turns, System.DateTimeOffset LastFinishedAt) -> void
+ContextIndex.Engine.Chat.ConversationSummary.Id.get -> string!
+ContextIndex.Engine.Chat.ConversationSummary.Id.init -> void
+ContextIndex.Engine.Chat.ConversationSummary.Turns.get -> int
+ContextIndex.Engine.Chat.ConversationSummary.Turns.init -> void
+ContextIndex.Engine.Chat.ConversationSummary.LastFinishedAt.get -> System.DateTimeOffset
+ContextIndex.Engine.Chat.ConversationSummary.LastFinishedAt.init -> void
+ContextIndex.Engine.Chat.ConversationSummary.<Clone>$() -> ContextIndex.Engine.Chat.ConversationSummary!
+ContextIndex.Engine.Chat.ConversationSummary.Deconstruct(out string! Id, out int Turns, out System.DateTimeOffset LastFinishedAt) -> void
+ContextIndex.Engine.Chat.ConversationSummary.Equals(ContextIndex.Engine.Chat.ConversationSummary? other) -> bool
+override ContextIndex.Engine.Chat.ConversationSummary.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ConversationSummary.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ConversationSummary.ToString() -> string!
+static ContextIndex.Engine.Chat.ConversationSummary.operator !=(ContextIndex.Engine.Chat.ConversationSummary? left, ContextIndex.Engine.Chat.ConversationSummary? right) -> bool
+static ContextIndex.Engine.Chat.ConversationSummary.operator ==(ContextIndex.Engine.Chat.ConversationSummary? left, ContextIndex.Engine.Chat.ConversationSummary? right) -> bool
+ContextIndex.Engine.Analysis.AnalyzedDocument.PagesWithoutTextLayer.get -> System.Collections.Generic.IReadOnlyList<int>!
+ContextIndex.Engine.Analysis.AnalyzedDocument.PagesWithoutTextLayer.init -> void
+ContextIndex.Engine.Storage.StoreCapabilities.KeyPrefixSearch.get -> ContextIndex.Engine.Storage.CapabilityLevel
+ContextIndex.Engine.Storage.StoreCapabilities.KeyPrefixSearch.init -> void
+ContextIndex.Engine.Storage.StoreFeature.KeyPrefixSearch = 15 -> ContextIndex.Engine.Storage.StoreFeature
+ContextIndex.Engine.SearchFilter.KeyPrefix.get -> string?
+ContextIndex.Engine.SearchFilter.KeyPrefix.init -> void
+ContextIndex.Engine.SearchHit.PageLacksTextLayer.get -> bool
+ContextIndex.Engine.SearchHit.PagesWithoutTextLayer.get -> System.Collections.Generic.IReadOnlyList<int>!
+ContextIndex.Engine.SearchHit.PagesWithoutTextLayer.init -> void
+ContextIndex.Engine.SearchQuery.KeyPrefix.get -> string?
+ContextIndex.Engine.SearchQuery.KeyPrefix.init -> void
+ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
+ContextIndex.Engine.StoredDocument.PagesWithoutTextLayer.get -> System.Collections.Generic.IReadOnlyList<int>!
+override ContextIndex.Engine.Storage.DelegatingIndexStore.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>

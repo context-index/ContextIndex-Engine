@@ -508,6 +508,7 @@ public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
     private static bool Matches(StoredDocument document, SearchFilter filter) =>
         filter.CollectionIds.Contains(document.CollectionId, StringComparer.Ordinal)
         && (filter.SourceIds is null || filter.SourceIds.Contains(document.SourceId))
+        && (filter.KeyPrefix is null || document.Key.StartsWith(filter.KeyPrefix, StringComparison.Ordinal))
         && (filter.Kinds is null || filter.Kinds.Contains(document.Kind, StringComparer.Ordinal))
         && (filter.Languages is null || (document.Language is { } language && filter.Languages.Contains(language, StringComparer.Ordinal)));
 

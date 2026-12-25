@@ -42,7 +42,7 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, `IndexRunMonitor` (the live progress of a run, see [Watching a run](#watching-a-run)), the source connector contracts (`ISourceConnector`, and `IPagedSourceConnector` for [sources page by page](#sources-page-by-page)), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the port for conversations `IConversationStore` | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, `IndexRunMonitor` (the live progress of a run, see [Watching a run](#watching-a-run)), the source connector contracts (`ISourceConnector`, and `IPagedSourceConnector` for [sources page by page](#sources-page-by-page)), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the ports for conversations `IConversationStore` and `IManagedConversationStore` | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `FileWriteLease` (one run per collection across processes), `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
@@ -58,7 +58,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Chat.OpenAICompatible` | net11.0 | `OpenAICompatibleChatModel` and `OllamaChatModel`: models on a server as `IChatModel`, streamed, with tools, images, time limits and repetitions; reaches only the server the application names, see [Chat models on a server](#chat-models-on-a-server) | none |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
 | `ContextIndex.Engine.WebSearch` | net11.0 | `SearxngSearchProvider` (`IWebSearchProvider`), `WebPageFetcher` (`IWebPageFetcher`), `WebSearchService` (search, then read the best pages), `WebOperationMeasured`. It references only Abstractions | AngleSharp (only its HTML tokenizer) |
-| `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), contract tests for run journals (`RunJournalContractTests`) and conversation stores (`ConversationStoreContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`FakeChatModel`, `CallCountingIndexStore`, `FaultyRunJournal`, `RecordingEventSink`), a virtual clock (`VirtualTimeProvider`), the event checks (`EngineEventContract`, `ContentScanningEventSink`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
+| `ContextIndex.Engine.Testing` | net11.0 | REQUIRED/OPTIONAL store contract tests (abstract xunit.v3 classes with a store factory), contract tests for run journals (`RunJournalContractTests`) and conversation stores (`ConversationStoreContractTests`, `ManagedConversationStoreContractTests`), `InMemoryIndexStore` (every optional feature on the engine defaults), capability checks, fakes (`FakeChatModel`, `CallCountingIndexStore`, `FaultyRunJournal`, `RecordingEventSink`), a virtual clock (`VirtualTimeProvider`), the event checks (`EngineEventContract`, `ContentScanningEventSink`); packable | xunit.v3.extensibility.core, xunit.v3.assert (no runner) |
 
 Tests: `tests/ContextIndex.Engine.Tests` (rules, entry points, in-memory store, decorators, vector ranking, architecture and
 closure), `tests/ContextIndex.Engine.Store.Sqlite.Tests` (SQLite store), `tests/ContextIndex.Engine.Store.PostgreSql.Tests` (PostgreSQL store; needs
@@ -199,6 +199,12 @@ With `UseStores(StoreSet)` a collection names its store (`CollectionSpec.StoreId
 searches several stores at once. The engine owns what it was given: disposing it cancels running work, waits for it and closes the stores.
 The engine does not store the collections; the host sets them after every start.
 
+`SearchQuery.KeyPrefix` searches only the documents whose key begins with a text, for example `books/atlas/` for one folder. It is ordinal,
+case-sensitive and without wildcards, and it narrows the candidates before `Limit` cuts them. `SearchFilter.KeyPrefix` does the same for the
+store searches and facts. A store of your own applies it too; the engine drops the other hits of one that ignores it, which then answers with
+too few. It is the store feature `KeyPrefixSearch`, which a
+`ValueProtectingIndexStore` with `ProtectDocumentKeys` does not have: a search with a prefix throws `StoreFeatureNotSupportedException`.
+
 ## Building an index in one call
 
 `IndexBuilder` is for a build tool, a test, or an index that ships with an application:
@@ -257,8 +263,9 @@ the collection id as always; calls such as `ListDocumentsAsync` need the id of `
 **Several collections in one store.** Each collection records its own format (`engine.collection.<id>.versions` in the store's meta). The store
 counts as rebuilt when all collections set in the engine are.
 
-**Not covered:** a change of the database schema. `SqliteIndexStore` still empties an index with an older schema when it opens it
-(`IndexReset`), so there is no old version to search during that rebuild. `SqliteIndexStore.BeforeReset` lets the host keep a copy first.
+**A change of the database schema needs no rebuild.** The stores upgrade an older index in place when they open it, without loss and without
+embedding anything again (`StoreInfo.UpgradedFromSchemaVersion`, the event `StoreUpgraded`;
+[Store schema changes](design/STORE-MIGRATION-POLICY.md)).
 
 ## Indexing a collection
 
@@ -1286,7 +1293,8 @@ The vectors are compared with the short test texts of the engine. Texts the toke
   `OnnxProviderTarget.CacheFolderOption`: it then gets a folder per model and shape. A provider that changes its files at every load cannot be used.
 - **The helper** is this package, started with the .NET host of the app. A self-contained or single-file app has none: set
   `Helper = OnnxHelperCommand.ThisApplication` and call `OnnxHelper.RunIfRequested(args)` first in `Main`, and return when it is true. Without the call, a
-  second instance of the app starts. An app that uses the PDF helper too calls both.
+  second instance of the app starts. An app that uses the PDF helper too calls both. A Velopack app makes these calls before
+  `VelopackApp.Build().Run()`, whose startup code can restart the app to apply an update.
 - The helper gets data only, no code of the application. So the target must name one device alone: a `pick` function does not reach the helper, and
   neither does a library that only the application has registered (set `LibraryPath`).
 - An `IModelGraphSource` works with a prepared device when it returns a file. Prepare that file: call `RunAsync` with a definition whose `ModelFile`
@@ -1428,6 +1436,23 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowG
 | `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time, a pool on all its devices together | the estimated working memory stays within it too | the devices of that kind are left out; without another one the processor works. The model is loaded again at the next call when its devices change | passages at a thread priority below normal |
 | `LlamaCppChatModel` (`LlamaCppModelOptions.Budget`) | before an answer, before a load and before every token | at most this many threads for an answer | no effect | the model runs on the processor; it uses no NPU | no effect |
 
+**A part of the time.** `MaxGpuTimePercent` and `MaxCpuTimePercent` limit how long a device computes for a local chat model:
+
+```csharp
+budget.SetLimits(WorkKind.Chat, new ResourceLimits { MaxGpuTimePercent = 30 });   // the GPU rests for 70 percent of the time
+```
+
+- `LlamaCppChatModel` measures every token and lets the device rest before the next one, and between the parts of a long prompt. Answers take longer, their text is the same.
+- Answers at the same time take turns, token by token, and share the limit; so do all models with the same budget object.
+- They count beside the limits of the memory and `MaxThreads`. `MaxGpuTimePercent` counts while layers of the model run on the GPU, `MaxCpuTimePercent` while the processor
+  computes layers; when both do, the lower one counts for both.
+- A changed limit counts from the next token, without loading the model again. `Status.MaxGpuTimePercent` and `Status.MaxCpuTimePercent` are the limits that count now for the
+  loaded model, null for none.
+- **`MaxCpuTimePercent` needs threads that sleep while they rest.** On Windows the engine asks for them when the limit is already set as the first model is opened. An application
+  whose user can set it later calls `Environment.SetEnvironmentVariable("OMP_WAIT_POLICY", "PASSIVE")` before it uses the package for the first time; on Linux the variable must
+  be there when the process starts. The model is then slower also without a limit.
+- No other component keeps these two limits. What they cannot do: [LIMITS.md](LIMITS.md), "Computing time of a chat model".
+
 **One GPU, or a part of it.** Three limits are for GPUs, with the ids of `GpuAdapter.Id` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)):
 
 ```csharp
@@ -1442,7 +1467,7 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { GpuId = gpus[0].Id });
 | `GpuLimits`, or `MaxGpuMemoryPercent` for all others: 0 | this GPU is not used. When the application chose it, the model runs on the processor, or on the next GPU with `GpuFallback = NextGpu` | this GPU is left out |
 | the same, 1 to 99 | only as many layers go to the GPU as fit into this share of its memory; the processor computes the others | the estimated working memory of the inferences stays within the share, when the memory of the GPU is known. The weights are not counted |
 
-- The percentage is a share of **all the memory** of the GPU, for this model alone. It says nothing about the computing time, and memory that other
+- The percentage is a share of **all the memory** of the GPU, for this model alone. It says nothing about the computing time (`MaxGpuTimePercent`), and memory that other
   programs use is not subtracted. For an integrated GPU it is a share of the memory of the computer that the GPU can use.
 - `LlamaCppChatModel` reads the size of every layer from the GGUF file and estimates the contexts of `MaxParallelGenerations` answers with the whole
   context window. When fewer layers fit than `GpuLayers` asks for, `Status.Warning` has `ChatGpuLimited` and `Status.GpuLayers` the number. When
@@ -1457,7 +1482,7 @@ programs while an NPU goes on. The kind of a device comes from `IExecutionProvid
 does not have the member counts as a GPU, unless its id is `cpu`. `EmbeddingDeviceKind.Remote` counts as a GPU too. The other values of the
 record are for your own settings page; the engine does not decide by them.
 
-The limits are read at the start of every source and every call, so a change counts from the next one. A paused index run stays `Running` in
+The limits are read at the start of every source and every call, so a change counts from the next one; those of the computing time before every token. A paused index run stays `Running` in
 the journal and keeps its write lease. Cancelling it while it waits ends it `Cancelled`, and the next run goes on after the committed
 documents.
 
@@ -1543,13 +1568,22 @@ EngineBuilder.Create().UseStore(store).AddAnalyzers(DocumentAnalyzers.Default).A
 ```
 
 A hostile PDF file can end the process that reads it, and no .NET code can catch that. `ContextIndex.Engine.Analyzers.Pdf` therefore starts a
-helper process for every document, sends it the file and receives the text. The app never loads PdfPig. An app without PDF does not need the
+helper process for each file (or for up to `MaxDocumentsPerHelper` files, one after the other) and receives the text of each. The app never loads PdfPig. An app without PDF does not need the
 package; the engine does not reference it.
 
 | App | Helper process |
 |---|---|
 | runs on an installed .NET runtime | the assembly of the package, started with the `dotnet` host, runtime configuration and libraries of the app; nothing to set up |
 | self-contained or single file | the app itself: `PdfAnalyzerOptions.Helper = PdfHelperCommand.ThisApplication`, and `PdfHelper.RunIfRequested(args)` first in `Main`. Without it `PdfAnalyzers.Create` throws `InvalidOperationException` |
+
+A [Velopack](https://velopack.io) app calls `PdfHelper.RunIfRequested(args)` before `VelopackApp.Build().Run()`. The startup code of Velopack
+applies a downloaded update and restarts the app unless it is told not to; a helper process must not get there. `RunIfRequested` throws
+`InvalidOperationException` when Velopack has set its locator in the process (`VelopackLocator.IsCurrentSet`), whatever the arguments are, so
+the wrong order shows at the first start of the app. In a helper process it also tells the analyzer, which refuses the document as
+`DocumentReaderUnavailable` with that exception as the cause. When `Run()` itself restarts or ends the process, `RunIfRequested` is not reached
+and cannot report it. CI tests the app as its own
+helper published as a single file and packed with Velopack 1.2 (AppImage on linux-x64, app bundle on osx-arm64 and osx-x64, portable
+folder on win-x64).
 
 | Option | Default | Enforced by | Code |
 |---|---|---|---|
@@ -1559,6 +1593,13 @@ package; the engine does not reference it.
 | `MaxPages` | 10 000 | the helper | `DocumentTooComplex` |
 | `MaxTextCharacters` | 8 million | the helper; the app also limits the size of the answer | `DocumentTooComplex` |
 | `MaxHelpers` | 2 at the same time | the app | none: documents wait |
+| `MaxDocumentsPerHelper` | 1: a new helper for each document | the app ends the helper | none |
+
+`MaxDocumentsPerHelper` is 1 so that no file can affect the reading of another. A higher value is an opt-in for speed: a new helper needs
+about 450 ms for its first file and then a few milliseconds for each further short one, so 32 files a helper bring the time for a file of 2
+pages from 451 ms to 17 ms (the whole curve is in the README of the package). Documents read by the same helper share its process, and a file
+that took over the reader could see or change the text of later files. Never raise the value when the documents come from people who must not
+affect each other, as in a server that indexes uploads.
 
 The helper reads on a thread with a stack of 1.5 MiB on every system, so a file that PdfPig follows too deep ends the helper everywhere,
 not only where the main thread has a small stack (Windows: 1.5 MiB, Linux and macOS: 8 MiB). A page tree of more than 1,024 levels is
@@ -1567,13 +1608,21 @@ other, or forms that draw each other in a loop (limit `FormDepth`): before the h
 page with the code of PdfPig and counts the levels. A page whose resources have no form is not read twice.
 
 A helper that crashes refuses its document with `DocumentReaderCrashed`. When the helper cannot be started at all, the code is
-`DocumentReaderUnavailable`. In both cases the indexed version stays, as for every refused document. A helper ends with its document, when the
-run is cancelled, and when the app ends. It costs about 0.6 seconds per document (measured on one Windows x64 PC, small files).
+`DocumentReaderUnavailable`. In both cases the indexed version stays, as for every refused document. A helper ends after its documents or 5
+minutes, after 30 seconds without one, when it fails, when the run is cancelled, and when the app ends. A new helper costs about 450 ms until
+it has read its first short file, a warm one a few milliseconds for each (measured on a 20-core Windows x64 computer).
 
-A page that cannot be read refuses the whole document. A file without a text layer is indexed without text. Lines with Arabic, Hebrew or
+A page that cannot be read refuses the whole document. A file without a text layer is indexed without text; see
+"Pages without a text layer" below. Lines with Arabic, Hebrew or
 Persian text are put into reading order and presentation forms become plain letters. Where the file states the text of a letter, a ligature or a
 word (`ActualText`, up to 64 characters with right-to-left letters), that text counts and not the Unicode values of the font. The cells of a
 table row that is drawn from right to left are separated by spaces and read from right to left.
+
+**Pages without a text layer.** A page that is a picture, such as a scan, needs text recognition (OCR), which the engine does not do. It is
+reported when it shows an image and has no text, or fewer than 32 visible characters beside an image that covers at least half of the page.
+Blank pages and pages of vector drawings are not reported. `StoredDocument.PagesWithoutTextLayer` lists the pages; a document of scans only has
+no passages and is found by no search, so read the list from the documents (`ListDocumentsAsync`). `SearchHit.PagesWithoutTextLayer` carries
+the list of the hit's document, and `SearchHit.PageLacksTextLayer` says that the passage's own page is one of them.
 
 The tests hold a corpus of six pages (Arabic, Persian, Urdu; a table, mixed lines, vowel marks) printed by Microsoft Edge in eight fonts
 (`tests/ContextIndex.Engine.Analyzers.Pdf.Tests/ArabicCorpus`). They count the words that are read right and in order and fail below a threshold
@@ -1811,13 +1860,19 @@ var chat = new ChatOrchestrator(model, new ChatOptions { Retriever = retriever, 
 - A store object sees one *subject*: the user, the course or whatever else the application keeps apart. The same conversation id of two subjects is
   two conversations, and no call reaches another subject. The application decides who may act for a subject. Store objects and orchestrators
   are cheap: make them per subject.
-- `ListAsync` lists the conversations of the subject, the newest answer first. `DeleteAsync` deletes one, `DeleteAllAsync` all, for example with the
-  account of a user. Deleted text is overwritten in the file; backups of the file are the application's matter.
+- Both stores implement `IManagedConversationStore`: `ListPageAsync` lists the conversations, the newest answer first, a page at a time (pass the
+  last entry of a page to get the next), `CountAsync` and `ExistsAsync` answer without a list. `DeleteAsync` deletes one, `DeleteAllAsync` all, for
+  example with the account of a user, and `DeleteOlderThanAsync` those whose newest answer is older than a moment, for the application's rule about
+  how long conversations stay. The engine never deletes by itself. In SQLite, deleted text is overwritten in the file; backups of the file are the
+  application's matter.
+- A host that appends turns itself sets `ChatTurn.FinishedAt`: a turn without it counts as the oldest.
 - A turn is stored with its question, answer, time and citations. `ChatSource.DocumentId` and `ChunkId` are valid only until the next index
   run, so they are 0 in a loaded turn; `Citation.Passage` finds the passage again (`IndexEngine.ResolvePassageAsync`).
-- Use a file of its own, not the index file. An edition sealed from an index file never contains conversations. The file is not encrypted.
-- The port is in `ContextIndex.Engine.Abstractions`, so a store needs no reference to the chat package. `ConversationStoreContractTests` of the
-  Testing package checks a store of your own.
+- Use a file of its own, not the index file. The store creates the file, not its folder. An edition sealed from an index file never contains
+  conversations. The file is not encrypted.
+- The ports are in `ContextIndex.Engine.Abstractions`, so a store needs no reference to the chat package. `ConversationStoreContractTests` of the
+  Testing package checks a store of your own, `ManagedConversationStoreContractTests` one that also lists and deletes
+  ([design](proposals/CONVERSATION-STORE.md)).
 
 **Untrusted text.** Questions, passages, earlier turns and tool calls go into the prompt through `PromptText.Neutralize`: it removes invisible
 characters and takes the effect from text that looks like a delimiter of the prompt or a control token of a chat template (`<|im_start|>`,
@@ -2017,7 +2072,7 @@ the answer as its maximum would; what came so far stays, and the usage is report
 BeforeToken = (budget, ct) => ValueTask.FromResult(budget.Elapsed < TimeSpan.FromSeconds(30))
 ```
 
-**Resource budget.** `LlamaCppModelOptions.Budget` limits the threads and the share of a graphics processor, and pauses answers
+**Resource budget.** `LlamaCppModelOptions.Budget` limits the threads, the share of a graphics processor and the computing time, and pauses answers
 ([Resource budget](#resource-budget)).
 
 **Graphics processor.** `GpuLayers` sets how many layers run there (`AllGpuLayers`: all). If none is available, the model runs on the processor and
@@ -2613,9 +2668,9 @@ var protecting = new ValueProtectingIndexStore(store, codec)
 - **`SecureDelete`** sets `PRAGMA secure_delete` and the same setting of the keyword index. Older pages can stay in the write-ahead log until the last
   connection closes, and a drive keeps its own copies: use disk encryption as well. The side files (`SqliteRunJournal`,
   `SqliteConversationStore`) do not have these options.
-- **`BeforeReset`** runs before an index of an older schema version is emptied, while the write lock is held. `CopyToAsync` writes one complete file and
-  never replaces one. When the callback throws, the index stays as it is and the open fails with that exception. The copy is as protected as the
-  index was. Open it with the version of the engine that wrote it: this one would empty it as well.
+- **`BeforeReset`** runs before a damaged index of an older schema version is emptied, while the write lock is held; an index that can be upgraded
+  is upgraded and nothing is emptied. `CopyToAsync` writes one complete file and never replaces one. When the callback throws, the index stays as it
+  is and the open fails with that exception. The copy is as protected as the index was.
 - **A codec of your own** can implement `Protect` and `Unprotect` with a context (`vector:<model>`, `meta:<name>`, `document-key`) and bind it, so
   that a value copied to another place is refused. The default implementations ignore the context.
 
@@ -2857,7 +2912,7 @@ id, a computer name as lease holder) gives the engine opaque ids, or maps them i
 | Where | Events |
 |---|---|
 | `SqliteIndexStore.Events`, `PostgreSqlIndexStore.Events` | `FactSetsDiscarded` (why the stored facts of a collection were dropped) |
-| `EngineBuilder.UseEvents`, `IndexBuilder.UseEvents`, `IndexRunnerOptions.Events` | `StageMeasured` per stage of a run, then one `IndexRunFinished` (run id, state, wall time, `RunCounts`, reason code); `StageMeasured` per search; `RebuildRequired`, `IndexReset`, `StoreFeatureUnavailable`, `IndexingElsewhere`, `RebuildProgress`, `IndexSwapped` |
+| `EngineBuilder.UseEvents`, `IndexBuilder.UseEvents`, `IndexRunnerOptions.Events` | `StageMeasured` per stage of a run, then one `IndexRunFinished` (run id, state, wall time, `RunCounts`, reason code); `StageMeasured` per search; `RebuildRequired`, `StoreUpgraded`, `IndexReset`, `StoreFeatureUnavailable`, `IndexingElsewhere`, `RebuildProgress`, `IndexSwapped` |
 | `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed, device lost). The devices of a pool count as one load. `EmbeddingLibraryChecked` before a provider library is loaded for a device (kind of the device, telemetry of the library) |
 | `EmbeddingDispatcherOptions.Events`; `CollectionEmbedderOptions.Events` with a scheduler, so also the events of the engine | `EmbeddingDeviceMeasured` per device and run (passages, tokens, busy time, state) and `EmbeddingSchedulerIssue` |
 | `LlamaCppModelOptions.Events` | the same two for the weights of a chat model (`ModelKind.Chat`) |
@@ -2889,8 +2944,9 @@ There is no separate meter interface: `StageMeasured`, `IndexRunFinished`, `Mode
   waiting, bytes, redirects and the error code. It contains no address and no query.
 - **Several stores.** `StoreSet` (`ContextIndex.Engine.Stores`) opens registered stores on demand, keeps a limited number open, closes idle
   ones, shares one memory limit for loaded vectors and answers one `SearchQuery` over all of them. A store that fails is listed in
-  `StoreSetSearchResult.Failures`; the others still answer. Vector hits are merged by score, keyword hits by rank (scores of different
-  indexes are not comparable). Call `UnregisterAsync` before renaming or deleting the folder of a store.
+  `StoreSetSearchResult.Failures`; the others still answer. Vector hits are merged by score. Keyword hits are merged by their rank
+  in their store (scores of different indexes are not comparable) into one ranking: the best hit of every store, then the second ones. So
+  the keyword search weighs as much as in one store, however many stores are searched. Call `UnregisterAsync` before renaming or deleting the folder of a store.
 - **Sealed editions.** `SqliteIndexStore.SealAsync` writes a compact read-only copy of an index to one new file. It opens from a file, also
   in a folder without write access, or from a stream (read into memory, at most `MaxEditionStreamBytes`). Every write fails with
   `StoreReadOnly`, opening it for writing with `StoreSealed`, and an edition of another schema version with `StoreSchemaOutdated`.

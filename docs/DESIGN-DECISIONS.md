@@ -31,7 +31,7 @@ revision includes them.
 | 13 | 3.11 | When a document gets a password, its indexed text is removed: someone has just restricted it. |
 | 14 | 3.7 | The footnotes of a Word file are indexed, each after the paragraph or table that refers to it. Comments are not, because they are often internal. |
 | 15 | 3.7 | RTF stays out until an application needs it. |
-| 16 | 3.7, 3.11, section 9 question 5 | PDF is a package of its own and is read by PdfPig in a helper process, by default one process per document (`MaxDocumentsPerHelper` lets one process read several, opt-in). Memory, time, pages and output are limited from outside; a crash refuses only its document and ends its helper. |
+| 16 | 3.7, 3.11, section 9 question 5 | PDF is a package of its own and is read by PdfPig in a helper process, by default one process per document (`MaxDocumentsPerHelper` = 1), so that files cannot affect each other. A host may opt in to reuse: starting the helper costs about 450 ms, reading a short file a few milliseconds, and at 32 documents per helper a small file takes 17 ms instead of 451 ms. For a while the default was 32; the secure value is the default again. Memory, time, pages and output are limited from outside; a crash refuses only its document and ends its helper. |
 | 17 | 4.1 | The helper is the assembly of the package itself, started with the .NET host of the app. The package ships no executable, no native file and no copy of PdfPig. Self-contained and single-file apps start themselves as the helper. |
 | 18 | 3.7 | The code that puts right-to-left text of a PDF page into reading order comes from ContextIndex (`PROVENANCE.md`). |
 
@@ -227,7 +227,7 @@ Decided while it was built, each time with the safest default.
 
 | # | Question | Decision |
 |---|---|---|
-| G1 | Percent of what | Of all the memory of the GPU. No runtime can limit the computing time, and a share of the free memory would change with every other program. |
+| G1 | Percent of what | Of all the memory of the GPU. No runtime can limit the computing time by itself (for a chat model the engine does since [BT1](#2026-12-24-limit-of-the-computing-time-for-a-chat-model)), and a share of the free memory would change with every other program. |
 | G2 | How a GPU is named | By `GpuAdapter.Id`, never by its place: the order can change, and a limit would then hit another card. |
 | G3 | How `LlamaCppChatModel` keeps the limit | By the number of layers. llama.cpp has no limit for memory, and no native call is added. The sizes come from the header of the file; contexts are counted for all parallel answers with the whole context window, because layers cannot move while an answer runs. |
 | G4 | The memory of the GPU or the sizes of the model are not known | The GPU is not used and the status says so. A limit that cannot be checked would only look like one. |
@@ -358,6 +358,29 @@ The reasons and what existed before are in [GGUF chat models](proposals/GGUF-CAT
 | GC4 | Manifests without roles | Stay valid. `FileOf` returns null instead of guessing from names. |
 | GC8 | An estimate when a fact is missing | None. Without the buffers to compute in it could be a gigabyte too low. |
 | GC9 | A placement of models | No second one. `LlamaCppModelOptions.GpuId` and `Budget` place a model; `FitsOn` answers before the download, with the same rules and limits. |
+
+## 2026-12-24: limit of the computing time for a chat model
+
+All nine decisions and how it works are in [Limit of the computing time](proposals/GPU-BUSYTIME-LIMIT.md). The main ones:
+
+| # | Question | Decision |
+|---|---|---|
+| BT1 | Where the limit is | `ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent`, beside the limits of the memory and independent of them. |
+| BT3 | What is measured | The time the steps really took, not an estimate from tokens per second. |
+| BT5 | Answers at the same time | They take turns on the device, token by token, and share one account. Without a limit they compute at the same time, as before. |
+| BT6 | When a changed limit counts | From the next token. The model is not loaded again. |
+| BT9 | A limit of the processor that is set after the native library was loaded | Documented as not exact. Threads that sleep make a model slower also without a limit, so the engine asks for them only when a limit is there at the first load. |
+
+## 2026-12-24: size of a SQLite index
+
+Measurements: [Size of a SQLite index](MEASUREMENTS.md#size-of-a-sqlite-index).
+
+| # | Question | Decision |
+|---|---|---|
+| IS1 | A new schema version or a second layout of version 2 | A second layout. New files are compact, existing files and editions keep theirs, and no index loses its vectors. The statements of the store are the same for both. |
+| IS2 | How the keyword index stops keeping a copy of the text | External content through a view, not `contentless_delete`: scores, their order and `SecureDelete` stay as they were. |
+| IS3 | The table of the vectors | A table with row ids. In a `WITHOUT ROWID` table every vector of 384 numbers or more had an overflow page of its own. |
+| IS4 | The search text, which repeats the text | Stays. Storing it shorter needs a new schema version: worth it when one comes for another reason. |
 
 ## Proposals without a decision
 

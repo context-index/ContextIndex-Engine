@@ -42,7 +42,7 @@ bounded amount of time and memory. This page lists them with their defaults. MiB
 | `PdfAnalyzerOptions.MaxMemoryBytes` | 1 GiB for each helper process | the helper process ends, the document is refused |
 | `PdfAnalyzerOptions.MaxReadTime` | 1 minute | the helper process is ended, the document is refused |
 | `PdfAnalyzerOptions.MaxHelpers` | 2 | further documents wait |
-| `PdfAnalyzerOptions.MaxDocumentsPerHelper` | 1 (a new helper process for every document) | the helper process ends; a crash, a timeout, too much memory or an answer it was not asked for ends it at once |
+| `PdfAnalyzerOptions.MaxDocumentsPerHelper` | 1: a new helper process for every document (more is an opt-in; documents of one helper share its process) | the helper process ends; a crash, a timeout, too much memory or an answer it was not asked for ends it at once |
 | `PdfAnalyzerOptions.MaxHelperLifetime` | 5 minutes | the helper process gets no new document and ends; one that waits 30 seconds without a document ends too |
 
 Fixed limits: the XML of an Office file may be nested 256 levels deep; a C# file may have 1,000 open brackets; a heredoc name in a Ruby
@@ -149,7 +149,8 @@ switch for a percentage, so these are estimates and no guarantee:
 | `LlamaCppChatModel` | by the number of layers on the GPU. Weights: the sizes in the file. Contexts: keys and values in 16 bits for the whole context window, and one buffer to compute in, for each of `MaxParallelGenerations` answers. 300 MiB for the driver and the runtime (Vulkan, CUDA). An image projector counts with the size of its file | the memory an image projector computes in; the case without flash attention below |
 | `OnnxEmbeddingProvider` | by the number of inferences at the same time and the size of a batch (`MemoryGate`, an estimate). One text that is larger than the share runs alone | the weights, and what ONNX Runtime keeps for later. A GPU whose memory is not known has no limit from 1 to 99 percent |
 
-- The **computing time** of a GPU cannot be limited: a model with 70 percent of the memory can use the whole GPU while it computes.
+- It does not limit the **computing time**: a model with 70 percent of the memory can use the whole GPU while it computes. For a chat model there is
+  `MaxGpuTimePercent`, see below.
 - Memory that other programs or other models of the application use is not subtracted: two models with 70 percent each do not fit together. Measured: two
   models with 50 percent each took 67 percent of the GPU together.
 - The estimate for a chat model is rather too high, above all with a large context window. A smaller `ContextTokens` leaves room for more layers.
@@ -166,6 +167,20 @@ switch for a percentage, so these are estimates and no guarantee:
 - **Without flash attention the limit can be exceeded with Vulkan** when that buffer (2 KiB x context window x attention heads) reaches 1 GiB, for example with
   16,384 tokens and 32 heads: it then took twice the memory, 0.8 GiB more than the estimate. Choose a smaller context window for such a GPU.
 - Leave room: with 90 percent or more, the parts that are not counted can exceed the memory of the GPU.
+
+## Computing time of a chat model
+
+`ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent` are kept by rests between the tokens of `LlamaCppChatModel`:
+
+- The share is an average. While a token is computed, the device is fully busy; in any period it computes for at most its share of the period and of 250 ms, and one step
+  more. A step is a token, or at most 512 tokens of the prompt; a prompt with images is one step.
+- **The real share is below the limit, more so for small models**: the time counts from the call until the result is there, with what the driver needs. Measured on one GPU,
+  50 percent were 46 percent with a model of 8 billion parameters and 32 with one of 3 billion (`docs/MEASUREMENTS.md`, "Computing time of a chat model").
+- Not counted: loading the model, reserving a context, preparing images on the processor, other programs, and models with another budget object. Embeddings have no such limit.
+- **`MaxCpuTimePercent` that is set after the first model was opened is not kept** when the threads of OpenMP do not sleep: measured 164 percent instead of 50, more than without
+  a limit. Set
+  `OMP_WAIT_POLICY=PASSIVE` before ([PACKAGES.md](PACKAGES.md#resource-budget)). Also with `ConfigureNativeLibrary = false` the application has to set it. Measured on Windows only.
+- An answer with a limit takes longer in proportion. The time limit of a turn and `LlamaCppTokenBudget.Elapsed` go on while the device rests.
 
 ## Preparing a model for an NPU
 

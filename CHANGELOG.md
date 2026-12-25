@@ -4,23 +4,68 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Changelog
 
-All packages share one version. A change of the index format is listed under "Index rebuild required": the store reports
-`RebuildRequired` and the host indexes again; nothing is migrated.
+All packages share one version. An index of an earlier version of a store is upgraded in place when it is opened: nothing is lost and nothing is
+indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine format is listed under "Index rebuild required": the store reports
+`RebuildRequired`.
 
 ## 0.1.0-preview.6 (2026-12-24)
 
-New public API, no change of existing signatures. Only PostgreSQL indexes are built again.
+Nothing yet.
 
-### Index rebuild required
+## 0.1.0-preview.7 (2026-12-25)
 
-- **Every PostgreSQL index** (`ContextIndex.Engine.Store.PostgreSql`): `PostgreSqlIndexStore.SchemaVersion` is 2. The first `OpenAsync` that may
-  upgrade creates new tables and reports `WasReset`; the host indexes again. Nothing is migrated: passages, vectors, facts and meta values of the
-  old index are gone. The generation counters and the run journal stay. The old tables (`documents_1`, `chunks_1` and the others
-  that end in `_1`) are emptied and stay in the schema. An administrator can drop them, but not `run_journal_1`, which is still used. A process with an
-  older engine must not use the schema any more: it finds an empty index, or refuses to open it with `StoreSchemaNewer`. SQLite indexes are not affected.
+New public API, no change of existing signatures. No index is built again; PDF files are read again on the next sync.
+
+### Index upgrades
+
+- **Every index of 0.1.0-preview.1 to preview.6 is upgraded in place** on the first `OpenAsync` that may upgrade (the default). Passages, vectors,
+  keyword index, facts, meta values, the store id, passage ids and generations stay; no document is read again and no embedding is computed again.
+  The store reports it: `StoreInfo.UpgradedFromSchemaVersion` and the new event `StoreUpgraded`. `WasReset` and `IndexReset` now mean only that the
+  content of a damaged index had to be discarded. `docs/design/STORE-MIGRATION-POLICY.md`.
+- PostgreSQL (`PostgreSqlIndexStore.SchemaVersion` is 2): the rows of preview.1 to preview.5 are copied into new tables. The old tables
+  (`documents_1`, `chunks_1` and the others that end in `_1`) are emptied and stay in the schema. An administrator can drop them, but not
+  `run_journal_1`, which is still used. A process with an older engine must not use the schema any more: it refuses it with `StoreSchemaNewer`.
+  Approximate vector indexes are built again by the next `MaintainVectorIndexAsync`; until then searches are exact.
+- SQLite (`SchemaVersion` stays 2): a file with the earlier layout is converted to the smaller one described below. Engines of preview.6 and earlier
+  still read and write it.
 
 ### Changes
 
+- Search within a folder or a book: `SearchQuery.KeyPrefix` and `SearchFilter.KeyPrefix` (`ContextIndex.Engine.Abstractions`) keep only documents whose
+  key begins with a text, before the limit cuts the hits, in keyword, semantic and hybrid searches and in fact queries. New
+  `IndexStoreBase.FindDocumentIdsAsync`; a store of your own applies the filter in its searches and can override `FindDocumentIdsCoreAsync`
+  (the default reads every document of the collection). New store feature `StoreFeature.KeyPrefixSearch` (emulated by default), not
+  available with protected document keys.
+- Pages that need text recognition: the PDF analyzer reports pages that are pictures without a text layer
+  (`StoredDocument.PagesWithoutTextLayer`, `SearchHit.PageLacksTextLayer`; an analyzer of your own sets
+  `AnalyzedDocument.PagesWithoutTextLayer`). Its analyzer version is 2, so PDF files are read again. `docs/PACKAGES.md`, "PDF".
+- Listing and deleting conversations: the new port `IManagedConversationStore` (`ContextIndex.Engine.Abstractions`), implemented by
+  `SqliteConversationStore` and `InMemoryConversationStore`, adds pages of conversations, count, exists and delete by age (`DeleteOlderThanAsync`) to
+  what the SQLite store already had. The stored table is unchanged. `ManagedConversationStoreContractTests` checks a store of your own.
+- **A PDF helper process reads one document by default** (`ContextIndex.Engine.Analyzers.Pdf`): `PdfAnalyzerOptions.MaxDocumentsPerHelper`
+  stays 1, as in the releases before; a development build of this version had 32. A host may opt in to more for speed: starting a helper
+  costs about 450 ms, reading a short file a few milliseconds, and at 32 the time for a small file falls from 451 ms to 17 ms (20-core
+  Windows x64 computer). Files read by the same helper share its process, so never do it for files of people who must not affect each other,
+  such as uploads to a server.
+- `PdfHelper.RunIfRequested` throws `InvalidOperationException` when Velopack has already started in the process
+  (`VelopackLocator.IsCurrentSet`), whatever the arguments are. A document whose helper started Velopack first is refused as
+  `DocumentReaderUnavailable` with that exception as the cause. When `VelopackApp.Build().Run()` restarts or ends the process itself, the
+  method is not reached.
+- `PdfHelperCommand.ThisApplication` is tested in CI on Linux and macOS too, published as a single file and packed with Velopack. A Velopack
+  app calls `PdfHelper.RunIfRequested` before `VelopackApp.Build().Run()`. `docs/PACKAGES.md`, "PDF".
+- Ranking of hybrid searches (`ContextIndex.Engine`): the constant of the rank fusion is 10 instead of 60. A passage that is high in one of
+  the two searches is no longer passed by passages that are low in both, so queries of unconnected words find the right passage more often.
+  The order of hybrid results can differ from before, and `SearchHit.Score` falls faster from the first hit on, in every search mode: a host
+  that compares it with a fixed limit chooses a new one.
+- Search over several stores (`ContextIndex.Engine`, `StoreSet`): the keyword hits of all stores are fused as one ranking. Before, every store's
+  keyword ranking counted by itself, so with six stores six keyword hits stood as high as the best hit found by its meaning, and pages whose
+  words are spread over many pages were found much less often than in one store. A store searched alone ranks as before.
+- Smaller SQLite index files (`ContextIndex.Engine.Store.Sqlite`): a new file holds the text of a passage once less, because the keyword index reads
+  it from the passages, and a vector no longer takes pages of its own. A file of documentation is 42 % smaller with 384 dimensions, 23 % with
+  768 and 19 % with 1,024 (`docs/MEASUREMENTS.md`, "Size of a SQLite index"). Search results and scores are the same. Nothing is rebuilt: an existing file
+  is converted when it is opened (see "Index upgrades"). Engines of 0.1.0-preview.6 and earlier read and
+  write a new file too, but refuse a sealed edition made from one (`StoreDamaged`; `EditionVerifier` reports `ContentChanged`): update the
+  readers of editions before their publisher.
 - Many collections in one PostgreSQL schema (`ContextIndex.Engine.Store.PostgreSql`): writes to different collections run at the same time. Only writes
   to the same collection wait for each other, and all wait for the few that concern the whole index. Before, one write at a time ran in the
   whole schema. `docs/LIMITS.md`, "Many collections in PostgreSQL".
@@ -64,6 +109,10 @@ New public API, no change of existing signatures. Only PostgreSQL indexes are bu
 - `LlamaCppModelOptions.Budget` (`ContextIndex.Engine.Chat.LlamaCpp`): a local chat model now follows `WorkKind.Chat`. It takes the chosen GPU, puts only as
   many layers on it as its share of memory holds, limits its threads, and waits while the work is paused. New: `EngineMessageCodes.ChatGpuLimited`, and
   `LlamaCppTestRuntime.LayerMemoryBytes` to test limits without a GPU. Without a budget nothing changes.
+- A share of the computing time (`ContextIndex.Engine.Abstractions`): `ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent`. `LlamaCppChatModel` lets the GPU or the processor rest
+  between tokens, so that it computes for at most this part of the time; answers at the same time take turns and share it. It counts beside the limits of the memory and from
+  the next token. `LlamaCppModelStatus` (`ContextIndex.Engine.Chat.LlamaCpp`) shows the limits that count now. `ToString()`, the equality and the JSON of `ResourceLimits` and the
+  `ToString()` and equality of `LlamaCppModelStatus` include the new members. A chat model now asks its budget for the limits before every token. `docs/PACKAGES.md`, "Resource budget".
 - `OnnxEmbeddingProvider` (`ContextIndex.Engine.Embeddings.Onnx`) leaves out GPUs with 0 percent and those that were not chosen, and keeps the working memory
   of its inferences within the share. A device says which GPU it is with the new `EmbeddingDeviceInfo.GpuId`; `ExecutionProviders.DirectMlAdapter(id)`
   does, and knows its memory once it was loaded. `ToString()`, the equality and the JSON of `EmbeddingDeviceInfo` include the new member.

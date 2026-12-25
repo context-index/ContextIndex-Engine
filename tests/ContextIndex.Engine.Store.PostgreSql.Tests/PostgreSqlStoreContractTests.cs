@@ -119,6 +119,8 @@ public sealed class PostgreSqlStoreSetTests : StoreSetTests<PostgreSqlStoreFacto
     protected override bool RanksVectorsInMemory => false;
 }
 
+public sealed class PostgreSqlRankingQualityTests : RankingQualityTests<PostgreSqlStoreFactory>;
+
 /// <summary>Creates journals in the test database; the same storage name is the same schema.</summary>
 public sealed class PostgreSqlRunJournalFactory : IRunJournalFactory
 {

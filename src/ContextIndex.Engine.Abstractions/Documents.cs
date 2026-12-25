@@ -158,6 +158,13 @@ public sealed record StoredDocument
 
     /// <summary>Number of passages.</summary>
     public required int ChunkCount { get; init; }
+
+    /// <summary>
+    /// The numbers of the pages that are pictures without a text layer (<see cref="Analysis.AnalyzedDocument.PagesWithoutTextLayer"/>), in
+    /// ascending order; empty for most documents. A host runs text recognition (OCR) on these pages. A document of such pages only has no
+    /// passages. Read from <see cref="Attributes"/>.
+    /// </summary>
+    public IReadOnlyList<int> PagesWithoutTextLayer => PageNumbers.Read(Attributes);
 }
 
 /// <summary>A chunk as a store returns it.</summary>

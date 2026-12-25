@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using UglyToad.PdfPig.Exceptions;
@@ -28,6 +29,14 @@ public static class PdfHelper
 
     /// <summary>What the helper writes before it takes a file: from then on a failure belongs to the file.</summary>
     internal static ReadOnlySpan<byte> Ready => "contextindex-pdf-2\n"u8;
+
+    /// <summary>What the helper writes instead of <see cref="Ready"/> when Velopack started first; as long as <see cref="Ready"/>.</summary>
+    internal static ReadOnlySpan<byte> StartedAfterVelopack => "contextindex-pdf-V\n"u8;
+
+    internal const string VelopackStartedFirst =
+        "PdfHelper.RunIfRequested was called after Velopack had started in this process. Call it first in Main, before "
+        + "VelopackApp.Build().Run() and any other Velopack code: that code can apply a downloaded update and restart the app, also in a "
+        + "PDF helper process.";
 
     /// <summary>
     /// Before every file and every answer: the number of the request (8 bytes), which the answer repeats, and the length (4 bytes), both
@@ -59,12 +68,30 @@ public static class PdfHelper
     /// <summary>
     /// Reads PDF files when the engine started this process for them. An app that uses <see cref="PdfHelperCommand.ThisApplication"/>
     /// calls it first in <c>Main</c> and returns when the result is true.
+    /// <para>
+    /// A <see href="https://velopack.io">Velopack</see> app calls it before <c>VelopackApp.Build().Run()</c> and any other Velopack code,
+    /// whose startup can apply a downloaded update and restart the app. The method throws when Velopack has already set its locator in the
+    /// process (<c>VelopackLocator.IsCurrentSet</c>), whatever the arguments are, so the wrong order shows at the first start of the app.
+    /// In a helper process it also tells the analyzer, which refuses the document as <c>DocumentReaderUnavailable</c> with this exception
+    /// as the cause. It cannot help when <c>Run()</c> restarts or ends the process, because then this method is not reached.
+    /// </para>
     /// </summary>
     /// <param name="args">The arguments of <c>Main</c>.</param>
     /// <returns>True when this process was a helper and is done.</returns>
+    /// <exception cref="InvalidOperationException">Velopack started in this process before the call.</exception>
     public static bool RunIfRequested(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
+        if (HasVelopackStarted())
+        {
+            if (args is [Argument, ..])
+            {
+                using var refusal = Console.OpenStandardOutput();
+                refusal.Write(StartedAfterVelopack);
+                refusal.Flush();
+            }
+            throw new InvalidOperationException(VelopackStartedFirst);
+        }
         if (args is not [Argument, var pages, var characters])
         {
             return false;
@@ -92,6 +119,13 @@ public static class PdfHelper
         }
         return true;
     }
+
+    /// <summary>
+    /// True when Velopack set its locator, as <c>VelopackApp.Build().Run()</c> does first. By name, because the package does not depend on
+    /// Velopack; a trimmer keeps a type and a property that are named by constants.
+    /// </summary>
+    private static bool HasVelopackStarted() =>
+        Type.GetType("Velopack.Locators.VelopackLocator, Velopack")?.GetProperty("IsCurrentSet")?.GetValue(null) is true;
 
     /// <summary>When the stack of the reader ends, the process ends; the analyzer refuses the file as DocumentReaderCrashed.</summary>
     private static byte[] Answer(byte[]? file, int maxPages, int maxCharacters)
@@ -171,6 +205,7 @@ public static class PdfHelper
         }
         document.AddPageFactory<FormNesting, FormNesting.Factory>();
         var pages = new List<PdfPageText>();
+        var withoutTextLayer = new List<int>();
         long characters = 0;
         for (var number = 1; number <= document.NumberOfPages; number++)
         {
@@ -191,8 +226,46 @@ public static class PdfHelper
             {
                 pages.Add(new PdfPageText(number, WellFormed(text)));
             }
+            if (LacksTextLayer(page, text))
+            {
+                withoutTextLayer.Add(number);
+            }
         }
-        return new PdfText { Title = document.Information?.Title is { } title ? WellFormed(title) : null, Pages = pages };
+        return new PdfText
+        {
+            Title = document.Information?.Title is { } title ? WellFormed(title) : null,
+            Pages = pages,
+            PagesWithoutTextLayer = withoutTextLayer,
+        };
+    }
+
+    /// <summary>A page with fewer visible characters has at most a page number or a stamp on its picture.</summary>
+    private const int FewCharacters = 32;
+
+    /// <summary>
+    /// Whether the page is a picture whose words are not text: it shows an image and has no text at all, or only a few characters beside
+    /// an image that covers at least half of it. A blank page and a page of vector drawings have no image and are not reported.
+    /// </summary>
+    private static bool LacksTextLayer(Page page, string text)
+    {
+        var characters = 0;
+        foreach (var c in text)
+        {
+            if (!char.IsWhiteSpace(c) && !char.IsControl(c) && ++characters >= FewCharacters)
+            {
+                return false;
+            }
+        }
+        try
+        {
+            var half = page.Width * page.Height / 2;
+            return page.GetImages().Any(image => characters == 0 || Math.Abs(image.BoundingBox.Width * image.BoundingBox.Height) >= half);
+        }
+        catch (Exception)
+        {
+            // An image the library cannot read says nothing, and it must not cost the text of the document.
+            return false;
+        }
     }
 
     /// <summary>
@@ -272,7 +345,7 @@ internal sealed record PdfText
     /// Reads an answer; null when a part is missing. The helper has read a hostile file, so its answer is checked like other foreign data.
     /// </summary>
     public static PdfText? Parse(Stream answer) =>
-        JsonSerializer.Deserialize<PdfText>(answer, Json) is { Pages: { } pages } text && pages.All(page => page is { Text: not null })
+        JsonSerializer.Deserialize<PdfText>(answer, Json) is { Pages: { } pages } text && pages.All(page => page is { Text: not null }) && text.PagesWithoutTextLayer is not null
             ? text
             : null;
 
@@ -281,4 +354,6 @@ internal sealed record PdfText
     public string? Title { get; init; }
 
     public IReadOnlyList<PdfPageText> Pages { get; init; } = [];
+
+    public IReadOnlyList<int> PagesWithoutTextLayer { get; init; } = [];
 }

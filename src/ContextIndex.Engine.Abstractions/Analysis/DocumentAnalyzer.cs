@@ -69,6 +69,12 @@ public sealed record AnalyzedDocument(string Text)
     /// <summary>Where pages or slides start. A passage never crosses such a line and carries its number.</summary>
     public IReadOnlyList<TextPage> Pages { get; init; } = [];
 
+    /// <summary>
+    /// The numbers of the pages that are pictures without a text layer, for example scans: their words are not in <see cref="Text"/>, and a
+    /// host needs text recognition (OCR) to find them. Empty: none, or the analyzer does not tell.
+    /// </summary>
+    public IReadOnlyList<int> PagesWithoutTextLayer { get; init; } = [];
+
     /// <summary>The lines of <see cref="Text"/> are the lines of the source: passages carry their line range.</summary>
     public bool HasSourceLines { get; init; }
 

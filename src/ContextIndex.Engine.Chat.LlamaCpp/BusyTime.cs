@@ -1,0 +1,143 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using ContextIndex.Engine.Resources;
+
+namespace ContextIndex.Engine.Chat.LlamaCpp;
+
+/// <summary>The shares of the time in percent, from 1 to 99, that count for a model where it runs; null: no limit.</summary>
+internal readonly record struct TimeLimit(int? Gpu, int? Processor)
+{
+    public bool IsNone => Gpu is null && Processor is null;
+
+    /// <param name="limits">The limits of the resource budget.</param>
+    /// <param name="gpuLayers">The layers on the graphics processor.</param>
+    /// <param name="layers">All layers; 0: not known, so the processor may compute some.</param>
+    public static TimeLimit Of(ResourceLimits limits, int gpuLayers, int layers) => new(
+        gpuLayers > 0 && limits.MaxGpuTimePercent is < 100 and var gpu ? gpu : null,
+        (gpuLayers == 0 || gpuLayers < layers || layers == 0) && limits.MaxCpuTimePercent is < 100 and var processor ? processor : null);
+}
+
+/// <summary>
+/// The computing time of one device. It counts how long the device computed beyond its share; that is made up for by time that passes. One step at a
+/// time computes on it, in the order in which the steps asked, so that the time one step takes is the time the device is busy.
+/// </summary>
+/// <remarks>In any period, the device computes for at most its share of the period and of <see cref="Window"/>, and one step more.</remarks>
+internal sealed class BusyTimeDevice(TimeProvider time)
+{
+    /// <summary>
+    /// How far a step may come early after steps that came late: a timer of the system can wake 15 ms late or more, longer than a token takes. Without
+    /// it, the device would stay far below its share. A device that was idle for long gets no more than this either.
+    /// </summary>
+    public static readonly TimeSpan Window = TimeSpan.FromMilliseconds(250);
+
+    private static readonly ConditionalWeakTable<IResourceBudget, ConcurrentDictionary<(string Key, TimeProvider Time), BusyTimeDevice>> ByBudget = [];
+
+    // Its waiting steps go on in the order in which they came. It guards the fields below.
+    private readonly SemaphoreSlim _turn = new(1, 1);
+
+    /// <summary>Seconds of computing that no time has made up for yet, at <see cref="_settled"/>.</summary>
+    private double _used;
+    private long _settled = time.GetTimestamp();
+
+    /// <summary>The device as all models with this budget see it.</summary>
+    public static BusyTimeDevice Of(IResourceBudget budget, string key, TimeProvider time) =>
+        ByBudget.GetOrCreateValue(budget).GetOrAdd((key, time), static device => new BusyTimeDevice(device.Time));
+
+    public Task EnterAsync(CancellationToken cancellationToken) => _turn.WaitAsync(cancellationToken);
+
+    public void Leave() => _turn.Release();
+
+    /// <summary>How long the device has to rest before the next step. Only in a turn.</summary>
+    public TimeSpan Rest(int percent)
+    {
+        var now = time.GetTimestamp();
+        MakeUp(time.GetElapsedTime(_settled, now), percent);
+        _settled = now;
+        var over = (_used * 100 / percent) - Window.TotalSeconds;
+        // A timer counts whole milliseconds. The small part is what is left of a rest by rounding.
+        return over <= 1e-6 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Math.Ceiling((over * 1000) - 1e-3));
+    }
+
+    /// <summary>Counts a step that has just ended. Only in a turn.</summary>
+    public void Computed(TimeSpan duration, int percent)
+    {
+        // First the time before the step, then the step with its own time: a part of that belongs to the share.
+        var now = time.GetTimestamp();
+        MakeUp(time.GetElapsedTime(_settled, now) - duration, percent);
+        _used += duration.TotalSeconds;
+        MakeUp(duration, percent);
+        _settled = now;
+    }
+
+    /// <summary>Time that has passed makes up for its share of computing.</summary>
+    private void MakeUp(TimeSpan passed, int percent) => _used = Math.Max(0, _used - (passed.TotalSeconds * percent / 100));
+}
+
+/// <summary>The turn of one step on the devices that have a limit. Dispose it when the step has ended.</summary>
+internal sealed class BusyTimeTurn : IDisposable
+{
+    /// <summary>The longest wait before the limits are read again.</summary>
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(1);
+
+    private BusyTimeDevice? _processor;
+    private BusyTimeDevice? _gpu;
+    private TimeProvider _time = TimeProvider.System;
+    private TimeLimit _limit;
+
+    public async Task EnterProcessorAsync(IResourceBudget budget, TimeProvider time, CancellationToken cancellationToken) =>
+        _processor = await EnterAsync(budget, LlamaTarget.Processor.Key, time, cancellationToken);
+
+    public async Task EnterGpuAsync(IResourceBudget budget, string key, TimeProvider time, CancellationToken cancellationToken) =>
+        _gpu = await EnterAsync(budget, key, time, cancellationToken);
+
+    /// <summary>How long to wait before asking again; zero: the step may begin. A limit that is gone no longer counts.</summary>
+    public TimeSpan Rest(TimeLimit limit)
+    {
+        _limit = limit;
+        var processor = limit.Processor is { } share ? _processor?.Rest(share) ?? TimeSpan.Zero : TimeSpan.Zero;
+        var gpu = limit.Gpu is { } gpuShare ? _gpu?.Rest(gpuShare) ?? TimeSpan.Zero : TimeSpan.Zero;
+        var rest = processor > gpu ? processor : gpu;
+        return rest < LongestWait ? rest : LongestWait;
+    }
+
+    /// <summary>Runs the step and counts its time, also when it fails.</summary>
+    /// <param name="work">The step.</param>
+    /// <param name="deviceTime">Asked after the step: how long the graphics processor computed of it; null: not known, so all of the time counts.</param>
+    public T Measure<T>(Func<T> work, Func<TimeSpan?> deviceTime)
+    {
+        TimeSpan? computed = null;
+        var started = _time.GetTimestamp();
+        try
+        {
+            var result = work();
+            computed = deviceTime();
+            return result;
+        }
+        finally
+        {
+            var duration = _time.GetElapsedTime(started);
+            _processor?.Computed(duration, _limit.Processor ?? 100);
+            _gpu?.Computed(computed is { } part && part < duration ? part : duration, _limit.Gpu ?? 100);
+        }
+    }
+
+    public void Dispose()
+    {
+        _gpu?.Leave();
+        _processor?.Leave();
+        (_gpu, _processor) = (null, null);
+    }
+
+    private async Task<BusyTimeDevice> EnterAsync(IResourceBudget budget, string key, TimeProvider time, CancellationToken cancellationToken)
+    {
+        _time = time;
+        var device = BusyTimeDevice.Of(budget, key, time);
+        await device.EnterAsync(cancellationToken);
+        return device;
+    }
+}

@@ -12,4 +12,7 @@
     <Description>Contracts of ContextIndex Engine: the connector-neutral document model, the index-store contract (IndexStoreBase) with capability reporting, source connectors, run journal, events and error codes. No third-party dependencies.</Description>
     <RootNamespace>ContextIndex.Engine</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/PageNumbers.cs" Link="PageNumbers.cs" />
+  </ItemGroup>
 </Project>

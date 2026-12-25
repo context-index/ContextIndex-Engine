@@ -37,6 +37,40 @@ public abstract class HybridSearchTests<TFactory> : StoreTestBase<TFactory>
 
     private static string[] Keys(SearchResult result) => [.. result.Hits.Select(hit => hit.Citation.Passage.DocumentKey)];
 
+    [Theory]
+    [InlineData(SearchMode.Keyword)]
+    [InlineData(SearchMode.Semantic)]
+    [InlineData(SearchMode.Hybrid)]
+    public async Task A_rare_key_prefix_is_not_lost_to_the_limit(SearchMode mode)
+    {
+        var store = await OpenStoreAsync();
+        // Far more and better passages than the candidates of a page (limit 2: 28), then two of the folder.
+        await WriteAsync(store, [.. Enumerable.Range(0, 60).Select(i => Doc($"other/{i:00}", $"alpha alpha alpha {i}"))]);
+        await WriteAsync(store, Doc("books/rare/1", "alpha one"), Doc("books/rare/2", "alpha two"));
+        var cosines = Enumerable.Range(0, 60).ToDictionary(i => $"alpha alpha alpha {i}", i => 0.9 - i / 1000.0);
+        await EmbedAsync(store, new(cosines) { ["alpha one"] = 0.2, ["alpha two"] = 0.1 });
+        using var searcher = Searcher(store);
+        var query = new SearchQuery("alpha", [CollectionA], mode) { Limit = 2 };
+        Assert.DoesNotContain(Keys(await searcher.SearchAsync(query, Ct)), key => key.StartsWith("books/", StringComparison.Ordinal));
+        var narrowed = query with { KeyPrefix = "books/rare/" };
+        if (!store.Capabilities.IsCallable(StoreFeature.KeyPrefixSearch))
+        {
+            await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(async () => await searcher.SearchAsync(narrowed, Ct));
+            return;
+        }
+
+        var result = await searcher.SearchAsync(narrowed, Ct);
+
+        Assert.Equal(["books/rare/1", "books/rare/2"], Keys(result).Order(StringComparer.Ordinal));
+        Assert.Empty(result.Warnings);
+        Assert.False(result.HasMore);
+        Assert.Empty((await searcher.SearchAsync(query with { KeyPrefix = "books/none/" }, Ct)).Hits);
+        var first = await searcher.SearchAsync(narrowed with { Limit = 1 }, Ct);
+        var second = await searcher.SearchAsync(narrowed with { Limit = 1, Offset = 1 }, Ct);
+        Assert.True(first.HasMore);
+        Assert.Equal(Keys(result), (string[])[.. Keys(first), .. Keys(second)]);
+    }
+
     [Fact]
     public async Task A_passage_found_by_both_searches_comes_first_and_ties_follow_the_document_order()
     {
@@ -47,11 +81,11 @@ public abstract class HybridSearchTests<TFactory> : StoreTestBase<TFactory>
 
         var result = await searcher.SearchAsync(new SearchQuery("alpha", [CollectionA]), Ct);
 
-        // both: 1/62 + 1/62; words and meaning: 1/61 each.
+        // both: 1/12 + 1/12; words and meaning: 1/11 each.
         Assert.Equal(["both", "words", "meaning"], Keys(result));
         Assert.Equal([SearchMode.Hybrid, SearchMode.Keyword, SearchMode.Semantic], result.Hits.Select(hit => hit.MatchedBy));
         Assert.Equal(1, result.Hits[0].Score);
-        Assert.Equal(31.0 / 61, result.Hits[1].Score, 12);
+        Assert.Equal(6.0 / 11, result.Hits[1].Score, 12);
         Assert.Equal(result.Hits[1].Score, result.Hits[2].Score);
         Assert.Equal(0.6, result.Hits[0].VectorScore!.Value, 5);
         Assert.Null(result.Hits[1].VectorScore);

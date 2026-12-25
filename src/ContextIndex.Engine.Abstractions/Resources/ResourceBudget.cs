@@ -22,7 +22,7 @@ public enum WorkKind
 /// <param name="GpuId">The GPU, by its <see cref="GpuAdapter.Id"/>.</param>
 /// <param name="MaxMemoryPercent">
 /// The share of all its memory in percent, from 0 to 100. 0: the work does not use this GPU; 100: no limit. It is a share of the memory, not of the
-/// computing time: no runtime the engine uses can limit that.
+/// computing time: that is <see cref="ResourceLimits.MaxGpuTimePercent"/>.
 /// </param>
 public sealed record GpuLimit(string GpuId, int MaxMemoryPercent)
 {
@@ -63,6 +63,8 @@ public sealed record ResourceLimits
     private readonly int? _maxThreads;
     private readonly long? _maxMemoryBytes;
     private readonly int? _maxGpuMemoryPercent;
+    private readonly int? _maxGpuTimePercent;
+    private readonly int? _maxCpuTimePercent;
     private readonly IReadOnlyList<GpuLimit> _gpuLimits = [];
 
     /// <summary>Nothing is limited: every component uses its own settings.</summary>
@@ -137,6 +139,28 @@ public sealed record ResourceLimits
         }
     }
 
+    /// <summary>
+    /// The share of the time a GPU may compute for the work, in percent from 1 to 100: with 30 it computes for at most 30 percent of the time and rests
+    /// for the others. It is independent of the limits of the memory, and both count together. It counts for every GPU by itself. Null, the default,
+    /// and 100: no limit. To use no GPU, set <see cref="AllowGpu"/> to false. Only a local chat model of the engine keeps it.
+    /// </summary>
+    public int? MaxGpuTimePercent
+    {
+        get => _maxGpuTimePercent;
+        init => _maxGpuTimePercent = CheckTimePercent(value, nameof(MaxGpuTimePercent));
+    }
+
+    /// <summary>
+    /// The share of the time the processor may compute for the work, in percent from 1 to 100: with 30 the threads of the work compute for at most 30
+    /// percent of the time and rest for the others. How many threads these are is <see cref="MaxThreads"/>; both count together. Null, the default, and
+    /// 100: no limit. Only a local chat model of the engine keeps it.
+    /// </summary>
+    public int? MaxCpuTimePercent
+    {
+        get => _maxCpuTimePercent;
+        init => _maxCpuTimePercent = CheckTimePercent(value, nameof(MaxCpuTimePercent));
+    }
+
     /// <summary>True: the work yields to the other work of the computer, for example with a lower thread priority.</summary>
     public bool Background { get; init; }
 
@@ -161,11 +185,24 @@ public sealed record ResourceLimits
     public bool Equals(ResourceLimits? other) =>
         other is not null && MaxThreads == other.MaxThreads && MaxMemoryBytes == other.MaxMemoryBytes && AllowGpu == other.AllowGpu
         && AllowNpu == other.AllowNpu && Background == other.Background && MaxGpuMemoryPercent == other.MaxGpuMemoryPercent
+        && MaxGpuTimePercent == other.MaxGpuTimePercent && MaxCpuTimePercent == other.MaxCpuTimePercent
         && string.Equals(GpuId, other.GpuId, StringComparison.Ordinal) && _gpuLimits.SequenceEqual(other._gpuLimits);
 
     /// <inheritdoc/>
     public override int GetHashCode() =>
-        HashCode.Combine(MaxThreads, MaxMemoryBytes, AllowGpu, AllowNpu, Background, MaxGpuMemoryPercent, GpuId, _gpuLimits.Count);
+        HashCode.Combine(
+            MaxThreads, MaxMemoryBytes, AllowGpu, AllowNpu, Background, MaxGpuMemoryPercent, GpuId,
+            HashCode.Combine(_gpuLimits.Count, MaxGpuTimePercent, MaxCpuTimePercent));
+
+    private static int? CheckTimePercent(int? percent, string name)
+    {
+        if (percent is { } value)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1, name);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 100, name);
+        }
+        return percent;
+    }
 }
 
 /// <summary>
@@ -176,7 +213,7 @@ public interface IResourceBudget
 {
     /// <summary>
     /// The limits of a kind of work now. Asked at the start of every unit of work (a source of an index run, a call of an embedding
-    /// provider), so a change counts from the next one. It must return at once.
+    /// provider; a local chat model also asks before every token), so a change counts from the next one. It must return at once.
     /// </summary>
     ResourceLimits GetLimits(WorkKind kind);
 
