@@ -17,6 +17,13 @@ public sealed record SearchFilter(IReadOnlyList<string> CollectionIds)
 
     /// <summary>Only these languages; null: every language.</summary>
     public IReadOnlyList<string>? Languages { get; init; }
+
+    /// <summary>
+    /// Only documents whose key begins with this text (ordinal, case-sensitive, no wildcards); null: every key. A valid prefix keeps the
+    /// rules of <see cref="DocumentKey"/>. A store applies it before it limits its hits. The engine drops the other hits of a store that
+    /// ignores it, so such a store answers with too few.
+    /// </summary>
+    public string? KeyPrefix { get; init; }
 }
 
 /// <summary>

@@ -675,6 +675,62 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
 
     // ---------------------------------------------------------------- keyword search
 
+    /// <summary>
+    /// The prefix narrows before the limit: the documents that have it are written last, so a store that cuts first and filters later
+    /// answers with nothing.
+    /// </summary>
+    [Fact]
+    public async Task A_key_prefix_narrows_keyword_and_vector_hits_before_the_limit()
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, [.. Enumerable.Range(0, 30).Select(i => Doc($"other/{i:00}", ["apple"]))]);
+        await WriteAsync(store,
+            Doc("books/atlas/1", ["apple"]),
+            Doc("books/atlas/2", ["apple"], language: "ar"),
+            Doc("books/Atlas/3", ["apple"]),
+            Doc("books/a%_*?/4", ["apple"]),
+            Doc("books/كتاب 📚/5", ["apple"]),
+            Doc("old/books/atlas/6", ["apple"]));
+        await EmbedAllAsync(store);
+        var query = new KeywordQuery("apple", ["apple"], new SearchFilter([CollectionA])) { Limit = 5 };
+        if (!store.Capabilities.IsCallable(StoreFeature.KeyPrefixSearch))
+        {
+            // A protected key begins with nothing of its plain text: refused, never answered with a part.
+            var filter = new SearchFilter([CollectionA]) { KeyPrefix = "books/" };
+            await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(async () => await store.KeywordSearchAsync(query with { Filter = filter }, Ct));
+            await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(async () => await store.FindDocumentIdsAsync(CollectionA, "books/", Ct));
+            return;
+        }
+
+        (string Prefix, string[] Keys)[] expected =
+        [
+            ("books/atlas/", ["books/atlas/1", "books/atlas/2"]),
+            ("books/atlas/2", ["books/atlas/2"]),
+            ("books/Atlas", ["books/Atlas/3"]),
+            ("books/a%", ["books/a%_*?/4"]),
+            ("books/a%_*?", ["books/a%_*?/4"]),
+            ("books/كتاب 📚", ["books/كتاب 📚/5"]),
+            ("books/atlas/1/more", []),
+            ("atlas", []),
+        ];
+        foreach (var (prefix, keys) in expected)
+        {
+            var filter = new SearchFilter([CollectionA]) { KeyPrefix = prefix };
+            var hits = await store.KeywordSearchAsync(query with { Filter = filter }, Ct);
+            Assert.Equal(keys, hits.Select(hit => hit.DocumentKey).Order(StringComparer.Ordinal));
+            var vectorHits = await VectorSearchAsync(store, Vector(1), filter);
+            var ids = await store.FindDocumentIdsAsync(CollectionA, prefix, Ct);
+            Assert.Equal(keys.Length, ids.Count);
+            Assert.Equal(ids.Order(), vectorHits.Select(hit => hit.DocumentId).Order());
+        }
+
+        var both = new SearchFilter([CollectionA]) { KeyPrefix = "books/atlas/", Languages = ["ar"] };
+        Assert.Equal("books/atlas/2", Assert.Single(await store.KeywordSearchAsync(query with { Filter = both }, Ct)).DocumentKey);
+        Assert.Single(await VectorSearchAsync(store, Vector(1), both));
+        await Assert.ThrowsAsync<EngineValidationException>(
+            async () => await store.KeywordSearchAsync(query with { Filter = new SearchFilter([CollectionA]) { KeyPrefix = "" } }, Ct));
+    }
+
     [Fact]
     public async Task Keyword_search_uses_terms_filters_and_orders_ties_deterministically()
     {

@@ -53,6 +53,65 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Equal("", (await AnalyzeAsync(PdfFile.Pages(""))).Text);
     }
 
+    [Fact]
+    public async Task Pages_that_are_pictures_without_text_are_reported()
+    {
+        var document = await AnalyzeAsync(PdfFile.Scans(
+            (600, 800, ""),                     // 1: a scan
+            (0, 0, "A page of normal text, long enough to be more than a stamp."),
+            (600, 800, "Page 3"),               // 3: a scan with a stamp
+            (0, 0, ""),                         // 4: blank, nothing to recognise
+            (100, 100, "Fig. 4"),               // 5: a short text beside a small picture
+            (100, 100, ""),                     // 6: only a picture, also a small one
+            (600, 800, "The text layer of a scan that was recognised before."),
+            (0, 0, "Short")));
+
+        Assert.Equal([1, 3, 6], document.PagesWithoutTextLayer);
+        // The little text of page 3 stays searchable.
+        Assert.Contains("Page 3", document.Text, StringComparison.Ordinal);
+        Assert.Equal([2, 3, 5, 7, 8], document.Pages.Select(page => page.Number));
+        Assert.Empty((await AnalyzeAsync(PdfFile.Pages("First page", "", "Third page"))).PagesWithoutTextLayer);
+    }
+
+    [Fact]
+    public async Task The_document_and_its_search_hits_tell_which_pages_need_text_recognition()
+    {
+        var root = Directory.CreateTempSubdirectory("contextindex-engine-pdf-").FullName;
+        try
+        {
+            void Write(string name, byte[] bytes) => File.WriteAllBytes(Path.Combine(root, name), bytes);
+            Write("scan.pdf", PdfFile.Scans((600, 800, ""), (600, 800, ""), (600, 800, "")));
+            Write("mixed.pdf", PdfFile.Scans((0, 0, "Harbour lights seen from the old stone pier."), (600, 800, ""), (600, 800, "Volcano 3")));
+            Write("text.pdf", PdfFile.Pages("Garden"));
+            var store = new InMemoryStoreFactory().Create("main");
+            await using var engine = await EngineBuilder.Create().UseStore(store).AddAnalyzers(PdfAnalyzers.Create()).OpenAsync(Ct);
+            engine.SetCollection(new CollectionSpec("c", [FileSource.Create(Guid.NewGuid(), root, ScanPolicy.Documents)]));
+            var run = await engine.SyncAsync("c", cancellationToken: Ct);
+            Assert.Empty(Assert.Single(run.Sources).Documents.Rejected);
+
+            var documents = (await store.ListDocumentsAsync(new DocumentListQuery("c"), Ct)).Items.ToDictionary(document => document.Key);
+            // A scan has no passage, so no search finds it: the document is where the host learns of it.
+            Assert.Equal((0, "1,2,3"), (documents["scan.pdf"].ChunkCount, string.Join(',', documents["scan.pdf"].PagesWithoutTextLayer)));
+            Assert.Equal([2, 3], documents["mixed.pdf"].PagesWithoutTextLayer);
+            Assert.Empty(documents["text.pdf"].PagesWithoutTextLayer);
+
+            async Task<SearchHit> FindAsync(string text) =>
+                Assert.Single((await engine.SearchAsync(new SearchQuery(text, ["c"], SearchMode.Keyword), Ct)).Hits);
+            var first = await FindAsync("Harbour");
+            Assert.Equal([2, 3], first.PagesWithoutTextLayer);
+            Assert.False(first.PageLacksTextLayer);
+            var stamp = await FindAsync("Volcano");
+            Assert.Equal((3, true), (stamp.Citation.Page, stamp.PageLacksTextLayer));
+            var plain = await FindAsync("Garden");
+            Assert.Empty(plain.PagesWithoutTextLayer);
+            Assert.False(plain.PageLacksTextLayer);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("page tree with 50 000 levels", EngineMessageCodes.DocumentReaderCrashed, null)]
     [InlineData("20 000 forms inside each other", EngineMessageCodes.DocumentTooComplex, "FormDepth")]

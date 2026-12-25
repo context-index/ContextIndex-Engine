@@ -80,7 +80,8 @@ var analyzers = PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxDocumentsPerHelp
 
 ## Limits of the format
 
-Scanned pages without a text layer have no text; text recognition is not included. Headings are not recognised. Arabic, Hebrew and Persian
+Scanned pages without a text layer have no text; text recognition is not included.
+Such pages are listed in `StoredDocument.PagesWithoutTextLayer`, so that the application can run its own. Headings are not recognised. Arabic, Hebrew and Persian
 text is put into reading order. Some fonts draw the dots of Arabic letters as glyphs of their own (Noto Naskh Arabic, Noto Kufi Arabic). Their
 words are complete when the file states the text of such letters (`ActualText`), as files printed by Edge do; without it many words are
 incomplete. The package is managed code without native files.

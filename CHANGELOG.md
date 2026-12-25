@@ -10,7 +10,7 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 
 ## Unreleased
 
-New public API, no change of existing signatures. No index is built again.
+New public API, no change of existing signatures. No index is built again; PDF files are read again on the next sync.
 
 ### Index upgrades
 
@@ -27,6 +27,14 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Search within a folder or a book: `SearchQuery.KeyPrefix` and `SearchFilter.KeyPrefix` (`ContextIndex.Engine.Abstractions`) keep only documents whose
+  key begins with a text, before the limit cuts the hits, in keyword, semantic and hybrid searches and in fact queries. New
+  `IndexStoreBase.FindDocumentIdsAsync`; a store of your own applies the filter in its searches and can override `FindDocumentIdsCoreAsync`
+  (the default reads every document of the collection). New store feature `StoreFeature.KeyPrefixSearch` (emulated by default), not
+  available with protected document keys.
+- Pages that need text recognition: the PDF analyzer reports pages that are pictures without a text layer
+  (`StoredDocument.PagesWithoutTextLayer`, `SearchHit.PageLacksTextLayer`; an analyzer of your own sets
+  `AnalyzedDocument.PagesWithoutTextLayer`). Its analyzer version is 2, so PDF files are read again. `docs/PACKAGES.md`, "PDF".
 - Listing and deleting conversations: the new port `IManagedConversationStore` (`ContextIndex.Engine.Abstractions`), implemented by
   `SqliteConversationStore` and `InMemoryConversationStore`, adds pages of conversations, count, exists and delete by age (`DeleteOlderThanAsync`) to
   what the SQLite store already had. The stored table is unchanged. `ManagedConversationStoreContractTests` checks a store of your own.

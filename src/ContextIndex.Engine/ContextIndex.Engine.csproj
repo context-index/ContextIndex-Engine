@@ -15,6 +15,9 @@
     <ProjectReference Include="..\ContextIndex.Engine.Abstractions\ContextIndex.Engine.Abstractions.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Shared/PageNumbers.cs" Link="PageNumbers.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="ContextIndex.Engine.Tests" />
   </ItemGroup>
 </Project>

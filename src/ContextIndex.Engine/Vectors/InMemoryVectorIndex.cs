@@ -148,7 +148,17 @@ public sealed class InMemoryVectorIndex : IDisposable
         }
         Touch();
         _options.Budget?.Touch(this);
-        var predicate = CreatePredicate(filter);
+        // The snapshot has no keys: the store says which documents have the prefix.
+        HashSet<long>? prefixed = null;
+        if (filter?.KeyPrefix is { } keyPrefix)
+        {
+            prefixed = [.. await _store.FindDocumentIdsAsync(Collection, keyPrefix, cancellationToken)];
+            if (prefixed.Count == 0)
+            {
+                return [];
+            }
+        }
+        var predicate = CreatePredicate(filter, prefixed);
         var rerank = _options.RerankFactor > 0 && _store.Capabilities.IsCallable(StoreFeature.VectorRead);
         if (_options.RerankFactor > 0 && !rerank)
         {
@@ -398,9 +408,9 @@ public sealed class InMemoryVectorIndex : IDisposable
         return hits.Count > limit ? hits[..limit] : hits;
     }
 
-    private static Func<Snapshot, int, bool>? CreatePredicate(SearchFilter? filter)
+    private static Func<Snapshot, int, bool>? CreatePredicate(SearchFilter? filter, HashSet<long>? documentIds)
     {
-        if (filter is null || (filter.SourceIds is null && filter.Kinds is null && filter.Languages is null))
+        if (filter is null || (filter.SourceIds is null && filter.Kinds is null && filter.Languages is null && documentIds is null))
         {
             return null;
         }
@@ -408,7 +418,8 @@ public sealed class InMemoryVectorIndex : IDisposable
         var kinds = filter.Kinds is null ? null : new HashSet<string>(filter.Kinds, StringComparer.Ordinal);
         var languages = filter.Languages is null ? null : new HashSet<string>(filter.Languages, StringComparer.Ordinal);
         return (snapshot, i) =>
-            (sources is null || sources.Contains(snapshot.SourceIds[i]))
+            (documentIds is null || documentIds.Contains(snapshot.DocumentIds[i]))
+            && (sources is null || sources.Contains(snapshot.SourceIds[i]))
             && (kinds is null || kinds.Contains(snapshot.Kinds[i]))
             && (languages is null || (snapshot.Languages[i] is { } language && languages.Contains(language)));
     }

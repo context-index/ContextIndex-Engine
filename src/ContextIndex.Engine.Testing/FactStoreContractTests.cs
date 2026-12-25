@@ -444,6 +444,10 @@ public abstract class FactStoreContractTests<TFactory> : StoreTestBase<TFactory>
             ("linked and own", q => q with { LinkedCollectionIds = [CollectionA, "elsewhere"] }),
             ("scope", q => q with { LinkScope = [CollectionA] }),
             ("wide scope", q => q with { LinkScope = [CollectionA, "elsewhere"] }),
+            // Protected keys have no prefix to search.
+            .. store is ValueProtectingIndexStore { Options.ProtectDocumentKeys: true }
+                ? Array.Empty<(string, Func<FactQuery, FactQuery>)>()
+                : [("key prefix", q => q with { Filter = q.Filter with { KeyPrefix = "d1" } })],
         ];
         var hits = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < conditions.Length; i++)
@@ -768,6 +772,7 @@ public abstract class FactStoreContractTests<TFactory> : StoreTestBase<TFactory>
         var asked = query.Name?.ToLowerInvariant();
         var matches = query.Filter.CollectionIds.Contains(stored.CollectionId)
             && In(query.Filter.SourceIds, stored.SourceId)
+            && (query.Filter.KeyPrefix is null || stored.DocumentKey.StartsWith(query.Filter.KeyPrefix, StringComparison.Ordinal))
             && In(query.Filter.Kinds, document.Kind)
             && (query.Filter.Languages is null || (document.Language is { } language && query.Filter.Languages.Contains(language)))
             && In(query.Kinds, fact.Kind)
