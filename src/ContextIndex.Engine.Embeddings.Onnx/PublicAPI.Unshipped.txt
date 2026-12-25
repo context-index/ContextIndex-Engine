@@ -602,3 +602,18 @@ static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.operator 
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceCheckOptions? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.operator !=(ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity.operator ==(ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity? left, ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeIdentity? right) -> bool
+ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace
+ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace!
+ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.Adapter.get -> ContextIndex.Engine.GpuAdapter!
+ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.Adapter.init -> void
+ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.Deconstruct(out ContextIndex.Engine.GpuAdapter! Adapter, out int DxgiIndex) -> void
+ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.DirectMlAdapterPlace(ContextIndex.Engine.GpuAdapter! Adapter, int DxgiIndex) -> void
+ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.DxgiIndex.get -> int
+ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.DxgiIndex.init -> void
+ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.Equals(ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace? other) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.ToString() -> string!
+static ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.operator !=(ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace? left, ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.operator ==(ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace? left, ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMlAdapterPlaces() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace!>!

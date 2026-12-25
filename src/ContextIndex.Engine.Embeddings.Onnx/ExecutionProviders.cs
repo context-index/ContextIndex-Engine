@@ -63,6 +63,15 @@ public interface IExecutionProviderModule
     void Configure(SessionOptions options);
 }
 
+/// <summary>A graphics adapter and the place DirectML opens it at, for an application that opens a DirectML device itself.</summary>
+/// <param name="Adapter">The adapter.</param>
+/// <param name="DxgiIndex">
+/// Its place in the list of DXGI, the number <see cref="ExecutionProviders.DirectMl"/> and <c>AppendExecutionProvider_DML</c> take. Software
+/// adapters have places in that list too, so it need not be the position among the listed adapters. It is valid only now and is never
+/// stored: that is what <see cref="GpuAdapter.Id"/> is for.
+/// </param>
+public sealed record DirectMlAdapterPlace(GpuAdapter Adapter, int DxgiIndex);
+
 /// <summary>The execution providers the package can configure.</summary>
 public static class ExecutionProviders
 {
@@ -108,6 +117,12 @@ public static class ExecutionProviders
 
     /// <summary>The GPUs DirectML can use, in their current order; empty on other systems than Windows. Software adapters are left out.</summary>
     public static IReadOnlyList<GpuAdapter> DirectMlAdapters() => [.. DxgiAdapters.List().Select(gpu => gpu.Adapter)];
+
+    /// <summary>
+    /// The adapters of <see cref="DirectMlAdapters"/> with their DXGI places, both from one reading of the list. For an application that runs
+    /// a model itself; a device of the package finds the place on its own (<see cref="DirectMlAdapter(string)"/>).
+    /// </summary>
+    public static IReadOnlyList<DirectMlAdapterPlace> DirectMlAdapterPlaces() => DirectMlAdapterPlaces(DxgiAdapters.List);
 
     /// <summary>An NVIDIA GPU through CUDA; needs <c>Microsoft.ML.OnnxRuntime.Gpu.*</c> and the CUDA libraries.</summary>
     public static IExecutionProviderModule Cuda(int deviceIndex = 0) =>
@@ -166,6 +181,9 @@ public static class ExecutionProviders
         ArgumentNullException.ThrowIfNull(tuning);
         return new TunedModule(device, tuning);
     }
+
+    internal static IReadOnlyList<DirectMlAdapterPlace> DirectMlAdapterPlaces(Func<IReadOnlyList<DetectedGpu>> list) =>
+        [.. list().Select(gpu => new DirectMlAdapterPlace(gpu.Adapter, gpu.Index))];
 
     internal static IExecutionProviderModule DirectMlAdapter(string adapterId, Func<IReadOnlyList<DetectedGpu>> list, Action<SessionOptions, int> append)
     {

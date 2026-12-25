@@ -27,6 +27,8 @@ New public API, no change of existing signatures. No index is built again; PDF f
 
 ### Changes
 
+- The DXGI index of a graphics adapter (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.DirectMlAdapterPlaces()` returns every adapter of
+  `DirectMlAdapters()` with the number DirectML opens it at, for an application that runs a model itself.
 - Every heading of a document: `StoredDocument.Headings` (`DocumentHeading`: order, level, title and passage), for Markdown, Word, HTML,
   PowerPoint and Excel; not for PDF. A document indexed before has an empty list until it is read again (`docs/PACKAGES.md`, "Headings, and
   passages that stop at headings").

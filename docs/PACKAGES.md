@@ -1096,6 +1096,10 @@ var options = new OnnxEmbeddingOptions { Devices = [ExecutionProviders.DirectMlA
 GpuAdapter? current = ExecutionProviders.DirectMlAdapters().FirstOrDefault(adapter => adapter.Id == stored); // null: it is gone
 ```
 
+An application that opens a DirectML device itself, for example to run a model with `VectorPooling`, needs the place DXGI has for the adapter:
+`ExecutionProviders.DirectMlAdapterPlaces()` lists the same adapters, each with its `DxgiIndex`. Software adapters are not listed, but DXGI
+counts them, so take the index from there and never from the position in a list. Read it again before every opening and do not store it.
+
 `LlamaCppGpus.List()` and `LlamaCppModelOptions.GpuId` do the same for local chat models. The packages give a card the same id where the last
 column of the second table says so. With `GpuFallback = NextGpu` a chat model may use another card than the chosen one.
 
