@@ -5,6 +5,16 @@
 
 namespace ContextIndex.Engine.Text;
 
+/// <summary>Whether a passage may hold the text of more than one section (<see cref="ChunkerOptions.SectionSplit"/>).</summary>
+public enum SectionSplit
+{
+    /// <summary>Small neighbouring sections share a passage, up to the target size; a main heading still starts one once the passage is large enough.</summary>
+    BySize = 0,
+
+    /// <summary>Every heading starts a new passage, however small the passage before it is.</summary>
+    OnEveryHeading = 1,
+}
+
 /// <summary>Size and provenance settings of the chunkers. The defaults are the ones ContextIndex uses.</summary>
 public sealed record ChunkerOptions
 {
@@ -47,6 +57,16 @@ public sealed record ChunkerOptions
     /// <see cref="StreamingTextChunker"/> ignore it.
     /// </summary>
     public bool StructuredRecords { get; init; }
+
+    /// <summary>
+    /// <see cref="SectionSplit.OnEveryHeading"/>: a passage never crosses a heading, so it holds the text of one heading only and is cited
+    /// with it. There is no minimum size: a heading without text of its own (another heading follows at once) is a passage of its heading
+    /// line, so every heading keeps its own passage. A section above the maximum is still cut into several passages. Text before the first
+    /// heading is a passage of its own; blank lines before a heading go with it. Headings are those the chunker knows: the ones of an
+    /// analyzer, and <c>#</c> headings of Markdown (<see cref="LineBoundary.HeadingLevel"/>). Source code (its declarations are no headings),
+    /// JSON, CSV and other texts without headings are cut as before. Default: <see cref="SectionSplit.BySize"/>.
+    /// </summary>
+    public SectionSplit SectionSplit { get; init; }
 
     internal int EffectiveTarget => Math.Max(MinTargetCharacters, TargetCharacters);
 

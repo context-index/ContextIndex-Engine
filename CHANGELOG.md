@@ -27,6 +27,11 @@ New public API, no change of existing signatures. No index is built again; PDF f
 
 ### Changes
 
+- Every heading of a document: `StoredDocument.Headings` (`DocumentHeading`: order, level, title and passage), for Markdown, Word, HTML,
+  PowerPoint and Excel; not for PDF. A document indexed before has an empty list until it is read again (`docs/PACKAGES.md`, "Headings, and
+  passages that stop at headings").
+- Passages that never cross a heading: `ChunkerOptions.SectionSplit = SectionSplit.OnEveryHeading`, per source. The default,
+  `SectionSplit.BySize`, cuts as before. Custom line classifiers name headings with `LineBoundary.HeadingLevel`.
 - Search within a folder or a book: `SearchQuery.KeyPrefix` and `SearchFilter.KeyPrefix` (`ContextIndex.Engine.Abstractions`) keep only documents whose
   key begins with a text, before the limit cuts the hits, in keyword, semantic and hybrid searches and in fact queries. New
   `IndexStoreBase.FindDocumentIdsAsync`; a store of your own applies the filter in its searches and can override `FindDocumentIdsCoreAsync`

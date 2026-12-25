@@ -13,7 +13,8 @@ namespace ContextIndex.Engine.Text;
 public static class TextChunker
 {
     /// <summary>
-    /// Chunks <paramref name="text"/>. A heading of level 1 or 2 always starts a new chunk; deeper sections may share one. An empty or
+    /// Chunks <paramref name="text"/>. A heading of level 1 or 2 always starts a new chunk; deeper sections may share one, unless
+    /// <see cref="ChunkerOptions.SectionSplit"/> cuts at every heading. An empty or
     /// blank text has no chunks.
     /// </summary>
     public static IReadOnlyList<DocumentChunk> Chunk(
@@ -26,10 +27,10 @@ public static class TextChunker
         }
         // A byte order mark is no text.
         var lines = LineIndex.SplitLines(text[0] == '\uFEFF' ? text[1..] : text);
-        return ChunkBuilder.Build(lines, Segments(lines, headings ?? []), options);
+        return ChunkBuilder.Build(lines, Segments(lines, headings ?? [], options), options);
     }
 
-    private static List<ChunkSegment> Segments(string[] lines, IReadOnlyList<TextHeading> headings)
+    private static List<ChunkSegment> Segments(string[] lines, IReadOnlyList<TextHeading> headings, ChunkerOptions? options)
     {
         // The empty "line" after a final line break is not a line of the document.
         var lastLine = lines.Length > 1 && lines[^1].Length == 0 ? lines.Length - 1 : lines.Length;
@@ -40,6 +41,7 @@ public static class TextChunker
             .ToArray();
         var segments = new List<ChunkSegment>();
         AddParagraphs(segments, lines, 1, ordered.Length == 0 ? lastLine : ordered[0].Line - 1, null, startsNewChunk: false);
+        var splitsAll = options?.SectionSplit == SectionSplit.OnEveryHeading;
         var open = new List<TextHeading>();
         for (var i = 0; i < ordered.Length; i++)
         {
@@ -50,7 +52,7 @@ public static class TextChunker
             }
             open.Add(heading);
             var end = i + 1 < ordered.Length ? ordered[i + 1].Line - 1 : lastLine;
-            AddParagraphs(segments, lines, heading.Line, end, [.. open.Select(h => h.Title)], startsNewChunk: heading.Level <= 2);
+            AddParagraphs(segments, lines, heading.Line, end, [.. open.Select(h => h.Title)], startsNewChunk: splitsAll || heading.Level <= 2);
         }
         return segments;
     }

@@ -466,6 +466,42 @@ StageProgress? embedding = now.Find(EngineStage.Embed);             // Done, Tot
 A snapshot holds the ids of the application, numbers and states, and no document key, path or text. `IProgress<IndexProgress>` stays: it calls the
 application after every commit.
 
+## Headings, and passages that stop at headings
+
+`StoredDocument.Headings` lists **every** heading of a document, in document order, however the text was cut: `Order` (0-based), `Level`,
+`Title` and `ChunkOrdinal`, the passage in which the heading line begins. Small sections share a passage, so `GetSectionsAsync` names only the
+headings under which a passage starts; this list names all of them.
+
+| Document | Headings | `Level` |
+|---|---|---|
+| Markdown | `#` headings; underlined ones with the Markdown analyzer | the number of `#`; 1 or 2 when underlined |
+| Word | paragraphs with a heading style or an outline level | that of the style |
+| HTML | `h1` to `h6` | 1 to 6 |
+| PowerPoint, Excel | slide titles, sheet names | 1 |
+| PDF | none: the analyzer reads the text of the pages, which does not say what is a heading | |
+| source code, plain text, CSV, JSON | none; declarations of code are in `GetSectionsAsync` | |
+
+A document lists at most 20,000 headings, and a title has at most 300 characters. A document indexed by an earlier version has an empty list
+until it is read again, for example by a rebuild.
+
+**Passages that stop at headings.** By default small neighbouring sections share a passage, so a hit can be cited with the heading of the
+section before it. A source that sets `SectionSplit.OnEveryHeading` never joins text across a heading:
+
+```csharp
+var source = FileSource.Create(id, folder) with
+{
+    Chunking = new ChunkerOptions { SectionSplit = SectionSplit.OnEveryHeading },
+};
+```
+
+There is **no minimum size**: two headings with little or no text give two small passages, because a minimum would join them again and a
+page or section would be cited wrongly. So every heading has its own passage, also one that another heading follows at once (its passage is
+the heading line). A section above the maximum size is still cut into several passages. Text before the first heading is a passage of its
+own. Changing the option reads the documents of the source again. A scanned book with one document per page needs nothing more: a passage
+never spans two documents. The option matters for pages or sections that are headings in one document.
+
+An analyzer of your own gets both through the headings it returns. A custom `ILineClassifier` sets `LineBoundary.HeadingLevel`.
+
 ## Reading sections and lines
 
 `IndexStoreBase.GetSectionsAsync(documentId)` lists the sections of a document: one per distinct heading path, in reading order, with the ordinal

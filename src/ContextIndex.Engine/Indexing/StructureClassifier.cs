@@ -14,10 +14,14 @@ internal sealed class StructureClassifier : ILineClassifier
     private readonly Dictionary<int, TextHeading> _headings = [];
     private readonly HashSet<int> _pages;
     private readonly List<TextHeading> _open = [];
+    private readonly bool _declarations;
     private bool _previousBlank = true;
 
-    public StructureClassifier(AnalyzedDocument document)
+    /// <param name="document">What the analyzer found.</param>
+    /// <param name="declarations">The headings are declarations of source code: they name passages but are no headings of the document.</param>
+    public StructureClassifier(AnalyzedDocument document, bool declarations)
     {
+        _declarations = declarations;
         foreach (var heading in document.Headings)
         {
             _headings[heading.Line] = heading;
@@ -43,6 +47,6 @@ internal sealed class StructureClassifier : ILineClassifier
             _open.RemoveAt(_open.Count - 1);
         }
         _open.Add(heading);
-        return new LineBoundary(true, page || heading.Level <= 3, [.. _open.Select(open => open.Title)]) { Always = page };
+        return new LineBoundary(true, page || heading.Level <= 3, [.. _open.Select(open => open.Title)]) { Always = page, HeadingLevel = _declarations ? 0 : Math.Max(1, heading.Level) };
     }
 }

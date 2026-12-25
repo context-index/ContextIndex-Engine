@@ -60,7 +60,8 @@ internal sealed class TextDocumentReader(
     public string TextFingerprint { get; } = FormattableString.Invariant(
         $"engine-text:1:{source.Chunking.EffectiveTarget}:{source.Chunking.EffectiveMax}:{source.Chunking.LineNumbers}:{source.Chunking.SplitLongLines}:{source.HasPathKeys}:{source.SkipsGeneratedFiles}")
         // Unchanged without structured records, so existing indexes are not read again.
-        + (source.Chunking.StructuredRecords ? ":records:1" : "");
+        + (source.Chunking.StructuredRecords ? ":records:1" : "")
+        + (source.Chunking.SectionSplit == SectionSplit.OnEveryHeading ? ":headings:1" : "");
 
     /// <summary>The fingerprint of one document: a new version of an analyzer only concerns the documents of its kinds.</summary>
     public string FingerprintOf(SourceEntry entry) => analyzers.Find(KindOf(entry, null)) is { } found
@@ -236,8 +237,10 @@ internal sealed class TextDocumentReader(
     {
         parse.Dispose();
         using var measured = run.Measure(EngineStage.Chunk);
+        var kind = KindOf(entry, null);
+        // The headings of source code are its declarations: GetSectionsAsync lists them.
         var chunker = new StreamingTextChunker(
-            new StructureClassifier(document), _chunking with { LineNumbers = true, SplitLongLines = _chunking.SplitLongLines || !document.HasSourceLines });
+            new StructureClassifier(document, declarations: document.HasSourceLines && kind != DocumentKind.Markdown), _chunking with { LineNumbers = true, SplitLongLines = _chunking.SplitLongLines || !document.HasSourceLines });
         var pages = document.Pages.OrderBy(page => page.Line).ToArray();
         var next = 0;
         var lines = new List<LineRange>();
@@ -256,17 +259,17 @@ internal sealed class TextDocumentReader(
         }).ToList();
         measured.Count = chunks.Count;
         var isBlank = chunks.All(IsBlank);
-        var kind = KindOf(entry, null);
+        var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (document.PagesWithoutTextLayer.Count > 0)
+        {
+            attributes[PageNumbers.WithoutTextLayerAttribute] = PageNumbers.Write(document.PagesWithoutTextLayer);
+        }
+        AddHeadings(attributes, chunker.Headings);
         return new ExtractedDocument(kind, "", isBlank ? [] : [.. Passages(chunks, document.Title, entry)])
         {
             ContentHash = document.HasSourceLines ? chunker.ContentHash : HashOf(document),
             Title = document.Title,
-            Attributes = document.PagesWithoutTextLayer.Count == 0
-                ? null
-                : new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    [PageNumbers.WithoutTextLayerAttribute] = PageNumbers.Write(document.PagesWithoutTextLayer),
-                },
+            Attributes = attributes.Count == 0 ? null : attributes,
             Facts = producers.IsEmpty ? null : new DocumentFactReader(options, run, kind)
             {
                 Document = new FactDocument(collectionId, source.Id, entry.Key, kind, document.Text)
@@ -308,17 +311,18 @@ internal sealed class TextDocumentReader(
         {
             cancellationToken.ThrowIfCancellationRequested();
             measured.Count = records.Count;
-            return OfText(entry, text, records, ContentHash.Compute(text), null, exceeded);
+            return OfText(entry, text, records, ContentHash.Compute(text), null, [], exceeded);
         }
         var classifier = ClassifierOf(entry);
         var chunker = new StreamingTextChunker(classifier, chunking);
         var chunks = chunker.Read(new StringReader(text), cancellationToken).ToList();
         measured.Count = chunks.Count;
-        return OfText(entry, text, chunks, chunker.ContentHash, classifier.Title, exceeded);
+        return OfText(entry, text, chunks, chunker.ContentHash, classifier.Title, chunker.Headings, exceeded);
     }
 
     private ExtractedDocument OfText(
-        SourceEntry entry, string text, IReadOnlyList<DocumentChunk> chunks, string contentHash, string? title, long? exceeded)
+        SourceEntry entry, string text, IReadOnlyList<DocumentChunk> chunks, string contentHash, string? title,
+        IReadOnlyList<DocumentHeading> headings, long? exceeded)
     {
         var isBlank = chunks.All(IsBlank);
         var kind = KindOf(entry, FirstLineOf(text));
@@ -336,12 +340,23 @@ internal sealed class TextDocumentReader(
                 chunks = [.. chunks.Select(chunk => chunk with { Lines = null })];
             }
         }
+        var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
+        AddHeadings(attributes, headings);
         return new ExtractedDocument(kind, "", isBlank ? [] : [.. Passages(chunks, title, entry)])
         {
             ContentHash = contentHash,
             Title = title,
+            Attributes = attributes.Count == 0 ? null : attributes,
             Facts = facts,
         };
+    }
+
+    private static void AddHeadings(Dictionary<string, string> attributes, IReadOnlyList<DocumentHeading> headings)
+    {
+        if (headings.Count > 0)
+        {
+            attributes[HeadingList.Attribute] = HeadingList.Write(headings);
+        }
     }
 
     /// <summary>The first pass over a document larger than the buffer.</summary>
@@ -376,8 +391,11 @@ internal sealed class TextDocumentReader(
             var hash = chunker.ContentHash;
             var title = classifier.Title;
             var kind = KindOf(entry, text.FirstLine);
+            var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
+            AddHeadings(attributes, chunker.Headings);
             return new ExtractedDocument(kind, "", [])
             {
+                Attributes = attributes.Count == 0 ? null : attributes,
                 Facts = producers.IsEmpty ? null : new DocumentFactReader(options, run, kind) { ExceededAnalyzerBytes = exceeded },
                 ContentHash = hash,
                 Title = title,

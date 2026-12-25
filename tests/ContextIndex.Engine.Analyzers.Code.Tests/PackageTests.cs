@@ -9,7 +9,9 @@ using ContextIndex.Engine.Files;
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Searching;
+using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
+using ContextIndex.Engine.Text;
 
 namespace ContextIndex.Engine.Analyzers.Code.Tests;
 
@@ -99,6 +101,32 @@ public sealed class PackageTests(ITestOutputHelper output)
             Assert.Contains(events.Stages, stage => stage == EngineStage.Parse);
 
             Assert.Equal(4, (await engine.SyncAsync("c", cancellationToken: Ct)).Sources[0].Documents.Skipped);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Declarations_are_no_headings_and_do_not_split_passages()
+    {
+        var root = Directory.CreateTempSubdirectory("contextindex-engine-code-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "Order.cs"), "class Order\n{\n    void Ship() { }\n    void Close() { }\n}\n");
+            await using var store = new InMemoryStoreFactory().Create("main");
+            await using var engine = await EngineBuilder.Create().UseStore(store).AddAnalyzers(CodeAnalyzers.Default).OpenAsync(Ct);
+            var source = FileSource.Create(Guid.NewGuid(), root, ScanPolicy.Code) with
+            {
+                Chunking = new ChunkerOptions { SectionSplit = SectionSplit.OnEveryHeading },
+            };
+            engine.SetCollection(new CollectionSpec("c", [source]));
+            Assert.Null((await engine.SyncAsync("c", cancellationToken: Ct)).Exception);
+
+            var document = Assert.Single((await store.ListDocumentsAsync(new DocumentListQuery("c"), Ct)).Items);
+            Assert.Equal(1, document.ChunkCount);
+            Assert.Empty(document.Headings);
         }
         finally
         {

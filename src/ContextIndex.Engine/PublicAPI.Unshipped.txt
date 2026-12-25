@@ -1224,3 +1224,10 @@ override ContextIndex.Engine.Text.JsonPassage.ToString() -> string!
 static ContextIndex.Engine.Text.JsonPassage.operator !=(ContextIndex.Engine.Text.JsonPassage? left, ContextIndex.Engine.Text.JsonPassage? right) -> bool
 static ContextIndex.Engine.Text.JsonPassage.operator ==(ContextIndex.Engine.Text.JsonPassage? left, ContextIndex.Engine.Text.JsonPassage? right) -> bool
 static ContextIndex.Engine.Text.StructuredTextChunker.TryChunkJson(string! text, ContextIndex.Engine.Text.StructuredFormat format, ContextIndex.Engine.Text.ChunkerOptions? options, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Text.JsonPassage!>? passages) -> bool
+ContextIndex.Engine.Text.ChunkerOptions.SectionSplit.get -> ContextIndex.Engine.Text.SectionSplit
+ContextIndex.Engine.Text.ChunkerOptions.SectionSplit.init -> void
+ContextIndex.Engine.Text.LineBoundary.HeadingLevel.get -> int
+ContextIndex.Engine.Text.LineBoundary.HeadingLevel.init -> void
+ContextIndex.Engine.Text.SectionSplit
+ContextIndex.Engine.Text.SectionSplit.BySize = 0 -> ContextIndex.Engine.Text.SectionSplit
+ContextIndex.Engine.Text.SectionSplit.OnEveryHeading = 1 -> ContextIndex.Engine.Text.SectionSplit

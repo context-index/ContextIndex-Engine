@@ -21,6 +21,7 @@ bounded amount of time and memory. This page lists them with their defaults. MiB
 | `ScanPolicy.MaxFileSizeBytes` | 256 MiB | the file is reported as skipped |
 | `IndexPipelineOptions.MaxBufferedBytes` | 1 MiB | the document is streamed instead of held in memory |
 | `SourcePage.MaxCursorLength` | 8,192 characters, fixed | the source fails (`InvalidOperationException`); the pages before it stay. The same for an empty cursor and for one the connector gave before in this run |
+| headings of a document (`StoredDocument.Headings`), fixed | 20,000, titles of 300 characters | the first ones are listed; longer titles are cut |
 | `IndexPipelineOptions.MaxAnalysisTime` | 2 minutes | refused, as soon as the analyzer notices |
 | `DocumentAnalyzerOptions.MaxOfficeBytes` | 256 MiB | refused |
 | `DocumentAnalyzerOptions.MaxUnpackedBytes` | 512 MiB | refused; counts what is really unpacked, not what the file declares |

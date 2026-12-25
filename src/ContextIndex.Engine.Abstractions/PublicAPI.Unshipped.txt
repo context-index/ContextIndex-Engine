@@ -3071,3 +3071,22 @@ ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsAsync(string! collecti
 ContextIndex.Engine.StoredDocument.PagesWithoutTextLayer.get -> System.Collections.Generic.IReadOnlyList<int>!
 override ContextIndex.Engine.Storage.DelegatingIndexStore.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
+ContextIndex.Engine.DocumentHeading
+ContextIndex.Engine.DocumentHeading.<Clone>$() -> ContextIndex.Engine.DocumentHeading!
+ContextIndex.Engine.DocumentHeading.DocumentHeading(int Order, int Level, string! Title, int ChunkOrdinal) -> void
+ContextIndex.Engine.DocumentHeading.Deconstruct(out int Order, out int Level, out string! Title, out int ChunkOrdinal) -> void
+ContextIndex.Engine.DocumentHeading.Equals(ContextIndex.Engine.DocumentHeading? other) -> bool
+ContextIndex.Engine.DocumentHeading.Order.get -> int
+ContextIndex.Engine.DocumentHeading.Level.get -> int
+ContextIndex.Engine.DocumentHeading.Title.get -> string!
+ContextIndex.Engine.DocumentHeading.ChunkOrdinal.get -> int
+ContextIndex.Engine.DocumentHeading.Order.init -> void
+ContextIndex.Engine.DocumentHeading.Level.init -> void
+ContextIndex.Engine.DocumentHeading.Title.init -> void
+ContextIndex.Engine.DocumentHeading.ChunkOrdinal.init -> void
+override ContextIndex.Engine.DocumentHeading.Equals(object? obj) -> bool
+override ContextIndex.Engine.DocumentHeading.GetHashCode() -> int
+override ContextIndex.Engine.DocumentHeading.ToString() -> string!
+static ContextIndex.Engine.DocumentHeading.operator !=(ContextIndex.Engine.DocumentHeading? left, ContextIndex.Engine.DocumentHeading? right) -> bool
+static ContextIndex.Engine.DocumentHeading.operator ==(ContextIndex.Engine.DocumentHeading? left, ContextIndex.Engine.DocumentHeading? right) -> bool
+ContextIndex.Engine.StoredDocument.Headings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentHeading!>!
