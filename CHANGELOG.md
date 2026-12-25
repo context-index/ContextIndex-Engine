@@ -10,6 +10,10 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.0-preview.7 (2026-12-25)
+
 New public API, no change of existing signatures. No index is built again.
 
 ### Index upgrades
