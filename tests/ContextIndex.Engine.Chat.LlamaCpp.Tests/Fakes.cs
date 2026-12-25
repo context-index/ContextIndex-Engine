@@ -196,12 +196,22 @@ internal sealed class FakeBackend : ILlamaBackend
 
         public ILlamaGeneration Start(string prompt, GenerationSettings settings)
         {
-            backend.OnStart();
+            // Counted before OnStart: a test that blocks several threads inside OnStart (for example on a Barrier) must see the
+            // peak concurrency reach its true value while they are still blocked there, not racing each other afterwards.
+            var live = Interlocked.Increment(ref backend._liveGenerations);
+            InterlockedMax(ref backend._mostGenerations, live);
+            try
+            {
+                backend.OnStart();
+            }
+            catch
+            {
+                Interlocked.Decrement(ref backend._liveGenerations);
+                throw;
+            }
             backend.OnStartOn(target);
             backend.Prompts.Add(prompt);
             backend.Settings = settings;
-            var live = Interlocked.Increment(ref backend._liveGenerations);
-            InterlockedMax(ref backend._mostGenerations, live);
             return new Generation(backend, target, backend.Rounds.Count > 0 ? backend.Rounds.Dequeue() : backend.Answer);
         }
 
