@@ -16,7 +16,7 @@ namespace ContextIndex.Engine.Analyzers.Pdf.Tests;
 
 /// <summary>
 /// What a helper process costs: the parts of one document, a folder of 200 files of 5 pages, and the time per document for values of
-/// <see cref="PdfAnalyzerOptions.MaxDocumentsPerHelper"/> (the measurement behind its default). Opt-in
+/// <see cref="PdfAnalyzerOptions.MaxDocumentsPerHelper"/> (the measurement for hosts that raise its default of 1). Opt-in
 /// (CONTEXTINDEX_ENGINE_PDF_BENCH=1), best in Release; the numbers also go to contextindex-engine-pdf-throughput.txt in the temporary folder.
 /// </summary>
 public sealed class PdfThroughputTests(ITestOutputHelper output)

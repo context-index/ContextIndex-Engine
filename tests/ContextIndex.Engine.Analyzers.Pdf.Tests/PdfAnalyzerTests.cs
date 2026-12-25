@@ -360,20 +360,18 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Equal(3, analyzer.HelpersStarted);
     }
 
+    /// <summary>Secure by default: no two files share a process unless the host asks for it.</summary>
     [Fact]
-    public async Task By_default_a_helper_reads_32_documents()
+    public async Task By_default_a_helper_reads_one_document()
     {
+        Assert.Equal(1, new PdfAnalyzerOptions().MaxDocumentsPerHelper);
         var analyzer = Analyzer(new PdfAnalyzerOptions { MaxHelpers = 1 });
-        var time = new ManualTime();
-        analyzer.TimeProvider = time;
         var file = PdfFile.Pages("x");
-        for (var i = 0; i < 33; i++)
+        for (var i = 0; i < 3; i++)
         {
             await ReadAsync(analyzer, file);
         }
-        Assert.Equal((2, 1), (analyzer.HelpersStarted, analyzer.IdleHelpers));
-        // The clock stands still otherwise, and the last helper would stay until the tests end.
-        time.Advance(PdfAnalyzer.IdleTime);
+        Assert.Equal((3, 0), (analyzer.HelpersStarted, analyzer.IdleHelpers));
     }
 
     [Fact]

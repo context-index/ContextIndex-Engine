@@ -25,7 +25,7 @@ await using var engine = await EngineBuilder.Create()
 
 ## The helper process
 
-A damaged or hostile PDF file can end the process that reads it. Every file is therefore read in a helper process (by default one for up to 32 files) with
+A damaged or hostile PDF file can end the process that reads it. Every file is therefore read in a helper process (by default one for each file) with
 limits for memory, time, pages and text (`PdfAnalyzerOptions`). When a file exceeds a limit or crashes the helper, only this file is
 reported; the app and the rest of the run go on.
 
@@ -47,16 +47,20 @@ PdfAnalyzers.Create(new PdfAnalyzerOptions { Helper = PdfHelperCommand.ThisAppli
 ```
 
 An app that uses [Velopack](https://velopack.io) makes this call before `VelopackApp.Build().Run()`: the startup code of Velopack can apply a
-downloaded update and restart the app, which a helper process must not do.
+downloaded update and restart the app, which a helper process must not do. `RunIfRequested` throws `InvalidOperationException` when Velopack
+has already started in the process, in the app and in a helper, so the wrong order shows at the first start. A document whose helper started
+Velopack first is refused as `DocumentReaderUnavailable`, with that exception as the cause. When `Run()` itself restarts or ends the process,
+`RunIfRequested` is not reached and cannot report it.
 
 ### Many short files
 
 Starting a helper costs much more than reading a short file: about 450 ms until a new helper has read its first file (the start of the
-process and of .NET, and loading and compiling the reader), then a few milliseconds for each further short file. A helper therefore reads up
-to `MaxDocumentsPerHelper` files one after the other (32 by default). Time for each file of 2 short pages, one file after the other,
+process and of .NET, and loading and compiling the reader), then a few milliseconds for each further short file. By default every file
+still gets a helper of its own (`MaxDocumentsPerHelper` is 1), so that no file can affect the reading of another. A host whose files may all
+affect each other can let a helper read several, one after the other. Time for each file of 2 short pages, one file after the other,
 measured on a 20-core Windows x64 computer:
 
-| `MaxDocumentsPerHelper` | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 |
+| `MaxDocumentsPerHelper` | 1 (default) | 2 | 4 | 8 | 16 | 32 | 64 | 128 |
 |---|---|---|---|---|---|---|---|---|
 | milliseconds for each file | 451 | 230 | 118 | 60 | 32 | 17 | 10 | 6 |
 
@@ -64,13 +68,14 @@ Every limit still holds for each file. A helper that crashes, takes too long, us
 asked for ends, and only that file is refused; the next file gets a new helper. A helper also ends after `MaxHelperLifetime` (5 minutes),
 after 30 seconds without work and when the app ends.
 
-Files read by the same helper share its process. When the files come from people who must not affect each other, as in a server that
-indexes uploads, set 1, so that a file that could take over the reader cannot see or change the text of later files:
+Files read by the same helper share its process: a file that took over the reader could see or change the text of later files. Raise the
+value only when that is acceptable, for example for one person's own files, never when the files come from people who must not affect each
+other, as in a server that indexes uploads:
 
 ```csharp
 using ContextIndex.Engine.Analyzers.Pdf;
 
-var analyzers = PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxDocumentsPerHelper = 1 });
+var analyzers = PdfAnalyzers.Create(new PdfAnalyzerOptions { MaxDocumentsPerHelper = 32 });
 ```
 
 ## Limits of the format

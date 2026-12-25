@@ -34,11 +34,15 @@ New public API, no change of existing signatures. No index is built again.
 - Listing and deleting conversations: the new port `IManagedConversationStore` (`ContextIndex.Engine.Abstractions`), implemented by
   `SqliteConversationStore` and `InMemoryConversationStore`, adds pages of conversations, count, exists and delete by age (`DeleteOlderThanAsync`) to
   what the SQLite store already had. The stored table is unchanged. `ManagedConversationStoreContractTests` checks a store of your own.
-- **A PDF helper process reads up to 32 documents** (`ContextIndex.Engine.Analyzers.Pdf`): the default of
-  `PdfAnalyzerOptions.MaxDocumentsPerHelper` was 1. Starting a helper costs about 450 ms, reading a short file a few milliseconds; the time
-  for a small file falls from 451 ms to 17 ms (20-core Windows x64 computer). A helper that waits ends after 30 seconds, as before. Files read
-  by the same helper share its process: an application that indexes files of people who must not affect each other, such as a server with
-  uploads, sets `MaxDocumentsPerHelper = 1`.
+- **A PDF helper process reads one document by default** (`ContextIndex.Engine.Analyzers.Pdf`): `PdfAnalyzerOptions.MaxDocumentsPerHelper`
+  stays 1, as in the releases before; a development build of this version had 32. A host may opt in to more for speed: starting a helper
+  costs about 450 ms, reading a short file a few milliseconds, and at 32 the time for a small file falls from 451 ms to 17 ms (20-core
+  Windows x64 computer). Files read by the same helper share its process, so never do it for files of people who must not affect each other,
+  such as uploads to a server.
+- `PdfHelper.RunIfRequested` throws `InvalidOperationException` when Velopack has already started in the process
+  (`VelopackLocator.IsCurrentSet`), whatever the arguments are. A document whose helper started Velopack first is refused as
+  `DocumentReaderUnavailable` with that exception as the cause. When `VelopackApp.Build().Run()` restarts or ends the process itself, the
+  method is not reached.
 - `PdfHelperCommand.ThisApplication` is tested in CI on Linux and macOS too, published as a single file and packed with Velopack. A Velopack
   app calls `PdfHelper.RunIfRequested` before `VelopackApp.Build().Run()`. `docs/PACKAGES.md`, "PDF".
 - Ranking of hybrid searches (`ContextIndex.Engine`): the constant of the rank fusion is 10 instead of 60. A passage that is high in one of

@@ -17,7 +17,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Analyzers.Pdf\ContextIndex.Engine.Analyzers.Pdf.csproj" />
   </ItemGroup>
-  <ItemGroup Condition="'$(Packaged)' == 'velopack'">
+  <!-- In every build: the tests also start Velopack in the wrong order. Only the packaged Velopack app starts it in the right one. -->
+  <ItemGroup>
     <PackageReference Include="Velopack" />
   </ItemGroup>
 </Project>

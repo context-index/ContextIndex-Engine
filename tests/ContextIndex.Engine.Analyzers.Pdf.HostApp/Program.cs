@@ -8,13 +8,18 @@ using ContextIndex.Engine.Analysis;
 using ContextIndex.Engine.Analyzers.Pdf;
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Sources;
-#if VELOPACK
 using Velopack;
+#if VELOPACK
 using Velopack.Locators;
 #endif
 
 // The order the documentation asks for: the helper before everything else, also before Velopack, whose startup code can apply a downloaded
-// update and restart the app.
+// update and restart the app. The tests of the wrong order ask for Velopack first, in the app or only in its helper processes.
+if (Environment.GetEnvironmentVariable("CONTEXTINDEX_HOSTAPP_VELOPACK_FIRST") is { Length: > 0 } first
+    && first == (args is ["--contextindex-pdf-helper", ..] ? "helper" : "app"))
+{
+    VelopackApp.Build().Run();
+}
 if (PdfHelper.RunIfRequested(args))
 {
     return 0;
@@ -56,6 +61,10 @@ foreach (var file in args)
     catch (SourceReadException exception)
     {
         Console.WriteLine($"refused: {exception.EngineMessage.Code}");
+        if (exception.InnerException is { } cause)
+        {
+            Console.WriteLine($"cause: {cause.Message}");
+        }
     }
 }
 Console.WriteLine($"helpers started: {events.Started}");
