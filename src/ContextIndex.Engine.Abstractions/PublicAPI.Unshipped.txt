@@ -3057,6 +3057,9 @@ static ContextIndex.Engine.Chat.ConversationSummary.operator !=(ContextIndex.Eng
 static ContextIndex.Engine.Chat.ConversationSummary.operator ==(ContextIndex.Engine.Chat.ConversationSummary? left, ContextIndex.Engine.Chat.ConversationSummary? right) -> bool
 ContextIndex.Engine.Analysis.AnalyzedDocument.PagesWithoutTextLayer.get -> System.Collections.Generic.IReadOnlyList<int>!
 ContextIndex.Engine.Analysis.AnalyzedDocument.PagesWithoutTextLayer.init -> void
+ContextIndex.Engine.Storage.StoreCapabilities.KeyPrefixSearch.get -> ContextIndex.Engine.Storage.CapabilityLevel
+ContextIndex.Engine.Storage.StoreCapabilities.KeyPrefixSearch.init -> void
+ContextIndex.Engine.Storage.StoreFeature.KeyPrefixSearch = 15 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.SearchFilter.KeyPrefix.get -> string?
 ContextIndex.Engine.SearchFilter.KeyPrefix.init -> void
 ContextIndex.Engine.SearchHit.PageLacksTextLayer.get -> bool

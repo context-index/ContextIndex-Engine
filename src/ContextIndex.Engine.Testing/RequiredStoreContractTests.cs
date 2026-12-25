@@ -693,12 +693,12 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
             Doc("old/books/atlas/6", ["apple"]));
         await EmbedAllAsync(store);
         var query = new KeywordQuery("apple", ["apple"], new SearchFilter([CollectionA])) { Limit = 5 };
-        if (store is ValueProtectingIndexStore { Options.ProtectDocumentKeys: true })
+        if (!store.Capabilities.IsCallable(StoreFeature.KeyPrefixSearch))
         {
             // A protected key begins with nothing of its plain text: refused, never answered with a part.
             var filter = new SearchFilter([CollectionA]) { KeyPrefix = "books/" };
-            await Assert.ThrowsAsync<NotSupportedException>(async () => await store.KeywordSearchAsync(query with { Filter = filter }, Ct));
-            await Assert.ThrowsAsync<NotSupportedException>(async () => await store.FindDocumentIdsAsync(CollectionA, "books/", Ct));
+            await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(async () => await store.KeywordSearchAsync(query with { Filter = filter }, Ct));
+            await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(async () => await store.FindDocumentIdsAsync(CollectionA, "books/", Ct));
             return;
         }
 

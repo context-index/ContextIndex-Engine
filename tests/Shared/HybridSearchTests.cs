@@ -53,18 +53,9 @@ public abstract class HybridSearchTests<TFactory> : StoreTestBase<TFactory>
         var query = new SearchQuery("alpha", [CollectionA], mode) { Limit = 2 };
         Assert.DoesNotContain(Keys(await searcher.SearchAsync(query, Ct)), key => key.StartsWith("books/", StringComparison.Ordinal));
         var narrowed = query with { KeyPrefix = "books/rare/" };
-        if (store is ValueProtectingIndexStore { Options.ProtectDocumentKeys: true })
+        if (!store.Capabilities.IsCallable(StoreFeature.KeyPrefixSearch))
         {
-            if (mode == SearchMode.Semantic)
-            {
-                var refused = await searcher.SearchAsync(narrowed, Ct);
-                Assert.Empty(refused.Hits);
-                Assert.Equal(EngineMessageCodes.SemanticSearchFailed, Assert.Single(refused.Warnings).Code);
-            }
-            else
-            {
-                await Assert.ThrowsAnyAsync<Exception>(async () => await searcher.SearchAsync(narrowed, Ct));
-            }
+            await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(async () => await searcher.SearchAsync(narrowed, Ct));
             return;
         }
 

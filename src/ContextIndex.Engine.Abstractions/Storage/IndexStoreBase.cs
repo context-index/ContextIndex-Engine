@@ -320,6 +320,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     {
         CollectionId.ThrowIfInvalid(collectionId);
         DocumentKey.ThrowIfInvalid(keyPrefix);
+        EnsureCallable(StoreFeature.KeyPrefixSearch);
         EnsureOpen(cancellationToken);
         return Guard(() => FindDocumentIdsCoreAsync(collectionId, keyPrefix, cancellationToken));
     }
@@ -860,6 +861,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// Implements <see cref="FindDocumentIdsAsync"/>; the arguments are already validated. Default: reads every document of the collection;
     /// a store with an index of the keys overrides it.
     /// </summary>
+    [StoreFeatureMember(StoreFeature.KeyPrefixSearch)]
     protected internal virtual async ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
         string collectionId, string keyPrefix, CancellationToken cancellationToken)
     {

@@ -56,7 +56,8 @@ public sealed record SearchQuery(string Text, IReadOnlyList<string> CollectionId
     /// <summary>
     /// Only documents whose key (<see cref="DocumentKey"/>) begins with this text, for example <c>books/atlas/</c> for a folder of a file
     /// source; null: every key. Ordinal and case-sensitive, without wildcards. The stores narrow the candidates before
-    /// <see cref="Limit"/> cuts them. Not available over a <see cref="Storage.ValueProtectingIndexStore"/> with protected document keys.
+    /// <see cref="Limit"/> cuts them. Without
+    /// <see cref="Storage.StoreFeature.KeyPrefixSearch"/> (protected document keys) the search throws <see cref="StoreFeatureNotSupportedException"/>.
     /// </summary>
     public string? KeyPrefix { get; init; }
 

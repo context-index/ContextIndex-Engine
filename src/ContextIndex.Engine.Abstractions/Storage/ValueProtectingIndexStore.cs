@@ -112,10 +112,15 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         }
     } = ValueProtectionOptions.Default;
 
-    /// <summary>Those of the inner store; without <see cref="StoreFeature.VectorSearch"/> when the vectors are protected.</summary>
-    public override StoreCapabilities Capabilities => Options.ProtectVectors
-        ? Inner.Capabilities with { VectorSearch = CapabilityLevel.NotSupported }
-        : Inner.Capabilities;
+    /// <summary>
+    /// Those of the inner store; without <see cref="StoreFeature.VectorSearch"/> when the vectors are protected, and without
+    /// <see cref="StoreFeature.KeyPrefixSearch"/> when the document keys are.
+    /// </summary>
+    public override StoreCapabilities Capabilities => Inner.Capabilities with
+    {
+        VectorSearch = Options.ProtectVectors ? CapabilityLevel.NotSupported : Inner.Capabilities.VectorSearch,
+        KeyPrefixSearch = Options.ProtectDocumentKeys ? CapabilityLevel.NotSupported : Inner.Capabilities.KeyPrefixSearch,
+    };
 
     // ---------------------------------------------------------------- open
 
@@ -375,16 +380,8 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     {
         if (filter.KeyPrefix is not null && Options.ProtectDocumentKeys)
         {
-            throw new NotSupportedException("A key prefix cannot be searched when the document keys are protected.");
+            throw new StoreFeatureNotSupportedException(StoreFeature.KeyPrefixSearch);
         }
-    }
-
-    /// <inheritdoc/>
-    protected internal override ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
-        string collectionId, string keyPrefix, CancellationToken cancellationToken)
-    {
-        ThrowIfKeyPrefixIsProtected(new SearchFilter([collectionId]) { KeyPrefix = keyPrefix });
-        return base.FindDocumentIdsCoreAsync(collectionId, keyPrefix, cancellationToken);
     }
 
     /// <summary>

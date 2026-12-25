@@ -201,7 +201,8 @@ The engine does not store the collections; the host sets them after every start.
 `SearchQuery.KeyPrefix` searches only the documents whose key begins with a text, for example `books/atlas/` for one folder. It is ordinal,
 case-sensitive and without wildcards, and it narrows the candidates before `Limit` cuts them. `SearchFilter.KeyPrefix` does the same for the
 store searches and facts. A store of your own applies it too; the engine drops the other hits of one that ignores it, which then answers with
-too few. It is refused over a `ValueProtectingIndexStore` with `ProtectDocumentKeys`.
+too few. It is the store feature `KeyPrefixSearch`, which a
+`ValueProtectingIndexStore` with `ProtectDocumentKeys` does not have: a search with a prefix throws `StoreFeatureNotSupportedException`.
 
 ## Building an index in one call
 
