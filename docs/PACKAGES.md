@@ -1173,8 +1173,8 @@ if (found.State is DirectMlLibraryState.Missing or DirectMlLibraryState.TooOld)
 
 | `State` | Meaning |
 |---|---|
-| `Usable` | version 1.14.0 or newer |
-| `TooOld` | older, or the file does not say its version. A DirectML device fails with `EmbeddingDirectMlTooOld`, and the next device is tried |
+| `Usable` | a version 1.x or 2.x that is 1.14.0 or newer |
+| `TooOld` | older, or the file does not say a version 1.x or 2.x (none, or another number such as that of Windows). A DirectML device fails with `EmbeddingDirectMlTooOld`, and the next device is tried |
 | `Missing` | none was found |
 | `NotSupported` | not Windows |
 

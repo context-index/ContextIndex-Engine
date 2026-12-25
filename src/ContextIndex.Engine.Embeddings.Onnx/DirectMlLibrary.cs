@@ -17,7 +17,10 @@ public enum DirectMlLibraryState
     /// <summary>None was found.</summary>
     Missing,
 
-    /// <summary>It is older than the lowest version that works, or it does not say its version.</summary>
+    /// <summary>
+    /// It is older than the lowest version that works, or it does not say a version of the redistributable library (1.x or 2.x): none at all, or
+    /// another number, for example that of Windows.
+    /// </summary>
     TooOld,
 
     /// <summary>It is new enough.</summary>
@@ -211,8 +214,12 @@ public static class DirectMlLibrary
     private static EmbeddingException InUse(Exception? inner = null) =>
         new(new EngineMessage(EngineMessageCodes.EmbeddingDirectMlInUse), inner);
 
+    /// <remarks>
+    /// Only 1.x and 2.x are versions of the redistributable library, so only they can be compared with <see cref="Lowest"/>. A file with another
+    /// major number, for example a Windows number such as 10.0.19041, is not a redistributable one, although that number compares as higher.
+    /// </remarks>
     private static DirectMlLibraryState StateOf(Version? version) =>
-        version is null || version < Lowest ? DirectMlLibraryState.TooOld : DirectMlLibraryState.Usable;
+        version is { Major: 1 or 2 } && version >= Lowest ? DirectMlLibraryState.Usable : DirectMlLibraryState.TooOld;
 
     /// <summary>The place beside the library of ONNX Runtime that is loaded, or that will be (<see cref="OnnxNativeLibrary"/>).</summary>
     private static string? BesideRuntime()

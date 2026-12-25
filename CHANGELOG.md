@@ -27,6 +27,8 @@ New public API, no change of existing signatures. No index is built again; PDF f
 
 ### Changes
 
+- A `DirectML.dll` whose version is not 1.x or 2.x, for example one with a Windows number such as 10.0.19041, is now `TooOld`. It counted as
+  `Usable` because that number compares as higher than 1.14.0; a GPU was offered and failed only when the model ran.
 - The DXGI index of a graphics adapter (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.DirectMlAdapterPlaces()` returns every adapter of
   `DirectMlAdapters()` with the number DirectML opens it at, for an application that runs a model itself.
 - Every heading of a document: `StoredDocument.Headings` (`DocumentHeading`: order, level, title and passage), for Markdown, Word, HTML,
