@@ -145,6 +145,25 @@ Machine (2026-12-20): 32 GB RAM, Windows 11, .NET 11.0.1, x64, files on a slow d
 
 Sealing, signing and the check before the file appears took 1,083 s for the large file: the index is copied, compacted and read twice.
 
+## Headings of documents
+
+What recording `StoredDocument.Headings` costs, measured 2026-12-25 with the `index text 10000` case of the benchmarks (Release, SQLite, no
+vectors) before and after the change, on the machine below. For the rows with headings the corpus was changed for the measurement: Markdown
+files with a `##` heading before every paragraph, about one for every 550 characters. Median of five or six runs.
+
+| 10,000 documents | Before | After |
+|---|---:|---:|
+| plain text: index (MB) / first run (s) / run with nothing changed (s) | 176.8 / 13.5 / 0.33 | 176.8 / 12.7 / 0.30 |
+| headings of 2 to 5 words: index (MB) | 208.6 | 215.8 (+3.5%) |
+| headings of 2 to 5 words: first run (s) / run with nothing changed (s) | 20.1 / 0.26 | 19.7 / 0.64 |
+| headings of a whole sentence: index (MB) | 229.3 | 248.5 (+8.3%) |
+| headings of a whole sentence: first run (s) / run with nothing changed (s) | 18.8 / 0.27 | 19.6 / 1.16 |
+
+The list is a part of the row of its document, so a run with nothing changed, which marks every row as seen, writes more. With
+`SectionSplit.OnEveryHeading` the short headings give 2.8% more passages and an index 0.4% larger again.
+
+Machine: AMD Ryzen AI 9 365 (20 logical CPUs), 32 GB RAM, Windows 11, other work running on it at the same time.
+
 ## Value protection
 
 How measured: `dotnet run -c Release --project benchmarks/ContextIndex.Engine.Benchmarks -- value-protection 10000 3` on 2026-12-22. The same
