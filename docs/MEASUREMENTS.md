@@ -162,7 +162,7 @@ files with a `##` heading before every paragraph, about one for every 550 charac
 The list is a part of the row of its document, so a run with nothing changed, which marks every row as seen, writes more. With
 `SectionSplit.OnEveryHeading` the short headings give 2.8% more passages and an index 0.4% larger again.
 
-Machine: AMD Ryzen AI 9 365 (20 logical CPUs), 32 GB RAM, Windows 11, other work running on it at the same time.
+Machine: AMD Ryzen AI 9 HX 370 (24 logical CPUs), 32 GB RAM, Windows 11, other work running on it at the same time.
 
 ## Value protection
 
