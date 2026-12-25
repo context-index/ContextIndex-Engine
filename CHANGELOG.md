@@ -8,7 +8,7 @@ All packages share one version. An index of an earlier version of a store is upg
 indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine format is listed under "Index rebuild required": the store reports
 `RebuildRequired`.
 
-## Unreleased
+## 0.1.0-preview.6 (2026-12-24)
 
 Nothing yet.
 
