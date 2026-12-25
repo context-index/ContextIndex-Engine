@@ -153,10 +153,10 @@ public sealed class SchedulingAdoptionTests
     }
 
     [Fact]
-    public void A_watched_folder_with_a_probe_is_read_at_the_start_only_when_the_stamp_is_new()
+    public async Task A_watched_folder_with_a_probe_is_read_at_the_start_only_when_the_stamp_is_new()
     {
         var store = new InMemoryScheduleStore();
-        store.SaveAsync(new ScheduleState(Ref("a")) { ChangeStamp = new ChangeStamp("1") }).AsTask().Wait();
+        await store.SaveAsync(new ScheduleState(Ref("a")) { ChangeStamp = new ChangeStamp("1") });
         var probe = new FakeProbe();
         var harness = new SchedulerHarness(options => options with { Store = store }).Start(Watched("a") with { ChangeProbe = probe });
         Assert.Empty(harness.Executor.Runs);
