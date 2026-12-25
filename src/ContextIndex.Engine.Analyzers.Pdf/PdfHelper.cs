@@ -29,6 +29,14 @@ public static class PdfHelper
     /// <summary>What the helper writes before it takes a file: from then on a failure belongs to the file.</summary>
     internal static ReadOnlySpan<byte> Ready => "contextindex-pdf-2\n"u8;
 
+    /// <summary>What the helper writes instead of <see cref="Ready"/> when Velopack started first; as long as <see cref="Ready"/>.</summary>
+    internal static ReadOnlySpan<byte> StartedAfterVelopack => "contextindex-pdf-V\n"u8;
+
+    internal const string VelopackStartedFirst =
+        "PdfHelper.RunIfRequested was called after Velopack had started in this process. Call it first in Main, before "
+        + "VelopackApp.Build().Run() and any other Velopack code: that code can apply a downloaded update and restart the app, also in a "
+        + "PDF helper process.";
+
     /// <summary>
     /// Before every file and every answer: the number of the request (8 bytes), which the answer repeats, and the length (4 bytes), both
     /// little-endian.
@@ -59,12 +67,30 @@ public static class PdfHelper
     /// <summary>
     /// Reads PDF files when the engine started this process for them. An app that uses <see cref="PdfHelperCommand.ThisApplication"/>
     /// calls it first in <c>Main</c> and returns when the result is true.
+    /// <para>
+    /// A <see href="https://velopack.io">Velopack</see> app calls it before <c>VelopackApp.Build().Run()</c> and any other Velopack code,
+    /// whose startup can apply a downloaded update and restart the app. The method throws when Velopack has already set its locator in the
+    /// process (<c>VelopackLocator.IsCurrentSet</c>), whatever the arguments are, so the wrong order shows at the first start of the app.
+    /// In a helper process it also tells the analyzer, which refuses the document as <c>DocumentReaderUnavailable</c> with this exception
+    /// as the cause. It cannot help when <c>Run()</c> restarts or ends the process, because then this method is not reached.
+    /// </para>
     /// </summary>
     /// <param name="args">The arguments of <c>Main</c>.</param>
     /// <returns>True when this process was a helper and is done.</returns>
+    /// <exception cref="InvalidOperationException">Velopack started in this process before the call.</exception>
     public static bool RunIfRequested(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
+        if (HasVelopackStarted())
+        {
+            if (args is [Argument, ..])
+            {
+                using var refusal = Console.OpenStandardOutput();
+                refusal.Write(StartedAfterVelopack);
+                refusal.Flush();
+            }
+            throw new InvalidOperationException(VelopackStartedFirst);
+        }
         if (args is not [Argument, var pages, var characters])
         {
             return false;
@@ -92,6 +118,13 @@ public static class PdfHelper
         }
         return true;
     }
+
+    /// <summary>
+    /// True when Velopack set its locator, as <c>VelopackApp.Build().Run()</c> does first. By name, because the package does not depend on
+    /// Velopack; a trimmer keeps a type and a property that are named by constants.
+    /// </summary>
+    private static bool HasVelopackStarted() =>
+        Type.GetType("Velopack.Locators.VelopackLocator, Velopack")?.GetProperty("IsCurrentSet")?.GetValue(null) is true;
 
     /// <summary>When the stack of the reader ends, the process ends; the analyzer refuses the file as DocumentReaderCrashed.</summary>
     private static byte[] Answer(byte[]? file, int maxPages, int maxCharacters)

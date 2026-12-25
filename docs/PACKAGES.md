@@ -1561,7 +1561,7 @@ EngineBuilder.Create().UseStore(store).AddAnalyzers(DocumentAnalyzers.Default).A
 ```
 
 A hostile PDF file can end the process that reads it, and no .NET code can catch that. `ContextIndex.Engine.Analyzers.Pdf` therefore starts a
-helper process, sends it one file after the other (up to `MaxDocumentsPerHelper`) and receives the text of each. The app never loads PdfPig. An app without PDF does not need the
+helper process for each file (or for up to `MaxDocumentsPerHelper` files, one after the other) and receives the text of each. The app never loads PdfPig. An app without PDF does not need the
 package; the engine does not reference it.
 
 | App | Helper process |
@@ -1570,7 +1570,11 @@ package; the engine does not reference it.
 | self-contained or single file | the app itself: `PdfAnalyzerOptions.Helper = PdfHelperCommand.ThisApplication`, and `PdfHelper.RunIfRequested(args)` first in `Main`. Without it `PdfAnalyzers.Create` throws `InvalidOperationException` |
 
 A [Velopack](https://velopack.io) app calls `PdfHelper.RunIfRequested(args)` before `VelopackApp.Build().Run()`. The startup code of Velopack
-applies a downloaded update and restarts the app unless it is told not to; a helper process must not get there. CI tests the app as its own
+applies a downloaded update and restarts the app unless it is told not to; a helper process must not get there. `RunIfRequested` throws
+`InvalidOperationException` when Velopack has set its locator in the process (`VelopackLocator.IsCurrentSet`), whatever the arguments are, so
+the wrong order shows at the first start of the app. In a helper process it also tells the analyzer, which refuses the document as
+`DocumentReaderUnavailable` with that exception as the cause. When `Run()` itself restarts or ends the process, `RunIfRequested` is not reached
+and cannot report it. CI tests the app as its own
 helper published as a single file and packed with Velopack 1.2 (AppImage on linux-x64, app bundle on osx-arm64 and osx-x64, portable
 folder on win-x64).
 
@@ -1582,10 +1586,13 @@ folder on win-x64).
 | `MaxPages` | 10 000 | the helper | `DocumentTooComplex` |
 | `MaxTextCharacters` | 8 million | the helper; the app also limits the size of the answer | `DocumentTooComplex` |
 | `MaxHelpers` | 2 at the same time | the app | none: documents wait |
-| `MaxDocumentsPerHelper` | 32 documents for each helper | the app ends the helper | none |
+| `MaxDocumentsPerHelper` | 1: a new helper for each document | the app ends the helper | none |
 
-Documents read by the same helper share its process. When they come from people who must not affect each other, as in a server that indexes
-uploads, set `MaxDocumentsPerHelper = 1`.
+`MaxDocumentsPerHelper` is 1 so that no file can affect the reading of another. A higher value is an opt-in for speed: a new helper needs
+about 450 ms for its first file and then a few milliseconds for each further short one, so 32 files a helper bring the time for a file of 2
+pages from 451 ms to 17 ms (the whole curve is in the README of the package). Documents read by the same helper share its process, and a file
+that took over the reader could see or change the text of later files. Never raise the value when the documents come from people who must not
+affect each other, as in a server that indexes uploads.
 
 The helper reads on a thread with a stack of 1.5 MiB on every system, so a file that PdfPig follows too deep ends the helper everywhere,
 not only where the main thread has a small stack (Windows: 1.5 MiB, Linux and macOS: 8 MiB). A page tree of more than 1,024 levels is
