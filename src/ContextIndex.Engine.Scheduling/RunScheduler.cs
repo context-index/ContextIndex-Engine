@@ -133,6 +133,7 @@ public sealed partial class RunScheduler
             slot.Schedule = schedule;
             slot.IsBlocked = false;
             var isProbeNew = !ReferenceEquals(before.ChangeProbe, schedule.ChangeProbe);
+            var wasAsking = slot.Probe is not null;
             if (isProbeNew)
             {
                 CloseProbe(slot);
@@ -148,7 +149,15 @@ public sealed partial class RunScheduler
             }
             if (isProbeNew && slot.IsReady && slot.Attaching == 0)
             {
-                StartProbe(slot, RunTrigger.Startup);
+                if (schedule.ChangeProbe is not null)
+                {
+                    StartProbe(slot, RunTrigger.Startup);
+                }
+                else if (wasAsking && schedule.WatchedFolders.Count > 0)
+                {
+                    // The open question stood for the read of the folders.
+                    Want(slot, RunTrigger.Startup);
+                }
             }
         });
     }

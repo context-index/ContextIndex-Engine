@@ -135,7 +135,7 @@ public sealed class SchedulingAdoptionTests
     }
 
     [Fact]
-    public void A_change_while_a_run_works_is_seen_after_it_and_a_failed_run_does_not_keep_the_stamp()
+    public void A_change_while_a_run_works_is_seen_after_it_and_the_run_for_it_is_tried_again()
     {
         var probe = new FakeProbe();
         var harness = new SchedulerHarness().Start(Probed("a", probe, TimeSpan.FromMinutes(1)));
@@ -183,6 +183,15 @@ public sealed class SchedulingAdoptionTests
         var harness = new SchedulerHarness().Start(Probed("a", probe));
         await harness.StopAsync();
         Assert.Empty(harness.Executor.Runs);
+    }
+
+    [Fact]
+    public void Removing_a_probe_that_does_not_answer_keeps_the_read_of_the_folders()
+    {
+        var harness = new SchedulerHarness().Start(Watched("a") with { ChangeProbe = new FakeProbe { Hangs = true } });
+        Assert.Empty(harness.Executor.Runs);
+        harness.Scheduler.SetSchedule(Watched("a"));
+        Assert.Equal(RunTrigger.Startup, Assert.Single(harness.Executor.Runs).Run.Trigger);
     }
 
     // ---- Rescan interval ----
