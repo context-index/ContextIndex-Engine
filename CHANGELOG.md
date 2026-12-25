@@ -27,6 +27,11 @@ New public API, no change of existing signatures. No index is built again; PDF f
 
 ### Changes
 
+- Scheduling for sources that are not folders: `RunScheduler.NotifyChanged` (debounced and approved like a folder change) and a change probe per
+  collection (`CollectionSchedule.ChangeProbe` with `ProbeInterval`, `IChangeProbe`, `ChangeStamp`), whose unchanged stamp starts no rescan.
+- `CollectionSchedule.RescanFromRunStart` counts `RescanInterval` from the start of the last run; the default is still its end.
+- `WatchFolder.FileNames` watches only the named files of a folder.
+- `ScheduleState` has two new values, `LastStartedAt` and `ChangeStamp`. An `IScheduleStore` of an application should keep them.
 - A `DirectML.dll` whose version is not 1.x or 2.x, for example one with a Windows number such as 10.0.19041, is now `TooOld`. It counted as
   `Usable` because that number compares as higher than 1.14.0; a GPU was offered and failed only when the model ran.
 - The DXGI index of a graphics adapter (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.DirectMlAdapterPlaces()` returns every adapter of

@@ -27,7 +27,10 @@ public enum RunTrigger
     /// <summary>The host asked for it (<see cref="RunScheduler.RequestRun"/>).</summary>
     Manual,
 
-    /// <summary>Something changed in a watched folder.</summary>
+    /// <summary>
+    /// Something changed: in a watched folder, or the host said so (<see cref="RunScheduler.NotifyChanged"/>,
+    /// <see cref="CollectionSchedule.ChangeProbe"/>).
+    /// </summary>
     Change,
 
     /// <summary>The rescan interval is over.</summary>
@@ -93,6 +96,27 @@ public sealed record CollectionSchedule(CollectionRef Collection)
     /// </summary>
     public TimeSpan? RescanInterval { get; init; }
 
+    /// <summary>
+    /// Count <see cref="RescanInterval"/> from the start of the last run instead of from its end (the default). A run that takes longer
+    /// than the interval is then followed by the next one at once.
+    /// </summary>
+    public bool RescanFromRunStart { get; init; }
+
+    /// <summary>
+    /// Tells whether the content of the collection changed, for sources the scheduler cannot watch, such as a database. It is asked at
+    /// the start of the scheduler, before every rescan, every <see cref="ProbeInterval"/> and before every run; null: none. While the
+    /// stamp is the one of the last completed run, no rescan starts and a watched folder is not read at the start; nothing is proposed to
+    /// <see cref="IRunConsent"/> and no event is published. Requests, folder changes, <see cref="RunAtStart"/> and unfinished runs do not
+    /// depend on it.
+    /// </summary>
+    public IChangeProbe? ChangeProbe { get; init; }
+
+    /// <summary>
+    /// How often <see cref="ChangeProbe"/> is asked between runs; null: only at the start and before rescans and runs. A new stamp counts
+    /// as a change, like one in a watched folder. Not asked while a run of the collection works.
+    /// </summary>
+    public TimeSpan? ProbeInterval { get; init; }
+
     /// <summary>Run when the scheduler starts, also without watched folders.</summary>
     public bool RunAtStart { get; init; }
 
@@ -112,6 +136,34 @@ public sealed record CollectionSchedule(CollectionRef Collection)
             RescanInterval = rescanInterval,
         };
     }
+}
+
+/// <summary>
+/// A value of the host that changes when the content of a collection changes, such as a row version or a hash. The scheduler only compares
+/// it for equality (ordinal) and saves it (<see cref="ScheduleState.ChangeStamp"/>), so it should hold no text or path of a document.
+/// </summary>
+public sealed record ChangeStamp
+{
+    /// <summary>Creates a stamp.</summary>
+    /// <param name="value">Not empty.</param>
+    public ChangeStamp(string value)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(value);
+        Value = value;
+    }
+
+    /// <summary>The value of the host.</summary>
+    public string Value { get; }
+}
+
+/// <summary>Host port that reads the current <see cref="ChangeStamp"/> of a collection (<see cref="CollectionSchedule.ChangeProbe"/>).</summary>
+public interface IChangeProbe
+{
+    /// <summary>
+    /// The stamp of the content as it is now. It should be cheap. Called on a thread-pool thread. After an exception a due run starts
+    /// anyway, a poll does nothing, and <see cref="SchedulerPortFailed"/> is published.
+    /// </summary>
+    ValueTask<ChangeStamp> ReadAsync(CollectionRef collection, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Options of <see cref="RunScheduler.RequestRun"/>.</summary>

@@ -70,7 +70,15 @@ public sealed partial class RunScheduler
             }
             if (isFirst && --slot.Attaching == 0)
             {
-                Want(slot, RunTrigger.Startup);
+                // With a probe, the folders are read only when it says that something changed.
+                if (slot.Schedule.ChangeProbe is null)
+                {
+                    Want(slot, RunTrigger.Startup);
+                }
+                else
+                {
+                    StartProbe(slot, RunTrigger.Startup);
+                }
             }
             ReportWatching(slot);
         });
@@ -85,11 +93,7 @@ public sealed partial class RunScheduler
             {
                 if (entry.Current == attempt && _phase == Phase.Running)
                 {
-                    MarkChange(slot);
-                    if (slot.IsReady && !(_timerDue <= ChangeDue(slot)))
-                    {
-                        SetTimer(ChangeDue(slot), Now);
-                    }
+                    NoteChange(slot);
                 }
             }
             return;
@@ -105,6 +109,16 @@ public sealed partial class RunScheduler
                 ReportWatching(slot);
             }
         });
+    }
+
+    /// <summary>A change of the content: marks it and wakes the scheduler when its quiet period ends. Cheap, for many calls.</summary>
+    private void NoteChange(Slot slot)
+    {
+        MarkChange(slot);
+        if (_phase == Phase.Running && slot.IsReady && !(_timerDue <= ChangeDue(slot)))
+        {
+            SetTimer(ChangeDue(slot), Now);
+        }
     }
 
     private void MarkChange(Slot slot)

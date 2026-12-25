@@ -2297,14 +2297,23 @@ collection after every start and calls `RunAsync(stopToken)`. Stop it before the
 **Nothing starts unasked.** A run the host requests (`RequestRun`) starts without a question. Every other run is proposed to `IRunConsent`;
 the default refuses all of them. `RunConsent.Approve` allows all.
 
+**Sources that are not folders.** For a database or another source the scheduler cannot watch, the host says that something changed, or lets
+the scheduler ask:
+
+- `NotifyChanged(collection)` counts like a change in a watched folder: the same quiet period, longest delay and consent.
+- `CollectionSchedule.ChangeProbe` returns a `ChangeStamp`, any value that changes with the content. It is asked at the start, before every
+  rescan, every `ProbeInterval` and before every run. While it is the stamp of the last completed run, no rescan starts and watched folders are
+  not read at the start: nothing is proposed and no event is published. A new stamp is a change. A declined change is proposed again by the next
+  rescan or start. The stamp is saved in `ScheduleState.ChangeStamp`. A probe that throws holds nothing back that is due.
+
 **What starts a run**
 
 | Trigger | When |
 |---|---|
 | `Manual` | `RequestRun`. Ends a pause, a block and a delay of the collection |
-| `Change` | something changed in a watched folder, and then nothing for `ChangeQuietPeriod` (2 s), or `ChangeMaxDelay` (1 min) is over |
-| `Rescan` | `RescanInterval` after the end of the last run |
-| `Startup` | the scheduler starts and the collection is watched or has `RunAtStart`; also after its folders were replaced |
+| `Change` | something changed in a watched folder, `NotifyChanged` or a new stamp of the probe, and then nothing for `ChangeQuietPeriod` (2 s), or `ChangeMaxDelay` (1 min) is over |
+| `Rescan` | `RescanInterval` after the end of the last run, or after its start with `RescanFromRunStart`; with a probe only if the stamp is new |
+| `Startup` | the scheduler starts and the collection is watched or has `RunAtStart`; also after its folders were replaced. With a probe a watched collection, and one without folders, runs only if the stamp is new; `RunAtStart` always runs |
 | `Resume` | the newest run of the collection in `SchedulerOptions.Journal` was interrupted by the end of its process |
 
 A collection has at most one running and one waiting run. Further reasons join the waiting one. A change during a run starts another run
@@ -2335,7 +2344,8 @@ stops the running runs (`StopRunsOnCondition`); they continue from their last co
 journal alone tells which runs were interrupted and when the last one completed. With a `StoreSet`, use collection ids that differ between the
 stores: the journal does not record the store.
 
-**Watching folders.** `FileSystemChangeWatcher` reports only that something changed, because a run compares the whole folder anyway.
+**Watching folders.** `FileSystemChangeWatcher` reports only that something changed, because a run compares the whole folder anyway. When a
+source is a single file, `WatchFolder.FileNames` limits the watch to it: files beside it and subfolders start no run.
 
 | Case | What happens |
 |---|---|

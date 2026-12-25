@@ -11,6 +11,15 @@ public sealed record ScheduleState(CollectionRef Collection)
     /// <summary>When a run last completed.</summary>
     public DateTimeOffset? LastCompletedAt { get; init; }
 
+    /// <summary>When the last completed run started (<see cref="CollectionSchedule.RescanFromRunStart"/>).</summary>
+    public DateTimeOffset? LastStartedAt { get; init; }
+
+    /// <summary>
+    /// The stamp read before the last completed run (<see cref="CollectionSchedule.ChangeProbe"/>); null: none. A store that does not
+    /// keep it causes one run at the next start.
+    /// </summary>
+    public ChangeStamp? ChangeStamp { get; init; }
+
     /// <summary>The run that waits or was working; null: none.</summary>
     public RunTrigger? PendingTrigger { get; init; }
 

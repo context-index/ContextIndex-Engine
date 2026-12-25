@@ -74,8 +74,19 @@ public sealed partial class RunScheduler
             }
             if (RescanDue(slot) <= now)
             {
-                slot.IsBlocked = false;
-                Want(slot, RunTrigger.Rescan);
+                if (slot.Schedule.ChangeProbe is null)
+                {
+                    slot.IsBlocked = false;
+                    Want(slot, RunTrigger.Rescan);
+                }
+                else
+                {
+                    StartProbe(slot, RunTrigger.Rescan);
+                }
+            }
+            else if (slot is { Run: null, Probe: null } && slot.ProbeDue <= now)
+            {
+                StartProbe(slot, null);
             }
             foreach (var entry in slot.Watches)
             {
@@ -103,7 +114,8 @@ public sealed partial class RunScheduler
     /// <summary>When the next rescan is due; null: never, or a run is already wanted.</summary>
     private TimeSpan? RescanDue(Slot slot)
     {
-        if (!slot.IsReady || slot.Run is not null || slot.Attaching > 0 || (slot.Pending is not null && !slot.IsBlocked))
+        if (!slot.IsReady || slot.Run is not null || slot.Attaching > 0 || slot.Probe is not null
+            || (slot.Pending is not null && !slot.IsBlocked))
         {
             return null;
         }
@@ -129,6 +141,10 @@ public sealed partial class RunScheduler
         {
             Consider(ChangeDue(slot));
             Consider(RescanDue(slot));
+            if (slot is { Run: null, Probe: null })
+            {
+                Consider(slot.ProbeDue);
+            }
             if (slot is { Pending: { } pending, IsPaused: not true, IsBlocked: false })
             {
                 Consider(pending.Due);
@@ -171,7 +187,7 @@ public sealed partial class RunScheduler
             }
             else if (_runningCount < _options.MaxConcurrentRuns && HasPlaceInLane(slot))
             {
-                StartRun(slot, item);
+                StartRun(slot, item, now);
             }
         }
     }
@@ -192,6 +208,88 @@ public sealed partial class RunScheduler
         slot.Schedule.Lane is not { } lane
         || _slots.Values.Count(other => other.Run is not null && string.Equals(other.Schedule.Lane, lane, StringComparison.Ordinal))
             < _options.Lanes[lane];
+
+    // ---- Change probe ----
+
+    /// <summary>Asks the probe: for a run that is due (<paramref name="due"/>), or between runs (null).</summary>
+    private void StartProbe(Slot slot, RunTrigger? due)
+    {
+        CloseProbe(slot);
+        slot.ProbeDue = null;
+        if (slot.Schedule.ChangeProbe is not { } probe)
+        {
+            return;
+        }
+        var call = new CancellationTokenSource();
+        slot.Probe = call;
+        StartWork(() => ProbeAsync(slot, probe, due, call));
+    }
+
+    /// <summary>Runs without the lock.</summary>
+    private async Task ProbeAsync(Slot slot, IChangeProbe probe, RunTrigger? due, CancellationTokenSource call)
+    {
+        ChangeStamp? stamp = null;
+        Exception? failure = null;
+        try
+        {
+            stamp = await ReadStampAsync(probe, slot.Collection, call.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+        }
+        Update(() =>
+        {
+            if (slot.Probe != call)
+            {
+                // Replaced, removed or stopped meanwhile.
+                return;
+            }
+            slot.Probe = null;
+            slot.ProbeDue = NextProbe(slot);
+            if (failure is not null)
+            {
+                Publish(new SchedulerPortFailed(slot.Collection, nameof(IChangeProbe), CodeOf(failure)));
+            }
+            if (due is not { } trigger)
+            {
+                if (stamp is not null && stamp != slot.SeenStamp)
+                {
+                    slot.SeenStamp = stamp;
+                    MarkChange(slot);
+                }
+                return;
+            }
+            slot.SeenStamp = stamp ?? slot.SeenStamp;
+            if (stamp is not null && stamp == slot.Stamp)
+            {
+                // Nothing changed since the last completed run, so there is nothing to propose.
+                slot.RescanBase = Now;
+                return;
+            }
+            if (trigger == RunTrigger.Rescan)
+            {
+                slot.IsBlocked = false;
+            }
+            Want(slot, trigger);
+        });
+    }
+
+    private static async Task<ChangeStamp> ReadStampAsync(IChangeProbe probe, CollectionRef collection, CancellationToken token) =>
+        await probe.ReadAsync(collection, token).AsTask().WaitAsync(token).ConfigureAwait(false)
+        ?? throw new InvalidOperationException("The probe returned no stamp.");
+
+    private TimeSpan? NextProbe(Slot slot) =>
+        slot.Schedule.ChangeProbe is null ? null : Now + slot.Schedule.ProbeInterval;
+
+    private void CloseProbe(Slot slot)
+    {
+        if (slot.Probe is { } call)
+        {
+            slot.Probe = null;
+            CallHost(call.Cancel);
+        }
+    }
 
     // ---- Consent ----
 
@@ -262,9 +360,9 @@ public sealed partial class RunScheduler
 
     // ---- Runs ----
 
-    private void StartRun(Slot slot, WorkItem item)
+    private void StartRun(Slot slot, WorkItem item, TimeSpan now)
     {
-        var run = new ActiveRun(item);
+        var run = new ActiveRun(item) { StartedAt = now, StartedDate = _time.GetUtcNow() };
         slot.Pending = null;
         slot.Run = run;
         slot.LastServed = ++_served;
@@ -274,12 +372,18 @@ public sealed partial class RunScheduler
         Publish(new RunStarted(slot.Collection, item.Ticket, item.Trigger, item.Attempts));
         var request = new ScheduledRun(
             slot.Collection, item.Trigger, item.Attempts, new IndexRunOptions { IgnoreChangeTokens = item.Repair });
-        StartWork(() => ExecuteAsync(slot, run, request));
+        var probe = slot.Schedule.ChangeProbe;
+        StartWork(() => ExecuteAsync(slot, run, request, probe));
     }
 
     /// <summary>Runs without the lock.</summary>
-    private async Task ExecuteAsync(Slot slot, ActiveRun run, ScheduledRun request)
+    private async Task ExecuteAsync(Slot slot, ActiveRun run, ScheduledRun request, IChangeProbe? probe)
     {
+        if (probe is not null)
+        {
+            // Read before the run, so what changes while it works counts as a change again.
+            await ReadRunStampAsync(slot, run, probe).ConfigureAwait(false);
+        }
         IndexRunResult? result = null;
         Exception? failure = null;
         try
@@ -294,12 +398,32 @@ public sealed partial class RunScheduler
         run.Ended.SetResult();
     }
 
+    /// <summary>Runs without the lock. A failure does not stop the run.</summary>
+    private async Task ReadRunStampAsync(Slot slot, ActiveRun run, IChangeProbe probe)
+    {
+        try
+        {
+            var stamp = await ReadStampAsync(probe, slot.Collection, run.Cancellation.Token).ConfigureAwait(false);
+            lock (_gate)
+            {
+                run.Stamp = slot.SeenStamp = stamp;
+            }
+        }
+        catch (Exception exception)
+        {
+            if (!run.Cancellation.IsCancellationRequested)
+            {
+                Update(() => Publish(new SchedulerPortFailed(slot.Collection, nameof(IChangeProbe), CodeOf(exception))));
+            }
+        }
+    }
+
     private void EndRun(Slot slot, ActiveRun run, IndexRunResult? result, Exception? failure)
     {
         var item = run.Item;
         slot.Run = null;
         _runningCount--;
-        slot.RescanBase = Now;
+        slot.RescanBase = slot.Schedule.RescanFromRunStart ? run.StartedAt : Now;
         var (outcome, code) = OutcomeOf(result, failure);
         if (outcome != RunOutcome.Completed && run.Stop != StopReason.None)
         {
@@ -319,6 +443,8 @@ public sealed partial class RunScheduler
                 slot.Failures = 0;
                 slot.LastErrorCode = null;
                 slot.LastCompletedAt = _time.GetUtcNow();
+                slot.LastStartedAt = run.StartedDate;
+                slot.Stamp = run.Stamp ?? slot.Stamp;
                 slot.Estimate = EstimateOf(result!.Run);
                 continues = false;
                 break;

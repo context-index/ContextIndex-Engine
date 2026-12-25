@@ -44,6 +44,20 @@ internal sealed class Slot(CollectionSchedule schedule)
 
     public DateTimeOffset? LastCompletedAt { get; set; }
 
+    public DateTimeOffset? LastStartedAt { get; set; }
+
+    /// <summary>The stamp of the last completed run.</summary>
+    public ChangeStamp? Stamp { get; set; }
+
+    /// <summary>The stamp the probe returned last; a poll compares with it, so one change is noted once.</summary>
+    public ChangeStamp? SeenStamp { get; set; }
+
+    /// <summary>The open call of the probe between runs.</summary>
+    public CancellationTokenSource? Probe { get; set; }
+
+    /// <summary>When the probe is polled next.</summary>
+    public TimeSpan? ProbeDue { get; set; }
+
     /// <summary>The rescan interval counts from here; null: no run is known, a rescan is due.</summary>
     public TimeSpan? RescanBase { get; set; }
 
@@ -114,6 +128,13 @@ internal sealed class ActiveRun(WorkItem item)
     public TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public StopReason Stop { get; set; }
+
+    public TimeSpan StartedAt { get; init; }
+
+    public DateTimeOffset StartedDate { get; init; }
+
+    /// <summary>Read by the probe before the run.</summary>
+    public ChangeStamp? Stamp { get; set; }
 
     public IndexProgress? Progress { get; set; }
 }

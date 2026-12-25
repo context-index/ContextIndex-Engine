@@ -1,4 +1,9 @@
 #nullable enable
+ContextIndex.Engine.Scheduling.ChangeStamp
+ContextIndex.Engine.Scheduling.ChangeStamp.<Clone>$() -> ContextIndex.Engine.Scheduling.ChangeStamp!
+ContextIndex.Engine.Scheduling.ChangeStamp.ChangeStamp(string! value) -> void
+ContextIndex.Engine.Scheduling.ChangeStamp.Equals(ContextIndex.Engine.Scheduling.ChangeStamp? other) -> bool
+ContextIndex.Engine.Scheduling.ChangeStamp.Value.get -> string!
 ContextIndex.Engine.Scheduling.CollectionActivity
 ContextIndex.Engine.Scheduling.CollectionActivity.AwaitingConsent = 3 -> ContextIndex.Engine.Scheduling.CollectionActivity
 ContextIndex.Engine.Scheduling.CollectionActivity.Blocked = 7 -> ContextIndex.Engine.Scheduling.CollectionActivity
@@ -19,6 +24,8 @@ ContextIndex.Engine.Scheduling.CollectionRef.StoreId.get -> string?
 ContextIndex.Engine.Scheduling.CollectionRef.StoreId.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule
 ContextIndex.Engine.Scheduling.CollectionSchedule.<Clone>$() -> ContextIndex.Engine.Scheduling.CollectionSchedule!
+ContextIndex.Engine.Scheduling.CollectionSchedule.ChangeProbe.get -> ContextIndex.Engine.Scheduling.IChangeProbe?
+ContextIndex.Engine.Scheduling.CollectionSchedule.ChangeProbe.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
 ContextIndex.Engine.Scheduling.CollectionSchedule.Collection.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule.CollectionSchedule(ContextIndex.Engine.Scheduling.CollectionRef Collection) -> void
@@ -28,6 +35,10 @@ ContextIndex.Engine.Scheduling.CollectionSchedule.Lane.get -> string?
 ContextIndex.Engine.Scheduling.CollectionSchedule.Lane.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule.Priority.get -> ContextIndex.Engine.Scheduling.RunPriority
 ContextIndex.Engine.Scheduling.CollectionSchedule.Priority.init -> void
+ContextIndex.Engine.Scheduling.CollectionSchedule.ProbeInterval.get -> System.TimeSpan?
+ContextIndex.Engine.Scheduling.CollectionSchedule.ProbeInterval.init -> void
+ContextIndex.Engine.Scheduling.CollectionSchedule.RescanFromRunStart.get -> bool
+ContextIndex.Engine.Scheduling.CollectionSchedule.RescanFromRunStart.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule.RescanInterval.get -> System.TimeSpan?
 ContextIndex.Engine.Scheduling.CollectionSchedule.RescanInterval.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule.RunAtStart.get -> bool
@@ -67,6 +78,8 @@ ContextIndex.Engine.Scheduling.ConsentDecision.IsApproved.get -> bool
 ContextIndex.Engine.Scheduling.EngineRunExecutor
 ContextIndex.Engine.Scheduling.EngineRunExecutor.EngineRunExecutor(ContextIndex.Engine.IndexEngine! engine) -> void
 ContextIndex.Engine.Scheduling.EngineRunExecutor.RunAsync(ContextIndex.Engine.Scheduling.ScheduledRun! run, System.IProgress<ContextIndex.Engine.Indexing.IndexProgress!>! progress, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Indexing.IndexRunResult!>
+ContextIndex.Engine.Scheduling.IChangeProbe
+ContextIndex.Engine.Scheduling.IChangeProbe.ReadAsync(ContextIndex.Engine.Scheduling.CollectionRef collection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Scheduling.ChangeStamp!>
 ContextIndex.Engine.Scheduling.IRunCondition
 ContextIndex.Engine.Scheduling.IRunCondition.AllowsRuns.get -> bool
 ContextIndex.Engine.Scheduling.IRunCondition.Changed -> System.EventHandler?
@@ -185,6 +198,7 @@ ContextIndex.Engine.Scheduling.RunRequestOptions.RunRequestOptions() -> void
 ContextIndex.Engine.Scheduling.RunScheduler
 ContextIndex.Engine.Scheduling.RunScheduler.Cancel(ContextIndex.Engine.Scheduling.CollectionRef collection) -> bool
 ContextIndex.Engine.Scheduling.RunScheduler.GetStatus() -> ContextIndex.Engine.Scheduling.SchedulerStatus!
+ContextIndex.Engine.Scheduling.RunScheduler.NotifyChanged(ContextIndex.Engine.Scheduling.CollectionRef collection) -> void
 ContextIndex.Engine.Scheduling.RunScheduler.Pause(ContextIndex.Engine.Scheduling.CollectionRef collection) -> void
 ContextIndex.Engine.Scheduling.RunScheduler.RemoveScheduleAsync(ContextIndex.Engine.Scheduling.CollectionRef collection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 ContextIndex.Engine.Scheduling.RunScheduler.RequestRun(ContextIndex.Engine.Scheduling.CollectionRef collection, ContextIndex.Engine.Scheduling.RunRequestOptions? options = null) -> void
@@ -218,6 +232,8 @@ ContextIndex.Engine.Scheduling.RunTrigger.Resume = 4 -> ContextIndex.Engine.Sche
 ContextIndex.Engine.Scheduling.RunTrigger.Startup = 3 -> ContextIndex.Engine.Scheduling.RunTrigger
 ContextIndex.Engine.Scheduling.ScheduleState
 ContextIndex.Engine.Scheduling.ScheduleState.<Clone>$() -> ContextIndex.Engine.Scheduling.ScheduleState!
+ContextIndex.Engine.Scheduling.ScheduleState.ChangeStamp.get -> ContextIndex.Engine.Scheduling.ChangeStamp?
+ContextIndex.Engine.Scheduling.ScheduleState.ChangeStamp.init -> void
 ContextIndex.Engine.Scheduling.ScheduleState.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
 ContextIndex.Engine.Scheduling.ScheduleState.Collection.init -> void
 ContextIndex.Engine.Scheduling.ScheduleState.ConsecutiveFailures.get -> int
@@ -228,6 +244,8 @@ ContextIndex.Engine.Scheduling.ScheduleState.IsPaused.get -> bool
 ContextIndex.Engine.Scheduling.ScheduleState.IsPaused.init -> void
 ContextIndex.Engine.Scheduling.ScheduleState.LastCompletedAt.get -> System.DateTimeOffset?
 ContextIndex.Engine.Scheduling.ScheduleState.LastCompletedAt.init -> void
+ContextIndex.Engine.Scheduling.ScheduleState.LastStartedAt.get -> System.DateTimeOffset?
+ContextIndex.Engine.Scheduling.ScheduleState.LastStartedAt.init -> void
 ContextIndex.Engine.Scheduling.ScheduleState.PendingRepair.get -> bool
 ContextIndex.Engine.Scheduling.ScheduleState.PendingRepair.init -> void
 ContextIndex.Engine.Scheduling.ScheduleState.PendingTrigger.get -> ContextIndex.Engine.Scheduling.RunTrigger?
@@ -338,6 +356,8 @@ ContextIndex.Engine.Scheduling.Watching.WatchFolder.Deconstruct(out string! Path
 ContextIndex.Engine.Scheduling.Watching.WatchFolder.Equals(ContextIndex.Engine.Scheduling.Watching.WatchFolder? other) -> bool
 ContextIndex.Engine.Scheduling.Watching.WatchFolder.Extensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
 ContextIndex.Engine.Scheduling.Watching.WatchFolder.Extensions.init -> void
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.FileNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Scheduling.Watching.WatchFolder.FileNames.init -> void
 ContextIndex.Engine.Scheduling.Watching.WatchFolder.IgnoredFolderNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
 ContextIndex.Engine.Scheduling.Watching.WatchFolder.IgnoredFolderNames.init -> void
 ContextIndex.Engine.Scheduling.Watching.WatchFolder.Path.get -> string!
@@ -351,6 +371,9 @@ ContextIndex.Engine.Scheduling.WatchingChanged.Equals(ContextIndex.Engine.Schedu
 ContextIndex.Engine.Scheduling.WatchingChanged.UnwatchedFolders.get -> int
 ContextIndex.Engine.Scheduling.WatchingChanged.UnwatchedFolders.init -> void
 ContextIndex.Engine.Scheduling.WatchingChanged.WatchingChanged(ContextIndex.Engine.Scheduling.CollectionRef Collection, int UnwatchedFolders) -> void
+override ContextIndex.Engine.Scheduling.ChangeStamp.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.ChangeStamp.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.ChangeStamp.ToString() -> string!
 override ContextIndex.Engine.Scheduling.CollectionRef.GetHashCode() -> int
 override ContextIndex.Engine.Scheduling.CollectionSchedule.Equals(object? obj) -> bool
 override ContextIndex.Engine.Scheduling.CollectionSchedule.GetHashCode() -> int
@@ -430,6 +453,8 @@ override sealed ContextIndex.Engine.Scheduling.RunStarted.Equals(ContextIndex.En
 override sealed ContextIndex.Engine.Scheduling.SchedulerEvent.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Scheduling.SchedulerPortFailed.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
 override sealed ContextIndex.Engine.Scheduling.WatchingChanged.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
+static ContextIndex.Engine.Scheduling.ChangeStamp.operator !=(ContextIndex.Engine.Scheduling.ChangeStamp? left, ContextIndex.Engine.Scheduling.ChangeStamp? right) -> bool
+static ContextIndex.Engine.Scheduling.ChangeStamp.operator ==(ContextIndex.Engine.Scheduling.ChangeStamp? left, ContextIndex.Engine.Scheduling.ChangeStamp? right) -> bool
 static ContextIndex.Engine.Scheduling.CollectionRef.Of(ContextIndex.Engine.CollectionSpec! collection) -> ContextIndex.Engine.Scheduling.CollectionRef
 static ContextIndex.Engine.Scheduling.CollectionRef.operator !=(ContextIndex.Engine.Scheduling.CollectionRef left, ContextIndex.Engine.Scheduling.CollectionRef right) -> bool
 static ContextIndex.Engine.Scheduling.CollectionRef.operator ==(ContextIndex.Engine.Scheduling.CollectionRef left, ContextIndex.Engine.Scheduling.CollectionRef right) -> bool
