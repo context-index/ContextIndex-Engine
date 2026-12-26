@@ -20,8 +20,8 @@ public sealed record ModelInstallerOptions
     public string? Application { get; init; }
 
     /// <summary>
-    /// Asks the user whether files this application did not install may be deleted, because a model takes their place. It is called before
-    /// anything is transferred. If the files change until then, the installation fails. Default: none, then nothing of others is replaced
+    /// Asks the user whether files this application did not install may be deleted, because a model takes their place or
+    /// <see cref="ModelInstaller.RemoveAsync"/> removes it. It is called before anything is transferred or deleted. If the files change until then, the installation fails. Default: none, then nothing of others is replaced
     /// (<see cref="EngineMessageCodes.ModelFolderHasOtherFiles"/>).
     /// </summary>
     public Func<ModelReplacement, CancellationToken, ValueTask<bool>>? ConfirmReplaceAsync { get; init; }
@@ -52,6 +52,14 @@ public sealed record ModelInstallerOptions
 
     /// <summary>A partial download that was not continued for this long is removed at the next start. Default: 7 days.</summary>
     public TimeSpan PartialDownloadLifetime { get; init; } = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// False: <see cref="ModelInstaller.OpenModelAsync"/> does not compute the checksum of a file that was not written since it was verified
+    /// (its time of writing is not later than that of the record in <c>model.json</c>); only its size is compared. A newer file is still read.
+    /// This saves reading gigabytes on every load, but a change that keeps the size and sets an old time is not noticed: leave it true when
+    /// somebody else can write into the models folder. Default: true.
+    /// </summary>
+    public bool VerifyContentOnOpen { get; init; } = true;
 
     /// <summary>The clock.</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
@@ -95,6 +103,31 @@ public sealed record ModelStatus(string ModelId, ModelState State)
 
     /// <summary>The folder with the files; null unless the model is <see cref="ModelState.Usable"/>.</summary>
     public string? Folder { get; init; }
+}
+
+/// <summary>A model in the models folder (<see cref="ModelInstaller.ListModelsAsync"/>).</summary>
+/// <param name="Model">What its record says it is.</param>
+/// <param name="Folder">The folder with its files.</param>
+public sealed record InstalledModelEntry(ModelManifest Model, string Folder)
+{
+    /// <summary>The application that installed the files; null when it is not known.</summary>
+    public string? InstalledBy { get; init; }
+
+    /// <summary>The files were copied into the folder by hand or by another program, found complete and taken over; no installer put them there.</summary>
+    public bool Adopted { get; init; }
+}
+
+/// <summary>A download that did not finish (<see cref="ModelInstaller.ListPartialDownloadsAsync"/>).</summary>
+/// <param name="ModelId">The model.</param>
+/// <param name="DownloadedBytes">The bytes on the disk.</param>
+/// <param name="LastWritten">When the last of them arrived.</param>
+public sealed record PartialModelDownload(string ModelId, long DownloadedBytes, DateTimeOffset LastWritten)
+{
+    /// <summary>The size of the model; null when the catalog does not have it.</summary>
+    public long? TotalBytes { get; init; }
+
+    /// <summary>An installation of the model runs now, in this or another process.</summary>
+    public bool IsInstalling { get; init; }
 }
 
 /// <summary>An installed model.</summary>

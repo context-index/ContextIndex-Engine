@@ -88,6 +88,22 @@ internal sealed class ModelFolderUse : IDisposable
             && string.Equals(await HashAsync(file, cancellationToken), sha256, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Opens a file that was verified before, compares only its size, and keeps it open.</summary>
+    public bool AddUnread(string path, long sizeBytes)
+    {
+        FileStream file;
+        try
+        {
+            file = Open(path);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+        _open.Add(file);
+        return file.Length == sizeBytes;
+    }
+
     /// <summary>Keeps a file open whose checksum is not known, if it can.</summary>
     public void TryAdd(string path)
     {

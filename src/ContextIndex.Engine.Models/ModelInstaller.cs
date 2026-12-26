@@ -96,8 +96,18 @@ public sealed class ModelInstaller : IEmbeddingModelSource
 
     /// <summary>
     /// Opens an installed model for loading: compares the checksum of every file, for a model of the catalog with the one the catalog pins, and
-    /// keeps the model from being replaced until the result is disposed. Hold it while the files are loaded, or as long as they stay open. On
-    /// Windows no program can change the files meanwhile; elsewhere only installers of this package wait.
+    /// keeps the model from being replaced until the result is disposed.
+    /// <para>The contract of the result (the lease), while files are checked, loaded or mapped:</para>
+    /// <list type="bullet">
+    /// <item>Hold it as long as the files are read or stay open or mapped. A chat model that loads its weights again after a time without use
+    /// needs it as long as the model object lives.</item>
+    /// <item>Do not write, rename or delete anything in the model folder or in <c>.locks</c>. On Windows the open files refuse it; on Linux
+    /// and macOS only installers of this package wait, so any other program must be kept away by the host.</item>
+    /// <item>Other readers, also in other processes, can open the same model at the same time.</item>
+    /// <item>An installation that would replace the model, and <see cref="RemoveAsync"/>, wait for a while and then fail with
+    /// <see cref="EngineMessageCodes.ModelInUse"/>. Do not call them from code that holds the lease of the same model.</item>
+    /// </list>
+    /// With <see cref="ModelInstallerOptions.VerifyContentOnOpen"/> false, files that were not written since they were verified are not read.
     /// </summary>
     /// <returns>Null when the model is not installed or cannot be used (<see cref="GetStatusAsync"/> says why).</returns>
     /// <exception cref="ModelException">A file is missing or changed (<see cref="EngineMessageCodes.ModelFileCorrupt"/>).</exception>
@@ -111,10 +121,23 @@ public sealed class ModelInstaller : IEmbeddingModelSource
                 ModelFolderLease? lease = null;
                 try
                 {
+                    // The record is written after every checksum was compared: a file that is not newer than it is the verified one.
+                    DateTime? verified = _options.VerifyContentOnOpen
+                        ? null
+                        : new FileInfo(Path.Combine(FolderOf(modelId), ManifestRules.RecordFileName)) is { Exists: true } info ? info.LastWriteTimeUtc : null;
                     var (status, model, corrupt) = await InspectAsync(
                         modelId,
-                        async file => use is not null
-                            && await use.AddAsync(Path.Combine(FolderOf(modelId), file.Path), file.Sha256, file.SizeBytes, cancellationToken),
+                        async file =>
+                        {
+                            if (use is null)
+                            {
+                                return false;
+                            }
+                            var path = Path.Combine(FolderOf(modelId), file.Path);
+                            return verified is { } time && File.Exists(path) && File.GetLastWriteTimeUtc(path) <= time
+                                ? use.AddUnread(path, file.SizeBytes)
+                                : await use.AddAsync(path, file.Sha256, file.SizeBytes, cancellationToken);
+                        },
                         cancellationToken);
                     if (status.State == ModelState.Corrupt)
                     {
@@ -134,6 +157,185 @@ public sealed class ModelInstaller : IEmbeddingModelSource
             },
             requiredBytes: 0);
     }
+
+    /// <summary>
+    /// The models in the folder that have a readable record, sorted by id; also those of other applications and those that are not in the
+    /// catalog. It reads no model file: <see cref="GetStatusAsync"/> says whether one can be used.
+    /// </summary>
+    public ValueTask<IReadOnlyList<InstalledModelEntry>> ListModelsAsync(CancellationToken cancellationToken = default) =>
+        GuardAsync<IReadOnlyList<InstalledModelEntry>>(
+            async () =>
+            {
+                var found = new List<InstalledModelEntry>();
+                foreach (var id in ModelIdsIn(_root))
+                {
+                    using var use = await UseAsync(id, cancellationToken);
+                    if (await ReadRecordAsync(id, cancellationToken) is { } record)
+                    {
+                        found.Add(new InstalledModelEntry(record.Model, FolderOf(id)) { InstalledBy = record.InstalledBy, Adopted = record.Found });
+                    }
+                }
+                return found;
+            },
+            requiredBytes: 0);
+
+    /// <summary>
+    /// Deletes an installed model and its partial download. The folder disappears in one step. Files this application did not install,
+    /// also files that were copied there and adopted (<see cref="InstalledModelEntry.Adopted"/>), are deleted only after
+    /// <see cref="ModelInstallerOptions.ConfirmReplaceAsync"/>. A folder with files that has neither a readable record nor an entry in the
+    /// catalog is never deleted.
+    /// </summary>
+    /// <returns>Whether there was a model folder or a partial download to delete.</returns>
+    /// <exception cref="ModelException">
+    /// With <see cref="EngineMessageCodes.ModelInUse"/> while the model is open or being installed, or
+    /// <see cref="EngineMessageCodes.ModelFolderHasOtherFiles"/>. Nothing was deleted.
+    /// </exception>
+    public ValueTask<bool> RemoveAsync(string modelId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(modelId);
+        return GuardAsync(
+            async () =>
+            {
+                if (!ManifestRules.IsValidId(modelId))
+                {
+                    return false;
+                }
+                var target = FolderOf(modelId);
+                var downloads = Path.Combine(Downloads, modelId);
+                if (!Directory.Exists(target) && !Directory.Exists(downloads) && !Directory.Exists(Path.Combine(Replaced, modelId)))
+                {
+                    return false;
+                }
+                CreateFolder(Locks);
+                CreateFolder(ModelFolderUse.LocksOf(_root));
+                using var installing = ModelFolderUse.TryLock(LockOf(modelId))
+                    ?? throw new ModelException(new EngineMessage(EngineMessageCodes.ModelInUse));
+                await CleanUpAsync(modelId);
+                var removed = false;
+                if (Directory.Exists(target))
+                {
+                    await RemoveFolderAsync(modelId, cancellationToken);
+                    removed = true;
+                }
+                if (Directory.Exists(downloads))
+                {
+                    EnsureNoLink(Downloads);
+                    await ModelDisk.TryDeleteFolderAsync(downloads);
+                    removed = true;
+                }
+                return removed;
+            },
+            requiredBytes: 0);
+    }
+
+    private async ValueTask RemoveFolderAsync(string id, CancellationToken cancellationToken)
+    {
+        var target = FolderOf(id);
+        EnsureNoLink(target);
+        var files = ListFiles(target);
+        var record = await ReadRecordAsync(id, cancellationToken);
+        var own = record is { Found: false } && record.InstalledBy == _options.Application
+            ? new HashSet<string>(record.Model.Files.Select(file => file.Path).Append(ManifestRules.RecordFileName), FileNames)
+            : [];
+        List<OtherFile> others = [.. files.Where(file => !own.Contains(file.Path))];
+        if (others.Count > 0)
+        {
+            var model = _options.Catalog.Find(id) ?? record?.Model;
+            if (model is null || !(_options.ConfirmReplaceAsync is { } confirm
+                && await confirm(new ModelReplacement(model, [.. others.Select(file => file.Path)], record?.InstalledBy), cancellationToken)))
+            {
+                throw HasOtherFiles();
+            }
+        }
+        var removal = Path.Combine(Staging, id);
+        CreateFolder(Staging);
+        using var alone = await WaitUntilUnusedAsync(id, cancellationToken);
+        if (!files.SequenceEqual(ListFiles(target)))
+        {
+            throw HasOtherFiles();
+        }
+        try
+        {
+            // Into the staging folder, not the folder of replaced versions: an interrupted removal must not be undone at the next start.
+            await _disk.MoveFolderAsync(target, removal);
+        }
+        catch (Exception exception) when (OperatingSystem.IsWindows() && exception is IOException or UnauthorizedAccessException && Directory.Exists(target))
+        {
+            throw new ModelException(new EngineMessage(EngineMessageCodes.ModelInUse), exception);
+        }
+        await ModelDisk.TryDeleteFolderAsync(removal);
+    }
+
+    /// <summary>
+    /// The downloads that did not finish, sorted by id: paused, cancelled, failed or running now. They are kept so that the next installation
+    /// continues them, until <see cref="ModelInstallerOptions.PartialDownloadLifetime"/> has passed.
+    /// </summary>
+    public ValueTask<IReadOnlyList<PartialModelDownload>> ListPartialDownloadsAsync(CancellationToken cancellationToken = default) =>
+        GuardAsync<IReadOnlyList<PartialModelDownload>>(
+            () =>
+            {
+                var found = new List<PartialModelDownload>();
+                foreach (var id in ModelIdsIn(Downloads))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var files = new DirectoryInfo(Path.Combine(Downloads, id)).GetFiles("*.partial");
+                    if (files.Length == 0)
+                    {
+                        continue;
+                    }
+                    CreateFolder(Locks);
+                    bool installing;
+                    using (var held = ModelFolderUse.TryLock(LockOf(id)))
+                    {
+                        installing = held is null;
+                    }
+                    found.Add(new PartialModelDownload(
+                        id, files.Sum(file => file.Exists ? file.Length : 0), new DateTimeOffset(files.Max(file => file.LastWriteTimeUtc)))
+                    {
+                        TotalBytes = _options.Catalog.Find(id)?.TotalBytes,
+                        IsInstalling = installing,
+                    });
+                }
+                return ValueTask.FromResult<IReadOnlyList<PartialModelDownload>>(found);
+            },
+            requiredBytes: 0);
+
+    /// <summary>Deletes the partial download of a model; the next installation starts from the beginning. The installed model stays.</summary>
+    /// <returns>Whether there was one.</returns>
+    /// <exception cref="ModelException">
+    /// With <see cref="EngineMessageCodes.ModelInUse"/> while the model is being installed: cancel that installation first.
+    /// </exception>
+    public ValueTask<bool> DiscardPartialDownloadAsync(string modelId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(modelId);
+        return GuardAsync(
+            async () =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var downloads = Path.Combine(Downloads, modelId);
+                if (!ManifestRules.IsValidId(modelId) || !Directory.Exists(downloads))
+                {
+                    return false;
+                }
+                EnsureNoLink(Downloads);
+                CreateFolder(Locks);
+                using var installing = ModelFolderUse.TryLock(LockOf(modelId))
+                    ?? throw new ModelException(new EngineMessage(EngineMessageCodes.ModelInUse));
+                await ModelDisk.TryDeleteFolderAsync(downloads);
+                return true;
+            },
+            requiredBytes: 0);
+    }
+
+    /// <summary>The folders below a folder whose names are model ids, sorted; links are left out.</summary>
+    private static IEnumerable<string> ModelIdsIn(string folder) =>
+        Directory.Exists(folder)
+            ? new DirectoryInfo(folder).GetDirectories()
+                .Where(child => child.LinkTarget is null && ManifestRules.IsValidId(child.Name))
+                .Select(child => child.Name)
+                .Order(StringComparer.Ordinal)
+                .ToArray()
+            : [];
 
     async ValueTask<string?> IEmbeddingModelSource.FindModelFolderAsync(string modelId, CancellationToken cancellationToken) =>
         (await GetStatusAsync(modelId, verifyContent: false, cancellationToken)).Folder;

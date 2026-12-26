@@ -1786,6 +1786,24 @@ leaves the folder, or a checksum that is no SHA-256, fails with `EmbeddingModelI
 the shared folder is proof against a program that changes both a model and its `model.json`. An installer of your own that replaces models
 while others load them must hold `.locks/use/<id>.lock` alone, as the engine's does; otherwise only the open files protect a load, and only on Windows.
 
+**Listing and removing.** `ListModelsAsync` returns every model with a readable record: who installed it and whether it is `Adopted`, that is
+copied into the folder by hand or by another program and taken over. `RemoveAsync` deletes a model and its partial download. It asks
+`ConfirmReplaceAsync` for files this application did not install, adopted ones included, and fails with `ModelInUse` while the model is open or
+being installed. A folder without a readable record that the catalog does not know is never deleted.
+
+`ListPartialDownloadsAsync` returns the downloads that did not finish, with the bytes on disk, the size of a catalog model and whether an
+installation runs now. `DiscardPartialDownloadAsync` deletes one; cancel a running installation first.
+
+**Loading without reading verified files again.** `OpenModelAsync` computes every checksum, which takes long for a model of many gigabytes.
+With `ModelInstallerOptions.VerifyContentOnOpen = false`, a file whose time of writing is not later than that of `model.json` (written after
+the verification) is only compared by size. A change that keeps the size and sets an old time goes unnoticed, so leave the default when somebody
+else can write into the folder.
+
+**What a host must do while a model is loaded or verified** (the lease of `OpenModelAsync`): keep the lease as long as the files are read, open
+or mapped (a local chat model loads its weights again after a time without use: as long as the model object lives); write, rename and delete
+nothing in the model folder and in `.locks` (Windows refuses it, on Linux and macOS only installers of this package wait); do not call
+`RemoveAsync` or replace the same model from code that holds its lease, which ends with `ModelInUse`. Readers, also other processes, share it.
+
 **Manifests** are checked before anything is written: ids and paths that leave the folder of the model or that a platform does not allow
 are refused, and a manifest cannot replace the files the catalog pins.
 
@@ -1808,7 +1826,8 @@ is stated. With `RequiresAccess` the files need an account that was let in; with
 checksum. Both calls have the time of `HuggingFaceOptions.ListTimeout`.
 
 **Network.** Only `HuggingFaceClient` uses it, and only when it is called. It needs HTTPS and follows redirects to
-`AllowedDownloadHosts` only. The access token is sent to the base address only and appears in no message. The `HttpClient`, with its proxy
+`AllowedDownloadHosts` only. The access token is sent to the base address only and appears in no message; to a base address that is not
+`huggingface.co` or `hf.co` (a mirror) only with `HuggingFaceOptions.SendAccessTokenToMirror`. The `HttpClient`, with its proxy
 and time limits, belongs to the host.
 
 **Events.** Each installation publishes one `ModelInstallFinished` (outcome, duration, bytes, error code). Progress goes to the
