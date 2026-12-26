@@ -3093,3 +3093,9 @@ ContextIndex.Engine.StoredDocument.Headings.get -> System.Collections.Generic.IR
 ContextIndex.Engine.Resources.GpuLimit.MaxTimePercent.get -> int?
 ContextIndex.Engine.Resources.GpuLimit.MaxTimePercent.init -> void
 ContextIndex.Engine.Resources.ResourceLimits.GetMaxGpuTimePercent(string? gpuId) -> int?
+ContextIndex.Engine.Runs.IndexRunMonitor.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Runs.IndexRunMonitor.TimeProvider.init -> void
+ContextIndex.Engine.Runs.StageProgress.TimeLeft.get -> System.TimeSpan?
+ContextIndex.Engine.Runs.StageProgress.TimeLeft.init -> void
+ContextIndex.Engine.Runs.StageProgress.UnitsPerSecond.get -> double?
+ContextIndex.Engine.Runs.StageProgress.UnitsPerSecond.init -> void

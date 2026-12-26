@@ -27,12 +27,18 @@ public sealed class IndexRunReporter
     private int _sourceCount;
     private RunCounts _counts = RunCounts.Empty;
     private bool _paused;
+    private readonly TimeProvider _time;
+
+    // The time of all pauses that ended, and the beginning of the one that lasts.
+    private TimeSpan _pauses;
+    private long _pausedAt;
 
     // Null: something has changed since the last one.
     private IndexRunSnapshot? _snapshot;
 
-    internal IndexRunReporter(Guid runId, string collectionId)
+    internal IndexRunReporter(Guid runId, string collectionId, TimeProvider time)
     {
+        _time = time;
         _runId = runId;
         _collectionId = collectionId;
     }
@@ -128,7 +134,9 @@ public sealed class IndexRunReporter
             if (!HasEnded && count > 0)
             {
                 _stages[index].IsPart = true;
+                Start(index);
                 _stages[index].Done += count;
+                Measure(index);
                 _snapshot = null;
             }
         }
@@ -178,6 +186,14 @@ public sealed class IndexRunReporter
         {
             if (!HasEnded && _paused != isPaused)
             {
+                if (isPaused)
+                {
+                    _pausedAt = _time.GetTimestamp();
+                }
+                else
+                {
+                    _pauses += _time.GetElapsedTime(_pausedAt);
+                }
                 _paused = isPaused;
                 _snapshot = null;
             }
@@ -304,8 +320,15 @@ public sealed class IndexRunReporter
         {
             if (_stages[i] is { IsPart: true } stage)
             {
+                var left = stage.Total is { } all && stage.IsTotalFinal && Shown(stage.State) == RunProgressState.Working && stage.Rate is > 0
+                    ? Math.Max(0, all - stage.Done) / stage.Rate.Value
+                    : (double?)null;
                 stages.Add(new StageProgress(
-                    (EngineStage)i, Shown(stage.State), stage.Done, stage.Total is { } total ? Math.Max(total, stage.Done) : null, stage.IsTotalFinal, stage.Workers));
+                    (EngineStage)i, Shown(stage.State), stage.Done, stage.Total is { } total ? Math.Max(total, stage.Done) : null, stage.IsTotalFinal, stage.Workers)
+                {
+                    UnitsPerSecond = stage.Rate,
+                    TimeLeft = left is { } seconds && seconds < TimeSpan.MaxValue.TotalSeconds / 2 ? TimeSpan.FromSeconds(seconds) : null,
+                });
             }
         }
         return [.. stages];
@@ -313,8 +336,29 @@ public sealed class IndexRunReporter
 
     private RunProgressState Shown(RunProgressState state) => _paused && state == RunProgressState.Working ? RunProgressState.Paused : state;
 
+    private void Start(int index)
+    {
+        if (_stages[index].Started is null)
+        {
+            _stages[index].Started = _time.GetTimestamp();
+            _stages[index].PausesBefore = _pauses;
+        }
+    }
+
+    private void Measure(int index)
+    {
+        ref var stage = ref _stages[index];
+        var seconds = (_time.GetElapsedTime(stage.Started!.Value) - (_pauses - stage.PausesBefore)).TotalSeconds;
+        // A batch that had started is finished during a pause: its time is not measured.
+        if (!_paused && seconds > 0)
+        {
+            stage.Rate = stage.Done / seconds;
+        }
+    }
+
     private void Begin(int index)
     {
+        Start(index);
         _stages[index].IsPart = true;
         _stages[index].State = RunProgressState.Working;
         _stage = (EngineStage)index;
@@ -360,6 +404,9 @@ public sealed class IndexRunReporter
         public long? Total;
         public bool IsTotalFinal;
         public int Workers;
+        public long? Started;
+        public TimeSpan PausesBefore;
+        public double? Rate;
     }
 
     private sealed class DeviceSlot(string id)

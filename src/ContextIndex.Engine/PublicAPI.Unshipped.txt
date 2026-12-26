@@ -1231,3 +1231,5 @@ ContextIndex.Engine.Text.LineBoundary.HeadingLevel.init -> void
 ContextIndex.Engine.Text.SectionSplit
 ContextIndex.Engine.Text.SectionSplit.BySize = 0 -> ContextIndex.Engine.Text.SectionSplit
 ContextIndex.Engine.Text.SectionSplit.OnEveryHeading = 1 -> ContextIndex.Engine.Text.SectionSplit
+ContextIndex.Engine.Runs.FileWriteLease.FileName.get -> System.Func<string!, string!, string!>?
+ContextIndex.Engine.Runs.FileWriteLease.FileName.init -> void

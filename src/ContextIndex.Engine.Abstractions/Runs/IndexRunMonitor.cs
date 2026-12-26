@@ -90,6 +90,18 @@ public sealed record IndexRunSnapshot
 /// <param name="Workers">Pieces of work that run at this moment, for example batches on all devices together.</param>
 public sealed record StageProgress(EngineStage Stage, RunProgressState State, long Done, long? Total, bool IsTotalFinal, int Workers)
 {
+    /// <summary>
+    /// <see cref="Unit"/>s per second since the stage began, without the time the run was paused, as of the last unit that was done. It is an
+    /// average: documents that had not changed are done much faster than others. Null before there is anything to measure.
+    /// </summary>
+    public double? UnitsPerSecond { get; init; }
+
+    /// <summary>
+    /// An estimate of the time until the stage is done, from <see cref="UnitsPerSecond"/>. Null unless the stage works and
+    /// <see cref="IsTotalFinal"/>.
+    /// </summary>
+    public TimeSpan? TimeLeft { get; init; }
+
     /// <summary>What <see cref="Done"/> and <see cref="Total"/> count.</summary>
     public MeasuredUnit Unit => UnitOf(Stage);
 
@@ -119,6 +131,9 @@ public sealed class IndexRunMonitor
     private readonly Lock _gate = new();
     private IndexRunReporter? _current;
 
+    /// <summary>The clock of the rates; replaced in tests.</summary>
+    public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
     /// <summary>
     /// The state now. Returns the same object as long as nothing has changed, and takes the time of a few copies: it never waits for the work of the run.
     /// </summary>
@@ -138,7 +153,7 @@ public sealed class IndexRunMonitor
             {
                 throw new InvalidOperationException("The monitor shows another run that has not ended. Use one monitor for each run.");
             }
-            var reporter = new IndexRunReporter(runId, collectionId);
+            var reporter = new IndexRunReporter(runId, collectionId, TimeProvider);
             Volatile.Write(ref _current, reporter);
             return reporter;
         }
