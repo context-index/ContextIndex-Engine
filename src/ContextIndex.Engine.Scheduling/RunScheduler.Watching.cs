@@ -56,12 +56,13 @@ public sealed partial class RunScheduler
             if (watch is not null && !attempt.HasStopped)
             {
                 entry.Watch = watch;
-                entry.Failures = 0;
-                if (!isFirst)
+                // Nobody saw what happened since the last watch ended.
+                if (!isFirst && !(entry.IsRenewed && entry.Failures == 0))
                 {
-                    // Nobody saw what happened since the last watch ended.
                     MarkChange(slot);
                 }
+                entry.Failures = 0;
+                entry.IsRenewed = false;
             }
             else
             {
@@ -133,7 +134,7 @@ public sealed partial class RunScheduler
         entry.RetryAt = Now + _options.WatchRetry.After(++entry.Failures);
     }
 
-    private void WatchAgainLater(Slot slot, TimeSpan at)
+    private void WatchAgainLater(Slot slot, TimeSpan at, bool isRenewal = false)
     {
         foreach (var entry in slot.Watches.Where(entry => entry.Watch is not null))
         {
@@ -141,8 +142,13 @@ public sealed partial class RunScheduler
             entry.Watch = null;
             entry.Current = null;
             entry.RetryAt = at;
+            entry.IsRenewed = isRenewal;
         }
-        ReportWatching(slot);
+        // A renewal is reported when the new watches are set up.
+        if (!isRenewal)
+        {
+            ReportWatching(slot);
+        }
     }
 
     private void StopWatching(Slot slot)

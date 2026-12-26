@@ -265,6 +265,10 @@ public sealed partial class RunScheduler
             {
                 // Nothing changed since the last completed run, so there is nothing to propose.
                 slot.RescanBase = Now;
+                if (slot is { Run: null, Pending: null, FirstChange: null })
+                {
+                    Publish(new RunSkippedUnchanged(slot.Collection, trigger));
+                }
                 return;
             }
             if (trigger == RunTrigger.Rescan)
@@ -372,13 +376,20 @@ public sealed partial class RunScheduler
         Publish(new RunStarted(slot.Collection, item.Ticket, item.Trigger, item.Attempts));
         var request = new ScheduledRun(
             slot.Collection, item.Trigger, item.Attempts, new IndexRunOptions { IgnoreChangeTokens = item.Repair });
-        var probe = slot.Schedule.ChangeProbe;
-        StartWork(() => ExecuteAsync(slot, run, request, probe));
+        var schedule = slot.Schedule;
+        if (schedule.ReadStampAfterRun && slot.Probe is not null)
+        {
+            // Its answer may be older than what the run writes; it would look like a change afterwards.
+            CloseProbe(slot);
+            slot.ProbeDue = NextProbe(slot);
+        }
+        StartWork(() => ExecuteAsync(slot, run, request, schedule));
     }
 
     /// <summary>Runs without the lock.</summary>
-    private async Task ExecuteAsync(Slot slot, ActiveRun run, ScheduledRun request, IChangeProbe? probe)
+    private async Task ExecuteAsync(Slot slot, ActiveRun run, ScheduledRun request, CollectionSchedule schedule)
     {
+        var probe = schedule.ChangeProbe;
         if (probe is not null)
         {
             // Read before the run, so what changes while it works counts as a change again.
@@ -394,8 +405,33 @@ public sealed partial class RunScheduler
         {
             failure = exception;
         }
-        Update(() => EndRun(slot, run, result, failure));
+        var isAccepted = IsAccepted(slot, run, schedule, result, failure);
+        if (schedule.ReadStampAfterRun && probe is not null && (isAccepted || OutcomeOf(result, failure).Outcome == RunOutcome.Completed))
+        {
+            await ReadRunStampAsync(slot, run, probe).ConfigureAwait(false);
+        }
+        Update(() => EndRun(slot, run, result, failure, isAccepted));
         run.Ended.SetResult();
+    }
+
+    /// <summary>Runs without the lock: whether the host counts a failed result as completed.</summary>
+    private bool IsAccepted(Slot slot, ActiveRun run, CollectionSchedule schedule, IndexRunResult? result, Exception? failure)
+    {
+        if (schedule.AcceptPartialResult is not { } accept || result is null || failure is not null
+            || run.Cancellation.IsCancellationRequested || OutcomeOf(result, failure).Outcome != RunOutcome.Failed)
+        {
+            return false;
+        }
+        try
+        {
+            return accept(result);
+        }
+        catch (Exception exception)
+        {
+            Update(() => Publish(
+                new SchedulerPortFailed(slot.Collection, nameof(CollectionSchedule.AcceptPartialResult), CodeOf(exception))));
+            return false;
+        }
     }
 
     /// <summary>Runs without the lock. A failure does not stop the run.</summary>
@@ -418,13 +454,17 @@ public sealed partial class RunScheduler
         }
     }
 
-    private void EndRun(Slot slot, ActiveRun run, IndexRunResult? result, Exception? failure)
+    private void EndRun(Slot slot, ActiveRun run, IndexRunResult? result, Exception? failure, bool isAccepted)
     {
         var item = run.Item;
         slot.Run = null;
         _runningCount--;
         slot.RescanBase = slot.Schedule.RescanFromRunStart ? run.StartedAt : Now;
         var (outcome, code) = OutcomeOf(result, failure);
+        if (isAccepted)
+        {
+            outcome = RunOutcome.Completed;
+        }
         if (outcome != RunOutcome.Completed && run.Stop != StopReason.None)
         {
             (outcome, code) = (run.Stop switch
@@ -447,6 +487,11 @@ public sealed partial class RunScheduler
                 slot.Stamp = run.Stamp ?? slot.Stamp;
                 slot.Estimate = EstimateOf(result!.Run);
                 continues = false;
+                if (isAccepted && IsSourceGone(result))
+                {
+                    // As after a failure: the watch of a folder that went away never reports again.
+                    WatchAgainLater(slot, Now, isRenewal: true);
+                }
                 break;
             case RunOutcome.Busy:
                 Delay(item, _options.BusyRetry.After(slot.BusyAttempts));

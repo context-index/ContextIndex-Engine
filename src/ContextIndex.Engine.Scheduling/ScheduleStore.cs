@@ -15,8 +15,8 @@ public sealed record ScheduleState(CollectionRef Collection)
     public DateTimeOffset? LastStartedAt { get; init; }
 
     /// <summary>
-    /// The stamp read before the last completed run (<see cref="CollectionSchedule.ChangeProbe"/>); null: none. A store that does not
-    /// keep it causes one run at the next start.
+    /// The stamp read before the last completed run (<see cref="CollectionSchedule.ChangeProbe"/>), or after it with
+    /// <see cref="CollectionSchedule.ReadStampAfterRun"/>; null: none. A store that does not keep it causes one run at the next start.
     /// </summary>
     public ChangeStamp? ChangeStamp { get; init; }
 

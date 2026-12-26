@@ -2378,8 +2378,10 @@ the scheduler ask:
 - `NotifyChanged(collection)` counts like a change in a watched folder: the same quiet period, longest delay and consent.
 - `CollectionSchedule.ChangeProbe` returns a `ChangeStamp`, any value that changes with the content. It is asked at the start, before every
   rescan, every `ProbeInterval` and before every run. While it is the stamp of the last completed run, no rescan starts and watched folders are
-  not read at the start: nothing is proposed and no event is published. A new stamp is a change. A declined change is proposed again by the next
+  not read at the start: nothing is proposed, and a skipped rescan or start publishes `RunSkippedUnchanged` (polls do not). A new stamp is a change. A declined change is proposed again by the next
   rescan or start. The stamp is saved in `ScheduleState.ChangeStamp`. A probe that throws holds nothing back that is due.
+- The saved stamp is the one read before the run. For a source that the run itself writes to, such as a database that also holds the index, set
+  `ReadStampAfterRun`: the stamp read after a completed run is saved. A change of someone else during the run is then not seen by the probe.
 
 **What starts a run**
 
@@ -2406,6 +2408,7 @@ inside that.
 | `Failed` | again after 30 s, then twice as long each time, at most 1 h (`FailureRetry`). A change does not shorten the delay |
 | `Failed` with a code of `PermanentFailures` | blocked until the next rescan, a request or a new schedule |
 | `Failed` with `SourceUnavailable` | as `Failed`, and the folders are watched anew. The journal shows this run as completed, because the engine removes nothing when a source is gone. The folders are also watched anew when another source failed first and the run has its code |
+| `Failed`, accepted by `CollectionSchedule.AcceptPartialResult` | as `Completed`; `RunEnded.ReasonCode` keeps the code. For a result with a part missing that the application takes as done. The journal keeps its own state of the run |
 | `Busy` | another run holds the write lease: again after 15 s, at most 5 min (`BusyRetry`). Not a failure. Each attempt leaves a cancelled run in the journal |
 | `Paused` | continues when the pause or the condition ends |
 | `Declined` | given up, or proposed again when the answer says so |
@@ -2414,6 +2417,10 @@ inside that.
 **Pausing.** `Pause` and `Resume` hold back one collection. An `IRunCondition` holds back all of them: `RunSwitch` for what the host knows
 (battery, metered network), `UserActivityCondition` for an active user. The package does not ask the operating system. A condition also
 stops the running runs (`StopRunsOnCondition`); they continue from their last commit. A request with `IgnoreConditions` runs anyway.
+
+**Stopping.** Cancelling the token of `RunAsync` ends the scheduler for good: it cannot be started again. To start again in the same process,
+make a new `RunScheduler`, set the schedules and call `RunAsync`. To hold everything back for a while, for example while storage is moved, use
+a `RunSwitch` condition and wait until `GetStatus().Running` is 0.
 
 **After a restart.** `IScheduleStore` keeps the waiting run, its delay, the failures and the pause. The default is in memory: then the
 journal alone tells which runs were interrupted and when the last one completed. With a `StoreSet`, use collection ids that differ between the
@@ -2431,7 +2438,7 @@ source is a single file, `WatchFolder.FileNames` limits the watch to it: files b
 | `.git`, the ignored folder names and other file extensions of the `ScanPolicy` | no run. Ignore patterns are not applied: such a change starts a run that finds nothing |
 
 **Events and status.** `SchedulerOptions.Events` receives `RunQueued`, `RunStarted`, `RunProgressed` and `RunEnded` one at a time and in this order
-for each run, and `RunConditionsChanged`, `WatchingChanged` and `SchedulerPortFailed`. `GetStatus()` shows every collection now.
+for each run, and `RunConditionsChanged`, `WatchingChanged`, `RunSkippedUnchanged` and `SchedulerPortFailed`. `GetStatus()` shows every collection now.
 
 **Time.** All delays use elapsed time, so changing the date or time of day has no effect. `VirtualTimeProvider` of the Testing package replaces
 the clock in tests.

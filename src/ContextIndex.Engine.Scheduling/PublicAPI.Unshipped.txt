@@ -24,6 +24,8 @@ ContextIndex.Engine.Scheduling.CollectionRef.StoreId.get -> string?
 ContextIndex.Engine.Scheduling.CollectionRef.StoreId.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule
 ContextIndex.Engine.Scheduling.CollectionSchedule.<Clone>$() -> ContextIndex.Engine.Scheduling.CollectionSchedule!
+ContextIndex.Engine.Scheduling.CollectionSchedule.AcceptPartialResult.get -> System.Func<ContextIndex.Engine.Indexing.IndexRunResult!, bool>?
+ContextIndex.Engine.Scheduling.CollectionSchedule.AcceptPartialResult.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule.ChangeProbe.get -> ContextIndex.Engine.Scheduling.IChangeProbe?
 ContextIndex.Engine.Scheduling.CollectionSchedule.ChangeProbe.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
@@ -37,6 +39,8 @@ ContextIndex.Engine.Scheduling.CollectionSchedule.Priority.get -> ContextIndex.E
 ContextIndex.Engine.Scheduling.CollectionSchedule.Priority.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule.ProbeInterval.get -> System.TimeSpan?
 ContextIndex.Engine.Scheduling.CollectionSchedule.ProbeInterval.init -> void
+ContextIndex.Engine.Scheduling.CollectionSchedule.ReadStampAfterRun.get -> bool
+ContextIndex.Engine.Scheduling.CollectionSchedule.ReadStampAfterRun.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule.RescanFromRunStart.get -> bool
 ContextIndex.Engine.Scheduling.CollectionSchedule.RescanFromRunStart.init -> void
 ContextIndex.Engine.Scheduling.CollectionSchedule.RescanInterval.get -> System.TimeSpan?
@@ -206,6 +210,14 @@ ContextIndex.Engine.Scheduling.RunScheduler.Resume(ContextIndex.Engine.Schedulin
 ContextIndex.Engine.Scheduling.RunScheduler.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Scheduling.RunScheduler.RunScheduler(ContextIndex.Engine.Scheduling.IRunExecutor! executor, ContextIndex.Engine.Scheduling.SchedulerOptions? options = null) -> void
 ContextIndex.Engine.Scheduling.RunScheduler.SetSchedule(ContextIndex.Engine.Scheduling.CollectionSchedule! schedule) -> void
+ContextIndex.Engine.Scheduling.RunSkippedUnchanged
+ContextIndex.Engine.Scheduling.RunSkippedUnchanged.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
+ContextIndex.Engine.Scheduling.RunSkippedUnchanged.Collection.init -> void
+ContextIndex.Engine.Scheduling.RunSkippedUnchanged.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection, out ContextIndex.Engine.Scheduling.RunTrigger Trigger) -> void
+ContextIndex.Engine.Scheduling.RunSkippedUnchanged.Equals(ContextIndex.Engine.Scheduling.RunSkippedUnchanged? other) -> bool
+ContextIndex.Engine.Scheduling.RunSkippedUnchanged.RunSkippedUnchanged(ContextIndex.Engine.Scheduling.CollectionRef Collection, ContextIndex.Engine.Scheduling.RunTrigger Trigger) -> void
+ContextIndex.Engine.Scheduling.RunSkippedUnchanged.Trigger.get -> ContextIndex.Engine.Scheduling.RunTrigger
+ContextIndex.Engine.Scheduling.RunSkippedUnchanged.Trigger.init -> void
 ContextIndex.Engine.Scheduling.RunStarted
 ContextIndex.Engine.Scheduling.RunStarted.Attempt.get -> int
 ContextIndex.Engine.Scheduling.RunStarted.Attempt.init -> void
@@ -412,6 +424,10 @@ override ContextIndex.Engine.Scheduling.RunQueued.ToString() -> string!
 override ContextIndex.Engine.Scheduling.RunRequestOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.Scheduling.RunRequestOptions.GetHashCode() -> int
 override ContextIndex.Engine.Scheduling.RunRequestOptions.ToString() -> string!
+override ContextIndex.Engine.Scheduling.RunSkippedUnchanged.<Clone>$() -> ContextIndex.Engine.Scheduling.RunSkippedUnchanged!
+override ContextIndex.Engine.Scheduling.RunSkippedUnchanged.Equals(object? obj) -> bool
+override ContextIndex.Engine.Scheduling.RunSkippedUnchanged.GetHashCode() -> int
+override ContextIndex.Engine.Scheduling.RunSkippedUnchanged.ToString() -> string!
 override ContextIndex.Engine.Scheduling.RunStarted.<Clone>$() -> ContextIndex.Engine.Scheduling.RunStarted!
 override ContextIndex.Engine.Scheduling.RunStarted.Equals(object? obj) -> bool
 override ContextIndex.Engine.Scheduling.RunStarted.GetHashCode() -> int
@@ -449,6 +465,7 @@ override sealed ContextIndex.Engine.Scheduling.RunConditionsChanged.Equals(Conte
 override sealed ContextIndex.Engine.Scheduling.RunEnded.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
 override sealed ContextIndex.Engine.Scheduling.RunProgressed.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
 override sealed ContextIndex.Engine.Scheduling.RunQueued.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
+override sealed ContextIndex.Engine.Scheduling.RunSkippedUnchanged.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
 override sealed ContextIndex.Engine.Scheduling.RunStarted.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
 override sealed ContextIndex.Engine.Scheduling.SchedulerEvent.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 override sealed ContextIndex.Engine.Scheduling.SchedulerPortFailed.Equals(ContextIndex.Engine.Scheduling.SchedulerEvent? other) -> bool
@@ -485,6 +502,8 @@ static ContextIndex.Engine.Scheduling.RunQueued.operator !=(ContextIndex.Engine.
 static ContextIndex.Engine.Scheduling.RunQueued.operator ==(ContextIndex.Engine.Scheduling.RunQueued? left, ContextIndex.Engine.Scheduling.RunQueued? right) -> bool
 static ContextIndex.Engine.Scheduling.RunRequestOptions.operator !=(ContextIndex.Engine.Scheduling.RunRequestOptions? left, ContextIndex.Engine.Scheduling.RunRequestOptions? right) -> bool
 static ContextIndex.Engine.Scheduling.RunRequestOptions.operator ==(ContextIndex.Engine.Scheduling.RunRequestOptions? left, ContextIndex.Engine.Scheduling.RunRequestOptions? right) -> bool
+static ContextIndex.Engine.Scheduling.RunSkippedUnchanged.operator !=(ContextIndex.Engine.Scheduling.RunSkippedUnchanged? left, ContextIndex.Engine.Scheduling.RunSkippedUnchanged? right) -> bool
+static ContextIndex.Engine.Scheduling.RunSkippedUnchanged.operator ==(ContextIndex.Engine.Scheduling.RunSkippedUnchanged? left, ContextIndex.Engine.Scheduling.RunSkippedUnchanged? right) -> bool
 static ContextIndex.Engine.Scheduling.RunStarted.operator !=(ContextIndex.Engine.Scheduling.RunStarted? left, ContextIndex.Engine.Scheduling.RunStarted? right) -> bool
 static ContextIndex.Engine.Scheduling.RunStarted.operator ==(ContextIndex.Engine.Scheduling.RunStarted? left, ContextIndex.Engine.Scheduling.RunStarted? right) -> bool
 static ContextIndex.Engine.Scheduling.ScheduleState.operator !=(ContextIndex.Engine.Scheduling.ScheduleState? left, ContextIndex.Engine.Scheduling.ScheduleState? right) -> bool

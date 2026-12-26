@@ -86,7 +86,7 @@ public sealed class SchedulingAdoptionTests
         Assert.True(probe.Reads > 5);
         Assert.Empty(consent.Questions);
         Assert.Empty(second.Executor.Runs);
-        Assert.Empty(second.Events.Events);
+        Assert.All(second.Events.Events, e => Assert.IsType<RunSkippedUnchanged>(e));
         Assert.Equal(CollectionActivity.Idle, second.Status("a").Activity);
         await second.StopAsync();
     }

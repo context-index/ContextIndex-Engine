@@ -20,6 +20,15 @@ public abstract record SchedulerEvent : EngineEvent;
 /// <param name="Trigger">Why it is wanted.</param>
 public sealed record RunQueued(CollectionRef Collection, long Ticket, RunTrigger Trigger) : SchedulerEvent;
 
+/// <summary>
+/// A rescan or a start found the stamp of <see cref="CollectionSchedule.ChangeProbe"/> unchanged since the last completed run, so no run
+/// is wanted. Not published by the polls of <see cref="CollectionSchedule.ProbeInterval"/>, nor while a run of the collection waits or
+/// works.
+/// </summary>
+/// <param name="Collection">The collection.</param>
+/// <param name="Trigger">What was due: <see cref="RunTrigger.Rescan"/> or <see cref="RunTrigger.Startup"/>.</param>
+public sealed record RunSkippedUnchanged(CollectionRef Collection, RunTrigger Trigger) : SchedulerEvent;
+
 /// <summary>An attempt starts.</summary>
 /// <param name="Collection">The collection.</param>
 /// <param name="Ticket">See <see cref="RunQueued"/>.</param>
@@ -38,7 +47,10 @@ public sealed record RunProgressed(CollectionRef Collection, long Ticket, IndexP
 /// <param name="Ticket">See <see cref="RunQueued"/>.</param>
 /// <param name="Attempt">The number of attempts so far; 0 when none started.</param>
 /// <param name="Outcome">How it ended.</param>
-/// <param name="ReasonCode">The error code of a failed attempt, as in <see cref="Runs.IndexRun.ReasonCode"/>.</param>
+/// <param name="ReasonCode">
+/// The error code of a failed attempt, as in <see cref="Runs.IndexRun.ReasonCode"/>; also of a completed one that was accepted
+/// (<see cref="CollectionSchedule.AcceptPartialResult"/>).
+/// </param>
 public sealed record RunEnded(CollectionRef Collection, long Ticket, int Attempt, RunOutcome Outcome, string? ReasonCode) : SchedulerEvent
 {
     /// <summary>The run in the journal; null when none was recorded.</summary>
