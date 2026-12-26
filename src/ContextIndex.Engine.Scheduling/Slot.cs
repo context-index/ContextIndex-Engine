@@ -133,7 +133,7 @@ internal sealed class ActiveRun(WorkItem item)
 
     public DateTimeOffset StartedDate { get; init; }
 
-    /// <summary>Read by the probe before the run.</summary>
+    /// <summary>Read by the probe before the run, or after it (<see cref="CollectionSchedule.ReadStampAfterRun"/>).</summary>
     public ChangeStamp? Stamp { get; set; }
 
     public IndexProgress? Progress { get; set; }
@@ -151,6 +151,9 @@ internal sealed class WatchEntry(WatchFolder folder)
     public int Failures { get; set; }
 
     public TimeSpan? RetryAt { get; set; }
+
+    /// <summary>The watch is set up anew without a reason to think that anything was missed: success at once is no change.</summary>
+    public bool IsRenewed { get; set; }
 
     public bool IsReliable => Watch is { IsReliable: true };
 }

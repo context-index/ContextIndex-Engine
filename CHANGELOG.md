@@ -45,6 +45,10 @@ New public API, no change of existing signatures. No index is built again.
   collection (`CollectionSchedule.ChangeProbe` with `ProbeInterval`, `IChangeProbe`, `ChangeStamp`), whose unchanged stamp starts no rescan.
 - `CollectionSchedule.RescanFromRunStart` counts `RescanInterval` from the start of the last run; the default is still its end.
 - `WatchFolder.FileNames` watches only the named files of a folder.
+- `CollectionSchedule.ReadStampAfterRun` saves the stamp that the change probe returns after a completed run, for a source the run writes to.
+- `RunSkippedUnchanged`: a new scheduler event for a rescan or start that the change probe skipped.
+- `CollectionSchedule.AcceptPartialResult`: the application may count a failed result as completed, so it is not tried again. By default every
+  failed run is retried as before.
 - `ScheduleState` has two new values, `LastStartedAt` and `ChangeStamp`. An `IScheduleStore` of an application should keep them.
 - A `DirectML.dll` whose version is not 1.x or 2.x, for example one with a Windows number such as 10.0.19041, is now `TooOld`. It counted as
   `Usable` because that number compares as higher than 1.14.0; a GPU was offered and failed only when the model ran.
