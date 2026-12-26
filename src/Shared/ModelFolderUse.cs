@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Security.Cryptography;
+using Microsoft.Win32.SafeHandles;
 
 namespace ContextIndex.Engine;
 
@@ -80,7 +81,9 @@ internal sealed class ModelFolderUse : IDisposable
     }
 
     /// <summary>Opens a file, compares its size and checksum, and keeps it open. False when it is missing or another one.</summary>
-    public async ValueTask<bool> AddAsync(string path, string sha256, long sizeBytes, CancellationToken cancellationToken)
+    /// <remarks>With <paramref name="unchanged"/>, a file it knows again is not read; it is called for every file that is there.</remarks>
+    public async ValueTask<bool> AddAsync(
+        string path, string sha256, long sizeBytes, CancellationToken cancellationToken, Func<SafeFileHandle, bool>? unchanged = null)
     {
         FileStream file;
         try
@@ -92,6 +95,10 @@ internal sealed class ModelFolderUse : IDisposable
             return false;
         }
         _open.Add(file);
+        if (unchanged?.Invoke(file.SafeFileHandle) == true && file.Length == sizeBytes)
+        {
+            return true;
+        }
         return await CompareAsync(file, sha256, sizeBytes, cancellationToken) == FileMatch.Same;
     }
 
@@ -100,22 +107,6 @@ internal sealed class ModelFolderUse : IDisposable
         file.Length != sizeBytes ? FileMatch.OtherSize
         : string.Equals(await HashAsync(file, cancellationToken), sha256, StringComparison.OrdinalIgnoreCase) ? FileMatch.Same
         : FileMatch.OtherContent;
-
-    /// <summary>Opens a file that was verified before, compares only its size, and keeps it open.</summary>
-    public bool AddUnread(string path, long sizeBytes)
-    {
-        FileStream file;
-        try
-        {
-            file = Open(path);
-        }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return false;
-        }
-        _open.Add(file);
-        return file.Length == sizeBytes;
-    }
 
     /// <summary>Keeps a file open whose checksum is not known, if it can.</summary>
     public void TryAdd(string path)

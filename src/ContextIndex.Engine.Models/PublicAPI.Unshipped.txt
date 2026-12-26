@@ -472,3 +472,118 @@ static ContextIndex.Engine.Models.HuggingFaceModelFile.operator !=(ContextIndex.
 static ContextIndex.Engine.Models.HuggingFaceModelFile.operator ==(ContextIndex.Engine.Models.HuggingFaceModelFile? left, ContextIndex.Engine.Models.HuggingFaceModelFile? right) -> bool
 static ContextIndex.Engine.Models.HuggingFaceModelHit.operator !=(ContextIndex.Engine.Models.HuggingFaceModelHit? left, ContextIndex.Engine.Models.HuggingFaceModelHit? right) -> bool
 static ContextIndex.Engine.Models.HuggingFaceModelHit.operator ==(ContextIndex.Engine.Models.HuggingFaceModelHit? left, ContextIndex.Engine.Models.HuggingFaceModelHit? right) -> bool
+ContextIndex.Engine.Models.InstalledModelEntry.IsReference.get -> bool
+ContextIndex.Engine.Models.InstalledModelEntry.IsReference.init -> void
+ContextIndex.Engine.Models.ModelFileIdentification
+ContextIndex.Engine.Models.ModelFileIdentification.<Clone>$() -> ContextIndex.Engine.Models.ModelFileIdentification!
+ContextIndex.Engine.Models.ModelFileIdentification.Deconstruct(out string! Sha256, out long SizeBytes) -> void
+ContextIndex.Engine.Models.ModelFileIdentification.Equals(ContextIndex.Engine.Models.ModelFileIdentification? other) -> bool
+ContextIndex.Engine.Models.ModelFileIdentification.File.get -> ContextIndex.Engine.Models.ModelFile?
+ContextIndex.Engine.Models.ModelFileIdentification.File.init -> void
+ContextIndex.Engine.Models.ModelFileIdentification.Model.get -> ContextIndex.Engine.Models.ModelManifest?
+ContextIndex.Engine.Models.ModelFileIdentification.Model.init -> void
+ContextIndex.Engine.Models.ModelFileIdentification.ModelFileIdentification(string! Sha256, long SizeBytes) -> void
+ContextIndex.Engine.Models.ModelFileIdentification.Sha256.get -> string!
+ContextIndex.Engine.Models.ModelFileIdentification.Sha256.init -> void
+ContextIndex.Engine.Models.ModelFileIdentification.SizeBytes.get -> long
+ContextIndex.Engine.Models.ModelFileIdentification.SizeBytes.init -> void
+ContextIndex.Engine.Models.ModelInstaller.AdoptInPlaceAsync(ContextIndex.Engine.Models.ModelManifest! manifest, string! folder, System.IProgress<ContextIndex.Engine.Models.ModelInstallProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult!>
+ContextIndex.Engine.Models.ModelInstaller.IdentifyFileAsync(string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelFileIdentification!>
+ContextIndex.Engine.Models.ModelInstaller.ImportPartialDownloadAsync(ContextIndex.Engine.Models.ModelManifest! model, string! filePath, string! partialFile, string! sha256, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.PartialImportResult>
+ContextIndex.Engine.Models.ModelInstaller.InstallManifestAsync(ContextIndex.Engine.Models.ModelManifest! manifest, ContextIndex.Engine.Models.IModelSource! source, System.IProgress<ContextIndex.Engine.Models.ModelInstallProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult!>
+ContextIndex.Engine.Models.ModelInstaller.ListUnrecordedModelsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.UnrecordedModelFolder!>!>
+ContextIndex.Engine.Models.ModelInstaller.VerifyAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelVerification?>
+ContextIndex.Engine.Models.ModelInstallerOptions.PartialDownloadsFolder.get -> string?
+ContextIndex.Engine.Models.ModelInstallerOptions.PartialDownloadsFolder.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.ReferencesFolder.get -> string?
+ContextIndex.Engine.Models.ModelInstallerOptions.ReferencesFolder.init -> void
+ContextIndex.Engine.Models.ModelVerification
+ContextIndex.Engine.Models.ModelVerification.<Clone>$() -> ContextIndex.Engine.Models.ModelVerification!
+ContextIndex.Engine.Models.ModelVerification.Deconstruct(out ContextIndex.Engine.Models.ModelManifest! Model, out string! Folder, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.VerifiedModelFile!>! Files) -> void
+ContextIndex.Engine.Models.ModelVerification.Equals(ContextIndex.Engine.Models.ModelVerification? other) -> bool
+ContextIndex.Engine.Models.ModelVerification.Files.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.VerifiedModelFile!>!
+ContextIndex.Engine.Models.ModelVerification.Files.init -> void
+ContextIndex.Engine.Models.ModelVerification.Folder.get -> string!
+ContextIndex.Engine.Models.ModelVerification.Folder.init -> void
+ContextIndex.Engine.Models.ModelVerification.IsValid.get -> bool
+ContextIndex.Engine.Models.ModelVerification.Model.get -> ContextIndex.Engine.Models.ModelManifest!
+ContextIndex.Engine.Models.ModelVerification.Model.init -> void
+ContextIndex.Engine.Models.ModelVerification.ModelVerification(ContextIndex.Engine.Models.ModelManifest! Model, string! Folder, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.VerifiedModelFile!>! Files) -> void
+ContextIndex.Engine.Models.PartialImportResult
+ContextIndex.Engine.Models.PartialImportResult.Imported = 0 -> ContextIndex.Engine.Models.PartialImportResult
+ContextIndex.Engine.Models.PartialImportResult.KeptExisting = 1 -> ContextIndex.Engine.Models.PartialImportResult
+ContextIndex.Engine.Models.PartialImportResult.OtherVersion = 2 -> ContextIndex.Engine.Models.PartialImportResult
+ContextIndex.Engine.Models.PartialImportResult.Unusable = 3 -> ContextIndex.Engine.Models.PartialImportResult
+ContextIndex.Engine.Models.PartialModelDownload.Files.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.PartialModelFile!>!
+ContextIndex.Engine.Models.PartialModelDownload.Files.init -> void
+ContextIndex.Engine.Models.PartialModelDownload.Manifest.get -> ContextIndex.Engine.Models.ModelManifest?
+ContextIndex.Engine.Models.PartialModelDownload.Manifest.init -> void
+ContextIndex.Engine.Models.PartialModelFile
+ContextIndex.Engine.Models.PartialModelFile.<Clone>$() -> ContextIndex.Engine.Models.PartialModelFile!
+ContextIndex.Engine.Models.PartialModelFile.Deconstruct(out string! Path, out string! Sha256, out long SizeBytes, out long DownloadedBytes) -> void
+ContextIndex.Engine.Models.PartialModelFile.DownloadedBytes.get -> long
+ContextIndex.Engine.Models.PartialModelFile.DownloadedBytes.init -> void
+ContextIndex.Engine.Models.PartialModelFile.Equals(ContextIndex.Engine.Models.PartialModelFile? other) -> bool
+ContextIndex.Engine.Models.PartialModelFile.PartialModelFile(string! Path, string! Sha256, long SizeBytes, long DownloadedBytes) -> void
+ContextIndex.Engine.Models.PartialModelFile.Path.get -> string!
+ContextIndex.Engine.Models.PartialModelFile.Path.init -> void
+ContextIndex.Engine.Models.PartialModelFile.Sha256.get -> string!
+ContextIndex.Engine.Models.PartialModelFile.Sha256.init -> void
+ContextIndex.Engine.Models.PartialModelFile.SizeBytes.get -> long
+ContextIndex.Engine.Models.PartialModelFile.SizeBytes.init -> void
+ContextIndex.Engine.Models.UnrecordedModelFolder
+ContextIndex.Engine.Models.UnrecordedModelFolder.<Clone>$() -> ContextIndex.Engine.Models.UnrecordedModelFolder!
+ContextIndex.Engine.Models.UnrecordedModelFolder.CatalogModel.get -> ContextIndex.Engine.Models.ModelManifest?
+ContextIndex.Engine.Models.UnrecordedModelFolder.CatalogModel.init -> void
+ContextIndex.Engine.Models.UnrecordedModelFolder.Deconstruct(out string! Name, out string! Folder, out System.Collections.Generic.IReadOnlyList<string!>! ModelFiles) -> void
+ContextIndex.Engine.Models.UnrecordedModelFolder.Equals(ContextIndex.Engine.Models.UnrecordedModelFolder? other) -> bool
+ContextIndex.Engine.Models.UnrecordedModelFolder.Folder.get -> string!
+ContextIndex.Engine.Models.UnrecordedModelFolder.Folder.init -> void
+ContextIndex.Engine.Models.UnrecordedModelFolder.ModelFiles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.UnrecordedModelFolder.ModelFiles.init -> void
+ContextIndex.Engine.Models.UnrecordedModelFolder.ModelId.get -> string?
+ContextIndex.Engine.Models.UnrecordedModelFolder.ModelId.init -> void
+ContextIndex.Engine.Models.UnrecordedModelFolder.Name.get -> string!
+ContextIndex.Engine.Models.UnrecordedModelFolder.Name.init -> void
+ContextIndex.Engine.Models.UnrecordedModelFolder.UnrecordedModelFolder(string! Name, string! Folder, System.Collections.Generic.IReadOnlyList<string!>! ModelFiles) -> void
+ContextIndex.Engine.Models.VerifiedModelFile
+ContextIndex.Engine.Models.VerifiedModelFile.<Clone>$() -> ContextIndex.Engine.Models.VerifiedModelFile!
+ContextIndex.Engine.Models.VerifiedModelFile.ActualSha256.get -> string?
+ContextIndex.Engine.Models.VerifiedModelFile.ActualSha256.init -> void
+ContextIndex.Engine.Models.VerifiedModelFile.Deconstruct(out string! Path, out string! ExpectedSha256, out string? ActualSha256, out long? SizeBytes) -> void
+ContextIndex.Engine.Models.VerifiedModelFile.Equals(ContextIndex.Engine.Models.VerifiedModelFile? other) -> bool
+ContextIndex.Engine.Models.VerifiedModelFile.ExpectedSha256.get -> string!
+ContextIndex.Engine.Models.VerifiedModelFile.ExpectedSha256.init -> void
+ContextIndex.Engine.Models.VerifiedModelFile.ExpectedSizeBytes.get -> long
+ContextIndex.Engine.Models.VerifiedModelFile.ExpectedSizeBytes.init -> void
+ContextIndex.Engine.Models.VerifiedModelFile.IsValid.get -> bool
+ContextIndex.Engine.Models.VerifiedModelFile.Path.get -> string!
+ContextIndex.Engine.Models.VerifiedModelFile.Path.init -> void
+ContextIndex.Engine.Models.VerifiedModelFile.SizeBytes.get -> long?
+ContextIndex.Engine.Models.VerifiedModelFile.SizeBytes.init -> void
+ContextIndex.Engine.Models.VerifiedModelFile.VerifiedModelFile(string! Path, string! ExpectedSha256, string? ActualSha256, long? SizeBytes) -> void
+override ContextIndex.Engine.Models.ModelFileIdentification.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelFileIdentification.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelFileIdentification.ToString() -> string!
+override ContextIndex.Engine.Models.ModelVerification.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelVerification.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelVerification.ToString() -> string!
+override ContextIndex.Engine.Models.PartialModelFile.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.PartialModelFile.GetHashCode() -> int
+override ContextIndex.Engine.Models.PartialModelFile.ToString() -> string!
+override ContextIndex.Engine.Models.UnrecordedModelFolder.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.UnrecordedModelFolder.GetHashCode() -> int
+override ContextIndex.Engine.Models.UnrecordedModelFolder.ToString() -> string!
+override ContextIndex.Engine.Models.VerifiedModelFile.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.VerifiedModelFile.GetHashCode() -> int
+override ContextIndex.Engine.Models.VerifiedModelFile.ToString() -> string!
+static ContextIndex.Engine.Models.ModelFileIdentification.operator !=(ContextIndex.Engine.Models.ModelFileIdentification? left, ContextIndex.Engine.Models.ModelFileIdentification? right) -> bool
+static ContextIndex.Engine.Models.ModelFileIdentification.operator ==(ContextIndex.Engine.Models.ModelFileIdentification? left, ContextIndex.Engine.Models.ModelFileIdentification? right) -> bool
+static ContextIndex.Engine.Models.ModelVerification.operator !=(ContextIndex.Engine.Models.ModelVerification? left, ContextIndex.Engine.Models.ModelVerification? right) -> bool
+static ContextIndex.Engine.Models.ModelVerification.operator ==(ContextIndex.Engine.Models.ModelVerification? left, ContextIndex.Engine.Models.ModelVerification? right) -> bool
+static ContextIndex.Engine.Models.PartialModelFile.operator !=(ContextIndex.Engine.Models.PartialModelFile? left, ContextIndex.Engine.Models.PartialModelFile? right) -> bool
+static ContextIndex.Engine.Models.PartialModelFile.operator ==(ContextIndex.Engine.Models.PartialModelFile? left, ContextIndex.Engine.Models.PartialModelFile? right) -> bool
+static ContextIndex.Engine.Models.UnrecordedModelFolder.operator !=(ContextIndex.Engine.Models.UnrecordedModelFolder? left, ContextIndex.Engine.Models.UnrecordedModelFolder? right) -> bool
+static ContextIndex.Engine.Models.UnrecordedModelFolder.operator ==(ContextIndex.Engine.Models.UnrecordedModelFolder? left, ContextIndex.Engine.Models.UnrecordedModelFolder? right) -> bool
+static ContextIndex.Engine.Models.VerifiedModelFile.operator !=(ContextIndex.Engine.Models.VerifiedModelFile? left, ContextIndex.Engine.Models.VerifiedModelFile? right) -> bool
+static ContextIndex.Engine.Models.VerifiedModelFile.operator ==(ContextIndex.Engine.Models.VerifiedModelFile? left, ContextIndex.Engine.Models.VerifiedModelFile? right) -> bool

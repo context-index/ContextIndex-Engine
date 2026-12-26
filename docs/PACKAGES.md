@@ -1828,9 +1828,26 @@ being installed. A folder without a readable record that the catalog does not kn
 installation runs now. `DiscardPartialDownloadAsync` deletes one; cancel a running installation first.
 
 **Loading without reading verified files again.** `OpenModelAsync` computes every checksum, which takes long for a model of many gigabytes.
-With `ModelInstallerOptions.VerifyContentOnOpen = false`, a file whose time of writing is not later than that of `model.json` (written after
-the verification) is only compared by size. A change that keeps the size and sets an old time goes unnoticed, so leave the default when somebody
-else can write into the folder.
+With `ModelInstallerOptions.VerifyContentOnOpen = false`, a file is trusted without reading it when it is the one that was verified: the same
+volume and file id (Windows) or device and inode (Linux, macOS), size, time of writing and change time as recorded in `model.json`. Anything
+else is read and compared again and then recorded, so a replaced file and a file written in place are noticed, also when its time of writing
+was set back. This is no protection against an attacker: who can write into the folder can also change the record, or set the change time of
+NTFS with system calls. Leave it `true` when somebody untrusted can write there.
+
+**Models that are there already.** `ListModelsAsync` lists models with a record. `ListUnrecordedModelsAsync` lists the other folders with GGUF or
+ONNX files, for example copied by hand. `VerifyAsync` returns the SHA-256 of every file of a model and compares it with the catalog or the
+record; `IdentifyFileAsync` says which catalog file a loose file is. `InstallAsync` takes over a complete folder in place without transferring it.
+`AdoptInPlaceAsync` uses a folder you must not write into: the record goes to `ModelInstallerOptions.ReferencesFolder`, the model is listed with
+`IsReference`, and `RemoveAsync` deletes only the record. Ids are lower case; capitals in an id you pass, in a folder name or in a record are
+accepted.
+
+**Partial downloads.** `PartialModelDownload.Manifest` and `Files` say what was downloaded, so that `InstallManifestAsync` can continue it
+without the catalog that started it. Installations that share a models folder set their own `PartialDownloadsFolder`. A partial file holds no
+checksum of its own, so `ImportPartialDownloadAsync` asks for the SHA-256 of the complete file it belongs to: of an older version it takes
+nothing (`OtherVersion`), and the installation downloads from the start.
+
+**Replacing a model.** Everything is downloaded and compared with its checksum beside the installed model, and a `.gguf` file also has its header
+and length checked; only then does it take the place of the old one. When a check fails, the installed model stays.
 
 **What a host must do while a model is loaded or verified** (the lease of `OpenModelAsync`): keep the lease as long as the files are read, open
 or mapped (a local chat model loads its weights again after a time without use: as long as the model object lives); write, rename and delete

@@ -46,19 +46,20 @@ public sealed class HuggingFaceClientTests : ModelFixture
     [InlineData(true)]
     public async Task A_vision_model_is_installed_with_its_projector_or_not_at_all(bool damaged)
     {
-        var projector = "a projector"u8.ToArray();
+        var projector = Gguf("a projector");
+        var weights = Gguf("weights");
         Model = Model with
         {
             EngineFormat = ModelFormats.GgufChat,
             Files =
             [
-                FileOf("model.gguf", Weights) with { RemotePath = "x-Q4_K_M.gguf", Role = ModelFileRoles.Model },
+                FileOf("model.gguf", weights) with { RemotePath = "x-Q4_K_M.gguf", Role = ModelFileRoles.Model },
                 FileOf("mmproj.gguf", projector) with { RemotePath = "mmproj-x-f16.gguf", Role = ModelFileRoles.Projector },
             ],
         };
         var folder = $"/owner/name/resolve/{Model.Revision}/";
-        _server.Files[folder + "x-Q4_K_M.gguf"] = Weights;
-        _server.Files[folder + "mmproj-x-f16.gguf"] = damaged ? "A projector"u8.ToArray() : projector;
+        _server.Files[folder + "x-Q4_K_M.gguf"] = weights;
+        _server.Files[folder + "mmproj-x-f16.gguf"] = damaged ? Gguf("A projector") : projector;
         var options = Options() with { SupportedEngineFormats = [ModelFormats.GgufChat] };
 
         if (damaged)

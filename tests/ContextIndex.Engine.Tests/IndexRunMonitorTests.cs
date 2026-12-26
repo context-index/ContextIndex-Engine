@@ -26,6 +26,16 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
 
     private readonly IndexRunMonitor _monitor = new();
 
+    [Fact]
+    public void A_count_lower_than_one_reported_before_is_not_shown()
+    {
+        var reporter = _monitor.Start(Guid.NewGuid(), "c");
+        reporter.SetCounts(new RunCounts { Reindexed = 5, Unchanged = 2 });
+        reporter.SetCounts(new RunCounts { Reindexed = 3, Unchanged = 4, Skipped = 1 });
+
+        Assert.Equal(new RunCounts { Reindexed = 5, Unchanged = 4, Skipped = 1 }, _monitor.GetSnapshot().Counts);
+    }
+
     /// <summary>A provider whose calls the test looks into. It names its device.</summary>
     private sealed class WatchedProvider(Action<int> onCall) : IEmbeddingProvider
     {

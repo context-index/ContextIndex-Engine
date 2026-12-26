@@ -222,7 +222,10 @@ public sealed class IndexRunReporter
         }
     }
 
-    /// <summary>What was committed so far (<see cref="IndexRunSnapshot.Counts"/>).</summary>
+    /// <summary>
+    /// What was committed so far (<see cref="IndexRunSnapshot.Counts"/>). A number lower than the one reported before is kept at the higher one,
+    /// for example when reports of parallel work arrive out of order: what a monitor shows never goes backwards.
+    /// </summary>
     public void SetCounts(RunCounts counts)
     {
         ArgumentNullException.ThrowIfNull(counts);
@@ -230,7 +233,18 @@ public sealed class IndexRunReporter
         {
             if (!HasEnded)
             {
-                _counts = counts;
+                // A new object only for a report that would go back: the usual one allocates nothing.
+                _counts = counts.Skipped >= _counts.Skipped && counts.Unchanged >= _counts.Unchanged && counts.Reindexed >= _counts.Reindexed
+                    && counts.Removed >= _counts.Removed && counts.Rejected >= _counts.Rejected
+                    ? counts
+                    : new RunCounts
+                    {
+                        Skipped = Math.Max(_counts.Skipped, counts.Skipped),
+                        Unchanged = Math.Max(_counts.Unchanged, counts.Unchanged),
+                        Reindexed = Math.Max(_counts.Reindexed, counts.Reindexed),
+                        Removed = Math.Max(_counts.Removed, counts.Removed),
+                        Rejected = Math.Max(_counts.Rejected, counts.Rejected),
+                    };
                 _snapshot = null;
             }
         }

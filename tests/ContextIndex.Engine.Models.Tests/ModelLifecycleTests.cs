@@ -92,7 +92,7 @@ public sealed class ModelLifecycleTests : ModelFixture
 
     [Theory]
     [InlineData(true, false, false)]
-    [InlineData(false, false, true)]
+    [InlineData(false, false, false)]
     [InlineData(false, true, false)]
     public async Task A_verified_file_is_read_again_only_when_asked_or_written_since(bool verify, bool newer, bool opens)
     {

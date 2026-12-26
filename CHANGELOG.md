@@ -14,6 +14,18 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Models copied by hand (`ContextIndex.Engine.Models`): `ModelInstaller.ListUnrecordedModelsAsync` finds folders with GGUF or ONNX files and no
+  record, `VerifyAsync` returns the SHA-256 of every file and compares it with the catalog or the record, and `IdentifyFileAsync` says which
+  catalog file a loose file is. Folders and record ids that differ from the model id only in capitals are found, also by `FolderModelSource`.
+- Models used where they lie (`ContextIndex.Engine.Models`): `ModelInstaller.AdoptInPlaceAsync` verifies a folder, for example a read-only shared
+  one, and records it in `ModelInstallerOptions.ReferencesFolder` without writing into it (`InstalledModelEntry.IsReference`).
+- Partial downloads (`ContextIndex.Engine.Models`): `PartialModelDownload.Manifest` and `Files` say what was downloaded (repository, commit, names,
+  checksums), `InstallManifestAsync` continues it, `ModelInstallerOptions.PartialDownloadsFolder` gives each installation its own folder, and
+  `ImportPartialDownloadAsync` takes over a partial file of the application when it belongs to the current version of the file.
+- Behaviour changes of `ContextIndex.Engine.Models`: with `VerifyContentOnOpen = false` a file is trusted by its identity (volume and file id or
+  device and inode, size, time of writing and change time), no longer by its time of writing alone, so a model installed before is read once
+  more. A new `.gguf` file whose header cannot be read, or that is cut off, is refused (`ModelFileCorrupt`) and the installed model stays.
+- `IndexRunReporter.SetCounts` never shows a lower count than one reported before (`ContextIndex.Engine.Abstractions`).
 - Model search on Hugging Face (`ContextIndex.Engine.Models`): `HuggingFaceClient.SearchModelsAsync` finds chat models (GGUF) or embedding and ONNX
   models and returns typed hits (`HuggingFaceModelHit`: licence, languages, base models, parameter count, weight size, quantizations, precisions,
   files, access restriction), with the same rules for the address, mirrors, redirects and the access token as a download.

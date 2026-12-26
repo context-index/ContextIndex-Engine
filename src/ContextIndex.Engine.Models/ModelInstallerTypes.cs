@@ -14,6 +14,20 @@ public sealed record ModelInstallerOptions
     public required string ModelsFolder { get; init; }
 
     /// <summary>
+    /// Where partial downloads are kept, one folder per model in it. Installations that share the models folder give each their own, so
+    /// that they do not continue or discard each other's. It must not be the models folder or one above it, and below it its name must
+    /// start with a dot. On another drive the finished files are copied. Default: <c>.engine-downloads</c> in the models folder.
+    /// </summary>
+    public string? PartialDownloadsFolder { get; init; }
+
+    /// <summary>
+    /// Where the records of models that are used where they lie are kept (<see cref="ModelInstaller.AdoptInPlaceAsync"/>). Set it when the
+    /// models folder is shared and each application has its own list, with the same rules as <see cref="PartialDownloadsFolder"/>.
+    /// Default: <c>.engine-references</c> in the models folder.
+    /// </summary>
+    public string? ReferencesFolder { get; init; }
+
+    /// <summary>
     /// The name of the host in the record of a model it installs: 1 to 64 letters, digits, spaces, <c>.</c>, <c>_</c> and <c>-</c>. Set it when
     /// other applications use the folder too, so that one does not take the version another one installed for its own. Default: none.
     /// </summary>
@@ -54,10 +68,12 @@ public sealed record ModelInstallerOptions
     public TimeSpan PartialDownloadLifetime { get; init; } = TimeSpan.FromDays(7);
 
     /// <summary>
-    /// False: <see cref="ModelInstaller.OpenModelAsync"/> does not compute the checksum of a file that was not written since it was verified
-    /// (its time of writing is not later than that of the record in <c>model.json</c>); only its size is compared. A newer file is still read.
-    /// This saves reading gigabytes on every load, but a change that keeps the size and sets an old time is not noticed: leave it true when
-    /// somebody else can write into the models folder. Default: true.
+    /// False: <see cref="ModelInstaller.OpenModelAsync"/> trusts a file without reading it when it is the one that was verified: the same
+    /// volume and file id (Windows) or device and inode (Linux, macOS), size, time of writing and change time as recorded then. Anything
+    /// else is read and compared again, also a file on a system that does not tell these values. So a replaced file and a file written in
+    /// place are noticed, also when its time of writing was set back. This is no protection against somebody who attacks: who can write into
+    /// the folder can also change the record, or set the change time of NTFS with system calls. Leave it true when somebody untrusted can
+    /// write there. Default: true.
     /// </summary>
     public bool VerifyContentOnOpen { get; init; } = true;
 
@@ -103,6 +119,9 @@ public sealed record ModelStatus(string ModelId, ModelState State)
 
     /// <summary>The folder with the files; null unless the model is <see cref="ModelState.Usable"/>.</summary>
     public string? Folder { get; init; }
+
+    // Carries the answer about the licence over the check of the files; false in every status that is returned.
+    internal bool NeedsLicence { get; init; }
 }
 
 /// <summary>A model in the models folder (<see cref="ModelInstaller.ListModelsAsync"/>).</summary>
@@ -115,6 +134,9 @@ public sealed record InstalledModelEntry(ModelManifest Model, string Folder)
 
     /// <summary>The files were copied into the folder by hand or by another program, found complete and taken over; no installer put them there.</summary>
     public bool Adopted { get; init; }
+
+    /// <summary>The files lie outside of the control of the installer (<see cref="ModelInstaller.AdoptInPlaceAsync"/>); it never changes them.</summary>
+    public bool IsReference { get; init; }
 }
 
 /// <summary>A download that did not finish (<see cref="ModelInstaller.ListPartialDownloadsAsync"/>).</summary>
@@ -123,11 +145,92 @@ public sealed record InstalledModelEntry(ModelManifest Model, string Folder)
 /// <param name="LastWritten">When the last of them arrived.</param>
 public sealed record PartialModelDownload(string ModelId, long DownloadedBytes, DateTimeOffset LastWritten)
 {
-    /// <summary>The size of the model; null when the catalog does not have it.</summary>
+    /// <summary>The size of the model; null when nothing says what was downloaded.</summary>
     public long? TotalBytes { get; init; }
+
+    /// <summary>
+    /// What was downloaded, with its repository, commit, files and checksums, for <see cref="ModelInstaller.InstallManifestAsync"/>; null
+    /// only for a download of an earlier version of a model the catalog does not have.
+    /// </summary>
+    public ModelManifest? Manifest { get; init; }
+
+    /// <summary>The files of <see cref="Manifest"/> and how much of each is there; empty without a manifest.</summary>
+    public IReadOnlyList<PartialModelFile> Files { get; init; } = [];
 
     /// <summary>An installation of the model runs now, in this or another process.</summary>
     public bool IsInstalling { get; init; }
+}
+
+/// <summary>A file of a partial download.</summary>
+/// <param name="Path">The path in the folder of the model (<see cref="ModelFile.Path"/>).</param>
+/// <param name="Sha256">The expected SHA-256 of the complete file.</param>
+/// <param name="SizeBytes">The size of the complete file.</param>
+/// <param name="DownloadedBytes">The bytes in the download folder; 0 when it has not started or is installed already.</param>
+public sealed record PartialModelFile(string Path, string Sha256, long SizeBytes, long DownloadedBytes);
+
+/// <summary>What <see cref="ModelInstaller.ImportPartialDownloadAsync"/> did.</summary>
+public enum PartialImportResult
+{
+    /// <summary>The next installation continues from it.</summary>
+    Imported,
+
+    /// <summary>A partial download with at least as many bytes is there already.</summary>
+    KeptExisting,
+
+    /// <summary>It belongs to another version of the file: the installation downloads it from the start.</summary>
+    OtherVersion,
+
+    /// <summary>It is missing, empty, too long, or complete with another checksum.</summary>
+    Unusable,
+}
+
+/// <summary>A folder with model files and no record (<see cref="ModelInstaller.ListUnrecordedModelsAsync"/>).</summary>
+/// <param name="Name">The name of the folder as it is on the disk.</param>
+/// <param name="Folder">The full path.</param>
+/// <param name="ModelFiles">The GGUF and ONNX files in it, relative with <c>/</c>.</param>
+public sealed record UnrecordedModelFolder(string Name, string Folder, IReadOnlyList<string> ModelFiles)
+{
+    /// <summary>The name in lower case, when that is a valid model id.</summary>
+    public string? ModelId { get; init; }
+
+    /// <summary>The model of the catalog with this id. Whether the files are its files says <see cref="ModelInstaller.VerifyAsync"/>.</summary>
+    public ModelManifest? CatalogModel { get; init; }
+}
+
+/// <summary>One file as <see cref="ModelInstaller.VerifyAsync"/> found it.</summary>
+/// <param name="Path">The path in the folder of the model.</param>
+/// <param name="ExpectedSha256">The checksum of the catalog or the record.</param>
+/// <param name="ActualSha256">The checksum of the file, in lower case; null when it is missing.</param>
+/// <param name="SizeBytes">The size of the file; null when it is missing.</param>
+public sealed record VerifiedModelFile(string Path, string ExpectedSha256, string? ActualSha256, long? SizeBytes)
+{
+    /// <summary>The size the file should have.</summary>
+    public long ExpectedSizeBytes { get; init; }
+
+    /// <summary>The file is there with this size and checksum.</summary>
+    public bool IsValid => SizeBytes == ExpectedSizeBytes && string.Equals(ActualSha256, ExpectedSha256, StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>What <see cref="ModelInstaller.VerifyAsync"/> found.</summary>
+/// <param name="Model">The manifest the files were compared with.</param>
+/// <param name="Folder">The folder that was read.</param>
+/// <param name="Files">Every file of the manifest.</param>
+public sealed record ModelVerification(ModelManifest Model, string Folder, IReadOnlyList<VerifiedModelFile> Files)
+{
+    /// <summary>Every file is there with its size and checksum.</summary>
+    public bool IsValid => Files.All(file => file.IsValid);
+}
+
+/// <summary>What a file is (<see cref="ModelInstaller.IdentifyFileAsync"/>).</summary>
+/// <param name="Sha256">Its checksum, in lower case.</param>
+/// <param name="SizeBytes">Its size.</param>
+public sealed record ModelFileIdentification(string Sha256, long SizeBytes)
+{
+    /// <summary>The first model of the catalog with a file of this content; null: none.</summary>
+    public ModelManifest? Model { get; init; }
+
+    /// <summary>That file of <see cref="Model"/>.</summary>
+    public ModelFile? File { get; init; }
 }
 
 /// <summary>An installed model.</summary>

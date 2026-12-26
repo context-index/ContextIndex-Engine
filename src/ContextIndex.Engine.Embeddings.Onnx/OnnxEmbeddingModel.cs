@@ -237,6 +237,14 @@ public sealed class FolderModelSource : IEmbeddingModelSource
             return ValueTask.FromResult<string?>(null);
         }
         var folder = Path.Combine(_root, modelId);
+        if (!Directory.Exists(folder) && Directory.Exists(_root))
+        {
+            // A folder copied by hand can differ in capitals, which counts on Linux and on some macOS volumes.
+            folder = Directory.EnumerateDirectories(_root)
+                .Where(path => string.Equals(Path.GetFileName(path), modelId, StringComparison.OrdinalIgnoreCase))
+                .Order(StringComparer.Ordinal)
+                .FirstOrDefault() ?? folder;
+        }
         return ValueTask.FromResult(Directory.Exists(folder) ? folder : null);
     }
 
@@ -252,7 +260,8 @@ public sealed class FolderModelSource : IEmbeddingModelSource
         {
             return null;
         }
-        var use = await ModelFolderUse.BeginAsync(_root, modelId, cancellationToken);
+        // The installer names its locks by the id, which has no capitals.
+        var use = await ModelFolderUse.BeginAsync(_root, modelId.ToLowerInvariant(), cancellationToken);
         var opened = false;
         try
         {
