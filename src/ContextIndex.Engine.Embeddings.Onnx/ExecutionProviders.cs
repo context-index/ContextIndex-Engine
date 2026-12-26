@@ -261,8 +261,11 @@ public static class ExecutionProviders
 
     private sealed class Module(
         string deviceId, EmbeddingDeviceInfo info, bool usesBatches, Action<SessionOptions> configure, Func<DeviceVersions>? versions = null)
-        : IExecutionProviderModule, IVersionedDevice
+        : IExecutionProviderModule, IVersionedDevice, IAdapterDevice
     {
+        /// <summary>The adapter of the last session; null before it.</summary>
+        public GpuAdapter? Adapter { get; private set; }
+
         private volatile EmbeddingDeviceInfo _info = info;
 
         public string DeviceId => deviceId;
@@ -285,13 +288,16 @@ public static class ExecutionProviders
             var shares = adapter.Kind == GpuKind.Integrated;
             var memory = shares && adapter.SharedMemoryBytes > 0 ? adapter.SharedMemoryBytes : adapter.MemoryBytes;
             _info = _info with { SharesSystemMemory = shares, MemoryBytes = memory > 0 ? memory : null };
+            Adapter = adapter;
         }
     }
 
     /// <summary>Passes every member on but the tuning, also those the interface has a default for.</summary>
     private sealed class TunedModule(IExecutionProviderModule device, EmbeddingDeviceTuning tuning)
-        : IExecutionProviderModule, IProviderLibraryDevice, IVersionedDevice
+        : IExecutionProviderModule, IProviderLibraryDevice, IVersionedDevice, IAdapterDevice
     {
+        public GpuAdapter? Adapter => (device as IAdapterDevice)?.Adapter;
+
         public string DeviceId => device.DeviceId;
 
         public EmbeddingDeviceInfo Info => device.Info;

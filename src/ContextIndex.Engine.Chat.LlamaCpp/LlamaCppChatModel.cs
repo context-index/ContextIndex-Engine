@@ -651,6 +651,70 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             _options.GpuLayers > 0 && GpuChoice.NeedsMemory(limits) ? _backend.Memory(_options, Info.ContextTokens) : null),
         caller, token);
 
+    /// <summary>
+    /// Whether the weights, as the next answer would load them now, stay within <see cref="LlamaCppModelOptions.GpuMemory"/> beside the other resident
+    /// models. Ask it before <see cref="LoadAsync"/>: it loads nothing and reserves nothing. When the weights are in memory, the result says whether
+    /// what is there now is within the budget (<see cref="GpuMemoryCheck.RequiredBytes"/> 0).
+    /// </summary>
+    /// <returns>
+    /// Null when nothing can be said: there is no budget, the model would run on the processor or on a graphics processor llama.cpp does not describe,
+    /// or the file does not say what the model takes.
+    /// </returns>
+    public async Task<GpuMemoryCheck?> CheckGpuMemoryAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        if (_options.GpuMemory is not { } budget)
+        {
+            return null;
+        }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposing.Token);
+        var token = linked.Token;
+        await UnlessDisposedAsync(_gate.WaitAsync(token), cancellationToken);
+        try
+        {
+            if (_loaded is { } loaded)
+            {
+                return loaded.Target.Gpu is { } used && loaded.Weights.GpuLayers > 0 ? budget.Check(used, 0) : null;
+            }
+            var limits = _options.Budget.GetLimits(WorkKind.Chat);
+            var target = (await PlanAsync(limits, cancellationToken, token)).Targets[0];
+            if (target.Gpu is not { } gpu)
+            {
+                return null;
+            }
+            var bytes = await RunAsync(() => EstimateFor(target), cancellationToken, token);
+            return bytes is { } required ? budget.Check(gpu, required) : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>What the weights and contexts would take on the graphics processor of a target; null: the file does not say.</summary>
+    private long? EstimateFor(LlamaTarget target) =>
+        _backend.Memory(_options, Info.ContextTokens) is { } memory
+            ? memory.BytesFor(Math.Min(target.MaxLayers ?? _options.GpuLayers, memory.Layers))
+            : null;
+
+    /// <summary>Counts the weights of a target in the shared budget; null: there is none, the graphics processor or the size is not known.</summary>
+    private GpuMemoryReservation? Reserve(LlamaTarget target, ILlamaWeights? loaded)
+    {
+        if (_options.GpuMemory is not { } budget || target.Gpu is not { } gpu)
+        {
+            return null;
+        }
+        var bytes = loaded is null ? EstimateFor(target) : loaded.GpuMemoryBytes ?? ShareOfFile(loaded);
+        return bytes is { } known ? budget.Reserve(gpu, ModelKind.Chat, Path.GetFileName(_options.ModelPath), known) : null;
+    }
+
+    /// <summary>A rough estimate when the headers do not say enough: the share of the file that belongs to the layers on the graphics processor.</summary>
+    private long? ShareOfFile(ILlamaWeights weights)
+    {
+        var file = new FileInfo(_options.ModelPath);
+        return file.Exists && weights.Layers > 0 ? (long)((double)file.Length * weights.GpuLayers / weights.Layers) : null;
+    }
+
     private async Task<LoadedModel> AcquireAsync(ResourceLimits limits, CancellationToken caller, CancellationToken token)
     {
         await UnlessDisposedAsync(_gate.WaitAsync(token), caller);
@@ -705,9 +769,35 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 var progress = new LoadReporter(_options.LoadProgress, target.Gpu);
                 progress.Report(0);
                 var options = target.MaxLayers is { } layers ? _options with { GpuLayers = layers } : _options;
-                var weights = await RunAsync(() => _backend.LoadWeights(options, target, progress.Report, token), caller, token);
+                ILlamaWeights weights;
+                GpuMemoryReservation? reservation = null;
+                try
+                {
+                    // Before the load, so that others that ask meanwhile count it too.
+                    weights = await RunAsync(
+                        () =>
+                        {
+                            reservation = Reserve(target, null);
+                            return _backend.LoadWeights(options, target, progress.Report, token);
+                        },
+                        caller, token);
+                }
+                catch
+                {
+                    reservation?.Dispose();
+                    throw;
+                }
                 progress.Report(1);
                 var usesGpu = weights.GpuLayers > 0;
+                if (!usesGpu)
+                {
+                    reservation?.Dispose();
+                    reservation = null;
+                }
+                else
+                {
+                    reservation ??= Reserve(target, weights);
+                }
                 _status = new LlamaCppModelStatus(true, usesGpu, _options.TimeProvider.GetElapsedTime(started))
                 {
                     Warning = WarningOf(plan),
@@ -717,7 +807,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     GpuMemoryBytes = weights.GpuMemoryBytes,
                 };
                 measured.Add(new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Loaded, _status.LoadTime) { Devices = 1, UsesGpu = usesGpu });
-                return new LoadedModel(weights, target) { Limits = GpuChoice.Relevant(_options, limits) };
+                return new LoadedModel(weights, target) { Limits = GpuChoice.Relevant(_options, limits), Reservation = reservation };
             }
             catch (Exception exception)
             {
@@ -760,7 +850,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 {
                     _retired--;
                     reason = ModelUnloadReason.DeviceLost;
-                    loaded.Weights.Dispose();
+                    loaded.Release();
                 }
                 return;
             }
@@ -809,7 +899,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         var loaded = _loaded;
         _loaded = null;
         _status = NotLoaded(_status);
-        loaded?.Weights.Dispose();
+        loaded?.Release();
         return loaded is not null;
     }
 
@@ -862,6 +952,16 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 
         /// <summary>The graphics processor failed: no new answer gets them.</summary>
         public bool IsRetired { get; set; }
+
+        /// <summary>Their place in <see cref="LlamaCppModelOptions.GpuMemory"/>.</summary>
+        public GpuMemoryReservation? Reservation { get; init; }
+
+        /// <summary>Frees the weights and their place in the budget.</summary>
+        public void Release()
+        {
+            weights.Dispose();
+            Reservation?.Dispose();
+        }
     }
 
     /// <summary>Passes on the progress of one load in steps of a percent. llama.cpp calls it, and no exception may go through native code.</summary>
