@@ -19,7 +19,8 @@ namespace ContextIndex.Engine.Storage;
 /// <item>Encrypted, a new random nonce per write: the text of every passage (with its keyword text, see below), document attribute values,
 /// values of fact attributes, graph node labels.</item>
 /// <item>Encrypted deterministically (equal values give equal cipher texts, because the store compares them): the content hash of a
-/// document, the hash of a passage, the title, every heading of the heading path, and of a fact the key, target, parent, name and the key of
+/// document, the hash of a passage, the title and every heading of the heading path (unless
+/// <see cref="ValueProtectionOptions.RandomizeTitlesAndHeadings"/>), and of a fact the key, target, parent, name and the key of
 /// its link. A query for a part of a name (<see cref="FactNameMatch.Prefix"/>, <see cref="FactNameMatch.Contains"/>) reads and decrypts all facts
 /// that match its other conditions.</item>
 /// <item>Replaced by keyed tokens: the keyword text. Every word (letters, digits, marks; lower case) becomes a token of
@@ -29,7 +30,7 @@ namespace ContextIndex.Engine.Storage;
 /// <item>Plain, because the store filters, joins or orders by them: collection ids, source ids, document keys, kinds, languages, change
 /// tokens, analyzer fingerprints, attribute names, ordinals, lines, pages, store ids, meta values, graph node ids and kinds, of a fact the
 /// kind, producer, version, problem, certainty and the state and collection of its link, and the vectors (the store and the engine rank
-/// them). <see cref="Options"/> protects vectors, meta values and document keys too.</item>
+/// them). <see cref="Options"/> protects vectors, meta values and document keys too, and can randomize titles and headings.</item>
 /// </list>
 /// Over a store that keeps its keyword index in memory (<see cref="IMemoryKeywordIndexStore"/>) no keyword tokens are written: the store builds the
 /// index from the decrypted texts, and its own language rules apply.
@@ -187,6 +188,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
             Options.ProtectVectors ? " vectors" : "",
             Options.ProtectMetaValues ? " meta" : "",
             Options.ProtectDocumentKeys ? " keys" : "",
+            Options.RandomizeTitlesAndHeadings ? " random-headings" : "",
             _memoryKeywords is not null ? " memory-keywords" : "")),
     ];
 
@@ -327,11 +329,34 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
         long documentId, int fromOrdinal, int count, CancellationToken cancellationToken) =>
         [.. (await base.GetDocumentChunkPageCoreAsync(documentId, fromOrdinal, count, cancellationToken)).Select(UnprotectChunk)];
 
-    /// <summary>The store groups the sections by the deterministic cipher texts of the headings; they are decrypted here.</summary>
+    /// <summary>
+    /// The store groups the sections by the deterministic cipher texts of the headings; they are decrypted here. Randomized headings it cannot
+    /// group: then the passages are read page by page and grouped here.
+    /// </summary>
     protected internal override async ValueTask<IReadOnlyList<DocumentSection>> GetSectionsCoreAsync(
-        long documentId, CancellationToken cancellationToken) =>
-        [.. (await base.GetSectionsCoreAsync(documentId, cancellationToken))
-            .Select(section => section with { HeadingPath = UnprotectPath(section.HeadingPath)! })];
+        long documentId, CancellationToken cancellationToken)
+    {
+        if (!Options.RandomizeTitlesAndHeadings)
+        {
+            return [.. (await base.GetSectionsCoreAsync(documentId, cancellationToken))
+                .Select(section => section with { HeadingPath = UnprotectPath(section.HeadingPath)! })];
+        }
+        var chunks = new List<(int Ordinal, IReadOnlyList<string>? HeadingPath, LineRange? Lines)>();
+        var from = 0;
+        while (true)
+        {
+            var page = await Inner.GetDocumentChunkPageCoreAsync(documentId, from, MaxListLimit, cancellationToken);
+            foreach (var chunk in page)
+            {
+                chunks.Add((chunk.Ordinal, UnprotectPath(chunk.HeadingPath), chunk.Lines));
+            }
+            if (page.Count < MaxListLimit)
+            {
+                return CollectSections(chunks);
+            }
+            from = page[^1].Ordinal + 1;
+        }
+    }
 
     /// <summary>The passages are decrypted one page after the other and joined with a line feed, as the stores do.</summary>
     protected internal override async ValueTask<string?> GetDocumentContentCoreAsync(long documentId, CancellationToken cancellationToken)
@@ -579,7 +604,7 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
             Key = ProtectKey(document.Key),
             IsKeyProtected = Options.ProtectDocumentKeys,
             ContentHash = Protect(document.ContentHash, deterministic: true),
-            Title = document.Title is null ? null : Protect(document.Title, deterministic: true),
+            Title = document.Title is null ? null : Protect(document.Title, DeterministicHeadings),
             Attributes = document.Attributes?.ToDictionary(pair => pair.Key, pair => pair.Value is null ? pair.Value! : Protect(pair.Value, deterministic: false), StringComparer.Ordinal),
             Chunks = withChunks ? [.. document.Chunks.Select(ProtectChunk)] : document.Chunks,
             FactSets = document.FactSets?.Select(ProtectSet).ToArray(),
@@ -675,9 +700,12 @@ public sealed class ValueProtectingIndexStore : DelegatingIndexStore
     };
 
     private List<string>? ProtectPath(IReadOnlyList<string>? path) =>
-        path is null ? null : [.. path.Select(heading => Protect(heading, deterministic: true))];
+        path is null ? null : [.. path.Select(heading => Protect(heading, DeterministicHeadings))];
 
     private List<string>? UnprotectPath(IReadOnlyList<string>? path) => path is null ? null : [.. path.Select(Unprotect)];
+
+    /// <summary>Whether the inner store may compare titles and headings.</summary>
+    private bool DeterministicHeadings => !Options.RandomizeTitlesAndHeadings;
 
     // ---------------------------------------------------------------- document keys
 

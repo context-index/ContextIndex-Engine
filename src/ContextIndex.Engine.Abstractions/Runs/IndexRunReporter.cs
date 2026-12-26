@@ -169,6 +169,10 @@ public sealed class IndexRunReporter
     {
         var index = IndexOf(stage);
         ThrowIfNoEnd(state);
+        if (state == RunProgressState.Skipped)
+        {
+            throw new ArgumentOutOfRangeException(nameof(state), state, "Only a whole run is skipped.");
+        }
         lock (_gate)
         {
             if (!HasEnded && _stages[index].IsPart)
@@ -265,7 +269,10 @@ public sealed class IndexRunReporter
     /// The run ended; the monitor is free for the next one. A stage that still worked ends the same way. One that never started is completed in a
     /// completed run, because there was nothing to do, and stays waiting in any other.
     /// </summary>
-    /// <param name="state"><see cref="RunProgressState.Completed"/>, <see cref="RunProgressState.Failed"/> or <see cref="RunProgressState.Cancelled"/>.</param>
+    /// <param name="state">
+    /// <see cref="RunProgressState.Completed"/>, <see cref="RunProgressState.Failed"/>, <see cref="RunProgressState.Cancelled"/> or
+    /// <see cref="RunProgressState.Skipped"/>.
+    /// </param>
     public void End(RunProgressState state)
     {
         ThrowIfNoEnd(state);
@@ -390,9 +397,9 @@ public sealed class IndexRunReporter
 
     private static void ThrowIfNoEnd(RunProgressState state)
     {
-        if (state is not (RunProgressState.Completed or RunProgressState.Failed or RunProgressState.Cancelled))
+        if (state is not (RunProgressState.Completed or RunProgressState.Failed or RunProgressState.Cancelled or RunProgressState.Skipped))
         {
-            throw new ArgumentOutOfRangeException(nameof(state), state, "Only Completed, Failed and Cancelled are an end.");
+            throw new ArgumentOutOfRangeException(nameof(state), state, "Only Completed, Failed, Cancelled and Skipped are an end.");
         }
     }
 

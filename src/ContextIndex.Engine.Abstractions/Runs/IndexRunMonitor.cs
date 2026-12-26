@@ -26,8 +26,14 @@ public enum RunProgressState
     /// <summary>It ended with an error.</summary>
     Failed,
 
-    /// <summary>It was cancelled, or another run was writing to the collection.</summary>
+    /// <summary>It was cancelled.</summary>
     Cancelled,
+
+    /// <summary>
+    /// The run did nothing, because another run was writing to the collection. The journal has it as <see cref="IndexRunState.Cancelled"/> with
+    /// <see cref="EngineMessageCodes.IndexingElsewhere"/>. A stage is never skipped on its own.
+    /// </summary>
+    Skipped,
 }
 
 /// <summary>

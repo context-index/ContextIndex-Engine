@@ -2698,7 +2698,7 @@ await using var engine = await EngineBuilder.Create()
 | Value | In the store | Why |
 |---|---|---|
 | passage text, its keyword text (`SearchText`), document attribute values, graph node labels | encrypted, a new random nonce per write | nothing in the store reads them |
-| content hash of a document, hash of a passage, title, every heading of the heading path | encrypted deterministically: equal values give equal cipher texts | the store compares them: an unchanged document keeps its passages and vectors, sections are grouped by heading, deduplication copies a vector by hash, heading path and title |
+| content hash of a document, hash of a passage, title, every heading of the heading path | encrypted deterministically: equal values give equal cipher texts (titles and headings: random with `RandomizeTitlesAndHeadings`) | the store compares them: an unchanged document keeps its passages and vectors, sections are grouped by heading, deduplication copies a vector by hash, heading path and title |
 | keyword index | one keyed token per word (24 letters a to p), in the order of the words; query terms become the same tokens | the store's own full-text index and ranking work unchanged, without plain text |
 | facts: key, target, parent, name, the lower case form of the name, key of a link | encrypted deterministically | the store finds facts by whole values |
 | facts: attribute values | encrypted, a new random nonce per write | nothing in the store reads them |
@@ -2735,6 +2735,10 @@ var protecting = new ValueProtectingIndexStore(store, codec)
 - **Vectors.** The store keeps opaque numbers, a third more of them than the vector has, and reports `VectorSearch` as not supported.
   `InMemoryVectorIndex` reads and decrypts them like any other vectors, so ranking and results are the same. An approximate index of the
   PostgreSQL store has no use for them: leave `ApproximateVectorSearchThreshold` unset.
+- **Titles and headings.** By default two documents with the same title have the same cipher text. With `RandomizeTitlesAndHeadings` they do
+  not: the decorator then builds the sections of a document itself (it reads the passages), and deduplication copies no vector to a passage that
+  has a title or headings, so it is embedded again. Equal titles and headings can still be seen in two places: their keyword tokens, unless the
+  keyword index is in memory (below), and the names of facts, which stay deterministic. Passage and content hashes stay deterministic too.
 - **Meta values.** The checkpoint of a run has the key of a document; this option hides it. The *names* of the values stay plain, so choose
   collection ids that are not secret.
 - **Document keys.** Equal keys give equal cipher texts within one key of the codec, also across collections. `ListDocumentsAsync`, the sweep,

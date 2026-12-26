@@ -2887,6 +2887,8 @@ static ContextIndex.Engine.Storage.ValueProtectionOptions.Default.get -> Context
 static ContextIndex.Engine.Storage.ValueProtectionOptions.operator !=(ContextIndex.Engine.Storage.ValueProtectionOptions? left, ContextIndex.Engine.Storage.ValueProtectionOptions? right) -> bool
 static ContextIndex.Engine.Storage.ValueProtectionOptions.operator ==(ContextIndex.Engine.Storage.ValueProtectionOptions? left, ContextIndex.Engine.Storage.ValueProtectionOptions? right) -> bool
 ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectVectors.get -> bool
+ContextIndex.Engine.Storage.ValueProtectionOptions.RandomizeTitlesAndHeadings.get -> bool
+ContextIndex.Engine.Storage.ValueProtectionOptions.RandomizeTitlesAndHeadings.init -> void
 ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectVectors.init -> void
 ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectMetaValues.get -> bool
 ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectMetaValues.init -> void
@@ -2990,6 +2992,7 @@ ContextIndex.Engine.Runs.RunProgressState.Cancelled = 5 -> ContextIndex.Engine.R
 ContextIndex.Engine.Runs.RunProgressState.Completed = 3 -> ContextIndex.Engine.Runs.RunProgressState
 ContextIndex.Engine.Runs.RunProgressState.Failed = 4 -> ContextIndex.Engine.Runs.RunProgressState
 ContextIndex.Engine.Runs.RunProgressState.Paused = 2 -> ContextIndex.Engine.Runs.RunProgressState
+ContextIndex.Engine.Runs.RunProgressState.Skipped = 6 -> ContextIndex.Engine.Runs.RunProgressState
 ContextIndex.Engine.Runs.RunProgressState.Waiting = 0 -> ContextIndex.Engine.Runs.RunProgressState
 ContextIndex.Engine.Runs.RunProgressState.Working = 1 -> ContextIndex.Engine.Runs.RunProgressState
 ContextIndex.Engine.Runs.StageProgress

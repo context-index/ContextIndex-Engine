@@ -28,6 +28,12 @@ New public API, no change of existing signatures. No index is built again.
   passages that stop at headings").
 - Passages that never cross a heading: `ChunkerOptions.SectionSplit = SectionSplit.OnEveryHeading`, per source. The default,
   `SectionSplit.BySize`, cuts as before. Custom line classifiers name headings with `LineBoundary.HeadingLevel`.
+- `ValueProtectionOptions.RandomizeTitlesAndHeadings`: `ValueProtectingIndexStore` encrypts titles and headings with a new random nonce per
+  write, so that equal ones give different cipher texts. Off by default; a store is opened with the choice it was made with. With it, deduplication
+  copies no vector to a passage that has a title or headings. Keyword tokens in the file and fact names still show equality (`docs/PACKAGES.md`,
+  "Encrypting stored values").
+- **Changed behaviour:** `IndexRunMonitor` shows a run that did nothing because another run was writing to the collection as the new
+  `RunProgressState.Skipped`, not as `Cancelled`. The journal and the events are unchanged (`Cancelled` with `IndexingElsewhere`).
 
 ## 0.1.0-preview.7 (2026-12-25)
 
