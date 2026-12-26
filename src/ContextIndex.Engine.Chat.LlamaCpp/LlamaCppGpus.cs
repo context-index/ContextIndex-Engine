@@ -6,6 +6,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using ContextIndex.Engine.Hardware;
+using ContextIndex.Engine.Resources;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
@@ -40,6 +41,32 @@ public static class LlamaCppGpus
         LlamaNative.EnsureLoaded(gpu: true, configureNativeLibrary);
         var devices = LlamaNative.Devices();
         return [.. List(devices, FromSystem(devices), OnAppleSilicon).Select(gpu => gpu.Adapter)];
+    }
+
+    /// <summary>
+    /// The devices llama.cpp can use: the processor and the graphics processors of <see cref="List(bool)"/>, each with the backend it is used
+    /// with. It loads the native library as <see cref="List(bool)"/> does. For one list with the devices of other packages see
+    /// <see cref="ComputePlacements.Merge"/>.
+    /// </summary>
+    /// <param name="configureNativeLibrary">As <see cref="LlamaCppModelOptions.ConfigureNativeLibrary"/>.</param>
+    /// <exception cref="ChatFailureException"><see cref="EngineMessageCodes.ChatRuntimeMissing"/>.</exception>
+    public static IReadOnlyList<ComputeDevice> ListComputeDevices(bool configureNativeLibrary = true)
+    {
+        LlamaNative.EnsureLoaded(gpu: true, configureNativeLibrary);
+        var devices = LlamaNative.Devices();
+        return ComputeDevices(devices, FromSystem(devices), OnAppleSilicon);
+    }
+
+    internal static IReadOnlyList<ComputeDevice> ComputeDevices(
+        IReadOnlyList<LlamaDevice> devices, IReadOnlyList<GpuAdapter> system, bool appleSilicon = false) =>
+        ComputePlacements.Merge(
+            [.. List(devices, system, appleSilicon).Select(gpu => new ComputeDevice(gpu.Adapter, [Backend(devices[gpu.Index].Name)]))]);
+
+    /// <summary>The name of a device is that of its backend and a number (<c>Vulkan0</c>, <c>CUDA1</c>, <c>MTL0</c>).</summary>
+    private static string Backend(string deviceName)
+    {
+        var name = deviceName.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').ToLowerInvariant();
+        return name == "mtl" ? ComputeBackends.Metal : name;
     }
 
     /// <summary>
