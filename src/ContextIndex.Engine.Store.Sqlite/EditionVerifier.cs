@@ -90,6 +90,9 @@ public sealed record EditionVerifyOptions
 
     /// <summary>Returns the hash of the file when it is valid, for <see cref="KnownFileHash"/>. The file is read once more for it.</summary>
     public bool ComputeFileHash { get; init; }
+
+    /// <summary>For tests: runs after the file is opened and its header read, before its content is read.</summary>
+    internal Func<Task>? AfterFileOpened { get; init; }
 }
 
 /// <summary>The result of a check.</summary>
@@ -115,12 +118,65 @@ public sealed record EditionVerification
 
     /// <summary>Why the edition is not valid, in English for a log. It contains nothing from the file and no path.</summary>
     public string? Detail { get; init; }
+
+    /// <summary>
+    /// The roles (<see cref="EditionPartRoles"/>) of the parts that are not what <see cref="EditionManifest.Parts"/> says, when the content
+    /// is not what was signed; otherwise empty, also for an edition without parts in its manifest. When the definitions differ, only
+    /// <see cref="EditionPartRoles.Schema"/> is named: the rows are then not read.
+    /// </summary>
+    public IReadOnlyList<string> ChangedParts { get; init; } = [];
+
+    /// <summary>
+    /// SHA-256 of the signed bytes of the manifest in hexadecimal digits. Null unless the edition is valid: a manifest cannot contain its
+    /// own hash.
+    /// </summary>
+    public string? ManifestSha256 { get; init; }
+
+    /// <summary>The length of the signed manifest. Null unless the edition is valid.</summary>
+    public long? ManifestSizeBytes { get; init; }
+}
+
+/// <summary>
+/// A verified edition that is still held open: <c>new SqliteIndexStore(edition)</c> serves exactly the bytes that were checked, whatever
+/// happens to the path afterwards. Dispose it when the stores are made; each store keeps what it needs until it is disposed.
+/// </summary>
+public sealed class VerifiedEdition : IDisposable
+{
+    private EditionImage? _image;
+
+    internal VerifiedEdition(string path, EditionVerification verification, EditionImage? image)
+    {
+        Path = path;
+        Verification = verification;
+        _image = image;
+    }
+
+    /// <summary>The result of the check. Only when it is valid a store can be made.</summary>
+    public EditionVerification Verification { get; }
+
+    internal string Path { get; }
+
+    /// <summary>A use of the checked bytes for one store.</summary>
+    internal EditionImage Acquire()
+    {
+        if (!Verification.IsValid)
+        {
+            throw new InvalidOperationException($"Only a valid edition can be opened; this one is {Verification.Status}.");
+        }
+        var image = _image;
+        ObjectDisposedException.ThrowIf(image is null, this);
+        return image.Acquire();
+    }
+
+    /// <summary>Ends the hold of this object. Stores made from it keep working.</summary>
+    public void Dispose() => Interlocked.Exchange(ref _image, null)?.Release();
 }
 
 /// <summary>
 /// Checks who published a sealed edition and whether it is unchanged. Nothing in the file is trusted: the keys come from the host, and the
-/// hashes are computed again from the rows. Run it before opening a file that came from somewhere else, and open the same file: between
-/// the two steps nobody else may be able to write to its folder.
+/// hashes are computed again from the rows. To open a file that came from somewhere else use <see cref="VerifyAndHoldAsync"/>: what is
+/// served is then what was checked. <see cref="VerifyAsync"/> only tells about the file at the moment of the check; a store opened by path
+/// afterwards opens it again, and somebody who can write to its folder may have replaced it in between.
 /// </summary>
 public static class EditionVerifier
 {
@@ -145,12 +201,48 @@ public static class EditionVerifier
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentNullException.ThrowIfNull(trustedKeys);
         var full = Path.GetFullPath(path);
-        return Task.Run(() => RunAsync(full, [.. trustedKeys], options ?? new EditionVerifyOptions(), cancellationToken), cancellationToken);
+        return Task.Run(
+            async () => (await RunAsync(full, false, [.. trustedKeys], options ?? new EditionVerifyOptions(), cancellationToken)).Verification,
+            cancellationToken);
     }
 
-    private static async Task<EditionVerification> RunAsync(
-        string path, TrustedEditionKey[] trustedKeys, EditionVerifyOptions options, CancellationToken cancellationToken)
+    /// <summary>
+    /// As <see cref="VerifyAsync"/>, and a valid edition stays held for opening: the file is opened once, mapped into memory, checked
+    /// through that mapping and served from it. Replacing, renaming or deleting the path afterwards changes nothing for the store; Windows
+    /// also refuses it, and writing into the file, while the edition is held. Linux and macOS cannot keep another program from writing
+    /// into the file itself, so there only those who may publish may be able to write to it.
+    /// </summary>
+    /// <param name="path">The edition. It is opened read-only.</param>
+    /// <param name="trustedKeys">The keys the host trusts.</param>
+    /// <param name="options">The known file hash; null: a full check.</param>
+    /// <param name="cancellationToken">Ends the check, also in the middle of a large table.</param>
+    /// <returns>The result of the check, with the held edition when it is valid.</returns>
+    /// <exception cref="StoreUnavailableException"><see cref="EngineMessageCodes.StoreNotSealed"/>: the file is no sealed edition at all.</exception>
+    /// <exception cref="StoreFailureException">The file cannot be read.</exception>
+    public static Task<VerifiedEdition> VerifyAndHoldAsync(
+        string path,
+        IReadOnlyCollection<TrustedEditionKey> trustedKeys,
+        EditionVerifyOptions? options = null,
+        CancellationToken cancellationToken = default)
     {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(trustedKeys);
+        var full = Path.GetFullPath(path);
+        return Task.Run(
+            async () =>
+            {
+                var (verification, image) = await RunAsync(full, true, [.. trustedKeys], options ?? new EditionVerifyOptions(), cancellationToken);
+                return new VerifiedEdition(full, verification, image);
+            },
+            cancellationToken);
+    }
+
+    /// <summary>With <paramref name="hold"/> the image of a valid edition is returned, and the caller releases it.</summary>
+    private static async Task<(EditionVerification Verification, EditionImage? Image)> RunAsync(
+        string path, bool hold, TrustedEditionKey[] trustedKeys, EditionVerifyOptions options, CancellationToken cancellationToken)
+    {
+        FileStream? file = null;
+        EditionImage? image = null;
         try
         {
             // Open until the end: on Windows nobody can write to, replace or delete the file during the check.
@@ -159,15 +251,28 @@ public static class EditionVerifier
             // macOS: the shared flock of .NET), and it should: a file that somebody writes cannot be verified. The engine itself never
             // holds a lock on a sealed file (it opens editions as immutable), and SignAsync verifies its own temporary file after it
             // closed its connections (no pooling). The failure is StoreFailure, never a wrong result.
-            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1);
+            file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1);
             var header = new byte[HeaderLength];
             if (!EditionSeal.IsSealed(header.AsSpan(0, file.ReadAtLeast(header, HeaderLength, throwOnEndOfStream: false))))
             {
                 throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreNotSealed));
             }
+            if (options.AfterFileOpened is not null)
+            {
+                await options.AfterFileOpened();
+            }
+            image = hold ? EditionImage.Map(file) : null;
             try
             {
-                return await CheckAsync(path, file, header, trustedKeys, options, cancellationToken);
+                var result = await CheckAsync(path, file, image, header, trustedKeys, options, cancellationToken);
+                if (image is null || !result.IsValid)
+                {
+                    return (result, null);
+                }
+                // The image owns the file from here on, and the caller owns the image.
+                var held = image;
+                (image, file) = (null, null);
+                return (result, held);
             }
             catch (SqliteException exception) when (exception.SqliteErrorCode == SQLitePCL.raw.SQLITE_INTERRUPT)
             {
@@ -176,7 +281,7 @@ public static class EditionVerifier
             }
             catch (Exception exception) when (IsDamage(exception))
             {
-                return Failed(EditionStatus.ContentChanged, "The file is damaged.");
+                return (Failed(EditionStatus.ContentChanged, "The file is damaged."), null);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -187,11 +292,23 @@ public static class EditionVerifier
         {
             throw SqliteFailures.Translate(exception)!;
         }
+        finally
+        {
+            if (image is not null)
+            {
+                image.Release();
+            }
+            else if (file is not null)
+            {
+                await file.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>The cheap steps first: content of a file that nobody trusted has signed is never read.</summary>
     private static async Task<EditionVerification> CheckAsync(
-        string path, FileStream file, byte[] header, TrustedEditionKey[] trustedKeys, EditionVerifyOptions options, CancellationToken cancellationToken)
+        string path, FileStream file, EditionImage? image, byte[] header, TrustedEditionKey[] trustedKeys, EditionVerifyOptions options,
+        CancellationToken cancellationToken)
     {
         if (new[] { "-journal", "-wal", "-shm" }.Any(suffix => File.Exists(path + suffix)))
         {
@@ -208,7 +325,9 @@ public static class EditionVerifier
             return Failed(EditionStatus.SchemaMismatch, "The index has another schema version.");
         }
 
-        await using var content = await EditionContent.OpenAsync(path, cancellationToken);
+        await using var content = image is null
+            ? await EditionContent.OpenAsync(path, cancellationToken)
+            : await EditionContent.OpenAsync(image, cancellationToken);
         if (content.HasUnexpectedObjects())
         {
             return Failed(EditionStatus.ContentChanged, "The file has a table, index, view or trigger that does not belong to an edition.");
@@ -251,27 +370,68 @@ public static class EditionVerifier
             return Failed(EditionStatus.Expired, "The edition was signed outside the period of the key.", manifest, keys[0].Publisher);
         }
 
-        if (!AreEqual(content.HashSchema(), manifest.SchemaHash))
+        var schema = content.HashSchema();
+        if (!AreEqual(schema.Sha256, manifest.SchemaHash))
         {
-            return Failed(EditionStatus.ContentChanged, "The tables and indexes are not those that were signed.", manifest, key.Publisher);
+            return Failed(EditionStatus.ContentChanged, "The tables and indexes are not those that were signed.", manifest, key.Publisher) with
+            {
+                ChangedParts = manifest.Parts is null ? [] : [EditionPartRoles.Schema],
+            };
         }
         var fileHash = options.KnownFileHash is not null || options.ComputeFileHash ? await HashAsync(file, cancellationToken) : null;
         var isKnown = fileHash is not null && options.KnownFileHash is not null && AreEqual(fileHash, options.KnownFileHash);
         if (!isKnown)
         {
-            var detail = !content.IsStructureSound() ? "The structure of the file is damaged."
-                : !AreEqual(content.HashRows(), manifest.ContentHash) ? "The rows are not those that were signed."
-                : null;
+            var detail = !content.IsStructureSound() ? "The structure of the file is damaged." : null;
+            IReadOnlyList<string> changed = [];
+            if (detail is null)
+            {
+                var (rows, parts) = content.HashRows();
+                changed = ChangedParts(manifest.Parts, [schema, .. parts]);
+                detail = !AreEqual(rows, manifest.ContentHash) ? "The rows are not those that were signed."
+                    : changed.Count > 0 ? "The parts are not those that were signed."
+                    : null;
+            }
             if (detail is not null)
             {
-                return Failed(EditionStatus.ContentChanged, detail, manifest, key.Publisher) with { IsContentRead = true };
+                return Failed(EditionStatus.ContentChanged, detail, manifest, key.Publisher) with { IsContentRead = true, ChangedParts = changed };
             }
         }
         return new EditionVerification
         {
             Status = EditionStatus.Valid, Publisher = key.Publisher, Manifest = manifest, IsContentRead = !isKnown, FileHash = fileHash,
+            ManifestSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), ManifestSizeBytes = bytes.Length,
         };
     }
+
+    /// <summary>
+    /// The roles whose hash or size differs, is missing or is one too many. The names come from <see cref="EditionPartRoles"/>: a role that only
+    /// the manifest has is not repeated.
+    /// </summary>
+    private static IReadOnlyList<string> ChangedParts(IReadOnlyList<EditionPart>? signed, EditionPart[] computed)
+    {
+        if (signed is null)
+        {
+            return [];
+        }
+        var changed = computed.Where(part => !signed.Contains(part)).Select(part => part.Role).ToList();
+        // A role of the manifest that the file does not have, or a role twice.
+        foreach (var part in signed.Where(part => !computed.Any(other => other.Role == part.Role)))
+        {
+            changed.Add(Array.Find(KnownRoles, role => role == part.Role) ?? "unknown");
+        }
+        if (changed.Count == 0 && signed.Count != computed.Length)
+        {
+            changed.Add("unknown");
+        }
+        return changed;
+    }
+
+    private static readonly string[] KnownRoles =
+    [
+        EditionPartRoles.Schema, EditionPartRoles.Metadata, EditionPartRoles.Documents, EditionPartRoles.KeywordIndex, EditionPartRoles.Vectors,
+        EditionPartRoles.Graph, EditionPartRoles.Statistics, EditionPartRoles.Facts,
+    ];
 
     private static EditionVerification Failed(
         EditionStatus status, string detail, EditionManifest? manifest = null, string? publisher = null) =>

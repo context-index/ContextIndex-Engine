@@ -3171,3 +3171,51 @@ ContextIndex.Engine.Resources.GpuMemoryUsage.AvailableBytes.get -> long?
 ContextIndex.Engine.Resources.GpuMemoryBudget.GetUsage(ContextIndex.Engine.GpuAdapter! gpu) -> ContextIndex.Engine.Resources.GpuMemoryUsage!
 ContextIndex.Engine.Resources.GpuMemoryBudget.Check(ContextIndex.Engine.GpuAdapter! gpu, long requiredBytes) -> ContextIndex.Engine.Resources.GpuMemoryCheck!
 ContextIndex.Engine.Resources.GpuMemoryBudget.Reserve(ContextIndex.Engine.GpuAdapter! gpu, ContextIndex.Engine.Events.ModelKind kind, string! model, long estimatedBytes) -> ContextIndex.Engine.Resources.GpuMemoryReservation!
+const ContextIndex.Engine.Resources.ComputeBackends.Cpu = "cpu" -> string!
+const ContextIndex.Engine.Resources.ComputeBackends.Cuda = "cuda" -> string!
+const ContextIndex.Engine.Resources.ComputeBackends.DirectMl = "directml" -> string!
+const ContextIndex.Engine.Resources.ComputeBackends.Metal = "metal" -> string!
+const ContextIndex.Engine.Resources.ComputeBackends.Vulkan = "vulkan" -> string!
+const ContextIndex.Engine.Resources.ComputeDevice.ProcessorId = "cpu" -> string!
+ContextIndex.Engine.Resources.ComputeBackends
+ContextIndex.Engine.Resources.ComputeDevice
+ContextIndex.Engine.Resources.ComputeDevice.Backends.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Resources.ComputeDevice.ComputeDevice(ContextIndex.Engine.GpuAdapter? gpu, System.Collections.Generic.IReadOnlyList<string!>! backends) -> void
+ContextIndex.Engine.Resources.ComputeDevice.Gpu.get -> ContextIndex.Engine.GpuAdapter?
+ContextIndex.Engine.Resources.ComputeDevice.Id.get -> string!
+ContextIndex.Engine.Resources.ComputeDevice.MemoryBytes.get -> long?
+ContextIndex.Engine.Resources.ComputeDevice.Name.get -> string!
+ContextIndex.Engine.Resources.ComputeDeviceFit
+ContextIndex.Engine.Resources.ComputeDeviceFit.AvailableBytes.get -> long?
+ContextIndex.Engine.Resources.ComputeDeviceFit.AvailableBytes.init -> void
+ContextIndex.Engine.Resources.ComputeDeviceFit.ComputeDeviceFit(ContextIndex.Engine.Resources.ComputeDevice! Device, bool? Fits, long? AvailableBytes) -> void
+ContextIndex.Engine.Resources.ComputeDeviceFit.Deconstruct(out ContextIndex.Engine.Resources.ComputeDevice! Device, out bool? Fits, out long? AvailableBytes) -> void
+ContextIndex.Engine.Resources.ComputeDeviceFit.Device.get -> ContextIndex.Engine.Resources.ComputeDevice!
+ContextIndex.Engine.Resources.ComputeDeviceFit.Device.init -> void
+ContextIndex.Engine.Resources.ComputeDeviceFit.Fits.get -> bool?
+ContextIndex.Engine.Resources.ComputeDeviceFit.Fits.init -> void
+ContextIndex.Engine.Resources.ComputePlacement
+ContextIndex.Engine.Resources.ComputePlacement.ComputePlacement(ContextIndex.Engine.Resources.ComputeDevice! Device, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDeviceFit!>! Devices) -> void
+ContextIndex.Engine.Resources.ComputePlacement.Deconstruct(out ContextIndex.Engine.Resources.ComputeDevice! Device, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDeviceFit!>! Devices) -> void
+ContextIndex.Engine.Resources.ComputePlacement.Device.get -> ContextIndex.Engine.Resources.ComputeDevice!
+ContextIndex.Engine.Resources.ComputePlacement.Device.init -> void
+ContextIndex.Engine.Resources.ComputePlacement.Devices.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDeviceFit!>!
+ContextIndex.Engine.Resources.ComputePlacement.Devices.init -> void
+ContextIndex.Engine.Resources.ComputePlacements
+override ContextIndex.Engine.Resources.ComputeDeviceFit.Equals(object? obj) -> bool
+override ContextIndex.Engine.Resources.ComputeDeviceFit.GetHashCode() -> int
+override ContextIndex.Engine.Resources.ComputeDeviceFit.ToString() -> string!
+static ContextIndex.Engine.Resources.ComputeDeviceFit.operator !=(ContextIndex.Engine.Resources.ComputeDeviceFit? left, ContextIndex.Engine.Resources.ComputeDeviceFit? right) -> bool
+static ContextIndex.Engine.Resources.ComputeDeviceFit.operator ==(ContextIndex.Engine.Resources.ComputeDeviceFit? left, ContextIndex.Engine.Resources.ComputeDeviceFit? right) -> bool
+ContextIndex.Engine.Resources.ComputeDeviceFit.Equals(ContextIndex.Engine.Resources.ComputeDeviceFit? other) -> bool
+override ContextIndex.Engine.Resources.ComputePlacement.Equals(object? obj) -> bool
+override ContextIndex.Engine.Resources.ComputePlacement.GetHashCode() -> int
+override ContextIndex.Engine.Resources.ComputePlacement.ToString() -> string!
+static ContextIndex.Engine.Resources.ComputePlacement.operator !=(ContextIndex.Engine.Resources.ComputePlacement? left, ContextIndex.Engine.Resources.ComputePlacement? right) -> bool
+static ContextIndex.Engine.Resources.ComputePlacement.operator ==(ContextIndex.Engine.Resources.ComputePlacement? left, ContextIndex.Engine.Resources.ComputePlacement? right) -> bool
+ContextIndex.Engine.Resources.ComputePlacement.Equals(ContextIndex.Engine.Resources.ComputePlacement? other) -> bool
+static ContextIndex.Engine.Resources.ComputePlacements.Merge(params System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDevice!>![]! lists) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDevice!>!
+static ContextIndex.Engine.Resources.ComputePlacements.Place(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDevice!>! devices, long requiredBytes, ContextIndex.Engine.Resources.ResourceLimits? limits = null, ContextIndex.Engine.Resources.GpuMemoryBudget? budget = null) -> ContextIndex.Engine.Resources.ComputePlacement!
+ContextIndex.Engine.Resources.ComputeDeviceFit.<Clone>$() -> ContextIndex.Engine.Resources.ComputeDeviceFit!
+ContextIndex.Engine.Resources.ComputePlacement.<Clone>$() -> ContextIndex.Engine.Resources.ComputePlacement!
+static ContextIndex.Engine.Embeddings.VectorSpace.TryParse(string? id, out ContextIndex.Engine.Embeddings.VectorSpace? space) -> bool
