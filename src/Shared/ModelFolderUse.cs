@@ -7,6 +7,14 @@ using System.Security.Cryptography;
 
 namespace ContextIndex.Engine;
 
+/// <summary>How a file compares with what was recorded of it.</summary>
+internal enum FileMatch
+{
+    Same,
+    OtherSize,
+    OtherContent,
+}
+
 /// <summary>
 /// The use of one model in a models folder that several applications share; compiled into the packages that install and that load models.
 /// <c>.locks/use/&lt;id&gt;.lock</c> is held shared while a model is read and exclusively while an installer renames its folder. The operating
@@ -84,9 +92,14 @@ internal sealed class ModelFolderUse : IDisposable
             return false;
         }
         _open.Add(file);
-        return file.Length == sizeBytes
-            && string.Equals(await HashAsync(file, cancellationToken), sha256, StringComparison.OrdinalIgnoreCase);
+        return await CompareAsync(file, sha256, sizeBytes, cancellationToken) == FileMatch.Same;
     }
+
+    /// <summary>Compares the size of an open file and then, when it is right, its checksum.</summary>
+    public static async ValueTask<FileMatch> CompareAsync(FileStream file, string sha256, long sizeBytes, CancellationToken cancellationToken) =>
+        file.Length != sizeBytes ? FileMatch.OtherSize
+        : string.Equals(await HashAsync(file, cancellationToken), sha256, StringComparison.OrdinalIgnoreCase) ? FileMatch.Same
+        : FileMatch.OtherContent;
 
     /// <summary>Opens a file that was verified before, compares only its size, and keeps it open.</summary>
     public bool AddUnread(string path, long sizeBytes)
@@ -132,7 +145,7 @@ internal sealed class ModelFolderUse : IDisposable
         : exception.HResult is 11 or 35;
 
     // Readers are welcome; on Windows nobody can write, replace, delete or move the file while it is open.
-    private static FileStream Open(string path) => new(path, new FileStreamOptions
+    public static FileStream Open(string path) => new(path, new FileStreamOptions
     {
         Mode = FileMode.Open, Access = FileAccess.Read, Share = FileShare.Read, BufferSize = 0, Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
     });

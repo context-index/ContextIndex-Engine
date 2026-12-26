@@ -13,6 +13,7 @@ namespace ContextIndex.Engine.Embeddings.Onnx;
 /// <see cref="OnnxEmbeddingProvider"/> computes, from token ids. Prefixes, batches, memory and priority belong to the caller.
 /// </summary>
 /// <remarks>
+/// A new session compares nothing. An application that keeps the vectors in an index guards it with <see cref="ApplyVectorPolicyAsync"/>.
 /// Every member is safe to use from several threads. On a device that allows one inference at a time
 /// (<see cref="IExecutionProviderModule.AllowsConcurrentRuns"/>) they wait for each other; for more, open several sessions, each with its own
 /// copy of the weights.
@@ -25,6 +26,7 @@ public sealed class OnnxEmbeddingSession : IDisposable
     private readonly Lock _gate = new();
     private int _calls;
     private bool _disposed;
+    private volatile EmbeddingDeviceStatus? _vectorStatus;
 
     private OnnxEmbeddingSession(OnnxEmbeddingModel model, IExecutionProviderModule device, ModelSession session, IEmbeddingTokenizer tokenizer)
     {
@@ -53,6 +55,12 @@ public sealed class OnnxEmbeddingSession : IDisposable
     /// one stored with the vectors of the probe texts, the application checks the device again (<see cref="CheckDevice"/>).
     /// </summary>
     public EmbeddingProbeIdentity ProbeIdentity { get; }
+
+    /// <summary>
+    /// The result of the last <see cref="ApplyVectorPolicyAsync"/>: the similarity, the decision that <see cref="Run"/> and
+    /// <see cref="RunQueries"/> follow, and the state. Null when it was never called: the session then computes everything.
+    /// </summary>
+    public EmbeddingDeviceStatus? VectorStatus => _vectorStatus;
 
     /// <summary>Held by the inference that runs; null on a device that runs several at the same time.</summary>
     internal SemaphoreSlim? Turn { get; }
@@ -113,6 +121,76 @@ public sealed class OnnxEmbeddingSession : IDisposable
     }
 
     /// <summary>
+    /// Compares the vectors of this device with those an index was built with, or with those of the device it replaces, asks the policy and
+    /// from then on keeps its decision: with <see cref="DeviceVectorDecision.Refuse"/> <see cref="Run"/> and <see cref="RunQueries"/> fail, with
+    /// <see cref="DeviceVectorDecision.QueriesOnly"/> only <see cref="Run"/> fails. With <see cref="DeviceVectorDecision.UseAndMark"/> both
+    /// compute, and the application marks the passages. The session never changes its device: to switch, open a session on another one and
+    /// guard it too. The vectors are compared as <see cref="OnnxEmbeddingProvider"/> compares them.
+    /// </summary>
+    /// <remarks>
+    /// While the first call runs, and after it fails or is cancelled, the session refuses. It can be called again at any time, for example
+    /// after a driver reset; a cancelled later call keeps the earlier decision, a failed one refuses.
+    /// </remarks>
+    /// <param name="stored">
+    /// The vectors of the probe texts, as <see cref="ComputeProbes"/> returns them: those stored with the index under
+    /// <see cref="EmbeddingProbes.KeyFor"/>, or those of the session of the lost device.
+    /// </param>
+    /// <param name="policy">Decides. Null: <see cref="DeviceVectorPolicies.Default"/>. An exception of it counts as refused.</param>
+    /// <param name="reference">What <paramref name="stored"/> is; the policy gets it.</param>
+    /// <param name="cancellationToken">Stops the inferences and the policy.</param>
+    /// <returns>The new <see cref="VectorStatus"/>. A refused device is no exception here.</returns>
+    /// <exception cref="ArgumentException">There is no stored vector, or <paramref name="reference"/> is not known.</exception>
+    /// <exception cref="EmbeddingException">The inferences failed, with the codes of <see cref="ComputeProbes"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed before the call.</exception>
+    public async Task<EmbeddingDeviceStatus> ApplyVectorPolicyAsync(
+        IReadOnlyList<ReadOnlyMemory<float>> stored, IDeviceVectorPolicy? policy = null,
+        DeviceVectorReference reference = DeviceVectorReference.Stored, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        ReadOnlyMemory<float>[] expected = [.. stored];
+        if (expected.Length == 0)
+        {
+            throw new ArgumentException("There is no vector to compare with.", nameof(stored));
+        }
+        if (!Enum.IsDefined(reference))
+        {
+            throw new ArgumentOutOfRangeException(nameof(reference), reference, "Unknown kind of vectors.");
+        }
+
+        Enter();
+        try
+        {
+            var refused = new EmbeddingDeviceStatus(DeviceId, EmbeddingDeviceState.Inconsistent)
+            {
+                Reference = reference, Decision = DeviceVectorDecision.Refuse, Error = EngineMessageCodes.EmbeddingDeviceMismatch,
+            };
+            // Before the first decision nothing may be computed for the index.
+            Interlocked.CompareExchange(ref _vectorStatus, refused, null);
+            try
+            {
+                var current = await Task.Run(() => Probes(cancellationToken), cancellationToken);
+                var status = await OnnxEmbeddingProvider.CompareAsync(
+                    policy ?? DeviceVectorPolicies.Default, Model.Space.Id, new EmbeddingDeviceStatus(DeviceId, EmbeddingDeviceState.Active),
+                    current is null ? 0 : EmbeddingProbes.Compare(expected, current), reference, cancellationToken);
+                if (status.Decision == DeviceVectorDecision.Refuse)
+                {
+                    status = status with { State = EmbeddingDeviceState.Inconsistent, Error = EngineMessageCodes.EmbeddingDeviceMismatch };
+                }
+                return _vectorStatus = status;
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                _vectorStatus = refused;
+                throw;
+            }
+        }
+        finally
+        {
+            Leave();
+        }
+    }
+
+    /// <summary>
     /// One inference over texts of any length, padded to the same one. The results have the order of the texts; null stands for a vector that
     /// cannot be used, because it is all zero or not finite.
     /// </summary>
@@ -131,9 +209,30 @@ public sealed class OnnxEmbeddingSession : IDisposable
     /// <exception cref="EmbeddingException">
     /// <see cref="EngineMessageCodes.EmbeddingTextFailed"/>: the inference failed, and with it all its texts. The inner exception has the cause.
     /// The session stays usable; tried alone, only the texts that cause it fail.
+    /// <see cref="EngineMessageCodes.EmbeddingDeviceMismatch"/>: <see cref="VectorStatus"/> says <see cref="DeviceVectorDecision.Refuse"/> or
+    /// <see cref="DeviceVectorDecision.QueriesOnly"/>; the texts of this method count as passages.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The session was disposed before the call.</exception>
-    public float[]?[] Run(IReadOnlyList<int[]> texts, int paddedLength, CancellationToken cancellationToken = default)
+    public float[]?[] Run(IReadOnlyList<int[]> texts, int paddedLength, CancellationToken cancellationToken = default) =>
+        RunFor(EmbeddingPurpose.Passage, texts, paddedLength, cancellationToken);
+
+    /// <summary>
+    /// <see cref="Run"/> for queries, whose vectors the application does not put into the index: also a device with
+    /// <see cref="DeviceVectorDecision.QueriesOnly"/> computes them.
+    /// </summary>
+    /// <param name="texts">As for <see cref="Run"/>.</param>
+    /// <param name="paddedLength">As for <see cref="Run"/>.</param>
+    /// <param name="cancellationToken">Stops the inference, or the wait for the one before it.</param>
+    /// <exception cref="ArgumentException">As for <see cref="Run"/>.</exception>
+    /// <exception cref="EmbeddingException">
+    /// <see cref="EngineMessageCodes.EmbeddingTextFailed"/> as for <see cref="Run"/>; <see cref="EngineMessageCodes.EmbeddingDeviceMismatch"/>:
+    /// <see cref="VectorStatus"/> says <see cref="DeviceVectorDecision.Refuse"/>.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed before the call.</exception>
+    public float[]?[] RunQueries(IReadOnlyList<int[]> texts, int paddedLength, CancellationToken cancellationToken = default) =>
+        RunFor(EmbeddingPurpose.Query, texts, paddedLength, cancellationToken);
+
+    private float[]?[] RunFor(EmbeddingPurpose purpose, IReadOnlyList<int[]> texts, int paddedLength, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(texts);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(paddedLength);
@@ -151,6 +250,11 @@ public sealed class OnnxEmbeddingSession : IDisposable
         Enter();
         try
         {
+            if (_vectorStatus is { } status && (status.Decision == DeviceVectorDecision.Refuse
+                || status.Decision == DeviceVectorDecision.QueriesOnly && purpose == EmbeddingPurpose.Passage))
+            {
+                throw new EmbeddingException(OnnxEmbeddingProvider.Mismatch(status));
+            }
             return Infer(batch, paddedLength, cancellationToken);
         }
         finally
@@ -179,33 +283,38 @@ public sealed class OnnxEmbeddingSession : IDisposable
         Enter();
         try
         {
-            var encoded = EmbeddingProbes.Encode(_tokenizer, Model.MaxInputTokens, storedOnly: true);
-            if (!encoded.Comparable)
-            {
-                return null;
-            }
-            var probes = new List<ReadOnlyMemory<float>>();
-            foreach (var place in encoded.Stored)
-            {
-                if (place is not { } index)
-                {
-                    probes.Add(new float[Model.Space.Dimensions]);
-                    continue;
-                }
-                var probe = encoded.Texts[index];
-                // Alone and without padding, as the provider does.
-                if (Infer([probe], probe.Length, cancellationToken)[0] is not { } vector)
-                {
-                    return null;
-                }
-                probes.Add(vector);
-            }
-            return probes.AsReadOnly();
+            return Probes(cancellationToken);
         }
         finally
         {
             Leave();
         }
+    }
+
+    private IReadOnlyList<ReadOnlyMemory<float>>? Probes(CancellationToken cancellationToken)
+    {
+        var encoded = EmbeddingProbes.Encode(_tokenizer, Model.MaxInputTokens, storedOnly: true);
+        if (!encoded.Comparable)
+        {
+            return null;
+        }
+        var probes = new List<ReadOnlyMemory<float>>();
+        foreach (var place in encoded.Stored)
+        {
+            if (place is not { } index)
+            {
+                probes.Add(new float[Model.Space.Dimensions]);
+                continue;
+            }
+            var probe = encoded.Texts[index];
+            // Alone and without padding, as the provider does.
+            if (Infer([probe], probe.Length, cancellationToken)[0] is not { } vector)
+            {
+                return null;
+            }
+            probes.Add(vector);
+        }
+        return probes.AsReadOnly();
     }
 
     /// <summary>

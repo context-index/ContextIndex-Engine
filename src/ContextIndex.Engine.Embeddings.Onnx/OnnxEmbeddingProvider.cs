@@ -789,7 +789,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                                 ? 0 : StoredCosine(imported!.Vectors, RunProbes(session, importedTexts, cancellationToken)),
                             _ => MinCosine(lost!.Reference, vectors),
                         };
-                        status = await CompareAsync(status, cosine, comparison, cancellationToken);
+                        status = await CompareAsync(_options.DeviceVectors, Space.Id, status, cosine, comparison, cancellationToken);
                         if (status.Decision != DeviceVectorDecision.Use)
                         {
                             // A pool computes passages only, and one that has a device that fits takes no other kind.
@@ -1014,18 +1014,18 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             Error = exception is EmbeddingException engineError ? engineError.ErrorCode : exception.GetType().Name,
         };
 
-    private static EngineMessage Mismatch(EmbeddingDeviceStatus status) => EngineMessage.Create(
+    internal static EngineMessage Mismatch(EmbeddingDeviceStatus status) => EngineMessage.Create(
         EngineMessageCodes.EmbeddingDeviceMismatch, ("Device", status.DeviceId), ("Cosine", Math.Round(status.StoredCosine ?? 0, 4)));
 
     /// <summary>The status with the comparison of the device and the decision of the policy.</summary>
-    private async ValueTask<EmbeddingDeviceStatus> CompareAsync(
-        EmbeddingDeviceStatus status, double cosine, DeviceVectorReference reference, CancellationToken cancellationToken)
+    internal static async ValueTask<EmbeddingDeviceStatus> CompareAsync(
+        IDeviceVectorPolicy policy, string spaceId, EmbeddingDeviceStatus status, double cosine, DeviceVectorReference reference,
+        CancellationToken cancellationToken)
     {
         DeviceVectorDecision decision;
         try
         {
-            decision = await _options.DeviceVectors.DecideAsync(
-                new DeviceVectorComparison(status.DeviceId, Space.Id, cosine, reference), cancellationToken);
+            decision = await policy.DecideAsync(new DeviceVectorComparison(status.DeviceId, spaceId, cosine, reference), cancellationToken);
         }
         catch (Exception)
         {

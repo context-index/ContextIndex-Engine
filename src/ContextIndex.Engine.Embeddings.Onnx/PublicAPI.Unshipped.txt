@@ -617,3 +617,14 @@ override ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.ToString() -> 
 static ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.operator !=(ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace? left, ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace.operator ==(ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace? left, ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMlAdapterPlaces() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.DirectMlAdapterPlace!>!
+ContextIndex.Engine.Embeddings.Onnx.ModelFileCheck
+ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult
+ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult.InvalidRecord = 1 -> ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult
+ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult.Missing = 2 -> ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult
+ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult.Valid = 0 -> ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult
+ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult.WrongChecksum = 4 -> ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult
+ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult.WrongSize = 3 -> ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult
+static ContextIndex.Engine.Embeddings.Onnx.ModelFileCheck.CheckAsync(string! folder, ContextIndex.Engine.Embeddings.Onnx.ModelFileRecord! record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.Onnx.ModelFileCheckResult>
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.ApplyVectorPolicyAsync(System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<float>>! stored, ContextIndex.Engine.Embeddings.IDeviceVectorPolicy? policy = null, ContextIndex.Engine.Embeddings.DeviceVectorReference reference = ContextIndex.Engine.Embeddings.DeviceVectorReference.Stored, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus!>!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.RunQueries(System.Collections.Generic.IReadOnlyList<int[]!>! texts, int paddedLength, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> float[]?[]!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.VectorStatus.get -> ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus?
