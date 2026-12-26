@@ -65,6 +65,17 @@ public sealed class GpuTests
         Assert.Equal(card.Id, chip.Id);
     }
 
+    [Fact]
+    public void Compute_devices_say_their_backend_and_have_the_ids_of_the_adapters()
+    {
+        var listed = LlamaCppGpus.ComputeDevices([Cpu, Amd with { Name = "MTL1" }, Nvidia], Hardware);
+        var discrete = LlamaCppGpus.List([Nvidia], Hardware)[0].Adapter.Id;
+        var integrated = LlamaCppGpus.List([Amd], Hardware)[0].Adapter.Id;
+        // The discrete card first, the processor last.
+        Assert.Equal([discrete, integrated, "cpu"], listed.Select(device => device.Id));
+        Assert.Equal(["vulkan", "metal", "cpu"], listed.SelectMany(device => device.Backends));
+    }
+
     [Theory]
     [InlineData("load_tensors:      Vulkan0 model buffer size =   373.50 MiB\n", 391643136L)]
     [InlineData("load_tensors: Vulkan0_Mapped model buffer size =     1.00 MiB", 1048576L)]

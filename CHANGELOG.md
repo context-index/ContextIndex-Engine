@@ -14,6 +14,9 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Devices and placement (`ContextIndex.Engine.Abstractions`): `ComputeDevice`, `ComputePlacements.Merge` and `Place` give one list of the
+  processor and the GPUs and say where a model of a given size fits, with the limits and the GPU memory budget. The devices come from
+  `ExecutionProviders.ListComputeDevices` and `LlamaCppGpus.ListComputeDevices`; how the loaders choose is unchanged.
 - Models copied by hand (`ContextIndex.Engine.Models`): `ModelInstaller.ListUnrecordedModelsAsync` finds folders with GGUF or ONNX files and no
   record, `VerifyAsync` returns the SHA-256 of every file and compares it with the catalog or the record, and `IdentifyFileAsync` says which
   catalog file a loose file is. Folders and record ids that differ from the model id only in capitals are found, also by `FolderModelSource`.
