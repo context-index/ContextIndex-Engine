@@ -67,7 +67,7 @@ public sealed record HuggingFaceFileList(string Repository, string Revision, IRe
 public sealed record HuggingFaceRepository(string Id, string Revision, string? Licence, bool RequiresAccess);
 
 /// <summary>
-/// Lists and downloads files of Hugging Face repositories. As an <see cref="IModelSource"/> it delivers the files a
+/// Searches models, and lists and downloads files of Hugging Face repositories. As an <see cref="IModelSource"/> it delivers the files a
 /// <see cref="ModelManifest"/> pins. It connects only when the host calls it.
 /// </summary>
 public sealed partial class HuggingFaceClient : IModelSource
@@ -194,7 +194,7 @@ public sealed partial class HuggingFaceClient : IModelSource
             throw new ArgumentException("A path is relative, has / between its parts and only names every platform allows.", nameof(path));
         }
         ArgumentOutOfRangeException.ThrowIfLessThan(maxBytes, 1);
-        var (content, _) = await GetAsync(FileAddress(repository, revision, path), maxBytes, path, cancellationToken);
+        var (content, _) = await GetAsync(FileAddress(repository, revision, path), maxBytes, path, paged: false, cancellationToken);
         return content;
     }
 
@@ -269,10 +269,15 @@ public sealed partial class HuggingFaceClient : IModelSource
 
     private async ValueTask<(JsonDocument Document, Uri? Next)> GetJsonAsync(Uri address, CancellationToken cancellationToken)
     {
-        var (content, next) = await GetAsync(address, MaxMetadataBytes, null, cancellationToken);
+        var (content, next) = await GetAsync(address, MaxMetadataBytes, null, paged: true, cancellationToken);
+        return (Parse(content), next);
+    }
+
+    private static JsonDocument Parse(byte[] content)
+    {
         try
         {
-            return (JsonDocument.Parse(content), next);
+            return JsonDocument.Parse(content);
         }
         catch (JsonException exception)
         {
@@ -284,8 +289,10 @@ public sealed partial class HuggingFaceClient : IModelSource
     /// <param name="address">Where to ask.</param>
     /// <param name="maxBytes">A larger answer fails.</param>
     /// <param name="file">The path of the file that is asked for; null for data of the server.</param>
+    /// <param name="paged">True: the address of the next page is read. A mirror may name the one of Hugging Face, which is refused.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
-    private async ValueTask<(byte[] Content, Uri? Next)> GetAsync(Uri address, int maxBytes, string? file, CancellationToken cancellationToken)
+    private async ValueTask<(byte[] Content, Uri? Next)> GetAsync(
+        Uri address, int maxBytes, string? file, bool paged, CancellationToken cancellationToken)
     {
         using var time = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         time.CancelAfter(_options.ListTimeout);
@@ -313,7 +320,7 @@ public sealed partial class HuggingFaceClient : IModelSource
                 }
                 content.Write(buffer, 0, read);
             }
-            return (content.ToArray(), NextPage(response, address));
+            return (content.ToArray(), paged ? NextPage(response, address) : null);
         }
         catch (IOException exception)
         {

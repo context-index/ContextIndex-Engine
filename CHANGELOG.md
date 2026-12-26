@@ -14,6 +14,9 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Model search on Hugging Face (`ContextIndex.Engine.Models`): `HuggingFaceClient.SearchModelsAsync` finds chat models (GGUF) or embedding and ONNX
+  models and returns typed hits (`HuggingFaceModelHit`: licence, languages, base models, parameter count, weight size, quantizations, precisions,
+  files, access restriction), with the same rules for the address, mirrors, redirects and the access token as a download.
 - Scheduling for sources that are not folders: `RunScheduler.NotifyChanged` (debounced and approved like a folder change) and a change probe per
   collection (`CollectionSchedule.ChangeProbe` with `ProbeInterval`, `IChangeProbe`, `ChangeStamp`), whose unchanged stamp starts no rescan.
 - `CollectionSchedule.RescanFromRunStart` counts `RescanInterval` from the start of the last run; the default is still its end.

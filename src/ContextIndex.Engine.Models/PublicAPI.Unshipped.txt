@@ -402,3 +402,73 @@ static ContextIndex.Engine.Models.InstalledModelEntry.operator !=(ContextIndex.E
 static ContextIndex.Engine.Models.InstalledModelEntry.operator ==(ContextIndex.Engine.Models.InstalledModelEntry? left, ContextIndex.Engine.Models.InstalledModelEntry? right) -> bool
 static ContextIndex.Engine.Models.PartialModelDownload.operator !=(ContextIndex.Engine.Models.PartialModelDownload? left, ContextIndex.Engine.Models.PartialModelDownload? right) -> bool
 static ContextIndex.Engine.Models.PartialModelDownload.operator ==(ContextIndex.Engine.Models.PartialModelDownload? left, ContextIndex.Engine.Models.PartialModelDownload? right) -> bool
+ContextIndex.Engine.Models.HuggingFaceClient.SearchModelsAsync(string! text, ContextIndex.Engine.Models.HuggingFaceModelKind kind, string? language = null, ContextIndex.Engine.Models.HuggingFaceModelSort sort = ContextIndex.Engine.Models.HuggingFaceModelSort.Downloads, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.HuggingFaceModelHit!>!>!
+ContextIndex.Engine.Models.HuggingFaceModelFile
+ContextIndex.Engine.Models.HuggingFaceModelFile.<Clone>$() -> ContextIndex.Engine.Models.HuggingFaceModelFile!
+ContextIndex.Engine.Models.HuggingFaceModelFile.Deconstruct(out string! Path, out long? SizeBytes) -> void
+ContextIndex.Engine.Models.HuggingFaceModelFile.Equals(ContextIndex.Engine.Models.HuggingFaceModelFile? other) -> bool
+ContextIndex.Engine.Models.HuggingFaceModelFile.HuggingFaceModelFile(string! Path, long? SizeBytes) -> void
+ContextIndex.Engine.Models.HuggingFaceModelFile.Path.get -> string!
+ContextIndex.Engine.Models.HuggingFaceModelFile.Path.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelFile.SizeBytes.get -> long?
+ContextIndex.Engine.Models.HuggingFaceModelFile.SizeBytes.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit
+ContextIndex.Engine.Models.HuggingFaceModelHit.<Clone>$() -> ContextIndex.Engine.Models.HuggingFaceModelHit!
+ContextIndex.Engine.Models.HuggingFaceModelHit.Architecture.get -> string?
+ContextIndex.Engine.Models.HuggingFaceModelHit.Architecture.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.BaseModels.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.HuggingFaceModelHit.BaseModels.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.ContextTokens.get -> long?
+ContextIndex.Engine.Models.HuggingFaceModelHit.ContextTokens.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.Downloads.get -> long
+ContextIndex.Engine.Models.HuggingFaceModelHit.Downloads.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.Equals(ContextIndex.Engine.Models.HuggingFaceModelHit? other) -> bool
+ContextIndex.Engine.Models.HuggingFaceModelHit.Files.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.HuggingFaceModelFile!>!
+ContextIndex.Engine.Models.HuggingFaceModelHit.Files.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.HuggingFaceModelHit() -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.Id.get -> string!
+ContextIndex.Engine.Models.HuggingFaceModelHit.Id.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.Languages.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.HuggingFaceModelHit.Languages.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.LastModified.get -> System.DateTimeOffset?
+ContextIndex.Engine.Models.HuggingFaceModelHit.LastModified.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.LibraryName.get -> string?
+ContextIndex.Engine.Models.HuggingFaceModelHit.LibraryName.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.Licence.get -> string?
+ContextIndex.Engine.Models.HuggingFaceModelHit.Licence.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.Likes.get -> long
+ContextIndex.Engine.Models.HuggingFaceModelHit.Likes.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.ParameterCount.get -> long?
+ContextIndex.Engine.Models.HuggingFaceModelHit.ParameterCount.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.PipelineTag.get -> string?
+ContextIndex.Engine.Models.HuggingFaceModelHit.PipelineTag.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.Precisions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.HuggingFaceModelHit.Precisions.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.Quantizations.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.HuggingFaceModelHit.Quantizations.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.RequiresAccess.get -> bool
+ContextIndex.Engine.Models.HuggingFaceModelHit.RequiresAccess.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.Revision.get -> string?
+ContextIndex.Engine.Models.HuggingFaceModelHit.Revision.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.Tags.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.HuggingFaceModelHit.Tags.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelHit.WeightsBytes.get -> long?
+ContextIndex.Engine.Models.HuggingFaceModelHit.WeightsBytes.init -> void
+ContextIndex.Engine.Models.HuggingFaceModelKind
+ContextIndex.Engine.Models.HuggingFaceModelKind.Chat = 0 -> ContextIndex.Engine.Models.HuggingFaceModelKind
+ContextIndex.Engine.Models.HuggingFaceModelKind.Embedding = 1 -> ContextIndex.Engine.Models.HuggingFaceModelKind
+ContextIndex.Engine.Models.HuggingFaceModelSort
+ContextIndex.Engine.Models.HuggingFaceModelSort.Downloads = 0 -> ContextIndex.Engine.Models.HuggingFaceModelSort
+ContextIndex.Engine.Models.HuggingFaceModelSort.LastModified = 2 -> ContextIndex.Engine.Models.HuggingFaceModelSort
+ContextIndex.Engine.Models.HuggingFaceModelSort.Likes = 1 -> ContextIndex.Engine.Models.HuggingFaceModelSort
+ContextIndex.Engine.Models.HuggingFaceModelSort.Trending = 3 -> ContextIndex.Engine.Models.HuggingFaceModelSort
+override ContextIndex.Engine.Models.HuggingFaceModelFile.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.HuggingFaceModelFile.GetHashCode() -> int
+override ContextIndex.Engine.Models.HuggingFaceModelFile.ToString() -> string!
+override ContextIndex.Engine.Models.HuggingFaceModelHit.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.HuggingFaceModelHit.GetHashCode() -> int
+override ContextIndex.Engine.Models.HuggingFaceModelHit.ToString() -> string!
+static ContextIndex.Engine.Models.HuggingFaceModelFile.operator !=(ContextIndex.Engine.Models.HuggingFaceModelFile? left, ContextIndex.Engine.Models.HuggingFaceModelFile? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceModelFile.operator ==(ContextIndex.Engine.Models.HuggingFaceModelFile? left, ContextIndex.Engine.Models.HuggingFaceModelFile? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceModelHit.operator !=(ContextIndex.Engine.Models.HuggingFaceModelHit? left, ContextIndex.Engine.Models.HuggingFaceModelHit? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceModelHit.operator ==(ContextIndex.Engine.Models.HuggingFaceModelHit? left, ContextIndex.Engine.Models.HuggingFaceModelHit? right) -> bool

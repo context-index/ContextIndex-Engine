@@ -51,7 +51,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; `ImageAttachmentAnalyzer`: format, width, height and size of PNG, JPEG, GIF, WebP and BMP pictures from their headers | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
-| `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (data of a repository, file lists and downloads) | none |
+| `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (model search, data of a repository, file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `DirectMlLibrary` (which `DirectML.dll` is used), `IModelGraphSource` (a graph per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds, comparisons of devices and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
@@ -1827,6 +1827,19 @@ HuggingFaceFileList files = await client.ListFilesAsync(repository.Id, repositor
 is stated. With `RequiresAccess` the files need an account that was let in; without a token of such an account, they fail with
 `ModelDownloadDenied`. What the files say about an embedding model: "Models of your own" above. `ReadFileAsync` keeps the file in memory and refuses one above `maxBytes`. Its content is data of a stranger, and small files have no
 checksum. Both calls have the time of `HuggingFaceOptions.ListTimeout`.
+
+**Search.** `SearchModelsAsync` finds models on Hugging Face:
+
+```csharp
+IReadOnlyList<HuggingFaceModelHit> hits = await client.SearchModelsAsync(
+    "qwen", HuggingFaceModelKind.Chat, language: "de", HuggingFaceModelSort.Downloads, ct);
+var small = hits.Where(hit => hit.ParameterCount < 5_000_000_000 && hit.Licence == "apache-2.0" && hit.Quantizations.Contains("Q4_K_M"));
+```
+
+A chat search is one request for GGUF models; an embedding search is three (the pipelines `feature-extraction` and `sentence-similarity`, and
+ONNX files), merged in the chosen order. Each request returns at most 100 models; there are no further pages. Filtering is the application's
+job. The search of Hugging Face names the files but not their sizes: `WeightsBytes` is what it read from one GGUF file or the safetensors files,
+and `ListFilesAsync` gives the size of each file of a chosen model.
 
 **Network.** Only `HuggingFaceClient` uses it, and only when it is called. It needs HTTPS and follows redirects to
 `AllowedDownloadHosts` only. The access token is sent to the base address only and appears in no message; to a base address that is not
