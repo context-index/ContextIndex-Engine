@@ -56,6 +56,9 @@ public sealed class PostgreSqlEditionExportTests : IAsyncDisposable
             [new EditionCollection("c", 3, 4), new EditionCollection("r", 1, 1)],
             verification.Manifest!.Collections);
         Assert.Equal(4, verification.Manifest.Vectors);
+        var model = Assert.Single(verification.Manifest.EmbeddingModels!);
+        Assert.Equal(("m", 3, 4L), (model.Id, model.Dimensions, model.Vectors));
+        Assert.Equal(["c", "r"], model.Collections);
 
         await using var sqlite = new SqliteIndexStore(edition);
         var info = await sqlite.OpenAsync(StoreOpenMode.ReadOnly, cancellationToken: Ct);

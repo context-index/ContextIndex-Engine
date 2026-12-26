@@ -95,6 +95,9 @@ revision includes them.
 | E9 | 3.3 | A revoked key invalidates all its editions, also older ones. The date in an edition comes from the holder of the key. For a normal change of keys there is `SignedUntil`. |
 | E10 | 3.3 | Opening an edition checks only its schema and does not verify it. A full check reads the whole file; the host decides when, and what an unsigned file means for it. |
 | E11 | 3.3 | `Unsigned` is the default value of `EditionStatus`, so a status nobody set is never `Valid`. |
+| E12 | 3.3 | `VerifyAndHoldAsync` maps the one handle it opened into memory, and both the check and the store read that mapping with `sqlite3_deserialize`. SQLite cannot take a .NET file handle, and a second open by path can reach another file. On Windows the handle also forbids writing into the file while it is held; Linux and macOS have no such lock, so the folder rights protect against that. An error of the medium while a mapped page is read ends the process, so a file on a drive that can vanish should be copied first. |
+| E13 | 3.3 | The order of editions is the signed `CreatedAt`, not a new number: it is in every edition that exists, and the format does not change (an older engine refuses a manifest with a field it does not know). It trusts the clock of the publisher. A publisher whose clock ran ahead makes the reader allow one downgrade. |
+| E14 | 3.3 | The newest accepted date lies in the meta values of a writable store of the host, under a hash of an identity the host chooses. It is not in the edition, which is exchanged, and not in a further file. The identity does not come from the edition or the key, so neither another name nor an older key starts a new history. |
 
 ## 2026-12-23: facts of a document (`docs/proposals/FACTS.md`)
 

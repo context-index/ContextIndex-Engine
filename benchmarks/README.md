@@ -50,6 +50,8 @@ the extension `vector`. The measurements leave schemas with the prefix `benchmar
 | (alone) | `facts [<facts> [<collections>]]` | the same documents written in SQLite with and without facts, the sizes of the files, and queries and walks for facts; prints a table (`docs/MEASUREMENTS.md`) |
 | (alone) | `facts-runs [<documents>]` | index runs with and without an extractor of facts: the first one, one with nothing changed, one with a new version; prints a table |
 | (alone) | `postgres-collections [<collections> [<documents> [<repetitions>]]]` | many collections written in one PostgreSQL schema one after the other and at the same time, and in a schema each; prints a table (`docs/MEASUREMENTS.md`) |
+| (alone) | `upgrade-prepare-sqlite <fixture> <file> <MB>`, then `upgrade-sqlite <file> [<cancel after s>]` | a large index of an older layout from `OldFormats/preview6.db` or `v1.db` of the SQLite tests, then what its upgrade costs (`docs/design/STORE-MIGRATION-POLICY.md`) |
+| (alone) | `upgrade-prepare-postgres <fixture> <MB>`, then `upgrade-postgres [<cancel after s>]` | the same from `OldFormats/preview5.sql` of the PostgreSQL tests, in the schema `benchmark_upgrade`; needs a superuser of a local server for the sizes and the server memory |
 
 Every repetition is a new process, so its peak memory is its own. The columns of the CSV files are `case, scale, repetition, metric, value, unit, note`;
 MB is 1,048,576 bytes. `other_processor_load_before` is how busy the processors were with other programs just before the measurement.

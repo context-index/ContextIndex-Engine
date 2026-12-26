@@ -113,12 +113,11 @@ other system languages and time zones were not tried.
 
 ## Not tested
 
-- **macOS**, on ARM64 and on Intel: nothing has run. The file connector has its own code for macOS.
-- **Linux ARM64** on a real processor, and every native library there.
-- **Windows ARM64**: nothing has run.
+The container runs and the findings above did not cover the points below. What CI runs on all six platforms today is in
+[PLATFORMS.md](PLATFORMS.md), "Tested or only expected".
+
 - Other Linux distributions than Ubuntu 26.04, also older ones with the lowest glibc of the libraries, and Alpine (musl).
 - Graphics processors on Linux (CUDA, Vulkan, ONNX Runtime providers).
-- The tests in a Release build on Linux, and the CI workflows on Linux.
 - The script to its end on Windows with Docker Desktop. The results above come from Docker in an Ubuntu system under WSL 2. With Docker Desktop the
   script started and built, but the computer had too little free memory and the run was stopped.
 - PDF files printed with Windows fonts on Linux. The PDF files of the corpus that are in the repository are read there.

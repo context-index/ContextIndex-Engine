@@ -42,7 +42,7 @@ it needs and all third-party packages for every platform); both come from the ta
 
 | Package | Target frameworks | Content | Third-party dependencies |
 |---|---|---|---|
-| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, `IndexRunMonitor` (the live progress of a run, see [Watching a run](#watching-a-run)), the source connector contracts (`ISourceConnector`, and `IPagedSourceConnector` for [sources page by page](#sources-page-by-page)), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the ports for conversations `IConversationStore` and `IManagedConversationStore` | none |
+| `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, `IndexRunMonitor` (the live progress of a run, see [Watching a run](#watching-a-run)), the compute devices of a machine and the choice of one for a model ([Listing devices](#listing-devices-and-choosing-one-for-a-model)), the source connector contracts (`ISourceConnector`, and `IPagedSourceConnector` for [sources page by page](#sources-page-by-page)), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the ports for conversations `IConversationStore` and `IManagedConversationStore` | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `FileWriteLease` (one run per collection across processes), `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
@@ -1153,6 +1153,36 @@ integrated GPU (`GpuAdapter.Kind`), llama.cpp itself reports all the memory it c
 is part of the id. Both take part in the equality of the record, so compare cards by `Id`.
 
 The id is the same on every start of the machine. It contains no serial number, but it can recognise a machine: keep it local.
+
+## Listing devices and choosing one for a model
+
+Embeddings and chat name a graphics adapter the same way (`GpuAdapter.Id`), so one list and one choice serve both. `ContextIndex.Engine.Resources`
+in `Abstractions` has them; each package that computes lists its own devices:
+
+| List | Devices | Notes |
+|---|---|---|
+| `ExecutionProviders.ListComputeDevices()` (ONNX embeddings) | the processor; on Windows the adapters of DirectML | loads no library. CUDA, WebGPU and provider libraries are not listed: the application knows them from what it ships |
+| `LlamaCppGpus.ListComputeDevices()` (local chat models) | the processor and the GPUs of the shipped llama.cpp backend (`vulkan`, `cuda`, `metal`) | loads the native library, as `LlamaCppGpus.List` does |
+
+`ComputePlacements.Merge` makes one list: a card appears once, with the backends of both.
+
+```csharp
+IReadOnlyList<ComputeDevice> devices = ComputePlacements.Merge(ExecutionProviders.ListComputeDevices(), LlamaCppGpus.ListComputeDevices());
+ChatModelMemory needed = manifest.EstimateChatMemory(contextTokens: 8192)!;     // null: the catalog does not say enough
+ComputePlacement placement = ComputePlacements.Place(devices, needed.TotalBytes, limits, gpuMemory);
+```
+
+`Place` takes the estimate of a model (`ChatModelMemory.TotalBytes`, or `GpuMemoryCheck.RequiredBytes` of
+`OnnxEmbeddingProvider.CheckGpuMemoryAsync`), the limits of the [resource budget](#resource-budget) and, when given,
+[what resident models already take](#a-gpu-memory-budget-for-several-models). It returns the first GPU the whole model is known to fit on (discrete
+ones first, integrated ones last), otherwise the processor, and for every device whether it fits and what is left. A GPU of unknown memory is not
+chosen, and whether the processor has enough memory is not checked.
+
+It is advice: nothing is loaded or reserved, and the loaders keep their own choice and fallbacks. To use it, set the device in the options:
+
+- Chat: `GpuId = placement.Device.Gpu.Id` with `GpuLayers = LlamaCppModelOptions.AllGpuLayers`, or `GpuLayers = 0` for the processor. A chat model can
+  also put only part of its layers on a GPU (limits in percent); `Place` does not look at that.
+- Embeddings: `Devices = [ExecutionProviders.DirectMlAdapter(placement.Device.Id), ExecutionProviders.Cpu]`, or `[ExecutionProviders.Cpu]`.
 
 ## The DirectML library
 
@@ -2660,6 +2690,19 @@ index, view or trigger that the engine does not write is refused. Memory is limi
 whatever the size of the file ([measurement](MEASUREMENTS.md#signed-editions)). A signed edition cannot have a text or blob above 64 MiB. Bytes
 that SQLite does not use, such as the free space of a page, are not signed, because nothing reads them.
 
+**Models and parts.** The manifest of a valid edition also says which vectors and which content it has:
+
+- `EmbeddingModels`: per model the name the vectors are stored under, their length and number, and the collections that have them. When the
+  engine embedded them, the name is a `VectorSpace.Id`, and `Space` gives the model and its revision, so a host knows what to load for a search.
+  Every model with vectors in the edition is listed, also one whose vectors a change of the model left behind. A name of the application itself
+  is listed as it is; it then has to say model and revision.
+- `Parts`: SHA-256 and size for each role of `EditionPartRoles`. An edition is one file, so a part is not a file: it is the hash over the rows
+  of the tables of that role, in the same form as the content hash, and the size is the length of that form, not the space in the file. A host
+  can compare two editions part by part, and `ChangedParts` says which part of a damaged or changed file differs.
+
+The manifest cannot contain its own hash; `ManifestSha256` and `ManifestSizeBytes` of the result give it. Both lists are null for an edition
+that an earlier version signed. An earlier version does not accept an edition with them (`SignatureInvalid`).
+
 **The fast check.** `ComputeFileHash` returns the SHA-256 of a valid file. The host keeps it in its own data and passes it as `KnownFileHash` next time.
 Key, revocation and signature are then checked as always, but the rows are not read again while the file has this hash. It is as strong as
 the place where the host keeps the hash; the full check needs no such place. Use the full check when a file arrives.
@@ -3155,7 +3198,10 @@ There is no separate meter interface: `StageMeasured`, `IndexRunFinished`, `Mode
   waiting, bytes, redirects and the error code. It contains no address and no query.
 - **Several stores.** `StoreSet` (`ContextIndex.Engine.Stores`) opens registered stores on demand, keeps a limited number open, closes idle
   ones, shares one memory limit for loaded vectors and answers one `SearchQuery` over all of them. A store that fails is listed in
-  `StoreSetSearchResult.Failures`; the others still answer. Vector hits are merged by score. Keyword hits are merged by their rank
+  `StoreSetSearchResult.Failures`; the others still answer. Vector hits of the same embedding model (the same `QueryEmbedder.Model`, for
+  example `VectorSpace.Id` with model and revision) are merged by score. Scores of different models are not comparable: each model is ranked by
+  itself and the rankings are fused by rank. `StoreSetSearchResult.VectorModels` names the models; with more than one, do not compare `VectorScore`.
+  Equal results are ordered before the page is cut ("Order of equal scores"), however fast each store answers. Keyword hits are merged by their rank
   in their store (scores of different indexes are not comparable) into one ranking: the best hit of every store, then the second ones. So
   the keyword search weighs as much as in one store, however many stores are searched. Call `UnregisterAsync` before renaming or deleting the folder of a store.
 - **Sealed editions.** `SqliteIndexStore.SealAsync` writes a compact read-only copy of an index to one new file. It opens from a file, also

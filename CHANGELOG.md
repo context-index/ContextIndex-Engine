@@ -17,6 +17,29 @@ New public API, no change of existing signatures. No index is built again.
 - A signed edition of a PostgreSQL index: `CollectionCopy.CopyAsync` (`ContextIndex.Engine`) copies collections from one store into another
   with their passages, vectors, facts, graphs and engine meta data, and `tools/ContextIndex.Engine.EditionTool` has `export-postgres`.
   The grants for a PostgreSQL role that can only read an index are in `docs/PACKAGES.md`, "PostgreSQL store".
+- Store upgrades: measured time, memory and disk space for indexes of about 1 GB, and what cancelling an upgrade or ending its process does, in
+  `docs/design/STORE-MIGRATION-POLICY.md`, with tests that cancel and kill running upgrades. No change of behaviour.
+- A signed edition names its embedding models: `EditionManifest.EmbeddingModels` has each name the vectors are stored under, its length, the
+  number of vectors and its collections; `EditionEmbeddingModel.Space` reads a `VectorSpace.Id` back into model and revision (new
+  `VectorSpace.TryParse`).
+- A signed edition has SHA-256 and size of each of its parts (`EditionManifest.Parts`, `EditionPartRoles`: schema, metadata, documents, keyword
+  index, vectors, graph, statistics, facts). The verifier compares them and names what differs (`EditionVerification.ChangedParts`); it also
+  returns SHA-256 and length of the manifest. The existing hashes stay.
+- Editions signed earlier are read as before; the two new manifest members are then null. The other direction does not work: an earlier version
+  reports an edition signed by this one as `SignatureInvalid`, because it refuses a manifest with members it does not know. Update the readers
+  before the publisher.
+- Verify and open a signed edition in one step (`ContextIndex.Engine.Store.Sqlite`): `EditionVerifier.VerifyAndHoldAsync` opens the file once,
+  checks it and keeps it for `new SqliteIndexStore(edition)`, which serves exactly the checked bytes. `VerifyAsync` followed by an open by path
+  left a gap in which the file could be exchanged.
+- A store that opens a file checks the seal again on the open connection, so a file exchanged between the two is refused before anything is
+  written to it.
+- Anti-rollback for signed editions: `EditionHistory` records in a store of the host when the newest accepted edition of an identity was signed
+  (`EditionManifest.CreatedAt`) and refuses an older one unless a downgrade is allowed. The format of editions is unchanged.
+- Search over several stores (`ContextIndex.Engine`): `StoreSetSearchResult.VectorModels` names the embedding models whose vector hits took
+  part. Hits of one model are merged by score; with several models each is ranked by itself, so their `VectorScore` values are not comparable.
+- Devices and placement (`ContextIndex.Engine.Abstractions`): `ComputeDevice`, `ComputePlacements.Merge` and `Place` give one list of the
+  processor and the GPUs and say where a model of a given size fits, with the limits and the GPU memory budget. The devices come from
+  `ExecutionProviders.ListComputeDevices` and `LlamaCppGpus.ListComputeDevices`; how the loaders choose is unchanged.
 - Models copied by hand (`ContextIndex.Engine.Models`): `ModelInstaller.ListUnrecordedModelsAsync` finds folders with GGUF or ONNX files and no
   record, `VerifyAsync` returns the SHA-256 of every file and compares it with the catalog or the record, and `IdentifyFileAsync` says which
   catalog file a loose file is. Folders and record ids that differ from the model id only in capitals are found, also by `FolderModelSource`.

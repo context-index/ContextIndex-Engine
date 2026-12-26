@@ -76,12 +76,16 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             return await OpenSnapshotReaderAsync(cancellationToken);
         }
         _mayUpgrade = policy == StoreUpgradePolicy.AllowUpgrades;
-        var exists = _openEdition is not null || File.Exists(_path);
+        var exists = _openEdition is not null || _verified || File.Exists(_path);
         if (!exists && (mode == StoreOpenMode.ReadOnly || policy == StoreUpgradePolicy.NoUpgrades))
         {
             throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaMissing));
         }
-        _sealed = _openEdition is not null || (exists && await EditionSeal.IsSealedAsync(_path, cancellationToken));
+        _sealed = _openEdition is not null || _verified || (exists && await EditionSeal.IsSealedAsync(_path, cancellationToken));
+        if (AfterSealCheck is not null)
+        {
+            await AfterSealCheck();
+        }
         _connectionString = _sealed ? await OpenEditionAsync(mode == StoreOpenMode.ReadOnly, cancellationToken) : new SqliteConnectionStringBuilder
         {
             DataSource = _path,
@@ -93,6 +97,12 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         }.ToString();
 
         await using var connection = await OpenConnectionAsync(cancellationToken);
+        // The seal was read from the path, and SQLite opened the path again: the seal of what is open now decides, before anything is written.
+        if (_image is null && await connection.ExecuteScalarAsync<long>("PRAGMA application_id;") == EditionSeal.ApplicationId != _sealed)
+        {
+            throw new StoreUnavailableException(new EngineMessage(
+                _sealed ? EngineMessageCodes.StoreNotSealed : EngineMessageCodes.StoreSealed));
+        }
         var version = await connection.ExecuteScalarAsync<long>("PRAGMA user_version;");
         string? previousInstanceId = null;
         int? upgradedFrom = null;
@@ -234,6 +244,7 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
             using var connection = new SqliteConnection(_connectionString);
             SqliteConnection.ClearPool(connection);
         }
+        _image?.Release();
         _image = null;
     }
 

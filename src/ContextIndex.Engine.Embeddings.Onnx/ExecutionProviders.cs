@@ -5,6 +5,7 @@
 
 using System.Globalization;
 using ContextIndex.Engine.Hardware;
+using ContextIndex.Engine.Resources;
 using Microsoft.ML.OnnxRuntime;
 
 namespace ContextIndex.Engine.Embeddings.Onnx;
@@ -117,6 +118,16 @@ public static class ExecutionProviders
 
     /// <summary>The GPUs DirectML can use, in their current order; empty on other systems than Windows. Software adapters are left out.</summary>
     public static IReadOnlyList<GpuAdapter> DirectMlAdapters() => [.. DxgiAdapters.List().Select(gpu => gpu.Adapter)];
+
+    /// <summary>
+    /// The devices this package can name without loading a library: the processor, and on Windows the GPUs of <see cref="DirectMlAdapters"/>.
+    /// Devices of CUDA, WebGPU and provider libraries are not listed; the application knows them from what it ships. For one list with the devices
+    /// of other packages see <see cref="ComputePlacements.Merge"/>.
+    /// </summary>
+    public static IReadOnlyList<ComputeDevice> ListComputeDevices() => ListComputeDevices(DxgiAdapters.List);
+
+    internal static IReadOnlyList<ComputeDevice> ListComputeDevices(Func<IReadOnlyList<DetectedGpu>> list) =>
+        ComputePlacements.Merge([.. list().Select(gpu => new ComputeDevice(gpu.Adapter, [ComputeBackends.DirectMl]))]);
 
     /// <summary>
     /// The adapters of <see cref="DirectMlAdapters"/> with their DXGI places, both from one reading of the list. For an application that runs

@@ -4,7 +4,9 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Buffers.Binary;
+using System.Data;
 using System.Diagnostics;
+using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
@@ -99,18 +101,81 @@ internal static class EditionSeal
 }
 
 /// <summary>
-/// A sealed edition in memory. Every connection reads the same bytes, so a connection costs no copy. Whoever uses a connection keeps
-/// the image alive until the connection is closed (<see cref="GC.KeepAlive"/>); the garbage collector then frees it.
+/// The bytes of a sealed edition that connections read through <c>sqlite3_deserialize</c>: a copy in memory (an edition from a stream), or
+/// a mapping of one open file handle (a verified edition). Every connection reads the same bytes, so a connection costs no copy and no
+/// second open by path. Whoever uses a connection keeps the image alive until the connection is closed (<see cref="GC.KeepAlive"/>).
 /// </summary>
 internal sealed class EditionImage
 {
-    private readonly byte[] _buffer;
-    private readonly int _length;
+    // Exactly one of the two is set.
+    private readonly byte[]? _buffer;
+    private readonly FileStream? _file;
+    private readonly MemoryMappedFile? _map;
+    private readonly MemoryMappedViewAccessor? _view;
+    private readonly long _length;
+
+    // Of a mapping: its owners and open connections. The file is closed and the view unmapped when the last one is gone.
+    private int _users = 1;
 
     private EditionImage(byte[] buffer, int length)
     {
         _buffer = buffer;
         _length = length;
+    }
+
+    private EditionImage(FileStream file, MemoryMappedFile map, MemoryMappedViewAccessor view, long length)
+    {
+        _file = file;
+        _map = map;
+        _view = view;
+        _length = length;
+    }
+
+    /// <summary>
+    /// Maps the open, not empty <paramref name="file"/> and takes it over: the last <see cref="Release"/> closes it. No path is opened
+    /// again, so a file that is put at the same path later is never read.
+    /// </summary>
+    public static EditionImage Map(FileStream file)
+    {
+        var length = file.Length;
+        var map = MemoryMappedFile.CreateFromFile(
+            file, mapName: null, capacity: 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: true);
+        try
+        {
+            return new EditionImage(file, map, map.CreateViewAccessor(0, length, MemoryMappedFileAccess.Read), length);
+        }
+        catch
+        {
+            map.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>One more user of the image; <see cref="Release"/> ends it. A copy in memory needs none.</summary>
+    public EditionImage Acquire()
+    {
+        if (_buffer is not null)
+        {
+            return this;
+        }
+        int users;
+        do
+        {
+            users = Volatile.Read(ref _users);
+            ObjectDisposedException.ThrowIf(users == 0, this);
+        }
+        while (Interlocked.CompareExchange(ref _users, users + 1, users) != users);
+        return this;
+    }
+
+    public void Release()
+    {
+        if (_buffer is null && Interlocked.Decrement(ref _users) == 0)
+        {
+            _view!.Dispose();
+            _map!.Dispose();
+            _file!.Dispose();
+        }
     }
 
     /// <summary>Reads the stream to its end. Fails with EditionTooLarge, or with StoreNotSealed when it is no sealed edition.</summary>
@@ -146,11 +211,25 @@ internal sealed class EditionImage
             : throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreNotSealed));
     }
 
-    /// <summary>Makes the open in-memory <paramref name="connection"/> read this image.</summary>
+    /// <summary>Makes the open in-memory <paramref name="connection"/> read this image, until the connection is closed.</summary>
     public void Attach(SqliteConnection connection)
     {
+        var address = _buffer is not null
+            ? Marshal.UnsafeAddrOfPinnedArrayElement(_buffer, 0)
+            : _view!.SafeMemoryMappedViewHandle.DangerousGetHandle() + (nint)_view.PointerOffset;
+        if (_buffer is null)
+        {
+            Acquire();
+            connection.StateChange += (_, change) =>
+            {
+                if (change.CurrentState == ConnectionState.Closed)
+                {
+                    Release();
+                }
+            };
+        }
         var result = raw.sqlite3_deserialize(
-            connection.Handle!, "main", Marshal.UnsafeAddrOfPinnedArrayElement(_buffer, 0), _length, _length, raw.SQLITE_DESERIALIZE_READONLY);
+            connection.Handle!, "main", address, _length, _length, raw.SQLITE_DESERIALIZE_READONLY);
         SqliteException.ThrowExceptionForRC(result, connection.Handle);
     }
 
