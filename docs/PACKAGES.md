@@ -81,7 +81,7 @@ without one). The first three run the contract suites of
 
 ## Pack sizes
 
-Sizes of the packages of `0.1.0-preview.5`, from `python3 scripts/pack-sizes.py artifacts/packages --write` (release step; they change
+Sizes of the packages of `0.1.0-preview.6`, from `python3 scripts/pack-sizes.py artifacts/packages --write` (release step; they change
 with every version). "Package" is the compressed `.nupkg` of the engine package itself; the third-party dependencies are the compressed
 `.nupkg` files an application restores for all platforms, and an application publishes only the native files of its own platform
 (`natives.json` lists them). The engine packages bring no native file themselves.
@@ -89,22 +89,23 @@ with every version). "Package" is the compressed `.nupkg` of the engine package 
 <!-- pack-sizes:begin -->
 | Package | Package (compressed) | Third-party dependencies (compressed, all platforms) | Native files of the dependencies | Total | Whole closure (with the engine packages it needs) |
 |---|---|---|---|---|---|
-| `ContextIndex.Engine` | 290 KiB | none | 0 | 290 KiB | 600 KiB |
-| `ContextIndex.Engine.Abstractions` | 310 KiB | none | 0 | 310 KiB | 310 KiB |
-| `ContextIndex.Engine.Analyzers.Code` | 106 KiB | 69.56 MiB | 257 | 69.67 MiB | 70.25 MiB |
-| `ContextIndex.Engine.Analyzers.Documents` | 94 KiB | 3.60 MiB | 0 | 3.69 MiB | 4.27 MiB |
-| `ContextIndex.Engine.Analyzers.Pdf` | 104 KiB | 15.94 MiB | 0 | 16.04 MiB | 16.34 MiB |
-| `ContextIndex.Engine.Chat` | 135 KiB | none | 0 | 135 KiB | 735 KiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | 112 KiB | 5.96 MiB | 0 | 6.07 MiB | 6.79 MiB |
-| `ContextIndex.Engine.Embeddings.Onnx` | 130 KiB | 998 KiB | 0 | 1.10 MiB | 1.40 MiB |
-| `ContextIndex.Engine.Hosting` | 83 KiB | none | 0 | 83 KiB | 807 KiB |
-| `ContextIndex.Engine.Models` | 130 KiB | none | 0 | 130 KiB | 441 KiB |
-| `ContextIndex.Engine.Scheduling` | 124 KiB | none | 0 | 124 KiB | 724 KiB |
-| `ContextIndex.Engine.Starter` | 76 KiB | 116.25 MiB | 288 | 116.32 MiB | 117.59 MiB |
-| `ContextIndex.Engine.Store.PostgreSql` | 170 KiB | 629 KiB | 0 | 799 KiB | 1.08 MiB |
-| `ContextIndex.Engine.Store.Sqlite` | 190 KiB | 27.15 MiB | 31 | 27.34 MiB | 27.92 MiB |
-| `ContextIndex.Engine.Testing` | 200 KiB | 902 KiB | 0 | 1.08 MiB | 1.66 MiB |
-| `ContextIndex.Engine.WebSearch` | 129 KiB | 3.60 MiB | 0 | 3.72 MiB | 4.02 MiB |
+| `ContextIndex.Engine` | 402 KiB | none | 0 | 402 KiB | 917 KiB |
+| `ContextIndex.Engine.Abstractions` | 515 KiB | none | 0 | 515 KiB | 515 KiB |
+| `ContextIndex.Engine.Analyzers.Code` | 95 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.55 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` | 91 KiB | 3.60 MiB | 0 | 3.68 MiB | 4.58 MiB |
+| `ContextIndex.Engine.Analyzers.Pdf` | 96 KiB | 15.94 MiB | 0 | 16.03 MiB | 16.53 MiB |
+| `ContextIndex.Engine.Chat` | 166 KiB | none | 0 | 166 KiB | 1.06 MiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | 153 KiB | 5.96 MiB | 0 | 6.11 MiB | 7.17 MiB |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | 95 KiB | none | 0 | 95 KiB | 1.15 MiB |
+| `ContextIndex.Engine.Embeddings.Onnx` | 308 KiB | 998 KiB | 0 | 1.28 MiB | 1.78 MiB |
+| `ContextIndex.Engine.Hosting` | 72 KiB | none | 0 | 72 KiB | 1.08 MiB |
+| `ContextIndex.Engine.Models` | 146 KiB | none | 0 | 146 KiB | 661 KiB |
+| `ContextIndex.Engine.Scheduling` | 113 KiB | none | 0 | 113 KiB | 1.01 MiB |
+| `ContextIndex.Engine.Starter` | 61 KiB | 116.25 MiB | 288 | 116.31 MiB | 117.89 MiB |
+| `ContextIndex.Engine.Store.PostgreSql` | 187 KiB | 629 KiB | 0 | 816 KiB | 1.30 MiB |
+| `ContextIndex.Engine.Store.Sqlite` | 232 KiB | 27.15 MiB | 31 | 27.38 MiB | 28.27 MiB |
+| `ContextIndex.Engine.Testing` | 242 KiB | 902 KiB | 0 | 1.12 MiB | 2.18 MiB |
+| `ContextIndex.Engine.WebSearch` | 119 KiB | 3.60 MiB | 0 | 3.71 MiB | 4.22 MiB |
 <!-- pack-sizes:end -->
 
 Every package also contains its licence, `THIRD-PARTY-NOTICES.md`, an SPDX SBOM (`_manifest/spdx_2.3/manifest.spdx.json`) and `natives.json`,
@@ -153,7 +154,7 @@ the most common documents, so the Starter keeps it. An application that wants le
 dependency group of `net11.0` and keeps `NU5128` from appearing; no symbol package; no package validation (nothing to compare);
 `CentralPackageTransitivePinningEnabled=false`, because a pinned transitive package would otherwise be listed as a direct dependency (AngleSharp,
 Dapper, PdfPig and the others) beside the six. The dependencies are the project references, so the nuspec gets the range every package gets
-for a project reference of the same version: that version or higher (`0.1.0-preview.5` as a minimum). `check-packages.py` compares them with
+for a project reference of the same version: that version or higher (`0.1.0-preview.6` as a minimum). `check-packages.py` compares them with
 the project references and fails on an assembly, a native file or a symbol package in a meta-package.
 
 **Icon.** Every package has its own icon, `docs/brand/icons/<package id>.png` (the Starter: `docs/brand/icons/ContextIndex.Engine.Starter.png`),

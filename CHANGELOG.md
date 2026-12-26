@@ -10,20 +10,7 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 
 ## Unreleased
 
-New public API, no change of existing signatures. No index is built again; PDF files are read again on the next sync.
-
-### Index upgrades
-
-- **Every index of 0.1.0-preview.1 to preview.6 is upgraded in place** on the first `OpenAsync` that may upgrade (the default). Passages, vectors,
-  keyword index, facts, meta values, the store id, passage ids and generations stay; no document is read again and no embedding is computed again.
-  The store reports it: `StoreInfo.UpgradedFromSchemaVersion` and the new event `StoreUpgraded`. `WasReset` and `IndexReset` now mean only that the
-  content of a damaged index had to be discarded. `docs/design/STORE-MIGRATION-POLICY.md`.
-- PostgreSQL (`PostgreSqlIndexStore.SchemaVersion` is 2): the rows of preview.1 to preview.5 are copied into new tables. The old tables
-  (`documents_1`, `chunks_1` and the others that end in `_1`) are emptied and stay in the schema. An administrator can drop them, but not
-  `run_journal_1`, which is still used. A process with an older engine must not use the schema any more: it refuses it with `StoreSchemaNewer`.
-  Approximate vector indexes are built again by the next `MaintainVectorIndexAsync`; until then searches are exact.
-- SQLite (`SchemaVersion` stays 2): a file with the earlier layout is converted to the smaller one described below. Engines of preview.6 and earlier
-  still read and write it.
+New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
@@ -41,6 +28,26 @@ New public API, no change of existing signatures. No index is built again; PDF f
   passages that stop at headings").
 - Passages that never cross a heading: `ChunkerOptions.SectionSplit = SectionSplit.OnEveryHeading`, per source. The default,
   `SectionSplit.BySize`, cuts as before. Custom line classifiers name headings with `LineBoundary.HeadingLevel`.
+
+## 0.1.0-preview.7 (2026-12-25)
+
+New public API, no change of existing signatures. No index is built again; PDF files are read again on the next sync.
+
+### Index upgrades
+
+- **Every index of 0.1.0-preview.1 to preview.6 is upgraded in place** on the first `OpenAsync` that may upgrade (the default). Passages, vectors,
+  keyword index, facts, meta values, the store id, passage ids and generations stay; no document is read again and no embedding is computed again.
+  The store reports it: `StoreInfo.UpgradedFromSchemaVersion` and the new event `StoreUpgraded`. `WasReset` and `IndexReset` now mean only that the
+  content of a damaged index had to be discarded. `docs/design/STORE-MIGRATION-POLICY.md`.
+- PostgreSQL (`PostgreSqlIndexStore.SchemaVersion` is 2): the rows of preview.1 to preview.5 are copied into new tables. The old tables
+  (`documents_1`, `chunks_1` and the others that end in `_1`) are emptied and stay in the schema. An administrator can drop them, but not
+  `run_journal_1`, which is still used. A process with an older engine must not use the schema any more: it refuses it with `StoreSchemaNewer`.
+  Approximate vector indexes are built again by the next `MaintainVectorIndexAsync`; until then searches are exact.
+- SQLite (`SchemaVersion` stays 2): a file with the earlier layout is converted to the smaller one described below. Engines of preview.6 and earlier
+  still read and write it.
+
+### Changes
+
 - Search within a folder or a book: `SearchQuery.KeyPrefix` and `SearchFilter.KeyPrefix` (`ContextIndex.Engine.Abstractions`) keep only documents whose
   key begins with a text, before the limit cuts the hits, in keyword, semantic and hybrid searches and in fact queries. New
   `IndexStoreBase.FindDocumentIdsAsync`; a store of your own applies the filter in its searches and can override `FindDocumentIdsCoreAsync`
@@ -76,6 +83,25 @@ New public API, no change of existing signatures. No index is built again; PDF f
   is converted when it is opened (see "Index upgrades"). Engines of 0.1.0-preview.6 and earlier read and
   write a new file too, but refuse a sealed edition made from one (`StoreDamaged`; `EditionVerifier` reports `ContentChanged`): update the
   readers of editions before their publisher.
+- A share of the computing time (`ContextIndex.Engine.Abstractions`): `ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent`. `LlamaCppChatModel` lets the GPU or the processor rest
+  between tokens, so that it computes for at most this part of the time; answers at the same time take turns and share it. It counts beside the limits of the memory and from
+  the next token. `LlamaCppModelStatus` (`ContextIndex.Engine.Chat.LlamaCpp`) shows the limits that count now. `ToString()`, the equality and the JSON of `ResourceLimits` and the
+  `ToString()` and equality of `LlamaCppModelStatus` include the new members. A chat model now asks its budget for the limits before every token. `docs/PACKAGES.md`, "Resource budget".
+
+## 0.1.0-preview.6 (2026-12-24)
+
+New public API, no change of existing signatures. Only PostgreSQL indexes are built again.
+
+### Index rebuild required
+
+- **Every PostgreSQL index** (`ContextIndex.Engine.Store.PostgreSql`): `PostgreSqlIndexStore.SchemaVersion` is 2. The first `OpenAsync` that may
+  upgrade creates new tables and reports `WasReset`; the host indexes again. Nothing is migrated: passages, vectors, facts and meta values of the
+  old index are gone. The generation counters and the run journal stay. The old tables (`documents_1`, `chunks_1` and the others
+  that end in `_1`) are emptied and stay in the schema. An administrator can drop them, but not `run_journal_1`, which is still used. A process with an
+  older engine must not use the schema any more: it finds an empty index, or refuses to open it with `StoreSchemaNewer`. SQLite indexes are not affected.
+
+### Changes
+
 - Many collections in one PostgreSQL schema (`ContextIndex.Engine.Store.PostgreSql`): writes to different collections run at the same time. Only writes
   to the same collection wait for each other, and all wait for the few that concern the whole index. Before, one write at a time ran in the
   whole schema. `docs/LIMITS.md`, "Many collections in PostgreSQL".
@@ -119,10 +145,6 @@ New public API, no change of existing signatures. No index is built again; PDF f
 - `LlamaCppModelOptions.Budget` (`ContextIndex.Engine.Chat.LlamaCpp`): a local chat model now follows `WorkKind.Chat`. It takes the chosen GPU, puts only as
   many layers on it as its share of memory holds, limits its threads, and waits while the work is paused. New: `EngineMessageCodes.ChatGpuLimited`, and
   `LlamaCppTestRuntime.LayerMemoryBytes` to test limits without a GPU. Without a budget nothing changes.
-- A share of the computing time (`ContextIndex.Engine.Abstractions`): `ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent`. `LlamaCppChatModel` lets the GPU or the processor rest
-  between tokens, so that it computes for at most this part of the time; answers at the same time take turns and share it. It counts beside the limits of the memory and from
-  the next token. `LlamaCppModelStatus` (`ContextIndex.Engine.Chat.LlamaCpp`) shows the limits that count now. `ToString()`, the equality and the JSON of `ResourceLimits` and the
-  `ToString()` and equality of `LlamaCppModelStatus` include the new members. A chat model now asks its budget for the limits before every token. `docs/PACKAGES.md`, "Resource budget".
 - `OnnxEmbeddingProvider` (`ContextIndex.Engine.Embeddings.Onnx`) leaves out GPUs with 0 percent and those that were not chosen, and keeps the working memory
   of its inferences within the share. A device says which GPU it is with the new `EmbeddingDeviceInfo.GpuId`; `ExecutionProviders.DirectMlAdapter(id)`
   does, and knows its memory once it was loaded. `ToString()`, the equality and the JSON of `EmbeddingDeviceInfo` include the new member.
