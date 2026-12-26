@@ -49,7 +49,18 @@ using ContextIndex.Engine.Store.Sqlite;
 // store: an open SqliteIndexStore; privateKey: the publisher's ECDsa key; publicKey: its public half, which the reader got separately.
 await store.SealSignedAsync("rivers.edition", new EditionSigningOptions("Example University Press", new EcdsaEditionSigner(privateKey)));
 
-var result = await EditionVerifier.VerifyAsync("rivers.edition", [new TrustedEditionKey(publicKey, "Example University Press")]);
+using var edition = await EditionVerifier.VerifyAndHoldAsync("rivers.edition", [new TrustedEditionKey(publicKey, "Example University Press")]);
+if (edition.Verification.IsValid)
+{
+    // records: a writable store of yours. An older edition keeps a valid signature; the history refuses it after a newer one.
+    await using var records = new SqliteIndexStore("records.db");
+    await records.OpenAsync();
+    if ((await new EditionHistory(records).AcceptAsync("rivers", edition.Verification)).IsAccepted)
+    {
+        await using var reader = new SqliteIndexStore(edition);
+        await reader.OpenAsync(ContextIndex.Engine.Storage.StoreOpenMode.ReadOnly);
+    }
+}
 ```
 
 ## What it needs

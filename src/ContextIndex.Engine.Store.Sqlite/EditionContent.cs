@@ -103,15 +103,25 @@ internal sealed class EditionContent : IAsyncDisposable
     }
 
     /// <summary>Opens the file as immutable: SQLite then neither reads nor writes a journal beside it.</summary>
-    public static async Task<EditionContent> OpenAsync(string path, CancellationToken cancellationToken)
-    {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+    public static Task<EditionContent> OpenAsync(string path, CancellationToken cancellationToken) => OpenAsync(
+        new SqliteConnectionStringBuilder
         {
             DataSource = EditionSeal.ImmutableDataSource(path), Mode = SqliteOpenMode.ReadOnly, Pooling = false,
-        }.ToString());
+        }, null, cancellationToken);
+
+    /// <summary>Reads the bytes of an image instead of a path.</summary>
+    public static Task<EditionContent> OpenAsync(EditionImage image, CancellationToken cancellationToken) => OpenAsync(
+        new SqliteConnectionStringBuilder { DataSource = ":memory:", Mode = SqliteOpenMode.Memory, Pooling = false },
+        image, cancellationToken);
+
+    private static async Task<EditionContent> OpenAsync(
+        SqliteConnectionStringBuilder source, EditionImage? image, CancellationToken cancellationToken)
+    {
+        var connection = new SqliteConnection(source.ToString());
         try
         {
             await connection.OpenAsync(cancellationToken);
+            image?.Attach(connection);
             var handle = connection.Handle!;
             // Nothing in the definitions may run code.
             Configure(handle, raw.SQLITE_DBCONFIG_DEFENSIVE, 1);

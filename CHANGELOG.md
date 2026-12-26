@@ -14,6 +14,13 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Verify and open a signed edition in one step (`ContextIndex.Engine.Store.Sqlite`): `EditionVerifier.VerifyAndHoldAsync` opens the file once,
+  checks it and keeps it for `new SqliteIndexStore(edition)`, which serves exactly the checked bytes. `VerifyAsync` followed by an open by path
+  left a gap in which the file could be exchanged.
+- A store that opens a file checks the seal again on the open connection, so a file exchanged between the two is refused before anything is
+  written to it.
+- Anti-rollback for signed editions: `EditionHistory` records in a store of the host when the newest accepted edition of an identity was signed
+  (`EditionManifest.CreatedAt`) and refuses an older one unless a downgrade is allowed. The format of editions is unchanged.
 - Models copied by hand (`ContextIndex.Engine.Models`): `ModelInstaller.ListUnrecordedModelsAsync` finds folders with GGUF or ONNX files and no
   record, `VerifyAsync` returns the SHA-256 of every file and compares it with the catalog or the record, and `IdentifyFileAsync` says which
   catalog file a loose file is. Folders and record ids that differ from the model id only in capitals are found, also by `FolderModelSource`.

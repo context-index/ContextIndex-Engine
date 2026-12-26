@@ -19,6 +19,11 @@ public sealed partial class SqliteIndexStore
     private readonly Func<CancellationToken, ValueTask<Stream>>? _openEdition;
     private EditionImage? _image;
     private bool _sealed;
+    // The image is one that was verified, held from the constructor on.
+    private readonly bool _verified;
+
+    /// <summary>For tests: runs after an open read the seal of a file and before SQLite opens the file.</summary>
+    internal Func<Task>? AfterSealCheck { get; init; }
 
     /// <summary>
     /// A store over a sealed edition that is not a file, for example one the host decrypts. <see cref="Storage.IndexStoreBase.OpenAsync"/>
@@ -31,6 +36,21 @@ public sealed partial class SqliteIndexStore
         ArgumentNullException.ThrowIfNull(openEdition);
         _path = string.Empty;
         _openEdition = openEdition;
+    }
+
+    /// <summary>
+    /// A store over a verified edition (<see cref="EditionVerifier.VerifyAndHoldAsync"/>): it serves the bytes that were checked and does
+    /// not open the path again. It opens only with <see cref="Storage.StoreOpenMode.ReadOnly"/>. <see cref="DatabasePath"/> is the path
+    /// that was checked.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The edition is not valid.</exception>
+    /// <exception cref="ObjectDisposedException">The edition is disposed.</exception>
+    public SqliteIndexStore(VerifiedEdition edition)
+    {
+        ArgumentNullException.ThrowIfNull(edition);
+        _image = edition.Acquire();
+        _verified = true;
+        _path = edition.Path;
     }
 
     /// <summary>The largest edition read from a stream; a larger one fails with <see cref="EngineMessageCodes.EditionTooLarge"/>.</summary>

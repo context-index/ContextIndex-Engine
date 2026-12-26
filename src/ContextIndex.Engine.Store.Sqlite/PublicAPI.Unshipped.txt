@@ -222,3 +222,34 @@ ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.ListPageAsync(int limit
 ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.CountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.ExistsAsync(string! conversationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.Store.Sqlite.SqliteConversationStore.DeleteOlderThanAsync(System.DateTimeOffset cutoff, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+ContextIndex.Engine.Store.Sqlite.EditionAcceptance
+ContextIndex.Engine.Store.Sqlite.EditionAcceptance.Downgrade = 4 -> ContextIndex.Engine.Store.Sqlite.EditionAcceptance
+ContextIndex.Engine.Store.Sqlite.EditionAcceptance.First = 1 -> ContextIndex.Engine.Store.Sqlite.EditionAcceptance
+ContextIndex.Engine.Store.Sqlite.EditionAcceptance.Newer = 3 -> ContextIndex.Engine.Store.Sqlite.EditionAcceptance
+ContextIndex.Engine.Store.Sqlite.EditionAcceptance.Older = 0 -> ContextIndex.Engine.Store.Sqlite.EditionAcceptance
+ContextIndex.Engine.Store.Sqlite.EditionAcceptance.Same = 2 -> ContextIndex.Engine.Store.Sqlite.EditionAcceptance
+ContextIndex.Engine.Store.Sqlite.EditionDecision
+ContextIndex.Engine.Store.Sqlite.EditionDecision.<Clone>$() -> ContextIndex.Engine.Store.Sqlite.EditionDecision!
+ContextIndex.Engine.Store.Sqlite.EditionDecision.Acceptance.get -> ContextIndex.Engine.Store.Sqlite.EditionAcceptance
+ContextIndex.Engine.Store.Sqlite.EditionDecision.Acceptance.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionDecision.Deconstruct(out ContextIndex.Engine.Store.Sqlite.EditionAcceptance Acceptance, out System.DateTimeOffset? Newest) -> void
+ContextIndex.Engine.Store.Sqlite.EditionDecision.EditionDecision(ContextIndex.Engine.Store.Sqlite.EditionAcceptance Acceptance, System.DateTimeOffset? Newest) -> void
+ContextIndex.Engine.Store.Sqlite.EditionDecision.Equals(ContextIndex.Engine.Store.Sqlite.EditionDecision? other) -> bool
+ContextIndex.Engine.Store.Sqlite.EditionDecision.IsAccepted.get -> bool
+ContextIndex.Engine.Store.Sqlite.EditionDecision.Newest.get -> System.DateTimeOffset?
+ContextIndex.Engine.Store.Sqlite.EditionDecision.Newest.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionHistory
+ContextIndex.Engine.Store.Sqlite.EditionHistory.AcceptAsync(string! identity, ContextIndex.Engine.Store.Sqlite.EditionVerification! verification, bool allowDowngrade = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Store.Sqlite.EditionDecision!>
+ContextIndex.Engine.Store.Sqlite.EditionHistory.CheckAsync(string! identity, ContextIndex.Engine.Store.Sqlite.EditionVerification! verification, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Store.Sqlite.EditionDecision!>
+ContextIndex.Engine.Store.Sqlite.EditionHistory.EditionHistory(ContextIndex.Engine.Storage.IndexStoreBase! records) -> void
+ContextIndex.Engine.Store.Sqlite.SqliteIndexStore.SqliteIndexStore(ContextIndex.Engine.Store.Sqlite.VerifiedEdition! edition) -> void
+ContextIndex.Engine.Store.Sqlite.VerifiedEdition
+ContextIndex.Engine.Store.Sqlite.VerifiedEdition.Dispose() -> void
+ContextIndex.Engine.Store.Sqlite.VerifiedEdition.Verification.get -> ContextIndex.Engine.Store.Sqlite.EditionVerification!
+override ContextIndex.Engine.Store.Sqlite.EditionDecision.Equals(object? obj) -> bool
+override ContextIndex.Engine.Store.Sqlite.EditionDecision.GetHashCode() -> int
+override ContextIndex.Engine.Store.Sqlite.EditionDecision.ToString() -> string!
+static ContextIndex.Engine.Store.Sqlite.EditionDecision.operator !=(ContextIndex.Engine.Store.Sqlite.EditionDecision? left, ContextIndex.Engine.Store.Sqlite.EditionDecision? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.EditionDecision.operator ==(ContextIndex.Engine.Store.Sqlite.EditionDecision? left, ContextIndex.Engine.Store.Sqlite.EditionDecision? right) -> bool
+static ContextIndex.Engine.Store.Sqlite.EditionHistory.Decide(System.DateTimeOffset candidate, System.DateTimeOffset? newest, bool allowDowngrade = false) -> ContextIndex.Engine.Store.Sqlite.EditionDecision!
+static ContextIndex.Engine.Store.Sqlite.EditionVerifier.VerifyAndHoldAsync(string! path, System.Collections.Generic.IReadOnlyCollection<ContextIndex.Engine.Store.Sqlite.TrustedEditionKey!>! trustedKeys, ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Store.Sqlite.VerifiedEdition!>!
