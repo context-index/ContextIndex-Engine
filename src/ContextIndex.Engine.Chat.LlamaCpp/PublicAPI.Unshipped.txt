@@ -211,3 +211,6 @@ override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.GetHashCode()
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.ToString() -> string!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuMemory.get -> ContextIndex.Engine.Resources.GpuMemoryBudget?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuMemory.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.CheckGpuMemoryAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Resources.GpuMemoryCheck?>!

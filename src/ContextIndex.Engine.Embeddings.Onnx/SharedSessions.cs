@@ -68,6 +68,15 @@ internal sealed class SharedSessions
         }
     }
 
+    /// <summary>Whether a session on the device is open.</summary>
+    public bool Has(IExecutionProviderModule module)
+    {
+        lock (_gate)
+        {
+            return _open.Exists(entry => ReferenceEquals(entry.Module, module) && !entry.Session.IsFreed);
+        }
+    }
+
     public ModelSession Add(SessionHolder holder, IExecutionProviderModule module, ModelSession session)
     {
         lock (_gate)

@@ -1528,6 +1528,36 @@ The limits are read at the start of every source and every call, so a change cou
 the journal and keeps its write lease. Cancelling it while it waits ends it `Cancelled`, and the next run goes on after the committed
 documents.
 
+## A GPU memory budget for several models
+
+Several chat models and an embedding model can be in the memory of one GPU at the same time. Give them one `GpuMemoryBudget`
+(`LlamaCppModelOptions.GpuMemory`, `OnnxEmbeddingOptions.GpuMemory`), and ask it before another one is loaded:
+
+```csharp
+var gpuMemory = new GpuMemoryBudget();
+gpuMemory.SetMaxPercent(gpu.Id, 80);                 // or SetMaxBytes; with both, the smaller one counts
+
+GpuMemoryCheck? check = await model.CheckGpuMemoryAsync(cancellationToken); // the chat model, opened with GpuMemory = gpuMemory
+if (check?.Fits == false)
+{
+    // Unload another model first, or take a smaller one. The engine does neither by itself.
+}
+
+GpuMemoryUsage usage = gpuMemory.GetUsage(gpu);      // EstimatedBytes, AvailableBytes, Models
+```
+
+- **It only counts.** No load is refused and nothing is unloaded. It is separate from `GpuLimit.MaxMemoryPercent`, which decides how many layers one
+  model puts on a GPU.
+- **The numbers are estimates.** A chat model counts the weights of its layers on the GPU, the contexts of all its answers, the projector and about
+  300 MiB for the driver for each model; this is rather too high (see [MEASUREMENTS.md](MEASUREMENTS.md#share-of-a-gpu)). An embedding session
+  counts the size of the model files for each of its shapes and the working memory of one batch of the longest texts, at most
+  `MemoryBudgetBytes`; this was not measured on a GPU. Other programs are not counted.
+- **Before a download**, `ModelManifest.EstimateChatMemory` (`ContextIndex.Engine.Models`) gives a number for `GpuMemoryBudget.Check`.
+- **Not counted:** the processor and NPUs, a graphics processor llama.cpp does not describe, and embedding devices without a `GpuAdapter.Id`.
+  The memory of a DirectML adapter is known after its first session: until then `CheckGpuMemoryAsync` of the provider answers a budget in percent with
+  `Fits` null. A budget in bytes works at once.
+- A model the application runs itself is counted with `GpuMemoryBudget.Reserve`.
+
 ## Document analyzers
 
 ```csharp

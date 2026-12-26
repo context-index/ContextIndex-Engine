@@ -21,6 +21,10 @@ New public API, no change of existing signatures. No index is built again.
   the device with stored probe vectors and lets an `IDeviceVectorPolicy` decide. A refused session no longer computes (`Run` fails with
   `EmbeddingDeviceMismatch`); with `QueriesOnly` only the new `RunQueries` computes. `VectorStatus` has the result.
 - `ModelFileCheck.CheckAsync`: the size and SHA-256 check of `FolderModelSource` for a model file that an application takes over itself.
+- A GPU memory budget that several resident models share: `GpuMemoryBudget` (bytes or percent per GPU, `Check`, `GetUsage`, `Reserve`), counted by
+  `LlamaCppModelOptions.GpuMemory` and `OnnxEmbeddingOptions.GpuMemory`, with `LlamaCppChatModel.CheckGpuMemoryAsync`,
+  `OnnxEmbeddingProvider.CheckGpuMemoryAsync` and `OnnxEmbeddingSession.OpenCountedAsync`. The numbers are estimates; nothing is refused or
+  unloaded (`docs/PACKAGES.md`, "A GPU memory budget for several models").
 - Scheduling for sources that are not folders: `RunScheduler.NotifyChanged` (debounced and approved like a folder change) and a change probe per
   collection (`CollectionSchedule.ChangeProbe` with `ProbeInterval`, `IChangeProbe`, `ChangeStamp`), whose unchanged stamp starts no rescan.
 - `CollectionSchedule.RescanFromRunStart` counts `RescanInterval` from the start of the last run; the default is still its end.

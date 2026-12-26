@@ -6,6 +6,8 @@
 using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
 
+using ContextIndex.Engine.Resources;
+
 namespace ContextIndex.Engine.Embeddings.Onnx;
 
 /// <summary>
@@ -117,7 +119,32 @@ public sealed class OnnxEmbeddingSession : IDisposable
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(tokenizer);
         model.Validate();
-        return Task.Run(() => LoadAsync(model, folder, device, tokenizer, graphs, cancellationToken), cancellationToken);
+        return Task.Run(() => LoadAsync(model, folder, device, tokenizer, graphs, null, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    /// As <c>OpenAsync</c>, and the session is counted in a shared GPU memory budget until it is disposed: the size of the model files for each shape of the device
+    /// and the working memory of one text of the longest length, at most 1 GiB, as an estimate. Ask <see cref="GpuMemoryBudget.Check"/> before. A device
+    /// that is not a GPU, or whose GPU is not known, is not counted.
+    /// </summary>
+    /// <param name="model">The definition of the model.</param>
+    /// <param name="folder">The folder with the files.</param>
+    /// <param name="device">The device. No other one is tried.</param>
+    /// <param name="tokenizer">The tokenizer of the model.</param>
+    /// <param name="graphs">Gives the device another form of the graph; null: none.</param>
+    /// <param name="gpuMemory">The budget that counts the session.</param>
+    /// <param name="cancellationToken">Stops the loading.</param>
+    public static Task<OnnxEmbeddingSession> OpenCountedAsync(
+        OnnxEmbeddingModel model, ModelFolderLease folder, IExecutionProviderModule device, IEmbeddingTokenizer tokenizer,
+        IModelGraphSource? graphs, GpuMemoryBudget gpuMemory, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(folder);
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(tokenizer);
+        ArgumentNullException.ThrowIfNull(gpuMemory);
+        model.Validate();
+        return Task.Run(() => LoadAsync(model, folder, device, tokenizer, graphs, gpuMemory, cancellationToken), cancellationToken);
     }
 
     /// <summary>
@@ -481,7 +508,7 @@ public sealed class OnnxEmbeddingSession : IDisposable
 
     private static async Task<OnnxEmbeddingSession> LoadAsync(
         OnnxEmbeddingModel model, ModelFolderLease folder, IExecutionProviderModule device, IEmbeddingTokenizer tokenizer, IModelGraphSource? graphs,
-        CancellationToken cancellationToken)
+        GpuMemoryBudget? gpuMemory, CancellationToken cancellationToken)
     {
         var (modelPath, _) = ModelFiles.Check(model, folder);
         ModelSession? session = null;
@@ -492,6 +519,9 @@ public sealed class OnnxEmbeddingSession : IDisposable
             session = ModelSession.Open(
                 (module, opened) => OnnxEmbeddingProvider.OpenSession(module, opened.Path, opened.Bytes, cancellationToken), device, shapes, graph, model,
                 tokenizer.PadId, cancellationToken);
+            // There are no options here: the working memory is bounded as by default of OnnxEmbeddingOptions.MemoryBudgetBytes.
+            GpuMemoryEstimate.Count(gpuMemory, session, device, model, () => GpuMemoryEstimate.Session(
+                model, GpuMemoryEstimate.WeightsBytes(model, folder.Folder), shapes?.Length ?? 1, 1, 0, 1L << 30));
             cancellationToken.ThrowIfCancellationRequested();
             if (shapes is not null)
             {
