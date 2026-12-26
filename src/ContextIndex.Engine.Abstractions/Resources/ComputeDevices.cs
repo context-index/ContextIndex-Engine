@@ -132,7 +132,7 @@ public static class ComputePlacements
         ArgumentNullException.ThrowIfNull(devices);
         ArgumentOutOfRangeException.ThrowIfNegative(requiredBytes);
         limits ??= ResourceLimits.None;
-        ComputeDeviceFit[] fits = [.. BestFirst(Merge(devices)).Select(device => Fit(device, requiredBytes, limits, budget))];
+        ComputeDeviceFit[] fits = [.. Merge(devices).Select(device => Fit(device, requiredBytes, limits, budget))];
         // The processor is the last one and never says that it fits.
         var chosen = fits.FirstOrDefault(fit => fit.Fits == true) ?? fits[^1];
         return new ComputePlacement(chosen.Device, Array.AsReadOnly(fits));
