@@ -173,6 +173,61 @@ public abstract class StoreSetTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task Ties_are_ordered_before_the_limit_cuts_however_the_stores_are_given()
+    {
+        // Two stores hold equal passages; one near-tied passage is in the store that comes last.
+        await FillAsync("a", ("first", "text one", 0.5), ("second", "text two", 0.5));
+        await FillAsync("b", ("first", "text one", 0.5), ("near", "text three", 0.501));
+        var query = new SearchQuery("question", [CollectionA], SearchMode.Semantic) { Limit = 2 };
+        foreach (var order in new[] { new[] { "a", "b" }, ["b", "a"] })
+        {
+            await using var set = new StoreSet(Options());
+            foreach (var id in order)
+            {
+                set.Register(Registration(id));
+            }
+            var targets = order.Select(id => new StoreTarget(id)).ToArray();
+
+            var page = await set.SearchAsync(query, targets, Ct);
+            var next = await set.SearchAsync(query with { Offset = 2 }, targets, Ct);
+
+            Assert.Equal(["b/near", "a/first"], Found(page));
+            Assert.True(page.HasMore);
+            Assert.Equal(["a/second", "b/first"], Found(next));
+            Assert.Equal([Model], page.VectorModels);
+        }
+    }
+
+    [Fact]
+    public async Task Vector_hits_of_different_models_are_fused_by_rank_and_the_result_names_the_models()
+    {
+        const string other = "other-model";
+        await FillAsync("a", ("high", "text one", 0.9), ("low", "text two", 0.8));
+        await using (var store = Factory.Create("b"))
+        {
+            await EngineStoreOpener.OpenAsync(store, cancellationToken: Ct);
+            foreach (var (key, cosine) in new[] { ("high", 0.2), ("low", 0.1) })
+            {
+                await WriteAsync(store, Doc(key, "text " + key));
+                var pending = Assert.Single((await store.GetPendingEmbeddingsPageAsync(CollectionA, other, null, 10, Ct)).Items);
+                float[] vector = [(float)cosine, (float)Math.Sqrt(1 - cosine * cosine)];
+                await store.StoreEmbeddingsAsync(CollectionA, other, [new ChunkEmbedding(pending.ChunkId, vector)], Ct);
+            }
+        }
+        await using var set = new StoreSet(Options() with { EmbedderFor = (id, _) => Embedder(model: id == "a" ? Model : other) });
+        set.Register(Registration("a"));
+        set.Register(Registration("b"));
+        var query = new SearchQuery("question", [CollectionA], SearchMode.Semantic);
+
+        var result = await set.SearchAsync(query, cancellationToken: Ct);
+
+        // By score both hits of "a" would come first; the scores of two models say nothing about each other.
+        Assert.Equal(["a/high", "b/high", "a/low", "b/low"], Found(result));
+        Assert.Equal([other, Model], result.VectorModels);
+        Assert.Empty((await set.SearchAsync(query with { Mode = SearchMode.Keyword }, cancellationToken: Ct)).VectorModels);
+    }
+
+    [Fact]
     public async Task A_store_that_fails_is_reported_without_its_exception_text_and_the_others_answer()
     {
         await FillAsync("good", ("d1", "alpha", 0.5), ("d2", "alpha", 0.4));

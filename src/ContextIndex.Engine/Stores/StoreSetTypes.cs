@@ -111,6 +111,13 @@ public sealed record StoreSearchFailure(string StoreId, EngineMessage Reason);
 /// <param name="ModeUsed">The mode the search ran in.</param>
 public sealed record StoreSetSearchResult(IReadOnlyList<StoreSetHit> Hits, SearchMode ModeUsed)
 {
+    /// <summary>
+    /// The embedding models whose vector hits took part, ordered ordinally (<see cref="QueryEmbedder.Model"/>); empty when no vector
+    /// hit did. With one model the vector hits of all stores were merged by their score. With more, each model was ranked by itself and
+    /// the rankings were fused by rank, so <see cref="SearchHit.VectorScore"/> of different hits must not be compared.
+    /// </summary>
+    public IReadOnlyList<string> VectorModels { get; init; } = [];
+
     /// <summary>More candidates follow after this page.</summary>
     public bool HasMore { get; init; }
 

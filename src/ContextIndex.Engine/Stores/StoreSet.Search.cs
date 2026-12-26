@@ -16,7 +16,8 @@ public sealed partial class StoreSet
     /// One search over several stores. Every store ranks its own passages; then
     /// <list type="bullet">
     /// <item>vector hits of the same embedding model are merged by their score, which is the order one store with all documents would
-    /// give;</item>
+    /// give. Scores of different models are not comparable: each model has a ranking of its own, and
+    /// <see cref="StoreSetSearchResult.VectorModels"/> names the models;</item>
     /// <item>keyword hits are merged into one ranking by their rank in their store, because keyword scores of different stores are not
     /// comparable: first the best hit of every store, then the second ones. Hits of the same rank are ordered by their score, which only
     /// roughly says which store matched better. The keyword search so weighs as much as in one store;</item>
@@ -77,6 +78,11 @@ public sealed partial class StoreSet
         var result = new StoreSetSearchResult(hits, query.Mode == SearchMode.Hybrid && !semanticUsed ? SearchMode.Keyword : query.Mode)
         {
             HasMore = next < ranked.Count,
+            VectorModels =
+            [
+                .. rankings.SelectMany(ranking => ranking?.Vectors ?? []).Where(vectors => vectors.Hits.Count > 0)
+                    .Select(vectors => vectors.Model).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal),
+            ],
             Warnings = CombineWarnings(rankings),
             State = rankings.Any(ranking => ranking?.Scope.State == IndexState.Rebuilding) ? IndexState.Rebuilding : IndexState.Current,
             Failures =

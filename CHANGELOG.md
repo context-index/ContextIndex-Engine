@@ -14,6 +14,8 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Search over several stores (`ContextIndex.Engine`): `StoreSetSearchResult.VectorModels` names the embedding models whose vector hits took
+  part. Hits of one model are merged by score; with several models each is ranked by itself, so their `VectorScore` values are not comparable.
 - Models copied by hand (`ContextIndex.Engine.Models`): `ModelInstaller.ListUnrecordedModelsAsync` finds folders with GGUF or ONNX files and no
   record, `VerifyAsync` returns the SHA-256 of every file and compares it with the catalog or the record, and `IdentifyFileAsync` says which
   catalog file a loose file is. Folders and record ids that differ from the model id only in capitals are found, also by `FolderModelSource`.
