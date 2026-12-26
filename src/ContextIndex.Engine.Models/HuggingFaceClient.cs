@@ -24,9 +24,16 @@ public sealed record HuggingFaceOptions
 
     /// <summary>
     /// Returns the access token of the user, or null. Default: none. The token is sent to <see cref="BaseAddress"/> only, never to a
-    /// host it redirects to, and it is in no message.
+    /// host it redirects to, and it is in no message. When <see cref="BaseAddress"/> is a mirror (not <c>huggingface.co</c> or <c>hf.co</c>),
+    /// it is not sent at all unless <see cref="SendAccessTokenToMirror"/> is true.
     /// </summary>
     public Func<CancellationToken, ValueTask<string?>>? GetAccessTokenAsync { get; init; }
+
+    /// <summary>
+    /// True: the token of <see cref="GetAccessTokenAsync"/> is also sent to a <see cref="BaseAddress"/> that is not Hugging Face. The operator
+    /// of that mirror can then use the account of the user. Default: false.
+    /// </summary>
+    public bool SendAccessTokenToMirror { get; init; }
 
     /// <summary>
     /// How long one page of a file list, the data of a repository or a file of <see cref="HuggingFaceClient.ReadFileAsync"/> may take, from the
@@ -335,7 +342,7 @@ public sealed partial class HuggingFaceClient : IModelSource
             {
                 request.Headers.Range = new RangeHeaderValue(offset, null);
             }
-            if (IsBase(address) && _options.GetAccessTokenAsync is { } getToken
+            if (IsBase(address) && MayReceiveToken && _options.GetAccessTokenAsync is { } getToken
                 && await getToken(cancellationToken) is { Length: > 0 } token)
             {
                 // Checked here, because the error text of the header class would contain the token.
@@ -388,6 +395,9 @@ public sealed partial class HuggingFaceClient : IModelSource
             throw new ModelException(EngineMessage.Create(EngineMessageCodes.ModelDownloadHostRefused, ("Host", address.IdnHost)));
         }
     }
+
+    private bool MayReceiveToken => _options.SendAccessTokenToMirror
+        || (_base.Scheme == Uri.UriSchemeHttps && _base.IsDefaultPort && _base.IdnHost is "huggingface.co" or "hf.co");
 
     private bool IsBase(Uri address) =>
         address.UserInfo.Length == 0

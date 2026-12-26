@@ -48,6 +48,16 @@ New public API, no change of existing signatures. No index is built again; PDF f
 
 ### Changes
 
+- `IndexRunOptions.RemoveMissingAfterResume`: a resumed run of a paged source can remove what is gone (`SourceRunReport.RemovedMissingAfterResume`).
+- `IndexRunMonitor`: `StageProgress.UnitsPerSecond` and `TimeLeft`. `FileWriteLease.FileName` chooses the name of the lock file.
+- A limit of the computing time for embedding: the ONNX provider keeps `ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent` of
+  `WorkKind.Embedding` for passages. A GPU can have its own share (`GpuLimit.MaxTimePercent`), for chat too.
+- **Changed behaviour:** `HuggingFaceClient` no longer sends the access token to a mirror (a `BaseAddress` other than `huggingface.co` or `hf.co`).
+  A mirror that needs it: set `HuggingFaceOptions.SendAccessTokenToMirror`.
+- Model management: `ModelInstaller.ListModelsAsync` (with `Adopted`), `RemoveAsync`, `ListPartialDownloadsAsync`, `DiscardPartialDownloadAsync`
+  and `ModelInstallerOptions.VerifyContentOnOpen`; the contract of the lease of `OpenModelAsync` is documented.
+- A U+0000 in a message no longer cuts off the rest of it in a local model used directly (`ContextIndex.Engine.Chat.LlamaCpp`): it is removed
+  before control tokens are searched. `ContextIndex.Engine.Chat` already removed it.
 - Scheduling for sources that are not folders: `RunScheduler.NotifyChanged` (debounced and approved like a folder change) and a change probe per
   collection (`CollectionSchedule.ChangeProbe` with `ProbeInterval`, `IChangeProbe`, `ChangeStamp`), whose unchanged stamp starts no rescan.
 - `CollectionSchedule.RescanFromRunStart` counts `RescanInterval` from the start of the last run; the default is still its end.

@@ -7,9 +7,9 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using ContextIndex.Engine.Resources;
 
-namespace ContextIndex.Engine.Chat.LlamaCpp;
+namespace ContextIndex.Engine;
 
-/// <summary>The shares of the time in percent, from 1 to 99, that count for a model where it runs; null: no limit.</summary>
+/// <summary>The shares of the time in percent, from 1 to 99, that count for a model where it runs; null: no limit. Compiled into the packages that compute.</summary>
 internal readonly record struct TimeLimit(int? Gpu, int? Processor)
 {
     public bool IsNone => Gpu is null && Processor is null;
@@ -17,8 +17,9 @@ internal readonly record struct TimeLimit(int? Gpu, int? Processor)
     /// <param name="limits">The limits of the resource budget.</param>
     /// <param name="gpuLayers">The layers on the graphics processor.</param>
     /// <param name="layers">All layers; 0: not known, so the processor may compute some.</param>
-    public static TimeLimit Of(ResourceLimits limits, int gpuLayers, int layers) => new(
-        gpuLayers > 0 && limits.MaxGpuTimePercent is < 100 and var gpu ? gpu : null,
+    /// <param name="gpuId">The graphics processor, for its own limit; null: not known.</param>
+    public static TimeLimit Of(ResourceLimits limits, int gpuLayers, int layers, string? gpuId = null) => new(
+        gpuLayers > 0 && limits.GetMaxGpuTimePercent(gpuId) is < 100 and var gpu ? gpu : null,
         (gpuLayers == 0 || gpuLayers < layers || layers == 0) && limits.MaxCpuTimePercent is < 100 and var processor ? processor : null);
 }
 
@@ -89,8 +90,8 @@ internal sealed class BusyTimeTurn : IDisposable
     private TimeProvider _time = TimeProvider.System;
     private TimeLimit _limit;
 
-    public async Task EnterProcessorAsync(IResourceBudget budget, TimeProvider time, CancellationToken cancellationToken) =>
-        _processor = await EnterAsync(budget, LlamaTarget.Processor.Key, time, cancellationToken);
+    public async Task EnterProcessorAsync(IResourceBudget budget, string key, TimeProvider time, CancellationToken cancellationToken) =>
+        _processor = await EnterAsync(budget, key, time, cancellationToken);
 
     public async Task EnterGpuAsync(IResourceBudget budget, string key, TimeProvider time, CancellationToken cancellationToken) =>
         _gpu = await EnterAsync(budget, key, time, cancellationToken);

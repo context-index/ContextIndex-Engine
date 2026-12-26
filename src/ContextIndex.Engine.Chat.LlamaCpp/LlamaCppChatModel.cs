@@ -81,7 +81,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             {
                 return status;
             }
-            var limit = TimeLimit.Of(_options.Budget.GetLimits(WorkKind.Chat), status.GpuLayers, status.ModelLayers);
+            var limit = TimeLimit.Of(_options.Budget.GetLimits(WorkKind.Chat), status.GpuLayers, status.ModelLayers, status.Gpu?.Id);
             return limit.IsNone ? status : status with { MaxGpuTimePercent = limit.Gpu, MaxCpuTimePercent = limit.Processor };
         }
     }
@@ -298,9 +298,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// <summary>
     /// The runtime reads the control tokens of the whole prompt, so one in the text of a message would count like one of the template: it
     /// could end the message and begin another one. Changing the first character makes it ordinary text.
+    /// <para>U+0000 is removed before the search: the chat template takes C strings, so it would cut off the rest of the message, and removed
+    /// after the search it could join the parts of a control token. Other control characters stay: no step removes them, and the runtime reads
+    /// a token only when its text is unbroken.</para>
     /// </summary>
     private string WithoutControlTokens(string text, IReadOnlyList<(int Start, int End)>? application = null)
     {
+        text = text.Replace("\0", string.Empty, StringComparison.Ordinal);
         var rest = text.AsSpan();
         var at = rest.IndexOfAny(_controlTokens);
         if (at < 0)
@@ -459,7 +463,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     }
                 }
                 // With a limit of the computing time, the device also rests between the parts of a long prompt.
-                while (outputTokens == 0 && !attempt.BeginAgain && generation.HasPromptParts && !TimeLimitOf(weights).IsNone)
+                while (outputTokens == 0 && !attempt.BeginAgain && generation.HasPromptParts && !TimeLimitOf(loaded).IsNone)
                 {
                     await ComputeAsync(generation, () => { generation.ReadPromptPart(token); return string.Empty; }, loaded, attempt, cancellationToken, token);
                 }
@@ -498,8 +502,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         }
     }
 
-    private TimeLimit TimeLimitOf(ILlamaWeights weights) =>
-        TimeLimit.Of(_options.Budget.GetLimits(WorkKind.Chat), weights.GpuLayers, weights.Layers);
+    private TimeLimit TimeLimitOf(LoadedModel loaded) =>
+        TimeLimit.Of(_options.Budget.GetLimits(WorkKind.Chat), loaded.Weights.GpuLayers, loaded.Weights.Layers, loaded.Target.Gpu?.Id);
 
     /// <summary>
     /// One step of an answer. Without a limit of the computing time it runs at once. With one, it waits until it is its turn on the devices of the
@@ -517,7 +521,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// <summary>Waits for the turn of a step; null: nothing is limited. The limits are read again while it waits, so a higher one counts soon.</summary>
     private async Task<BusyTimeTurn?> TurnAsync(LoadedModel loaded, CancellationToken caller, CancellationToken token)
     {
-        var limit = TimeLimitOf(loaded.Weights);
+        var limit = TimeLimitOf(loaded);
         if (limit.IsNone)
         {
             return null;
@@ -528,13 +532,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             // Always in this order: two answers that need both can then never wait for each other.
             if (limit.Processor is not null)
             {
-                await UnlessDisposedAsync(turn.EnterProcessorAsync(_options.Budget, _options.TimeProvider, token), caller);
+                await UnlessDisposedAsync(turn.EnterProcessorAsync(_options.Budget, LlamaTarget.Processor.Key, _options.TimeProvider, token), caller);
             }
             if (limit.Gpu is not null)
             {
                 await UnlessDisposedAsync(turn.EnterGpuAsync(_options.Budget, loaded.Target.Key, _options.TimeProvider, token), caller);
             }
-            while (turn.Rest(TimeLimitOf(loaded.Weights)) is { Ticks: > 0 } rest)
+            while (turn.Rest(TimeLimitOf(loaded)) is { Ticks: > 0 } rest)
             {
                 await UnlessDisposedAsync(Task.Delay(rest, _options.TimeProvider, token), caller);
             }

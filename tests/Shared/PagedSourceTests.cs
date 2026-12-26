@@ -207,6 +207,28 @@ public abstract class PagedSourceTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task A_resumed_run_removes_what_is_gone_when_asked()
+    {
+        _connector.With("a b", "c d", "e f").Token = "1";
+        var store = CreateStore();
+        var pipeline = await PipelineAsync(store);
+        Completed(await RunAsync(pipeline));
+        _connector.Token = "2";
+        FailAtPage(2);
+        Assert.Equal(IndexRunState.Failed, (await RunAsync(pipeline)).Run.State);
+
+        // "a" is deleted on a page before the cursor.
+        _connector.With("b", "c d", "e f");
+        _connector.BeforePage = null;
+        _connector.Clear();
+        var resumed = Completed(await RunAsync(pipeline, new IndexRunOptions { RemoveMissingAfterResume = true }));
+        Assert.Equal((true, true, 1), (resumed.ResumedAtCursor, resumed.RemovedMissingAfterResume, resumed.Documents.Removed));
+        Assert.Equal(["at:2", null, "at:1", "at:2"], _connector.Cursors);
+        Assert.Equal(["e", "f"], _connector.Reads);
+        Assert.Equal("b c d e f", await KeysAsync(store));
+    }
+
+    [Fact]
     public async Task A_run_cancelled_inside_a_page_asks_for_that_page_again()
     {
         _connector.With("a b", "c d e");

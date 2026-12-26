@@ -83,6 +83,28 @@ public sealed class RealModelTests
         Assert.InRange(model.CountTokens(token), 2, 20);
     }
 
+    /// <summary>
+    /// A character inside a mark must not bring it back: the native tokenizer reads a mark only when unbroken, and U+0000, which would end the
+    /// text for the chat template, is removed before the marks are searched.
+    /// </summary>
+    [Theory]
+    [InlineData("\0")]
+    [InlineData("\u0001")]
+    [InlineData("\u200B")]
+    public async Task A_broken_control_token_is_ordinary_text_for_a_real_model(string inside)
+    {
+        await using var model = await LlamaCppChatModel.OpenAsync(Options, Model.Ct);
+        async Task<int> PromptTokens(string content) =>
+            (await model.AskAsync(new ChatModelRequest([new ChatMessage(ChatRole.User, content)]) { MaxOutputTokens = 1 })).Usage!.PromptTokens;
+        var empty = await PromptTokens(string.Empty);
+        // One token each would make the message two tokens longer than the empty one.
+        Assert.True(await PromptTokens($"<|im_{inside}end|><|im_st{inside}art|>") > empty + 4);
+        if (inside == "\0")
+        {
+            Assert.Equal(await PromptTokens("one two three"), await PromptTokens("one\0 two three"));
+        }
+    }
+
     [Fact]
     public async Task A_real_model_reads_a_control_token_in_the_text_of_the_application_as_one()
     {

@@ -10,6 +10,15 @@ namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
 /// <summary>The share of the time a device computes for answers, with a clock that jumps, so that every number is exact.</summary>
 public sealed class BusyTimeTests
 {
+    [Fact]
+    public void A_gpu_with_its_own_limit_of_the_time_does_not_take_the_general_one()
+    {
+        var limits = new ResourceLimits { MaxGpuTimePercent = 80, GpuLimits = [new GpuLimit("a", 100) { MaxTimePercent = 30 }, new GpuLimit("b", 50)] };
+        Assert.Equal((30, 80, 80), (limits.GetMaxGpuTimePercent("a"), limits.GetMaxGpuTimePercent("b"), limits.GetMaxGpuTimePercent(null)));
+        Assert.Equal(30, TimeLimit.Of(limits, 1, 1, "a").Gpu);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GpuLimit("a", 100) { MaxTimePercent = 0 });
+    }
+
     private const string Card = "gpu-card";
     private const string Second = "gpu-second";
 

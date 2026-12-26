@@ -234,6 +234,21 @@ public sealed class HuggingFaceClientTests : ModelFixture
     }
 
     [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, "Bearer ")]
+    public async Task A_mirror_gets_the_access_token_only_when_the_host_says_so(bool send, string? scheme)
+    {
+        _server.PathPrefix = "/mirror";
+        await InstallAsync(Client(new HuggingFaceOptions
+        {
+            BaseAddress = new Uri("http://localhost:5001/mirror"),
+            GetAccessTokenAsync = _ => ValueTask.FromResult<string?>(Token),
+            SendAccessTokenToMirror = send,
+        }));
+        Assert.All(_server.Requests, request => Assert.Equal(scheme is null ? null : scheme + Token, request.Authorization));
+    }
+
+    [Theory]
     [InlineData("http://huggingface.co/")]
     [InlineData("ftp://huggingface.co/")]
     [InlineData("https://user:password@huggingface.co/")]

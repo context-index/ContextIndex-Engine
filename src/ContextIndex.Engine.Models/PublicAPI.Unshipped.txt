@@ -356,3 +356,49 @@ override ContextIndex.Engine.Models.ChatModelMemory.GetHashCode() -> int
 override ContextIndex.Engine.Models.ChatModelMemory.ToString() -> string!
 static ContextIndex.Engine.Models.ChatModelMemory.operator !=(ContextIndex.Engine.Models.ChatModelMemory? left, ContextIndex.Engine.Models.ChatModelMemory? right) -> bool
 static ContextIndex.Engine.Models.ChatModelMemory.operator ==(ContextIndex.Engine.Models.ChatModelMemory? left, ContextIndex.Engine.Models.ChatModelMemory? right) -> bool
+ContextIndex.Engine.Models.HuggingFaceOptions.SendAccessTokenToMirror.get -> bool
+ContextIndex.Engine.Models.HuggingFaceOptions.SendAccessTokenToMirror.init -> void
+ContextIndex.Engine.Models.InstalledModelEntry
+ContextIndex.Engine.Models.InstalledModelEntry.<Clone>$() -> ContextIndex.Engine.Models.InstalledModelEntry!
+ContextIndex.Engine.Models.InstalledModelEntry.Adopted.get -> bool
+ContextIndex.Engine.Models.InstalledModelEntry.Adopted.init -> void
+ContextIndex.Engine.Models.InstalledModelEntry.Deconstruct(out ContextIndex.Engine.Models.ModelManifest! Model, out string! Folder) -> void
+ContextIndex.Engine.Models.InstalledModelEntry.Equals(ContextIndex.Engine.Models.InstalledModelEntry? other) -> bool
+ContextIndex.Engine.Models.InstalledModelEntry.Folder.get -> string!
+ContextIndex.Engine.Models.InstalledModelEntry.Folder.init -> void
+ContextIndex.Engine.Models.InstalledModelEntry.InstalledBy.get -> string?
+ContextIndex.Engine.Models.InstalledModelEntry.InstalledBy.init -> void
+ContextIndex.Engine.Models.InstalledModelEntry.InstalledModelEntry(ContextIndex.Engine.Models.ModelManifest! Model, string! Folder) -> void
+ContextIndex.Engine.Models.InstalledModelEntry.Model.get -> ContextIndex.Engine.Models.ModelManifest!
+ContextIndex.Engine.Models.InstalledModelEntry.Model.init -> void
+ContextIndex.Engine.Models.ModelInstaller.DiscardPartialDownloadAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Models.ModelInstaller.ListModelsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.InstalledModelEntry!>!>
+ContextIndex.Engine.Models.ModelInstaller.ListPartialDownloadsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.PartialModelDownload!>!>
+ContextIndex.Engine.Models.ModelInstaller.RemoveAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Models.ModelInstallerOptions.VerifyContentOnOpen.get -> bool
+ContextIndex.Engine.Models.ModelInstallerOptions.VerifyContentOnOpen.init -> void
+ContextIndex.Engine.Models.PartialModelDownload
+ContextIndex.Engine.Models.PartialModelDownload.<Clone>$() -> ContextIndex.Engine.Models.PartialModelDownload!
+ContextIndex.Engine.Models.PartialModelDownload.Deconstruct(out string! ModelId, out long DownloadedBytes, out System.DateTimeOffset LastWritten) -> void
+ContextIndex.Engine.Models.PartialModelDownload.DownloadedBytes.get -> long
+ContextIndex.Engine.Models.PartialModelDownload.DownloadedBytes.init -> void
+ContextIndex.Engine.Models.PartialModelDownload.Equals(ContextIndex.Engine.Models.PartialModelDownload? other) -> bool
+ContextIndex.Engine.Models.PartialModelDownload.IsInstalling.get -> bool
+ContextIndex.Engine.Models.PartialModelDownload.IsInstalling.init -> void
+ContextIndex.Engine.Models.PartialModelDownload.LastWritten.get -> System.DateTimeOffset
+ContextIndex.Engine.Models.PartialModelDownload.LastWritten.init -> void
+ContextIndex.Engine.Models.PartialModelDownload.ModelId.get -> string!
+ContextIndex.Engine.Models.PartialModelDownload.ModelId.init -> void
+ContextIndex.Engine.Models.PartialModelDownload.PartialModelDownload(string! ModelId, long DownloadedBytes, System.DateTimeOffset LastWritten) -> void
+ContextIndex.Engine.Models.PartialModelDownload.TotalBytes.get -> long?
+ContextIndex.Engine.Models.PartialModelDownload.TotalBytes.init -> void
+override ContextIndex.Engine.Models.InstalledModelEntry.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.InstalledModelEntry.GetHashCode() -> int
+override ContextIndex.Engine.Models.InstalledModelEntry.ToString() -> string!
+override ContextIndex.Engine.Models.PartialModelDownload.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.PartialModelDownload.GetHashCode() -> int
+override ContextIndex.Engine.Models.PartialModelDownload.ToString() -> string!
+static ContextIndex.Engine.Models.InstalledModelEntry.operator !=(ContextIndex.Engine.Models.InstalledModelEntry? left, ContextIndex.Engine.Models.InstalledModelEntry? right) -> bool
+static ContextIndex.Engine.Models.InstalledModelEntry.operator ==(ContextIndex.Engine.Models.InstalledModelEntry? left, ContextIndex.Engine.Models.InstalledModelEntry? right) -> bool
+static ContextIndex.Engine.Models.PartialModelDownload.operator !=(ContextIndex.Engine.Models.PartialModelDownload? left, ContextIndex.Engine.Models.PartialModelDownload? right) -> bool
+static ContextIndex.Engine.Models.PartialModelDownload.operator ==(ContextIndex.Engine.Models.PartialModelDownload? left, ContextIndex.Engine.Models.PartialModelDownload? right) -> bool

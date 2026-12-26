@@ -177,7 +177,8 @@ switch for a percentage, so these are estimates and no guarantee:
   more. A step is a token, or at most 512 tokens of the prompt; a prompt with images is one step.
 - **The real share is below the limit, more so for small models**: the time counts from the call until the result is there, with what the driver needs. Measured on one GPU,
   50 percent were 46 percent with a model of 8 billion parameters and 32 with one of 3 billion (`docs/MEASUREMENTS.md`, "Computing time of a chat model").
-- Not counted: loading the model, reserving a context, preparing images on the processor, other programs, and models with another budget object. Embeddings have no such limit.
+- Not counted: loading the model, reserving a context, preparing images on the processor, other programs, and models with another budget object. Embeddings of passages have the
+  same limit, between inferences (`ONNX` provider only; queries have none).
 - **`MaxCpuTimePercent` that is set after the first model was opened is not kept** when the threads of OpenMP do not sleep: measured 164 percent instead of 50, more than without
   a limit. Set
   `OMP_WAIT_POLICY=PASSIVE` before ([PACKAGES.md](PACKAGES.md#resource-budget)). Also with `ConfigureNativeLibrary = false` the application has to set it. Measured on Windows only.
