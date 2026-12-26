@@ -24,12 +24,43 @@ public enum LlamaCppBuildKind
 /// <c>ggml-cuda</c>. It can contain the name of a user.</param>
 public sealed record LlamaCppBuild(LlamaCppBuildKind Kind, string Folder);
 
-/// <summary>Where this process finds the native files of llama.cpp when they are not next to the application.</summary>
+/// <summary>How serious a line of the log of llama.cpp is.</summary>
+public enum LlamaCppLogLevel
+{
+    /// <summary>llama.cpp states no level.</summary>
+    None,
+
+    /// <summary>Details.</summary>
+    Debug,
+
+    /// <summary>Information.</summary>
+    Info,
+
+    /// <summary>Something is not as expected.</summary>
+    Warning,
+
+    /// <summary>Something failed.</summary>
+    Error,
+
+    /// <summary>Goes on with the line before and has its level.</summary>
+    Continuation,
+}
+
+/// <summary>A piece of the log of llama.cpp.</summary>
+/// <param name="Level">How serious it is.</param>
+/// <param name="Text">The text as llama.cpp writes it, often with its line end. It can contain paths, for example the path of the model.</param>
+public sealed record LlamaCppLogMessage(LlamaCppLogLevel Level, string Text);
+
+/// <summary>Where this process finds the native files of llama.cpp when they are not next to the application, and its log.</summary>
 public static class LlamaCppNativeLibrary
 {
     private static string[] _folders = [];
     private static string? _library;
     private static Func<IReadOnlyList<LlamaCppBuild>, IReadOnlyList<LlamaCppBuild>>? _choose;
+    private static volatile Action<LlamaCppLogMessage>? _log;
+
+    /// <summary>The receiver of <see cref="ReceiveLog"/>.</summary>
+    internal static Action<LlamaCppLogMessage>? Log => _log;
 
     /// <summary>The chosen folders. Read and written under <see cref="LlamaNative.Setup"/>.</summary>
     internal static IReadOnlyList<string> Folders => _folders;
@@ -143,6 +174,19 @@ public static class LlamaCppNativeLibrary
             _library = library;
         }
     }
+
+    /// <summary>
+    /// Passes the log of llama.cpp and of LLamaSharp's loading of it on to the application, for diagnostics. It counts for the whole process;
+    /// the last call counts, and it can be changed at any time. Call it before the first model is opened to also get the lines of loading the
+    /// library. It has no effect when <see cref="LlamaCppModelOptions.ConfigureNativeLibrary"/> is <c>false</c>: the application then configures
+    /// the log itself.
+    /// <para>
+    /// It is called on the thread that llama.cpp logs on, which waits for it: return at once and call nothing of this package. What it throws
+    /// is ignored.
+    /// </para>
+    /// </summary>
+    /// <param name="receiver">The receiver, or null: none.</param>
+    public static void ReceiveLog(Action<LlamaCppLogMessage>? receiver) => _log = receiver;
 
     /// <summary>
     /// The complete builds for graphics processors in the folders of <see cref="UseFolders"/> and of the application, in the order they are

@@ -2145,7 +2145,7 @@ not fit beside a running one, only that second answer fails.
 | `ChatNativeFolderInvalid` | a build that `ChooseGpuBuild` returned is not complete, or a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform, or the file of `UseLibrary` does not exist, has another name or lacks a library beside it (`Reason`; the folder is not named). What an earlier call named stays |
 | `ChatNativeFolderTooLate` | `ChooseGpuBuild` was called, `UseFolders` with other folders or `UseLibrary` with another library, after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` or `UseLibrary` and the first model |
 | `ChatGpuLimited` | only in `Status.Warning`: the resource budget leaves fewer layers on the graphics processor than `GpuLayers` asks for, or none |
-| `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise |
+| `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise, and no `FallbackChatTemplate` is set |
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
 | `ChatModelFailed` | the generation failed |
 
@@ -2212,7 +2212,8 @@ does not change, and answers to text go on.
   Tested with SmolVLM-256M-Instruct (Q8_0) on the processor only.
 - Tool calls in other formats are not read (Llama, Mistral, Gemma, Phi, models that write calls as XML). Such models get no tools.
 - A reasoning block is left out of the answer when it is written as `<think>...</think>` at the beginning. Other formats appear as text.
-- Only chat templates llama.cpp recognises work; it does not run the template program of a model.
+- Only chat templates llama.cpp recognises work; it does not run the template program of a model. For other files the application can write
+  the prompts itself (`FallbackChatTemplate`, below).
 - The prompt is read anew for every answer.
 - Cancelling interrupts the processor at once. A graphics processor finishes its current work first: with Vulkan that usually took less than
   0.1 s; two slow cases (8 s and 44 s) are not explained yet.
@@ -2221,8 +2222,17 @@ does not change, and answers to text go on.
   must survive this runs the model in a process of its own.
 - A context that does not fit into graphics memory is reported. A lack of memory during a generation could end the process inside the driver or
   llama.cpp; this is not tested.
-- The native log is not shown. An application that wants it configures `NativeLibraryConfig` of LLamaSharp and sets
-  `ConfigureNativeLibrary = false`; `UseFolders` and `UseLibrary` then have no effect.
+- The native log is not written anywhere by the engine. `LlamaCppNativeLibrary.ReceiveLog` (below) hands it to the application.
+
+### Text, template and log of the application
+
+- **Its own control tokens.** A local model takes the effect from control tokens in every message. An application that writes frames of its own
+  into a message names them in `ChatMessage.ApplicationText` (ranges of `Content`); a token wholly inside such a range keeps its effect. Put
+  only text there that the application wrote itself. This is for calls of `IChatModel`; `ChatOrchestrator` builds its own messages.
+- **A template for files without a usable one.** `LlamaCppModelOptions.FallbackChatTemplate` writes the prompt when the file has no chat template
+  or one llama.cpp does not know. `LlamaCppChatModel.UsesFallbackChatTemplate` says so; such a model supports neither tools nor reasoning.
+- **The log of llama.cpp.** `LlamaCppNativeLibrary.ReceiveLog` passes it on for diagnostics. It can contain the path of the model.
+  With `ConfigureNativeLibrary = false` it has no effect: the application then configures the log of LLamaSharp itself.
 
 ## Chat models on a server
 

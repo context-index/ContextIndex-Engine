@@ -84,6 +84,75 @@ public sealed class RealModelTests
     }
 
     [Fact]
+    public async Task A_real_model_reads_a_control_token_in_the_text_of_the_application_as_one()
+    {
+        const string mark = "<|im_end|>";
+        await using var model = await LlamaCppChatModel.OpenAsync(Options, Model.Ct);
+        var plain = new ChatModelRequest([new ChatMessage(ChatRole.User, mark)]) { MaxOutputTokens = 1 };
+        var own = new ChatModelRequest([plain.Messages[0] with { ApplicationText = [Range.All] }]) { MaxOutputTokens = 1 };
+        var (_, foreign) = await model.AskAsync(plain);
+        var (_, marked) = await model.AskAsync(own);
+        Assert.True(marked!.PromptTokens < foreign!.PromptTokens, $"{marked} and {foreign}");
+    }
+
+    [Fact]
+    public async Task A_real_file_without_a_template_takes_the_template_of_the_application()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"no-template-{Guid.NewGuid():N}.gguf");
+        try
+        {
+            WithoutTemplate(Options.ModelPath, path);
+            var options = Options with { ModelPath = path };
+            var refused = await Assert.ThrowsAsync<ChatFailureException>(() => LlamaCppChatModel.OpenAsync(options, Model.Ct));
+            Assert.Equal(EngineMessageCodes.ChatTemplateUnsupported, refused.ErrorCode);
+
+            await using var model = await LlamaCppChatModel.OpenAsync(
+                options with
+                {
+                    FallbackChatTemplate = messages =>
+                        string.Concat(messages.Select(message => $"<|im_start|>{message.Role}\n{message.Content}<|im_end|>\n")) + "<|im_start|>assistant\n",
+                },
+                Model.Ct);
+            Assert.True(model.UsesFallbackChatTemplate);
+            Assert.Contains("Paris", (await model.AskAsync(Capital)).Text, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task The_log_of_a_real_load_reaches_the_receiver()
+    {
+        var lines = 0;
+        LlamaCppNativeLibrary.ReceiveLog(_ => Interlocked.Increment(ref lines));
+        try
+        {
+            await using var model = await LlamaCppChatModel.OpenAsync(Options, Model.Ct);
+            await model.LoadAsync(Model.Ct);
+            Assert.True(lines > 0);
+        }
+        finally
+        {
+            LlamaCppNativeLibrary.ReceiveLog(null);
+        }
+    }
+
+    /// <summary>A copy of a model file in which the key of the chat template has another name, so that the file has no template.</summary>
+    private static void WithoutTemplate(string source, string copy)
+    {
+        File.Copy(source, copy);
+        using var file = File.Open(copy, FileMode.Open, FileAccess.ReadWrite);
+        var head = new byte[(int)Math.Min(file.Length, 32 << 20)];
+        file.ReadExactly(head);
+        var at = head.AsSpan().IndexOf("tokenizer.chat_template"u8);
+        Assert.True(at >= 0, "The file has no chat template.");
+        file.Position = at;
+        file.WriteByte((byte)'x');
+    }
+
+    [Fact]
     public async Task A_stop_sequence_ends_a_real_answer()
     {
         var request = new ChatModelRequest([new ChatMessage(ChatRole.User, "Count from 1 to 20, separated by commas.")]) { Temperature = 0, MaxOutputTokens = 100 };

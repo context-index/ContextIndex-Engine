@@ -41,6 +41,11 @@ New public API, no change of existing signatures. No index is built again; PDF f
   passages that stop at headings").
 - Passages that never cross a heading: `ChunkerOptions.SectionSplit = SectionSplit.OnEveryHeading`, per source. The default,
   `SectionSplit.BySize`, cuts as before. Custom line classifiers name headings with `LineBoundary.HeadingLevel`.
+- Local chat models, `ChatMessage.ApplicationText`: parts of a message the application wrote itself, in which the control tokens of the model
+  keep their effect. Without it nothing changes.
+- Local chat models, `LlamaCppModelOptions.FallbackChatTemplate`: the template of the application for a file whose own template cannot be
+  applied, and `LlamaCppChatModel.UsesFallbackChatTemplate`. Without it such a file is refused as before.
+- Local chat models, `LlamaCppNativeLibrary.ReceiveLog`: the log of llama.cpp for the diagnostics of the application.
 - Search within a folder or a book: `SearchQuery.KeyPrefix` and `SearchFilter.KeyPrefix` (`ContextIndex.Engine.Abstractions`) keep only documents whose
   key begins with a text, before the limit cuts the hits, in keyword, semantic and hybrid searches and in fact queries. New
   `IndexStoreBase.FindDocumentIdsAsync`; a store of your own applies the filter in its searches and can override `FindDocumentIdsCoreAsync`
