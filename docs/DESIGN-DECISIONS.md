@@ -390,6 +390,15 @@ Measurements: [Size of a SQLite index](MEASUREMENTS.md#size-of-a-sqlite-index).
 | HC2 | When the template of the application is used | Only when llama.cpp cannot apply the template of the file, so it cannot replace a working one by mistake. |
 | HC3 | How the log of llama.cpp is passed on | One receiver for the process, as llama.cpp has one log. The engine still writes and keeps none of it. |
 
+## A signed edition of a PostgreSQL index
+
+| Id | Decision | Why |
+|---|---|---|
+| PE1 | The copy between the stores is in `ContextIndex.Engine` (`CollectionCopy`) and works for any two stores | The engine knows which meta data a search needs, and neither store package may refer to the other. Sealing and signing stay what they are. |
+| PE2 | The command is in the edition tool, which is no package | One-off work of a publisher; a host that builds editions itself uses `CollectionCopy` and `SealSignedAsync`. |
+| PE3 | Meta data is copied by name: what the engine records, and what the caller names | A store cannot list its meta data, and that of a host may be private. |
+| PE4 | Only the version in use of a rebuilt collection is copied, under its stored id, with its record | Fact links and the engine's records stay as they are; the manifest and searches use the collection id, as for an SQLite index. |
+
 ## Proposals without a decision
 
 | Proposal | State |

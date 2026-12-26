@@ -43,6 +43,12 @@ public sealed class PostgreSqlTestServer : IAsyncDisposable
     /// <summary>A data source of its own on the test database, for example with another user or pool size.</summary>
     public static NpgsqlDataSource CreateDataSource(Action<NpgsqlConnectionStringBuilder> change)
     {
+        return NpgsqlDataSource.Create(ConnectionString(change));
+    }
+
+    /// <summary>The connection string of the test database, changed, for code that takes one.</summary>
+    public static string ConnectionString(Action<NpgsqlConnectionStringBuilder> change)
+    {
         _ = DataSource;
         var settings = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(Variable))
         {
@@ -51,7 +57,7 @@ public sealed class PostgreSqlTestServer : IAsyncDisposable
             CommandTimeout = CommandTimeout,
         };
         change(settings);
-        return NpgsqlDataSource.Create(settings);
+        return settings.ConnectionString;
     }
 
     private static (NpgsqlDataSource?, string?) Create()

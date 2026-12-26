@@ -2682,7 +2682,7 @@ sooner can load a signed list: JSON with a version number that only rises, an ex
 `signedUntil` and `isRevoked`, signed with a separate key that is built into the application, over a prefix of its own. The host refuses a list
 with a lower version than the last one, and an expired one. This format is only described here; the engine does not implement it.
 
-**Command line.** `tools/ContextIndex.Engine.EditionTool` (not a package) has `keygen`, `sign`, `verify` and `inspect`:
+**Command line.** `tools/ContextIndex.Engine.EditionTool` (not a package) has `keygen`, `sign`, `export-postgres`, `verify` and `inspect`:
 
 ```
 dotnet run --project tools/ContextIndex.Engine.EditionTool -- verify --edition rivers.edition --trust "Example University Press=press.pub.pem"
@@ -2691,7 +2691,8 @@ dotnet run --project tools/ContextIndex.Engine.EditionTool -- verify --edition r
 `keygen` writes the private key only to the file you name, never replaces a file, and warns. `--password-env` encrypts it with a password from an
 environment variable. `inspect` shows what a file says about itself without checking it.
 
-**Other stores.** A PostgreSQL index is exported into an SQLite store and signed there. In a running database the administrator can change
+**Other stores.** A PostgreSQL index is copied into an SQLite store and signed there ("[A signed edition of a PostgreSQL
+index](#a-signed-edition-of-a-postgresql-index)"). In a running database the administrator can change
 everything, so a signature over its rows would prove nothing the next moment; there the permissions of the database protect the content.
 
 ## PostgreSQL store
@@ -2739,6 +2740,64 @@ a `PostgreSqlWriteLease` to `EngineBuilder.UseWriteLease` when several processes
 
 **Read snapshots.** A snapshot holds a `REPEATABLE READ` transaction on one connection. Each read of it uses another connection, so reads run
 side by side. Writers are not blocked. An unused snapshot is closed after `PostgreSqlReadSnapshotOptions.IdleTimeout`.
+
+**A role that can only read.** A host that only searches opens the store with `StoreOpenMode.ReadOnly` (or `StoreUpgradePolicy.NoUpgrades`)
+and needs no right to write. The owner of the schema creates and upgrades the index; then an administrator, or the owner where it may, runs
+this for a schema `books_index` of the database `app`, owned by `contextindex_owner`:
+
+```sql
+CREATE ROLE contextindex_reader LOGIN PASSWORD '<a password of its own>';
+GRANT CONNECT ON DATABASE app TO contextindex_reader;
+GRANT USAGE ON SCHEMA books_index TO contextindex_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA books_index TO contextindex_reader;
+-- Tables that the owner creates later, for example those of the facts or of a newer engine.
+ALTER DEFAULT PRIVILEGES FOR ROLE contextindex_owner IN SCHEMA books_index GRANT SELECT ON TABLES TO contextindex_reader;
+-- A second line of defence: the sessions of the role start read-only.
+ALTER ROLE contextindex_reader SET default_transaction_read_only = on;
+```
+
+- Run the statements again for every further schema. `ALTER DEFAULT PRIVILEGES` counts only for tables that the named role creates.
+- The `vector` extension is usually in the schema `public`, which every role may use. Where that right was revoked, or the extension lies
+  in another schema, add `GRANT USAGE ON SCHEMA <its schema> TO contextindex_reader`.
+- No right on sequences or functions is needed. Searches, read snapshots and `CollectionCopy` work with these rights.
+- An index of an older version is not converted by this role: the open fails with `StoreSchemaOutdated` until the owner has opened it.
+- A `PostgreSqlRunJournal` creates its table at the first use and writes each run, so a search-only host does not add one. To read the
+  history, the table has to exist already.
+
+### A signed edition of a PostgreSQL index
+
+The command line reads the index with the role above, copies it into a temporary SQLite index beside the edition, signs that as a
+[signed edition](#signed-editions) and removes the temporary file. The connection string comes from an environment variable:
+
+```
+dotnet run --project tools/ContextIndex.Engine.EditionTool -- export-postgres --connection-env BOOKS_DB --schema books_index --collection rivers --edition rivers.edition --key press.key.pem --publisher "Example University Press" --password-env KEY_PASSWORD
+```
+
+An application does the same with `CollectionCopy.CopyAsync` (`ContextIndex.Engine`) and `SealSignedAsync`:
+
+<!-- snippet: params NpgsqlDataSource dataSource, string temporaryPath, IEditionSigner signer -->
+```csharp
+using ContextIndex.Engine.Storage;
+using ContextIndex.Engine.Store.PostgreSql;
+using ContextIndex.Engine.Store.Sqlite;
+using ContextIndex.Engine.Stores;
+using Npgsql;
+
+await using var postgres = new PostgreSqlIndexStore(dataSource, "books_index");
+await postgres.OpenAsync(StoreOpenMode.ReadOnly);
+await using var copy = new SqliteIndexStore(temporaryPath);
+await copy.OpenAsync();
+await CollectionCopy.CopyAsync(postgres, copy, ["rivers"]);
+await copy.SealSignedAsync("rivers.edition", new EditionSigningOptions("Example University Press", signer));
+// Afterwards dispose the store and delete temporaryPath: it holds the text.
+```
+
+- Copied: documents with passages, vectors and facts, the graphs, the format of the index, and per collection the vector space, the sources
+  and the version in use. Nothing is chunked or embedded again. Not copied: run journals, conversations and meta data of the host; name
+  further keys with `metaKeys` (`--meta-key`), for example `engine.probe-vectors.` followed by `OnnxEmbeddingProvider.ProbeKey`.
+- The collections are named one by one. All of them are read at one moment, while the index may be written to.
+- Of a rebuilt collection only the version in use is copied; the manifest lists it, and a host searches it, by the collection id.
+- The edition holds the text unencrypted, also when the source is a `ValueProtectingIndexStore`.
 
 **Differences from the SQLite store.** There are no sealed editions: they are files. Vectors must consist of finite numbers. Words
 longer than 2,046 bytes are not in the keyword index.

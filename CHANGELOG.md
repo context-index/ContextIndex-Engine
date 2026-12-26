@@ -14,6 +14,9 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- A signed edition of a PostgreSQL index: `CollectionCopy.CopyAsync` (`ContextIndex.Engine`) copies collections from one store into another
+  with their passages, vectors, facts, graphs and engine meta data, and `tools/ContextIndex.Engine.EditionTool` has `export-postgres`.
+  The grants for a PostgreSQL role that can only read an index are in `docs/PACKAGES.md`, "PostgreSQL store".
 - Models copied by hand (`ContextIndex.Engine.Models`): `ModelInstaller.ListUnrecordedModelsAsync` finds folders with GGUF or ONNX files and no
   record, `VerifyAsync` returns the SHA-256 of every file and compares it with the catalog or the record, and `IdentifyFileAsync` says which
   catalog file a loose file is. Folders and record ids that differ from the model id only in capitals are found, also by `FolderModelSource`.

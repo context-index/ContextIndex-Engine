@@ -6,11 +6,14 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using ContextIndex.Engine.Storage;
+using ContextIndex.Engine.Store.PostgreSql;
 using ContextIndex.Engine.Store.Sqlite;
+using ContextIndex.Engine.Stores;
+using Npgsql;
 
 namespace ContextIndex.Engine.EditionTool;
 
-/// <summary>The commands <c>keygen</c>, <c>sign</c>, <c>verify</c> and <c>inspect</c>.</summary>
+/// <summary>The commands <c>keygen</c>, <c>sign</c>, <c>export-postgres</c>, <c>verify</c> and <c>inspect</c>.</summary>
 public sealed class EditionCommands(TextWriter output, TextWriter error, KeyFiles files)
 {
     /// <summary>The command did what it was asked; for <c>verify</c>: the edition is valid.</summary>
@@ -27,11 +30,15 @@ public sealed class EditionCommands(TextWriter output, TextWriter error, KeyFile
 
           keygen  --key <new private key file> --public <new public key file> [--password-env <variable>]
           sign    --index <index file> --edition <new file> --key <private key file> --publisher <name> [--password-env <variable>]
+          export-postgres
+                  --connection-env <variable> [--schema <name>] --collection <id> [--collection ...] --edition <new file>
+                  --key <private key file> --publisher <name> [--password-env <variable>] [--meta-key <key> ...]
           verify  --edition <file> --trust <name>=<public key file> [--trust ...] [--revoked <name>=<public key file> ...]
           inspect --edition <file>
 
-        Key files are PEM text (ECDSA P-256). --password-env names the environment variable with the password of the private key;
-        a password is never an argument, because other programs can see those.
+        Key files are PEM text (ECDSA P-256). --password-env names the environment variable with the password of the private key, and
+        --connection-env the one with the PostgreSQL connection string. A secret is never an argument, because other programs can see
+        those. export-postgres only reads from PostgreSQL, so a user with SELECT on the schema is enough.
         Exit codes: 0 done or valid, 1 not valid, 2 wrong arguments or a file that cannot be used.
         """;
 
@@ -47,6 +54,12 @@ public sealed class EditionCommands(TextWriter output, TextWriter error, KeyFile
                 case "sign":
                     return await SignAsync(
                         Options.Parse(args, "--index", "--edition", "--key", "--publisher", "--password-env"), cancellationToken);
+                case "export-postgres":
+                    return await ExportPostgresAsync(
+                        Options.Parse(
+                            args, "--connection-env", "--schema", "--collection", "--edition", "--key", "--publisher", "--password-env",
+                            "--meta-key"),
+                        cancellationToken);
                 case "verify":
                     return await VerifyAsync(Options.Parse(args, "--edition", "--trust", "--revoked"), cancellationToken);
                 case "inspect":
@@ -106,6 +119,70 @@ public sealed class EditionCommands(TextWriter output, TextWriter error, KeyFile
     private async Task<int> SignAsync(Options options, CancellationToken cancellationToken)
     {
         using var key = ECDsa.Create();
+        var signing = await LoadSigningAsync(key, options, cancellationToken);
+        var edition = options.One("--edition");
+        await using (var store = new SqliteIndexStore(options.One("--index")))
+        {
+            // Read-only: signing never changes or upgrades the index.
+            await store.OpenAsync(StoreOpenMode.ReadOnly, StoreUpgradePolicy.NoUpgrades, cancellationToken);
+            await store.SealSignedAsync(edition, signing, cancellationToken);
+        }
+        await output.WriteLineAsync($"Signed with the key {signing.Signer.PublicKey.KeyId}.");
+        return Success;
+    }
+
+    private async Task<int> ExportPostgresAsync(Options options, CancellationToken cancellationToken)
+    {
+        var connection = files.Environment(options.One("--connection-env")) is { Length: > 0 } value
+            ? value
+            : throw new ArgumentException("The environment variable of --connection-env is not set.");
+        var schema = options.All("--schema").SingleOrDefault() ?? PostgreSqlIndexStore.DefaultSchema;
+        var collections = options.All("--collection").ToArray();
+        if (collections.Length == 0)
+        {
+            throw new ArgumentException("export-postgres needs at least one --collection.");
+        }
+        var edition = Path.GetFullPath(options.One("--edition"));
+        using var key = ECDsa.Create();
+        var signing = await LoadSigningAsync(key, options, cancellationToken);
+
+        NpgsqlDataSource source;
+        try
+        {
+            source = NpgsqlDataSource.Create(connection);
+        }
+        catch (ArgumentException)
+        {
+            // Its text could repeat a part of the connection string.
+            throw new ArgumentException("The connection string of --connection-env cannot be read.");
+        }
+        // The SQLite index between the two: beside the edition, so the text stays in a folder the user chose.
+        var copy = edition + "." + Guid.NewGuid().ToString("N") + ".export";
+        try
+        {
+            await using (source)
+            await using (var postgres = new PostgreSqlIndexStore(source, schema))
+            await using (var sqlite = new SqliteIndexStore(copy))
+            {
+                await postgres.OpenAsync(StoreOpenMode.ReadOnly, StoreUpgradePolicy.NoUpgrades, cancellationToken);
+                await sqlite.OpenAsync(cancellationToken: cancellationToken);
+                await CollectionCopy.CopyAsync(postgres, sqlite, collections, options.All("--meta-key").ToArray(), cancellationToken);
+                await sqlite.SealSignedAsync(edition, signing, cancellationToken);
+            }
+        }
+        finally
+        {
+            foreach (var suffix in new[] { "", "-wal", "-shm", "-journal" })
+            {
+                File.Delete(copy + suffix);
+            }
+        }
+        await output.WriteLineAsync($"Signed with the key {signing.Signer.PublicKey.KeyId}.");
+        return Success;
+    }
+
+    private async Task<EditionSigningOptions> LoadSigningAsync(ECDsa key, Options options, CancellationToken cancellationToken)
+    {
         var pem = await files.ReadAsync(options.One("--key"), cancellationToken);
         try
         {
@@ -122,16 +199,7 @@ public sealed class EditionCommands(TextWriter output, TextWriter error, KeyFile
         {
             throw new CryptographicException();
         }
-        var signing = new EditionSigningOptions(options.One("--publisher"), new EcdsaEditionSigner(key));
-        var edition = options.One("--edition");
-        await using (var store = new SqliteIndexStore(options.One("--index")))
-        {
-            // Read-only: signing never changes or upgrades the index.
-            await store.OpenAsync(StoreOpenMode.ReadOnly, StoreUpgradePolicy.NoUpgrades, cancellationToken);
-            await store.SealSignedAsync(edition, signing, cancellationToken);
-        }
-        await output.WriteLineAsync($"Signed with the key {signing.Signer.PublicKey.KeyId}.");
-        return Success;
+        return new EditionSigningOptions(options.One("--publisher"), new EcdsaEditionSigner(key));
     }
 
     private async Task<int> VerifyAsync(Options options, CancellationToken cancellationToken)

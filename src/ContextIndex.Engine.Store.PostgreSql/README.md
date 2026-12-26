@@ -35,6 +35,10 @@ await using var engine = await EngineBuilder.Create()
   an index holds any number of collections, which are written at the same time.
 - More than one connection in the pool: every running write, every open read snapshot and every write lease holds one.
 
+A host that only searches needs only `SELECT`: open with `StoreOpenMode.ReadOnly` and use the grants in
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#postgresql-store), which also shows how to
+make a signed SQLite edition of an index.
+
 The schema contains the text of the indexed documents. Access to it is controlled by the server's own rights; the engine does not encrypt it
 unless the store is wrapped in `ValueProtectingIndexStore` (`docs/PACKAGES.md`, "Encrypting stored values").
 
