@@ -1475,7 +1475,9 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowG
 | `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time, a pool on all its devices together | the estimated working memory stays within it too | the devices of that kind are left out; without another one the processor works. The model is loaded again at the next call when its devices change | passages at a thread priority below normal |
 | `LlamaCppChatModel` (`LlamaCppModelOptions.Budget`) | before an answer, before a load and before every token | at most this many threads for an answer | no effect | the model runs on the processor; it uses no NPU | no effect |
 
-**A part of the time.** `MaxGpuTimePercent` and `MaxCpuTimePercent` limit how long a device computes for a local chat model:
+**A part of the time.** `MaxGpuTimePercent` and `MaxCpuTimePercent` limit how long a device computes for a local chat model, and for the
+passages of `OnnxEmbeddingProvider` (`WorkKind.Embedding`; queries are not limited). `GpuLimit.MaxTimePercent` gives one GPU its own share.
+For a chat model:
 
 ```csharp
 budget.SetLimits(WorkKind.Chat, new ResourceLimits { MaxGpuTimePercent = 30 });   // the GPU rests for 70 percent of the time

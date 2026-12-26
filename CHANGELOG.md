@@ -27,6 +27,7 @@ New public API, no change of existing signatures. No index is built again; PDF f
 
 ### Changes
 
+- `IndexRunOptions.RemoveMissingAfterResume`: a resumed run of a paged source can remove what is gone (`SourceRunReport.RemovedMissingAfterResume`).
 - `IndexRunMonitor`: `StageProgress.UnitsPerSecond` and `TimeLeft`. `FileWriteLease.FileName` chooses the name of the lock file.
 - A limit of the computing time for embedding: the ONNX provider keeps `ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent` of
   `WorkKind.Embedding` for passages. A GPU can have its own share (`GpuLimit.MaxTimePercent`), for chat too.
