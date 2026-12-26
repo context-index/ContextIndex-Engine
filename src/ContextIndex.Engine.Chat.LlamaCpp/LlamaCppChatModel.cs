@@ -281,9 +281,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// <summary>
     /// The runtime reads the control tokens of the whole prompt, so one in the text of a message would count like one of the template: it
     /// could end the message and begin another one. Changing the first character makes it ordinary text.
+    /// <para>U+0000 is removed before the search: the chat template takes C strings, so it would cut off the rest of the message, and removed
+    /// after the search it could join the parts of a control token. Other control characters stay: no step removes them, and the runtime reads
+    /// a token only when its text is unbroken.</para>
     /// </summary>
     private string WithoutControlTokens(string text)
     {
+        text = text.Replace("\0", string.Empty, StringComparison.Ordinal);
         var rest = text.AsSpan();
         var at = rest.IndexOfAny(_controlTokens);
         if (at < 0)

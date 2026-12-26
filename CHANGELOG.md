@@ -27,6 +27,8 @@ New public API, no change of existing signatures. No index is built again; PDF f
 
 ### Changes
 
+- A U+0000 in a message no longer cuts off the rest of it in a local model used directly (`ContextIndex.Engine.Chat.LlamaCpp`): it is removed
+  before control tokens are searched. `ContextIndex.Engine.Chat` already removed it.
 - Scheduling for sources that are not folders: `RunScheduler.NotifyChanged` (debounced and approved like a folder change) and a change probe per
   collection (`CollectionSchedule.ChangeProbe` with `ProbeInterval`, `IChangeProbe`, `ChangeStamp`), whose unchanged stamp starts no rescan.
 - `CollectionSchedule.RescanFromRunStart` counts `RescanInterval` from the start of the last run; the default is still its end.
