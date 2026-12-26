@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Resources;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
@@ -306,6 +307,9 @@ internal sealed class ModelSession : IDisposable
         return false;
     }
 
+    /// <summary>Its place in the shared GPU memory budget; given back when the last user leaves.</summary>
+    public GpuMemoryReservation? Reservation { get; set; }
+
     /// <summary>Call it once per user. The last one frees the session.</summary>
     public void Dispose()
     {
@@ -317,6 +321,7 @@ internal sealed class ModelSession : IDisposable
         {
             Close(session, _turn);
         }
+        Reservation?.Dispose();
     }
 
     private float[]?[] Read(OrtValue output, IReadOnlyList<int[]> texts, (int Texts, int Tokens) size)

@@ -55,8 +55,11 @@ public sealed partial class RunScheduler
             {
                 slot.Estimate = EstimateOf(completed);
             }
-            if (slot.LastCompletedAt is { } last)
+            slot.LastStartedAt = state?.LastStartedAt ?? completed?.StartedAt;
+            slot.Stamp = slot.SeenStamp = state?.ChangeStamp;
+            if (slot.LastCompletedAt is { } finished)
             {
+                var last = slot.Schedule.RescanFromRunStart && slot.LastStartedAt is { } started && started < finished ? started : finished;
                 // A date in the future means that the clock was set back: count from now.
                 var age = _time.GetUtcNow() - last;
                 slot.RescanBase = Now - (age > TimeSpan.Zero ? age : TimeSpan.Zero);
@@ -75,6 +78,11 @@ public sealed partial class RunScheduler
             }
             slot.IsReady = true;
             WatchFolders(slot);
+            if (slot.Attaching == 0)
+            {
+                // With folders, the probe is asked once they are watched, so no change falls between.
+                StartProbe(slot, RunTrigger.Startup);
+            }
             Save(slot);
         });
     }
@@ -122,6 +130,8 @@ public sealed partial class RunScheduler
         var state = new ScheduleState(slot.Collection)
         {
             LastCompletedAt = slot.LastCompletedAt,
+            LastStartedAt = slot.LastStartedAt,
+            ChangeStamp = slot.Stamp,
             PendingTrigger = item?.Trigger ?? (slot.FirstChange is null ? null : RunTrigger.Change),
             PendingRepair = item is { Repair: true } || slot.Next is { Repair: true },
             RetryAt = item?.RetryAt,

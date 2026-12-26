@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Security.Cryptography;
+using System.Text;
 using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Models.Tests;
@@ -53,6 +54,32 @@ public abstract class ModelFixture : IDisposable
     {
         Directory.Delete(Root, recursive: true);
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>A GGUF file with one value and one tensor, whose data starts 16 bytes before the end.</summary>
+    protected static byte[] Gguf(string architecture)
+    {
+        var bytes = new MemoryStream();
+        using var writer = new BinaryWriter(bytes);
+        void Text(string text)
+        {
+            writer.Write((ulong)text.Length);
+            writer.Write(Encoding.ASCII.GetBytes(text));
+        }
+        writer.Write("GGUF"u8);
+        writer.Write(3u);
+        writer.Write(1UL);
+        writer.Write(1UL);
+        Text("general.architecture");
+        writer.Write(8u);
+        Text(architecture);
+        Text("weight");
+        writer.Write(1u);
+        writer.Write(4UL);
+        writer.Write(0u);
+        writer.Write(8UL);
+        writer.Write(new byte[16]);
+        return bytes.ToArray();
     }
 
     protected static ModelFile FileOf(string path, byte[] content) =>

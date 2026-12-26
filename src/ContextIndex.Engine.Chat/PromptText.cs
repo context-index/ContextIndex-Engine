@@ -41,6 +41,30 @@ public static partial class PromptText
     public static string Neutralize(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        return ControlLike().Replace(Visible(text), Defused);
+    }
+
+    /// <summary>
+    /// <see cref="Neutralize"/> for text with SQL, so that the model still reads its syntax: quotes, comment marks, brackets, comparisons and
+    /// names such as <c>[Mask]</c>, <c>[call_id]</c> or <c>d &lt; end_of_month</c> stay. It removes the same invisible characters, and it defuses
+    /// with the same replacements only what is written exactly as a delimiter or control token: a whole tag without spaces
+    /// (<c>&lt;think&gt;</c>, <c>&lt;|im_start|&gt;</c>, <c>&lt;&lt;SYS&gt;&gt;</c>), a closing tag, a source element with quoted attributes,
+    /// and the tokens in square brackets in their own case (<c>[INST]</c>, <c>[/INST]</c>, <c>[gMASK]</c>). It recognises fewer imitations than
+    /// <see cref="Neutralize"/>: use it for SQL only.
+    /// </summary>
+    /// <param name="text">Any text.</param>
+    /// <returns>The text without the effect of delimiters and control tokens; the same text when it has none.</returns>
+    public static string NeutralizeSql(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return SqlControlLike().Replace(Visible(text), Defused);
+    }
+
+    private static string Defused(Match match) => match.Value switch { "<" => "‹", "[" => "［", _ => "］" };
+
+    /// <summary>The text without the characters a reader does not see.</summary>
+    private static string Visible(string text)
+    {
         var visible = new StringBuilder(text.Length);
         var joiners = 0;
         foreach (var rune in text.EnumerateRunes())
@@ -51,7 +75,7 @@ public static partial class PromptText
                 visible.Append(rune.ToString());
             }
         }
-        return ControlLike().Replace(visible.ToString(), match => match.Value switch { "<" => "‹", "[" => "［", _ => "］" });
+        return visible.ToString();
     }
 
     /// <summary>The text as the value of an attribute of a source element.</summary>
@@ -110,14 +134,39 @@ public static partial class PromptText
     /// <summary>Invisible but needed: the joiners and direction marks of scripts, the variation selectors of emoji.</summary>
     private static bool IsJoiner(Rune rune) => rune.Value is (>= 0x200C and <= 0x200F) or 0xFE0E or 0xFE0F;
 
+    /// <summary>The names that begin a tag of a role, template or tool token; some are only the beginning of a name.</summary>
+    private const string TagNames =
+        @"source|system|instructions?|user|assistant|human|im_start|im_end|(?:start|end|begin)_of_|think|tools?\b|tool_|function"
+        + @"|seed:|unused|reserved_|extra_id_|fim_|minimax:";
+
+    /// <summary>The names that are a token only as a whole.</summary>
+    private const string WholeTags = @"[bes]o[sp]>|pad>|unk>|s>|mask>|cls>|sep>|arg_(?:key|value)>";
+
+    private const string BracketNames = "INST|SYSTEM_PROMPT|AVAILABLE_TOOLS|TOOL_CALLS|TOOL_RESULTS|TOOL_CONTENT|ARGS|CALL_ID|THINK";
+
+    // <turn|>: the bar at the end. ]~b]: a token that begins with a closing bracket.
+    private const string OtherTokens = @"|<(?=[^\s<>|｜]{1,40}[|｜]>)|\](?=~!?b[\[\]])";
+
     // The white space is read once (?>...): a long run of it costs no more than its length.
     [GeneratedRegex(
-        @"<(?=(?>\s*(?:/\s*)?)(?:source|system|instructions?|user|assistant|human|im_start|im_end|(?:start|end|begin)_of_|think|tools?\b|tool_|function"
-        + @"|[bes]o[sp]>|pad>|unk>|s>|mask>|cls>|sep>|seed:|unused|reserved_|extra_id_|fim_|arg_(?:key|value)>|minimax:|\||｜|<\s*(?:/\s*)?sys))"
-        // <turn|>: the bar at the end.
-        + @"|<(?=[^\s<>|｜]{1,40}[|｜]>)"
-        + @"|\[(?=(?>\s*(?:/\s*)?)(?:INST|SYSTEM_PROMPT|AVAILABLE_TOOLS|TOOL_CALLS|TOOL_RESULTS|TOOL_CONTENT|ARGS|CALL_ID|THINK|[gs]?MASK)\s*\])"
-        + @"|\](?=~!?b[\[\]])",
+        @"<(?=(?>\s*(?:/\s*)?)(?:" + TagNames + "|" + WholeTags + @"|\||｜|<\s*(?:/\s*)?sys))"
+        + @"|\[(?=(?>\s*(?:/\s*)?)(?:" + BracketNames + @"|[gs]?MASK)\s*\])"
+        + OtherTokens,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ControlLike();
+
+    // In SQL "<" compares and shifts and "[...]" quotes a name, so only a token as it is written counts.
+    [GeneratedRegex(
+        // A closing tag means nothing in SQL.
+        @"<(?=/(?>\s*)(?:" + TagNames + "|" + WholeTags + "))"
+        // A whole tag: <think>, <start_of_turn>, <tool_call>.
+        + @"|<(?=(?:(?:" + TagNames + @")[\w:.\-]{0,40}>|" + WholeTags + "))"
+        + @"|<(?=source(?>(?:\s+[a-z\-]+=(?:""[^""<>]*""|'[^'<>]*'))+)\s*>)"
+        // <|im_start|>, <|turn>, DeepSeek's full-width bar, Llama 2's <<SYS>>.
+        + @"|<(?=\|[^\s<>]{0,60}\|>|\|\w{1,40}>|｜|<(?>\s*)(?:/\s*)?sys>>)"
+        // Tokenizers know these in one spelling only.
+        + @"|(?-i:\[(?=/?(?:" + BracketNames + @"|[gs]?MASK)\]))"
+        + OtherTokens,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SqlControlLike();
 }

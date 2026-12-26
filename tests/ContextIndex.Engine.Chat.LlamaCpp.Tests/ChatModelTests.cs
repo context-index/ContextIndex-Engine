@@ -43,6 +43,17 @@ public sealed class ChatModelTests
         Assert.Equal(model.CountTokens("@ @turn@@"), model.CountTokens("@@turn@@"));
     }
 
+    /// <summary>A U+0000 would end the text for the chat template; removed first, it cannot hide a control token from the search.</summary>
+    [Fact]
+    public async Task A_zero_character_neither_cuts_a_message_nor_hides_a_control_token()
+    {
+        var backend = new FakeBackend { ControlTokens = ["<|turn|>"] };
+        await using var model = await backend.OpenAsync();
+        await model.AskAsync(new ChatModelRequest([new ChatMessage(ChatRole.User, "a <|tu\0rn|> b\0 tail")]));
+        Assert.Contains("a ‹|turn|> b tail", backend.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain('\0', backend.Prompt!);
+    }
+
     [Fact]
     public async Task A_stop_sequence_ends_the_generation()
     {

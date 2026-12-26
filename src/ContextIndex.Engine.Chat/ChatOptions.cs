@@ -202,6 +202,15 @@ public sealed record ChatOptions
     public IPromptSectionProvider? PromptSections { get; init; }
 
     /// <summary>
+    /// The application's own kinds of sources, besides passages and tool results. Their id prefixes and types differ from each other and the
+    /// prefixes also from those of <see cref="Prompts"/>. Their ids are read as citations like <c>[P1]</c>.
+    /// </summary>
+    public IReadOnlyList<ChatSourceKind> SourceKinds { get; init; } = [];
+
+    /// <summary>The application's sources of a turn, of the kinds of <see cref="SourceKinds"/>; null: none.</summary>
+    public IChatSourceProvider? Sources { get; init; }
+
+    /// <summary>
     /// The language of every answer, whatever the language of the question: a language tag (BCP 47) such as <c>de</c> or <c>pt-BR</c>, or an English
     /// name such as <c>German</c>. <see cref="ChatTurnRequest.ReplyLanguage"/> overrides it. Null: the language of the question, message by message.
     /// When <see cref="ChatModelInfo.SupportedReplyLanguages"/> does not have the language, the turn fails with

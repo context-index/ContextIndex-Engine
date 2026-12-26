@@ -56,7 +56,7 @@ public sealed class FileSystemChangeWatcher : IChangeWatcher
             IsReliable = !IsNetworkPath(folder.Path);
             _watcher = new FileSystemWatcher(folder.Path)
             {
-                IncludeSubdirectories = true,
+                IncludeSubdirectories = folder.FileNames.Count == 0,
                 InternalBufferSize = BufferSize,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
             };
@@ -146,9 +146,15 @@ internal sealed class ChangeFilter
     private readonly string _root;
     private readonly FrozenSet<string> _ignoredFolders;
     private readonly FrozenSet<string> _extensions;
+    private readonly FrozenSet<string> _fileNames;
 
     public ChangeFilter(WatchFolder folder)
     {
+        if (!folder.FileNames.All(IsFileName))
+        {
+            throw new ArgumentException("A watched file is a name in the folder, without a path.", nameof(folder));
+        }
+        _fileNames = folder.FileNames.ToFrozenSet(IsCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         _root = Path.TrimEndingDirectorySeparator(folder.Path);
         _ignoredFolders = folder.IgnoredFolderNames.Append(".git")
             .ToFrozenSet(IsCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -159,6 +165,9 @@ internal sealed class ChangeFilter
 
     private static bool IsCaseInsensitive => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
 
+    public static bool IsFileName(string name) =>
+        !string.IsNullOrEmpty(name) && name is not ("." or "..") && string.Equals(Path.GetFileName(name), name, StringComparison.Ordinal);
+
     /// <summary>Whether the change matters when the path is a file.</summary>
     public bool FileMatters(string path)
     {
@@ -166,6 +175,10 @@ internal sealed class ChangeFilter
         if (names.Length == 0)
         {
             return true;
+        }
+        if (_fileNames.Count > 0)
+        {
+            return names.Length == 1 && _fileNames.Contains(names[0]);
         }
         if (names[..^1].Any(_ignoredFolders.Contains))
         {
@@ -177,7 +190,7 @@ internal sealed class ChangeFilter
     }
 
     /// <summary>Whether the change matters when the path is a folder.</summary>
-    public bool FolderMatters(string path) => !NamesOf(path).Any(_ignoredFolders.Contains);
+    public bool FolderMatters(string path) => _fileNames.Count == 0 && !NamesOf(path).Any(_ignoredFolders.Contains);
 
     /// <summary>
     /// The names below the root. None for a path outside the root as it is written (a short 8.3 name, a resolved link): it cannot be

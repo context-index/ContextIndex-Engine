@@ -198,6 +198,12 @@ internal sealed record InstalledModel(ModelManifest Model, bool LicenceAccepted)
 
     /// <summary>The files were already there and complete; no installer put them there.</summary>
     public bool Found { get; init; }
+
+    /// <summary>The identity of each file when its checksum was last compared (<see cref="FileIdentity"/>), by its path.</summary>
+    public IReadOnlyDictionary<string, string>? Verified { get; init; }
+
+    /// <summary>Only in the record of a referenced model: where its files lie.</summary>
+    public string? Folder { get; init; }
 }
 
 [JsonSourceGenerationOptions(

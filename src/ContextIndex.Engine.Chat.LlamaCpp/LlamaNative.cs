@@ -233,15 +233,36 @@ internal static partial class LlamaNative
             || line.Contains("OutOfDeviceMemory", StringComparison.OrdinalIgnoreCase)
             || line.Contains("OutOfHostMemory", StringComparison.OrdinalIgnoreCase));
 
-    // The text of the log is not kept: it contains the path of the model.
-    private static void Log(LLamaLogLevel level, string message)
+    // The text of the log is not kept: it contains the path of the model. It goes only to a receiver the application named.
+    internal static void Log(LLamaLogLevel level, string message)
     {
         _allocationFailed |= IsAllocationFailure(level, message);
         if (_measuredDevice is { } device && ModelBufferBytes(message, device) is { } bytes)
         {
             _measuredBytes = (_measuredBytes ?? 0) + bytes;
         }
+        if (LlamaCppNativeLibrary.Log is { } receiver)
+        {
+            try
+            {
+                receiver(new LlamaCppLogMessage(LevelOf(level), message));
+            }
+            catch (Exception)
+            {
+                // llama.cpp calls this: no exception may go through native code.
+            }
+        }
     }
+
+    private static LlamaCppLogLevel LevelOf(LLamaLogLevel level) => level switch
+    {
+        LLamaLogLevel.Debug => LlamaCppLogLevel.Debug,
+        LLamaLogLevel.Info => LlamaCppLogLevel.Info,
+        LLamaLogLevel.Warning => LlamaCppLogLevel.Warning,
+        LLamaLogLevel.Error => LlamaCppLogLevel.Error,
+        LLamaLogLevel.Continue => LlamaCppLogLevel.Continuation,
+        _ => LlamaCppLogLevel.None,
+    };
 
     /// <summary>Runs a load and returns with its result what the weights take of the memory of the device; null: the log does not say it.</summary>
     /// <param name="load">The load.</param>

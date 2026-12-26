@@ -109,6 +109,29 @@ public sealed class GpuAdapterTests
         Assert.Equal([0, 1], used);
     }
 
+    /// <summary>A software adapter is not listed but has a place in DXGI, so the places of the others have a gap.</summary>
+    [Fact]
+    public void A_place_has_the_dxgi_index_that_the_device_of_its_id_opens()
+    {
+        var detected = GpuIdentity.WithIds([new DetectedGpu(Nvidia, 0), new DetectedGpu(Amd, 2)]);
+        var places = ExecutionProviders.DirectMlAdapterPlaces(() => detected);
+        Assert.Equal([0, 2], places.Select(place => place.DxgiIndex));
+        Assert.Equal(detected.Select(gpu => gpu.Adapter), places.Select(place => place.Adapter));
+
+        var used = new List<int>();
+        ExecutionProviders.DirectMlAdapter(places[1].Adapter.Id, () => detected, (_, index) => used.Add(index)).Configure(NoOptions);
+        Assert.Equal([places[1].DxgiIndex], used);
+    }
+
+    /// <summary>The adapters of the machine that runs the tests, as DXGI numbers them; a build server may have none.</summary>
+    [Fact]
+    public void The_places_of_this_machine_are_those_of_dxgi()
+    {
+        var places = ExecutionProviders.DirectMlAdapterPlaces();
+        Assert.Equal(DxgiAdapters.List().Select(gpu => (gpu.Adapter.Id, gpu.Index)), places.Select(place => (place.Adapter.Id, place.DxgiIndex)));
+        Assert.Equal(ExecutionProviders.DirectMlAdapters().Select(adapter => adapter.Id), places.Select(place => place.Adapter.Id));
+    }
+
     [Fact]
     public void An_id_without_an_adapter_is_reported_as_missing_and_no_other_adapter_is_used()
     {

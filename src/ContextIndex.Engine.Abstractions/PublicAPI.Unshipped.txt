@@ -2887,6 +2887,8 @@ static ContextIndex.Engine.Storage.ValueProtectionOptions.Default.get -> Context
 static ContextIndex.Engine.Storage.ValueProtectionOptions.operator !=(ContextIndex.Engine.Storage.ValueProtectionOptions? left, ContextIndex.Engine.Storage.ValueProtectionOptions? right) -> bool
 static ContextIndex.Engine.Storage.ValueProtectionOptions.operator ==(ContextIndex.Engine.Storage.ValueProtectionOptions? left, ContextIndex.Engine.Storage.ValueProtectionOptions? right) -> bool
 ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectVectors.get -> bool
+ContextIndex.Engine.Storage.ValueProtectionOptions.RandomizeTitlesAndHeadings.get -> bool
+ContextIndex.Engine.Storage.ValueProtectionOptions.RandomizeTitlesAndHeadings.init -> void
 ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectVectors.init -> void
 ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectMetaValues.get -> bool
 ContextIndex.Engine.Storage.ValueProtectionOptions.ProtectMetaValues.init -> void
@@ -2990,6 +2992,7 @@ ContextIndex.Engine.Runs.RunProgressState.Cancelled = 5 -> ContextIndex.Engine.R
 ContextIndex.Engine.Runs.RunProgressState.Completed = 3 -> ContextIndex.Engine.Runs.RunProgressState
 ContextIndex.Engine.Runs.RunProgressState.Failed = 4 -> ContextIndex.Engine.Runs.RunProgressState
 ContextIndex.Engine.Runs.RunProgressState.Paused = 2 -> ContextIndex.Engine.Runs.RunProgressState
+ContextIndex.Engine.Runs.RunProgressState.Skipped = 6 -> ContextIndex.Engine.Runs.RunProgressState
 ContextIndex.Engine.Runs.RunProgressState.Waiting = 0 -> ContextIndex.Engine.Runs.RunProgressState
 ContextIndex.Engine.Runs.RunProgressState.Working = 1 -> ContextIndex.Engine.Runs.RunProgressState
 ContextIndex.Engine.Runs.StageProgress
@@ -3071,3 +3074,100 @@ ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsAsync(string! collecti
 ContextIndex.Engine.StoredDocument.PagesWithoutTextLayer.get -> System.Collections.Generic.IReadOnlyList<int>!
 override ContextIndex.Engine.Storage.DelegatingIndexStore.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
+ContextIndex.Engine.DocumentHeading
+ContextIndex.Engine.DocumentHeading.<Clone>$() -> ContextIndex.Engine.DocumentHeading!
+ContextIndex.Engine.DocumentHeading.DocumentHeading(int Order, int Level, string! Title, int ChunkOrdinal) -> void
+ContextIndex.Engine.DocumentHeading.Deconstruct(out int Order, out int Level, out string! Title, out int ChunkOrdinal) -> void
+ContextIndex.Engine.DocumentHeading.Equals(ContextIndex.Engine.DocumentHeading? other) -> bool
+ContextIndex.Engine.DocumentHeading.Order.get -> int
+ContextIndex.Engine.DocumentHeading.Level.get -> int
+ContextIndex.Engine.DocumentHeading.Title.get -> string!
+ContextIndex.Engine.DocumentHeading.ChunkOrdinal.get -> int
+ContextIndex.Engine.DocumentHeading.Order.init -> void
+ContextIndex.Engine.DocumentHeading.Level.init -> void
+ContextIndex.Engine.DocumentHeading.Title.init -> void
+ContextIndex.Engine.DocumentHeading.ChunkOrdinal.init -> void
+override ContextIndex.Engine.DocumentHeading.Equals(object? obj) -> bool
+override ContextIndex.Engine.DocumentHeading.GetHashCode() -> int
+override ContextIndex.Engine.DocumentHeading.ToString() -> string!
+static ContextIndex.Engine.DocumentHeading.operator !=(ContextIndex.Engine.DocumentHeading? left, ContextIndex.Engine.DocumentHeading? right) -> bool
+static ContextIndex.Engine.DocumentHeading.operator ==(ContextIndex.Engine.DocumentHeading? left, ContextIndex.Engine.DocumentHeading? right) -> bool
+ContextIndex.Engine.StoredDocument.Headings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentHeading!>!
+ContextIndex.Engine.Resources.GpuLimit.MaxTimePercent.get -> int?
+ContextIndex.Engine.Resources.GpuLimit.MaxTimePercent.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.GetMaxGpuTimePercent(string? gpuId) -> int?
+ContextIndex.Engine.Runs.IndexRunMonitor.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Runs.IndexRunMonitor.TimeProvider.init -> void
+ContextIndex.Engine.Runs.StageProgress.TimeLeft.get -> System.TimeSpan?
+ContextIndex.Engine.Runs.StageProgress.TimeLeft.init -> void
+ContextIndex.Engine.Runs.StageProgress.UnitsPerSecond.get -> double?
+ContextIndex.Engine.Runs.StageProgress.UnitsPerSecond.init -> void
+ContextIndex.Engine.Resources.GpuMemoryBudget
+ContextIndex.Engine.Resources.GpuMemoryBudget.GpuMemoryBudget() -> void
+ContextIndex.Engine.Resources.GpuMemoryReservation
+ContextIndex.Engine.Resources.GpuMemoryUse
+ContextIndex.Engine.Resources.GpuMemoryUse.Kind.get -> ContextIndex.Engine.Events.ModelKind
+ContextIndex.Engine.Resources.GpuMemoryUse.EstimatedBytes.get -> long
+ContextIndex.Engine.Resources.GpuMemoryUse.Kind.init -> void
+override ContextIndex.Engine.Resources.GpuMemoryUse.ToString() -> string!
+ContextIndex.Engine.Resources.GpuMemoryUsage.BudgetBytes.get -> long?
+ContextIndex.Engine.Resources.GpuMemoryUse.EstimatedBytes.init -> void
+static ContextIndex.Engine.Resources.GpuMemoryUse.operator !=(ContextIndex.Engine.Resources.GpuMemoryUse? left, ContextIndex.Engine.Resources.GpuMemoryUse? right) -> bool
+ContextIndex.Engine.Resources.GpuMemoryUsage.EstimatedBytes.get -> long
+ContextIndex.Engine.Resources.GpuMemoryUsage.Models.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.GpuMemoryUse!>!
+ContextIndex.Engine.Resources.GpuMemoryUsage.BudgetBytes.init -> void
+ContextIndex.Engine.Resources.GpuMemoryUsage.GpuId.get -> string!
+static ContextIndex.Engine.Resources.GpuMemoryUse.operator ==(ContextIndex.Engine.Resources.GpuMemoryUse? left, ContextIndex.Engine.Resources.GpuMemoryUse? right) -> bool
+ContextIndex.Engine.Resources.GpuMemoryCheck.RequiredBytes.get -> long
+ContextIndex.Engine.Resources.GpuMemoryUsage
+ContextIndex.Engine.Resources.GpuMemoryCheck.UsedBytes.get -> long
+ContextIndex.Engine.Resources.GpuMemoryCheck
+ContextIndex.Engine.Resources.GpuMemoryUsage.EstimatedBytes.init -> void
+ContextIndex.Engine.Resources.GpuMemoryCheck.GpuId.get -> string!
+ContextIndex.Engine.Resources.GpuMemoryUsage.Models.init -> void
+ContextIndex.Engine.Resources.GpuMemoryCheck.RequiredBytes.init -> void
+override ContextIndex.Engine.Resources.GpuMemoryUse.GetHashCode() -> int
+override ContextIndex.Engine.Resources.GpuMemoryCheck.ToString() -> string!
+override ContextIndex.Engine.Resources.GpuMemoryUsage.ToString() -> string!
+ContextIndex.Engine.Resources.GpuMemoryCheck.UsedBytes.init -> void
+override ContextIndex.Engine.Resources.GpuMemoryUse.Equals(object? obj) -> bool
+ContextIndex.Engine.Resources.GpuMemoryUsage.GpuId.init -> void
+static ContextIndex.Engine.Resources.GpuMemoryCheck.operator !=(ContextIndex.Engine.Resources.GpuMemoryCheck? left, ContextIndex.Engine.Resources.GpuMemoryCheck? right) -> bool
+static ContextIndex.Engine.Resources.GpuMemoryUsage.operator !=(ContextIndex.Engine.Resources.GpuMemoryUsage? left, ContextIndex.Engine.Resources.GpuMemoryUsage? right) -> bool
+ContextIndex.Engine.Resources.GpuMemoryUse.Equals(ContextIndex.Engine.Resources.GpuMemoryUse? other) -> bool
+static ContextIndex.Engine.Resources.GpuMemoryCheck.operator ==(ContextIndex.Engine.Resources.GpuMemoryCheck? left, ContextIndex.Engine.Resources.GpuMemoryCheck? right) -> bool
+ContextIndex.Engine.Resources.GpuMemoryUse.<Clone>$() -> ContextIndex.Engine.Resources.GpuMemoryUse!
+static ContextIndex.Engine.Resources.GpuMemoryUsage.operator ==(ContextIndex.Engine.Resources.GpuMemoryUsage? left, ContextIndex.Engine.Resources.GpuMemoryUsage? right) -> bool
+ContextIndex.Engine.Resources.GpuMemoryCheck.GpuId.init -> void
+override ContextIndex.Engine.Resources.GpuMemoryCheck.GetHashCode() -> int
+ContextIndex.Engine.Resources.GpuMemoryUse.Deconstruct(out ContextIndex.Engine.Events.ModelKind Kind, out string! Model, out long EstimatedBytes) -> void
+override ContextIndex.Engine.Resources.GpuMemoryCheck.Equals(object? obj) -> bool
+override ContextIndex.Engine.Resources.GpuMemoryUsage.GetHashCode() -> int
+ContextIndex.Engine.Resources.GpuMemoryCheck.BudgetBytes.get -> long?
+ContextIndex.Engine.Resources.GpuMemoryUse.Model.get -> string!
+ContextIndex.Engine.Resources.GpuMemoryUse.Model.init -> void
+override ContextIndex.Engine.Resources.GpuMemoryUsage.Equals(object? obj) -> bool
+ContextIndex.Engine.Resources.GpuMemoryCheck.BudgetBytes.init -> void
+ContextIndex.Engine.Resources.GpuMemoryCheck.Equals(ContextIndex.Engine.Resources.GpuMemoryCheck? other) -> bool
+ContextIndex.Engine.Resources.GpuMemoryUsage.Equals(ContextIndex.Engine.Resources.GpuMemoryUsage? other) -> bool
+ContextIndex.Engine.Resources.GpuMemoryCheck.<Clone>$() -> ContextIndex.Engine.Resources.GpuMemoryCheck!
+ContextIndex.Engine.Resources.GpuMemoryCheck.Deconstruct(out string! GpuId, out long RequiredBytes, out long UsedBytes, out long? BudgetBytes) -> void
+ContextIndex.Engine.Resources.GpuMemoryUsage.<Clone>$() -> ContextIndex.Engine.Resources.GpuMemoryUsage!
+ContextIndex.Engine.Resources.GpuMemoryUsage.Deconstruct(out string! GpuId, out long? BudgetBytes, out long EstimatedBytes, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.GpuMemoryUse!>! Models) -> void
+ContextIndex.Engine.Resources.GpuMemoryReservation.GpuId.get -> string!
+ContextIndex.Engine.Resources.GpuMemoryReservation.Use.get -> ContextIndex.Engine.Resources.GpuMemoryUse!
+ContextIndex.Engine.Resources.GpuMemoryReservation.Dispose() -> void
+ContextIndex.Engine.Resources.GpuMemoryUse.GpuMemoryUse(ContextIndex.Engine.Events.ModelKind Kind, string! Model, long EstimatedBytes) -> void
+ContextIndex.Engine.Resources.GpuMemoryBudget.SetMaxBytes(string! gpuId, long? maxBytes) -> void
+ContextIndex.Engine.Resources.GpuMemoryBudget.SetMaxPercent(string! gpuId, int? maxPercent) -> void
+ContextIndex.Engine.Resources.GpuMemoryUsage.GpuMemoryUsage(string! GpuId, long? BudgetBytes, long EstimatedBytes, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.GpuMemoryUse!>! Models) -> void
+ContextIndex.Engine.Resources.GpuMemoryUsage.IsBudgetUnknown.get -> bool
+ContextIndex.Engine.Resources.GpuMemoryCheck.GpuMemoryCheck(string! GpuId, long RequiredBytes, long UsedBytes, long? BudgetBytes) -> void
+ContextIndex.Engine.Resources.GpuMemoryUsage.IsBudgetUnknown.init -> void
+ContextIndex.Engine.Resources.GpuMemoryCheck.IsBudgetUnknown.init -> void
+ContextIndex.Engine.Resources.GpuMemoryCheck.IsBudgetUnknown.get -> bool
+ContextIndex.Engine.Resources.GpuMemoryCheck.Fits.get -> bool?
+ContextIndex.Engine.Resources.GpuMemoryUsage.AvailableBytes.get -> long?
+ContextIndex.Engine.Resources.GpuMemoryBudget.GetUsage(ContextIndex.Engine.GpuAdapter! gpu) -> ContextIndex.Engine.Resources.GpuMemoryUsage!
+ContextIndex.Engine.Resources.GpuMemoryBudget.Check(ContextIndex.Engine.GpuAdapter! gpu, long requiredBytes) -> ContextIndex.Engine.Resources.GpuMemoryCheck!
+ContextIndex.Engine.Resources.GpuMemoryBudget.Reserve(ContextIndex.Engine.GpuAdapter! gpu, ContextIndex.Engine.Events.ModelKind kind, string! model, long estimatedBytes) -> ContextIndex.Engine.Resources.GpuMemoryReservation!

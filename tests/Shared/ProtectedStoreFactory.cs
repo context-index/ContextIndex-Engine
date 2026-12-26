@@ -63,6 +63,13 @@ public sealed class FullyProtectedStoreFactory<TInner> : ProtectedStoreFactory<T
     public override ValueProtectionOptions Options => Everything;
 }
 
+/// <summary>As <see cref="ProtectedStoreFactory{TInner}"/>, with titles and headings encrypted with a random nonce.</summary>
+public sealed class RandomizedHeadingsStoreFactory<TInner> : ProtectedStoreFactory<TInner>
+    where TInner : IStoreFactory, new()
+{
+    public override ValueProtectionOptions Options => new() { RandomizeTitlesAndHeadings = true };
+}
+
 /// <summary>A factory of stores that keep their keyword index in memory.</summary>
 public interface IMemoryKeywordStoreFactory : IStoreFactory;
 

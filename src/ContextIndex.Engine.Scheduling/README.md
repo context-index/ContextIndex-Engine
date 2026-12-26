@@ -37,6 +37,8 @@ battery.Set(allowsRuns: false);                // the run stops and continues wh
 
 Stop the scheduler and await `running` before you dispose the engine.
 
+For a source that is not a folder, such as a database, say that something changed (`NotifyChanged`) or give the schedule a `ChangeProbe`.
+
 What starts first, what is retried and what survives a restart:
 [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#scheduling-index-runs).
 

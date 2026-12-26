@@ -51,7 +51,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Analyzers.Documents` | net11.0 | `DocumentAnalyzers`: Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; `ImageAttachmentAnalyzer`: format, width, height and size of PNG, JPEG, GIF, WebP and BMP pictures from their headers | AngleSharp (only its HTML tokenizer) |
 | `ContextIndex.Engine.Analyzers.Code` | net11.0 | `CodeAnalyzers`: C#, TypeScript, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++, SQL, Dart, Mermaid and project files with their declarations as headings | Microsoft.CodeAnalysis.CSharp, TreeSitter.DotNet (native files) |
 | `ContextIndex.Engine.Analyzers.Pdf` | net11.0 | `PdfAnalyzers`: PDF into text with pages, read in a helper process | PdfPig (only in the helper process) |
-| `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (data of a repository, file lists and downloads) | none |
+| `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (model search, data of a repository, file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `DirectMlLibrary` (which `DirectML.dll` is used), `IModelGraphSource` (a graph per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds, comparisons of devices and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
 | `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
@@ -89,23 +89,23 @@ with every version). "Package" is the compressed `.nupkg` of the engine package 
 <!-- pack-sizes:begin -->
 | Package | Package (compressed) | Third-party dependencies (compressed, all platforms) | Native files of the dependencies | Total | Whole closure (with the engine packages it needs) |
 |---|---|---|---|---|---|
-| `ContextIndex.Engine` | 402 KiB | none | 0 | 402 KiB | 917 KiB |
-| `ContextIndex.Engine.Abstractions` | 515 KiB | none | 0 | 515 KiB | 515 KiB |
-| `ContextIndex.Engine.Analyzers.Code` | 95 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.55 MiB |
-| `ContextIndex.Engine.Analyzers.Documents` | 91 KiB | 3.60 MiB | 0 | 3.68 MiB | 4.58 MiB |
-| `ContextIndex.Engine.Analyzers.Pdf` | 96 KiB | 15.94 MiB | 0 | 16.03 MiB | 16.53 MiB |
-| `ContextIndex.Engine.Chat` | 166 KiB | none | 0 | 166 KiB | 1.06 MiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | 153 KiB | 5.96 MiB | 0 | 6.11 MiB | 7.17 MiB |
-| `ContextIndex.Engine.Chat.OpenAICompatible` | 95 KiB | none | 0 | 95 KiB | 1.15 MiB |
-| `ContextIndex.Engine.Embeddings.Onnx` | 308 KiB | 998 KiB | 0 | 1.28 MiB | 1.78 MiB |
-| `ContextIndex.Engine.Hosting` | 72 KiB | none | 0 | 72 KiB | 1.08 MiB |
-| `ContextIndex.Engine.Models` | 146 KiB | none | 0 | 146 KiB | 661 KiB |
-| `ContextIndex.Engine.Scheduling` | 113 KiB | none | 0 | 113 KiB | 1.01 MiB |
-| `ContextIndex.Engine.Starter` | 61 KiB | 116.25 MiB | 288 | 116.31 MiB | 117.89 MiB |
-| `ContextIndex.Engine.Store.PostgreSql` | 187 KiB | 629 KiB | 0 | 816 KiB | 1.30 MiB |
-| `ContextIndex.Engine.Store.Sqlite` | 232 KiB | 27.15 MiB | 31 | 27.38 MiB | 28.27 MiB |
-| `ContextIndex.Engine.Testing` | 242 KiB | 902 KiB | 0 | 1.12 MiB | 2.18 MiB |
-| `ContextIndex.Engine.WebSearch` | 119 KiB | 3.60 MiB | 0 | 3.71 MiB | 4.22 MiB |
+| `ContextIndex.Engine` | 415 KiB | none | 0 | 415 KiB | 965 KiB |
+| `ContextIndex.Engine.Abstractions` | 550 KiB | none | 0 | 550 KiB | 550 KiB |
+| `ContextIndex.Engine.Analyzers.Code` | 106 KiB | 69.56 MiB | 257 | 69.67 MiB | 70.61 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` | 102 KiB | 3.60 MiB | 0 | 3.70 MiB | 4.64 MiB |
+| `ContextIndex.Engine.Analyzers.Pdf` | 109 KiB | 15.94 MiB | 0 | 16.04 MiB | 16.58 MiB |
+| `ContextIndex.Engine.Chat` | 190 KiB | none | 0 | 190 KiB | 1.13 MiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | 178 KiB | 5.96 MiB | 0 | 6.13 MiB | 7.26 MiB |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | 106 KiB | none | 0 | 106 KiB | 1.23 MiB |
+| `ContextIndex.Engine.Embeddings.Onnx` | 330 KiB | 998 KiB | 0 | 1.30 MiB | 1.83 MiB |
+| `ContextIndex.Engine.Hosting` | 83 KiB | none | 0 | 83 KiB | 1.15 MiB |
+| `ContextIndex.Engine.Models` | 196 KiB | none | 0 | 196 KiB | 745 KiB |
+| `ContextIndex.Engine.Scheduling` | 130 KiB | none | 0 | 130 KiB | 1.07 MiB |
+| `ContextIndex.Engine.Starter` | 76 KiB | 116.25 MiB | 288 | 116.32 MiB | 118.03 MiB |
+| `ContextIndex.Engine.Store.PostgreSql` | 202 KiB | 629 KiB | 0 | 831 KiB | 1.35 MiB |
+| `ContextIndex.Engine.Store.Sqlite` | 254 KiB | 27.15 MiB | 31 | 27.40 MiB | 28.34 MiB |
+| `ContextIndex.Engine.Testing` | 260 KiB | 902 KiB | 0 | 1.13 MiB | 2.26 MiB |
+| `ContextIndex.Engine.WebSearch` | 130 KiB | 3.60 MiB | 0 | 3.72 MiB | 4.26 MiB |
 <!-- pack-sizes:end -->
 
 Every package also contains its licence, `THIRD-PARTY-NOTICES.md`, an SPDX SBOM (`_manifest/spdx_2.3/manifest.spdx.json`) and `natives.json`,
@@ -466,6 +466,42 @@ StageProgress? embedding = now.Find(EngineStage.Embed);             // Done, Tot
 
 A snapshot holds the ids of the application, numbers and states, and no document key, path or text. `IProgress<IndexProgress>` stays: it calls the
 application after every commit.
+
+## Headings, and passages that stop at headings
+
+`StoredDocument.Headings` lists **every** heading of a document, in document order, however the text was cut: `Order` (0-based), `Level`,
+`Title` and `ChunkOrdinal`, the passage in which the heading line begins. Small sections share a passage, so `GetSectionsAsync` names only the
+headings under which a passage starts; this list names all of them.
+
+| Document | Headings | `Level` |
+|---|---|---|
+| Markdown | `#` headings; underlined ones with the Markdown analyzer | the number of `#`; 1 or 2 when underlined |
+| Word | paragraphs with a heading style or an outline level | that of the style |
+| HTML | `h1` to `h6` | 1 to 6 |
+| PowerPoint, Excel | slide titles, sheet names | 1 |
+| PDF | none: the analyzer reads the text of the pages, which does not say what is a heading | |
+| source code, plain text, CSV, JSON | none; declarations of code are in `GetSectionsAsync` | |
+
+A document lists at most 20,000 headings, and a title has at most 300 characters. A document indexed by an earlier version has an empty list
+until it is read again, for example by a rebuild.
+
+**Passages that stop at headings.** By default small neighbouring sections share a passage, so a hit can be cited with the heading of the
+section before it. A source that sets `SectionSplit.OnEveryHeading` never joins text across a heading:
+
+```csharp
+var source = FileSource.Create(id, folder) with
+{
+    Chunking = new ChunkerOptions { SectionSplit = SectionSplit.OnEveryHeading },
+};
+```
+
+There is **no minimum size**: two headings with little or no text give two small passages, because a minimum would join them again and a
+page or section would be cited wrongly. So every heading has its own passage, also one that another heading follows at once (its passage is
+the heading line). A section above the maximum size is still cut into several passages. Text before the first heading is a passage of its
+own. Changing the option reads the documents of the source again. A scanned book with one document per page needs nothing more: a passage
+never spans two documents. The option matters for pages or sections that are headings in one document.
+
+An analyzer of your own gets both through the headings it returns. A custom `ILineClassifier` sets `LineBoundary.HeadingLevel`.
 
 ## Reading sections and lines
 
@@ -1061,6 +1097,10 @@ var options = new OnnxEmbeddingOptions { Devices = [ExecutionProviders.DirectMlA
 GpuAdapter? current = ExecutionProviders.DirectMlAdapters().FirstOrDefault(adapter => adapter.Id == stored); // null: it is gone
 ```
 
+An application that opens a DirectML device itself, for example to run a model with `VectorPooling`, needs the place DXGI has for the adapter:
+`ExecutionProviders.DirectMlAdapterPlaces()` lists the same adapters, each with its `DxgiIndex`. Software adapters are not listed, but DXGI
+counts them, so take the index from there and never from the position in a list. Read it again before every opening and do not store it.
+
 `LlamaCppGpus.List()` and `LlamaCppModelOptions.GpuId` do the same for local chat models. The packages give a card the same id where the last
 column of the second table says so. With `GpuFallback = NextGpu` a chat model may use another card than the chosen one.
 
@@ -1134,8 +1174,8 @@ if (found.State is DirectMlLibraryState.Missing or DirectMlLibraryState.TooOld)
 
 | `State` | Meaning |
 |---|---|
-| `Usable` | version 1.14.0 or newer |
-| `TooOld` | older, or the file does not say its version. A DirectML device fails with `EmbeddingDirectMlTooOld`, and the next device is tried |
+| `Usable` | a version 1.x or 2.x that is 1.14.0 or newer |
+| `TooOld` | older, or the file does not say a version 1.x or 2.x (none, or another number such as that of Windows). A DirectML device fails with `EmbeddingDirectMlTooOld`, and the next device is tried |
 | `Missing` | none was found |
 | `NotSupported` | not Windows |
 
@@ -1436,7 +1476,9 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxThreads = 2, AllowG
 | `OnnxEmbeddingProvider` (`OnnxEmbeddingOptions.Budget`) | before every inference of passages; queries never wait | a call runs at most this many inferences at the same time, a pool on all its devices together | the estimated working memory stays within it too | the devices of that kind are left out; without another one the processor works. The model is loaded again at the next call when its devices change | passages at a thread priority below normal |
 | `LlamaCppChatModel` (`LlamaCppModelOptions.Budget`) | before an answer, before a load and before every token | at most this many threads for an answer | no effect | the model runs on the processor; it uses no NPU | no effect |
 
-**A part of the time.** `MaxGpuTimePercent` and `MaxCpuTimePercent` limit how long a device computes for a local chat model:
+**A part of the time.** `MaxGpuTimePercent` and `MaxCpuTimePercent` limit how long a device computes for a local chat model, and for the
+passages of `OnnxEmbeddingProvider` (`WorkKind.Embedding`; queries are not limited). `GpuLimit.MaxTimePercent` gives one GPU its own share.
+For a chat model:
 
 ```csharp
 budget.SetLimits(WorkKind.Chat, new ResourceLimits { MaxGpuTimePercent = 30 });   // the GPU rests for 70 percent of the time
@@ -1485,6 +1527,36 @@ record are for your own settings page; the engine does not decide by them.
 The limits are read at the start of every source and every call, so a change counts from the next one; those of the computing time before every token. A paused index run stays `Running` in
 the journal and keeps its write lease. Cancelling it while it waits ends it `Cancelled`, and the next run goes on after the committed
 documents.
+
+## A GPU memory budget for several models
+
+Several chat models and an embedding model can be in the memory of one GPU at the same time. Give them one `GpuMemoryBudget`
+(`LlamaCppModelOptions.GpuMemory`, `OnnxEmbeddingOptions.GpuMemory`), and ask it before another one is loaded:
+
+```csharp
+var gpuMemory = new GpuMemoryBudget();
+gpuMemory.SetMaxPercent(gpu.Id, 80);                 // or SetMaxBytes; with both, the smaller one counts
+
+GpuMemoryCheck? check = await model.CheckGpuMemoryAsync(cancellationToken); // the chat model, opened with GpuMemory = gpuMemory
+if (check?.Fits == false)
+{
+    // Unload another model first, or take a smaller one. The engine does neither by itself.
+}
+
+GpuMemoryUsage usage = gpuMemory.GetUsage(gpu);      // EstimatedBytes, AvailableBytes, Models
+```
+
+- **It only counts.** No load is refused and nothing is unloaded. It is separate from `GpuLimit.MaxMemoryPercent`, which decides how many layers one
+  model puts on a GPU.
+- **The numbers are estimates.** A chat model counts the weights of its layers on the GPU, the contexts of all its answers, the projector and about
+  300 MiB for the driver for each model; this is rather too high (see [MEASUREMENTS.md](MEASUREMENTS.md#share-of-a-gpu)). An embedding session
+  counts the size of the model files for each of its shapes and the working memory of one batch of the longest texts, at most
+  `MemoryBudgetBytes`; this was not measured on a GPU. Other programs are not counted.
+- **Before a download**, `ModelManifest.EstimateChatMemory` (`ContextIndex.Engine.Models`) gives a number for `GpuMemoryBudget.Check`.
+- **Not counted:** the processor and NPUs, a graphics processor llama.cpp does not describe, and embedding devices without a `GpuAdapter.Id`.
+  The memory of a DirectML adapter is known after its first session: until then `CheckGpuMemoryAsync` of the provider answers a budget in percent with
+  `Fits` null. A budget in bytes works at once.
+- A model the application runs itself is counted with `GpuMemoryBudget.Reserve`.
 
 ## Document analyzers
 
@@ -1747,6 +1819,41 @@ leaves the folder, or a checksum that is no SHA-256, fails with `EmbeddingModelI
 the shared folder is proof against a program that changes both a model and its `model.json`. An installer of your own that replaces models
 while others load them must hold `.locks/use/<id>.lock` alone, as the engine's does; otherwise only the open files protect a load, and only on Windows.
 
+**Listing and removing.** `ListModelsAsync` returns every model with a readable record: who installed it and whether it is `Adopted`, that is
+copied into the folder by hand or by another program and taken over. `RemoveAsync` deletes a model and its partial download. It asks
+`ConfirmReplaceAsync` for files this application did not install, adopted ones included, and fails with `ModelInUse` while the model is open or
+being installed. A folder without a readable record that the catalog does not know is never deleted.
+
+`ListPartialDownloadsAsync` returns the downloads that did not finish, with the bytes on disk, the size of a catalog model and whether an
+installation runs now. `DiscardPartialDownloadAsync` deletes one; cancel a running installation first.
+
+**Loading without reading verified files again.** `OpenModelAsync` computes every checksum, which takes long for a model of many gigabytes.
+With `ModelInstallerOptions.VerifyContentOnOpen = false`, a file is trusted without reading it when it is the one that was verified: the same
+volume and file id (Windows) or device and inode (Linux, macOS), size, time of writing and change time as recorded in `model.json`. Anything
+else is read and compared again and then recorded, so a replaced file and a file written in place are noticed, also when its time of writing
+was set back. This is no protection against an attacker: who can write into the folder can also change the record, or set the change time of
+NTFS with system calls. Leave it `true` when somebody untrusted can write there.
+
+**Models that are there already.** `ListModelsAsync` lists models with a record. `ListUnrecordedModelsAsync` lists the other folders with GGUF or
+ONNX files, for example copied by hand. `VerifyAsync` returns the SHA-256 of every file of a model and compares it with the catalog or the
+record; `IdentifyFileAsync` says which catalog file a loose file is. `InstallAsync` takes over a complete folder in place without transferring it.
+`AdoptInPlaceAsync` uses a folder you must not write into: the record goes to `ModelInstallerOptions.ReferencesFolder`, the model is listed with
+`IsReference`, and `RemoveAsync` deletes only the record. Ids are lower case; capitals in an id you pass, in a folder name or in a record are
+accepted.
+
+**Partial downloads.** `PartialModelDownload.Manifest` and `Files` say what was downloaded, so that `InstallManifestAsync` can continue it
+without the catalog that started it. Installations that share a models folder set their own `PartialDownloadsFolder`. A partial file holds no
+checksum of its own, so `ImportPartialDownloadAsync` asks for the SHA-256 of the complete file it belongs to: of an older version it takes
+nothing (`OtherVersion`), and the installation downloads from the start.
+
+**Replacing a model.** Everything is downloaded and compared with its checksum beside the installed model, and a `.gguf` file also has its header
+and length checked; only then does it take the place of the old one. When a check fails, the installed model stays.
+
+**What a host must do while a model is loaded or verified** (the lease of `OpenModelAsync`): keep the lease as long as the files are read, open
+or mapped (a local chat model loads its weights again after a time without use: as long as the model object lives); write, rename and delete
+nothing in the model folder and in `.locks` (Windows refuses it, on Linux and macOS only installers of this package wait); do not call
+`RemoveAsync` or replace the same model from code that holds its lease, which ends with `ModelInUse`. Readers, also other processes, share it.
+
 **Manifests** are checked before anything is written: ids and paths that leave the folder of the model or that a platform does not allow
 are refused, and a manifest cannot replace the files the catalog pins.
 
@@ -1768,8 +1875,22 @@ is stated. With `RequiresAccess` the files need an account that was let in; with
 `ModelDownloadDenied`. What the files say about an embedding model: "Models of your own" above. `ReadFileAsync` keeps the file in memory and refuses one above `maxBytes`. Its content is data of a stranger, and small files have no
 checksum. Both calls have the time of `HuggingFaceOptions.ListTimeout`.
 
+**Search.** `SearchModelsAsync` finds models on Hugging Face:
+
+```csharp
+IReadOnlyList<HuggingFaceModelHit> hits = await client.SearchModelsAsync(
+    "qwen", HuggingFaceModelKind.Chat, language: "de", HuggingFaceModelSort.Downloads, ct);
+var small = hits.Where(hit => hit.ParameterCount < 5_000_000_000 && hit.Licence == "apache-2.0" && hit.Quantizations.Contains("Q4_K_M"));
+```
+
+A chat search is one request for GGUF models; an embedding search is three (the pipelines `feature-extraction` and `sentence-similarity`, and
+ONNX files), merged in the chosen order. Each request returns at most 100 models; there are no further pages. Filtering is the application's
+job. The search of Hugging Face names the files but not their sizes: `WeightsBytes` is what it read from one GGUF file or the safetensors files,
+and `ListFilesAsync` gives the size of each file of a chosen model.
+
 **Network.** Only `HuggingFaceClient` uses it, and only when it is called. It needs HTTPS and follows redirects to
-`AllowedDownloadHosts` only. The access token is sent to the base address only and appears in no message. The `HttpClient`, with its proxy
+`AllowedDownloadHosts` only. The access token is sent to the base address only and appears in no message; to a base address that is not
+`huggingface.co` or `hf.co` (a mirror) only with `HuggingFaceOptions.SendAccessTokenToMirror`. The `HttpClient`, with its proxy
 and time limits, belongs to the host.
 
 **Events.** Each installation publishes one `ModelInstallFinished` (outcome, duration, bytes, error code). Progress goes to the
@@ -2106,7 +2227,7 @@ not fit beside a running one, only that second answer fails.
 | `ChatNativeFolderInvalid` | a build that `ChooseGpuBuild` returned is not complete, or a folder of `UseFolders` does not exist, cannot be read or has no complete build for this platform, or the file of `UseLibrary` does not exist, has another name or lacks a library beside it (`Reason`; the folder is not named). What an earlier call named stays |
 | `ChatNativeFolderTooLate` | `ChooseGpuBuild` was called, `UseFolders` with other folders or `UseLibrary` with another library, after the process loaded llama.cpp or failed to. `OpenAsync` reports it when the application itself used LLamaSharp between `UseFolders` or `UseLibrary` and the first model |
 | `ChatGpuLimited` | only in `Status.Warning`: the resource budget leaves fewer layers on the graphics processor than `GpuLayers` asks for, or none |
-| `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise |
+| `ChatTemplateUnsupported` | the model has no chat template, or one that llama.cpp does not recognise, and no `FallbackChatTemplate` is set |
 | `ChatPromptTooLong` | the prompt does not fit; found out before the weights are loaded |
 | `ChatModelFailed` | the generation failed |
 
@@ -2173,7 +2294,8 @@ does not change, and answers to text go on.
   Tested with SmolVLM-256M-Instruct (Q8_0) on the processor only.
 - Tool calls in other formats are not read (Llama, Mistral, Gemma, Phi, models that write calls as XML). Such models get no tools.
 - A reasoning block is left out of the answer when it is written as `<think>...</think>` at the beginning. Other formats appear as text.
-- Only chat templates llama.cpp recognises work; it does not run the template program of a model.
+- Only chat templates llama.cpp recognises work; it does not run the template program of a model. For other files the application can write
+  the prompts itself (`FallbackChatTemplate`, below).
 - The prompt is read anew for every answer.
 - Cancelling interrupts the processor at once. A graphics processor finishes its current work first: with Vulkan that usually took less than
   0.1 s; two slow cases (8 s and 44 s) are not explained yet.
@@ -2182,8 +2304,17 @@ does not change, and answers to text go on.
   must survive this runs the model in a process of its own.
 - A context that does not fit into graphics memory is reported. A lack of memory during a generation could end the process inside the driver or
   llama.cpp; this is not tested.
-- The native log is not shown. An application that wants it configures `NativeLibraryConfig` of LLamaSharp and sets
-  `ConfigureNativeLibrary = false`; `UseFolders` and `UseLibrary` then have no effect.
+- The native log is not written anywhere by the engine. `LlamaCppNativeLibrary.ReceiveLog` (below) hands it to the application.
+
+### Text, template and log of the application
+
+- **Its own control tokens.** A local model takes the effect from control tokens in every message. An application that writes frames of its own
+  into a message names them in `ChatMessage.ApplicationText` (ranges of `Content`); a token wholly inside such a range keeps its effect. Put
+  only text there that the application wrote itself. This is for calls of `IChatModel`; `ChatOrchestrator` builds its own messages.
+- **A template for files without a usable one.** `LlamaCppModelOptions.FallbackChatTemplate` writes the prompt when the file has no chat template
+  or one llama.cpp does not know. `LlamaCppChatModel.UsesFallbackChatTemplate` says so; such a model supports neither tools nor reasoning.
+- **The log of llama.cpp.** `LlamaCppNativeLibrary.ReceiveLog` passes it on for diagnostics. It can contain the path of the model.
+  With `ConfigureNativeLibrary = false` it has no effect: the application then configures the log of LLamaSharp itself.
 
 ## Chat models on a server
 
@@ -2258,14 +2389,25 @@ collection after every start and calls `RunAsync(stopToken)`. Stop it before the
 **Nothing starts unasked.** A run the host requests (`RequestRun`) starts without a question. Every other run is proposed to `IRunConsent`;
 the default refuses all of them. `RunConsent.Approve` allows all.
 
+**Sources that are not folders.** For a database or another source the scheduler cannot watch, the host says that something changed, or lets
+the scheduler ask:
+
+- `NotifyChanged(collection)` counts like a change in a watched folder: the same quiet period, longest delay and consent.
+- `CollectionSchedule.ChangeProbe` returns a `ChangeStamp`, any value that changes with the content. It is asked at the start, before every
+  rescan, every `ProbeInterval` and before every run. While it is the stamp of the last completed run, no rescan starts and watched folders are
+  not read at the start: nothing is proposed, and a skipped rescan or start publishes `RunSkippedUnchanged` (polls do not). A new stamp is a change. A declined change is proposed again by the next
+  rescan or start. The stamp is saved in `ScheduleState.ChangeStamp`. A probe that throws holds nothing back that is due.
+- The saved stamp is the one read before the run. For a source that the run itself writes to, such as a database that also holds the index, set
+  `ReadStampAfterRun`: the stamp read after a completed run is saved. A change of someone else during the run is then not seen by the probe.
+
 **What starts a run**
 
 | Trigger | When |
 |---|---|
 | `Manual` | `RequestRun`. Ends a pause, a block and a delay of the collection |
-| `Change` | something changed in a watched folder, and then nothing for `ChangeQuietPeriod` (2 s), or `ChangeMaxDelay` (1 min) is over |
-| `Rescan` | `RescanInterval` after the end of the last run |
-| `Startup` | the scheduler starts and the collection is watched or has `RunAtStart`; also after its folders were replaced |
+| `Change` | something changed in a watched folder, `NotifyChanged` or a new stamp of the probe, and then nothing for `ChangeQuietPeriod` (2 s), or `ChangeMaxDelay` (1 min) is over |
+| `Rescan` | `RescanInterval` after the end of the last run, or after its start with `RescanFromRunStart`; with a probe only if the stamp is new |
+| `Startup` | the scheduler starts and the collection is watched or has `RunAtStart`; also after its folders were replaced. With a probe a watched collection, and one without folders, runs only if the stamp is new; `RunAtStart` always runs |
 | `Resume` | the newest run of the collection in `SchedulerOptions.Journal` was interrupted by the end of its process |
 
 A collection has at most one running and one waiting run. Further reasons join the waiting one. A change during a run starts another run
@@ -2283,6 +2425,7 @@ inside that.
 | `Failed` | again after 30 s, then twice as long each time, at most 1 h (`FailureRetry`). A change does not shorten the delay |
 | `Failed` with a code of `PermanentFailures` | blocked until the next rescan, a request or a new schedule |
 | `Failed` with `SourceUnavailable` | as `Failed`, and the folders are watched anew. The journal shows this run as completed, because the engine removes nothing when a source is gone. The folders are also watched anew when another source failed first and the run has its code |
+| `Failed`, accepted by `CollectionSchedule.AcceptPartialResult` | as `Completed`; `RunEnded.ReasonCode` keeps the code. For a result with a part missing that the application takes as done. The journal keeps its own state of the run |
 | `Busy` | another run holds the write lease: again after 15 s, at most 5 min (`BusyRetry`). Not a failure. Each attempt leaves a cancelled run in the journal |
 | `Paused` | continues when the pause or the condition ends |
 | `Declined` | given up, or proposed again when the answer says so |
@@ -2292,11 +2435,16 @@ inside that.
 (battery, metered network), `UserActivityCondition` for an active user. The package does not ask the operating system. A condition also
 stops the running runs (`StopRunsOnCondition`); they continue from their last commit. A request with `IgnoreConditions` runs anyway.
 
+**Stopping.** Cancelling the token of `RunAsync` ends the scheduler for good: it cannot be started again. To start again in the same process,
+make a new `RunScheduler`, set the schedules and call `RunAsync`. To hold everything back for a while, for example while storage is moved, use
+a `RunSwitch` condition and wait until `GetStatus().Running` is 0.
+
 **After a restart.** `IScheduleStore` keeps the waiting run, its delay, the failures and the pause. The default is in memory: then the
 journal alone tells which runs were interrupted and when the last one completed. With a `StoreSet`, use collection ids that differ between the
 stores: the journal does not record the store.
 
-**Watching folders.** `FileSystemChangeWatcher` reports only that something changed, because a run compares the whole folder anyway.
+**Watching folders.** `FileSystemChangeWatcher` reports only that something changed, because a run compares the whole folder anyway. When a
+source is a single file, `WatchFolder.FileNames` limits the watch to it: files beside it and subfolders start no run.
 
 | Case | What happens |
 |---|---|
@@ -2307,7 +2455,7 @@ stores: the journal does not record the store.
 | `.git`, the ignored folder names and other file extensions of the `ScanPolicy` | no run. Ignore patterns are not applied: such a change starts a run that finds nothing |
 
 **Events and status.** `SchedulerOptions.Events` receives `RunQueued`, `RunStarted`, `RunProgressed` and `RunEnded` one at a time and in this order
-for each run, and `RunConditionsChanged`, `WatchingChanged` and `SchedulerPortFailed`. `GetStatus()` shows every collection now.
+for each run, and `RunConditionsChanged`, `WatchingChanged`, `RunSkippedUnchanged` and `SchedulerPortFailed`. `GetStatus()` shows every collection now.
 
 **Time.** All delays use elapsed time, so changing the date or time of day has no effect. `VirtualTimeProvider` of the Testing package replaces
 the clock in tests.
@@ -2617,7 +2765,7 @@ await using var engine = await EngineBuilder.Create()
 | Value | In the store | Why |
 |---|---|---|
 | passage text, its keyword text (`SearchText`), document attribute values, graph node labels | encrypted, a new random nonce per write | nothing in the store reads them |
-| content hash of a document, hash of a passage, title, every heading of the heading path | encrypted deterministically: equal values give equal cipher texts | the store compares them: an unchanged document keeps its passages and vectors, sections are grouped by heading, deduplication copies a vector by hash, heading path and title |
+| content hash of a document, hash of a passage, title, every heading of the heading path | encrypted deterministically: equal values give equal cipher texts (titles and headings: random with `RandomizeTitlesAndHeadings`) | the store compares them: an unchanged document keeps its passages and vectors, sections are grouped by heading, deduplication copies a vector by hash, heading path and title |
 | keyword index | one keyed token per word (24 letters a to p), in the order of the words; query terms become the same tokens | the store's own full-text index and ranking work unchanged, without plain text |
 | facts: key, target, parent, name, the lower case form of the name, key of a link | encrypted deterministically | the store finds facts by whole values |
 | facts: attribute values | encrypted, a new random nonce per write | nothing in the store reads them |
@@ -2654,6 +2802,10 @@ var protecting = new ValueProtectingIndexStore(store, codec)
 - **Vectors.** The store keeps opaque numbers, a third more of them than the vector has, and reports `VectorSearch` as not supported.
   `InMemoryVectorIndex` reads and decrypts them like any other vectors, so ranking and results are the same. An approximate index of the
   PostgreSQL store has no use for them: leave `ApproximateVectorSearchThreshold` unset.
+- **Titles and headings.** By default two documents with the same title have the same cipher text. With `RandomizeTitlesAndHeadings` they do
+  not: the decorator then builds the sections of a document itself (it reads the passages), and deduplication copies no vector to a passage that
+  has a title or headings, so it is embedded again. Equal titles and headings can still be seen in two places: their keyword tokens, unless the
+  keyword index is in memory (below), and the names of facts, which stay deterministic. Passage and content hashes stay deterministic too.
 - **Meta values.** The checkpoint of a run has the key of a document; this option hides it. The *names* of the values stay plain, so choose
   collection ids that are not secret.
 - **Document keys.** Equal keys give equal cipher texts within one key of the codec, also across collections. `ListDocumentsAsync`, the sweep,

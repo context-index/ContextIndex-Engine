@@ -14,5 +14,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/PageNumbers.cs" Link="PageNumbers.cs" />
+    <Compile Include="../Shared/HeadingList.cs" Link="HeadingList.cs" />
   </ItemGroup>
 </Project>

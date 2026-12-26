@@ -129,7 +129,7 @@ public static class LineClassifiers
                 _open.RemoveAt(_open.Count - 1);
             }
             _open.Add((level, title));
-            return new LineBoundary(true, level <= 3, [.. _open.Select(o => o.Title)]);
+            return new LineBoundary(true, level <= 3, [.. _open.Select(o => o.Title)]) { HeadingLevel = level };
         }
     }
 

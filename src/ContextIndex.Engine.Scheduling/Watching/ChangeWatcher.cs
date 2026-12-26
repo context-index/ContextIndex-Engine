@@ -23,6 +23,13 @@ public sealed record WatchFolder(string Path)
     public IReadOnlyList<string> Extensions { get; init; } = [];
 
     /// <summary>
+    /// Only the files with these names directly in the folder matter, such as the one file of a source; empty: all. A name has no path.
+    /// Subfolders, <see cref="Extensions"/> and <see cref="IgnoredFolderNames"/> then have no effect. Compared without case on Windows and
+    /// macOS.
+    /// </summary>
+    public IReadOnlyList<string> FileNames { get; init; } = [];
+
+    /// <summary>
     /// The folder of a source with the folder names and extensions of its <see cref="ScanPolicy"/>. Its ignore patterns are not applied:
     /// a change of an ignored file starts a run that finds nothing.
     /// </summary>

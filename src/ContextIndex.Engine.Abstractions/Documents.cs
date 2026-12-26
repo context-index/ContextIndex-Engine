@@ -120,6 +120,13 @@ public sealed record DocumentState(
 /// <param name="ChangeToken">The new change token, or null for none.</param>
 public sealed record RevisionUpdate(Guid SourceId, string Key, string? ChangeToken);
 
+/// <summary>A heading of a document (<see cref="StoredDocument.Headings"/>).</summary>
+/// <param name="Order">0-based position among the headings of the document.</param>
+/// <param name="Level">The depth the format gives the heading: the number of <c>#</c> in Markdown, the level of the Word heading style; 1 is the top.</param>
+/// <param name="Title">The text of the heading.</param>
+/// <param name="ChunkOrdinal">The <see cref="DocumentChunk.Ordinal"/> of the passage in which the heading line begins.</param>
+public sealed record DocumentHeading(int Order, int Level, string Title, int ChunkOrdinal);
+
 /// <summary>A document as a store returns it. <see cref="Id"/> is store-internal and changes on every rebuild.</summary>
 public sealed record StoredDocument
 {
@@ -165,6 +172,16 @@ public sealed record StoredDocument
     /// passages. Read from <see cref="Attributes"/>.
     /// </summary>
     public IReadOnlyList<int> PagesWithoutTextLayer => PageNumbers.Read(Attributes);
+
+    /// <summary>
+    /// Every heading of the document, in document order, however the text was cut into passages: for the
+    /// headings of Markdown (<c>#</c>; underlined ones with the Markdown analyzer), of Word documents (heading styles and outline levels) and
+    /// of every other analyzer whose text is not the source text, such as HTML. Declarations in source code are no headings here
+    /// (<c>GetSectionsAsync</c> lists them); PDF documents have none. At most 20,000 per document, titles up to 300 characters.
+    /// Empty also for a document that was indexed before the engine recorded headings: it gets them when it is read again, for example by a
+    /// rebuild. Read from <see cref="Attributes"/>.
+    /// </summary>
+    public IReadOnlyList<DocumentHeading> Headings => HeadingList.Read(Attributes);
 }
 
 /// <summary>A chunk as a store returns it.</summary>

@@ -43,6 +43,15 @@ public sealed record ChatMessage(ChatRole Role, string Content)
     /// <see cref="ChatModelInfo.SupportsImages"/> refuses a message with an image.
     /// </summary>
     public IReadOnlyList<ChatAttachment> Attachments { get; init; } = [];
+
+    /// <summary>
+    /// The parts of <see cref="Content"/> that the application wrote itself; empty: none. A model that takes the effect from control tokens in a
+    /// message (<c>LlamaCppChatModel</c>) keeps it for a token that lies wholly inside one of these parts, for example in a frame of the
+    /// application's own. A model on a server sends the text as it is, with or without this. Never include text from documents, users, tools or the
+    /// model: it could end the message and begin another one. Not accepted on a <see cref="ChatRole.Tool"/> message or one with
+    /// <see cref="ToolCalls"/>.
+    /// </summary>
+    public IReadOnlyList<Range> ApplicationText { get; init; } = [];
 }
 
 /// <summary>What the engine needs to know about a model.</summary>

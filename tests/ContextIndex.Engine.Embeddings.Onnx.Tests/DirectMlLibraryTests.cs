@@ -67,6 +67,11 @@ public sealed class DirectMlLibraryTests : IDisposable
     [InlineData(null, DirectMlLibraryState.TooOld)]
     [InlineData("1.14.0", DirectMlLibraryState.Usable)]
     [InlineData("2.0.0", DirectMlLibraryState.Usable)]
+    // Not a version of the redistributable library (only 1.x and 2.x are), although most of them compare as higher than the lowest one.
+    [InlineData("10.0.19041.1000", DirectMlLibraryState.TooOld)]
+    [InlineData("11.0.0", DirectMlLibraryState.TooOld)]
+    [InlineData("3.0.0", DirectMlLibraryState.TooOld)]
+    [InlineData("0.0.0", DirectMlLibraryState.TooOld)]
     public void The_version_decides_whether_it_can_be_used(string? version, DirectMlLibraryState expected) =>
         Assert.Equal(expected, Choose(System32, false, version).State);
 

@@ -20,6 +20,12 @@ public sealed record ChatPromptSize(int Tokens, int MaxTokens)
     /// <summary>Found passages that do not fit into the prompt.</summary>
     public int OmittedSources { get; init; }
 
+    /// <summary>The application's sources in the prompt.</summary>
+    public IReadOnlyList<ChatApplicationSource> ApplicationSources { get; init; } = [];
+
+    /// <summary>The application's sources that do not fit into the prompt.</summary>
+    public int OmittedApplicationSources { get; init; }
+
     /// <summary>Loaded earlier turns that do not fit into the prompt.</summary>
     public int OmittedTurns { get; init; }
 }

@@ -46,6 +46,15 @@ public sealed class FileWriteLease : IWriteLease
         _open = open;
     }
 
+    /// <summary>
+    /// The name of the lock file of a store and a collection (their ids, in this order), for a host whose processes must exclude each other
+    /// with a name they agree on, for example an older version of the host that locks a file of its own. Every process must give the same name
+    /// for the same lock; processes with different names do not exclude each other. One name for everything makes one lock for the folder.
+    /// The name has 1 to 100 of the characters A-Z, a-z, 0-9, <c>.</c>, <c>_</c> and <c>-</c>, begins with a letter or digit and does not end
+    /// with a dot. Null, the default: a hash of both ids.
+    /// </summary>
+    public Func<string, string, string>? FileName { get; init; }
+
     /// <summary>The clock of <see cref="AcquireAsync"/>.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
@@ -98,12 +107,24 @@ public sealed class FileWriteLease : IWriteLease
         }
     }
 
-    /// <summary>The ids never become part of a path. The length keeps ("a", "bc") and ("ab", "c") apart.</summary>
+    /// <summary>The ids never become part of a path (a name of the host is checked). The length keeps ("a", "bc") and ("ab", "c") apart.</summary>
     private string PathOf(string storeId, string collectionId)
     {
         ArgumentNullException.ThrowIfNull(storeId);
         ArgumentNullException.ThrowIfNull(collectionId);
-        return Path.Combine(_directory, ContentHash.Compute($"{storeId.Length}:{storeId}{collectionId}") + ".lease");
+        return Path.Combine(
+            _directory, FileName is { } name ? Checked(name(storeId, collectionId)) : ContentHash.Compute($"{storeId.Length}:{storeId}{collectionId}") + ".lease");
+    }
+
+    /// <summary>A name of the host that cannot leave the folder, written again from the allowed characters.</summary>
+    private static string Checked(string? name)
+    {
+        if (name is not { Length: >= 1 and <= 100 } || !char.IsAsciiLetterOrDigit(name[0]) || name[^1] == '.'
+            || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
+        {
+            throw new ArgumentException("The name of a lock file is not allowed (FileWriteLease.FileName).");
+        }
+        return new string(name.ToCharArray());
     }
 
     private WriteLeaseResult TryAcquire(string path)

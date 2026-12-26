@@ -145,13 +145,15 @@ public sealed class IndexRunner
             };
             journalFailure = await WriteEndAsync(run);
             Active.TryRemove(run.Id, out _);
+            // For somebody who watches, a run that found another one writing is not a cancelled one.
+            var ended = failure is WriteLeaseBusyException ? RunProgressState.Skipped : ProgressOf(state);
             if (embedding is null)
             {
-                progress?.End(ProgressOf(state));
+                progress?.End(ended);
             }
             else
             {
-                embedding.State = ProgressOf(state);
+                embedding.State = ended;
             }
         }
         foreach (var stage in run.Stages)

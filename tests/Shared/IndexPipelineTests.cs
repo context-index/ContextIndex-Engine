@@ -999,6 +999,19 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
             new IndexingElsewhere(CollectionA, null) { InstanceId = open.Opened.Info.InstanceId }, Assert.Single(_events.OfType<IndexingElsewhere>()));
         Completed(elsewhere!);
 
+        // Somebody who watches sees a refused run as skipped.
+        var monitor = new IndexRunMonitor();
+        var watched = false;
+        _connector.BeforeRead = _ =>
+        {
+            Pipeline(open).RunAsync(CollectionA, [Source()], new IndexRunOptions { Monitor = monitor }, cancellationToken: Ct).AsTask().GetAwaiter().GetResult();
+            watched = true;
+        };
+        _connector.Set("b", "beta");
+        Completed(await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+        Assert.True(watched);
+        Assert.Equal(RunProgressState.Skipped, monitor.GetSnapshot().State);
+
         // The lease is released, also after a failure.
         _connector.BeforeRead = _ => throw new InvalidOperationException();
         Assert.Equal(IndexRunState.Failed, (await Pipeline(open).RunAsync(CollectionA, [Source()], cancellationToken: Ct)).Run.State);

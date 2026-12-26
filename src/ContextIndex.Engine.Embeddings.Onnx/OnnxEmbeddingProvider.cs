@@ -141,6 +141,9 @@ public sealed record OnnxEmbeddingOptions
     /// <item><see cref="ResourceLimits.AllowGpu"/> and <see cref="ResourceLimits.AllowNpu"/> false: GPUs or NPUs are left out
     /// (<see cref="IExecutionProviderModule.Info"/>). When no device of <see cref="Devices"/> is left, the processor works, also when they do not name
     /// it. A model loaded with other devices than the allowed ones is loaded again at the next call.</item>
+    /// <item><see cref="ResourceLimits.MaxGpuTimePercent"/> (or <see cref="GpuLimit.MaxTimePercent"/> of one GPU) and, on the processor,
+    /// <see cref="ResourceLimits.MaxCpuTimePercent"/>: for passages, a device computes for at most this share of the time and rests between
+    /// inferences; one inference runs on it at a time then. Queries and NPUs are not limited.</item>
     /// <item><see cref="ResourceLimits.GpuLimits"/> and <see cref="ResourceLimits.MaxGpuMemoryPercent"/>: with 0 percent a GPU is left out in the same
     /// way. From 1 to 99 an inference on the GPU starts only while the estimated working memory of all inferences stays within this share of its
     /// memory, when that is known (<see cref="EmbeddingDeviceInfo.MemoryBytes"/>; the devices of
@@ -155,6 +158,14 @@ public sealed record OnnxEmbeddingOptions
     /// Default: nothing is limited or paused.
     /// </summary>
     public IResourceBudget Budget { get; init; } = UnlimitedResourceBudget.Instance;
+
+    /// <summary>
+    /// The GPU memory this provider shares with other models: every session on a GPU is counted there while it is open
+    /// (<see cref="OnnxEmbeddingProvider.CheckGpuMemoryAsync"/> asks before a load). Nothing is refused or unloaded because of it. The estimate of a
+    /// session is the size of the model files for each of its shapes and the working memory of one batch of the longest texts, at most
+    /// <see cref="MemoryBudgetBytes"/>. Null, the default: not counted.
+    /// </summary>
+    public GpuMemoryBudget? GpuMemory { get; init; }
 
     /// <summary>How often a pool compares the limits of <see cref="Budget"/> with its devices; replaced in tests.</summary>
     internal TimeSpan PoolLimitCheck { get; init; } = TimeSpan.FromSeconds(1);
@@ -476,7 +487,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     /// </summary>
     private (ModelSession Session, bool IsShared) OpenOrShare(
         DeviceChoice chosen, SessionHolder holder, IExecutionProviderModule module, EmbeddingInputShape[]? shapes, DeviceGraph graph, int padId,
-        CancellationToken cancellationToken)
+        long weights, CancellationToken cancellationToken)
     {
         if (chosen.Sessions.Take(holder, module) is { } shared)
         {
@@ -486,7 +497,77 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         var stop = holder.IsPool ? cancellationToken : CancellationToken.None;
         var session = ModelSession.Open(
             (device, opened) => Open(device, opened, stop), module, shapes, graph, _model, padId, cancellationToken);
+        CountMemory(session, module, shapes, weights);
         return (chosen.Sessions.Add(holder, module, session), false);
+    }
+
+    /// <summary>Counts a new session in <see cref="OnnxEmbeddingOptions.GpuMemory"/>.</summary>
+    private void CountMemory(ModelSession session, IExecutionProviderModule module, EmbeddingInputShape[]? shapes, long weights) =>
+        GpuMemoryEstimate.Count(_options.GpuMemory, session, module, _model, () => GpuMemoryEstimate.Session(
+            _model, weights, shapes?.Length ?? 1, module.AllowsConcurrentRuns ? SlotsOf(module) : 1,
+            module.Tuning?.MaxBatchTokens ?? _options.MaxBatchTokens, Memory.Budget));
+
+    private int SlotsOf(IExecutionProviderModule module) =>
+        module.Tuning?.ParallelBatches ?? (module.UsesBatches ? _options.BatchesPerDevice : _options.Parallelism);
+
+    /// <summary>
+    /// For every GPU of <see cref="OnnxEmbeddingOptions.Devices"/> that the resource budget allows: whether the model, as a load would put it there,
+    /// stays within <see cref="OnnxEmbeddingOptions.GpuMemory"/> beside the other resident models. Ask it before <see cref="LoadAsync"/>: it loads
+    /// nothing and reserves nothing. Where a session of this provider is open already, the result says whether what is there now is within the budget
+    /// (<see cref="GpuMemoryCheck.RequiredBytes"/> 0).
+    /// </summary>
+    /// <returns>
+    /// Empty when there is no budget, or no device is a GPU that is known before the load (a DirectML device chosen by a function of the application
+    /// is known only afterwards). The memory of a DirectML adapter is also known only after its first session, so before it a budget in percent
+    /// gives <see cref="GpuMemoryCheck.Fits"/> null; a budget in bytes works.
+    /// </returns>
+    /// <exception cref="EmbeddingException">The files of the model are missing or wrong.</exception>
+    /// <exception cref="ObjectDisposedException">The provider was disposed.</exception>
+    public async Task<IReadOnlyList<GpuMemoryCheck>> CheckGpuMemoryAsync(CancellationToken cancellationToken = default)
+    {
+        DeviceChoice chosen;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            chosen = _chosen;
+        }
+        if (_options.GpuMemory is not { } budget)
+        {
+            return [];
+        }
+        var modules = chosen.For(chosen.Relevant(AllowedDevices.By(_options.Budget.GetLimits(WorkKind.Embedding))));
+        using var lease = await _source.OpenModelAsync(_model.Id, cancellationToken)
+            ?? throw new EmbeddingException(new EngineMessage(EngineMessageCodes.EmbeddingModelMissing));
+        ModelFiles.Check(_model, lease);
+        var weights = GpuMemoryEstimate.WeightsBytes(_model, lease.Folder);
+        var checks = new List<GpuMemoryCheck>();
+        foreach (var module in modules)
+        {
+            // A load leaves these out.
+            if (ProblemOf(module, chosen) is not null)
+            {
+                continue;
+            }
+            if (GpuMemoryEstimate.GpuOf(module) is { } gpu)
+            {
+                long required = 0;
+                if (!chosen.Sessions.Has(module))
+                {
+                    var slots = SlotsOf(module);
+                    var concurrent = module.AllowsConcurrentRuns;
+                    required = (concurrent ? 1 : slots) * GpuMemoryEstimate.Session(
+                        _model, weights, FixedShapes.Of(module, _model)?.Length ?? 1, concurrent ? slots : 1,
+                        module.Tuning?.MaxBatchTokens ?? _options.MaxBatchTokens, Memory.Budget);
+                }
+                checks.Add(budget.Check(gpu, required));
+            }
+            // With the first device that works the load ends, also when that is no GPU.
+            if (_options.DeviceUse == EmbeddingDeviceUse.First)
+            {
+                break;
+            }
+        }
+        return checks.AsReadOnly();
     }
 
     private async ValueTask<LoadedModel> AcquireAsync(AllowedDevices allowed, CancellationToken cancellationToken)
@@ -725,6 +806,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         var (modelPath, tokenizerPath) = ModelFiles.Check(_model, lease);
         var tokenizer = EmbeddingTokenizer.Load(tokenizerPath, _model.TokenizerIds);
         var probes = EmbeddingProbes.Encode(tokenizer, _model.MaxInputTokens);
+        var weights = _options.GpuMemory is null ? 0 : GpuMemoryEstimate.WeightsBytes(_model, lease.Folder);
 
         var devices = new List<PooledDevice>();
         var statuses = new List<EmbeddingDeviceStatus>();
@@ -772,7 +854,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                     var shapes = FixedShapes.Of(module, _model);
                     graph = await DeviceGraph.OpenAsync(_options.Graphs, _model, lease, modelPath, module, shapes, cancellationToken);
                     ReportLibrary(module);
-                    (var session, isShared) = OpenOrShare(chosen, holder, module, shapes, graph, tokenizer.PadId, cancellationToken);
+                    (var session, isShared) = OpenOrShare(chosen, holder, module, shapes, graph, tokenizer.PadId, weights, cancellationToken);
                     opened = session;
                     session.CheckShapes(tests, cancellationToken);
                     var vectors = RunProbes(session, tests, cancellationToken);
@@ -786,7 +868,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                                 ? 0 : StoredCosine(imported!.Vectors, RunProbes(session, importedTexts, cancellationToken)),
                             _ => MinCosine(lost!.Reference, vectors),
                         };
-                        status = await CompareAsync(status, cosine, comparison, cancellationToken);
+                        status = await CompareAsync(_options.DeviceVectors, Space.Id, status, cosine, comparison, cancellationToken);
                         if (status.Decision != DeviceVectorDecision.Use)
                         {
                             // A pool computes passages only, and one that has a device that fits takes no other kind.
@@ -948,7 +1030,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                 || tests.Length > 0 && MinCosine(vectors, session.RunTogether(tests, cancellationToken)) >= MinBatchCosine;
             status = status with { State = EmbeddingDeviceState.Active, Error = null, BatchIndependent = independent };
             devices.Add(Pool(
-                module, session, () => OpenOrShare(chosen, holder, module, session.Shapes, graph, tokenizer.PadId, cancellationToken).Session,
+                module, session, () => OpenOrShare(chosen, holder, module, session.Shapes, graph, tokenizer.PadId, weights, cancellationToken).Session,
                 module.UsesBatches && independent, pool?.ParallelBatches(module), cancellationToken) with
             {
                 Deviates = status.Decision == DeviceVectorDecision.UseAndMark,
@@ -980,7 +1062,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                 try
                 {
                     var session = opened = OpenOrShare(
-                        chosen, holder, module, FixedShapes.Of(module, _model), graph, tokenizer.PadId, cancellationToken).Session;
+                        chosen, holder, module, FixedShapes.Of(module, _model), graph, tokenizer.PadId, weights, cancellationToken).Session;
                     session.CheckShapes(tests, cancellationToken);
                     Add(module, session, graph, RunProbes(session, tests, cancellationToken), statuses[place], place);
                     return;
@@ -1011,18 +1093,18 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             Error = exception is EmbeddingException engineError ? engineError.ErrorCode : exception.GetType().Name,
         };
 
-    private static EngineMessage Mismatch(EmbeddingDeviceStatus status) => EngineMessage.Create(
+    internal static EngineMessage Mismatch(EmbeddingDeviceStatus status) => EngineMessage.Create(
         EngineMessageCodes.EmbeddingDeviceMismatch, ("Device", status.DeviceId), ("Cosine", Math.Round(status.StoredCosine ?? 0, 4)));
 
     /// <summary>The status with the comparison of the device and the decision of the policy.</summary>
-    private async ValueTask<EmbeddingDeviceStatus> CompareAsync(
-        EmbeddingDeviceStatus status, double cosine, DeviceVectorReference reference, CancellationToken cancellationToken)
+    internal static async ValueTask<EmbeddingDeviceStatus> CompareAsync(
+        IDeviceVectorPolicy policy, string spaceId, EmbeddingDeviceStatus status, double cosine, DeviceVectorReference reference,
+        CancellationToken cancellationToken)
     {
         DeviceVectorDecision decision;
         try
         {
-            decision = await _options.DeviceVectors.DecideAsync(
-                new DeviceVectorComparison(status.DeviceId, Space.Id, cosine, reference), cancellationToken);
+            decision = await policy.DecideAsync(new DeviceVectorComparison(status.DeviceId, spaceId, cosine, reference), cancellationToken);
         }
         catch (Exception)
         {
@@ -1335,16 +1417,68 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         PooledDevice device, int[][] ids, int length, CallBudget call, CancellationToken cancellationToken)
     {
         var (texts, tokens) = device.Session.SizeOf(ids, length);
+        // Before the memory is taken: a device that rests holds none.
+        using var turn = await TimeTurnAsync(device.Module, call, cancellationToken);
         using (await Memory.EnterAsync(MemoryGate.Estimate(texts, tokens, _model.ModelDimensions), call.MemoryLimitOn(device.Module), cancellationToken))
         {
             try
             {
-                return (call.Background ? RunInBackground(device, ids, length, cancellationToken) : device.Session.Run(ids, length, cancellationToken), null);
+                float[]?[]? Run() => call.Background ? RunInBackground(device, ids, length, cancellationToken) : device.Session.Run(ids, length, cancellationToken);
+                return (turn is null ? Run() : turn.Measure(Run, () => null), null);
             }
             catch (Exception exception) when (exception is OnnxRuntimeException or InvalidDataException)
             {
                 return (null, exception);
             }
+        }
+    }
+
+    /// <summary>
+    /// With a limit of the computing time of the device, waits until it is its turn and it has rested enough; null: no limit. Queries have none, so
+    /// that a search does not wait.
+    /// </summary>
+    private async Task<BusyTimeTurn?> TimeTurnAsync(IExecutionProviderModule device, CallBudget call, CancellationToken cancellationToken)
+    {
+        if (!call.Pauses)
+        {
+            return null;
+        }
+        var kind = DeviceChoice.KindOf(device);
+        var gpuId = device.Info.GpuId;
+        TimeLimit Limit()
+        {
+            var limits = _options.Budget.GetLimits(WorkKind.Embedding);
+            var processor = kind == EmbeddingDeviceKind.Cpu;
+            return new TimeLimit(
+                !processor && kind != EmbeddingDeviceKind.Npu && limits.GetMaxGpuTimePercent(gpuId) is < 100 and var gpu ? gpu : null,
+                processor && limits.MaxCpuTimePercent is < 100 and var share ? share : null);
+        }
+        var limit = Limit();
+        if (limit.IsNone)
+        {
+            return null;
+        }
+        var turn = new BusyTimeTurn();
+        try
+        {
+            if (limit.Processor is not null)
+            {
+                await turn.EnterProcessorAsync(_options.Budget, "cpu", _options.TimeProvider, cancellationToken);
+            }
+            else
+            {
+                await turn.EnterGpuAsync(_options.Budget, gpuId ?? device.DeviceId, _options.TimeProvider, cancellationToken);
+            }
+            while (turn.Rest(Limit()) is { Ticks: > 0 } rest)
+            {
+                await Task.Delay(rest, _options.TimeProvider, cancellationToken);
+            }
+            return turn;
+        }
+        catch
+        {
+            turn.Dispose();
+            throw;
         }
     }
 

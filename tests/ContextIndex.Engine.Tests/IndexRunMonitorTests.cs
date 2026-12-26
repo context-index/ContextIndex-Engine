@@ -26,6 +26,16 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
 
     private readonly IndexRunMonitor _monitor = new();
 
+    [Fact]
+    public void A_count_lower_than_one_reported_before_is_not_shown()
+    {
+        var reporter = _monitor.Start(Guid.NewGuid(), "c");
+        reporter.SetCounts(new RunCounts { Reindexed = 5, Unchanged = 2 });
+        reporter.SetCounts(new RunCounts { Reindexed = 3, Unchanged = 4, Skipped = 1 });
+
+        Assert.Equal(new RunCounts { Reindexed = 5, Unchanged = 4, Skipped = 1 }, _monitor.GetSnapshot().Counts);
+    }
+
     /// <summary>A provider whose calls the test looks into. It names its device.</summary>
     private sealed class WatchedProvider(Action<int> onCall) : IEmbeddingProvider
     {
@@ -138,6 +148,12 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
         Assert.Empty(snapshot.Stages);
         second.End(RunProgressState.Cancelled);
         Assert.Equal(RunProgressState.Cancelled, _monitor.GetSnapshot().State);
+
+        var third = _monitor.Start(SourceA, CollectionA);
+        third.Expect(EngineStage.Parse);
+        third.End(RunProgressState.Skipped);
+        Assert.Equal(RunProgressState.Skipped, _monitor.GetSnapshot().State);
+        Assert.Equal(RunProgressState.Waiting, Of(_monitor.GetSnapshot(), EngineStage.Parse).State);
     }
 
     [Fact]
@@ -151,6 +167,7 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
         Assert.Throws<ArgumentOutOfRangeException>(() => reporter.SetSource(SourceA, 2, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => reporter.EndStage(EngineStage.Parse, RunProgressState.Paused));
         Assert.Throws<ArgumentOutOfRangeException>(() => reporter.End(RunProgressState.Working));
+        Assert.Throws<ArgumentOutOfRangeException>(() => reporter.EndStage(EngineStage.Parse, RunProgressState.Skipped));
         Assert.Empty(_monitor.GetSnapshot().Stages);
     }
 
@@ -245,7 +262,9 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
         const int Threads = 8, Rounds = 20_000;
         var reporter = _monitor.Start(SourceA, CollectionA);
         using var stop = new CancellationTokenSource();
-        var reader = Task.Run(() =>
+        // A dedicated thread, like the writers below: on a CPU-constrained runner, a plain thread-pool task can be
+        // starved of any time slice until the writers (all LongRunning) finish, leaving reads at 0.
+        var reader = Task.Factory.StartNew(() =>
         {
             long last = 0, reads = 0;
             while (!stop.IsCancellationRequested)
@@ -263,7 +282,7 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
                 reads++;
             }
             return reads;
-        }, Ct);
+        }, Ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         await Task.WhenAll(Enumerable.Range(0, Threads).Select(thread => Task.Factory.StartNew(() =>
         {
             var device = thread % 2 == 0 ? "a" : "b";

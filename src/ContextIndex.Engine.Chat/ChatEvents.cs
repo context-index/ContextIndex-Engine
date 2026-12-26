@@ -49,7 +49,11 @@ public abstract record ChatEvent;
 /// <summary>The search is done (only for turns with a search).</summary>
 /// <param name="Sources">The passages the model gets.</param>
 /// <param name="Warnings">Why passages may be missing.</param>
-public sealed record ChatSourcesFound(IReadOnlyList<ChatSource> Sources, IReadOnlyList<EngineMessage> Warnings) : ChatEvent;
+public sealed record ChatSourcesFound(IReadOnlyList<ChatSource> Sources, IReadOnlyList<EngineMessage> Warnings) : ChatEvent
+{
+    /// <summary>The application's sources the model gets; a turn with such sources has this event also without a search.</summary>
+    public IReadOnlyList<ChatApplicationSource> ApplicationSources { get; init; } = [];
+}
 
 /// <summary>The next piece of the answer. All pieces together are <see cref="ChatAnswer.Text"/>.</summary>
 /// <param name="Text">The piece of text.</param>
@@ -102,6 +106,15 @@ public sealed record ChatAnswer(Guid TurnId, string Text)
 
     /// <summary>The tool calls, in order.</summary>
     public IReadOnlyList<ChatToolResult> ToolCalls { get; init; } = [];
+
+    /// <summary>The application's sources the model got (<see cref="ChatOptions.Sources"/>). The stored conversation does not keep them.</summary>
+    public IReadOnlyList<ChatApplicationSource> ApplicationSources { get; init; } = [];
+
+    /// <summary>The application's sources the answer cites, in the order of their first citation.</summary>
+    public IReadOnlyList<ChatApplicationSource> CitedApplicationSources { get; init; } = [];
+
+    /// <summary>The application's sources that did not fit into the prompt.</summary>
+    public int OmittedApplicationSources { get; init; }
 
     /// <summary>Found passages that did not fit into the prompt.</summary>
     public int OmittedSources { get; init; }

@@ -164,6 +164,24 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// </summary>
     public IResourceBudget Budget { get; init; } = UnlimitedResourceBudget.Instance;
 
+    /// <summary>
+    /// The GPU memory this model shares with others: its estimate is counted there while the weights are in memory
+    /// (<see cref="LlamaCppChatModel.CheckGpuMemoryAsync"/> asks before a load). Nothing is refused or unloaded because of it. The estimate is the
+    /// weights of the layers on the GPU, the contexts of all <see cref="MaxParallelGenerations"/> answers, the projector and the buffers, rather too
+    /// high. Null, the default: not counted. A graphics processor llama.cpp does not describe is not counted either.
+    /// </summary>
+    public GpuMemoryBudget? GpuMemory { get; init; }
+
+    /// <summary>
+    /// Writes the prompt for a file whose own chat template cannot be applied: it has none, or one llama.cpp does not know. It is not called for
+    /// other files (<see cref="LlamaCppChatModel.UsesFallbackChatTemplate"/>). It gets the messages with the roles <c>system</c>, <c>user</c> and
+    /// <c>assistant</c>, already without control tokens in their texts, and returns the whole prompt up to the place where the answer begins,
+    /// with the turn marks of the model and without its start token, which is added. It must depend on the messages only: it is also called to
+    /// measure the tokens of a message. With <see cref="StopSequences"/> name the end of a turn when the model does not end with its own end
+    /// token. Null: such a file is refused with <see cref="EngineMessageCodes.ChatTemplateUnsupported"/>.
+    /// </summary>
+    public Func<IReadOnlyList<LlamaCppTemplateMessage>, string>? FallbackChatTemplate { get; init; }
+
     /// <summary>The clock.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 

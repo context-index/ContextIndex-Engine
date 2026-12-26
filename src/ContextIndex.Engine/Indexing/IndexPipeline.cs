@@ -27,7 +27,8 @@ namespace ContextIndex.Engine.Indexing;
 /// <item>Documents are committed in batches. A run after an interrupted one goes on where that one stopped: committed documents are
 /// recognised by their change token, or by a checkpoint when the source has no tokens.</item>
 /// <item>A source of an <see cref="IPagedSourceConnector"/> is listed and committed page by page. A run after an interrupted one asks for the
-/// next page only and removes nothing (<see cref="SourceRunReport.ResumedAtCursor"/>).</item>
+/// next page only and removes nothing (<see cref="SourceRunReport.ResumedAtCursor"/>), unless
+/// <see cref="IndexRunOptions.RemoveMissingAfterResume"/> is set.</item>
 /// <item>With producers of facts (<see cref="IndexPipelineOptions.FactExtractors"/>) a document is also read when their facts are missing or
 /// have another version. A producer that fails is reported in <see cref="SyncResult.FactProblems"/>; the run goes on and does not fail.</item>
 /// <item>One run per collection at a time (<see cref="IWriteLease"/>); a second one ends Cancelled.</item>
@@ -461,8 +462,17 @@ public sealed class IndexPipeline
             {
                 await RunCheckpoint.ClearAsync(_store, source.Id, cancellationToken);
             }
+            var swept = false;
+            if (resumes && run.RemoveMissingAfterResume)
+            {
+                // The checkpoint is gone: when this is interrupted, the next run lists from the first page and removes.
+                (swept, var removed) = await RemoveMissingAsync(collectionId, source.Id, connector, cancellationToken);
+                result = result with { Removed = result.Removed + removed };
+                context.Counts = Add(before, result);
+            }
             return new SourceRunReport(source.Id, result)
             {
+                RemovedMissingAfterResume = swept,
                 ResumedAtCursor = resumes,
                 Problems = listing.Problems,
                 UnreadParts = listing.UnreadParts,
@@ -476,6 +486,36 @@ public sealed class IndexPipeline
             await RunCheckpoint.ClearAsync(_store, source.Id, cancellationToken);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Lists all pages for their keys and deletes the stored documents none of them has. Not done when a page has a problem or the store keeps
+    /// missing documents by declaration.
+    /// </summary>
+    private async ValueTask<(bool Done, int Removed)> RemoveMissingAsync(
+        string collectionId, Guid sourceId, IPagedSourceConnector connector, CancellationToken cancellationToken)
+    {
+        if (_store.Capabilities.Sweep == CapabilityLevel.NoOp)
+        {
+            return (false, 0);
+        }
+        var present = new HashSet<string>(StringComparer.Ordinal);
+        var unread = new List<UnreadSourcePart>();
+        await foreach (var page in connector.ReadPagesAsync(null, cancellationToken).WithCancellation(cancellationToken))
+        {
+            if (page.Problems.Count > 0)
+            {
+                return (false, 0);
+            }
+            present.UnionWith(page.Entries.Select(entry => entry.Key));
+            present.UnionWith(StillExisting(page.Skipped));
+            unread.AddRange(page.UnreadParts);
+        }
+        var missing = (await _store.GetDocumentStatesAsync(collectionId, sourceId, cancellationToken))
+            .Select(state => state.Key)
+            .Where(key => !present.Contains(key) && !IsInUnreadPart(unread, key))
+            .ToArray();
+        return (true, missing.Length == 0 ? 0 : await _store.DeleteDocumentsAsync(collectionId, sourceId, missing, cancellationToken));
     }
 
     /// <summary>Of all analyzers together: a checkpoint counts only when nothing about the reading changed.</summary>

@@ -44,6 +44,20 @@ internal sealed class Slot(CollectionSchedule schedule)
 
     public DateTimeOffset? LastCompletedAt { get; set; }
 
+    public DateTimeOffset? LastStartedAt { get; set; }
+
+    /// <summary>The stamp of the last completed run.</summary>
+    public ChangeStamp? Stamp { get; set; }
+
+    /// <summary>The stamp the probe returned last; a poll compares with it, so one change is noted once.</summary>
+    public ChangeStamp? SeenStamp { get; set; }
+
+    /// <summary>The open call of the probe between runs.</summary>
+    public CancellationTokenSource? Probe { get; set; }
+
+    /// <summary>When the probe is polled next.</summary>
+    public TimeSpan? ProbeDue { get; set; }
+
     /// <summary>The rescan interval counts from here; null: no run is known, a rescan is due.</summary>
     public TimeSpan? RescanBase { get; set; }
 
@@ -115,6 +129,13 @@ internal sealed class ActiveRun(WorkItem item)
 
     public StopReason Stop { get; set; }
 
+    public TimeSpan StartedAt { get; init; }
+
+    public DateTimeOffset StartedDate { get; init; }
+
+    /// <summary>Read by the probe before the run, or after it (<see cref="CollectionSchedule.ReadStampAfterRun"/>).</summary>
+    public ChangeStamp? Stamp { get; set; }
+
     public IndexProgress? Progress { get; set; }
 }
 
@@ -130,6 +151,9 @@ internal sealed class WatchEntry(WatchFolder folder)
     public int Failures { get; set; }
 
     public TimeSpan? RetryAt { get; set; }
+
+    /// <summary>The watch is set up anew without a reason to think that anything was missed: success at once is no change.</summary>
+    public bool IsRenewed { get; set; }
 
     public bool IsReliable => Watch is { IsReliable: true };
 }

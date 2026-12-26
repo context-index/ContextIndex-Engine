@@ -27,12 +27,18 @@ public sealed class IndexRunReporter
     private int _sourceCount;
     private RunCounts _counts = RunCounts.Empty;
     private bool _paused;
+    private readonly TimeProvider _time;
+
+    // The time of all pauses that ended, and the beginning of the one that lasts.
+    private TimeSpan _pauses;
+    private long _pausedAt;
 
     // Null: something has changed since the last one.
     private IndexRunSnapshot? _snapshot;
 
-    internal IndexRunReporter(Guid runId, string collectionId)
+    internal IndexRunReporter(Guid runId, string collectionId, TimeProvider time)
     {
+        _time = time;
         _runId = runId;
         _collectionId = collectionId;
     }
@@ -128,7 +134,9 @@ public sealed class IndexRunReporter
             if (!HasEnded && count > 0)
             {
                 _stages[index].IsPart = true;
+                Start(index);
                 _stages[index].Done += count;
+                Measure(index);
                 _snapshot = null;
             }
         }
@@ -161,6 +169,10 @@ public sealed class IndexRunReporter
     {
         var index = IndexOf(stage);
         ThrowIfNoEnd(state);
+        if (state == RunProgressState.Skipped)
+        {
+            throw new ArgumentOutOfRangeException(nameof(state), state, "Only a whole run is skipped.");
+        }
         lock (_gate)
         {
             if (!HasEnded && _stages[index].IsPart)
@@ -178,6 +190,14 @@ public sealed class IndexRunReporter
         {
             if (!HasEnded && _paused != isPaused)
             {
+                if (isPaused)
+                {
+                    _pausedAt = _time.GetTimestamp();
+                }
+                else
+                {
+                    _pauses += _time.GetElapsedTime(_pausedAt);
+                }
                 _paused = isPaused;
                 _snapshot = null;
             }
@@ -202,7 +222,10 @@ public sealed class IndexRunReporter
         }
     }
 
-    /// <summary>What was committed so far (<see cref="IndexRunSnapshot.Counts"/>).</summary>
+    /// <summary>
+    /// What was committed so far (<see cref="IndexRunSnapshot.Counts"/>). A number lower than the one reported before is kept at the higher one,
+    /// for example when reports of parallel work arrive out of order: what a monitor shows never goes backwards.
+    /// </summary>
     public void SetCounts(RunCounts counts)
     {
         ArgumentNullException.ThrowIfNull(counts);
@@ -210,7 +233,18 @@ public sealed class IndexRunReporter
         {
             if (!HasEnded)
             {
-                _counts = counts;
+                // A new object only for a report that would go back: the usual one allocates nothing.
+                _counts = counts.Skipped >= _counts.Skipped && counts.Unchanged >= _counts.Unchanged && counts.Reindexed >= _counts.Reindexed
+                    && counts.Removed >= _counts.Removed && counts.Rejected >= _counts.Rejected
+                    ? counts
+                    : new RunCounts
+                    {
+                        Skipped = Math.Max(_counts.Skipped, counts.Skipped),
+                        Unchanged = Math.Max(_counts.Unchanged, counts.Unchanged),
+                        Reindexed = Math.Max(_counts.Reindexed, counts.Reindexed),
+                        Removed = Math.Max(_counts.Removed, counts.Removed),
+                        Rejected = Math.Max(_counts.Rejected, counts.Rejected),
+                    };
                 _snapshot = null;
             }
         }
@@ -249,7 +283,10 @@ public sealed class IndexRunReporter
     /// The run ended; the monitor is free for the next one. A stage that still worked ends the same way. One that never started is completed in a
     /// completed run, because there was nothing to do, and stays waiting in any other.
     /// </summary>
-    /// <param name="state"><see cref="RunProgressState.Completed"/>, <see cref="RunProgressState.Failed"/> or <see cref="RunProgressState.Cancelled"/>.</param>
+    /// <param name="state">
+    /// <see cref="RunProgressState.Completed"/>, <see cref="RunProgressState.Failed"/>, <see cref="RunProgressState.Cancelled"/> or
+    /// <see cref="RunProgressState.Skipped"/>.
+    /// </param>
     public void End(RunProgressState state)
     {
         ThrowIfNoEnd(state);
@@ -304,8 +341,15 @@ public sealed class IndexRunReporter
         {
             if (_stages[i] is { IsPart: true } stage)
             {
+                var left = stage.Total is { } all && stage.IsTotalFinal && Shown(stage.State) == RunProgressState.Working && stage.Rate is > 0
+                    ? Math.Max(0, all - stage.Done) / stage.Rate.Value
+                    : (double?)null;
                 stages.Add(new StageProgress(
-                    (EngineStage)i, Shown(stage.State), stage.Done, stage.Total is { } total ? Math.Max(total, stage.Done) : null, stage.IsTotalFinal, stage.Workers));
+                    (EngineStage)i, Shown(stage.State), stage.Done, stage.Total is { } total ? Math.Max(total, stage.Done) : null, stage.IsTotalFinal, stage.Workers)
+                {
+                    UnitsPerSecond = stage.Rate,
+                    TimeLeft = left is { } seconds && seconds < TimeSpan.MaxValue.TotalSeconds / 2 ? TimeSpan.FromSeconds(seconds) : null,
+                });
             }
         }
         return [.. stages];
@@ -313,8 +357,29 @@ public sealed class IndexRunReporter
 
     private RunProgressState Shown(RunProgressState state) => _paused && state == RunProgressState.Working ? RunProgressState.Paused : state;
 
+    private void Start(int index)
+    {
+        if (_stages[index].Started is null)
+        {
+            _stages[index].Started = _time.GetTimestamp();
+            _stages[index].PausesBefore = _pauses;
+        }
+    }
+
+    private void Measure(int index)
+    {
+        ref var stage = ref _stages[index];
+        var seconds = (_time.GetElapsedTime(stage.Started!.Value) - (_pauses - stage.PausesBefore)).TotalSeconds;
+        // A batch that had started is finished during a pause: its time is not measured.
+        if (!_paused && seconds > 0)
+        {
+            stage.Rate = stage.Done / seconds;
+        }
+    }
+
     private void Begin(int index)
     {
+        Start(index);
         _stages[index].IsPart = true;
         _stages[index].State = RunProgressState.Working;
         _stage = (EngineStage)index;
@@ -346,9 +411,9 @@ public sealed class IndexRunReporter
 
     private static void ThrowIfNoEnd(RunProgressState state)
     {
-        if (state is not (RunProgressState.Completed or RunProgressState.Failed or RunProgressState.Cancelled))
+        if (state is not (RunProgressState.Completed or RunProgressState.Failed or RunProgressState.Cancelled or RunProgressState.Skipped))
         {
-            throw new ArgumentOutOfRangeException(nameof(state), state, "Only Completed, Failed and Cancelled are an end.");
+            throw new ArgumentOutOfRangeException(nameof(state), state, "Only Completed, Failed, Cancelled and Skipped are an end.");
         }
     }
 
@@ -360,6 +425,9 @@ public sealed class IndexRunReporter
         public long? Total;
         public bool IsTotalFinal;
         public int Workers;
+        public long? Started;
+        public TimeSpan PausesBefore;
+        public double? Rate;
     }
 
     private sealed class DeviceSlot(string id)

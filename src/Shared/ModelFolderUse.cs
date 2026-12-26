@@ -4,8 +4,17 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Security.Cryptography;
+using Microsoft.Win32.SafeHandles;
 
 namespace ContextIndex.Engine;
+
+/// <summary>How a file compares with what was recorded of it.</summary>
+internal enum FileMatch
+{
+    Same,
+    OtherSize,
+    OtherContent,
+}
 
 /// <summary>
 /// The use of one model in a models folder that several applications share; compiled into the packages that install and that load models.
@@ -72,7 +81,9 @@ internal sealed class ModelFolderUse : IDisposable
     }
 
     /// <summary>Opens a file, compares its size and checksum, and keeps it open. False when it is missing or another one.</summary>
-    public async ValueTask<bool> AddAsync(string path, string sha256, long sizeBytes, CancellationToken cancellationToken)
+    /// <remarks>With <paramref name="unchanged"/>, a file it knows again is not read; it is called for every file that is there.</remarks>
+    public async ValueTask<bool> AddAsync(
+        string path, string sha256, long sizeBytes, CancellationToken cancellationToken, Func<SafeFileHandle, bool>? unchanged = null)
     {
         FileStream file;
         try
@@ -84,9 +95,18 @@ internal sealed class ModelFolderUse : IDisposable
             return false;
         }
         _open.Add(file);
-        return file.Length == sizeBytes
-            && string.Equals(await HashAsync(file, cancellationToken), sha256, StringComparison.OrdinalIgnoreCase);
+        if (unchanged?.Invoke(file.SafeFileHandle) == true && file.Length == sizeBytes)
+        {
+            return true;
+        }
+        return await CompareAsync(file, sha256, sizeBytes, cancellationToken) == FileMatch.Same;
     }
+
+    /// <summary>Compares the size of an open file and then, when it is right, its checksum.</summary>
+    public static async ValueTask<FileMatch> CompareAsync(FileStream file, string sha256, long sizeBytes, CancellationToken cancellationToken) =>
+        file.Length != sizeBytes ? FileMatch.OtherSize
+        : string.Equals(await HashAsync(file, cancellationToken), sha256, StringComparison.OrdinalIgnoreCase) ? FileMatch.Same
+        : FileMatch.OtherContent;
 
     /// <summary>Keeps a file open whose checksum is not known, if it can.</summary>
     public void TryAdd(string path)
@@ -116,7 +136,7 @@ internal sealed class ModelFolderUse : IDisposable
         : exception.HResult is 11 or 35;
 
     // Readers are welcome; on Windows nobody can write, replace, delete or move the file while it is open.
-    private static FileStream Open(string path) => new(path, new FileStreamOptions
+    public static FileStream Open(string path) => new(path, new FileStreamOptions
     {
         Mode = FileMode.Open, Access = FileAccess.Read, Share = FileShare.Read, BufferSize = 0, Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
     });

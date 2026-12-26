@@ -132,9 +132,32 @@ public sealed partial class RunScheduler
             var before = slot.Schedule;
             slot.Schedule = schedule;
             slot.IsBlocked = false;
+            var isProbeNew = !ReferenceEquals(before.ChangeProbe, schedule.ChangeProbe);
+            var wasAsking = slot.Probe is not null;
+            if (isProbeNew)
+            {
+                CloseProbe(slot);
+                slot.ProbeDue = null;
+            }
+            else if (before.ProbeInterval != schedule.ProbeInterval && slot.Probe is null)
+            {
+                slot.ProbeDue = NextProbe(slot);
+            }
             if (slot.IsReady && !SameFolders(before.WatchedFolders, schedule.WatchedFolders))
             {
                 WatchFolders(slot);
+            }
+            if (isProbeNew && slot.IsReady && slot.Attaching == 0)
+            {
+                if (schedule.ChangeProbe is not null)
+                {
+                    StartProbe(slot, RunTrigger.Startup);
+                }
+                else if (wasAsking && schedule.WatchedFolders.Count > 0)
+                {
+                    // The open question stood for the read of the folders.
+                    Want(slot, RunTrigger.Startup);
+                }
             }
         });
     }
@@ -155,6 +178,7 @@ public sealed partial class RunScheduler
             }
             GiveUp(slot);
             StopWatching(slot);
+            CloseProbe(slot);
             slot.IsRemoved = true;
             _unsaved[collection] = null;
             StartSaving();
@@ -182,6 +206,21 @@ public sealed partial class RunScheduler
         Want(slot, RunTrigger.Manual, options ?? new RunRequestOptions());
         Save(slot);
     });
+
+    /// <summary>
+    /// Says that the content of a collection changed, for a source the scheduler cannot watch. It counts like a change in a watched
+    /// folder: the run waits for <see cref="SchedulerOptions.ChangeQuietPeriod"/> (at most <see cref="SchedulerOptions.ChangeMaxDelay"/>)
+    /// and needs the approval of <see cref="SchedulerOptions.Consent"/>. Calls in quick succession lead to one run. Before the scheduler
+    /// starts, the change is kept.
+    /// </summary>
+    public void NotifyChanged(CollectionRef collection)
+    {
+        lock (_gate)
+        {
+            ThrowIfStopped();
+            NoteChange(SlotOf(collection));
+        }
+    }
 
     /// <summary>Gives up the waiting and the running run. Documents that are already committed stay. False when there was none.</summary>
     public bool Cancel(CollectionRef collection)
@@ -241,6 +280,14 @@ public sealed partial class RunScheduler
         if (schedule.RescanInterval is { } interval)
         {
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero, nameof(schedule));
+        }
+        if (schedule.ProbeInterval is { } probeInterval)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(probeInterval, TimeSpan.Zero, nameof(schedule));
+        }
+        if (schedule.WatchedFolders.Any(folder => !folder.FileNames.All(ChangeFilter.IsFileName)))
+        {
+            throw new ArgumentException("A watched file is a name in the folder, without a path.", nameof(schedule));
         }
         if (schedule.WatchedFolders.Any(folder => !Path.IsPathFullyQualified(folder.Path)))
         {
@@ -310,6 +357,7 @@ public sealed partial class RunScheduler
             foreach (var slot in _slots.Values)
             {
                 StopWatching(slot);
+                CloseProbe(slot);
                 CloseQuestion(slot.Pending);
                 if (slot.Run is { } run)
                 {
@@ -524,6 +572,7 @@ public sealed partial class RunScheduler
     private static bool SameFolders(IReadOnlyList<WatchFolder> left, IReadOnlyList<WatchFolder> right) =>
         left.Count == right.Count && left.Zip(right).All(pair =>
             string.Equals(pair.First.Path, pair.Second.Path, StringComparison.Ordinal)
+            && pair.First.FileNames.SequenceEqual(pair.Second.FileNames, StringComparer.Ordinal)
             && pair.First.Extensions.SequenceEqual(pair.Second.Extensions, StringComparer.Ordinal)
             && pair.First.IgnoredFolderNames.SequenceEqual(pair.Second.IgnoredFolderNames, StringComparer.Ordinal));
 }

@@ -14,6 +14,9 @@ namespace ContextIndex.Engine.Store.Sqlite.Tests;
 [RequiresNative("SQLite")]
 public sealed class ProtectedSqliteStoreRequiredContractTests : RequiredStoreContractTests<ProtectedStoreFactory<SqliteStoreFactory>>;
 
+/// <summary>REQUIRED contract tests with randomized titles and headings.</summary>
+public sealed class RandomizedHeadingsSqliteRequiredContractTests : RequiredStoreContractTests<RandomizedHeadingsStoreFactory<SqliteStoreFactory>>;
+
 [RequiresNative("SQLite")]
 [Collection(nameof(MemoryMeasurement))]
 public sealed class ProtectedSqliteStoreOptionalContractTests : OptionalStoreContractTests<ProtectedStoreFactory<SqliteStoreFactory>>;

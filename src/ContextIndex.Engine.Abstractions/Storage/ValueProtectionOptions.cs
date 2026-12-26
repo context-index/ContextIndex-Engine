@@ -33,4 +33,15 @@ public sealed record ValueProtectionOptions
     /// as before. A protected key is longer than <see cref="DocumentKey.MaxLength"/> can be (up to about 4,200 characters).
     /// </summary>
     public bool ProtectDocumentKeys { get; init; }
+
+    /// <summary>
+    /// Encrypts titles and the headings of heading paths with a new random nonce per write, so that equal titles or headings give different
+    /// cipher texts. The inner store cannot compare them any more: the decorator builds the sections of a document itself, and
+    /// <see cref="StoreFeature.Deduplication"/> copies no vector to a passage that has a title or headings, so such a passage is embedded again.
+    /// <para>
+    /// Equality can still be seen elsewhere: the keyword tokens of a title and of headings, unless the keyword index is in memory
+    /// (<see cref="IMemoryKeywordIndexStore"/>), and the names of facts, which the store finds by their value.
+    /// </para>
+    /// </summary>
+    public bool RandomizeTitlesAndHeadings { get; init; }
 }

@@ -21,6 +21,7 @@ bounded amount of time and memory. This page lists them with their defaults. MiB
 | `ScanPolicy.MaxFileSizeBytes` | 256 MiB | the file is reported as skipped |
 | `IndexPipelineOptions.MaxBufferedBytes` | 1 MiB | the document is streamed instead of held in memory |
 | `SourcePage.MaxCursorLength` | 8,192 characters, fixed | the source fails (`InvalidOperationException`); the pages before it stay. The same for an empty cursor and for one the connector gave before in this run |
+| headings of a document (`StoredDocument.Headings`), fixed | 20,000, titles of 300 characters | the first ones are listed; longer titles are cut |
 | `IndexPipelineOptions.MaxAnalysisTime` | 2 minutes | refused, as soon as the analyzer notices |
 | `DocumentAnalyzerOptions.MaxOfficeBytes` | 256 MiB | refused |
 | `DocumentAnalyzerOptions.MaxUnpackedBytes` | 512 MiB | refused; counts what is really unpacked, not what the file declares |
@@ -176,7 +177,8 @@ switch for a percentage, so these are estimates and no guarantee:
   more. A step is a token, or at most 512 tokens of the prompt; a prompt with images is one step.
 - **The real share is below the limit, more so for small models**: the time counts from the call until the result is there, with what the driver needs. Measured on one GPU,
   50 percent were 46 percent with a model of 8 billion parameters and 32 with one of 3 billion (`docs/MEASUREMENTS.md`, "Computing time of a chat model").
-- Not counted: loading the model, reserving a context, preparing images on the processor, other programs, and models with another budget object. Embeddings have no such limit.
+- Not counted: loading the model, reserving a context, preparing images on the processor, other programs, and models with another budget object. Embeddings of passages have the
+  same limit, between inferences (`ONNX` provider only; queries have none).
 - **`MaxCpuTimePercent` that is set after the first model was opened is not kept** when the threads of OpenMP do not sleep: measured 164 percent instead of 50, more than without
   a limit. Set
   `OMP_WAIT_POLICY=PASSIVE` before ([PACKAGES.md](PACKAGES.md#resource-budget)). Also with `ConfigureNativeLibrary = false` the application has to set it. Measured on Windows only.

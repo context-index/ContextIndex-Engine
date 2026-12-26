@@ -56,12 +56,13 @@ public sealed partial class RunScheduler
             if (watch is not null && !attempt.HasStopped)
             {
                 entry.Watch = watch;
-                entry.Failures = 0;
-                if (!isFirst)
+                // Nobody saw what happened since the last watch ended.
+                if (!isFirst && !(entry.IsRenewed && entry.Failures == 0))
                 {
-                    // Nobody saw what happened since the last watch ended.
                     MarkChange(slot);
                 }
+                entry.Failures = 0;
+                entry.IsRenewed = false;
             }
             else
             {
@@ -70,7 +71,15 @@ public sealed partial class RunScheduler
             }
             if (isFirst && --slot.Attaching == 0)
             {
-                Want(slot, RunTrigger.Startup);
+                // With a probe, the folders are read only when it says that something changed.
+                if (slot.Schedule.ChangeProbe is null)
+                {
+                    Want(slot, RunTrigger.Startup);
+                }
+                else
+                {
+                    StartProbe(slot, RunTrigger.Startup);
+                }
             }
             ReportWatching(slot);
         });
@@ -85,11 +94,7 @@ public sealed partial class RunScheduler
             {
                 if (entry.Current == attempt && _phase == Phase.Running)
                 {
-                    MarkChange(slot);
-                    if (slot.IsReady && !(_timerDue <= ChangeDue(slot)))
-                    {
-                        SetTimer(ChangeDue(slot), Now);
-                    }
+                    NoteChange(slot);
                 }
             }
             return;
@@ -107,6 +112,16 @@ public sealed partial class RunScheduler
         });
     }
 
+    /// <summary>A change of the content: marks it and wakes the scheduler when its quiet period ends. Cheap, for many calls.</summary>
+    private void NoteChange(Slot slot)
+    {
+        MarkChange(slot);
+        if (_phase == Phase.Running && slot.IsReady && !(_timerDue <= ChangeDue(slot)))
+        {
+            SetTimer(ChangeDue(slot), Now);
+        }
+    }
+
     private void MarkChange(Slot slot)
     {
         slot.LastChange = Now;
@@ -119,7 +134,7 @@ public sealed partial class RunScheduler
         entry.RetryAt = Now + _options.WatchRetry.After(++entry.Failures);
     }
 
-    private void WatchAgainLater(Slot slot, TimeSpan at)
+    private void WatchAgainLater(Slot slot, TimeSpan at, bool isRenewal = false)
     {
         foreach (var entry in slot.Watches.Where(entry => entry.Watch is not null))
         {
@@ -127,8 +142,13 @@ public sealed partial class RunScheduler
             entry.Watch = null;
             entry.Current = null;
             entry.RetryAt = at;
+            entry.IsRenewed = isRenewal;
         }
-        ReportWatching(slot);
+        // A renewal is reported when the new watches are set up.
+        if (!isRenewal)
+        {
+            ReportWatching(slot);
+        }
     }
 
     private void StopWatching(Slot slot)

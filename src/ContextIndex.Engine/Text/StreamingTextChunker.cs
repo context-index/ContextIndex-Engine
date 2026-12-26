@@ -17,6 +17,13 @@ public readonly record struct LineBoundary(bool Starts, bool Strong, IReadOnlyLi
     /// <summary>A chunk always ends before the line, however small it is (a new page).</summary>
     public bool Always { get; init; }
 
+    /// <summary>
+    /// Above 0 when the line is a heading of this level (1 is the top); the last entry of <see cref="HeadingPath"/> is then its title.
+    /// <see cref="SectionSplit.OnEveryHeading"/> cuts before such lines. 0 for every other line, also for one that only names what follows
+    /// (a declaration, a key).
+    /// </summary>
+    public int HeadingLevel { get; init; }
+
     /// <summary>The line starts nothing new.</summary>
     public static LineBoundary None => default;
 }
@@ -59,6 +66,10 @@ public sealed class StreamingTextChunker
     private bool _lineClassified;
     private bool _started;
     private string? _contentHash;
+    private readonly List<DocumentHeading> _headings = [];
+    private readonly Queue<(long Offset, int Level, string Title)> _unplaced = new();
+    private long _emitted;
+    private bool _hasText;
 
     /// <summary>Creates a chunker for one document.</summary>
     public StreamingTextChunker(ILineClassifier classifier, ChunkerOptions? options = null)
@@ -72,6 +83,9 @@ public sealed class StreamingTextChunker
 
     /// <summary>Chunks found so far.</summary>
     public int ChunkCount { get; private set; }
+
+    /// <summary>The headings of the chunks found so far, each with the ordinal of the chunk its line begins in.</summary>
+    internal IReadOnlyList<DocumentHeading> Headings => _headings;
 
     /// <summary>Characters read so far.</summary>
     public long Characters { get; private set; }
@@ -164,13 +178,25 @@ public sealed class StreamingTextChunker
     {
         var head = _lineHead.ToString();
         var boundary = _classifier.Classify(head.AsSpan().TrimEnd('\n').TrimEnd('\r'), _line);
-        if (boundary.Always || (boundary.Starts && (_current.Length >= _target || (boundary.Strong && _current.Length >= _target / 4))))
+        var splits = boundary.HeadingLevel > 0 && _options.SectionSplit == SectionSplit.OnEveryHeading;
+        if (boundary.Always || (splits && _hasText)
+            || (boundary.Starts && (_current.Length >= _target || (boundary.Strong && _current.Length >= _target / 4))))
         {
             Flush();
         }
         if (boundary.HeadingPath is { } path)
         {
             _heading = path.Count == 0 ? null : path;
+        }
+        if (splits)
+        {
+            // Blank lines before the heading stay in its chunk, which is named by it.
+            _headingAtChunkStart = _heading;
+        }
+        if (boundary.HeadingLevel > 0 && boundary.HeadingPath is { Count: > 0 } headings
+            && _headings.Count + _unplaced.Count < HeadingList.MaxHeadings)
+        {
+            _unplaced.Enqueue((_emitted + _current.Length, boundary.HeadingLevel, TitleOf(headings[^1])));
         }
         _lineClassified = true;
         _lineHead.Clear();
@@ -191,6 +217,7 @@ public sealed class StreamingTextChunker
             _headingAtChunkStart = _heading;
         }
         _current.Append(text);
+        _hasText = _hasText || !text.IsWhiteSpace();
         while (_options.SplitLongLines ? _current.Length > _max : _current.Length >= _max)
         {
             CutAtMaximum();
@@ -219,6 +246,11 @@ public sealed class StreamingTextChunker
         }
         Emit(_current.ToString(0, length));
         _current.Remove(0, length);
+        _hasText = false;
+        foreach (var rest in _current.GetChunks())
+        {
+            _hasText = _hasText || !rest.Span.IsWhiteSpace();
+        }
         // The rest continues on the line where the cut chunk ended.
         _chunkStartLine = _lineAfterLastChunk;
         _headingAtChunkStart = _heading;
@@ -230,11 +262,26 @@ public sealed class StreamingTextChunker
         {
             Emit(_current.ToString());
             _current.Clear();
+            _hasText = false;
         }
+    }
+
+    private static string TitleOf(string title)
+    {
+        var line = title.ReplaceLineEndings(" ");
+        return line.Length <= HeadingList.MaxTitleLength
+            ? line
+            : line[..(char.IsHighSurrogate(line[HeadingList.MaxTitleLength - 1]) ? HeadingList.MaxTitleLength - 1 : HeadingList.MaxTitleLength)];
     }
 
     private void Emit(string text)
     {
+        _emitted += text.Length;
+        while (_unplaced.TryPeek(out var heading) && heading.Offset < _emitted)
+        {
+            _unplaced.Dequeue();
+            _headings.Add(new DocumentHeading(_headings.Count, heading.Level, heading.Title, ChunkCount));
+        }
         var breaks = text.AsSpan().Count('\n');
         var endLine = _chunkStartLine + breaks - (text.EndsWith('\n') ? 1 : 0);
         _ready.Enqueue(new DocumentChunk(ChunkCount++, text)

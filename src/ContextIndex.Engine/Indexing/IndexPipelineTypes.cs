@@ -105,6 +105,14 @@ public sealed record IndexRunOptions
     /// </summary>
     public IndexRunMonitor? Monitor { get; init; }
 
+    /// <summary>
+    /// For a paged source (<see cref="IPagedSourceConnector"/>): when the run went on at the cursor of an interrupted one, it lists the source
+    /// once more from its first page at the end and removes the documents that are gone. Only the keys are listed; no document is read, so
+    /// changes on the earlier pages still wait for the next run. Nothing is removed when that listing has a <see cref="SourceProblem"/>.
+    /// Default: false, a resumed run removes nothing.
+    /// </summary>
+    public bool RemoveMissingAfterResume { get; init; }
+
     /// <summary>Set when the engine embeds after the run; the monitor then shows both as one.</summary>
     internal EmbeddingAfterRun? Embedding { get; init; }
 
@@ -139,7 +147,7 @@ public sealed record SourceRunReport(Guid SourceId, SyncResult Documents)
 {
     /// <summary>
     /// False when the run did not see the whole source. With <see cref="Problems"/> or <see cref="ResumedAtCursor"/> nothing was removed,
-    /// because a missing document may still exist; with <see cref="UnreadParts"/> the documents of these parts were kept.
+    /// because a missing document may still exist (but see <see cref="RemovedMissingAfterResume"/>); with <see cref="UnreadParts"/> the documents of these parts were kept.
     /// </summary>
     public bool IsComplete => Problems.Count == 0 && UnreadParts.Count == 0 && !ResumedAtCursor;
 
@@ -148,6 +156,11 @@ public sealed record SourceRunReport(Guid SourceId, SyncResult Documents)
     /// before it: what was changed or deleted there since is found by the next run, which starts with the first page.
     /// </summary>
     public bool ResumedAtCursor { get; init; }
+
+    /// <summary>
+    /// True when a resumed run listed the source again and removed what is gone (<see cref="IndexRunOptions.RemoveMissingAfterResume"/>).
+    /// </summary>
+    public bool RemovedMissingAfterResume { get; init; }
 
     /// <summary>See <see cref="SourceScan.UnreadParts"/>.</summary>
     public IReadOnlyList<UnreadSourcePart> UnreadParts { get; init; } = [];

@@ -19,7 +19,8 @@ public interface IStoreValueCodec
 {
     /// <summary>
     /// Encrypts and authenticates a value. With <paramref name="deterministic"/> false the result differs on every call. With true, equal
-    /// values give equal results under one key: the store compares such values itself (content hash, passage hash, title, headings).
+    /// values give equal results under one key: the store compares such values itself (content hash, passage hash and, unless
+    /// <see cref="ValueProtectionOptions.RandomizeTitlesAndHeadings"/>, title and headings).
     /// </summary>
     /// <param name="value">The value to protect (UTF-8 or UTF-16 bytes chosen by the decorator).</param>
     /// <param name="deterministic">Whether equal values must give equal results.</param>

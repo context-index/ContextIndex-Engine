@@ -237,6 +237,14 @@ public sealed class FolderModelSource : IEmbeddingModelSource
             return ValueTask.FromResult<string?>(null);
         }
         var folder = Path.Combine(_root, modelId);
+        if (!Directory.Exists(folder) && Directory.Exists(_root))
+        {
+            // A folder copied by hand can differ in capitals, which counts on Linux and on some macOS volumes.
+            folder = Directory.EnumerateDirectories(_root)
+                .Where(path => string.Equals(Path.GetFileName(path), modelId, StringComparison.OrdinalIgnoreCase))
+                .Order(StringComparer.Ordinal)
+                .FirstOrDefault() ?? folder;
+        }
         return ValueTask.FromResult(Directory.Exists(folder) ? folder : null);
     }
 
@@ -252,7 +260,8 @@ public sealed class FolderModelSource : IEmbeddingModelSource
         {
             return null;
         }
-        var use = await ModelFolderUse.BeginAsync(_root, modelId, cancellationToken);
+        // The installer names its locks by the id, which has no capitals.
+        var use = await ModelFolderUse.BeginAsync(_root, modelId.ToLowerInvariant(), cancellationToken);
         var opened = false;
         try
         {
@@ -305,17 +314,8 @@ public sealed class FolderModelSource : IEmbeddingModelSource
             ?? await ReadInstallerRecordAsync(Path.Combine(folder, RecordFile), cancellationToken);
         // A copy: what is checked here is what is opened, whatever the application does with its list.
         ModelFileRecord[]? copy = files is null ? null : [.. files];
-        return copy is null || copy.All(IsValid) ? copy : throw Invalid("record");
+        return copy is null || copy.All(ModelFileCheck.IsValid) ? copy : throw Invalid("record");
     }
-
-    private static bool IsValid(ModelFileRecord? file) =>
-        file is { Path: not null, Sha256.Length: 64, SizeBytes: >= 0 }
-        && file.Sha256.All(char.IsAsciiHexDigit)
-        && file.Path.Split('/').All(IsPlainPart);
-
-    // No "..", no drive, no absolute path: no file is outside the folder of the model. Windows drops a dot or a space at the end of a name.
-    private static bool IsPlainPart(string part) =>
-        part.Length > 0 && part[^1] is not ('.' or ' ') && !part.Any(c => c is '\\' or ':' || char.IsControl(c));
 
     /// <summary>The files in a <c>model.json</c>; null when there is none or it is the file of another application.</summary>
     private static async ValueTask<IReadOnlyList<ModelFileRecord>?> ReadInstallerRecordAsync(string path, CancellationToken cancellationToken)

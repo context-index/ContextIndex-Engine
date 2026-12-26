@@ -30,6 +30,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private readonly ILlamaBackend _backend;
     private readonly ILlamaVocabulary _vocabulary;
     private readonly SearchValues<string> _controlTokens;
+    private readonly string[] _controlTokenTexts;
     private readonly Lock _vocabularyLock = new();
     private readonly SemaphoreSlim _slots;
     private readonly CancellationTokenSource _disposing = new();
@@ -54,8 +55,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         _options = options;
         _backend = backend;
         _vocabulary = vocabulary;
-        _controlTokens = SearchValues.Create(
-            [.. vocabulary.ControlTokens.Where(token => token.Length > 1 && !string.IsNullOrWhiteSpace(token))], StringComparison.Ordinal);
+        _controlTokenTexts = [.. vocabulary.ControlTokens.Where(token => token.Length > 1 && !string.IsNullOrWhiteSpace(token))];
+        _controlTokens = SearchValues.Create(_controlTokenTexts, StringComparison.Ordinal);
         _slots = new SemaphoreSlim(options.MaxParallelGenerations);
         _idleTimer = options.TimeProvider.CreateTimer(_ => _ = UnloadIdleAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Info = info;
@@ -63,6 +64,12 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 
     /// <inheritdoc/>
     public ChatModelInfo Info { get; }
+
+    /// <summary>
+    /// The chat template of the file cannot be applied, and <see cref="LlamaCppModelOptions.FallbackChatTemplate"/> writes the prompts. Such a
+    /// model supports neither tools nor reasoning.
+    /// </summary>
+    public bool UsesFallbackChatTemplate => _vocabulary is FallbackTemplateVocabulary;
 
     /// <summary>Whether the model is in memory, where it runs, and the limits of its computing time that count now.</summary>
     public LlamaCppModelStatus Status
@@ -74,7 +81,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             {
                 return status;
             }
-            var limit = TimeLimit.Of(_options.Budget.GetLimits(WorkKind.Chat), status.GpuLayers, status.ModelLayers);
+            var limit = TimeLimit.Of(_options.Budget.GetLimits(WorkKind.Chat), status.GpuLayers, status.ModelLayers, status.Gpu?.Id);
             return limit.IsNone ? status : status with { MaxGpuTimePercent = limit.Gpu, MaxCpuTimePercent = limit.Processor };
         }
     }
@@ -100,6 +107,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 var vocabulary = backend.OpenVocabulary(options);
                 try
                 {
+                    vocabulary = FallbackTemplateVocabulary.IfNeeded(vocabulary, options.FallbackChatTemplate);
                     cancellationToken.ThrowIfCancellationRequested();
                     var trained = vocabulary.TrainedContextTokens;
                     var info = new ChatModelInfo(trained > 0 ? Math.Min(trained, options.ContextTokens) : options.ContextTokens)
@@ -156,6 +164,15 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         if (usesTools && !Info.SupportsTools)
         {
             throw new ArgumentException("The model does not support tools.", nameof(request));
+        }
+        foreach (var message in request.Messages.Where(message => message.ApplicationText.Count > 0))
+        {
+            if (message.Role == ChatRole.Tool || message.ToolCalls.Count > 0)
+            {
+                throw new ArgumentException("A tool result or a message with tool calls cannot mark text of the application.", nameof(request));
+            }
+            // Throws for a part outside the text.
+            _ = Parts(message);
         }
         var images = ImagePrompt.Images(request);
         if (images.Count > 0 && !Info.SupportsImages)
@@ -281,9 +298,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// <summary>
     /// The runtime reads the control tokens of the whole prompt, so one in the text of a message would count like one of the template: it
     /// could end the message and begin another one. Changing the first character makes it ordinary text.
+    /// <para>U+0000 is removed before the search: the chat template takes C strings, so it would cut off the rest of the message, and removed
+    /// after the search it could join the parts of a control token. Other control characters stay: no step removes them, and the runtime reads
+    /// a token only when its text is unbroken.</para>
     /// </summary>
-    private string WithoutControlTokens(string text)
+    private string WithoutControlTokens(string text, IReadOnlyList<(int Start, int End)>? application = null)
     {
+        text = text.Replace("\0", string.Empty, StringComparison.Ordinal);
         var rest = text.AsSpan();
         var at = rest.IndexOfAny(_controlTokens);
         if (at < 0)
@@ -296,6 +317,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             result.Append(rest[..at]);
             _ = rest[at] switch
             {
+                var first when application is not null && IsApplicationText(text, text.Length - rest.Length + at, application) =>
+                    result.Append(first),
                 '<' => result.Append('‹'),
                 '[' => result.Append('［'),
                 var first => result.Append(first).Append(' '),
@@ -306,12 +329,31 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     }
 
     /// <summary>
+    /// Whether the control token at this place lies wholly inside one part of the application: of the tokens that begin here the longest one
+    /// counts, so that the application's text and foreign text after it cannot form one together.
+    /// </summary>
+    private bool IsApplicationText(string text, int start, IReadOnlyList<(int Start, int End)> application)
+    {
+        var length = _controlTokenTexts.Where(token => text.AsSpan(start).StartsWith(token, StringComparison.Ordinal)).Max(token => token.Length);
+        return application.Any(part => part.Start <= start && start + length <= part.End);
+    }
+
+    private static (int Start, int End)[] Parts(ChatMessage message) =>
+    [
+        .. message.ApplicationText.Select(range =>
+        {
+            var (start, length) = range.GetOffsetAndLength(message.Content.Length);
+            return (start, start + length);
+        }),
+    ];
+
+    /// <summary>
     /// Every text of the message that comes from outside, without control tokens. This happens before the frame of the tools is written: its
     /// marks are control tokens of some models and have to stay.
     /// </summary>
     private ChatMessage WithoutControlTokens(ChatMessage message) => message with
     {
-        Content = WithoutControlTokens(message.Content),
+        Content = WithoutControlTokens(message.Content, message.ApplicationText.Count > 0 ? Parts(message) : null),
         ToolCalls = [.. message.ToolCalls.Select(call => call with
         {
             ToolName = WithoutControlTokens(call.ToolName), Arguments = WithoutControlTokens(call.Arguments),
@@ -421,7 +463,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     }
                 }
                 // With a limit of the computing time, the device also rests between the parts of a long prompt.
-                while (outputTokens == 0 && !attempt.BeginAgain && generation.HasPromptParts && !TimeLimitOf(weights).IsNone)
+                while (outputTokens == 0 && !attempt.BeginAgain && generation.HasPromptParts && !TimeLimitOf(loaded).IsNone)
                 {
                     await ComputeAsync(generation, () => { generation.ReadPromptPart(token); return string.Empty; }, loaded, attempt, cancellationToken, token);
                 }
@@ -460,8 +502,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         }
     }
 
-    private TimeLimit TimeLimitOf(ILlamaWeights weights) =>
-        TimeLimit.Of(_options.Budget.GetLimits(WorkKind.Chat), weights.GpuLayers, weights.Layers);
+    private TimeLimit TimeLimitOf(LoadedModel loaded) =>
+        TimeLimit.Of(_options.Budget.GetLimits(WorkKind.Chat), loaded.Weights.GpuLayers, loaded.Weights.Layers, loaded.Target.Gpu?.Id);
 
     /// <summary>
     /// One step of an answer. Without a limit of the computing time it runs at once. With one, it waits until it is its turn on the devices of the
@@ -479,7 +521,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// <summary>Waits for the turn of a step; null: nothing is limited. The limits are read again while it waits, so a higher one counts soon.</summary>
     private async Task<BusyTimeTurn?> TurnAsync(LoadedModel loaded, CancellationToken caller, CancellationToken token)
     {
-        var limit = TimeLimitOf(loaded.Weights);
+        var limit = TimeLimitOf(loaded);
         if (limit.IsNone)
         {
             return null;
@@ -490,13 +532,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             // Always in this order: two answers that need both can then never wait for each other.
             if (limit.Processor is not null)
             {
-                await UnlessDisposedAsync(turn.EnterProcessorAsync(_options.Budget, _options.TimeProvider, token), caller);
+                await UnlessDisposedAsync(turn.EnterProcessorAsync(_options.Budget, LlamaTarget.Processor.Key, _options.TimeProvider, token), caller);
             }
             if (limit.Gpu is not null)
             {
                 await UnlessDisposedAsync(turn.EnterGpuAsync(_options.Budget, loaded.Target.Key, _options.TimeProvider, token), caller);
             }
-            while (turn.Rest(TimeLimitOf(loaded.Weights)) is { Ticks: > 0 } rest)
+            while (turn.Rest(TimeLimitOf(loaded)) is { Ticks: > 0 } rest)
             {
                 await UnlessDisposedAsync(Task.Delay(rest, _options.TimeProvider, token), caller);
             }
@@ -609,6 +651,70 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             _options.GpuLayers > 0 && GpuChoice.NeedsMemory(limits) ? _backend.Memory(_options, Info.ContextTokens) : null),
         caller, token);
 
+    /// <summary>
+    /// Whether the weights, as the next answer would load them now, stay within <see cref="LlamaCppModelOptions.GpuMemory"/> beside the other resident
+    /// models. Ask it before <see cref="LoadAsync"/>: it loads nothing and reserves nothing. When the weights are in memory, the result says whether
+    /// what is there now is within the budget (<see cref="GpuMemoryCheck.RequiredBytes"/> 0).
+    /// </summary>
+    /// <returns>
+    /// Null when nothing can be said: there is no budget, the model would run on the processor or on a graphics processor llama.cpp does not describe,
+    /// or the file does not say what the model takes.
+    /// </returns>
+    public async Task<GpuMemoryCheck?> CheckGpuMemoryAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        if (_options.GpuMemory is not { } budget)
+        {
+            return null;
+        }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposing.Token);
+        var token = linked.Token;
+        await UnlessDisposedAsync(_gate.WaitAsync(token), cancellationToken);
+        try
+        {
+            if (_loaded is { } loaded)
+            {
+                return loaded.Target.Gpu is { } used && loaded.Weights.GpuLayers > 0 ? budget.Check(used, 0) : null;
+            }
+            var limits = _options.Budget.GetLimits(WorkKind.Chat);
+            var target = (await PlanAsync(limits, cancellationToken, token)).Targets[0];
+            if (target.Gpu is not { } gpu)
+            {
+                return null;
+            }
+            var bytes = await RunAsync(() => EstimateFor(target), cancellationToken, token);
+            return bytes is { } required ? budget.Check(gpu, required) : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>What the weights and contexts would take on the graphics processor of a target; null: the file does not say.</summary>
+    private long? EstimateFor(LlamaTarget target) =>
+        _backend.Memory(_options, Info.ContextTokens) is { } memory
+            ? memory.BytesFor(Math.Min(target.MaxLayers ?? _options.GpuLayers, memory.Layers))
+            : null;
+
+    /// <summary>Counts the weights of a target in the shared budget; null: there is none, the graphics processor or the size is not known.</summary>
+    private GpuMemoryReservation? Reserve(LlamaTarget target, ILlamaWeights? loaded)
+    {
+        if (_options.GpuMemory is not { } budget || target.Gpu is not { } gpu)
+        {
+            return null;
+        }
+        var bytes = loaded is null ? EstimateFor(target) : loaded.GpuMemoryBytes ?? ShareOfFile(loaded);
+        return bytes is { } known ? budget.Reserve(gpu, ModelKind.Chat, Path.GetFileName(_options.ModelPath), known) : null;
+    }
+
+    /// <summary>A rough estimate when the headers do not say enough: the share of the file that belongs to the layers on the graphics processor.</summary>
+    private long? ShareOfFile(ILlamaWeights weights)
+    {
+        var file = new FileInfo(_options.ModelPath);
+        return file.Exists && weights.Layers > 0 ? (long)((double)file.Length * weights.GpuLayers / weights.Layers) : null;
+    }
+
     private async Task<LoadedModel> AcquireAsync(ResourceLimits limits, CancellationToken caller, CancellationToken token)
     {
         await UnlessDisposedAsync(_gate.WaitAsync(token), caller);
@@ -663,9 +769,35 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 var progress = new LoadReporter(_options.LoadProgress, target.Gpu);
                 progress.Report(0);
                 var options = target.MaxLayers is { } layers ? _options with { GpuLayers = layers } : _options;
-                var weights = await RunAsync(() => _backend.LoadWeights(options, target, progress.Report, token), caller, token);
+                ILlamaWeights weights;
+                GpuMemoryReservation? reservation = null;
+                try
+                {
+                    // Before the load, so that others that ask meanwhile count it too.
+                    weights = await RunAsync(
+                        () =>
+                        {
+                            reservation = Reserve(target, null);
+                            return _backend.LoadWeights(options, target, progress.Report, token);
+                        },
+                        caller, token);
+                }
+                catch
+                {
+                    reservation?.Dispose();
+                    throw;
+                }
                 progress.Report(1);
                 var usesGpu = weights.GpuLayers > 0;
+                if (!usesGpu)
+                {
+                    reservation?.Dispose();
+                    reservation = null;
+                }
+                else
+                {
+                    reservation ??= Reserve(target, weights);
+                }
                 _status = new LlamaCppModelStatus(true, usesGpu, _options.TimeProvider.GetElapsedTime(started))
                 {
                     Warning = WarningOf(plan),
@@ -675,7 +807,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     GpuMemoryBytes = weights.GpuMemoryBytes,
                 };
                 measured.Add(new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Loaded, _status.LoadTime) { Devices = 1, UsesGpu = usesGpu });
-                return new LoadedModel(weights, target) { Limits = GpuChoice.Relevant(_options, limits) };
+                return new LoadedModel(weights, target) { Limits = GpuChoice.Relevant(_options, limits), Reservation = reservation };
             }
             catch (Exception exception)
             {
@@ -718,7 +850,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 {
                     _retired--;
                     reason = ModelUnloadReason.DeviceLost;
-                    loaded.Weights.Dispose();
+                    loaded.Release();
                 }
                 return;
             }
@@ -767,7 +899,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         var loaded = _loaded;
         _loaded = null;
         _status = NotLoaded(_status);
-        loaded?.Weights.Dispose();
+        loaded?.Release();
         return loaded is not null;
     }
 
@@ -820,6 +952,16 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 
         /// <summary>The graphics processor failed: no new answer gets them.</summary>
         public bool IsRetired { get; set; }
+
+        /// <summary>Their place in <see cref="LlamaCppModelOptions.GpuMemory"/>.</summary>
+        public GpuMemoryReservation? Reservation { get; init; }
+
+        /// <summary>Frees the weights and their place in the budget.</summary>
+        public void Release()
+        {
+            weights.Dispose();
+            Reservation?.Dispose();
+        }
     }
 
     /// <summary>Passes on the progress of one load in steps of a percent. llama.cpp calls it, and no exception may go through native code.</summary>
