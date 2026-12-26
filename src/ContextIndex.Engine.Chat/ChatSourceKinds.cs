@@ -1,0 +1,90 @@
+// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
+// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+namespace ContextIndex.Engine.Chat;
+
+/// <summary>
+/// A kind of source of the application, besides the passages and tool results of the engine, for example rows of a database or pages of a user
+/// guide. Its sources have ids of their own (<see cref="IdPrefix"/> and a number), which the answer cites like <c>[P1]</c>. Register every kind
+/// in <see cref="ChatOptions.SourceKinds"/> and give the sources of a turn with <see cref="ChatOptions.Sources"/>. All texts of a kind are
+/// trusted: never put foreign text here.
+/// </summary>
+public sealed class ChatSourceKind
+{
+    /// <summary>Creates a kind.</summary>
+    /// <param name="idPrefix">
+    /// The prefix of the ids: 1 to 4 upper-case ASCII letters, different from the other kinds and from
+    /// <see cref="ChatPromptProfile.PassageIdPrefix"/> and <see cref="ChatPromptProfile.ToolResultIdPrefix"/>.
+    /// </param>
+    /// <param name="type">
+    /// The <c>type</c> of its source elements: 1 to 32 lower-case ASCII letters, digits and <c>-</c>, beginning with a letter; not
+    /// <c>passage</c> or <c>tool-result</c>.
+    /// </param>
+    /// <exception cref="ArgumentException">A parameter breaks these rules.</exception>
+    public ChatSourceKind(string idPrefix, string type)
+    {
+        ArgumentNullException.ThrowIfNull(idPrefix);
+        ArgumentNullException.ThrowIfNull(type);
+        if (idPrefix.Length is 0 or > 4 || !idPrefix.All(char.IsAsciiLetterUpper))
+        {
+            throw new ArgumentException("An id prefix has 1 to 4 upper-case letters.", nameof(idPrefix));
+        }
+        if (!ChatPrompt.IsAttributeName(type) || type is "passage" or "tool-result")
+        {
+            throw new ArgumentException("The type is invalid or one of the engine's.", nameof(type));
+        }
+        IdPrefix = idPrefix;
+        Type = type;
+    }
+
+    /// <summary>The prefix of the ids.</summary>
+    public string IdPrefix { get; }
+
+    /// <summary>The <c>type</c> of the source elements.</summary>
+    public string Type { get; }
+
+    /// <summary>
+    /// The rule of the system message for turns that have sources of this kind, after the engine's source rules; <c>{id}</c> becomes an example of
+    /// an id. Empty: no rule.
+    /// </summary>
+    public string Rule { get; init; } = "";
+
+    /// <summary>The line before the sources of this kind in the user message. Empty: no line.</summary>
+    public string Introduction { get; init; } = "";
+
+    /// <summary>
+    /// True when the texts hold SQL: they are neutralised with <see cref="PromptText.NeutralizeSql"/> instead of
+    /// <see cref="PromptText.Neutralize"/>.
+    /// </summary>
+    public bool ContainsSql { get; init; }
+}
+
+/// <summary>One source of the application for a turn.</summary>
+/// <param name="Kind">Its kind, the same object as in <see cref="ChatOptions.SourceKinds"/>.</param>
+/// <param name="Text">The content. It is untrusted: the engine neutralises it.</param>
+public sealed record ChatSourceEntry(ChatSourceKind Kind, string Text)
+{
+    /// <summary>
+    /// The attributes of the source element after its <c>id</c> and <c>type</c>, in order, with the rules of
+    /// <see cref="ChatCitationFormatter.PassageAttributes"/>. The values are untrusted.
+    /// </summary>
+    public IReadOnlyList<KeyValuePair<string, string>> Attributes { get; init; } = [];
+}
+
+/// <summary>A source of the application in the prompt of a turn.</summary>
+/// <param name="Id">The id to cite it by.</param>
+/// <param name="Entry">What the application gave.</param>
+public sealed record ChatApplicationSource(string Id, ChatSourceEntry Entry);
+
+/// <summary>
+/// Host port that supplies the application's sources of a turn. It is asked once per turn, after the search and before the prompt is built. They
+/// take their room in the token budget in their order, before the passages; one that does not fit is left out. In the prompt they stand before the
+/// passages, grouped by kind in the order in which the kinds first appear. Null entries are left out. Its exceptions end the turn as they are.
+/// </summary>
+public interface IChatSourceProvider
+{
+    /// <summary>The sources of the turn, most important first; empty for none.</summary>
+    ValueTask<IReadOnlyList<ChatSourceEntry>> GetSourcesAsync(ChatTurnRequest request, CancellationToken cancellationToken = default);
+}

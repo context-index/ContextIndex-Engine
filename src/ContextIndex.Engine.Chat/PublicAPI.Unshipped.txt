@@ -794,3 +794,62 @@ ContextIndex.Engine.Chat.InMemoryConversationStore.DeleteAsync(string! conversat
 ContextIndex.Engine.Chat.InMemoryConversationStore.DeleteAllAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 ContextIndex.Engine.Chat.ChatMessage.ApplicationText.get -> System.Collections.Generic.IReadOnlyList<System.Range>!
 ContextIndex.Engine.Chat.ChatMessage.ApplicationText.init -> void
+ContextIndex.Engine.Chat.ChatSourceKind
+ContextIndex.Engine.Chat.ChatSourceKind.ChatSourceKind(string! idPrefix, string! type) -> void
+ContextIndex.Engine.Chat.ChatSourceKind.IdPrefix.get -> string!
+ContextIndex.Engine.Chat.ChatSourceKind.Type.get -> string!
+ContextIndex.Engine.Chat.ChatSourceKind.Rule.get -> string!
+ContextIndex.Engine.Chat.ChatSourceKind.Rule.init -> void
+ContextIndex.Engine.Chat.ChatSourceKind.Introduction.get -> string!
+ContextIndex.Engine.Chat.ChatSourceKind.Introduction.init -> void
+ContextIndex.Engine.Chat.ChatSourceKind.ContainsSql.get -> bool
+ContextIndex.Engine.Chat.ChatSourceKind.ContainsSql.init -> void
+ContextIndex.Engine.Chat.ChatSourceEntry
+ContextIndex.Engine.Chat.ChatSourceEntry.<Clone>$() -> ContextIndex.Engine.Chat.ChatSourceEntry!
+ContextIndex.Engine.Chat.ChatSourceEntry.Equals(ContextIndex.Engine.Chat.ChatSourceEntry? other) -> bool
+override ContextIndex.Engine.Chat.ChatSourceEntry.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatSourceEntry.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatSourceEntry.ToString() -> string!
+static ContextIndex.Engine.Chat.ChatSourceEntry.operator !=(ContextIndex.Engine.Chat.ChatSourceEntry? left, ContextIndex.Engine.Chat.ChatSourceEntry? right) -> bool
+static ContextIndex.Engine.Chat.ChatSourceEntry.operator ==(ContextIndex.Engine.Chat.ChatSourceEntry? left, ContextIndex.Engine.Chat.ChatSourceEntry? right) -> bool
+ContextIndex.Engine.Chat.ChatSourceEntry.ChatSourceEntry(ContextIndex.Engine.Chat.ChatSourceKind! Kind, string! Text) -> void
+ContextIndex.Engine.Chat.ChatSourceEntry.Deconstruct(out ContextIndex.Engine.Chat.ChatSourceKind! Kind, out string! Text) -> void
+ContextIndex.Engine.Chat.ChatSourceEntry.Kind.get -> ContextIndex.Engine.Chat.ChatSourceKind!
+ContextIndex.Engine.Chat.ChatSourceEntry.Kind.init -> void
+ContextIndex.Engine.Chat.ChatSourceEntry.Text.get -> string!
+ContextIndex.Engine.Chat.ChatSourceEntry.Text.init -> void
+ContextIndex.Engine.Chat.ChatSourceEntry.Attributes.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
+ContextIndex.Engine.Chat.ChatSourceEntry.Attributes.init -> void
+ContextIndex.Engine.Chat.ChatApplicationSource
+ContextIndex.Engine.Chat.ChatApplicationSource.<Clone>$() -> ContextIndex.Engine.Chat.ChatApplicationSource!
+ContextIndex.Engine.Chat.ChatApplicationSource.Equals(ContextIndex.Engine.Chat.ChatApplicationSource? other) -> bool
+override ContextIndex.Engine.Chat.ChatApplicationSource.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatApplicationSource.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatApplicationSource.ToString() -> string!
+static ContextIndex.Engine.Chat.ChatApplicationSource.operator !=(ContextIndex.Engine.Chat.ChatApplicationSource? left, ContextIndex.Engine.Chat.ChatApplicationSource? right) -> bool
+static ContextIndex.Engine.Chat.ChatApplicationSource.operator ==(ContextIndex.Engine.Chat.ChatApplicationSource? left, ContextIndex.Engine.Chat.ChatApplicationSource? right) -> bool
+ContextIndex.Engine.Chat.ChatApplicationSource.ChatApplicationSource(string! Id, ContextIndex.Engine.Chat.ChatSourceEntry! Entry) -> void
+ContextIndex.Engine.Chat.ChatApplicationSource.Deconstruct(out string! Id, out ContextIndex.Engine.Chat.ChatSourceEntry! Entry) -> void
+ContextIndex.Engine.Chat.ChatApplicationSource.Id.get -> string!
+ContextIndex.Engine.Chat.ChatApplicationSource.Id.init -> void
+ContextIndex.Engine.Chat.ChatApplicationSource.Entry.get -> ContextIndex.Engine.Chat.ChatSourceEntry!
+ContextIndex.Engine.Chat.ChatApplicationSource.Entry.init -> void
+ContextIndex.Engine.Chat.IChatSourceProvider
+ContextIndex.Engine.Chat.IChatSourceProvider.GetSourcesAsync(ContextIndex.Engine.Chat.ChatTurnRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSourceEntry!>!>
+ContextIndex.Engine.Chat.ChatOptions.SourceKinds.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSourceKind!>!
+ContextIndex.Engine.Chat.ChatOptions.SourceKinds.init -> void
+ContextIndex.Engine.Chat.ChatOptions.Sources.get -> ContextIndex.Engine.Chat.IChatSourceProvider?
+ContextIndex.Engine.Chat.ChatOptions.Sources.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.ApplicationSources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatApplicationSource!>!
+ContextIndex.Engine.Chat.ChatAnswer.ApplicationSources.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.CitedApplicationSources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatApplicationSource!>!
+ContextIndex.Engine.Chat.ChatAnswer.CitedApplicationSources.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.OmittedApplicationSources.get -> int
+ContextIndex.Engine.Chat.ChatAnswer.OmittedApplicationSources.init -> void
+ContextIndex.Engine.Chat.ChatPromptSize.ApplicationSources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatApplicationSource!>!
+ContextIndex.Engine.Chat.ChatPromptSize.ApplicationSources.init -> void
+ContextIndex.Engine.Chat.ChatPromptSize.OmittedApplicationSources.get -> int
+ContextIndex.Engine.Chat.ChatPromptSize.OmittedApplicationSources.init -> void
+ContextIndex.Engine.Chat.ChatSourcesFound.ApplicationSources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatApplicationSource!>!
+ContextIndex.Engine.Chat.ChatSourcesFound.ApplicationSources.init -> void
+static ContextIndex.Engine.Chat.PromptText.NeutralizeSql(string! text) -> string!

@@ -57,7 +57,21 @@ public sealed class ChatOrchestrator
         {
             throw new ArgumentException("The citation formatter is missing.", nameof(options));
         }
-        _citations = new CitationReader(prompts);
+        if (_options.SourceKinds is null || _options.SourceKinds.Any(kind => kind is null))
+        {
+            throw new ArgumentException("A source kind is missing.", nameof(options));
+        }
+        string[] prefixes = [prompts.PassageIdPrefix, prompts.ToolResultIdPrefix, .. _options.SourceKinds.Select(kind => kind.IdPrefix)];
+        if (prefixes.Distinct(StringComparer.Ordinal).Count() != prefixes.Length
+            || _options.SourceKinds.Select(kind => kind.Type).Distinct(StringComparer.Ordinal).Count() != _options.SourceKinds.Count)
+        {
+            throw new ArgumentException("The id prefixes and the types of the source kinds differ from each other and from the engine's.", nameof(options));
+        }
+        if (_options.Sources is not null && _options.SourceKinds.Count == 0)
+        {
+            throw new ArgumentException("Sources of the application need their kinds.", nameof(options));
+        }
+        _citations = new CitationReader(prefixes);
     }
 
     /// <summary>
@@ -97,6 +111,7 @@ public sealed class ChatOrchestrator
         return new ChatPromptSize(prompt.Tokens, prompt.Budget)
         {
             Sources = prompt.Sources, OmittedSources = prompt.OmittedSources, OmittedTurns = prompt.OmittedTurns,
+            ApplicationSources = prompt.ApplicationSources, OmittedApplicationSources = prompt.OmittedApplicationSources,
         };
     }
 
@@ -209,7 +224,14 @@ public sealed class ChatOrchestrator
         IReadOnlyList<ChatPromptSection> sections = _options.PromptSections is { } provider
             ? await provider.GetSectionsAsync(request, cancellationToken) ?? []
             : [];
-        return (new ChatPrompt(_model, _options, _citations, request, retrieved?.Passages, history, tools, sections), retrieved, tools, history.Count > 0);
+        ChatSourceEntry[] entries = _options.Sources is { } sources
+            ? [.. (await sources.GetSourcesAsync(request, cancellationToken) ?? []).Where(entry => entry is not null)]
+            : [];
+        if (entries.Any(entry => !_options.SourceKinds.Contains(entry.Kind) || entry.Text is null))
+        {
+            throw new InvalidOperationException("A source of the application has no text or a kind that is not registered.");
+        }
+        return (new ChatPrompt(_model, _options, _citations, request, retrieved?.Passages, history, tools, sections, entries), retrieved, tools, history.Count > 0);
     }
 
     private async IAsyncEnumerable<ChatEvent> RunAsync(
@@ -218,16 +240,16 @@ public sealed class ChatOrchestrator
         var limits = _options.Limits;
         var (prompt, retrieved, tools, hasHistory) = await PrepareAsync(request, meter, cancellationToken);
         var warnings = new List<EngineMessage>(retrieved?.Warnings ?? []);
-        if (retrieved is not null)
+        if (retrieved is not null || prompt.ApplicationSources.Count > 0)
         {
-            yield return new ChatSourcesFound(prompt.Sources, retrieved.Warnings);
+            yield return new ChatSourcesFound(prompt.Sources, retrieved?.Warnings ?? []) { ApplicationSources = prompt.ApplicationSources };
         }
 
         var runner = new ToolRunner(_options, request, meter, warnings);
         var answer = new StringBuilder();
         var results = new List<ChatToolResult>();
         var refusedCalls = 0;
-        var untrusted = prompt.Sources.Count > 0 || hasHistory;
+        var untrusted = prompt.Sources.Count > 0 || prompt.ApplicationSources.Count > 0 || hasHistory;
         for (var round = 0; ; round++)
         {
             var offered = round < limits.MaxToolRounds ? tools : [];
@@ -422,13 +444,17 @@ public sealed class ChatOrchestrator
     {
         var cited = _citations.Read(text);
         var sources = prompt.Sources.ToDictionary(source => source.Id, StringComparer.Ordinal);
+        var own = prompt.ApplicationSources.ToDictionary(source => source.Id, StringComparer.Ordinal);
         var toolResults = results.Where(result => result.SourceId is not null).ToDictionary(result => result.SourceId!, StringComparer.Ordinal);
         return new ChatAnswer(request.TurnId, text)
         {
             Sources = prompt.Sources,
             Citations = [.. cited.Where(sources.ContainsKey).Select(id => sources[id])],
             CitedToolResults = [.. cited.Where(toolResults.ContainsKey).Select(id => toolResults[id])],
-            UnknownCitations = [.. cited.Where(id => !sources.ContainsKey(id) && !toolResults.ContainsKey(id))],
+            UnknownCitations = [.. cited.Where(id => !sources.ContainsKey(id) && !own.ContainsKey(id) && !toolResults.ContainsKey(id))],
+            ApplicationSources = prompt.ApplicationSources,
+            CitedApplicationSources = [.. cited.Where(own.ContainsKey).Select(id => own[id])],
+            OmittedApplicationSources = prompt.OmittedApplicationSources,
             ToolCalls = results,
             OmittedSources = prompt.OmittedSources,
             OmittedTurns = prompt.OmittedTurns,
