@@ -138,6 +138,12 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
         Assert.Empty(snapshot.Stages);
         second.End(RunProgressState.Cancelled);
         Assert.Equal(RunProgressState.Cancelled, _monitor.GetSnapshot().State);
+
+        var third = _monitor.Start(SourceA, CollectionA);
+        third.Expect(EngineStage.Parse);
+        third.End(RunProgressState.Skipped);
+        Assert.Equal(RunProgressState.Skipped, _monitor.GetSnapshot().State);
+        Assert.Equal(RunProgressState.Waiting, Of(_monitor.GetSnapshot(), EngineStage.Parse).State);
     }
 
     [Fact]
@@ -151,6 +157,7 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
         Assert.Throws<ArgumentOutOfRangeException>(() => reporter.SetSource(SourceA, 2, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => reporter.EndStage(EngineStage.Parse, RunProgressState.Paused));
         Assert.Throws<ArgumentOutOfRangeException>(() => reporter.End(RunProgressState.Working));
+        Assert.Throws<ArgumentOutOfRangeException>(() => reporter.EndStage(EngineStage.Parse, RunProgressState.Skipped));
         Assert.Empty(_monitor.GetSnapshot().Stages);
     }
 

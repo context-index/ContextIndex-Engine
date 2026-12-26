@@ -10,6 +10,12 @@ using ContextIndex.Engine.Vectors;
 
 namespace ContextIndex.Engine.Tests;
 
+/// <summary>REQUIRED contract tests with randomized titles and headings.</summary>
+public sealed class RandomizedHeadingsInMemoryRequiredContractTests : RequiredStoreContractTests<RandomizedHeadingsStoreFactory<InMemoryStoreFactory>>;
+
+/// <summary>Index runs with randomized titles and headings.</summary>
+public sealed class RandomizedHeadingsInMemoryIndexPipelineTests : IndexPipelineTests<RandomizedHeadingsStoreFactory<InMemoryStoreFactory>>;
+
 /// <summary>REQUIRED contract tests with every value protected, over the in-memory store.</summary>
 public sealed class FullyProtectedInMemoryRequiredContractTests : RequiredStoreContractTests<FullyProtectedStoreFactory<InMemoryStoreFactory>>;
 
@@ -272,6 +278,51 @@ public sealed class ValueProtectionOptionsTests : StoreTestBase<FullyProtectedSt
 
     private static async Task<string> OpenErrorAsync(IndexStoreBase store) =>
         (await Assert.ThrowsAsync<StoreUnavailableException>(async () => await store.OpenAsync(cancellationToken: Ct))).ErrorCode;
+
+    [Fact]
+    public async Task Equal_titles_and_headings_give_different_cipher_texts_when_they_are_randomized()
+    {
+        var options = new ValueProtectionOptions { RandomizeTitlesAndHeadings = true };
+        await using var store = Factory.Create("random", Factory.Codec, options);
+        await store.OpenAsync(cancellationToken: Ct);
+        static IndexDocument Titled(string key) => Doc(key) with
+        {
+            Title = "Same title",
+            Chunks =
+            [
+                new DocumentChunk(0, "one") { HeadingPath = ["Same heading"], Lines = new LineRange(1, 2) },
+                new DocumentChunk(1, "two") { HeadingPath = ["Same heading", "Below"], Lines = new LineRange(3, 4) },
+                new DocumentChunk(2, "three") { HeadingPath = ["Same heading"], Lines = new LineRange(5, 6) },
+            ],
+        };
+        await WriteAsync(store, Titled("a"), Titled("b"));
+
+        await using var plain = Factory.Inner.Create("random");
+        await plain.OpenAsync(StoreOpenMode.ReadOnly, cancellationToken: Ct);
+        var first = (await plain.FindDocumentAsync(CollectionA, SourceA, "a", Ct))!;
+        var second = (await plain.FindDocumentAsync(CollectionA, SourceA, "b", Ct))!;
+        Assert.NotEqual(first.Title, second.Title);
+        var headings = new List<string>();
+        foreach (var document in new[] { first, second })
+        {
+            headings.AddRange((await ChunksOfAsync(plain, document.Id)).Select(chunk => chunk.HeadingPath![0]));
+        }
+        Assert.Equal(6, headings.Distinct(StringComparer.Ordinal).Count());
+
+        // The same title written again is another cipher text again.
+        await WriteAsync(store, Titled("a"));
+        Assert.NotEqual(first.Title, (await plain.FindDocumentAsync(CollectionA, SourceA, "a", Ct))!.Title);
+
+        var read = (await store.FindDocumentAsync(CollectionA, SourceA, "a", Ct))!;
+        Assert.Equal("Same title", read.Title);
+        Assert.Equal(["Same heading"], (await ChunksOfAsync(store, read.Id))[0].HeadingPath);
+        var sections = await store.GetSectionsAsync(read.Id, Ct);
+        Assert.Equal(["Same heading", "Same heading>Below"], sections.Select(section => string.Join('>', section.HeadingPath)));
+        Assert.Equal(new LineRange(1, 6), sections[0].Lines);
+
+        await using var without = Factory.Create("random", Factory.Codec, ValueProtectionOptions.Default);
+        Assert.Equal(EngineMessageCodes.StoreProtectionMismatch, await OpenErrorAsync(without));
+    }
 
     /// <summary>A codec written before contexts existed: it has only the members without one.</summary>
     private sealed class OldCodec(IStoreValueCodec codec) : IStoreValueCodec
