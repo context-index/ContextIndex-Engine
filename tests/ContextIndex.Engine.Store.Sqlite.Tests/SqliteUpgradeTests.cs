@@ -6,6 +6,7 @@
 using ContextIndex.Engine.Events;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
+using ContextIndex.Engine.Testing.Processes;
 using Microsoft.Data.Sqlite;
 using OldFormatFixtures;
 
@@ -148,6 +149,89 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
         Assert.False(info.WasReset);
     }
 
+    /// <summary>
+    /// The process ends with no chance to clean up: once while the conversion runs, with pages of it already in the write-ahead log, and once when
+    /// everything is converted and only the commit is missing. Version 2 of the fixture is the earlier layout.
+    /// </summary>
+    [Theory]
+    [InlineData("v1", 1, false)]
+    [InlineData("v1", 1, true)]
+    [InlineData("preview6", 2, false)]
+    [InlineData("preview6", 2, true)]
+    public async Task An_upgrade_whose_process_is_killed_loses_nothing(string fixture, int version, bool beforeCommit)
+    {
+        var path = Copy(fixture);
+        await GrowAsync(path);
+        var rows = await RowsAsync(path);
+        var layout = await LayoutAsync(path);
+        var words = await KeywordIndexAsync(path);
+        var ready = _factory.PathOf("ready");
+
+        using (var child = new ChildTestProcess(
+            typeof(SqliteUpgradeTests), nameof(The_process_that_is_killed), (ChildFile, path), (ChildReady, ready)))
+        {
+            await child.WaitUntilAsync(
+                () => Task.FromResult(File.Exists(ready) || (!beforeCommit && LogLength(path) > SpilledBytes)), Ct);
+            await child.KillAsync(Ct);
+        }
+
+        // What the process had written is on the disk, and none of it counts.
+        Assert.True(LogLength(path) > SpilledBytes);
+        Assert.Equal(layout, await LayoutAsync(path));
+        Assert.Equal(rows, await RowsAsync(path));
+        Assert.Equal(words, await KeywordIndexAsync(path));
+        await CheckUpgradesAsync(path, version, rows, words);
+    }
+
+    /// <summary>Not a test of its own: the process that <see cref="An_upgrade_whose_process_is_killed_loses_nothing"/> ends.</summary>
+    [Fact]
+    public async Task The_process_that_is_killed()
+    {
+        var path = Environment.GetEnvironmentVariable(ChildFile);
+        Assert.SkipWhen(path is null, "Runs only as the child process of the test that kills an upgrade.");
+        await using var store = new SqliteIndexStore(path!)
+        {
+            BeforeUpgradeCommit = async () =>
+            {
+                await File.WriteAllTextAsync(Environment.GetEnvironmentVariable(ChildReady)!, "", Ct);
+                await Task.Delay(Timeout.Infinite, Ct);
+            },
+        };
+        await store.OpenAsync(cancellationToken: Ct);
+    }
+
+    /// <summary>The token of the open is cancelled while the conversion runs, as when a host stops an upgrade in the background.</summary>
+    [Theory]
+    [InlineData("v1", 1)]
+    [InlineData("preview6", 2)]
+    public async Task An_upgrade_that_is_cancelled_leaves_the_file_as_it_was(string fixture, int version)
+    {
+        var path = Copy(fixture);
+        await GrowAsync(path);
+        var rows = await RowsAsync(path);
+        var layout = await LayoutAsync(path);
+        var words = await KeywordIndexAsync(path);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using (var store = new SqliteIndexStore(path) { BeforeUpgradeCommit = () => cancelled.Task })
+        {
+            var open = Task.Run(async () => await store.OpenAsync(cancellationToken: cancel.Token), Ct);
+            while (LogLength(path) <= SpilledBytes && !open.IsCompleted)
+            {
+                await Task.Delay(1, Ct);
+            }
+            await cancel.CancelAsync();
+            cancelled.SetResult();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => open);
+        }
+
+        Assert.Equal(layout, await LayoutAsync(path));
+        Assert.Equal(rows, await RowsAsync(path));
+        Assert.Equal(words, await KeywordIndexAsync(path));
+        await CheckUpgradesAsync(path, version, rows, words);
+    }
+
     [Theory]
     [InlineData("v1", 1)]
     [InlineData("preview6", 2)]
@@ -214,6 +298,39 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
         File.Copy(Path.Combine(AppContext.BaseDirectory, "OldFormats", fixture + ".db"), path);
         File.SetAttributes(path, FileAttributes.Normal);
         return path;
+    }
+
+    private const string ChildFile = "CONTEXTINDEX_TEST_UPGRADE_FILE";
+    private const string ChildReady = "CONTEXTINDEX_TEST_UPGRADE_READY";
+
+    /// <summary>More than the page cache of a connection holds, so a part of the transaction is in the log.</summary>
+    private const long SpilledBytes = 1024 * 1024;
+
+    private static long LogLength(string path) => new FileInfo(path + "-wal") is { Exists: true } log ? log.Length : 0;
+
+    /// <summary>Passages with vectors beside those of the fixture, in its tables, so that a conversion takes a while.</summary>
+    private static Task GrowAsync(string path) => EditionFixture.ExecuteAsync(path,
+        "WITH RECURSIVE n(i) AS (SELECT 1000 UNION ALL SELECT i + 1 FROM n WHERE i < 6999) " +
+        "INSERT INTO chunks(id, document_id, ordinal, text, text_hash) SELECT i, 1, i, 'passage ' || hex(randomblob(300)), 'h' || i FROM n;" +
+        "INSERT INTO chunks_fts(rowid, search_text) SELECT id, text FROM chunks WHERE id >= 1000;" +
+        "INSERT INTO embeddings(chunk_id, model, dimensions, vector) SELECT id, 'model-a', 384, randomblob(1536) FROM chunks WHERE id >= 1000;");
+
+    /// <summary>The next open upgrades what an interrupted one left, with every passage, vector and word.</summary>
+    private static async Task CheckUpgradesAsync(string path, int version, List<string> rows, List<string> words)
+    {
+        await using (var store = new SqliteIndexStore(path))
+        {
+            var info = await store.OpenAsync(cancellationToken: Ct);
+            Assert.Equal(version, info.UpgradedFromSchemaVersion);
+            Assert.False(info.WasReset);
+        }
+
+        // The id and the counter of version 1 are new; everything else is as it was.
+        static bool Kept(string row) => !row.StartsWith("sqlite_sequence:", StringComparison.Ordinal)
+            && !row.StartsWith("store_props: instance_id|", StringComparison.Ordinal);
+        Assert.Equal(rows.Where(Kept), (await RowsAsync(path)).Where(Kept));
+        Assert.Equal(words, await KeywordIndexAsync(path));
+        await CheckIntegrityAsync(path, hasKeywords: true);
     }
 
     private static bool HasFacts(string fixture) =>

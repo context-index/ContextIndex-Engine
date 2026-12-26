@@ -14,6 +14,8 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Store upgrades: measured time, memory and disk space for indexes of about 1 GB, and what cancelling an upgrade or ending its process does, in
+  `docs/design/STORE-MIGRATION-POLICY.md`, with tests that cancel and kill running upgrades. No change of behaviour.
 - Models copied by hand (`ContextIndex.Engine.Models`): `ModelInstaller.ListUnrecordedModelsAsync` finds folders with GGUF or ONNX files and no
   record, `VerifyAsync` returns the SHA-256 of every file and compares it with the catalog or the record, and `IdentifyFileAsync` says which
   catalog file a loose file is. Folders and record ids that differ from the model id only in capitals are found, also by `FolderModelSource`.

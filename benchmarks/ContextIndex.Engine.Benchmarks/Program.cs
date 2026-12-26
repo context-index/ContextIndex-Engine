@@ -44,6 +44,20 @@ switch (args)
             amount.Length > 1 ? int.Parse(amount[1], CultureInfo.InvariantCulture) : 100,
             amount.Length > 2 ? int.Parse(amount[2], CultureInfo.InvariantCulture) : 3);
         return 0;
+    case ["upgrade-prepare-sqlite", var fixture, var file, var size]:
+        await UpgradeCost.PrepareSqliteAsync(fixture, file, int.Parse(size, CultureInfo.InvariantCulture));
+        return 0;
+    case ["upgrade-sqlite", var file, .. var cancel]:
+        await UpgradeCost.UpgradeSqliteAsync(
+            file, cancel.Length > 0 ? TimeSpan.FromSeconds(double.Parse(cancel[0], CultureInfo.InvariantCulture)) : null);
+        return 0;
+    case ["upgrade-prepare-postgres", var fixture, var size]:
+        await UpgradeCost.PreparePostgreSqlAsync(fixture, int.Parse(size, CultureInfo.InvariantCulture));
+        return 0;
+    case ["upgrade-postgres", .. var cancel]:
+        await UpgradeCost.UpgradePostgreSqlAsync(
+            cancel.Length > 0 ? TimeSpan.FromSeconds(double.Parse(cancel[0], CultureInfo.InvariantCulture)) : null);
+        return 0;
     case ["write-hostile", var folder, var variant]:
         HostileFiles.Write(folder, variant);
         return 0;
@@ -54,6 +68,7 @@ switch (args)
         Console.Error.WriteLine(
             "Usage: all [--only <areas>] [--work <folder>] [--results <folder>] [--repetitions <n>] [--max-count <n>] "
             + "[--max-memory-load <percent>] | summary [<folder>] | search-quality <models folder> | value-protection [<passages> [<repetitions>]] | "
-            + "memory-keywords [<passages> [<repetitions>]] | facts [<facts> [<collections>]] | facts-runs [<documents>] | postgres-collections [<collections> [<documents> [<repetitions>]]] | [--large]");
+            + "memory-keywords [<passages> [<repetitions>]] | facts [<facts> [<collections>]] | facts-runs [<documents>] | postgres-collections [<collections> [<documents> [<repetitions>]]] | [--large] | upgrade-prepare-sqlite <fixture> <file> <MB> | upgrade-sqlite <file> [<cancel after s>] | "
+            + "upgrade-prepare-postgres <fixture> <MB> | upgrade-postgres [<cancel after s>]");
         return 2;
 }
