@@ -162,6 +162,8 @@ public sealed partial class SqliteIndexStore
         {
             await using var content = await EditionContent.OpenAsync(path, cancellationToken);
             var (collections, vectors) = content.Count();
+            var schema = content.HashSchema();
+            var (rows, parts) = content.HashRows();
             return EditionManifestFormat.Write(new EditionManifest
             {
                 Format = EditionManifestFormat.Format,
@@ -174,8 +176,10 @@ public sealed partial class SqliteIndexStore
                 SchemaVersion = SchemaVersion,
                 Collections = collections,
                 Vectors = vectors,
-                SchemaHash = content.HashSchema(),
-                ContentHash = content.HashRows(),
+                SchemaHash = schema.Sha256,
+                ContentHash = rows,
+                EmbeddingModels = content.EmbeddingModels(),
+                Parts = [schema, .. parts],
             });
         }, cancellationToken);
         if (manifest.Length > EditionManifestFormat.MaxBytes)

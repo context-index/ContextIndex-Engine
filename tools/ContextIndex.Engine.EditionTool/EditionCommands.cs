@@ -195,7 +195,18 @@ public sealed class EditionCommands(TextWriter output, TextWriter error, KeyFile
         }
         await output.WriteLineAsync($"Vectors: {manifest.Vectors}");
         await output.WriteLineAsync($"Content hash: {manifest.ContentHash}");
+        foreach (var model in manifest.EmbeddingModels ?? [])
+        {
+            await output.WriteLineAsync(Printable($"Embedding model {model.Id}: {model.Vectors} vectors of {model.Dimensions} dimensions"));
+        }
+        foreach (var part in manifest.Parts ?? [])
+        {
+            await output.WriteLineAsync(Printable($"Part {part.Role}: {part.SizeBytes} bytes, {part.Sha256}"));
+        }
     }
+
+    /// <summary>One line without control characters: inspect prints what nobody has checked.</summary>
+    private static string Printable(string line) => string.Concat(line.Select(c => char.IsControl(c) ? '?' : c));
 
     private string? Password(Options options)
     {

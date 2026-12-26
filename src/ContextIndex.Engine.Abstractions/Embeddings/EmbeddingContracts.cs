@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace ContextIndex.Engine.Embeddings;
@@ -76,6 +77,27 @@ public sealed record VectorSpace
         Normalization = normalization;
         Id = string.Create(CultureInfo.InvariantCulture,
             $"{ModelId}|{Revision}|{dimensions}|{pooling}|{normalization}|{InputFormat}|{TextFormat}");
+    }
+
+    /// <summary>Reads the text form <see cref="Id"/> back, for example one that a store or a signed edition names.</summary>
+    /// <param name="id">The text form.</param>
+    /// <param name="space">The space with exactly this <see cref="Id"/>, or null.</param>
+    /// <returns>False when the text is not the <see cref="Id"/> of a space.</returns>
+    public static bool TryParse(string? id, [NotNullWhen(true)] out VectorSpace? space)
+    {
+        space = null;
+        if (id?.Split('|') is not [var model, var revision, var length, var pooling, var normalization, var input, var text]
+            || !int.TryParse(length, NumberStyles.None, CultureInfo.InvariantCulture, out var dimensions) || dimensions < 1
+            || !Enum.TryParse<EmbeddingPooling>(pooling, out var pooled) || !Enum.IsDefined(pooled)
+            || !Enum.TryParse<EmbeddingNormalization>(normalization, out var normalized) || !Enum.IsDefined(normalized)
+            || new[] { model, revision, input, text }.Any(name => string.IsNullOrWhiteSpace(name) || name.Any(char.IsControl)))
+        {
+            return false;
+        }
+        var parsed = new VectorSpace(model, revision, dimensions, pooled, normalized, input, text);
+        // Only the one spelling: "0384" or a number for a name is no id.
+        space = parsed.Id == id ? parsed : null;
+        return space is not null;
     }
 
     /// <summary>The model.</summary>

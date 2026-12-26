@@ -3218,3 +3218,4 @@ static ContextIndex.Engine.Resources.ComputePlacements.Merge(params System.Colle
 static ContextIndex.Engine.Resources.ComputePlacements.Place(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDevice!>! devices, long requiredBytes, ContextIndex.Engine.Resources.ResourceLimits? limits = null, ContextIndex.Engine.Resources.GpuMemoryBudget? budget = null) -> ContextIndex.Engine.Resources.ComputePlacement!
 ContextIndex.Engine.Resources.ComputeDeviceFit.<Clone>$() -> ContextIndex.Engine.Resources.ComputeDeviceFit!
 ContextIndex.Engine.Resources.ComputePlacement.<Clone>$() -> ContextIndex.Engine.Resources.ComputePlacement!
+static ContextIndex.Engine.Embeddings.VectorSpace.TryParse(string? id, out ContextIndex.Engine.Embeddings.VectorSpace? space) -> bool
