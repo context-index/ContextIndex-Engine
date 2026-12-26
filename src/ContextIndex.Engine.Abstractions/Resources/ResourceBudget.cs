@@ -43,6 +43,19 @@ public sealed record GpuLimit(string GpuId, int MaxMemoryPercent)
         init => _maxMemoryPercent = CheckPercent(value, nameof(MaxMemoryPercent));
     }
 
+    private readonly int? _maxTimePercent;
+
+    /// <summary>
+    /// The share of the time this GPU may compute for the work, in percent from 1 to 100; it counts instead of
+    /// <see cref="ResourceLimits.MaxGpuTimePercent"/>. Null, the default: that one counts. For a limit of the time alone, set
+    /// <see cref="MaxMemoryPercent"/> to 100.
+    /// </summary>
+    public int? MaxTimePercent
+    {
+        get => _maxTimePercent;
+        init => _maxTimePercent = ResourceLimits.CheckTimePercent(value, nameof(MaxTimePercent));
+    }
+
     internal static int CheckPercent(int percent, string name)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(percent, name);
@@ -142,7 +155,8 @@ public sealed record ResourceLimits
     /// <summary>
     /// The share of the time a GPU may compute for the work, in percent from 1 to 100: with 30 it computes for at most 30 percent of the time and rests
     /// for the others. It is independent of the limits of the memory, and both count together. It counts for every GPU by itself. Null, the default,
-    /// and 100: no limit. To use no GPU, set <see cref="AllowGpu"/> to false. Only a local chat model of the engine keeps it.
+    /// and 100: no limit. To use no GPU, set <see cref="AllowGpu"/> to false. A local chat model of the engine keeps it, and the ONNX embedding
+    /// provider for passages (not for queries). <see cref="GpuLimit.MaxTimePercent"/> sets another share for one GPU.
     /// </summary>
     public int? MaxGpuTimePercent
     {
@@ -153,7 +167,7 @@ public sealed record ResourceLimits
     /// <summary>
     /// The share of the time the processor may compute for the work, in percent from 1 to 100: with 30 the threads of the work compute for at most 30
     /// percent of the time and rest for the others. How many threads these are is <see cref="MaxThreads"/>; both count together. Null, the default, and
-    /// 100: no limit. Only a local chat model of the engine keeps it.
+    /// 100: no limit. A local chat model of the engine keeps it, and the ONNX embedding provider for passages on the processor.
     /// </summary>
     public int? MaxCpuTimePercent
     {
@@ -181,6 +195,23 @@ public sealed record ResourceLimits
         return MaxGpuMemoryPercent ?? 100;
     }
 
+    /// <summary>
+    /// The share of the time a GPU may compute for the work: <see cref="GpuLimit.MaxTimePercent"/> of its limit, otherwise
+    /// <see cref="MaxGpuTimePercent"/>. Null: no limit.
+    /// </summary>
+    /// <param name="gpuId">The <see cref="GpuAdapter.Id"/>; null: not known, so that only <see cref="MaxGpuTimePercent"/> counts.</param>
+    public int? GetMaxGpuTimePercent(string? gpuId)
+    {
+        foreach (var limit in _gpuLimits)
+        {
+            if (limit.MaxTimePercent is { } own && string.Equals(limit.GpuId, gpuId, StringComparison.Ordinal))
+            {
+                return own;
+            }
+        }
+        return MaxGpuTimePercent;
+    }
+
     /// <summary>Whether all limits are the same; those in <see cref="GpuLimits"/> also in their order.</summary>
     public bool Equals(ResourceLimits? other) =>
         other is not null && MaxThreads == other.MaxThreads && MaxMemoryBytes == other.MaxMemoryBytes && AllowGpu == other.AllowGpu
@@ -194,7 +225,7 @@ public sealed record ResourceLimits
             MaxThreads, MaxMemoryBytes, AllowGpu, AllowNpu, Background, MaxGpuMemoryPercent, GpuId,
             HashCode.Combine(_gpuLimits.Count, MaxGpuTimePercent, MaxCpuTimePercent));
 
-    private static int? CheckTimePercent(int? percent, string name)
+    internal static int? CheckTimePercent(int? percent, string name)
     {
         if (percent is { } value)
         {

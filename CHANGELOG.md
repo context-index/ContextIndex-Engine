@@ -27,6 +27,8 @@ New public API, no change of existing signatures. No index is built again; PDF f
 
 ### Changes
 
+- A limit of the computing time for embedding: the ONNX provider keeps `ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent` of
+  `WorkKind.Embedding` for passages. A GPU can have its own share (`GpuLimit.MaxTimePercent`), for chat too.
 - **Changed behaviour:** `HuggingFaceClient` no longer sends the access token to a mirror (a `BaseAddress` other than `huggingface.co` or `hf.co`).
   A mirror that needs it: set `HuggingFaceOptions.SendAccessTokenToMirror`.
 - Model management: `ModelInstaller.ListModelsAsync` (with `Adopted`), `RemoveAsync`, `ListPartialDownloadsAsync`, `DiscardPartialDownloadAsync`

@@ -141,6 +141,9 @@ public sealed record OnnxEmbeddingOptions
     /// <item><see cref="ResourceLimits.AllowGpu"/> and <see cref="ResourceLimits.AllowNpu"/> false: GPUs or NPUs are left out
     /// (<see cref="IExecutionProviderModule.Info"/>). When no device of <see cref="Devices"/> is left, the processor works, also when they do not name
     /// it. A model loaded with other devices than the allowed ones is loaded again at the next call.</item>
+    /// <item><see cref="ResourceLimits.MaxGpuTimePercent"/> (or <see cref="GpuLimit.MaxTimePercent"/> of one GPU) and, on the processor,
+    /// <see cref="ResourceLimits.MaxCpuTimePercent"/>: for passages, a device computes for at most this share of the time and rests between
+    /// inferences; one inference runs on it at a time then. Queries and NPUs are not limited.</item>
     /// <item><see cref="ResourceLimits.GpuLimits"/> and <see cref="ResourceLimits.MaxGpuMemoryPercent"/>: with 0 percent a GPU is left out in the same
     /// way. From 1 to 99 an inference on the GPU starts only while the estimated working memory of all inferences stays within this share of its
     /// memory, when that is known (<see cref="EmbeddingDeviceInfo.MemoryBytes"/>; the devices of
@@ -1335,16 +1338,68 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         PooledDevice device, int[][] ids, int length, CallBudget call, CancellationToken cancellationToken)
     {
         var (texts, tokens) = device.Session.SizeOf(ids, length);
+        // Before the memory is taken: a device that rests holds none.
+        using var turn = await TimeTurnAsync(device.Module, call, cancellationToken);
         using (await Memory.EnterAsync(MemoryGate.Estimate(texts, tokens, _model.ModelDimensions), call.MemoryLimitOn(device.Module), cancellationToken))
         {
             try
             {
-                return (call.Background ? RunInBackground(device, ids, length, cancellationToken) : device.Session.Run(ids, length, cancellationToken), null);
+                float[]?[]? Run() => call.Background ? RunInBackground(device, ids, length, cancellationToken) : device.Session.Run(ids, length, cancellationToken);
+                return (turn is null ? Run() : turn.Measure(Run, () => null), null);
             }
             catch (Exception exception) when (exception is OnnxRuntimeException or InvalidDataException)
             {
                 return (null, exception);
             }
+        }
+    }
+
+    /// <summary>
+    /// With a limit of the computing time of the device, waits until it is its turn and it has rested enough; null: no limit. Queries have none, so
+    /// that a search does not wait.
+    /// </summary>
+    private async Task<BusyTimeTurn?> TimeTurnAsync(IExecutionProviderModule device, CallBudget call, CancellationToken cancellationToken)
+    {
+        if (!call.Pauses)
+        {
+            return null;
+        }
+        var kind = DeviceChoice.KindOf(device);
+        var gpuId = device.Info.GpuId;
+        TimeLimit Limit()
+        {
+            var limits = _options.Budget.GetLimits(WorkKind.Embedding);
+            var processor = kind == EmbeddingDeviceKind.Cpu;
+            return new TimeLimit(
+                !processor && kind != EmbeddingDeviceKind.Npu && limits.GetMaxGpuTimePercent(gpuId) is < 100 and var gpu ? gpu : null,
+                processor && limits.MaxCpuTimePercent is < 100 and var share ? share : null);
+        }
+        var limit = Limit();
+        if (limit.IsNone)
+        {
+            return null;
+        }
+        var turn = new BusyTimeTurn();
+        try
+        {
+            if (limit.Processor is not null)
+            {
+                await turn.EnterProcessorAsync(_options.Budget, "cpu", _options.TimeProvider, cancellationToken);
+            }
+            else
+            {
+                await turn.EnterGpuAsync(_options.Budget, gpuId ?? device.DeviceId, _options.TimeProvider, cancellationToken);
+            }
+            while (turn.Rest(Limit()) is { Ticks: > 0 } rest)
+            {
+                await Task.Delay(rest, _options.TimeProvider, cancellationToken);
+            }
+            return turn;
+        }
+        catch
+        {
+            turn.Dispose();
+            throw;
         }
     }
 

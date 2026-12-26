@@ -3090,3 +3090,6 @@ override ContextIndex.Engine.DocumentHeading.ToString() -> string!
 static ContextIndex.Engine.DocumentHeading.operator !=(ContextIndex.Engine.DocumentHeading? left, ContextIndex.Engine.DocumentHeading? right) -> bool
 static ContextIndex.Engine.DocumentHeading.operator ==(ContextIndex.Engine.DocumentHeading? left, ContextIndex.Engine.DocumentHeading? right) -> bool
 ContextIndex.Engine.StoredDocument.Headings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentHeading!>!
+ContextIndex.Engine.Resources.GpuLimit.MaxTimePercent.get -> int?
+ContextIndex.Engine.Resources.GpuLimit.MaxTimePercent.init -> void
+ContextIndex.Engine.Resources.ResourceLimits.GetMaxGpuTimePercent(string? gpuId) -> int?

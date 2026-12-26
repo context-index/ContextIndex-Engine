@@ -75,6 +75,48 @@ public sealed class ResourceBudgetTests : IDisposable
         }
     }
 
+    /// <summary>Time that passes by itself at every look, and by every short wait; so a step takes time and a rest ends at once.</summary>
+    private sealed class SteppingTime : TimeProvider
+    {
+        private long _now;
+        private long _rested;
+
+        public TimeSpan Rested => new(Interlocked.Read(ref _rested));
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Interlocked.Add(ref _now, TimeSpan.FromSeconds(1).Ticks);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime <= TimeSpan.Zero || dueTime > TimeSpan.FromSeconds(1))
+            {
+                return System.CreateTimer(callback, state, dueTime, period);
+            }
+            Interlocked.Add(ref _rested, dueTime.Ticks);
+            Interlocked.Add(ref _now, dueTime.Ticks);
+            return System.CreateTimer(callback, state, TimeSpan.Zero, period);
+        }
+    }
+
+    [Theory]
+    [InlineData(EmbeddingPurpose.Passage, true)]
+    [InlineData(EmbeddingPurpose.Query, false)]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_limit_of_the_computing_time_rests_the_processor_for_passages_only(EmbeddingPurpose purpose, bool rests)
+    {
+        var budget = new ResourceBudget();
+        budget.SetLimits(WorkKind.Embedding, new ResourceLimits { MaxCpuTimePercent = 5 });
+        var time = new SteppingTime();
+        await using var provider = Provider(new OnnxEmbeddingOptions { Budget = budget, TimeProvider = time, Devices = [ExecutionProviders.Cpu] });
+        var texts = Texts(3);
+        for (var call = 0; call < 3; call++)
+        {
+            AssertVectors(texts, await provider.EmbedAsync(texts, purpose, Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(60), Ct));
+        }
+        Assert.Equal(rests, time.Rested > TimeSpan.Zero);
+    }
+
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task The_default_budget_gives_the_same_vectors_inferences_and_batch_size()
