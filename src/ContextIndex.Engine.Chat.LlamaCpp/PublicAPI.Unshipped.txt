@@ -172,3 +172,42 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.MaxGpuTimePercent.get -> i
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.MaxGpuTimePercent.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.MaxCpuTimePercent.get -> int?
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.MaxCpuTimePercent.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.UsesFallbackChatTemplate.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.FallbackChatTemplate.get -> System.Func<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage!>!, string!>?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.FallbackChatTemplate.init -> void
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.ReceiveLog(System.Action<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage!>? receiver) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel.None = 0 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel.Debug = 1 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel.Info = 2 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel.Warning = 3 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel.Error = 4 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel.Continuation = 5 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.Deconstruct(out ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel Level, out string! Text) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.LlamaCppLogMessage(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel Level, string! Text) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.Level.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogLevel
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.Level.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.Text.get -> string!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.Text.init -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppLogMessage? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.Deconstruct(out string! Role, out string! Content) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.LlamaCppTemplateMessage(string! Role, string! Content) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.Role.get -> string!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.Role.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.Content.get -> string!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.Content.init -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage? right) -> bool

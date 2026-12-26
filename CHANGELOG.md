@@ -48,6 +48,25 @@ New public API, no change of existing signatures. No index is built again; PDF f
 
 ### Changes
 
+- Scheduling for sources that are not folders: `RunScheduler.NotifyChanged` (debounced and approved like a folder change) and a change probe per
+  collection (`CollectionSchedule.ChangeProbe` with `ProbeInterval`, `IChangeProbe`, `ChangeStamp`), whose unchanged stamp starts no rescan.
+- `CollectionSchedule.RescanFromRunStart` counts `RescanInterval` from the start of the last run; the default is still its end.
+- `WatchFolder.FileNames` watches only the named files of a folder.
+- `ScheduleState` has two new values, `LastStartedAt` and `ChangeStamp`. An `IScheduleStore` of an application should keep them.
+- A `DirectML.dll` whose version is not 1.x or 2.x, for example one with a Windows number such as 10.0.19041, is now `TooOld`. It counted as
+  `Usable` because that number compares as higher than 1.14.0; a GPU was offered and failed only when the model ran.
+- The DXGI index of a graphics adapter (`ContextIndex.Engine.Embeddings.Onnx`): `ExecutionProviders.DirectMlAdapterPlaces()` returns every adapter of
+  `DirectMlAdapters()` with the number DirectML opens it at, for an application that runs a model itself.
+- Every heading of a document: `StoredDocument.Headings` (`DocumentHeading`: order, level, title and passage), for Markdown, Word, HTML,
+  PowerPoint and Excel; not for PDF. A document indexed before has an empty list until it is read again (`docs/PACKAGES.md`, "Headings, and
+  passages that stop at headings").
+- Passages that never cross a heading: `ChunkerOptions.SectionSplit = SectionSplit.OnEveryHeading`, per source. The default,
+  `SectionSplit.BySize`, cuts as before. Custom line classifiers name headings with `LineBoundary.HeadingLevel`.
+- Local chat models, `ChatMessage.ApplicationText`: parts of a message the application wrote itself, in which the control tokens of the model
+  keep their effect. Without it nothing changes.
+- Local chat models, `LlamaCppModelOptions.FallbackChatTemplate`: the template of the application for a file whose own template cannot be
+  applied, and `LlamaCppChatModel.UsesFallbackChatTemplate`. Without it such a file is refused as before.
+- Local chat models, `LlamaCppNativeLibrary.ReceiveLog`: the log of llama.cpp for the diagnostics of the application.
 - Search within a folder or a book: `SearchQuery.KeyPrefix` and `SearchFilter.KeyPrefix` (`ContextIndex.Engine.Abstractions`) keep only documents whose
   key begins with a text, before the limit cuts the hits, in keyword, semantic and hybrid searches and in fact queries. New
   `IndexStoreBase.FindDocumentIdsAsync`; a store of your own applies the filter in its searches and can override `FindDocumentIdsCoreAsync`

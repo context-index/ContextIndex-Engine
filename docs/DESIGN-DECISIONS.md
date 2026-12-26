@@ -382,6 +382,14 @@ Measurements: [Size of a SQLite index](MEASUREMENTS.md#size-of-a-sqlite-index).
 | IS3 | The table of the vectors | A table with row ids. In a `WITHOUT ROWID` table every vector of 384 numbers or more had an overflow page of its own. |
 | IS4 | The search text, which repeats the text | Stays. Storing it shorter needs a new schema version: worth it when one comes for another reason. |
 
+## 2026-12-26: text, template and log of the application for a local chat model
+
+| # | Question | Decision |
+|---|---|---|
+| HC1 | How an application keeps its own control tokens | It names the ranges of its own text on the message. A switch for a whole message or request would also cover text from documents and users. A token counts only when it lies wholly inside a range. |
+| HC2 | When the template of the application is used | Only when llama.cpp cannot apply the template of the file, so it cannot replace a working one by mistake. |
+| HC3 | How the log of llama.cpp is passed on | One receiver for the process, as llama.cpp has one log. The engine still writes and keeps none of it. |
+
 ## Proposals without a decision
 
 | Proposal | State |

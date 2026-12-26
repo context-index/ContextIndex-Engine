@@ -792,3 +792,5 @@ ContextIndex.Engine.Chat.InMemoryConversationStore.ExistsAsync(string! conversat
 ContextIndex.Engine.Chat.InMemoryConversationStore.DeleteOlderThanAsync(System.DateTimeOffset cutoff, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 ContextIndex.Engine.Chat.InMemoryConversationStore.DeleteAsync(string! conversationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 ContextIndex.Engine.Chat.InMemoryConversationStore.DeleteAllAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+ContextIndex.Engine.Chat.ChatMessage.ApplicationText.get -> System.Collections.Generic.IReadOnlyList<System.Range>!
+ContextIndex.Engine.Chat.ChatMessage.ApplicationText.init -> void
