@@ -118,6 +118,22 @@ public sealed record EditionVerification
 
     /// <summary>Why the edition is not valid, in English for a log. It contains nothing from the file and no path.</summary>
     public string? Detail { get; init; }
+
+    /// <summary>
+    /// The roles (<see cref="EditionPartRoles"/>) of the parts that are not what <see cref="EditionManifest.Parts"/> says, when the content
+    /// is not what was signed; otherwise empty, also for an edition without parts in its manifest. When the definitions differ, only
+    /// <see cref="EditionPartRoles.Schema"/> is named: the rows are then not read.
+    /// </summary>
+    public IReadOnlyList<string> ChangedParts { get; init; } = [];
+
+    /// <summary>
+    /// SHA-256 of the signed bytes of the manifest in hexadecimal digits. Null unless the edition is valid: a manifest cannot contain its
+    /// own hash.
+    /// </summary>
+    public string? ManifestSha256 { get; init; }
+
+    /// <summary>The length of the signed manifest. Null unless the edition is valid.</summary>
+    public long? ManifestSizeBytes { get; init; }
 }
 
 /// <summary>
@@ -354,27 +370,68 @@ public static class EditionVerifier
             return Failed(EditionStatus.Expired, "The edition was signed outside the period of the key.", manifest, keys[0].Publisher);
         }
 
-        if (!AreEqual(content.HashSchema(), manifest.SchemaHash))
+        var schema = content.HashSchema();
+        if (!AreEqual(schema.Sha256, manifest.SchemaHash))
         {
-            return Failed(EditionStatus.ContentChanged, "The tables and indexes are not those that were signed.", manifest, key.Publisher);
+            return Failed(EditionStatus.ContentChanged, "The tables and indexes are not those that were signed.", manifest, key.Publisher) with
+            {
+                ChangedParts = manifest.Parts is null ? [] : [EditionPartRoles.Schema],
+            };
         }
         var fileHash = options.KnownFileHash is not null || options.ComputeFileHash ? await HashAsync(file, cancellationToken) : null;
         var isKnown = fileHash is not null && options.KnownFileHash is not null && AreEqual(fileHash, options.KnownFileHash);
         if (!isKnown)
         {
-            var detail = !content.IsStructureSound() ? "The structure of the file is damaged."
-                : !AreEqual(content.HashRows(), manifest.ContentHash) ? "The rows are not those that were signed."
-                : null;
+            var detail = !content.IsStructureSound() ? "The structure of the file is damaged." : null;
+            IReadOnlyList<string> changed = [];
+            if (detail is null)
+            {
+                var (rows, parts) = content.HashRows();
+                changed = ChangedParts(manifest.Parts, [schema, .. parts]);
+                detail = !AreEqual(rows, manifest.ContentHash) ? "The rows are not those that were signed."
+                    : changed.Count > 0 ? "The parts are not those that were signed."
+                    : null;
+            }
             if (detail is not null)
             {
-                return Failed(EditionStatus.ContentChanged, detail, manifest, key.Publisher) with { IsContentRead = true };
+                return Failed(EditionStatus.ContentChanged, detail, manifest, key.Publisher) with { IsContentRead = true, ChangedParts = changed };
             }
         }
         return new EditionVerification
         {
             Status = EditionStatus.Valid, Publisher = key.Publisher, Manifest = manifest, IsContentRead = !isKnown, FileHash = fileHash,
+            ManifestSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), ManifestSizeBytes = bytes.Length,
         };
     }
+
+    /// <summary>
+    /// The roles whose hash or size differs, is missing or is one too many. The names come from <see cref="EditionPartRoles"/>: a role that only
+    /// the manifest has is not repeated.
+    /// </summary>
+    private static IReadOnlyList<string> ChangedParts(IReadOnlyList<EditionPart>? signed, EditionPart[] computed)
+    {
+        if (signed is null)
+        {
+            return [];
+        }
+        var changed = computed.Where(part => !signed.Contains(part)).Select(part => part.Role).ToList();
+        // A role of the manifest that the file does not have, or a role twice.
+        foreach (var part in signed.Where(part => !computed.Any(other => other.Role == part.Role)))
+        {
+            changed.Add(Array.Find(KnownRoles, role => role == part.Role) ?? "unknown");
+        }
+        if (changed.Count == 0 && signed.Count != computed.Length)
+        {
+            changed.Add("unknown");
+        }
+        return changed;
+    }
+
+    private static readonly string[] KnownRoles =
+    [
+        EditionPartRoles.Schema, EditionPartRoles.Metadata, EditionPartRoles.Documents, EditionPartRoles.KeywordIndex, EditionPartRoles.Vectors,
+        EditionPartRoles.Graph, EditionPartRoles.Statistics, EditionPartRoles.Facts,
+    ];
 
     private static EditionVerification Failed(
         EditionStatus status, string detail, EditionManifest? manifest = null, string? publisher = null) =>

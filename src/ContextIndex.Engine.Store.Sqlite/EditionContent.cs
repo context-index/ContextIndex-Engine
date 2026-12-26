@@ -15,7 +15,8 @@ namespace ContextIndex.Engine.Store.Sqlite;
 /// <param name="Name">The table.</param>
 /// <param name="Columns">All its columns in their order.</param>
 /// <param name="Order">Its key, so the rows come in one order wherever they lie in the file.</param>
-internal sealed record EditionTable(string Name, string[] Columns, string Order)
+/// <param name="Role">The part of the edition it belongs to; the tables of one part follow each other.</param>
+internal sealed record EditionTable(string Name, string[] Columns, string Order, string Role)
 {
     /// <summary>
     /// Not in every index: SQLite creates the table when it needs it, or the keyword index is in memory. The hash of the definitions tells when
@@ -49,25 +50,25 @@ internal sealed class EditionContent : IAsyncDisposable
     /// </summary>
     public static readonly EditionTable[] Tables =
     [
-        new("store_props", ["name", "value"], "name"),
-        new("meta", ["key", "value"], "key"),
-        new("generations", ["collection_id", "generation"], "collection_id"),
-        new("sweep_runs", ["collection_id", "source_id", "last_run"], "collection_id, source_id"),
+        new("store_props", ["name", "value"], "name", EditionPartRoles.Metadata),
+        new("meta", ["key", "value"], "key", EditionPartRoles.Metadata),
+        new("generations", ["collection_id", "generation"], "collection_id", EditionPartRoles.Metadata),
+        new("sweep_runs", ["collection_id", "source_id", "last_run"], "collection_id, source_id", EditionPartRoles.Metadata),
         new("documents",
             ["id", "collection_id", "source_id", "doc_key", "kind", "content_hash", "change_token", "title", "language",
-             "analyzer_fingerprint", "attributes", "chunk_count", "seen_run"], "id"),
+             "analyzer_fingerprint", "attributes", "chunk_count", "seen_run"], "id", EditionPartRoles.Documents),
         new("chunks",
-            ["id", "document_id", "ordinal", "text", "search_text", "text_hash", "line_start", "line_end", "heading_path", "page"], "id"),
-        new("chunks_fts_data", ["id", "block"], "id"),
-        new("chunks_fts_idx", ["segid", "term", "pgno"], "segid, term"),
-        new("chunks_fts_content", ["id", "c0"], "id"),
-        new("chunks_fts_docsize", ["id", "sz"], "id"),
-        new("chunks_fts_config", ["k", "v"], "k"),
-        new("embeddings", ["chunk_id", "model", "dimensions", "vector"], "chunk_id, model"),
-        new("graph_nodes", ["collection_id", "node_id", "kind", "label", "source_id", "doc_key"], "collection_id, node_id"),
-        new("graph_edges", ["id", "collection_id", "from_id", "to_id", "kind"], "id"),
-        new("sqlite_sequence", ["name", "seq"], "name, seq"),
-        new("sqlite_stat1", ["tbl", "idx", "stat"], "tbl, idx, stat"),
+            ["id", "document_id", "ordinal", "text", "search_text", "text_hash", "line_start", "line_end", "heading_path", "page"], "id", EditionPartRoles.Documents),
+        new("chunks_fts_data", ["id", "block"], "id", EditionPartRoles.KeywordIndex),
+        new("chunks_fts_idx", ["segid", "term", "pgno"], "segid, term", EditionPartRoles.KeywordIndex),
+        new("chunks_fts_content", ["id", "c0"], "id", EditionPartRoles.KeywordIndex),
+        new("chunks_fts_docsize", ["id", "sz"], "id", EditionPartRoles.KeywordIndex),
+        new("chunks_fts_config", ["k", "v"], "k", EditionPartRoles.KeywordIndex),
+        new("embeddings", ["chunk_id", "model", "dimensions", "vector"], "chunk_id, model", EditionPartRoles.Vectors),
+        new("graph_nodes", ["collection_id", "node_id", "kind", "label", "source_id", "doc_key"], "collection_id, node_id", EditionPartRoles.Graph),
+        new("graph_edges", ["id", "collection_id", "from_id", "to_id", "kind"], "id", EditionPartRoles.Graph),
+        new("sqlite_sequence", ["name", "seq"], "name, seq", EditionPartRoles.Statistics),
+        new("sqlite_stat1", ["tbl", "idx", "stat"], "tbl, idx, stat", EditionPartRoles.Statistics),
     ];
 
     /// <summary>
@@ -76,11 +77,11 @@ internal sealed class EditionContent : IAsyncDisposable
     /// </summary>
     public static readonly EditionTable[] FactTables =
     [
-        new("fact_sets", ["id", "document_id", "producer", "version", "problem", "fact_count"], "id"),
+        new("fact_sets", ["id", "document_id", "producer", "version", "problem", "fact_count"], "id", EditionPartRoles.Facts),
         new("facts",
             ["id", "set_id", "document_id", "kind", "fact_key", "target", "name", "name_folded", "parent", "certainty", "ordinal", "line_start",
-             "line_end", "page", "attributes", "link_collection", "link_key", "link_state"], "id"),
-        new("fact_state", ["collection_id", "generation"], "collection_id"),
+             "line_end", "page", "attributes", "link_collection", "link_key", "link_state"], "id", EditionPartRoles.Facts),
+        new("fact_state", ["collection_id", "generation"], "collection_id", EditionPartRoles.Facts),
     ];
 
     private static readonly HashSet<string> AllowedObjects =
@@ -188,11 +189,14 @@ internal sealed class EditionContent : IAsyncDisposable
     }
 
     /// <summary>The hash of all definitions: nobody can add a column, a condition or an index, or change one.</summary>
-    public string HashSchema()
+    public EditionPart HashSchema()
     {
         using var hash = new Digest("schema");
+        hash.BeginPart();
         Append(hash, "sqlite_schema", 4, "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name;");
-        return hash.Finish();
+        var (_, size) = hash.EndPart();
+        var whole = hash.Finish();
+        return new EditionPart(EditionPartRoles.Schema, whole, size);
     }
 
     /// <summary>
@@ -205,18 +209,27 @@ internal sealed class EditionContent : IAsyncDisposable
         return command.ExecuteScalar() is "ok";
     }
 
-    /// <summary>The hash of every row of every table, with the type and length of each value.</summary>
-    public string HashRows()
+    /// <summary>
+    /// The hash of every row of every table, with the type and length of each value, and in the same pass the hash of each part
+    /// (<see cref="EditionTable.Role"/>) over its share of those bytes.
+    /// </summary>
+    public (string Content, IReadOnlyList<EditionPart> Parts) HashRows()
     {
         using var hash = new Digest("content");
-        foreach (var table in (EditionTable[])[.. Tables, .. FactTables])
+        var parts = new List<EditionPart>();
+        var present = ((EditionTable[])[.. Tables, .. FactTables])
+            .Where(table => (!table.IsOptional && !FactTables.Contains(table)) || Exists(table.Name));
+        foreach (var part in present.GroupBy(table => table.Role))
         {
-            if ((!table.IsOptional && !FactTables.Contains(table)) || Exists(table.Name))
+            hash.BeginPart();
+            foreach (var table in part)
             {
                 Append(hash, table.Name, table.Columns.Length, table.Select);
             }
+            var (sha256, size) = hash.EndPart();
+            parts.Add(new EditionPart(part.Key, sha256, size));
         }
-        return hash.Finish();
+        return (hash.Finish(), parts);
     }
 
     /// <summary>What the edition contains, for its manifest.</summary>
@@ -242,6 +255,39 @@ internal sealed class EditionContent : IAsyncDisposable
         }
         using var vectors = Command("SELECT COUNT(*) FROM embeddings;");
         return ([.. collections.OrderBy(collection => collection.Id, StringComparer.Ordinal)], (long)vectors.ExecuteScalar()!);
+    }
+
+    /// <summary>The embedding models with vectors, for the manifest.</summary>
+    public IReadOnlyList<EditionEmbeddingModel> EmbeddingModels()
+    {
+        var rows = new List<(string Model, int Dimensions, string Collection, long Vectors)>();
+        // The id of a rebuilt collection as in Count().
+        using (var command = Command("""
+            SELECT e.model, e.dimensions,
+                   COALESCE(
+                       (SELECT substr(m.key, 19, length(m.key) - 27) FROM meta m
+                        WHERE m.key LIKE 'engine.collection.%.versions' AND json_valid(m.value)
+                          AND json_extract(m.value, '$.Live.StoredId') = d.collection_id LIMIT 1),
+                       d.collection_id),
+                   COUNT(*)
+            FROM embeddings e JOIN chunks c ON c.id = e.chunk_id JOIN documents d ON d.id = c.document_id
+            GROUP BY e.model, e.dimensions, d.collection_id;
+            """))
+        {
+            using var reader = command.ExecuteReader();
+            while (Next(reader))
+            {
+                rows.Add((reader.GetString(0), reader.GetInt32(1), reader.GetString(2), reader.GetInt64(3)));
+            }
+        }
+        return
+        [
+            .. rows.GroupBy(row => (row.Model, row.Dimensions))
+                .OrderBy(model => model.Key.Model, StringComparer.Ordinal).ThenBy(model => model.Key.Dimensions)
+                .Select(model => new EditionEmbeddingModel(
+                    model.Key.Model, model.Key.Dimensions, model.Sum(row => row.Vectors),
+                    [.. model.Select(row => row.Collection).Order(StringComparer.Ordinal)])),
+        ];
     }
 
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
@@ -310,6 +356,24 @@ internal sealed class EditionContent : IAsyncDisposable
         private readonly byte[] _buffer = new byte[64 * 1024];
         private int _used;
         private long _rows;
+        // The part whose bytes go into a hash of their own as well.
+        private IncrementalHash? _part;
+        private long _partSize;
+
+        public void BeginPart()
+        {
+            Flush();
+            _part = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            _partSize = 0;
+        }
+
+        public (string Sha256, long Size) EndPart()
+        {
+            Flush();
+            using var part = _part!;
+            _part = null;
+            return (Convert.ToHexStringLower(part.GetHashAndReset()), _partSize);
+        }
 
         public Digest(string subject) => AppendText($"ContextIndex.Engine signed edition, {subject} format 1");
 
@@ -359,7 +423,11 @@ internal sealed class EditionContent : IAsyncDisposable
             return Convert.ToHexStringLower(_hash.GetHashAndReset());
         }
 
-        public void Dispose() => _hash.Dispose();
+        public void Dispose()
+        {
+            _part?.Dispose();
+            _hash.Dispose();
+        }
 
         private void AppendText(string text)
         {
@@ -386,7 +454,7 @@ internal sealed class EditionContent : IAsyncDisposable
             if (bytes.Length > _buffer.Length)
             {
                 Flush();
-                _hash.AppendData(bytes);
+                Hash(bytes);
                 return;
             }
             Reserve(bytes.Length);
@@ -404,8 +472,18 @@ internal sealed class EditionContent : IAsyncDisposable
 
         private void Flush()
         {
-            _hash.AppendData(_buffer, 0, _used);
+            Hash(_buffer.AsSpan(0, _used));
             _used = 0;
+        }
+
+        private void Hash(ReadOnlySpan<byte> bytes)
+        {
+            _hash.AppendData(bytes);
+            if (_part is not null)
+            {
+                _part.AppendData(bytes);
+                _partSize += bytes.Length;
+            }
         }
     }
 }

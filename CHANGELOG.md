@@ -14,6 +14,15 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- A signed edition names its embedding models: `EditionManifest.EmbeddingModels` has each name the vectors are stored under, its length, the
+  number of vectors and its collections; `EditionEmbeddingModel.Space` reads a `VectorSpace.Id` back into model and revision (new
+  `VectorSpace.TryParse`).
+- A signed edition has SHA-256 and size of each of its parts (`EditionManifest.Parts`, `EditionPartRoles`: schema, metadata, documents, keyword
+  index, vectors, graph, statistics, facts). The verifier compares them and names what differs (`EditionVerification.ChangedParts`); it also
+  returns SHA-256 and length of the manifest. The existing hashes stay.
+- Editions signed earlier are read as before; the two new manifest members are then null. The other direction does not work: an earlier version
+  reports an edition signed by this one as `SignatureInvalid`, because it refuses a manifest with members it does not know. Update the readers
+  before the publisher.
 - Verify and open a signed edition in one step (`ContextIndex.Engine.Store.Sqlite`): `EditionVerifier.VerifyAndHoldAsync` opens the file once,
   checks it and keeps it for `new SqliteIndexStore(edition)`, which serves exactly the checked bytes. `VerifyAsync` followed by an open by path
   left a gap in which the file could be exchanged.

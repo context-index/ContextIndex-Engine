@@ -2690,6 +2690,19 @@ index, view or trigger that the engine does not write is refused. Memory is limi
 whatever the size of the file ([measurement](MEASUREMENTS.md#signed-editions)). A signed edition cannot have a text or blob above 64 MiB. Bytes
 that SQLite does not use, such as the free space of a page, are not signed, because nothing reads them.
 
+**Models and parts.** The manifest of a valid edition also says which vectors and which content it has:
+
+- `EmbeddingModels`: per model the name the vectors are stored under, their length and number, and the collections that have them. When the
+  engine embedded them, the name is a `VectorSpace.Id`, and `Space` gives the model and its revision, so a host knows what to load for a search.
+  Every model with vectors in the edition is listed, also one whose vectors a change of the model left behind. A name of the application itself
+  is listed as it is; it then has to say model and revision.
+- `Parts`: SHA-256 and size for each role of `EditionPartRoles`. An edition is one file, so a part is not a file: it is the hash over the rows
+  of the tables of that role, in the same form as the content hash, and the size is the length of that form, not the space in the file. A host
+  can compare two editions part by part, and `ChangedParts` says which part of a damaged or changed file differs.
+
+The manifest cannot contain its own hash; `ManifestSha256` and `ManifestSizeBytes` of the result give it. Both lists are null for an edition
+that an earlier version signed. An earlier version does not accept an edition with them (`SignatureInvalid`).
+
 **The fast check.** `ComputeFileHash` returns the SHA-256 of a valid file. The host keeps it in its own data and passes it as `KnownFileHash` next time.
 Key, revocation and signature are then checked as always, but the rows are not read again while the file has this hash. It is as strong as
 the place where the host keeps the hash; the full check needs no such place. Use the full check when a file arrives.
