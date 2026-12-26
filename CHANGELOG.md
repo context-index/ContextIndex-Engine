@@ -14,6 +14,10 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Application-defined source kinds (`ContextIndex.Engine.Chat`): register a `ChatSourceKind` (id prefix, element type, rule, introduction) in
+  `ChatOptions.SourceKinds` and give the sources of a turn with `ChatOptions.Sources` (`IChatSourceProvider`). They are numbered, budgeted,
+  neutralised and cited like passages (`ChatAnswer.ApplicationSources`, `CitedApplicationSources`). Without them the prompt is unchanged.
+- `PromptText.NeutralizeSql`: neutralises text with SQL and leaves quotes, comment marks, brackets, comparisons and bracketed names alone.
 - Scheduling for sources that are not folders: `RunScheduler.NotifyChanged` (debounced and approved like a folder change) and a change probe per
   collection (`CollectionSchedule.ChangeProbe` with `ProbeInterval`, `IChangeProbe`, `ChangeStamp`), whose unchanged stamp starts no rescan.
 - `CollectionSchedule.RescanFromRunStart` counts `RescanInterval` from the start of the last run; the default is still its end.

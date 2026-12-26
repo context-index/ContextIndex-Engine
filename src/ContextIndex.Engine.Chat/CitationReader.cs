@@ -13,10 +13,10 @@ internal sealed class CitationReader
     private readonly Regex _mark;
     private readonly Regex _id;
 
-    public CitationReader(ChatPromptProfile prompts)
+    public CitationReader(IReadOnlyList<string> prefixes)
     {
         // The prefixes are checked: upper-case letters only.
-        var id = $"(?:{prompts.PassageIdPrefix}|{prompts.ToolResultIdPrefix})[0-9]{{1,4}}";
+        var id = $"(?:{string.Join('|', prefixes)})[0-9]{{1,4}}";
         const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
         _mark = new Regex($@"\[\s*{id}(?:\s*[,;]\s*{id})*\s*\]", options);
         _id = new Regex(id, options);

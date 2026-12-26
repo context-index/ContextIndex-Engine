@@ -34,7 +34,8 @@ internal sealed class ChatPrompt
         IReadOnlyList<ChatPassage>? passages,
         IReadOnlyList<ChatTurn> history,
         IReadOnlyList<ChatToolDefinition> tools,
-        IReadOnlyList<ChatPromptSection> sections)
+        IReadOnlyList<ChatPromptSection> sections,
+        IReadOnlyList<ChatSourceEntry> entries)
     {
         _model = model;
         _attachments = request.Attachments;
@@ -43,7 +44,7 @@ internal sealed class ChatPrompt
         _budget = model.Info.ContextTokens - limits.MaxOutputTokens;
         _loadedTurns = history.Count;
         var language = request.ReplyLanguage ?? options.ReplyLanguage;
-        _system = new ChatMessage(ChatRole.System, (Rules(prompts, language, passages is not null, tools.Count > 0) + Sections(sections)).TrimStart());
+        _system = new ChatMessage(ChatRole.System, (Rules(prompts, language, passages is not null, tools.Count > 0, [.. entries.Select(entry => entry.Kind).Distinct()]) + Sections(sections)).TrimStart());
         var toolTokens = tools.Sum(tool =>
             model.CountTokens(tool.Name) + model.CountTokens(tool.Description) + model.CountTokens(tool.ParametersSchema) + ToolItemTokens)
             + (tools.Count > 0 ? model.Info.ToolPromptTokens : 0);
@@ -51,7 +52,7 @@ internal sealed class ChatPrompt
         // The wording around the passages depends on their number, so the longest one is counted.
         var question = PromptText.Neutralize(request.Question.Trim());
         var needed = Count(_system) + toolTokens
-            + Math.Max(Count(QuestionMessage(question, passages, [])), Count(QuestionMessage(question, passages, [string.Empty])));
+            + Math.Max(Count(QuestionMessage(question, passages, [], [])), Count(QuestionMessage(question, passages, [string.Empty], [])));
         if (needed > _budget)
         {
             throw new ChatFailureException(EngineMessage.Create(
@@ -71,6 +72,32 @@ internal sealed class ChatPrompt
         var blocks = new List<string>();
         var sources = new List<ChatSource>();
         var room = free - historyTokens;
+        var own = new List<(ChatSourceKind Kind, string Block)>();
+        var applicationSources = new List<ChatApplicationSource>();
+        var numbers = new Dictionary<ChatSourceKind, int>();
+        foreach (var entry in entries)
+        {
+            var number = numbers.GetValueOrDefault(entry.Kind) + 1;
+            var id = entry.Kind.IdPrefix + number.ToString(CultureInfo.InvariantCulture);
+            var block = Block(id, entry, boundary);
+            var tokens = model.CountTokens(block);
+            // The first of a kind brings the line before it; the first of all, without a search, the label of the question.
+            if (number == 1 && entry.Kind.Introduction.Length > 0)
+            {
+                tokens += model.CountTokens(entry.Kind.Introduction);
+            }
+            if (own.Count == 0 && passages is null)
+            {
+                tokens += model.CountTokens(prompts.QuestionLabel);
+            }
+            if (tokens <= room)
+            {
+                room -= tokens;
+                numbers[entry.Kind] = number;
+                own.Add((entry.Kind, block));
+                applicationSources.Add(new ChatApplicationSource(id, entry));
+            }
+        }
         foreach (var passage in passages ?? [])
         {
             var source = ToSource(passage, prompts.PassageIdPrefix + (sources.Count + 1).ToString(CultureInfo.InvariantCulture));
@@ -87,22 +114,38 @@ internal sealed class ChatPrompt
         var limit = historyTokens + room;
         kept = TakeTurns(turns, kept, limit, ref historyTokens);
         _history.AddRange(turns.Take(kept).Reverse());
-        _question = QuestionMessage(question, passages, blocks);
+        _question = QuestionMessage(question, passages, blocks, own);
         _used = Count(_system) + toolTokens + historyTokens + Count(_question);
 
         // A tokenizer may need more tokens for the whole than for the parts.
-        while (_used > _budget && sources.Count > 0)
+        while (_used > _budget && sources.Count + own.Count > 0)
         {
-            blocks.RemoveAt(blocks.Count - 1);
-            sources.RemoveAt(sources.Count - 1);
+            if (sources.Count > 0)
+            {
+                blocks.RemoveAt(blocks.Count - 1);
+                sources.RemoveAt(sources.Count - 1);
+            }
+            else
+            {
+                own.RemoveAt(own.Count - 1);
+                applicationSources.RemoveAt(applicationSources.Count - 1);
+            }
             _used -= Count(_question);
-            _question = QuestionMessage(question, passages, blocks);
+            _question = QuestionMessage(question, passages, blocks, own);
             _used += Count(_question);
         }
         DropTurnsUntilFree(0);
         Sources = sources;
         OmittedSources = (passages?.Count ?? 0) - sources.Count;
+        ApplicationSources = applicationSources;
+        OmittedApplicationSources = entries.Count - applicationSources.Count;
     }
+
+    /// <summary>The application's sources in the prompt.</summary>
+    public IReadOnlyList<ChatApplicationSource> ApplicationSources { get; }
+
+    /// <summary>The application's sources that are not in the prompt.</summary>
+    public int OmittedApplicationSources { get; }
 
     /// <summary>The passages in the prompt.</summary>
     public IReadOnlyList<ChatSource> Sources { get; }
@@ -207,20 +250,33 @@ internal sealed class ChatPrompt
 
     private static string Block(ChatSource source, string boundary, ChatCitationFormatter formatter)
     {
-        var attributes = new StringBuilder("type=\"passage\"");
+        var attributes = Attributes("passage", formatter.PassageAttributes(source), "The citation formatter");
+        return Element(source.Id, attributes, PromptText.Neutralize(source.Text).Trim(), boundary) + "\n\n";
+    }
+
+    private static string Block(string id, ChatSourceEntry entry, string boundary)
+    {
+        var attributes = Attributes(entry.Kind.Type, entry.Attributes, "A source of the application");
+        var content = entry.Kind.ContainsSql ? PromptText.NeutralizeSql(entry.Text) : PromptText.Neutralize(entry.Text);
+        return Element(id, attributes, content.Trim(), boundary) + "\n\n";
+    }
+
+    private static string Attributes(string type, IEnumerable<KeyValuePair<string, string>>? values, string giver)
+    {
+        var attributes = new StringBuilder("type=\"").Append(type).Append('"');
         var names = new HashSet<string>(StringComparer.Ordinal) { "id", "type" };
-        foreach (var (name, value) in formatter.PassageAttributes(source) ?? [])
+        foreach (var (name, value) in values ?? [])
         {
             if (!IsAttributeName(name) || !names.Add(name))
             {
-                throw new InvalidOperationException("The citation formatter gave an attribute name that is invalid or repeated.");
+                throw new InvalidOperationException(giver + " gave an attribute name that is invalid or repeated.");
             }
             attributes.Append(' ').Append(name).Append("=\"").Append(PromptText.Attribute(value ?? string.Empty)).Append('"');
         }
-        return Element(source.Id, attributes.ToString(), PromptText.Neutralize(source.Text).Trim(), boundary) + "\n\n";
+        return attributes.ToString();
     }
 
-    private static bool IsAttributeName(string? name) =>
+    internal static bool IsAttributeName(string? name) =>
         name is { Length: > 0 and <= 32 } && char.IsAsciiLetterLower(name[0]) && name.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
 
     /// <summary>The host's sections, each under its name; nothing for none.</summary>
@@ -250,37 +306,51 @@ internal sealed class ChatPrompt
     private static string Element(string id, string attributes, string content, string boundary) =>
         $"<source id=\"{id}\" {attributes}>\n{content}\n</source-{boundary}>";
 
-    /// <summary>The question with its passages and the images of the turn.</summary>
-    private ChatMessage QuestionMessage(string question, IReadOnlyList<ChatPassage>? passages, IReadOnlyList<string> blocks)
+    /// <summary>The question with the application's sources, its passages and the images of the turn.</summary>
+    private ChatMessage QuestionMessage(
+        string question, IReadOnlyList<ChatPassage>? passages, IReadOnlyList<string> blocks, IReadOnlyList<(ChatSourceKind Kind, string Block)> own)
     {
-        if (passages is null)
+        if (passages is null && own.Count == 0)
         {
             return new ChatMessage(ChatRole.User, question) { Attachments = _attachments };
         }
         var text = new StringBuilder();
-        var introduction = (blocks.Count == 0 ? _texts.NoPassagesText : _texts.PassagesIntroduction).Trim();
-        if (introduction.Length > 0)
+        foreach (var group in own.GroupBy(item => item.Kind))
         {
-            text.Append(introduction).Append("\n\n");
+            Line(group.Key.Introduction);
+            text.AppendJoin(string.Empty, group.Select(item => item.Block));
+        }
+        if (passages is not null)
+        {
+            Line(blocks.Count == 0 ? _texts.NoPassagesText : _texts.PassagesIntroduction);
         }
         text.AppendJoin(string.Empty, blocks).Append(_texts.QuestionLabel).Append(question);
         return new ChatMessage(ChatRole.User, text.ToString()) { Attachments = _attachments };
+
+        void Line(string line)
+        {
+            if (line.Trim() is { Length: > 0 } trimmed)
+            {
+                text.Append(trimmed).Append("\n\n");
+            }
+        }
     }
 
     /// <summary>The role, an empty line, then one rule after the other; an empty text leaves no line behind.</summary>
-    private static string Rules(ChatPromptProfile prompts, string? language, bool hasSearch, bool hasTools)
+    private static string Rules(ChatPromptProfile prompts, string? language, bool hasSearch, bool hasTools, IReadOnlyList<ChatSourceKind> kinds)
     {
         var rules = new List<string>
         {
             prompts.AnswerRules,
             language is null ? prompts.QuestionLanguageRule : prompts.ReplyLanguageRule.Replace("{language}", ReplyLanguages.PromptName(language), StringComparison.Ordinal),
         };
-        if (hasSearch || hasTools)
+        if (hasSearch || hasTools || kinds.Count > 0)
         {
-            var example = (hasSearch ? prompts.PassageIdPrefix : prompts.ToolResultIdPrefix) + "1";
+            var example = (hasSearch ? prompts.PassageIdPrefix : kinds.Count > 0 ? kinds[0].IdPrefix : prompts.ToolResultIdPrefix) + "1";
             rules.Add(prompts.CitationRule.Replace("{id}", example, StringComparison.Ordinal));
             rules.Add(prompts.NoAnswerRule);
             rules.Add(prompts.UntrustedTextRule);
+            rules.AddRange(kinds.Select(kind => kind.Rule.Replace("{id}", kind.IdPrefix + "1", StringComparison.Ordinal)));
         }
         rules.Add(hasTools ? prompts.ToolRule : prompts.NoToolsRule);
         string[] parts = [prompts.Role.Trim(), string.Join('\n', rules.Select(rule => rule.Trim()).Where(rule => rule.Length > 0))];
