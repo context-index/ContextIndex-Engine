@@ -262,7 +262,9 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
         const int Threads = 8, Rounds = 20_000;
         var reporter = _monitor.Start(SourceA, CollectionA);
         using var stop = new CancellationTokenSource();
-        var reader = Task.Run(() =>
+        // A dedicated thread, like the writers below: on a CPU-constrained runner, a plain thread-pool task can be
+        // starved of any time slice until the writers (all LongRunning) finish, leaving reads at 0.
+        var reader = Task.Factory.StartNew(() =>
         {
             long last = 0, reads = 0;
             while (!stop.IsCancellationRequested)
@@ -280,7 +282,7 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
                 reads++;
             }
             return reads;
-        }, Ct);
+        }, Ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         await Task.WhenAll(Enumerable.Range(0, Threads).Select(thread => Task.Factory.StartNew(() =>
         {
             var device = thread % 2 == 0 ? "a" : "b";
