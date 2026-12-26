@@ -89,23 +89,23 @@ with every version). "Package" is the compressed `.nupkg` of the engine package 
 <!-- pack-sizes:begin -->
 | Package | Package (compressed) | Third-party dependencies (compressed, all platforms) | Native files of the dependencies | Total | Whole closure (with the engine packages it needs) |
 |---|---|---|---|---|---|
-| `ContextIndex.Engine` | 402 KiB | none | 0 | 402 KiB | 917 KiB |
-| `ContextIndex.Engine.Abstractions` | 515 KiB | none | 0 | 515 KiB | 515 KiB |
-| `ContextIndex.Engine.Analyzers.Code` | 95 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.55 MiB |
-| `ContextIndex.Engine.Analyzers.Documents` | 91 KiB | 3.60 MiB | 0 | 3.68 MiB | 4.58 MiB |
-| `ContextIndex.Engine.Analyzers.Pdf` | 96 KiB | 15.94 MiB | 0 | 16.03 MiB | 16.53 MiB |
-| `ContextIndex.Engine.Chat` | 166 KiB | none | 0 | 166 KiB | 1.06 MiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | 153 KiB | 5.96 MiB | 0 | 6.11 MiB | 7.17 MiB |
-| `ContextIndex.Engine.Chat.OpenAICompatible` | 95 KiB | none | 0 | 95 KiB | 1.15 MiB |
-| `ContextIndex.Engine.Embeddings.Onnx` | 308 KiB | 998 KiB | 0 | 1.28 MiB | 1.78 MiB |
-| `ContextIndex.Engine.Hosting` | 72 KiB | none | 0 | 72 KiB | 1.08 MiB |
-| `ContextIndex.Engine.Models` | 146 KiB | none | 0 | 146 KiB | 661 KiB |
-| `ContextIndex.Engine.Scheduling` | 113 KiB | none | 0 | 113 KiB | 1.01 MiB |
-| `ContextIndex.Engine.Starter` | 61 KiB | 116.25 MiB | 288 | 116.31 MiB | 117.89 MiB |
-| `ContextIndex.Engine.Store.PostgreSql` | 187 KiB | 629 KiB | 0 | 816 KiB | 1.30 MiB |
-| `ContextIndex.Engine.Store.Sqlite` | 232 KiB | 27.15 MiB | 31 | 27.38 MiB | 28.27 MiB |
-| `ContextIndex.Engine.Testing` | 242 KiB | 902 KiB | 0 | 1.12 MiB | 2.18 MiB |
-| `ContextIndex.Engine.WebSearch` | 119 KiB | 3.60 MiB | 0 | 3.71 MiB | 4.22 MiB |
+| `ContextIndex.Engine` | 415 KiB | none | 0 | 415 KiB | 965 KiB |
+| `ContextIndex.Engine.Abstractions` | 550 KiB | none | 0 | 550 KiB | 550 KiB |
+| `ContextIndex.Engine.Analyzers.Code` | 106 KiB | 69.56 MiB | 257 | 69.67 MiB | 70.61 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` | 102 KiB | 3.60 MiB | 0 | 3.70 MiB | 4.64 MiB |
+| `ContextIndex.Engine.Analyzers.Pdf` | 109 KiB | 15.94 MiB | 0 | 16.04 MiB | 16.58 MiB |
+| `ContextIndex.Engine.Chat` | 190 KiB | none | 0 | 190 KiB | 1.13 MiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | 178 KiB | 5.96 MiB | 0 | 6.13 MiB | 7.26 MiB |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | 106 KiB | none | 0 | 106 KiB | 1.23 MiB |
+| `ContextIndex.Engine.Embeddings.Onnx` | 330 KiB | 998 KiB | 0 | 1.30 MiB | 1.83 MiB |
+| `ContextIndex.Engine.Hosting` | 83 KiB | none | 0 | 83 KiB | 1.15 MiB |
+| `ContextIndex.Engine.Models` | 196 KiB | none | 0 | 196 KiB | 745 KiB |
+| `ContextIndex.Engine.Scheduling` | 130 KiB | none | 0 | 130 KiB | 1.07 MiB |
+| `ContextIndex.Engine.Starter` | 76 KiB | 116.25 MiB | 288 | 116.32 MiB | 118.03 MiB |
+| `ContextIndex.Engine.Store.PostgreSql` | 202 KiB | 629 KiB | 0 | 831 KiB | 1.35 MiB |
+| `ContextIndex.Engine.Store.Sqlite` | 254 KiB | 27.15 MiB | 31 | 27.40 MiB | 28.34 MiB |
+| `ContextIndex.Engine.Testing` | 260 KiB | 902 KiB | 0 | 1.13 MiB | 2.26 MiB |
+| `ContextIndex.Engine.WebSearch` | 130 KiB | 3.60 MiB | 0 | 3.72 MiB | 4.26 MiB |
 <!-- pack-sizes:end -->
 
 Every package also contains its licence, `THIRD-PARTY-NOTICES.md`, an SPDX SBOM (`_manifest/spdx_2.3/manifest.spdx.json`) and `natives.json`,
