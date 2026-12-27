@@ -14,6 +14,10 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- `EmbeddingTokenizer.IdsDifferFromPreview4(path)` (`ContextIndex.Engine.Embeddings.Onnx`) says per `tokenizer.json` whether
+  `EmbeddingTokenizerIds.Reference` and `Preview4` can give other ids for it. An application that stored vectors of models outside its catalog embeds
+  again, or keeps `Preview4`, only for the models where it is true. It is not part of `VectorSpace.Id`: that would change the id of every model.
+  `docs/PACKAGES.md`, "Token ids of older versions".
 - Several local chat models at once (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelPool` keeps the models added to it in GPU memory within a
   `GpuMemoryBudget`, with replicas of one model and a memory budget for each (`LlamaCppPooledModelOptions`). It chooses the GPU of each replica,
   loads on demand and unloads the idle weights used longest ago when another model needs the memory; `ModelUnloaded` then has the new reason

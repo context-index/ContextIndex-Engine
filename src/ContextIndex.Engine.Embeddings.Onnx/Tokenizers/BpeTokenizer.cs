@@ -159,6 +159,69 @@ internal sealed class BpeTokenizer : IEmbeddingTokenizer
         && !Steps(root.TryGetProperty("pre_tokenizer", out var preTokenizer) ? preTokenizer : default, "pretokenizers")
             .Any(step => step.GetProperty("type").GetString() == "ByteLevel" && Flag(step, "use_regex"));
 
+    /// <summary>
+    /// Whether <see cref="EmbeddingTokenizerIds.Reference"/> and <see cref="EmbeddingTokenizerIds.Preview4"/> can give other ids for a file: one of
+    /// the rules of <see cref="EmbeddingTokenizerIds.Preview4"/> applies to it. A file that 0.1.0-preview.4 refused has no old vectors and gives
+    /// one set of ids.
+    /// </summary>
+    /// <param name="root">The root of the file, which has a BPE model.</param>
+    public static bool DiffersFromPreview4(JsonElement root)
+    {
+        if (!WasReadByPreview4(root)) return false;
+        var normalizerSteps = Steps(root.TryGetProperty("normalizer", out var normalizer) ? normalizer : default, "normalizers");
+        if (AddedTokensDiffer(root, hasNormalizer: normalizerSteps.Count > 0)) return true;
+        // A normalizer that can leave nothing of a text: the old version still gave it a space in front.
+        var canEmpty = normalizerSteps.Any(step => step.GetProperty("type").GetString() == "Replace");
+        var splitsBefore = false;
+        foreach (var step in Steps(root.TryGetProperty("pre_tokenizer", out var preTokenizer) ? preTokenizer : default, "pretokenizers"))
+        {
+            switch (step.GetProperty("type").GetString())
+            {
+                case "ByteLevel":
+                    var splitsWords = !step.TryGetProperty("use_regex", out var useRegex) || useRegex.ValueKind != JsonValueKind.False;
+                    if (splitsWords || (Flag(step, "add_prefix_space") && (splitsBefore || canEmpty))) return true;
+                    break;
+                case "Split":
+                    splitsBefore = true;
+                    break;
+                case "Metaspace":
+                    splitsBefore |= !step.TryGetProperty("split", out var split) || split.ValueKind != JsonValueKind.False;
+                    break;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the added tokens are found in other places with the flags of the reference. <c>lstrip</c>, <c>rstrip</c> and <c>single_word</c> always
+    /// change that. <c>normalized</c> only when the text is normalized (the old version looked for the token before that), or when a token
+    /// with it overlaps one without it, because the two groups are then looked for one after the other.
+    /// </summary>
+    private static bool AddedTokensDiffer(JsonElement root, bool hasNormalizer)
+    {
+        if (!root.TryGetProperty("added_tokens", out var added)) return false;
+        var plain = new List<string>();
+        var normalized = new List<string>();
+        foreach (var token in added.EnumerateArray())
+        {
+            var content = Text(token, "content") ?? "";
+            if (content.Length == 0) continue;
+            if (Flag(token, "lstrip") || Flag(token, "rstrip") || Flag(token, "single_word")) return true;
+            (Flag(token, "normalized") ? normalized : plain).Add(content);
+        }
+        if (normalized.Count == 0) return false;
+        return hasNormalizer || normalized.Any(one => plain.Any(other => Overlap(one, other) || Overlap(other, one)));
+    }
+
+    /// <summary>Whether <paramref name="first"/> contains <paramref name="second"/>, or ends with the start of it.</summary>
+    private static bool Overlap(string first, string second)
+    {
+        if (first.Contains(second, StringComparison.Ordinal)) return true;
+        for (var length = Math.Min(first.Length, second.Length) - 1; length > 0; length--)
+            if (first.EndsWith(second[..length], StringComparison.Ordinal)) return true;
+        return false;
+    }
+
     /// <summary>Tokens with <c>normalized</c> are looked for in the normalized text, so their own text is normalized, too.</summary>
     private static List<AddedToken> Normalize(IEnumerable<AddedToken> tokens, List<Func<string, string>> normalizers)
     {

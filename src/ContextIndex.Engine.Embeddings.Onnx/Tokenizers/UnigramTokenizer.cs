@@ -141,6 +141,13 @@ internal sealed partial class UnigramTokenizer : IEmbeddingTokenizer
             ids == EmbeddingTokenizerIds.Preview4 ? null : ReadWordSplit(root), [.. specialTokens.OrderByDescending(t => t.Content.Length)]);
     }
 
+    /// <summary>
+    /// Whether <see cref="EmbeddingTokenizerIds.Reference"/> and <see cref="EmbeddingTokenizerIds.Preview4"/> can give other ids for a file: it
+    /// splits at white space before the Metaspace step, which the old version ignored.
+    /// </summary>
+    /// <param name="root">The root of the file, which has a Unigram model.</param>
+    public static bool DiffersFromPreview4(JsonElement root) => ReadWordSplit(root) is not null;
+
     /// <summary>The pre-tokenizer when it is <c>WhitespaceSplit</c> followed by <c>Metaspace</c>; null for every other one.</summary>
     private static WordSplit? ReadWordSplit(JsonElement root)
     {

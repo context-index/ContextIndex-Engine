@@ -251,6 +251,14 @@ Decided while it was built, each time with the safest default.
 | TI3 | How exact the old ids are | Exact for every file and text, also where the old result makes no sense (a token for a text of which the normalizer leaves nothing). The tests compare with the released tokenizer, kept unchanged in the test project. |
 | TI4 | A model that already had `Preview4` with 0.1.0-preview.5 | Its BPE ids change, and the changelog says so. There the value had no effect, against its name; a third value for one preview would keep that mistake. |
 
+## 2026-12-27: which tokenizer files are affected
+
+| # | Question | Decision |
+|---|---|---|
+| TV1 | A token-id version in `VectorSpace.Id`, or a member that reports the difference per file | The member, `EmbeddingTokenizer.IdsDifferFromPreview4`. A new part of the id would give every stored model, also the unaffected ones, a new space, which is what the application wants to avoid. The id also could not say which choice made the stored vectors. |
+| TV2 | Compare the encodings of a set of texts, or read the structure of the file | The structure: the rules that changed are known, so the answer does not depend on a set of texts and loads no vocabulary. A test compares it with the encodings of the released tokenizer for generated files. |
+| TV3 | A file for which it cannot be sure | True (it can differ): a file with a normalizer and an added token with `normalized`. A wrong true embeds again for nothing; a wrong false keeps wrong vectors. |
+
 ## 2026-12-24: live progress of a run
 
 | # | Question | Decision |

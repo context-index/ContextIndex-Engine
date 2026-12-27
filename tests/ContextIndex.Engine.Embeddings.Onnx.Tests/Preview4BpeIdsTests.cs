@@ -166,7 +166,7 @@ public sealed class Preview4BpeIdsTests : IDisposable
         Assert.All(ReferenceTokenTests.Expected(kind).Cases, item => Assert.Equal(item.Ids, tokenizer.Encode(item.Text, item.MaxTokens)));
 
     /// <summary>The ids, or -1 for a text the file has no tokens for.</summary>
-    private static int[] Encode(IEmbeddingTokenizer tokenizer, string text, int maxTokens)
+    internal static int[] Encode(IEmbeddingTokenizer tokenizer, string text, int maxTokens)
     {
         try
         {
@@ -179,7 +179,7 @@ public sealed class Preview4BpeIdsTests : IDisposable
     }
 
     /// <summary>A tokenizer of <c>ReferenceData</c> that names its type, with one flag set on every added token or on every ByteLevel step.</summary>
-    private static string Variant(string kind, string change)
+    internal static string Variant(string kind, string change)
     {
         var root = JsonNode.Parse(File.ReadAllText(ReferenceTokenTests.TokenizerFile(kind)))!;
         root["model"]!["type"] = "BPE";
@@ -197,7 +197,7 @@ public sealed class Preview4BpeIdsTests : IDisposable
     }
 
     /// <summary>The texts of the reference, and 400 texts of parts that meet the changed rules, always the same ones.</summary>
-    private static IEnumerable<string> Texts(string json)
+    internal static IEnumerable<string> Texts(string json)
     {
         foreach (var item in ReferenceTokenTests.Expected("roberta").Cases) yield return item.Text;
         var added = JsonNode.Parse(json)!["added_tokens"]!.AsArray().Select(token => (string)token!["content"]!);
