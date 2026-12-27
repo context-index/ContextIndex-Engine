@@ -14,6 +14,17 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Thinking as a capability of every chat model, local or on a server (`ContextIndex.Engine.Chat` and both packages with chat models).
+  `ChatModelInfo.CanSwitchReasoning` says whether to offer a "Think" button, `AlwaysReasons` that a model has no choice;
+  `ChatTurnRequest.Thinking` and `ChatOptions.Thinking` are the switch of a turn; `ChatAnswer.Reasoning` and `ReasoningTime` have the reasoning beside
+  the text; `ChatLimits.MaxReasoningTokens` (2,048) gives a turn with thinking turned on tokens of its own.
+- `ChatServerModels.ListAsync` and `DescribeAsync` (`ContextIndex.Engine.Chat.OpenAICompatible`) list the models of a server and tell whether they can
+  think, and `OpenAICompatibleChatModel.OpenAsync` and `OllamaChatModel.OpenAsync` create a model that knows it.
+  `OpenAICompatibleChatOptions.ReasoningSwitch` chooses how the switch is sent: `reasoning_effort` (as before), `chat_template_kwargs`, or
+  `/think` and `/no_think`. `ChatServerOptions.HttpHandler` takes an `HttpMessageHandler` for tests.
+- `LlamaCppChatModel` with `ChatModelRequest.Thinking` true now opens the reasoning block in the prompt; before, true and null were the same. Models whose
+  template has no switch (DeepSeek-R1) have `AlwaysReasons`; false still ends their reasoning. Granite 3.3 no longer counts as a reasoning model: it
+  reasons only when its system prompt asks for it, so `Thinking` true had no effect and is refused now.
 - Several local chat models at once (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelPool` keeps the models added to it in GPU memory within a
   `GpuMemoryBudget`, with replicas of one model and a memory budget for each (`LlamaCppPooledModelOptions`). It chooses the GPU of each replica,
   loads on demand and unloads the idle weights used longest ago when another model needs the memory; `ModelUnloaded` then has the new reason

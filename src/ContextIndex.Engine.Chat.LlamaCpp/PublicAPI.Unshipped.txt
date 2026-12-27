@@ -243,3 +243,5 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuMemory.get -> ContextI
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuMemory.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.CheckGpuMemoryAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Resources.GpuMemoryCheck?>!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.ListComputeDevices(bool configureNativeLibrary = true) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDevice!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.AlwaysReasons.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.AlwaysReasons.set -> void
