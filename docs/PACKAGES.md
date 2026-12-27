@@ -1865,10 +1865,11 @@ was set back. This is no protection against an attacker: who can write into the 
 NTFS with system calls. Leave it `true` when somebody untrusted can write there.
 
 **Models that are there already.** `ListModelsAsync` lists models with a record. `ListUnrecordedModelsAsync` lists the other folders with GGUF or
-ONNX files, for example copied by hand. `VerifyAsync` returns the SHA-256 of every file of a model and compares it with the catalog or the
+ONNX files, for example copied by hand; a folder it cannot read at that moment is left out. `VerifyAsync` returns the SHA-256 of every file of a model and compares it with the catalog or the
 record; `IdentifyFileAsync` says which catalog file a loose file is. `InstallAsync` takes over a complete folder in place without transferring it.
 `AdoptInPlaceAsync` uses a folder you must not write into: the record goes to `ModelInstallerOptions.ReferencesFolder`, the model is listed with
-`IsReference`, and `RemoveAsync` deletes only the record. Ids are lower case; capitals in an id you pass, in a folder name or in a record are
+`IsReference`, and `RemoveAsync` deletes only the record. The models folder can be one without write access: set `ReferencesFolder` to a
+folder of your own then, which also holds the lock of each record (`<id>.lock`); nothing is written into the models folder. Ids are lower case; capitals in an id you pass, in a folder name or in a record are
 accepted.
 
 **Partial downloads.** `PartialModelDownload.Manifest` and `Files` say what was downloaded, so that `InstallManifestAsync` can continue it

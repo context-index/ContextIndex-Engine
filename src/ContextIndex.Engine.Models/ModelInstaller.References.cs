@@ -15,6 +15,28 @@ public sealed partial class ModelInstaller
 
     private string ReferenceOf(string id) => Path.Combine(References, id + ".json");
 
+    // Beside the record it guards: the models folder can be one this process must not write into.
+    private string ReferenceLockOf(string id) => Path.Combine(References, id + ".lock");
+
+    private IDisposable? TryLockReference(string id)
+    {
+        CreateFolder(References);
+        return ModelFolderUse.TryLock(ReferenceLockOf(id));
+    }
+
+    private async ValueTask<IDisposable> LockReferenceAsync(string id, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (TryLockReference(id) is { } held)
+            {
+                return held;
+            }
+            await Task.Delay(LockRetry, cancellationToken);
+        }
+    }
+
     /// <summary>
     /// Uses a model where it lies, for example in a folder shared with others or without write access: every file is compared with its
     /// checksum, and the record is written to <see cref="ModelInstallerOptions.ReferencesFolder"/>, not into the folder. The model is then
@@ -42,8 +64,7 @@ public sealed partial class ModelInstaller
         return GuardAsync(
             async () =>
             {
-                CreateFolder(Locks);
-                using var installing = await LockAsync(model.Id, cancellationToken);
+                using var recording = await LockReferenceAsync(model.Id, cancellationToken);
                 if (!model.Licence.RequiresAcceptance || (_options.AcceptLicenceAsync is { } accept && await accept(model, cancellationToken)))
                 {
                     var stamps = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -67,7 +88,6 @@ public sealed partial class ModelInstaller
                         }
                         done += file.SizeBytes;
                     }
-                    CreateFolder(References);
                     var record = new InstalledModel(model, model.Licence.RequiresAcceptance)
                     {
                         InstalledBy = _options.Application,
@@ -111,10 +131,11 @@ public sealed partial class ModelInstaller
             ? Directory.EnumerateFiles(References, "*.json").Select(path => Path.GetFileNameWithoutExtension(path)).Where(ManifestRules.IsValidId).ToArray()
             : [];
 
-    private void Forget(string id)
+    private async ValueTask ForgetAsync(string id, CancellationToken cancellationToken)
     {
         if (File.Exists(ReferenceOf(id)))
         {
+            using var recording = await LockReferenceAsync(id, cancellationToken);
             File.Delete(ReferenceOf(id));
         }
     }
@@ -141,8 +162,11 @@ public sealed partial class ModelInstaller
     {
         try
         {
-            CreateFolder(Locks);
-            using var held = ModelFolderUse.TryLock(LockOf(id));
+            if (!location.IsReference)
+            {
+                CreateFolder(Locks);
+            }
+            using var held = location.IsReference ? TryLockReference(id) : ModelFolderUse.TryLock(LockOf(id));
             if (held is null || location.Record is not { } record)
             {
                 return;

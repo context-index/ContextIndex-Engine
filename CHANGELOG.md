@@ -14,6 +14,10 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- `ModelInstaller.ListUnrecordedModelsAsync` leaves out a model folder it cannot read (no access, or in use) instead of failing the whole list
+  with `ModelFolderAccessFailed`.
+- `ModelInstaller.AdoptInPlaceAsync` works when the models folder has no write access, and writes no lock file into it any more: the lock of a
+  reference is `<id>.lock` in `ModelInstallerOptions.ReferencesFolder`. `RemoveAsync` of a reference and `OpenAsync` work there too.
 - A model file that is no GGUF file at all is refused with the new code `ModelFileNotGguf` ("The model file {File} is not a valid GGUF
   file.") instead of `ModelFileCorrupt`, which said that its size or checksum was wrong: by `OpenModelAsync` and `AdoptInPlaceAsync` for a
   `.gguf` file that does not start as one, and by an installation for a new file with the described size and checksum whose header cannot be

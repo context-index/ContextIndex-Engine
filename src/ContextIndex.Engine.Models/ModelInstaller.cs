@@ -274,10 +274,22 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                 }
                 var target = FolderOf(modelId);
                 var reference = ReferenceOf(modelId);
+                // An adoption of the model holds this lock, also before there is a record.
+                using var recording = File.Exists(ReferenceLockOf(modelId)) || File.Exists(reference)
+                    ? TryLockReference(modelId) ?? throw new ModelException(new EngineMessage(EngineMessageCodes.ModelInUse))
+                    : null;
                 var referenced = File.Exists(reference);
                 if (!referenced && !Directory.Exists(target) && !HasDownloads(modelId) && !Directory.Exists(Path.Combine(Replaced, modelId)))
                 {
                     return false;
+                }
+                // Nothing of the installer's own: only the record goes, and the models folder, which may refuse writing, is not touched.
+                if (referenced && !HasDownloads(modelId) && !Directory.Exists(Path.Combine(Staging, modelId))
+                    && !Directory.Exists(Path.Combine(Replaced, modelId))
+                    && (!Directory.Exists(target) || await ReadRecordAsync(modelId, cancellationToken) is null))
+                {
+                    File.Delete(reference);
+                    return true;
                 }
                 CreateFolder(Locks);
                 CreateFolder(ModelFolderUse.LocksOf(_root));
@@ -482,7 +494,7 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
         var complete = intact.Count == model.Files.Count && (record is null || ManifestRules.SameFiles(model, record.Model));
         if (complete && accepted && record is not null)
         {
-            Forget(model.Id);
+            await ForgetAsync(model.Id, cancellationToken);
             run.Report(ModelInstallStep.Finished, model.TotalBytes);
             return new ModelInstallResult(model, target, AlreadyInstalled: true);
         }
@@ -543,7 +555,7 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
             await ModelDisk.TryDeleteFolderAsync(staging);
         }
         await DeleteDownloadsAsync(model.Id);
-        Forget(model.Id);
+        await ForgetAsync(model.Id, CancellationToken.None);
         run.Report(ModelInstallStep.Finished, model.TotalBytes);
         return new ModelInstallResult(model, target, AlreadyInstalled: false);
     }
@@ -1015,15 +1027,27 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
         {
             return;
         }
-        CreateFolder(Locks);
         foreach (var id in ids)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await CleanUpUnusedAsync(id);
+            }
+            catch (Exception exception) when (IsWriteRefused(exception))
+            {
+                // Without write access nothing can be removed; whoever has it does that. Reading and adopting still work.
+            }
+        }
+
+        async ValueTask CleanUpUnusedAsync(string id)
+        {
+            CreateFolder(Locks);
             using var held = ModelFolderUse.TryLock(LockOf(id));
             if (held is null)
             {
                 // The model is being installed right now, so nothing was left behind.
-                continue;
+                return;
             }
             await CleanUpAsync(id);
             var downloads = new DirectoryInfo(Path.Combine(Downloads, id));
@@ -1037,6 +1061,11 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
             }
         }
     }
+
+    // Access denied; a read-only file system (EROFS) or a write-protected drive (ERROR_WRITE_PROTECT).
+    private static bool IsWriteRefused(Exception exception) =>
+        exception is UnauthorizedAccessException
+        || (exception is IOException && exception.HResult == (OperatingSystem.IsWindows() ? unchecked((int)0x80070013) : 30));
 
     /// <summary>Removes what an interrupted installation of the model left; the caller holds its lock.</summary>
     private async ValueTask CleanUpAsync(string id)
