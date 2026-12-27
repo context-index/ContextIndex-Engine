@@ -189,8 +189,8 @@ public sealed class ModelTextsTests
     [Fact]
     public void A_text_has_a_longest_length_and_may_have_several_lines()
     {
-        Assert.NotNull(With($$""","texts":{"en":{"description":"{{new string('a', 2000)}}","notes":"one\ntwo"}}""").Texts);
-        Assert.Throws<ModelException>(() => With($$""","texts":{"en":{"description":"{{new string('a', 2001)}}"}}"""));
+        Assert.NotNull(With($$$""","texts":{"en":{"description":"{{{new string('a', 2000)}}}","notes":"one\ntwo"}}""").Texts);
+        Assert.Throws<ModelException>(() => With($$$""","texts":{"en":{"description":"{{{new string('a', 2001)}}}"}}"""));
     }
 }
 
