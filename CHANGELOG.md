@@ -14,6 +14,13 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- `ModelInstaller.ListModelsAsync` leaves out a model whose record cannot be read (no access, or in use) instead of failing the whole list
+  with `ModelFolderAccessFailed`.
+- `IndexRunReporter.Recount` sets the done units of a stage, also to a lower number, for applications that count a stage again. `Advance` still
+  only counts up, and the rate still comes from it.
+- `PromptText.NeutralizeSql` also defuses a source element with unquoted attributes or without `>`, role tags with spaces or not closed at the
+  beginning of a line, string or comment, and `[inst]` in any case and with spaces (also a quoted SQL name `[inst]`).
+- New `OnnxEmbeddingSession.ApplyVectorPolicyAsync` overload that compares the device with the application's own `EmbeddingProbeRecord`.
 - New package `ContextIndex.Engine.Natives.Sdk`, an MSBuild SDK (no code, no dependency): the way an application that has only NuGet packages gets the choice of
   native files described in the next entry. It names the SDK in its project file (`<Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="..." />`, or once in
   `global.json` under `msbuild-sdks`) and sets `ContextIndexOnnx` and `ContextIndexLlama`; the SDK adds the ONNX Runtime and llama.cpp packages of that choice for the

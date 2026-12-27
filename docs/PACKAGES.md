@@ -1969,7 +1969,7 @@ the shared folder is proof against a program that changes both a model and its `
 while others load them must hold `.locks/use/<id>.lock` alone, as the engine's does; otherwise only the open files protect a load, and only on Windows.
 
 **Listing and removing.** `ListModelsAsync` returns every model with a readable record: who installed it and whether it is `Adopted`, that is
-copied into the folder by hand or by another program and taken over. `RemoveAsync` deletes a model and its partial download. It asks
+copied into the folder by hand or by another program and taken over. A model whose record it cannot read at that moment is left out. `RemoveAsync` deletes a model and its partial download. It asks
 `ConfirmReplaceAsync` for files this application did not install, adopted ones included, and fails with `ModelInUse` while the model is open or
 being installed. A folder without a readable record that the catalog does not know is never deleted.
 

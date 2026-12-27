@@ -45,6 +45,55 @@ public sealed class FolderAccessTests : ModelFixture
         Assert.Equal(["first"], found.Select(folder => folder.Name));
     }
 
+    [Fact]
+    public async Task An_unreadable_model_folder_is_left_out_of_the_models()
+    {
+        CopyFolder(SourceFolder, Installed);
+        var own = Path.Combine(Root, "own");
+        var installer = await OpenAsync(Options() with { ReferencesFolder = own });
+        await installer.AdoptInPlaceAsync(Model, Installed, cancellationToken: Ct);
+        // The record in the folder of the model, as an installation writes it.
+        File.Move(Path.Combine(own, Id + ".json"), Path.Combine(Installed, "model.json"), overwrite: true);
+        Assert.False(Assert.Single(await installer.ListModelsAsync(Ct)).IsReference);
+
+        using (Deny(Installed, read: true))
+        {
+            Assert.SkipUnless(Refused(() => Directory.GetFiles(Installed)), "This account can read every folder.");
+
+            Assert.Empty(await installer.ListModelsAsync(Ct));
+        }
+        Assert.Single(await installer.ListModelsAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_model_whose_record_is_in_use_is_left_out_of_the_models(bool isReference)
+    {
+        CopyFolder(SourceFolder, Installed);
+        var own = Path.Combine(Root, "own");
+        var installer = await OpenAsync(Options() with { ReferencesFolder = own });
+        await installer.AdoptInPlaceAsync(Model, Installed, cancellationToken: Ct);
+        // A second model that stays readable.
+        var other = Model with { Id = "other-model" };
+        var folder = Path.Combine(ModelsFolder, other.Id);
+        CopyFolder(SourceFolder, folder);
+        await installer.AdoptInPlaceAsync(other, folder, cancellationToken: Ct);
+        if (!isReference)
+        {
+            // The record in the folder of the model, as an installation writes it.
+            File.Move(Path.Combine(own, Id + ".json"), Path.Combine(Installed, "model.json"), overwrite: true);
+        }
+        var record = isReference ? Path.Combine(own, Id + ".json") : Path.Combine(Installed, "model.json");
+        using (new FileStream(record, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var found = await installer.ListModelsAsync(Ct);
+
+            Assert.Equal([other.Id], found.Select(entry => entry.Model.Id));
+        }
+        Assert.Equal(2, (await installer.ListModelsAsync(Ct)).Count);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

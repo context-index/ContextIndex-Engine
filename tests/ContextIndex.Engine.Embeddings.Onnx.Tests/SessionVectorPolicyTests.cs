@@ -159,6 +159,52 @@ public sealed class SessionVectorPolicyTests : IDisposable
         AssertMismatch(() => session.Run(Text, 3, Ct));
     }
 
+    private static readonly string[] OwnTexts = ["query : red", "green green blue", "red blue"];
+
+    private async Task<EmbeddingProbeRecord> RecordAsync(TestModel files)
+    {
+        using var session = await OpenAsync(files, ExecutionProviders.Cpu);
+        return session.CheckDevice(OwnTexts, cancellationToken: Ct).Current!;
+    }
+
+    [Theory]
+    [InlineData(false, DeviceVectorDecision.Use)]
+    [InlineData(true, DeviceVectorDecision.Refuse)]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_device_is_compared_with_the_record_of_the_application(bool otherVectors, DeviceVectorDecision expected)
+    {
+        using var session = await OpenAsync(_files);
+        var record = await RecordAsync(otherVectors ? _other : _files);
+        var policy = new Policy(comparison => comparison.MinCosine < 0.999 ? DeviceVectorDecision.Refuse : DeviceVectorDecision.Use);
+
+        var status = await session.ApplyVectorPolicyAsync(record, policy, Ct);
+
+        Assert.Equal(expected, status.Decision);
+        Assert.Equal(DeviceVectorReference.Imported, Assert.Single(policy.Asked).Reference);
+        Assert.Same(status, session.VectorStatus);
+        if (expected == DeviceVectorDecision.Use)
+        {
+            Assert.Equal(1, status.StoredCosine!.Value, tolerance: 1e-6);
+            Assert.Single(session.Run(Text, 3, Ct));
+        }
+        else
+        {
+            AssertMismatch(() => session.Run(Text, 3, Ct));
+        }
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_record_with_vectors_of_another_length_is_refused_before_anything_is_decided()
+    {
+        using var session = await OpenAsync(_files);
+        var record = new EmbeddingProbeRecord(["red"], [new float[] { 1, 0 }]);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => session.ApplyVectorPolicyAsync(record, null, Ct));
+
+        Assert.Null(session.VectorStatus);
+    }
+
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_check_needs_stored_vectors_and_an_open_session()

@@ -2959,6 +2959,7 @@ ContextIndex.Engine.Runs.IndexRunReporter.EndStage(ContextIndex.Engine.Events.En
 ContextIndex.Engine.Runs.IndexRunReporter.Enter(ContextIndex.Engine.Events.EngineStage stage, string? deviceId = null) -> void
 ContextIndex.Engine.Runs.IndexRunReporter.Expect(ContextIndex.Engine.Events.EngineStage stage) -> void
 ContextIndex.Engine.Runs.IndexRunReporter.Leave(ContextIndex.Engine.Events.EngineStage stage, string? deviceId = null) -> void
+ContextIndex.Engine.Runs.IndexRunReporter.Recount(ContextIndex.Engine.Events.EngineStage stage, long done) -> void
 ContextIndex.Engine.Runs.IndexRunReporter.SetCounts(ContextIndex.Engine.Runs.RunCounts! counts) -> void
 ContextIndex.Engine.Runs.IndexRunReporter.SetDeviceState(string! deviceId, ContextIndex.Engine.Embeddings.EmbeddingDeviceState state) -> void
 ContextIndex.Engine.Runs.IndexRunReporter.SetPaused(bool isPaused) -> void
