@@ -94,6 +94,7 @@ ContextIndex.Engine.Models.ModelInstaller.GetSearchModelStatusAsync(bool verifyC
 ContextIndex.Engine.Models.ModelInstaller.GetStatusAsync(string! modelId, bool verifyContent = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelStatus!>
 ContextIndex.Engine.Models.ModelInstaller.InstallAsync(string! modelId, ContextIndex.Engine.Models.IModelSource! source, System.IProgress<ContextIndex.Engine.Models.ModelInstallProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult!>
 ContextIndex.Engine.Models.ModelInstaller.InstallFromDirectoryAsync(string! folder, ContextIndex.Engine.Models.ModelManifest! manifest, System.IProgress<ContextIndex.Engine.Models.ModelInstallProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult!>
+ContextIndex.Engine.Models.ModelInstaller.AdoptVerifiedInPlaceAsync(ContextIndex.Engine.Models.ModelManifest! manifest, string! folder, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult!>
 ContextIndex.Engine.Models.ModelInstaller.OpenModelAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Embeddings.ModelFolderLease?>
 ContextIndex.Engine.Models.ModelInstallerOptions
 ContextIndex.Engine.Models.ModelInstallerOptions.<Clone>$() -> ContextIndex.Engine.Models.ModelInstallerOptions!
@@ -413,6 +414,8 @@ ContextIndex.Engine.Models.HuggingFaceModelFile.Path.init -> void
 ContextIndex.Engine.Models.HuggingFaceModelFile.SizeBytes.get -> long?
 ContextIndex.Engine.Models.HuggingFaceModelFile.SizeBytes.init -> void
 ContextIndex.Engine.Models.HuggingFaceModelHit
+ContextIndex.Engine.Models.HuggingFaceModelHit.HasVision.get -> bool
+ContextIndex.Engine.Models.HuggingFaceModelHit.HasVision.init -> void
 ContextIndex.Engine.Models.HuggingFaceModelHit.<Clone>$() -> ContextIndex.Engine.Models.HuggingFaceModelHit!
 ContextIndex.Engine.Models.HuggingFaceModelHit.Architecture.get -> string?
 ContextIndex.Engine.Models.HuggingFaceModelHit.Architecture.init -> void

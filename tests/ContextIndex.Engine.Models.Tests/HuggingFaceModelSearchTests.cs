@@ -48,6 +48,59 @@ public sealed class HuggingFaceModelSearchTests
         Assert.Equal(5, hit.Files.Count);
         Assert.Equal([new HuggingFaceModelFile("Model-Q4_K_M.gguf", null), new HuggingFaceModelFile("Model.i1-IQ2_M.gguf", 123)], hit.Files.Take(2));
         Assert.Empty(hit.Precisions);
+        Assert.True(hit.HasVision);
+    }
+
+    // Four entries of answers of huggingface.co in 2026-12 to a chat search, with fewer files and tags and without the chat templates. The
+    // "config" is as it came: the repositories of these models have a vision_config in config.json, the answer never has it.
+    private const string VisionAnswer = """
+        [{"id":"ggml-org/Qwen2.5-VL-3B-Instruct-GGUF","config":{},"downloads":845494,
+          "gguf":{"total":3085938688,"architecture":"qwen2vl","context_length":128000,"totalFileSize":6178315264},
+          "tags":["gguf","base_model:Qwen/Qwen2.5-VL-3B-Instruct","license:apache-2.0"],
+          "siblings":[{"rfilename":"Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf"},{"rfilename":"mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf"},
+                      {"rfilename":"mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf"}]},
+         {"id":"unsloth/gemma-3-4b-it-GGUF","config":{"architectures":["Gemma3ForConditionalGeneration"],"model_type":"gemma3"},"downloads":209384,
+          "gguf":{"total":3880263168,"architecture":"gemma3","context_length":131072,"totalFileSize":7767803520},
+          "tags":["transformers","gguf","gemma3","image-text-to-text"],"pipeline_tag":"image-text-to-text",
+          "siblings":[{"rfilename":"gemma-3-4b-it-Q4_K_M.gguf"},{"rfilename":"mmproj-BF16.gguf"},{"rfilename":"mmproj-F16.gguf"}]},
+         {"id":"unsloth/gemma-3n-E2B-it-GGUF","config":{},"downloads":62018,
+          "gguf":{"total":4455632480,"architecture":"gemma3n","context_length":32768,"totalFileSize":8918846560},
+          "tags":["transformers","gguf","gemma3","unsloth"],"pipeline_tag":"image-text-to-text",
+          "siblings":[{"rfilename":"gemma-3n-E2B-it-Q4_K_M.gguf"},{"rfilename":"gemma-3n-E2B-it-Q8_0.gguf"}]},
+         {"id":"lmstudio-community/gemma-3-1b-it-GGUF","config":{},"downloads":198352,
+          "gguf":{"total":999885952,"architecture":"gemma3","context_length":32768,"totalFileSize":751575552},
+          "tags":["gguf","text-generation","base_model:google/gemma-3-1b-it"],"pipeline_tag":"text-generation",
+          "siblings":[{"rfilename":"gemma-3-1b-it-Q4_K_M.gguf"},{"rfilename":"gemma-3-1b-it-Q8_0.gguf"}]}]
+        """;
+
+    [Fact]
+    public async Task A_model_reads_images_when_the_repository_has_a_projector()
+    {
+        _hub.Answer = _ => VisionAnswer;
+
+        var hits = await Client().SearchModelsAsync("x", HuggingFaceModelKind.Chat, cancellationToken: Ct);
+
+        Assert.Equal(
+            [("ggml-org/Qwen2.5-VL-3B-Instruct-GGUF", true), ("unsloth/gemma-3-4b-it-GGUF", true),
+             ("unsloth/gemma-3n-E2B-it-GGUF", false), ("lmstudio-community/gemma-3-1b-it-GGUF", false)],
+            hits.Select(hit => (hit.Id, hit.HasVision)));
+        // The tag of the owner says images, without a projector the GGUF files cannot read them.
+        Assert.Equal("image-text-to-text", hits[2].PipelineTag);
+    }
+
+    [Theory]
+    [InlineData("Model.mmproj-Q8_0.gguf", true)]
+    [InlineData("sub/Model-MMPROJ.GGUF", true)]
+    [InlineData("mmproj/Model-Q4_K_M.gguf", false)]
+    [InlineData("Old_Support/mmproj-F16.gguf_file", false)]
+    [InlineData("mmproj.json", false)]
+    public async Task A_projector_is_a_gguf_file_with_that_name(string file, bool expected)
+    {
+        _hub.Answer = _ => $$"""[{ "id": "owner/name", "siblings": [{ "rfilename": "{{file}}" }] }]""";
+
+        var hit = Assert.Single(await Client().SearchModelsAsync("x", HuggingFaceModelKind.Chat, cancellationToken: Ct));
+
+        Assert.Equal(expected, hit.HasVision);
     }
 
     [Fact]
@@ -108,6 +161,7 @@ public sealed class HuggingFaceModelSearchTests
             Assert.Empty(hit.Files);
             Assert.Empty(hit.Tags);
             Assert.Empty(hit.Quantizations);
+            Assert.False(hit.HasVision);
         });
     }
 

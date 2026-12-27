@@ -1849,6 +1849,32 @@ leaves the folder, or a checksum that is no SHA-256, fails with `EmbeddingModelI
 the shared folder is proof against a program that changes both a model and its `model.json`. An installer of your own that replaces models
 while others load them must hold `.locks/use/<id>.lock` alone, as the engine's does; otherwise only the open files protect a load, and only on Windows.
 
+**Lock files, for other programs.** A program that uses or deletes models in a shared folder without this installer takes part in one lock
+file per model:
+
+```
+<models folder>/.locks/use/<model id in lower case>.lock
+```
+
+The file is empty; only the lock on it counts. Do not delete or rename it: on Linux and macOS two processes could then each hold a lock of the
+same name. The operating system frees the lock of a process that dies, so there are no stale locks.
+
+| You want to | Open the file (create it when missing) | Windows (`CreateFile`) | Linux, macOS | It fails when |
+|---|---|---|---|---|
+| use a model, as `OpenModelAsync` and `FolderModelSource` do | `FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read` | `GENERIC_READ`, `FILE_SHARE_READ`, `OPEN_ALWAYS` | `flock(LOCK_SH \| LOCK_NB)` | somebody replaces or removes it: wait and try again |
+| replace or delete a model, as the installer does | `FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None` | `GENERIC_READ \| GENERIC_WRITE`, share mode 0, `OPEN_ALWAYS` | `flock(LOCK_EX \| LOCK_NB)` | somebody uses it: leave the model |
+
+Keep the file open as long as you use or change the model. On Linux and macOS the lock is advisory and works only between programs that take
+it, including .NET programs, unless .NET file locking is switched off.
+
+The engine creates the folder `.locks/use` with its first installation or removal, not when it adopts or opens a model. Without the folder, or
+without write access, a lease holds no lock and only its open files protect the model, which keeps others out on Windows only. So create
+`.locks/use` yourself before anyone opens a model that was not installed by the engine. A model adopted from another models folder is locked
+in both: under its id in `ModelsFolder`, and under its folder name in the `.locks/use` of the other one, when that exists.
+
+`.locks/<id>.lock` beside it is held alone during an installation, and `<id>.lock` in `ReferencesFolder` while the record of an adopted model
+is written. Neither says that a model is in use.
+
 **Listing and removing.** `ListModelsAsync` returns every model with a readable record: who installed it and whether it is `Adopted`, that is
 copied into the folder by hand or by another program and taken over. `RemoveAsync` deletes a model and its partial download. It asks
 `ConfirmReplaceAsync` for files this application did not install, adopted ones included, and fails with `ModelInUse` while the model is open or
@@ -1864,13 +1890,19 @@ else is read and compared again and then recorded, so a replaced file and a file
 was set back. This is no protection against an attacker: who can write into the folder can also change the record, or set the change time of
 NTFS with system calls. Leave it `true` when somebody untrusted can write there.
 
+An application that compared its own files with their checksums itself, for example while it downloaded them, records them without a second
+read with `AdoptVerifiedInPlaceAsync(manifest, folder)`: it compares only names and sizes and notes the identity of each file, so with
+`VerifyContentOnOpen = false` not even the first load reads them. The application vouches for the content: call it right after the check, when
+the files are in their final place.
+
 **Models that are there already.** `ListModelsAsync` lists models with a record. `ListUnrecordedModelsAsync` lists the other folders with GGUF or
 ONNX files, for example copied by hand; a folder it cannot read at that moment is left out. `VerifyAsync` returns the SHA-256 of every file of a model and compares it with the catalog or the
 record; `IdentifyFileAsync` says which catalog file a loose file is. `InstallAsync` takes over a complete folder in place without transferring it.
 `AdoptInPlaceAsync` uses a folder you must not write into: the record goes to `ModelInstallerOptions.ReferencesFolder`, the model is listed with
 `IsReference`, and `RemoveAsync` deletes only the record. The models folder can be one without write access: set `ReferencesFolder` to a
 folder of your own then, which also holds the lock of each record (`<id>.lock`); nothing is written into the models folder. Ids are lower case; capitals in an id you pass, in a folder name or in a record are
-accepted.
+accepted. Before you adopt a folder, `ModelFileCheck.IsOnnxGraphAsync` (`ContextIndex.Engine.Embeddings.Onnx`) says whether an `.onnx` file
+reads as an ONNX model, which tells a renamed or truncated file without loading it.
 
 **Partial downloads.** `PartialModelDownload.Manifest` and `Files` say what was downloaded, so that `InstallManifestAsync` can continue it
 without the catalog that started it. Installations that share a models folder set their own `PartialDownloadsFolder`. A partial file holds no
@@ -1917,7 +1949,10 @@ var small = hits.Where(hit => hit.ParameterCount < 5_000_000_000 && hit.Licence 
 A chat search is one request for GGUF models; an embedding search is three (the pipelines `feature-extraction` and `sentence-similarity`, and
 ONNX files), merged in the chosen order. Each request returns at most 100 models; there are no further pages. Filtering is the application's
 job. The search of Hugging Face names the files but not their sizes: `WeightsBytes` is what it read from one GGUF file or the safetensors files,
-and `ListFilesAsync` gives the size of each file of a chosen model.
+and `ListFilesAsync` gives the size of each file of a chosen model. `HasVision` says that the repository has an image projector (a `.gguf`
+file with `mmproj` in its name), without which a GGUF model reads no images. It does not come from `config.vision_config`: the search answer
+of Hugging Face has only a part of `config.json`, without it. A repository without a projector is `false` also when its `PipelineTag` is
+`image-text-to-text`.
 
 **Network.** Only `HuggingFaceClient` uses it, and only when it is called. It needs HTTPS and follows redirects to
 `AllowedDownloadHosts` only. The access token is sent to the base address only and appears in no message; to a base address that is not

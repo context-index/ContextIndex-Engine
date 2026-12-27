@@ -54,7 +54,35 @@ public sealed partial class ModelInstaller
     /// or the licence was not accepted. Nothing was recorded.
     /// </exception>
     public ValueTask<ModelInstallResult> AdoptInPlaceAsync(
-        ModelManifest manifest, string folder, IProgress<ModelInstallProgress>? progress = null, CancellationToken cancellationToken = default)
+        ModelManifest manifest, string folder, IProgress<ModelInstallProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        AdoptAsync(manifest, folder, verifyContent: true, progress, cancellationToken);
+
+    /// <summary>
+    /// Like <see cref="AdoptInPlaceAsync"/>, for files the caller has itself compared with the checksums of <paramref name="manifest"/>, for
+    /// example while it downloaded them: it reads no file. It compares only the names and sizes, and records the identity of each file
+    /// (volume and file id or device and inode, size, time of writing and change time) as verified.
+    /// <para><see cref="OpenModelAsync"/> trusts that record only with <see cref="ModelInstallerOptions.VerifyContentOnOpen"/> false, and only
+    /// while a file keeps its identity; with the default, true, it computes every checksum before every load anyway. A file on a system that
+    /// does not tell these values is read at the first load.</para>
+    /// <para>The caller vouches for the content: a wrong or changed file is recorded as verified and is loaded without a check. So call this
+    /// when the files are in their final place, right after checking them, and while nobody else can write them.
+    /// <see cref="VerifyAsync"/> still reads every file.</para>
+    /// </summary>
+    /// <param name="manifest">The files the folder must have. It must not contradict the catalog.</param>
+    /// <param name="folder">The folder with the files at their <see cref="ModelFile.Path"/>. It can have other files.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns><see cref="ModelInstallResult.Folder"/> is <paramref name="folder"/>.</returns>
+    /// <exception cref="ModelException">
+    /// A file is missing (<see cref="EngineMessageCodes.ModelFileMissing"/>) or has another size
+    /// (<see cref="EngineMessageCodes.ModelFileCorrupt"/>, or <see cref="EngineMessageCodes.ModelFileNotGguf"/> for a <c>.gguf</c> file that
+    /// is none), or the licence was not accepted. Nothing was recorded.
+    /// </exception>
+    public ValueTask<ModelInstallResult> AdoptVerifiedInPlaceAsync(
+        ModelManifest manifest, string folder, CancellationToken cancellationToken = default) =>
+        AdoptAsync(manifest, folder, verifyContent: false, progress: null, cancellationToken);
+
+    private ValueTask<ModelInstallResult> AdoptAsync(
+        ModelManifest manifest, string folder, bool verifyContent, IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
@@ -82,7 +110,7 @@ public sealed partial class ModelInstaller
                             stamps[file.Path] = stamp;
                         }
                         var before = done;
-                        if (!await IsIntactAsync(full, file, verifyContent: true, cancellationToken, read => run.Report(ModelInstallStep.Checking, before + read)))
+                        if (!await IsIntactAsync(full, file, verifyContent, cancellationToken, read => run.Report(ModelInstallStep.Checking, before + read)))
                         {
                             throw ModelException.OfFile(ChangedFileCode(full, file.Path), file);
                         }

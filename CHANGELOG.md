@@ -14,6 +14,11 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- `HuggingFaceModelHit.HasVision`: a search says whether a repository has an image projector.
+- `ModelInstaller.AdoptVerifiedInPlaceAsync` adopts files the application has compared with their checksums itself, without reading them again.
+- The lock file of a model in use, `.locks/use/<id>.lock`, is a documented contract that other programs can take part in (`docs/PACKAGES.md`,
+  "Models").
+- `ModelFileCheck.IsOnnxGraphAsync` says whether a file reads as an ONNX model, for example before it is adopted.
 - `ModelInstaller.ListUnrecordedModelsAsync` leaves out a model folder it cannot read (no access, or in use) instead of failing the whole list
   with `ModelFolderAccessFailed`.
 - `ModelInstaller.AdoptInPlaceAsync` works when the models folder has no write access, and writes no lock file into it any more: the lock of a

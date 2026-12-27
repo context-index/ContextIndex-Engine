@@ -40,6 +40,61 @@ public sealed class ModelFileCheckTests : IDisposable
         Assert.Equal(ModelFileCheckResult.Missing, await CheckAsync(Record("sub/model.onnx")));
     }
 
+    private async Task<bool> IsGraphAsync(string path) => await ModelFileCheck.IsOnnxGraphAsync(path, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task A_real_onnx_model_reads_as_a_graph_with_or_without_its_weights()
+    {
+        using var model = new TestModel();
+        var withoutWeights = Path.Combine(model.Folder, "external.onnx");
+        File.WriteAllBytes(withoutWeights, model.GraphWithoutWeights());
+
+        Assert.True(await IsGraphAsync(Path.Combine(model.Folder, "model.onnx")));
+        Assert.True(await IsGraphAsync(withoutWeights));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<!DOCTYPE html><html><body>Not found</body></html>")]
+    [InlineData("version https://git-lfs.github.com/spec/v1\noid sha256:0000\nsize 90387630\n")]
+    [InlineData("{\"version\":\"1.0\"}")]
+    [InlineData("GGUF\u0003\0\0\0")]
+    [InlineData("PK\u0003\u0004\u0014\0")]
+    public async Task A_renamed_file_of_another_format_is_no_graph(string content)
+    {
+        var path = Path.Combine(_folder, "renamed.onnx");
+        File.WriteAllText(path, content);
+
+        Assert.False(await IsGraphAsync(path));
+    }
+
+    [Fact]
+    public async Task A_truncated_or_overwritten_model_is_no_graph()
+    {
+        using var model = new TestModel();
+        var path = Path.Combine(model.Folder, "model.onnx");
+        var bytes = File.ReadAllBytes(path);
+        var damaged = Path.Combine(model.Folder, "damaged.onnx");
+        foreach (var length in new[] { 1, bytes.Length / 2, bytes.Length - 1 })
+        {
+            File.WriteAllBytes(damaged, bytes[..length]);
+            Assert.False(await IsGraphAsync(damaged), $"the first {length} bytes");
+        }
+        // The size is right, the start is lost.
+        var overwritten = (byte[])bytes.Clone();
+        overwritten.AsSpan(0, 64).Fill(0xFF);
+        File.WriteAllBytes(damaged, overwritten);
+        Assert.False(await IsGraphAsync(damaged));
+    }
+
+    [Fact]
+    public async Task No_file_and_a_cancelled_check_are_not_an_answer()
+    {
+        await Assert.ThrowsAsync<FileNotFoundException>(() => IsGraphAsync(Path.Combine(_folder, "other.onnx")));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            async () => await ModelFileCheck.IsOnnxGraphAsync(Path.Combine(_folder, "model.onnx"), new CancellationToken(canceled: true)));
+    }
+
     [Theory]
     [InlineData("../model.onnx", null, 5)]
     [InlineData("/model.onnx", null, 5)]

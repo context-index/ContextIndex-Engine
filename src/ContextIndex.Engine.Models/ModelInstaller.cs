@@ -137,7 +137,23 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
     /// <item>An installation that would replace the model, and <see cref="RemoveAsync"/>, wait for a while and then fail with
     /// <see cref="EngineMessageCodes.ModelInUse"/>. Do not call them from code that holds the lease of the same model.</item>
     /// </list>
-    /// With <see cref="ModelInstallerOptions.VerifyContentOnOpen"/> false, files that are still the ones that were verified are not read.
+    /// With <see cref="ModelInstallerOptions.VerifyContentOnOpen"/> false, files that are still the ones that were verified are not read
+    /// (<see cref="AdoptVerifiedInPlaceAsync"/> records files the caller verified itself).
+    /// <para><b>The lock files, for other programs that share the folder.</b> While a model is open, the lease holds
+    /// <c>&lt;models folder&gt;/.locks/use/&lt;id&gt;.lock</c> shared; the installer holds it alone while it replaces or removes the model.
+    /// <c>&lt;id&gt;</c> is the model id in lower case. The file is empty, only the lock on it counts; never delete or rename it. The lock is
+    /// that of .NET: on Windows the share mode of the open handle, on Linux and macOS an advisory <c>flock</c>, which .NET takes unless its
+    /// file locking is switched off.</para>
+    /// <list type="bullet">
+    /// <item>To use a model, so that nobody replaces or removes it: open the file, creating it when missing, for reading with
+    /// <see cref="FileShare.Read"/> (<c>flock</c> with <c>LOCK_SH</c>) and keep it open.</item>
+    /// <item>To replace or delete a model: open it for reading and writing with <see cref="FileShare.None"/> (<c>LOCK_EX</c>). When that
+    /// fails, somebody uses the model. Keep it open until you are done.</item>
+    /// </list>
+    /// <para>A lease creates the lock file but not the folder <c>.locks/use</c>: an installation creates it, an adoption does not. Without
+    /// the folder, or where the process may not write, the lease holds no lock and only its open files protect the model, which keeps others
+    /// out on Windows only. So a program that shares the folder creates <c>.locks/use</c> before anyone opens a model. For a model adopted
+    /// from another models folder, the lease holds the lock of that folder as well, when it has <c>.locks/use</c>.</para>
     /// </summary>
     /// <returns>Null when the model is not installed or cannot be used (<see cref="GetStatusAsync"/> says why).</returns>
     /// <exception cref="ModelException">

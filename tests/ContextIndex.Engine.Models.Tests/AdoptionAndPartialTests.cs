@@ -10,6 +10,66 @@ namespace ContextIndex.Engine.Models.Tests;
 /// <summary>Models that were not put there by the installer, partial downloads and what is checked before a model is replaced.</summary>
 public sealed class AdoptionAndPartialTests : ModelFixture
 {
+    [Fact]
+    public async Task Files_the_application_verified_are_adopted_and_opened_without_reading_them()
+    {
+        // Same sizes, other content: only a check of the content could tell, so this shows that nothing is read.
+        var folder = Path.Combine(Root, "own");
+        CopyFolder(SourceFolder, folder);
+        var weights = Path.Combine(folder, "model.onnx");
+        File.WriteAllBytes(weights, new byte[Weights.Length]);
+        var trusting = await OpenAsync(Options() with { VerifyContentOnOpen = false });
+
+        var adopted = await trusting.AdoptVerifiedInPlaceAsync(Model, folder, Ct);
+
+        Assert.Equal((folder, false), (adopted.Folder, adopted.AlreadyInstalled));
+        using (var lease = await trusting.OpenModelAsync(Id, Ct))
+        {
+            Assert.Equal(folder, lease!.Folder);
+        }
+        // The default compares every checksum before every load, whatever was recorded.
+        var checking = await OpenAsync();
+        var refused = await Assert.ThrowsAsync<ModelException>(async () => await checking.OpenModelAsync(Id, Ct));
+        Assert.Equal(EngineMessageCodes.ModelFileCorrupt, refused.ErrorCode);
+        Assert.False((await checking.VerifyAsync(Id, Ct))!.IsValid);
+    }
+
+    [Fact]
+    public async Task A_verified_file_that_changes_afterwards_is_read_again()
+    {
+        var installer = await OpenAsync(Options() with { VerifyContentOnOpen = false });
+        await installer.AdoptVerifiedInPlaceAsync(Model, SourceFolder, Ct);
+        var weights = Path.Combine(SourceFolder, "model.onnx");
+        await Task.Delay(50, Ct); // A file system with a coarse clock must give the write another time.
+        File.WriteAllBytes(weights, new byte[Weights.Length]);
+        File.SetLastWriteTimeUtc(weights, DateTime.UtcNow.AddMinutes(1));
+
+        var refused = await Assert.ThrowsAsync<ModelException>(async () => await installer.OpenModelAsync(Id, Ct));
+
+        Assert.Equal(EngineMessageCodes.ModelFileCorrupt, refused.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(false, EngineMessageCodes.ModelFileMissing)]
+    [InlineData(true, EngineMessageCodes.ModelFileCorrupt)]
+    public async Task A_file_that_is_missing_or_has_another_size_is_not_adopted_as_verified(bool shorter, string code)
+    {
+        var weights = Path.Combine(SourceFolder, "model.onnx");
+        if (shorter)
+        {
+            File.WriteAllBytes(weights, Weights[..^1]);
+        }
+        else
+        {
+            File.Delete(weights);
+        }
+        var installer = await OpenAsync();
+
+        await FailsAsync(code, () => installer.AdoptVerifiedInPlaceAsync(Model, SourceFolder, Ct));
+
+        Assert.Empty(await installer.ListModelsAsync(Ct));
+    }
+
     private string Shared => Path.Combine(Root, "shared", Id);
 
     private ValueTask<ModelInstallResult> InstallAsync(ModelInstaller installer, IModelSource? source = null) =>

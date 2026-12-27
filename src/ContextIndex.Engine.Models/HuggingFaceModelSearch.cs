@@ -85,6 +85,14 @@ public sealed record HuggingFaceModelHit
     /// <summary>The files.</summary>
     public IReadOnlyList<HuggingFaceModelFile> Files { get; init; } = [];
 
+    /// <summary>
+    /// The repository has an image projector: a <c>.gguf</c> file among <see cref="Files"/> with <c>mmproj</c> in its name, which a GGUF model
+    /// needs to read images. False says that the repository has none, not that the model it was made from cannot read images:
+    /// <see cref="PipelineTag"/> <c>image-text-to-text</c> says what the owner states. The search answer of huggingface.co has only a part of
+    /// <c>config.json</c>, without <c>vision_config</c>, so that is not used.
+    /// </summary>
+    public bool HasVision { get; init; }
+
     /// <summary>The architecture the GGUF metadata or <c>config.json</c> names, for example <c>qwen3</c> or <c>bert</c>.</summary>
     public string? Architecture { get; init; }
 
@@ -238,6 +246,7 @@ public sealed partial class HuggingFaceClient
             Quantizations = [.. files.Select(file => ReadQuantization(file.Path)).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
             Precisions = precisions,
             Files = files,
+            HasVision = files.Any(file => IsImageProjector(file.Path)),
             Architecture = Text(gguf, "architecture") ?? Text(Member(model, "config"), "model_type"),
             ContextTokens = Count(gguf, "context_length"),
             RequiresAccess = NeedsAccess(model),
@@ -261,11 +270,16 @@ public sealed partial class HuggingFaceClient
                 : null)
             .OfType<HuggingFaceModelFile>()];
 
+    // The name of llama.cpp for a projector, "mmproj-model-f16.gguf" or "model.mmproj-Q8_0.gguf"; a folder of that name does not count.
+    private static bool IsImageProjector(string path) =>
+        path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
+        && path[(path.LastIndexOf('/') + 1)..].Contains("mmproj", StringComparison.OrdinalIgnoreCase);
+
     private static string? ReadQuantization(string path)
     {
         var name = path[(path.LastIndexOf('/') + 1)..];
         var match = name.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
-            ? name.Contains("mmproj", StringComparison.OrdinalIgnoreCase) ? Match.Empty : GgufQuantization().Match(name)
+            ? IsImageProjector(name) ? Match.Empty : GgufQuantization().Match(name)
             : name.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase) ? OnnxQuantization().Match(name) : Match.Empty;
         return match.Success ? match.Groups[1].Value.ToUpperInvariant() : null;
     }

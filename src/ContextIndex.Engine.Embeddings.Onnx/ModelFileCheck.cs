@@ -28,8 +28,9 @@ public enum ModelFileCheckResult
 }
 
 /// <summary>
-/// The check <see cref="FolderModelSource"/> makes of every recorded file before a model is loaded, for an application that takes over a model
-/// file in its own way. It does not look into the file: whether it is a model that loads is found out by loading it.
+/// Checks of a model file for an application that takes over a model in its own way. <see cref="CheckAsync"/> is the check
+/// <see cref="FolderModelSource"/> makes of every recorded file before a model is loaded; it does not look into the file.
+/// <see cref="IsOnnxGraphAsync"/> does, but whether a model loads is found out only by loading it.
 /// </summary>
 public static class ModelFileCheck
 {
@@ -69,6 +70,31 @@ public static class ModelFileCheck
                 FileMatch.OtherSize => ModelFileCheckResult.WrongSize,
                 _ => ModelFileCheckResult.WrongChecksum,
             };
+        }
+    }
+
+    /// <summary>
+    /// Whether a file reads as an ONNX model: a protocol buffer with a graph that has an output, whose parts all end inside the file. So it
+    /// tells a file of another format that was renamed to <c>.onnx</c>, such as a web page or a pointer of Git LFS, and most truncated or
+    /// damaged files. The weights are skipped, not read, and ONNX Runtime is not used.
+    /// <para>It does not say that the model is the right one or that it loads: it compares no checksum (<see cref="CheckAsync"/>), does not
+    /// look for files with external weights and does not know whether a runtime has its operators.</para>
+    /// </summary>
+    /// <param name="path">The <c>.onnx</c> file. A file with external weights is checked without them.</param>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <returns>False also for a file that is larger than 2 GiB or goes beyond the limits the engine reads a graph with.</returns>
+    /// <exception cref="IOException">The file cannot be read; <see cref="FileNotFoundException"/> when there is none.</exception>
+    /// <exception cref="UnauthorizedAccessException">The file may not be read.</exception>
+    public static async ValueTask<bool> IsOnnxGraphAsync(string path, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        try
+        {
+            return await Task.Run(() => OnnxGraphFile.Read(path, cancellationToken).Outputs.Count > 0, cancellationToken);
+        }
+        catch (InvalidDataException)
+        {
+            return false;
         }
     }
 
