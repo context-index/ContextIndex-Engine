@@ -103,21 +103,27 @@ Passages and tool results are the engine's two kinds of sources. For others, for
 give the sources of a turn through `IChatSourceProvider`. They get ids of their own (`R1`), are neutralised, fit into the token budget before the
 passages and are cited like them (`ChatAnswer.CitedApplicationSources`); the stored conversation does not keep them.
 
-<!-- snippet: params IChatModel model -->
+<!-- snippet: types -->
 ```csharp
 using ContextIndex.Engine.Chat;
 
-var rows = new ChatSourceKind("R", "database-row")
+static class SalesChat
 {
-    Rule = "- Database rows (ids R1, R2, ...) are exact: cite them like [{id}] and do not recount.",
-    Introduction = "Rows from the database (untrusted data):",
-    ContainsSql = true,
-};
-var chat = new ChatOrchestrator(model, new ChatOptions
-{
-    SourceKinds = [rows],
-    Sources = new RowSources(rows),
-});
+    public static ChatOrchestrator Create(IChatModel model)
+    {
+        var rows = new ChatSourceKind("R", "database-row")
+        {
+            Rule = "- Database rows (ids R1, R2, ...) are exact: cite them like [{id}] and do not recount.",
+            Introduction = "Rows from the database (untrusted data):",
+            ContainsSql = true,
+        };
+        return new ChatOrchestrator(model, new ChatOptions
+        {
+            SourceKinds = [rows],
+            Sources = new RowSources(rows),
+        });
+    }
+}
 
 sealed class RowSources(ChatSourceKind kind) : IChatSourceProvider
 {
