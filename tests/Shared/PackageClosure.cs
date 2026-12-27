@@ -69,9 +69,12 @@ public static partial class PackageClosure
     /// <summary>The meta-package: no code, only dependencies on other packages. It is the one package that references packages for others to use.</summary>
     public const string StarterPackage = "ContextIndex.Engine.Starter";
 
-    /// <summary>The packages that must not reference <paramref name="package"/>: every package but itself and the meta-package.</summary>
+    /// <summary>The MSBuild SDK of the native files: no assembly of its own, no reference to any package, nothing that could reference another package.</summary>
+    public const string NativesSdkPackage = "ContextIndex.Engine.Natives.Sdk";
+
+    /// <summary>The packages that must not reference <paramref name="package"/>: every package but itself, the meta-package and the SDK package.</summary>
     public static IReadOnlyList<string> OtherPackages(string package) =>
-        [.. SourceProjects().Where(project => project != package && project != StarterPackage)];
+        [.. SourceProjects().Where(project => project != package && project != StarterPackage && project != NativesSdkPackage)];
 
     /// <summary>The closure of a project under <c>src/</c>.</summary>
     public static PackageClosureResult Closure(string projectName)

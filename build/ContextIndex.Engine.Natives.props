@@ -16,8 +16,11 @@
         </PropertyGroup>
         <Import Project="path\to\ContextIndex\build\ContextIndex.Engine.Natives.props" />
 
-    It adds PackageReference items, so it must be imported by the project file (or a Directory.Build.props), not from a package: NuGet reads
-    package references before it unpacks any package. docs/PACKAGES.md ("Native files: choosing them for a platform") has the full table.
+    It adds PackageReference items, so it cannot be a build/<id>.props of a package: NuGet restore ignores the build files of the packages it
+    restores, and a reference added there is never restored. An application that has only NuGet packages gets this file inside the MSBuild
+    SDK package ContextIndex.Engine.Natives.Sdk (packed as Sdk/ContextIndex.Engine.Natives.props, imported by its Sdk.targets), with the same
+    two settings; an application with the repository imports it by path as above. docs/PACKAGES.md ("Native files: choosing them for a
+    platform") has the full table.
 
     ContextIndexOnnx   What ONNX Runtime runs on. Empty or None: no ONNX native file (default).
                          Cpu       Microsoft.ML.OnnxRuntime, every operating system.
