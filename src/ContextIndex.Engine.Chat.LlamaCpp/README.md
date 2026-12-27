@@ -46,6 +46,20 @@ With `GpuLayers = LlamaCppModelOptions.AllGpuLayers` the model runs on a graphic
 `GpuFallback = LlamaCppGpuFallback.NextGpu` moves it to the next device when that one fails, and `model.Status` says where it runs, with how many layers
 and how much memory.
 
+Several models at once, or copies of one, share the memory of the GPU in a pool. It loads them when they are asked and unloads the ones used longest ago
+when another one needs the memory:
+
+<!-- snippet: params string path, string otherPath -->
+```csharp
+using ContextIndex.Engine.Chat.LlamaCpp;
+
+await using var pool = new LlamaCppModelPool();
+var options = new LlamaCppModelOptions(path) { GpuLayers = LlamaCppModelOptions.AllGpuLayers };
+var first = await pool.AddAsync(new LlamaCppPooledModelOptions(options) { Replicas = 2 });
+var second = await pool.AddAsync(new LlamaCppPooledModelOptions(options with { ModelPath = otherPath }));
+// Each one is an IChatModel.
+```
+
 Models whose chat template writes tool calls as JSON between `<tool_call>` marks (Qwen 2.5, Qwen 3, Granite 4.0) can ask for the tools of your
 application: `model.Info.SupportsTools`. A grammar keeps their calls to the offered names and argument types, and `ChatOrchestrator` runs none without
 your approval.

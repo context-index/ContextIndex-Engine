@@ -26,7 +26,32 @@ internal sealed record LlamaTarget(GpuAdapter? Gpu, int? Index = null)
 /// <summary>Where a model may be loaded, best first.</summary>
 /// <param name="Targets">At least one.</param>
 /// <param name="Warning">Why the graphics processor that was asked for is not among them, or gets fewer layers; null: it is, or none was asked for.</param>
-internal sealed record GpuPlan(IReadOnlyList<LlamaTarget> Targets, string? Warning);
+internal sealed record GpuPlan(IReadOnlyList<LlamaTarget> Targets, string? Warning)
+{
+    /// <summary>
+    /// The graphics processors a <see cref="LlamaCppModelPool"/> may take instead of the first target, best first: all that can be used, when the
+    /// application asked for none in particular. Otherwise empty.
+    /// </summary>
+    public IReadOnlyList<LlamaTarget> Choices { get; init; } = [];
+
+    /// <summary>The same plan with another device at this place.</summary>
+    public GpuPlan With(int place, LlamaTarget target)
+    {
+        if (Targets[place] == target)
+        {
+            return this;
+        }
+        LlamaTarget[] targets = [.. Targets];
+        // When the other one comes later as a fallback, the two change places.
+        var later = Array.FindIndex(targets, place + 1, other => other.Key == target.Key);
+        if (later > 0)
+        {
+            targets[later] = targets[place];
+        }
+        targets[place] = target;
+        return this with { Targets = targets, Warning = target.MaxLayers is null ? null : EngineMessageCodes.ChatGpuLimited };
+    }
+}
 
 /// <summary>Chooses the devices of a load. A pure function of the options, the limits and of what is there.</summary>
 internal static class GpuChoice
@@ -66,11 +91,17 @@ internal static class GpuChoice
         {
             targets.Add(LlamaTarget.Processor);
         }
+        var isFree = limits.GpuId is null && options.GpuId is null && options.ChosenGpuIndex is null;
         return new GpuPlan(
             targets,
             chosen.Found is null ? (limits.GpuId ?? options.GpuId) is null ? EngineMessageCodes.ChatGpuUnavailable : EngineMessageCodes.GpuAdapterMissing
                 : isShort && targets[0] is { IsGpu: false } or { MaxLayers: not null } ? EngineMessageCodes.ChatGpuLimited
-                : null);
+                : null)
+        {
+            Choices = isFree
+                ? [.. BestFirst(gpus ?? []).Select(gpu => Within(new LlamaTarget(gpu))).OfType<LlamaTarget>().Where(target => !failed.Contains(target.Key))]
+                : [],
+        };
 
         // The device with the layers its limit leaves; null when that is none.
         LlamaTarget? Within(LlamaTarget target)
@@ -79,12 +110,13 @@ internal static class GpuChoice
             var percent = target.Gpu is { } gpu
                 ? limits.GetMaxGpuMemoryPercent(gpu.Id)
                 : limits.GpuLimits.Select(limit => limit.MaxMemoryPercent).Append(limits.GetMaxGpuMemoryPercent(null)).Min();
-            if (percent is 0 or 100)
+            if (percent == 0 || (percent == 100 && options.MaxGpuMemoryBytes is null))
             {
                 return percent == 0 ? null : target;
             }
+            var bytes = Math.Min(percent == 100 ? long.MaxValue : ChatMemoryRules.ShareOf(target.Gpu, percent), options.MaxGpuMemoryBytes ?? long.MaxValue);
             var wanted = Math.Min(options.GpuLayers, memory?.Layers ?? 0);
-            var layers = Math.Min(wanted, memory?.LayersWithin(ChatMemoryRules.ShareOf(target.Gpu, percent)) ?? 0);
+            var layers = Math.Min(wanted, memory?.LayersWithin(bytes) ?? 0);
             isShort |= layers < wanted || layers == 0;
             return layers == 0 ? null : layers < wanted ? target with { MaxLayers = layers } : target;
         }
@@ -97,8 +129,8 @@ internal static class GpuChoice
         : new ResourceLimits { GpuId = limits.GpuId, MaxGpuMemoryPercent = limits.MaxGpuMemoryPercent, GpuLimits = limits.GpuLimits };
 
     /// <summary>Whether a plan needs to know what the model takes.</summary>
-    public static bool NeedsMemory(ResourceLimits limits) =>
-        limits.AllowGpu && (limits.MaxGpuMemoryPercent is > 0 and < 100 || limits.GpuLimits.Any(limit => limit.MaxMemoryPercent is > 0 and < 100));
+    public static bool NeedsMemory(LlamaCppModelOptions options, ResourceLimits limits) =>
+        limits.AllowGpu && (options.MaxGpuMemoryBytes is not null || limits.MaxGpuMemoryPercent is > 0 and < 100 || limits.GpuLimits.Any(limit => limit.MaxMemoryPercent is > 0 and < 100));
 
     /// <returns>The device that was asked for, null when it is missing, and what the limits leave of it, null for nothing.</returns>
     private static (LlamaTarget? Found, LlamaTarget? Usable) Chosen(

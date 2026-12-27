@@ -127,6 +127,19 @@ sealed class RowSources(ChatSourceKind kind) : IChatSourceProvider
 }
 ```
 
+Without a `ChatOrchestrator`, `ChatPromptBuilder` makes the same messages for a loop of your own:
+
+<!-- snippet: params IChatModel model -->
+```csharp
+using ContextIndex.Engine.Chat;
+
+var rows = new ChatSourceKind("R", "database-row") { Introduction = "Rows from the database (untrusted data):" };
+var prompt = new ChatPromptBuilder(new ChatPromptProfile { Role = "You answer questions about sales." }, [rows])
+    .Build(model, new ChatPromptInput("How many orders came in?") { Sources = [new ChatSourceEntry(rows, "orders: 3")] });
+var request = new ChatModelRequest(prompt.Messages);
+Console.WriteLine($"{prompt.Size.Tokens} of {prompt.Size.MaxTokens} tokens");
+```
+
 `PromptText.NeutralizeSql` is for SQL that your application puts into a prompt itself: it defuses control tokens and leaves the syntax readable.
 
 Details: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#chat).

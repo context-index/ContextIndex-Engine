@@ -86,6 +86,9 @@ public enum ModelUnloadReason
 
     /// <summary>The device it worked on was lost or failed, and another device takes over.</summary>
     DeviceLost,
+
+    /// <summary>Another chat model of the same pool needed its memory.</summary>
+    Evicted,
 }
 
 /// <summary>A loaded model left the memory. Carries no path, model file name or text.</summary>
