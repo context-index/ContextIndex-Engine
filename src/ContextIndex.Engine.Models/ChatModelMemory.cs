@@ -26,8 +26,8 @@ public sealed record ChatModelMemory(long WeightsBytes, long CacheBytes, long Ov
     /// layers there as fit and the others on the processor.
     /// </summary>
     /// <param name="gpu">
-    /// The graphics processor, for example from <c>LlamaCppGpus.List</c>. All its memory counts, not what is free now; an application that knows what is free
-    /// passes a copy with that number.
+    /// The graphics processor, for example from <c>LlamaCppGpus.List</c>. All its memory counts (<see cref="ChatMemoryRules.MemoryOf"/>), not what is free
+    /// now; to ask about <see cref="GpuAdapter.FreeMemoryBytes"/>, pass a copy with that number.
     /// </param>
     /// <param name="limits">The limits the model will run with (<see cref="WorkKind.Chat"/>); null: none.</param>
     /// <returns>Null: the memory of the graphics processor is not known.</returns>
@@ -40,7 +40,7 @@ public sealed record ChatModelMemory(long WeightsBytes, long CacheBytes, long Ov
         {
             return false;
         }
-        return ChatMemoryRules.MemoryOf(gpu) > 0 ? TotalBytes <= ChatMemoryRules.ShareOf(gpu, percent) : null;
+        return ChatMemoryRules.MemoryOf(gpu) > 0 ? TotalBytes <= ChatMemoryEstimate.ShareOf(gpu, percent) : null;
     }
 
     internal static long Limited(Int128 bytes) => (long)Int128.Min(long.MaxValue, bytes);

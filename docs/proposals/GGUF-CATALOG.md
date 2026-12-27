@@ -65,7 +65,7 @@ public sealed record ChatModelMemory(long WeightsBytes, long CacheBytes, long Ov
 
 The models of `ModelCatalog.BuiltInChat` have the role and the three facts, read from the headers of the pinned files on 2026-12-24.
 
-**The estimate** is the one of the loader. Both packages compile the same rules (`src/Shared/ChatMemoryRules.cs`): keys and values with 16 bits for a
+**The estimate** is the one of the loader. Both packages compile the same rules (`src/Shared/ChatMemoryEstimate.cs`): keys and values with 16 bits for a
 multiple of 256 tokens, the buffers to compute in without flash attention, and 300 MiB for the driver
 ([measured](../MEASUREMENTS.md#share-of-a-gpu)). They differ only in the weights: before the download the whole file counts, the loader leaves out the
 header and the embeddings that stay in the memory of the computer. For the four built-in models the estimate is 4 to 100 MB (Qwen3 8B: 356 MB) above

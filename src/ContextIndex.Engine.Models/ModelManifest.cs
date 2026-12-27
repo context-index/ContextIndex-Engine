@@ -165,9 +165,9 @@ public sealed record ModelManifest
         {
             return null;
         }
-        var cells = ChatMemoryRules.Cells(Math.Min(contextTokens, Chat.ContextTokens ?? int.MaxValue));
+        var cells = ChatMemoryEstimate.Cells(Math.Min(contextTokens, Chat.ContextTokens ?? int.MaxValue));
         var cache = (Int128)(2 * sizeof(short)) * pairs * size * layers * cells * parallelAnswers;
-        var overhead = ChatMemoryRules.RuntimeBytes + ChatMemoryRules.ComputeBytes(cells, vocabulary, heads, width, parallelAnswers);
+        var overhead = ChatMemoryEstimate.RuntimeBytes + ChatMemoryEstimate.ComputeBytes(cells, vocabulary, heads, width, parallelAnswers);
         var projector = FileOf(ModelFileRoles.Projector)?.SizeBytes ?? 0;
         return new ChatModelMemory(TotalBytes - projector, ChatModelMemory.Limited(cache), ChatModelMemory.Limited(overhead), projector);
     }

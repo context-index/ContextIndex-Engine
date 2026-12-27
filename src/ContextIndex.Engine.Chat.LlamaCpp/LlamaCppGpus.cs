@@ -21,7 +21,19 @@ internal enum LlamaDeviceKind
 }
 
 /// <summary>A device of llama.cpp. The name (<c>Vulkan0</c>) contains its current place.</summary>
-internal sealed record LlamaDevice(string Name, string Description, LlamaDeviceKind Kind, string? PciAddress, long MemoryBytes);
+internal sealed record LlamaDevice(string Name, string Description, LlamaDeviceKind Kind, string? PciAddress, long MemoryBytes)
+{
+    /// <summary>What of it is free now; 0: not known.</summary>
+    public long FreeMemoryBytes { get; init; }
+}
+
+/// <summary>The card <see cref="LlamaCppGpus.Choose(long, LlamaCppGpuGuard?, bool)"/> took.</summary>
+/// <param name="Gpu">The graphics processor. Its <see cref="GpuAdapter.Id"/> is for <see cref="LlamaCppModelOptions.GpuId"/>.</param>
+/// <param name="DeviceName">
+/// The name of its device in llama.cpp (<c>Vulkan0</c>), for work the application runs itself. It stands for the current place: never store it.
+/// </param>
+/// <param name="FreeMemoryBytes">What of its memory was free, as <see cref="GpuAdapter.FreeMemoryBytes"/>; null: not known.</param>
+public sealed record LlamaCppGpuChoice(GpuAdapter Gpu, string DeviceName, long? FreeMemoryBytes);
 
 /// <summary>The graphics processors llama.cpp can use on this machine.</summary>
 public static class LlamaCppGpus
@@ -82,11 +94,54 @@ public static class LlamaCppGpus
     public static IReadOnlyList<GpuAdapter> ListInstalled() => [.. GpuChoice.BestFirst(
         (OperatingSystem.IsWindows() ? DxgiAdapters.List() : OperatingSystem.IsLinux() ? FromPciBus(PciDevices) : []).Select(gpu => gpu.Adapter))];
 
-    /// <summary>The name of the device with the id for LLamaSharp, or null when it is not there.</summary>
-    internal static string? DeviceName(string id)
+    /// <summary>
+    /// The card for something that takes this much memory, for example a model the application runs itself: the first one that holds it, discrete
+    /// ones first and integrated ones last, so that a discrete card is taken before an integrated one that reports more memory. What a card holds
+    /// is <see cref="ChatMemoryRules.MemoryOf"/>: an integrated one has its own part and its part of the computer's memory together. Null: none
+    /// holds it, or the backend of the application has no graphics processors.
+    /// <para>
+    /// It looks at all the memory of a card, not at what is free, so that every part of an application gets the same card, also while a model is
+    /// loaded on it: compare <see cref="LlamaCppGpuChoice.FreeMemoryBytes"/> yourself. It loads the native library as <see cref="List(bool)"/>
+    /// does.
+    /// </para>
+    /// </summary>
+    /// <param name="estimatedBytes">What is needed on the card, more than 0, for example <c>ChatModelMemory.TotalBytes</c>.</param>
+    /// <param name="guard">Cards it remembers as failed are passed over; null: none.</param>
+    /// <param name="configureNativeLibrary">As <see cref="LlamaCppModelOptions.ConfigureNativeLibrary"/>.</param>
+    /// <exception cref="ChatFailureException"><see cref="EngineMessageCodes.ChatRuntimeMissing"/>.</exception>
+    public static LlamaCppGpuChoice? Choose(long estimatedBytes, LlamaCppGpuGuard? guard = null, bool configureNativeLibrary = true)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(estimatedBytes);
+        LlamaNative.EnsureLoaded(gpu: true, configureNativeLibrary);
         var devices = LlamaNative.Devices();
-        return DeviceName(devices, FromSystem(devices), id);
+        return Choose(estimatedBytes, devices, FromSystem(devices), OnAppleSilicon, guard);
+    }
+
+    internal static LlamaCppGpuChoice? Choose(
+        long estimatedBytes, IReadOnlyList<LlamaDevice> devices, IReadOnlyList<GpuAdapter> system, bool appleSilicon = false,
+        LlamaCppGpuGuard? guard = null)
+    {
+        var found = List(devices, system, appleSilicon);
+        var taken = GpuChoice.BestFirst(found.Select(gpu => gpu.Adapter))
+            .FirstOrDefault(gpu => ChatMemoryRules.MemoryOf(gpu) >= estimatedBytes && guard?.IsAborted(gpu.Id) != true);
+        return taken is null ? null
+            : new LlamaCppGpuChoice(taken, devices[found.First(gpu => gpu.Adapter.Id == taken.Id).Index].Name, taken.FreeMemoryBytes);
+    }
+
+    /// <summary>
+    /// The name llama.cpp and LLamaSharp give the device of a card now (<c>Vulkan0</c>), for work the application runs itself; null: the card is
+    /// not there, or the backend cannot use it. It stands for the current place: never store it. It loads the native library as
+    /// <see cref="List(bool)"/> does.
+    /// </summary>
+    /// <param name="gpuId">The <see cref="GpuAdapter.Id"/>.</param>
+    /// <param name="configureNativeLibrary">As <see cref="LlamaCppModelOptions.ConfigureNativeLibrary"/>.</param>
+    /// <exception cref="ChatFailureException"><see cref="EngineMessageCodes.ChatRuntimeMissing"/>.</exception>
+    public static string? DeviceName(string gpuId, bool configureNativeLibrary = true)
+    {
+        ArgumentNullException.ThrowIfNull(gpuId);
+        LlamaNative.EnsureLoaded(gpu: true, configureNativeLibrary);
+        var devices = LlamaNative.Devices();
+        return DeviceName(devices, FromSystem(devices), gpuId);
     }
 
     internal static string? DeviceName(IReadOnlyList<LlamaDevice> devices, IReadOnlyList<GpuAdapter> system, string id) =>
@@ -136,6 +191,7 @@ public static class LlamaCppGpus
     {
         // Metal calls every device a GPU; those of Apple's own chips share the memory of the computer.
         var integrated = device.Kind == LlamaDeviceKind.IntegratedGpu || adapter.Kind == GpuKind.Integrated || appleSilicon;
+        adapter = adapter with { FreeMemoryBytes = device.FreeMemoryBytes > 0 ? device.FreeMemoryBytes : null };
         return integrated
             ? adapter with { Kind = GpuKind.Integrated, SharedMemoryBytes = adapter.SharedMemoryBytes > 0 ? adapter.SharedMemoryBytes : device.MemoryBytes }
             : adapter with { Kind = GpuKind.Discrete, MemoryBytes = device.MemoryBytes };

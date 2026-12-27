@@ -18,10 +18,10 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 internal sealed record LlamaModelMemory(IReadOnlyList<long> LayerBytes, long OutputBytes, long ContextBytesPerLayer, long FixedBytes)
 {
     /// <summary>The prompt is read in parts of this size (<see cref="LlamaSharpBackend"/>).</summary>
-    internal const int BatchTokens = ChatMemoryRules.BatchTokens;
+    internal const int BatchTokens = ChatMemoryEstimate.BatchTokens;
 
-    /// <summary><see cref="ChatMemoryRules.RuntimeBytes"/>.</summary>
-    internal const long RuntimeBytes = ChatMemoryRules.RuntimeBytes;
+    /// <summary><see cref="ChatMemoryEstimate.RuntimeBytes"/>.</summary>
+    internal const long RuntimeBytes = ChatMemoryEstimate.RuntimeBytes;
 
     /// <summary>All layers, counted as llama.cpp does: the output is one.</summary>
     public int Layers => LayerBytes.Count + 1;
@@ -143,12 +143,12 @@ internal sealed record LlamaModelMemory(IReadOnlyList<long> LayerBytes, long Out
             output += hasOutput ? 0 : embeddings;
 
             // Of the keys and values llama.cpp keeps 16-bit numbers, for a multiple of 256 tokens.
-            var cells = ChatMemoryRules.Cells(contextTokens);
+            var cells = ChatMemoryEstimate.Cells(contextTokens);
             var pairs = NumberOr("attention.head_count_kv", heads);
             var key = NumberOr("attention.key_length", (width + heads - 1) / heads);
             var value = NumberOr("attention.value_length", (width + heads - 1) / heads);
             var context = cells * pairs * (key + value) * 2 * parallel;
-            var compute = (long)ChatMemoryRules.ComputeBytes(cells, sizes.Tokens, heads, width, parallel);
+            var compute = (long)ChatMemoryEstimate.ComputeBytes(cells, sizes.Tokens, heads, width, parallel);
             return new LlamaModelMemory(weights, output, context, RuntimeBytes + compute + projectorBytes);
         }
 

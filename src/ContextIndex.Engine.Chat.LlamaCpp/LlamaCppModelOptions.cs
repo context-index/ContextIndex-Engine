@@ -87,9 +87,25 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// What happens when the graphics processor fails: its driver was reset, it was removed, or its memory is not enough. An answer that has not
     /// passed on anything yet begins again on the other device; one that has fails with its code, and the next answer runs there. A failed graphics
     /// processor is not tried again until <see cref="LlamaCppChatModel.UnloadAsync(CancellationToken)"/> or a new
-    /// <see cref="LlamaCppChatModel"/>. A driver that ends the process cannot be caught.
+    /// <see cref="LlamaCppChatModel"/>. A driver that ends the process cannot be caught: <see cref="GpuGuard"/> remembers that for the next start.
     /// </summary>
     public LlamaCppGpuFallback GpuFallback { get; init; }
+
+    /// <summary>
+    /// Remembers across restarts the graphics processors on which the start of the model did not end well, and does not use them again: a driver
+    /// that lost the device or had not enough memory, or a process that ended before the model computed its first token there. Without a card
+    /// that was asked for, the best of the others is taken, as <see cref="LlamaCppGpus.Choose(long, LlamaCppGpuGuard?, bool)"/> does. A card that was asked for is passed over
+    /// also with <see cref="LlamaCppGpuFallback.None"/>: the model then runs on the processor, or on another card with
+    /// <see cref="LlamaCppGpuFallback.NextGpu"/>. <see cref="LlamaCppModelStatus.Warning"/> then has <see cref="EngineMessageCodes.ChatGpuFailed"/>.
+    /// <list type="bullet">
+    /// <item>A failed load counts when another device then loads the model, so that a damaged file does not count; not enough memory counts by
+    /// itself, except in a <see cref="LlamaCppModelPool"/>, where the other models can have taken it.</item>
+    /// <item>A failure after the first token is one of this run only (<see cref="GpuFallback"/>).</item>
+    /// <item>A graphics processor llama.cpp does not describe is not guarded.</item>
+    /// </list>
+    /// Null, the default: nothing is remembered.
+    /// </summary>
+    public LlamaCppGpuGuard? GpuGuard { get; init; }
 
     /// <summary>The threads of a generation; 0: half of the logical processors, or all of them up to four.</summary>
     public int Threads { get; init; }

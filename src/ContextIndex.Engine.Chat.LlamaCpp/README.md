@@ -46,6 +46,28 @@ With `GpuLayers = LlamaCppModelOptions.AllGpuLayers` the model runs on a graphic
 `GpuFallback = LlamaCppGpuFallback.NextGpu` moves it to the next device when that one fails, and `model.Status` says where it runs, with how many layers
 and how much memory.
 
+An application that runs other models on the card asks the package which one to take, so that all of them agree:
+
+<!-- snippet: params string folder, long estimatedBytes -->
+```csharp
+using ContextIndex.Engine.Chat.LlamaCpp;
+
+var guard = new LlamaCppGpuGuard(folder);              // cards whose start did not end well stay out, also after a restart
+if (LlamaCppNativeLibrary.StartGpuBuild(guard) && LlamaCppGpus.Choose(estimatedBytes, guard) is { } card)
+{
+    var options = new LlamaCppModelOptions("model.gguf")
+    {
+        GpuLayers = LlamaCppModelOptions.AllGpuLayers,
+        GpuId = card.Gpu.Id,
+        GpuFallback = LlamaCppGpuFallback.Processor,
+        GpuGuard = guard,
+    };
+    // card.DeviceName is its name in llama.cpp, card.FreeMemoryBytes what was free.
+}
+```
+
+`LlamaCppNativeLibrary.StartProcessorBuild()` starts llama.cpp without graphics processors instead, when the person turned them off.
+
 Several models at once, or copies of one, share the memory of the GPU in a pool. It loads them when they are asked and unloads the ones used longest ago
 when another one needs the memory:
 

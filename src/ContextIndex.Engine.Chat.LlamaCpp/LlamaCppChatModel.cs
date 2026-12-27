@@ -512,6 +512,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 {
                     yield break;
                 }
+                // The card has computed: its start is over.
+                loaded.EndStart(start => start.Succeeded());
                 if (piece is null)
                 {
                     break;
@@ -603,9 +605,10 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         {
             return await RunAsync(work, caller, token);
         }
-        catch (ChatFailureException failure) when (loaded.Target.IsGpu && MayRunElsewhere(failure))
+        catch (ChatFailureException failure) when (loaded.Target.IsGpu)
         {
-            if (!await GiveUpAsync(loaded, failure, starting) || attempt.HasOutput)
+            RememberAbortedStart(loaded, failure, starting);
+            if (!MayRunElsewhere(failure) || !await GiveUpAsync(loaded, failure, starting) || attempt.HasOutput)
             {
                 throw;
             }
@@ -680,14 +683,36 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private int ThreadsWithin(ResourceLimits limits) => Math.Min(_options.EffectiveThreads, limits.MaxThreads ?? int.MaxValue);
 
     /// <summary>Chooses the devices of a load. Called while <see cref="_gate"/> is held.</summary>
-    private Task<GpuPlan> PlanAsync(ResourceLimits limits, CancellationToken caller, CancellationToken token) => RunAsync(
-        () => GpuChoice.Plan(
-            _options,
-            _options.GpuLayers > 0 && limits.AllowGpu ? _backend.Gpus(_options) : [],
-            _failed.Keys,
-            limits,
-            _options.GpuLayers > 0 && GpuChoice.NeedsMemory(_options, limits) ? _backend.Memory(_options, Info.ContextTokens) : null),
-        caller, token);
+    private Task<GpuPlan> PlanAsync(ResourceLimits limits, CancellationToken caller, CancellationToken token) =>
+        RunAsync(() => Plan(limits), caller, token);
+
+    private GpuPlan Plan(ResourceLimits limits)
+    {
+        var gpus = _options.GpuLayers > 0 && limits.AllowGpu ? _backend.Gpus(_options) : [];
+        var memory = _options.GpuLayers > 0 && GpuChoice.NeedsMemory(_options, limits) ? _backend.Memory(_options, Info.ContextTokens) : null;
+        var plan = GpuChoice.Plan(_options, gpus, _failed.Keys, limits, memory);
+        if (_options.GpuGuard is not { } guard || gpus is null)
+        {
+            return plan;
+        }
+        var aborted = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var gpu in gpus)
+        {
+            if (guard.AbortCode(gpu.Id) is { } code)
+            {
+                aborted[gpu.Id] = code;
+            }
+        }
+        if (aborted.Count == 0)
+        {
+            return plan;
+        }
+        // Without a card that was asked for, the best of the others is taken, as LlamaCppGpus.Choose does.
+        var asked = limits.GpuId is not null || _options.GpuId is not null || _options.ChosenGpuIndex is not null;
+        var without = GpuChoice.Plan(
+            _options, asked ? gpus : [.. gpus.Where(gpu => !aborted.ContainsKey(gpu.Id))], [.. _failed.Keys, .. aborted.Keys], limits, memory);
+        return without with { AbortedCode = aborted.GetValueOrDefault(plan.Targets[0].Key) };
+    }
 
     /// <summary>
     /// Whether the weights, as the next answer would load them now, stay within <see cref="LlamaCppModelOptions.GpuMemory"/> beside the other resident
@@ -821,6 +846,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         GpuPlan? plan, ResourceLimits limits, List<ModelLoadMeasured> measured, CancellationToken caller, CancellationToken token)
     {
         var failedNow = new List<string>();
+        // Starts on cards whose load failed: it was the card when another device then takes the model.
+        var suspects = new List<(LlamaCppGpuStart Start, string Code)>();
+        using var forgotten = new Disposer(() => suspects.ForEach(suspect => suspect.Start.Dispose()));
         for (var attempt = 0; ; attempt++)
         {
             var started = _options.TimeProvider.GetTimestamp();
@@ -850,6 +878,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 progress.Report(0);
                 var options = target.MaxLayers is { } layers ? _options with { GpuLayers = layers } : _options;
                 ILlamaWeights weights;
+                LlamaCppGpuStart? start = null;
                 try
                 {
                     // Before the load, so that others that ask meanwhile count it too.
@@ -857,21 +886,27 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                         () =>
                         {
                             reservation ??= Reserve(target, null);
+                            // Before the native code: it can end the process.
+                            start = target.Gpu is { } gpu ? _options.GpuGuard?.Begin(gpu.Id) : null;
                             return _backend.LoadWeights(options, target, progress.Report, token);
                         },
                         caller, token);
                 }
-                catch
+                catch (Exception exception)
                 {
                     reservation?.Dispose();
+                    Suspect(start, exception, suspects);
                     throw;
                 }
+                suspects.ForEach(suspect => suspect.Start.Aborted(suspect.Code));
                 progress.Report(1);
                 var usesGpu = weights.GpuLayers > 0;
                 if (!usesGpu)
                 {
                     reservation?.Dispose();
                     reservation = null;
+                    start?.Dispose();
+                    start = null;
                 }
                 else
                 {
@@ -886,7 +921,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     GpuMemoryBytes = weights.GpuMemoryBytes,
                 };
                 measured.Add(new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Loaded, _status.LoadTime) { Devices = 1, UsesGpu = usesGpu });
-                return new LoadedModel(weights, target) { Limits = GpuChoice.Relevant(_options, limits), Reservation = reservation };
+                return new LoadedModel(weights, target, start) { Limits = GpuChoice.Relevant(_options, limits), Reservation = reservation };
             }
             catch (Exception exception) when (exception is not LlamaPoolFullException)
             {
@@ -910,9 +945,42 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         }
     }
 
+    /// <summary>What the failure of a load on a card says about the card.</summary>
+    private void Suspect(LlamaCppGpuStart? start, Exception exception, List<(LlamaCppGpuStart, string)> suspects)
+    {
+        switch ((exception as ChatFailureException)?.ErrorCode)
+        {
+            case null:
+                start?.Dispose();
+                break;
+            // In a pool the other models can have taken the memory.
+            case EngineMessageCodes.ChatModelOutOfMemory when _residency is null:
+                start?.Aborted(EngineMessageCodes.ChatModelOutOfMemory);
+                break;
+            case EngineMessageCodes.ChatModelFailed or EngineMessageCodes.ChatModelLoadFailed when start is not null:
+                suspects.Add((start, ((ChatFailureException)exception).ErrorCode));
+                break;
+            default:
+                start?.Dispose();
+                break;
+        }
+    }
+
+    /// <summary>Remembers a card that fails before it has computed the first token.</summary>
+    private void RememberAbortedStart(LoadedModel loaded, ChatFailureException failure, bool starting)
+    {
+        // Not enough memory to begin an answer beside another one, or beside other models of a pool, says nothing about the card.
+        if (failure.ErrorCode is EngineMessageCodes.ChatModelFailed or EngineMessageCodes.ChatModelLoadFailed
+            || (failure.ErrorCode == EngineMessageCodes.ChatModelOutOfMemory && _residency is null && !(starting && loaded.Users > 1)))
+        {
+            loaded.EndStart(start => start.Aborted(failure.ErrorCode));
+        }
+    }
+
     private EngineMessage? WarningOf(GpuPlan plan) =>
         _failed.Count > 0 && _options.GpuLayers > 0
             ? EngineMessage.Create(EngineMessageCodes.ChatGpuFailed, ("Error", _failed.Values.Last()))
+            : plan.AbortedCode is { } aborted ? EngineMessage.Create(EngineMessageCodes.ChatGpuFailed, ("Error", aborted))
             : plan.Warning is { } code ? new EngineMessage(code) : null;
 
     private async Task ReleaseAsync(LoadedModel loaded)
@@ -1017,9 +1085,20 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     }
 
     /// <summary>Weights in memory. The fields that change are guarded by <see cref="_gate"/>.</summary>
-    private sealed class LoadedModel(ILlamaWeights weights, LlamaTarget target)
+    private sealed class LoadedModel(ILlamaWeights weights, LlamaTarget target, LlamaCppGpuStart? start)
     {
+        private LlamaCppGpuStart? _start = start;
+
         public ILlamaWeights Weights => weights;
+
+        /// <summary>Says once how the start on the card of the weights ended.</summary>
+        public void EndStart(Action<LlamaCppGpuStart> end)
+        {
+            if (Interlocked.Exchange(ref _start, null) is { } running)
+            {
+                end(running);
+            }
+        }
 
         public LlamaTarget Target => target;
 
@@ -1038,9 +1117,16 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         /// <summary>Frees the weights and their place in the budget.</summary>
         public void Release()
         {
+            // Unloaded before the first token: that says nothing about the card.
+            EndStart(running => running.Dispose());
             weights.Dispose();
             Reservation?.Dispose();
         }
+    }
+
+    private sealed class Disposer(Action dispose) : IDisposable
+    {
+        public void Dispose() => dispose();
     }
 
     /// <summary>Passes on the progress of one load in steps of a percent. llama.cpp calls it, and no exception may go through native code.</summary>

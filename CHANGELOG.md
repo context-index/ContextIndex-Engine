@@ -14,6 +14,14 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Which card holds a model, the same answer for every part of an application (`ContextIndex.Engine.Chat.LlamaCpp`):
+  `LlamaCppGpus.Choose(estimatedBytes)` returns the card, its llama.cpp device name and its free memory, or null; a discrete card is taken before
+  an integrated one. `LlamaCppGpus.DeviceName` and `ChatMemoryRules.MemoryOf` (`Abstractions`) are public, `GpuAdapter.FreeMemoryBytes` is new.
+  `LlamaCppNativeLibrary.StartProcessorBuild` and `StartGpuBuild` load the build of llama.cpp by name. `LlamaCppGpuGuard`
+  (`LlamaCppModelOptions.GpuGuard`) remembers across restarts a card on which the start of a model did not end well.
+- Behaviour: the memory of an integrated GPU is now its own part and its shared part together (before: the shared part alone). Limits in percent,
+  `GpuMemoryBudget`, `ChatModelMemory.FitsOn` and `ComputeDevice.MemoryBytes` count it that way, so they allow a little more on such a GPU where
+  Windows states a part set aside for it.
 - Several local chat models at once (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelPool` keeps the models added to it in GPU memory within a
   `GpuMemoryBudget`, with replicas of one model and a memory budget for each (`LlamaCppPooledModelOptions`). It chooses the GPU of each replica,
   loads on demand and unloads the idle weights used longest ago when another model needs the memory; `ModelUnloaded` then has the new reason

@@ -29,7 +29,7 @@ public sealed class ComputePlacementTests
         Assert.Equal(["directml", "vulkan"], merged[0].Backends);
         // What the first list did not know comes from the second.
         Assert.Equal(1000, merged[0].MemoryBytes);
-        Assert.Equal(2000, merged[1].MemoryBytes);
+        Assert.Equal(2010, merged[1].MemoryBytes);
         Assert.Equal(("cpu", "CPU", null), (merged[2].Id, merged[2].Name, merged[2].MemoryBytes));
     }
 
@@ -43,7 +43,8 @@ public sealed class ComputePlacementTests
     [Theory]
     [InlineData(1000, "gpu-discrete")]
     [InlineData(1001, "gpu-integrated")]
-    [InlineData(2001, "cpu")]
+    [InlineData(2010, "gpu-integrated")]
+    [InlineData(2011, "cpu")]
     public void The_best_card_the_model_fits_on_is_chosen(long bytes, string expected) =>
         Assert.Equal(expected, ComputePlacements.Place(Machine, bytes).Device.Id);
 
