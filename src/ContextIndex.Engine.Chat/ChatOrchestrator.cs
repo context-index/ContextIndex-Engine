@@ -453,7 +453,8 @@ public sealed class ChatOrchestrator
     {
         var cited = _citations.Read(text);
         var sources = prompt.Sources.ToDictionary(source => source.Id, StringComparer.Ordinal);
-        var own = prompt.ApplicationSources.ToDictionary(source => source.Id, StringComparer.Ordinal);
+        // The id of a tool response is not in the prompt, so an answer cannot cite it.
+        var own = prompt.ApplicationSources.Where(source => !source.Entry.Kind.AsToolResponse).ToDictionary(source => source.Id, StringComparer.Ordinal);
         var toolResults = results.Where(result => result.SourceId is not null).ToDictionary(result => result.SourceId!, StringComparer.Ordinal);
         return new ChatAnswer(request.TurnId, text)
         {

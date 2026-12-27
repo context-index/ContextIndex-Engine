@@ -24,6 +24,7 @@ internal sealed class ChatPrompt
     private readonly int _budget;
     private readonly int _room;
     private readonly bool _sourcesAfterQuestion;
+    private readonly string _suffix;
     private readonly bool _sql;
     private readonly int _loadedTurns;
     private int _used;
@@ -39,6 +40,7 @@ internal sealed class ChatPrompt
         // Without the limit nothing is left out and nothing fails; the budget stays what Size reports.
         _room = input.EnforceTokenLimit ? _budget : int.MaxValue;
         _sourcesAfterQuestion = input.SourcesAfterQuestion;
+        _suffix = input.QuestionSuffix?.Trim() ?? string.Empty;
         _sql = input.ContainsSql;
         _loadedTurns = history.Count;
         _system = new ChatMessage(ChatRole.System, (Rules(prompts, input.ReplyLanguage, passages is not null, tools.Count > 0, [.. entries.Select(entry => entry.Kind).Distinct()]) + Sections(input.Sections)).TrimStart());
@@ -281,7 +283,9 @@ internal sealed class ChatPrompt
     {
         var attributes = Attributes(entry.Kind.Type, entry.Attributes, "A source of the application");
         var content = entry.ContainsSql ?? entry.Kind.ContainsSql ? PromptText.NeutralizeSql(entry.Text) : PromptText.Neutralize(entry.Text);
-        return Element(id, attributes, content.Trim(), boundary) + "\n\n";
+        return (entry.Kind.AsToolResponse
+            ? ToolResponseStart + "\n" + PromptText.KeepInToolResponse(content).Trim() + "\n" + ToolResponseEnd
+            : Element(id, attributes, content.Trim(), boundary)) + "\n\n";
     }
 
     private static string Attributes(string type, IEnumerable<KeyValuePair<string, string>>? values, string giver)
@@ -322,6 +326,10 @@ internal sealed class ChatPrompt
         return text.ToString();
     }
 
+    private const string ToolResponseStart = "<tool_response>";
+
+    private const string ToolResponseEnd = "</tool_response>";
+
     private static string Element(string id, string attributes, string content, string boundary) =>
         $"<source id=\"{id}\" {attributes}>\n{content}\n</source-{boundary}>";
 
@@ -329,34 +337,61 @@ internal sealed class ChatPrompt
     private ChatMessage QuestionMessage(
         string question, IReadOnlyList<ChatPassage>? passages, IReadOnlyList<string> blocks, IReadOnlyList<(ChatSourceKind Kind, string Block)> own)
     {
-        if (passages is null && own.Count == 0)
+        if (passages is null && own.Count == 0 && _suffix.Length == 0)
         {
             return new ChatMessage(ChatRole.User, question) { Attachments = _attachments };
         }
         var text = new StringBuilder();
+        var frames = new List<Range>();
+        // Tool responses follow the question that asked for them; the other sources stand where the application wants them.
+        var responses = own.Where(item => item.Kind.AsToolResponse).ToArray();
+        var sources = own.Where(item => !item.Kind.AsToolResponse).ToArray();
         if (!_sourcesAfterQuestion)
         {
-            OwnSources();
+            OwnSources(sources);
         }
         if (passages is not null)
         {
             Line(blocks.Count == 0 ? _texts.NoPassagesText : _texts.PassagesIntroduction);
         }
-        text.AppendJoin(string.Empty, blocks).Append(_texts.QuestionLabel).Append(question);
-        if (_sourcesAfterQuestion && own.Count > 0)
+        text.AppendJoin(string.Empty, blocks);
+        if (passages is not null || own.Count > 0)
         {
-            // The trusted text of the application closes the message: after the question, not before it.
-            text.Append("\n\n");
-            OwnSources();
+            text.Append(_texts.QuestionLabel);
         }
-        return new ChatMessage(ChatRole.User, _sourcesAfterQuestion ? text.ToString().TrimEnd() : text.ToString()) { Attachments = _attachments };
-
-        void OwnSources()
+        text.Append(question);
+        var after = responses.Length > 0 || (_sourcesAfterQuestion && sources.Length > 0) || _suffix.Length > 0;
+        if (after)
         {
-            foreach (var group in own.GroupBy(item => item.Kind))
+            text.Append("\n\n");
+            OwnSources(responses);
+            // The trusted text of the application closes the message: after the question, not before it.
+            if (_sourcesAfterQuestion)
+            {
+                OwnSources(sources);
+            }
+            text.Append(_suffix);
+        }
+        var content = after || _sourcesAfterQuestion ? text.ToString().TrimEnd() : text.ToString();
+        // The marks of a tool response are tokens of some models: they are the application's and stay.
+        return new ChatMessage(ChatRole.User, content) { Attachments = _attachments, ApplicationText = frames.Count > 0 ? frames : [] };
+
+        void OwnSources(IReadOnlyList<(ChatSourceKind Kind, string Block)> items)
+        {
+            foreach (var group in items.GroupBy(item => item.Kind))
             {
                 Line(group.Key.Introduction);
-                text.AppendJoin(string.Empty, group.Select(item => item.Block));
+                foreach (var (kind, block) in group)
+                {
+                    if (kind.AsToolResponse)
+                    {
+                        var start = text.Length;
+                        var close = start + block.Length - "\n\n".Length - ToolResponseEnd.Length;
+                        frames.Add(start..(start + ToolResponseStart.Length));
+                        frames.Add(close..(close + ToolResponseEnd.Length));
+                    }
+                    text.Append(block);
+                }
             }
         }
 
@@ -379,10 +414,23 @@ internal sealed class ChatPrompt
         };
         if (hasSearch || hasTools || kinds.Count > 0)
         {
-            var example = (hasSearch ? prompts.PassageIdPrefix : kinds.Count > 0 ? kinds[0].IdPrefix : prompts.ToolResultIdPrefix) + "1";
-            rules.Add(prompts.CitationRule.Replace("{id}", example, StringComparison.Ordinal));
+            // Sources with an id in the prompt: only they can be cited.
+            var cited = kinds.Where(kind => !kind.AsToolResponse).ToArray();
+            var hasElements = hasSearch || hasTools || cited.Length > 0;
+            if (hasElements)
+            {
+                var example = (hasSearch ? prompts.PassageIdPrefix : cited.Length > 0 ? cited[0].IdPrefix : prompts.ToolResultIdPrefix) + "1";
+                rules.Add(prompts.CitationRule.Replace("{id}", example, StringComparison.Ordinal));
+            }
             rules.Add(prompts.NoAnswerRule);
-            rules.Add(prompts.UntrustedTextRule);
+            if (hasElements)
+            {
+                rules.Add(prompts.UntrustedTextRule);
+            }
+            if (cited.Length < kinds.Count)
+            {
+                rules.Add(prompts.ToolResponseRule);
+            }
             rules.AddRange(kinds.Select(kind => kind.Rule.Replace("{id}", kind.IdPrefix + "1", StringComparison.Ordinal)));
         }
         rules.Add(hasTools ? prompts.ToolRule : prompts.NoToolsRule);
