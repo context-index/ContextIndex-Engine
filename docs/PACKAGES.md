@@ -160,6 +160,60 @@ the project references and fails on an assembly, a native file or a symbol packa
 **Icon.** Every package has its own icon, `docs/brand/icons/<package id>.png` (the Starter: `docs/brand/icons/ContextIndex.Engine.Starter.png`),
 packed under its file name. A new project without that file packs `docs/brand/icon-512.png`, and `check-packages.py` fails until it has one.
 
+## Native files: choosing them for a platform
+
+The engine packages bring no ONNX Runtime and no llama.cpp library: the application adds the ones it wants (the "Your application provides"
+column above). What to add depends on the platform and on the graphics card, and an application that copied the conditions into its own
+project file had to keep them in step with the engine. `build/ContextIndex.Engine.Natives.props` is that choice written once. It is a file of the
+repository (an application that takes the engine as source or as a submodule imports it by path); it is not inside a package, because it adds
+`PackageReference` items and NuGet reads those before it unpacks any package.
+
+```xml
+<PropertyGroup>
+  <ContextIndexOnnx>DirectML</ContextIndexOnnx>      <!-- None (default), Cpu, DirectML or Cuda -->
+  <ContextIndexLlama>Cpu;Vulkan</ContextIndexLlama>  <!-- None (default) or a list of Cpu, Vulkan, Cuda12, Cuda13 -->
+</PropertyGroup>
+<Import Project="..\..\external\ContextIndex\build\ContextIndex.Engine.Natives.props" />
+```
+
+Nothing else: no condition on `RuntimeIdentifier`, no `Content` item. The file reads the platform from `RuntimeIdentifier` (`dotnet publish -r win-x64`),
+or from the machine that builds when none is set (override: `ContextIndexNativeRid`), and then:
+
+| Setting | win-x64, win-arm64 | linux-x64, linux-arm64 | osx-arm64, osx-x64 |
+|---|---|---|---|
+| `ContextIndexOnnx` = `Cpu` | `Microsoft.ML.OnnxRuntime` | the same | the same |
+| `DirectML` | `Microsoft.ML.OnnxRuntime.DirectML` (any graphics card) | `Cpu` instead | `Cpu` instead |
+| `Cuda` | `Microsoft.ML.OnnxRuntime.Gpu.Windows` | `Microsoft.ML.OnnxRuntime.Gpu.Linux` | `Cpu` instead |
+| `ContextIndexLlama` contains `Cpu` | `LLamaSharp.Backend.Cpu` | the same | the same |
+| `Vulkan` | `LLamaSharp.Backend.Vulkan.Windows` | `LLamaSharp.Backend.Vulkan.Linux` | left out, with warning `ContextIndexNatives001` |
+| `Cuda12`, `Cuda13` | `LLamaSharp.Backend.Cuda12.Windows`, `.Cuda13.Windows` | `.Cuda12.Linux`, `.Cuda13.Linux` | left out, with the warning |
+
+The managed ONNX part (`Microsoft.ML.OnnxRuntime.Managed`) is added in the version of the native package, which needs a newer one than the
+engine asks for. The llama.cpp backend packages are added with their own build files switched off, and the files of **one** platform
+(`LLamaSharpRuntimes/<rid>/...`) are copied to `runtimes/<rid>/...` of the output and the publish folder. So two backends (`Cpu;Vulkan`) never
+bring the files of every platform, which the packages do when no `RuntimeIdentifier` is set. The versions are `ContextIndexOnnxVersion`
+(1.32.0), `ContextIndexOnnxDirectMlVersion` (1.24.4: the newest DirectML package has an older native library) and `ContextIndexLlamaVersion`
+(0.30.0, exactly the version `Chat.LlamaCpp` asks for). In a project with central package management the file uses `VersionOverride`, so the
+application's `Directory.Packages.props` needs no entry for these packages.
+
+Limits. Publish with a `RuntimeIdentifier`: without one NuGet itself copies the ONNX Runtime files of every platform (a build without `-r` of the
+CPU case is 328 MiB, with `-r win-x64` 67 MiB), and the file does not change that, so that a portable build keeps working. Only one platform per project
+(`RuntimeIdentifiers` with several values is not read). The CUDA flavours restore from nuget.org but are not run by the repository's checks (no
+NVIDIA card there); CUDA and cuDNN must be installed on the machine that runs them.
+
+`python3 scripts/test-natives-props.py <new folder>` checks the file: it publishes a throwaway application for each platform and case three ways
+(every package added without a choice, the choice written by hand, the file imported) and requires that the last two publish the same files.
+Result on 2026-12-27 (published size, framework-dependent):
+
+| Platform | Case | Packages added without a choice | Written by hand | `Natives.props` |
+|---|---|---|---|---|
+| win-x64 | `Cpu` / `Cpu` | 66.9 MiB | 66.9 MiB | 66.9 MiB |
+| win-x64 | `DirectML` / `Cpu;Vulkan` | 119.2 MiB | 115.0 MiB | 115.0 MiB |
+| linux-x64 | `Cpu` / `Cpu` | 89.1 MiB | 89.1 MiB | 89.1 MiB |
+| linux-x64 | `DirectML` (becomes Cpu) / `Cpu;Vulkan` | 144.5 MiB | 144.5 MiB | 144.5 MiB |
+| no `-r` (win-x64 machine) | `Cpu` / `Cpu` | 417.4 MiB | 328.2 MiB | 328.2 MiB |
+| no `-r` (win-x64 machine) | `DirectML` / `Cpu;Vulkan` | 469.7 MiB | 112.0 MiB | 112.0 MiB |
+
 ## Which .NET a package needs
 
 An application needs **.NET 11** (SDK 11.0.100 or later, `global.json`) for every package except one: `ContextIndex.Engine.Abstractions`

@@ -1,0 +1,123 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project>
+  <!--
+    The native files of ONNX Runtime (embeddings) and llama.cpp (chat), chosen for the platform an application is built for.
+
+    The engine packages bring no native library: the application adds the one it wants. This file is that choice, written once, so that an
+    application project does not copy conditions on RuntimeIdentifier. Import it from the project file, before the first ItemGroup that refers
+    to the engine:
+
+        <PropertyGroup>
+          <ContextIndexOnnx>DirectML</ContextIndexOnnx>
+          <ContextIndexLlama>Cpu;Vulkan</ContextIndexLlama>
+        </PropertyGroup>
+        <Import Project="path\to\ContextIndex\build\ContextIndex.Engine.Natives.props" />
+
+    It adds PackageReference items, so it must be imported by the project file (or a Directory.Build.props), not from a package: NuGet reads
+    package references before it unpacks any package. docs/PACKAGES.md ("Native files: choosing them for a platform") has the full table.
+
+    ContextIndexOnnx   What ONNX Runtime runs on. Empty or None: no ONNX native file (default).
+                         Cpu       Microsoft.ML.OnnxRuntime, every operating system.
+                         DirectML  Microsoft.ML.OnnxRuntime.DirectML on Windows (any graphics card); Cpu elsewhere.
+                         Cuda      Microsoft.ML.OnnxRuntime.Gpu.Windows / .Gpu.Linux (NVIDIA; CUDA and cuDNN must be installed); Cpu on macOS.
+    ContextIndexLlama  Semicolon list of the llama.cpp backends to ship. Empty or None: none (default).
+                         Cpu       LLamaSharp.Backend.Cpu: every operating system;.
+                         Vulkan    LLamaSharp.Backend.Vulkan.Windows / .Linux (any graphics card); not for macOS.
+                         Cuda12    LLamaSharp.Backend.Cuda12.Windows / .Linux (NVIDIA, CUDA 12 runtime).
+                         Cuda13    LLamaSharp.Backend.Cuda13.Windows / .Linux (NVIDIA, CUDA 13 runtime).
+    ContextIndexNativeRid  The platform whose files are copied: win-x64, linux-x64, osx-arm64 ... Default: RuntimeIdentifier (dotnet publish -r),
+                         then the platform of the machine that builds.
+
+    Only the files of that one platform and of the named flavours are copied to the output and the publish folder. A flavour that does not
+    exist for the platform is left out with a warning (ContextIndexNatives001), never replaced silently. Versions: ContextIndexOnnxVersion,
+    ContextIndexOnnxDirectMlVersion and ContextIndexLlamaVersion; change them only together with the engine package (LLamaSharp: exactly the
+    version the engine asks for).
+  -->
+  <PropertyGroup>
+    <ContextIndexOnnxVersion Condition="'$(ContextIndexOnnxVersion)' == ''">1.32.0</ContextIndexOnnxVersion>
+    <!-- The newest DirectML package has an older native library than the CPU package (docs/PACKAGES.md). -->
+    <ContextIndexOnnxDirectMlVersion Condition="'$(ContextIndexOnnxDirectMlVersion)' == ''">1.24.4</ContextIndexOnnxDirectMlVersion>
+    <ContextIndexLlamaVersion Condition="'$(ContextIndexLlamaVersion)' == ''">0.30.0</ContextIndexLlamaVersion>
+
+    <ContextIndexNativeRid Condition="'$(ContextIndexNativeRid)' == ''">$(RuntimeIdentifier)</ContextIndexNativeRid>
+    <ContextIndexNativeRid Condition="'$(ContextIndexNativeRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</ContextIndexNativeRid>
+    <_CiOs Condition="$(ContextIndexNativeRid.StartsWith('win'))">win</_CiOs>
+    <_CiOs Condition="$(ContextIndexNativeRid.StartsWith('linux'))">linux</_CiOs>
+    <_CiOs Condition="$(ContextIndexNativeRid.StartsWith('osx'))">osx</_CiOs>
+
+    <_CiOnnx>$(ContextIndexOnnx.Trim())</_CiOnnx>
+    <_CiOnnx Condition="'$(_CiOnnx)' == 'DirectML' and '$(_CiOs)' != 'win'">Cpu</_CiOnnx>
+    <_CiOnnx Condition="'$(_CiOnnx)' == 'Cuda' and '$(_CiOs)' == 'osx'">Cpu</_CiOnnx>
+    <_CiOnnx Condition="'$(_CiOnnx)' == 'Cuda' and '$(_CiOs)' == ''">Cpu</_CiOnnx>
+
+    <!-- ";Cpu;Vulkan;" so that a flavour is found whole, whatever the list looks like. -->
+    <_CiLlama>;$(ContextIndexLlama.Replace(' ', '').Replace(',', ';'));</_CiLlama>
+    <_CiLlamaCpu Condition="$(_CiLlama.Contains(';Cpu;'))">true</_CiLlamaCpu>
+    <_CiLlamaVulkan Condition="$(_CiLlama.Contains(';Vulkan;')) and '$(_CiOs)' != 'osx'">true</_CiLlamaVulkan>
+    <_CiLlamaCuda12 Condition="$(_CiLlama.Contains(';Cuda12;')) and ('$(_CiOs)' == 'win' or '$(_CiOs)' == 'linux')">true</_CiLlamaCuda12>
+    <_CiLlamaCuda13 Condition="$(_CiLlama.Contains(';Cuda13;')) and ('$(_CiOs)' == 'win' or '$(_CiOs)' == 'linux')">true</_CiLlamaCuda13>
+
+  </PropertyGroup>
+
+  <!-- The packages of the choice, with their versions. -->
+  <ItemGroup>
+    <!-- ONNX Runtime. NuGet picks runtimes/<rid>/native itself when a RuntimeIdentifier is set. The managed part must be as new as the native one. -->
+    <_CiPackage Condition="'$(_CiOnnx)' == 'Cpu' or '$(_CiOnnx)' == 'Cuda'" Include="Microsoft.ML.OnnxRuntime.Managed" Version="$(ContextIndexOnnxVersion)" VersionOverride="$(ContextIndexOnnxVersion)" />
+    <_CiPackage Condition="'$(_CiOnnx)' == 'Cpu'" Include="Microsoft.ML.OnnxRuntime" Version="$(ContextIndexOnnxVersion)" VersionOverride="$(ContextIndexOnnxVersion)" />
+    <_CiPackage Condition="'$(_CiOnnx)' == 'DirectML'" Include="Microsoft.ML.OnnxRuntime.Managed" Version="$(ContextIndexOnnxDirectMlVersion)" VersionOverride="$(ContextIndexOnnxDirectMlVersion)" />
+    <_CiPackage Condition="'$(_CiOnnx)' == 'DirectML'" Include="Microsoft.ML.OnnxRuntime.DirectML" Version="$(ContextIndexOnnxDirectMlVersion)" VersionOverride="$(ContextIndexOnnxDirectMlVersion)" />
+    <_CiPackage Condition="'$(_CiOnnx)' == 'Cuda' and '$(_CiOs)' == 'win'" Include="Microsoft.ML.OnnxRuntime.Gpu.Windows" Version="$(ContextIndexOnnxVersion)" VersionOverride="$(ContextIndexOnnxVersion)" />
+    <_CiPackage Condition="'$(_CiOnnx)' == 'Cuda' and '$(_CiOs)' == 'linux'" Include="Microsoft.ML.OnnxRuntime.Gpu.Linux" Version="$(ContextIndexOnnxVersion)" VersionOverride="$(ContextIndexOnnxVersion)" />
+  </ItemGroup>
+
+  <!-- llama.cpp. The backend packages copy the files of every platform when no RuntimeIdentifier is set, and a project that adds two
+       backends gets both for every platform. Their own build files are switched off (ExcludeAssets) and the files of ONE platform are
+       added by the target below, from the folder NuGet unpacked (GeneratePathProperty). -->
+  <ItemGroup>
+    <_CiLlamaPackage Condition="'$(_CiLlamaCpu)' == 'true'" Include="LLamaSharp.Backend.Cpu" Version="$(ContextIndexLlamaVersion)" VersionOverride="$(ContextIndexLlamaVersion)" />
+    <_CiLlamaPackage Condition="'$(_CiLlamaVulkan)' == 'true' and '$(_CiOs)' == 'win'" Include="LLamaSharp.Backend.Vulkan.Windows" Version="$(ContextIndexLlamaVersion)" VersionOverride="$(ContextIndexLlamaVersion)" />
+    <_CiLlamaPackage Condition="'$(_CiLlamaVulkan)' == 'true' and '$(_CiOs)' == 'linux'" Include="LLamaSharp.Backend.Vulkan.Linux" Version="$(ContextIndexLlamaVersion)" VersionOverride="$(ContextIndexLlamaVersion)" />
+    <_CiLlamaPackage Condition="'$(_CiLlamaCuda12)' == 'true' and '$(_CiOs)' == 'win'" Include="LLamaSharp.Backend.Cuda12.Windows" Version="$(ContextIndexLlamaVersion)" VersionOverride="$(ContextIndexLlamaVersion)" />
+    <_CiLlamaPackage Condition="'$(_CiLlamaCuda12)' == 'true' and '$(_CiOs)' == 'linux'" Include="LLamaSharp.Backend.Cuda12.Linux" Version="$(ContextIndexLlamaVersion)" VersionOverride="$(ContextIndexLlamaVersion)" />
+    <_CiLlamaPackage Condition="'$(_CiLlamaCuda13)' == 'true' and '$(_CiOs)' == 'win'" Include="LLamaSharp.Backend.Cuda13.Windows" Version="$(ContextIndexLlamaVersion)" VersionOverride="$(ContextIndexLlamaVersion)" />
+    <_CiLlamaPackage Condition="'$(_CiLlamaCuda13)' == 'true' and '$(_CiOs)' == 'linux'" Include="LLamaSharp.Backend.Cuda13.Linux" Version="$(ContextIndexLlamaVersion)" VersionOverride="$(ContextIndexLlamaVersion)" />
+  </ItemGroup>
+
+  <!-- A project with central package management gives a version with VersionOverride, one without with Version: each item carries both,
+       and the group that does not apply empties its own. -->
+  <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' != 'true'">
+    <PackageReference Include="@(_CiPackage)" VersionOverride="" />
+    <PackageReference Include="@(_CiLlamaPackage)" VersionOverride="" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' == 'true'">
+    <PackageReference Include="@(_CiPackage)" Version="" />
+    <PackageReference Include="@(_CiLlamaPackage)" Version="" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive" />
+  </ItemGroup>
+
+  <!-- The files of the chosen platform, next to the program and in the publish folder as runtimes/<rid>/native/... (where LLamaSharp looks). -->
+  <Target Name="ContextIndexAddLlamaNatives" BeforeTargets="AssignTargetPaths;_ComputeResolvedCopyLocalPublishAssets" Condition="'$(_CiLlamaCpu)$(_CiLlamaVulkan)$(_CiLlamaCuda12)$(_CiLlamaCuda13)' != ''">
+    <Warning Code="ContextIndexNatives001" Condition="$(_CiLlama.Contains(';Vulkan;')) and '$(_CiLlamaVulkan)' != 'true'"
+             Text="The llama.cpp backend Vulkan does not exist for '$(ContextIndexNativeRid)' and is left out." />
+    <Warning Code="ContextIndexNatives001" Condition="($(_CiLlama.Contains(';Cuda12;')) and '$(_CiLlamaCuda12)' != 'true') or ($(_CiLlama.Contains(';Cuda13;')) and '$(_CiLlamaCuda13)' != 'true')"
+             Text="The llama.cpp backend Cuda12 or Cuda13 does not exist for '$(ContextIndexNativeRid)' and is left out." />
+    <ItemGroup>
+      <_CiBackend Include="$(PkgLLamaSharp_Backend_Cpu)" Flavour="Cpu" Condition="'$(PkgLLamaSharp_Backend_Cpu)' != ''" />
+      <_CiBackend Include="$(PkgLLamaSharp_Backend_Vulkan_Windows)" Flavour="Vulkan" Condition="'$(PkgLLamaSharp_Backend_Vulkan_Windows)' != ''" />
+      <_CiBackend Include="$(PkgLLamaSharp_Backend_Vulkan_Linux)" Flavour="Vulkan" Condition="'$(PkgLLamaSharp_Backend_Vulkan_Linux)' != ''" />
+      <_CiBackend Include="$(PkgLLamaSharp_Backend_Cuda12_Windows)" Flavour="Cuda12" Condition="'$(PkgLLamaSharp_Backend_Cuda12_Windows)' != ''" />
+      <_CiBackend Include="$(PkgLLamaSharp_Backend_Cuda12_Linux)" Flavour="Cuda12" Condition="'$(PkgLLamaSharp_Backend_Cuda12_Linux)' != ''" />
+      <_CiBackend Include="$(PkgLLamaSharp_Backend_Cuda13_Windows)" Flavour="Cuda13" Condition="'$(PkgLLamaSharp_Backend_Cuda13_Windows)' != ''" />
+      <_CiBackend Include="$(PkgLLamaSharp_Backend_Cuda13_Linux)" Flavour="Cuda13" Condition="'$(PkgLLamaSharp_Backend_Cuda13_Linux)' != ''" />
+      <_CiBackendFile Include="%(_CiBackend.Identity)/LLamaSharpRuntimes/$(ContextIndexNativeRid)/**/*" Flavour="%(_CiBackend.Flavour)" />
+    </ItemGroup>
+    <Warning Code="ContextIndexNatives001" Condition="'@(_CiBackendFile)' == ''"
+             Text="ContextIndexLlama is '$(ContextIndexLlama)', but no llama.cpp file exists for '$(ContextIndexNativeRid)'." />
+    <ItemGroup>
+      <Content Include="@(_CiBackendFile)" Visible="false" CopyToOutputDirectory="PreserveNewest"
+               Link="runtimes/$(ContextIndexNativeRid)/%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+</Project>
