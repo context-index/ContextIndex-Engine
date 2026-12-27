@@ -221,7 +221,8 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
 
     /// <summary>
     /// The models in the folder that have a readable record, sorted by id; also those of other applications and those that are not in the
-    /// catalog. It reads no model file: <see cref="GetStatusAsync"/> says whether one can be used.
+    /// catalog. It reads no model file: <see cref="GetStatusAsync"/> says whether one can be used. A model whose record cannot be read now
+    /// (no access, or in use) is left out.
     /// </summary>
     public ValueTask<IReadOnlyList<InstalledModelEntry>> ListModelsAsync(CancellationToken cancellationToken = default) =>
         GuardAsync<IReadOnlyList<InstalledModelEntry>>(
@@ -230,18 +231,32 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                 var found = new List<InstalledModelEntry>();
                 foreach (var id in ModelIdsIn(_root))
                 {
-                    using var use = await UseAsync(id, cancellationToken);
-                    if (await ReadRecordAsync(id, cancellationToken) is { } record)
+                    try
                     {
-                        found.Add(new InstalledModelEntry(record.Model, FolderOf(id)) { InstalledBy = record.InstalledBy, Adopted = record.Found });
+                        using var use = await UseAsync(id, cancellationToken);
+                        if (await ReadRecordAsync(id, cancellationToken) is { } record)
+                        {
+                            found.Add(new InstalledModelEntry(record.Model, FolderOf(id)) { InstalledBy = record.InstalledBy, Adopted = record.Found });
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        // Not readable now, for example while another program writes it: the other models are still listed.
                     }
                 }
                 var installed = found.Select(entry => entry.Model.Id).ToHashSet(StringComparer.Ordinal);
                 foreach (var id in ReferencedIds().Where(id => !installed.Contains(id)))
                 {
-                    if (await ReadReferenceAsync(id, cancellationToken) is { Folder: { } folder } reference && Directory.Exists(folder))
+                    try
                     {
-                        found.Add(new InstalledModelEntry(reference.Model, folder) { InstalledBy = reference.InstalledBy, Adopted = true, IsReference = true });
+                        if (await ReadReferenceAsync(id, cancellationToken) is { Folder: { } folder } reference && Directory.Exists(folder))
+                        {
+                            found.Add(new InstalledModelEntry(reference.Model, folder) { InstalledBy = reference.InstalledBy, Adopted = true, IsReference = true });
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        // As above.
                     }
                 }
                 found.Sort((first, second) => string.CompareOrdinal(first.Model.Id, second.Model.Id));

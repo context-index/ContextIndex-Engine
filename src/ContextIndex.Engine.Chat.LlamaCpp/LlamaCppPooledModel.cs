@@ -15,11 +15,15 @@ public sealed class LlamaCppPooledModel : IChatModel, IAsyncDisposable
 {
     private readonly LlamaCppModelPool _pool;
 
-    internal LlamaCppPooledModel(LlamaCppModelPool pool, IReadOnlyList<LlamaReplica> members, int answersPerReplica)
+    private volatile bool _keep;
+    private volatile LlamaCppGpuShortage _gpuShortage;
+
+    internal LlamaCppPooledModel(LlamaCppModelPool pool, IReadOnlyList<LlamaReplica> members, int answersPerReplica, LlamaCppPooledModelOptions options)
     {
         _pool = pool;
         Members = members;
         AnswersPerReplica = answersPerReplica;
+        Options = options;
         foreach (var member in members)
         {
             member.Owner = this;
@@ -29,8 +33,69 @@ public sealed class LlamaCppPooledModel : IChatModel, IAsyncDisposable
     /// <inheritdoc/>
     public ChatModelInfo Info => Members[0].Model.Info;
 
+    /// <summary>The options the model was added with.</summary>
+    public LlamaCppPooledModelOptions Options { get; }
+
+    /// <summary>
+    /// True: the pool never unloads the weights of this model for another model (<see cref="LlamaCppPooledModelOptions.Keep"/>). It can be
+    /// changed at any time; the next load of another model counts it.
+    /// </summary>
+    public bool Keep
+    {
+        get => _keep;
+        set => _keep = value;
+    }
+
+    /// <summary>
+    /// What the next load does when the free memory of the graphics processors is too little (<see cref="LlamaCppPooledModelOptions.GpuShortage"/>).
+    /// It can be changed at any time, for example before <see cref="LoadAsync"/>; weights in memory stay as they are.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not a value of <see cref="LlamaCppGpuShortage"/>.</exception>
+    public LlamaCppGpuShortage GpuShortage
+    {
+        get => _gpuShortage;
+        set => _gpuShortage = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value));
+    }
+
+    /// <summary>Whether a load without room waits for it (<see cref="LlamaCppPooledModelOptions.WaitForRoom"/>).</summary>
+    public bool WaitForRoom => Options.WaitForRoom;
+
+    /// <summary>
+    /// The chat template of the file cannot be applied, and <see cref="LlamaCppModelOptions.FallbackChatTemplate"/> writes the prompts instead.
+    /// Such a model supports neither tools nor reasoning. The host can warn or log with it.
+    /// </summary>
+    public bool UsesFallbackChatTemplate => Members[0].Model.UsesFallbackChatTemplate;
+
     /// <summary>Whether each replica is in memory, and where it runs.</summary>
     public IReadOnlyList<LlamaCppModelStatus> Replicas => [.. Members.Select(replica => replica.Model.Status)];
+
+    /// <summary>Each replica with its graphics processor and the memory counted for it.</summary>
+    public IReadOnlyList<LlamaCppReplicaInfo> ReplicaInfos =>
+        [
+            .. Members.Select(replica => new LlamaCppReplicaInfo(replica.Index, replica.Model.Status, _pool.CountedGpuBytes(replica), replica.FileBytes)
+            {
+                RamBytes = _pool.CountedRamBytes(replica),
+            }),
+        ];
+
+    /// <summary>How long a replica stays in memory after its last answer now; see <see cref="SetIdleUnloadDelayAsync"/>.</summary>
+    public TimeSpan IdleUnloadDelay => Members[0].Model.IdleUnloadDelay;
+
+    /// <summary>
+    /// Changes <see cref="IdleUnloadDelay"/> of every replica, also while they are in memory, as
+    /// <see cref="LlamaCppChatModel.SetIdleUnloadDelayAsync"/> does.
+    /// </summary>
+    /// <param name="delay">The new delay.</param>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The delay is negative (and not infinite) or too long for a timer.</exception>
+    public async Task SetIdleUnloadDelayAsync(TimeSpan delay, CancellationToken cancellationToken = default)
+    {
+        LlamaCppModelOptions.ValidateIdleUnloadDelay(delay, nameof(delay));
+        foreach (var replica in Members)
+        {
+            await replica.Model.SetIdleUnloadDelayAsync(delay, cancellationToken);
+        }
+    }
 
     internal IReadOnlyList<LlamaReplica> Members { get; }
 

@@ -65,7 +65,7 @@ public sealed record ChatModelMemory(long WeightsBytes, long CacheBytes, long Ov
 
 The models of `ModelCatalog.BuiltInChat` have the role and the three facts, read from the headers of the pinned files on 2026-12-24.
 
-**The estimate** is the one of the loader. Both packages compile the same rules (`src/Shared/ChatMemoryRules.cs`): keys and values with 16 bits for a
+**The estimate** is the one of the loader. Both packages compile the same rules (`src/Shared/ChatMemoryEstimate.cs`): keys and values with 16 bits for a
 multiple of 256 tokens, the buffers to compute in without flash attention, and 300 MiB for the driver
 ([measured](../MEASUREMENTS.md#share-of-a-gpu)). They differ only in the weights: before the download the whole file counts, the loader leaves out the
 header and the embeddings that stay in the memory of the computer. For the four built-in models the estimate is 4 to 100 MB (Qwen3 8B: 356 MB) above
@@ -82,7 +82,7 @@ that of the loader, never below.
 | GC5 | Unknown roles | Allowed | A manifest of a later version, or a role of the application, does no harm. |
 | GC6 | Roles and installed models | A role is no part of what is pinned | A catalog that adds roles must not make an installed model incomplete. |
 | GC7 | A model in several parts | The first part has the role `model`, the others none | llama.cpp gets the first part and finds the others by name. |
-| GC8 | A missing fact | No estimate (null) | With a long context window the buffers to compute in take more than a gigabyte; a number without them would mislead. |
+| GC8 | A missing fact | No estimate (null); changed on 2026-12-27 (CD5 in [Design decisions](../DESIGN-DECISIONS.md)) | With a long context window the buffers to compute in take more than a gigabyte; a number without them would mislead. |
 | GC9 | A second mechanism to place models | None. `FitsOn` only answers yes, no or not known | The loader already places the layers under the same limits, from the file itself. |
 | GC10 | How many layers would fit | Not before the download | The sizes of single layers are in the file only. |
 | GC11 | Free memory | All memory of the GPU counts | The engine cannot read free graphics memory on every platform. An application that can passes a `GpuAdapter` with that number. |

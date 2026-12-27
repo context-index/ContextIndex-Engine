@@ -4,10 +4,10 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Packages
 
-All packages are named `ContextIndex.Engine.*` and share one version (lockstep, SemVer, `0.x` previews first). There are 17: 16 with code and
-the meta-package `ContextIndex.Engine.Starter`. They are published on nuget.org as pre-releases.
+All packages are named `ContextIndex.Engine.*` and share one version (lockstep, SemVer, `0.x` previews first). There are 18: 16 with code, the
+meta-package `ContextIndex.Engine.Starter` and the MSBuild SDK `ContextIndex.Engine.Natives.Sdk`. They are published on nuget.org as pre-releases.
 
-## All 17 packages at a glance
+## All 18 packages at a glance
 
 One row per package. "Needs" lists the engine packages it references directly (`Abstractions` is behind every one of them and not repeated; NuGet
 restores all of them for you). "Your application provides" is what the package does not bring and a program must supply: a native library, a
@@ -19,23 +19,24 @@ it needs and all third-party packages for every platform); both come from the ta
 <!-- at-a-glance:begin -->
 | Package | What it is for | Needs | Your application provides | Native files it brings | Download (alone / closure) |
 |---|---|---|---|---|---|
-| `ContextIndex.Engine.Starter` | the easy start: one package that brings the six below it marked ★ | the six marked ★ | nothing | 288 (SQLite and TreeSitter, every platform) | 76 KiB / 117.59 MiB |
-| `ContextIndex.Engine` ★ | the engine: folders into an index, passages, keyword, vector and hybrid search with citations | `Abstractions` | an index store (`Store.Sqlite`, `Store.PostgreSql`) and the analyzers for the file types you read | none | 290 KiB / 600 KiB |
-| `ContextIndex.Engine.Abstractions` | the contracts: document model, store base classes, search types, events, ports; write your own store or connector | none | nothing | none | 310 KiB / 310 KiB |
-| `ContextIndex.Engine.Store.Sqlite` ★ | the index in one SQLite file, no server | `Engine` | a file path | 31 (SQLite, every platform) | 190 KiB / 27.92 MiB |
-| `ContextIndex.Engine.Store.PostgreSql` | the index in a schema of a PostgreSQL database; several processes, one write lease | `Abstractions` | a PostgreSQL server with the `vector` extension (pgvector) | none | 170 KiB / 1.08 MiB |
-| `ContextIndex.Engine.Analyzers.Documents` ★ | Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; the headers of pictures (format and dimensions) | `Engine` | nothing | none | 94 KiB / 4.27 MiB |
-| `ContextIndex.Engine.Analyzers.Code` ★ | C#, TypeScript, Python, Java, Go, Rust and more, cut at their declarations | `Engine` | nothing | 257 (TreeSitter grammars, every platform; 63 to 71 MB per platform) | 106 KiB / 70.25 MiB |
-| `ContextIndex.Engine.Analyzers.Pdf` ★ | PDF into text with page numbers, read in a helper process | `Abstractions` | nothing on an installed .NET; a self-contained app calls `PdfHelper.RunIfRequested(args)` | none | 104 KiB / 16.34 MiB |
-| `ContextIndex.Engine.Hosting` ★ | the engine in a .NET generic host: opens and closes with the host, runs the scheduler | `Engine`, `Scheduling` | a host: `Microsoft.Extensions.Hosting` for `Host.CreateApplicationBuilder` (not brought by this package; a Worker Service has it) | none | 83 KiB / 807 KiB |
-| `ContextIndex.Engine.Scheduling` | when collections are synchronised: requests, file changes, rescans, retries, after a crash | `Engine` | a consent port (`RunConsent`); the default refuses every run the scheduler proposes | none | 124 KiB / 724 KiB |
-| `ContextIndex.Engine.Embeddings.Onnx` | search by meaning: local embeddings with ONNX Runtime | `Abstractions` | the native ONNX Runtime (`Microsoft.ML.OnnxRuntime`) and the model files | none | 130 KiB / 1.40 MiB |
-| `ContextIndex.Engine.Models` | installs and verifies model files (download or folder), pinned SHA-256 | `Abstractions` | the user's consent to a download; a models folder | none | 130 KiB / 441 KiB |
-| `ContextIndex.Engine.Chat` | answers from the index with citations; tools that run only after approval | `Engine` | a model behind `IChatModel`, an approval port | none | 135 KiB / 735 KiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 0.30.0 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 112 KiB / 6.79 MiB |
-| `ContextIndex.Engine.Chat.OpenAICompatible` | a chat model on a server as `IChatModel`: OpenAI-compatible, or Ollama | `Chat` | a server with the model, its address and, if it needs one, an API key | none | not measured yet |
-| `ContextIndex.Engine.WebSearch` | web search through SearXNG, reads the best pages, marks the text untrusted | `Abstractions` | a SearXNG instance with the `json` format enabled | none | 129 KiB / 4.02 MiB |
-| `ContextIndex.Engine.Testing` | contract tests for your own store or run journal, an in-memory store, a scripted chat model, a virtual clock | `Engine`, `Chat` | an xunit.v3 test runner | none | 200 KiB / 1.66 MiB |
+| `ContextIndex.Engine.Natives.Sdk` | an MSBuild SDK, no code: adds the native ONNX Runtime and llama.cpp packages for a platform and publishes only that platform's files, see [Native files](#native-files-choosing-them-for-a-platform) | none | the setting `ContextIndexOnnx` and `ContextIndexLlama` and an `<Sdk>` line in the project file | none (the packages it adds bring them) | 62 KiB / 62 KiB |
+| `ContextIndex.Engine.Starter` | the easy start: one package that brings the six below it marked ★ | the six marked ★ | nothing | 288 (SQLite and TreeSitter, every platform) | 61 KiB / 117.97 MiB |
+| `ContextIndex.Engine` ★ | the engine: folders into an index, passages, keyword, vector and hybrid search with citations | `Abstractions` | an index store (`Store.Sqlite`, `Store.PostgreSql`) and the analyzers for the file types you read | none | 414 KiB / 967 KiB |
+| `ContextIndex.Engine.Abstractions` | the contracts: document model, store base classes, search types, events, ports; write your own store or connector | none | nothing | none | 552 KiB / 552 KiB |
+| `ContextIndex.Engine.Store.Sqlite` ★ | the index in one SQLite file, no server | `Engine` | a file path | 31 (SQLite, every platform) | 256 KiB / 28.35 MiB |
+| `ContextIndex.Engine.Store.PostgreSql` | the index in a schema of a PostgreSQL database; several processes, one write lease | `Abstractions` | a PostgreSQL server with the `vector` extension (pgvector) | none | 192 KiB / 1.34 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` ★ | Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; the headers of pictures (format and dimensions) | `Engine` | nothing | none | 91 KiB / 4.63 MiB |
+| `ContextIndex.Engine.Analyzers.Code` ★ | C#, TypeScript, Python, Java, Go, Rust and more, cut at their declarations | `Engine` | nothing | 257 (TreeSitter grammars, every platform; 63 to 71 MB per platform) | 95 KiB / 70.60 MiB |
+| `ContextIndex.Engine.Analyzers.Pdf` ★ | PDF into text with page numbers, read in a helper process | `Abstractions` | nothing on an installed .NET; a self-contained app calls `PdfHelper.RunIfRequested(args)` | none | 98 KiB / 16.57 MiB |
+| `ContextIndex.Engine.Hosting` ★ | the engine in a .NET generic host: opens and closes with the host, runs the scheduler | `Engine`, `Scheduling` | a host: `Microsoft.Extensions.Hosting` for `Host.CreateApplicationBuilder` (not brought by this package; a Worker Service has it) | none | 72 KiB / 1.13 MiB |
+| `ContextIndex.Engine.Scheduling` | when collections are synchronised: requests, file changes, rescans, retries, after a crash | `Engine` | a consent port (`RunConsent`); the default refuses every run the scheduler proposes | none | 121 KiB / 1.06 MiB |
+| `ContextIndex.Engine.Embeddings.Onnx` | search by meaning: local embeddings with ONNX Runtime | `Abstractions` | the native ONNX Runtime (`Microsoft.ML.OnnxRuntime`) and the model files | none | 322 KiB / 1.83 MiB |
+| `ContextIndex.Engine.Models` | installs and verifies model files (download or folder), pinned SHA-256 | `Abstractions` | the user's consent to a download; a models folder | none | 186 KiB / 739 KiB |
+| `ContextIndex.Engine.Chat` | answers from the index with citations; tools that run only after approval | `Engine` | a model behind `IChatModel`, an approval port | none | 184 KiB / 1.12 MiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 0.30.0 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 182 KiB / 7.26 MiB |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | a chat model on a server as `IChatModel`: OpenAI-compatible, or Ollama | `Chat` | a server with the model, its address and, if it needs one, an API key | none | 95 KiB / 1.22 MiB |
+| `ContextIndex.Engine.WebSearch` | web search through SearXNG, reads the best pages, marks the text untrusted | `Abstractions` | a SearXNG instance with the `json` format enabled | none | 119 KiB / 4.25 MiB |
+| `ContextIndex.Engine.Testing` | contract tests for your own store or run journal, an in-memory store, a scripted chat model, a virtual clock | `Engine`, `Chat` | an xunit.v3 test runner | none | 250 KiB / 2.25 MiB |
 <!-- at-a-glance:end -->
 
 ## In this repository now
@@ -44,6 +45,7 @@ it needs and all third-party packages for every platform); both come from the ta
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, `IndexRunMonitor` (the live progress of a run, see [Watching a run](#watching-a-run)), the compute devices of a machine and the choice of one for a model ([Listing devices](#listing-devices-and-choosing-one-for-a-model)), the source connector contracts (`ISourceConnector`, and `IPagedSourceConnector` for [sources page by page](#sources-page-by-page)), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the ports for conversations `IConversationStore` and `IManagedConversationStore` | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `FileWriteLease` (one run per collection across processes), `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
+| `ContextIndex.Engine.Natives.Sdk` | net11.0 (an MSBuild SDK: no assembly, no dependency) | `Sdk/Sdk.props`, `Sdk/Sdk.targets` and `Sdk/ContextIndex.Engine.Natives.props`, the choice of the native ONNX Runtime and llama.cpp files for a platform; see [Native files](#native-files-choosing-them-for-a-platform) | none (it adds the packages of the application's choice) |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); optional: keyword index in memory only, secure delete, untrusted schema, a copy before a reset (see [Nothing readable in the file](#nothing-readable-in-the-file)); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file; `SqliteConversationStore`: conversations of the chat in an SQLite file (see [Chat](#chat)) | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
@@ -81,7 +83,7 @@ without one). The first three run the contract suites of
 
 ## Pack sizes
 
-Sizes of the packages of `0.1.0-preview.6`, from `python3 scripts/pack-sizes.py artifacts/packages --write` (release step; they change
+Sizes of the packages built on 2026-12-27 from the sources at version `0.1.0-preview.7`, from `python3 scripts/pack-sizes.py artifacts/packages --write` (release step; they change
 with every version). "Package" is the compressed `.nupkg` of the engine package itself; the third-party dependencies are the compressed
 `.nupkg` files an application restores for all platforms, and an application publishes only the native files of its own platform
 (`natives.json` lists them). The engine packages bring no native file themselves.
@@ -89,23 +91,24 @@ with every version). "Package" is the compressed `.nupkg` of the engine package 
 <!-- pack-sizes:begin -->
 | Package | Package (compressed) | Third-party dependencies (compressed, all platforms) | Native files of the dependencies | Total | Whole closure (with the engine packages it needs) |
 |---|---|---|---|---|---|
-| `ContextIndex.Engine` | 402 KiB | none | 0 | 402 KiB | 917 KiB |
-| `ContextIndex.Engine.Abstractions` | 515 KiB | none | 0 | 515 KiB | 515 KiB |
-| `ContextIndex.Engine.Analyzers.Code` | 95 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.55 MiB |
-| `ContextIndex.Engine.Analyzers.Documents` | 91 KiB | 3.60 MiB | 0 | 3.68 MiB | 4.58 MiB |
-| `ContextIndex.Engine.Analyzers.Pdf` | 96 KiB | 15.94 MiB | 0 | 16.03 MiB | 16.53 MiB |
-| `ContextIndex.Engine.Chat` | 166 KiB | none | 0 | 166 KiB | 1.06 MiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | 153 KiB | 5.96 MiB | 0 | 6.11 MiB | 7.17 MiB |
-| `ContextIndex.Engine.Chat.OpenAICompatible` | 95 KiB | none | 0 | 95 KiB | 1.15 MiB |
-| `ContextIndex.Engine.Embeddings.Onnx` | 308 KiB | 998 KiB | 0 | 1.28 MiB | 1.78 MiB |
-| `ContextIndex.Engine.Hosting` | 72 KiB | none | 0 | 72 KiB | 1.08 MiB |
-| `ContextIndex.Engine.Models` | 146 KiB | none | 0 | 146 KiB | 661 KiB |
-| `ContextIndex.Engine.Scheduling` | 113 KiB | none | 0 | 113 KiB | 1.01 MiB |
-| `ContextIndex.Engine.Starter` | 61 KiB | 116.25 MiB | 288 | 116.31 MiB | 117.89 MiB |
-| `ContextIndex.Engine.Store.PostgreSql` | 187 KiB | 629 KiB | 0 | 816 KiB | 1.30 MiB |
-| `ContextIndex.Engine.Store.Sqlite` | 232 KiB | 27.15 MiB | 31 | 27.38 MiB | 28.27 MiB |
-| `ContextIndex.Engine.Testing` | 242 KiB | 902 KiB | 0 | 1.12 MiB | 2.18 MiB |
-| `ContextIndex.Engine.WebSearch` | 119 KiB | 3.60 MiB | 0 | 3.71 MiB | 4.22 MiB |
+| `ContextIndex.Engine` | 414 KiB | none | 0 | 414 KiB | 967 KiB |
+| `ContextIndex.Engine.Abstractions` | 552 KiB | none | 0 | 552 KiB | 552 KiB |
+| `ContextIndex.Engine.Analyzers.Code` | 95 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.60 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` | 91 KiB | 3.60 MiB | 0 | 3.68 MiB | 4.63 MiB |
+| `ContextIndex.Engine.Analyzers.Pdf` | 98 KiB | 15.94 MiB | 0 | 16.03 MiB | 16.57 MiB |
+| `ContextIndex.Engine.Chat` | 184 KiB | none | 0 | 184 KiB | 1.12 MiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | 182 KiB | 5.96 MiB | 0 | 6.14 MiB | 7.26 MiB |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | 95 KiB | none | 0 | 95 KiB | 1.22 MiB |
+| `ContextIndex.Engine.Embeddings.Onnx` | 322 KiB | 998 KiB | 0 | 1.29 MiB | 1.83 MiB |
+| `ContextIndex.Engine.Hosting` | 72 KiB | none | 0 | 72 KiB | 1.13 MiB |
+| `ContextIndex.Engine.Models` | 186 KiB | none | 0 | 186 KiB | 739 KiB |
+| `ContextIndex.Engine.Natives.Sdk` | 62 KiB | none | 0 | 62 KiB | 62 KiB |
+| `ContextIndex.Engine.Scheduling` | 121 KiB | none | 0 | 121 KiB | 1.06 MiB |
+| `ContextIndex.Engine.Starter` | 61 KiB | 116.25 MiB | 288 | 116.31 MiB | 117.97 MiB |
+| `ContextIndex.Engine.Store.PostgreSql` | 192 KiB | 629 KiB | 0 | 821 KiB | 1.34 MiB |
+| `ContextIndex.Engine.Store.Sqlite` | 256 KiB | 27.15 MiB | 31 | 27.40 MiB | 28.35 MiB |
+| `ContextIndex.Engine.Testing` | 250 KiB | 902 KiB | 0 | 1.12 MiB | 2.25 MiB |
+| `ContextIndex.Engine.WebSearch` | 119 KiB | 3.60 MiB | 0 | 3.71 MiB | 4.25 MiB |
 <!-- pack-sizes:end -->
 
 Every package also contains its licence, `THIRD-PARTY-NOTICES.md`, an SPDX SBOM (`_manifest/spdx_2.3/manifest.spdx.json`) and `natives.json`,
@@ -159,6 +162,112 @@ the project references and fails on an assembly, a native file or a symbol packa
 
 **Icon.** Every package has its own icon, `docs/brand/icons/<package id>.png` (the Starter: `docs/brand/icons/ContextIndex.Engine.Starter.png`),
 packed under its file name. A new project without that file packs `docs/brand/icon-512.png`, and `check-packages.py` fails until it has one.
+
+## Native files: choosing them for a platform
+
+The engine packages bring no ONNX Runtime and no llama.cpp library: the application adds the ones it wants (the "Your application provides"
+column above). What to add depends on the platform and on the graphics card, and an application that copied the conditions into its own
+project file had to keep them in step with the engine. The choice is written once, in one file, `build/ContextIndex.Engine.Natives.props`,
+and it reaches an application in one of two ways:
+
+| The application has | It uses | How |
+|---|---|---|
+| only NuGet packages (no repository, no submodule) | the MSBuild SDK package `ContextIndex.Engine.Natives.Sdk` | an `<Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="..." />` line in the project file |
+| the repository (source or submodule) | the file itself | an `<Import>` of its path |
+
+Both read the same two settings and publish the same files; `scripts/test-natives-props.py` publishes both and compares them with the choice
+written by hand (below).
+
+**Why an SDK package and not a `build/<id>.props` in a normal package.** The obvious way, a props file in the `build` folder of a package, does
+not work, and this was tested, not assumed (a throw-away package with a `build/<id>.props`, a `build/<id>.targets` and a
+`buildTransitive/<id>.props`, each adding a `PackageReference`, restored from a local feed into a new project; the same with `dotnet restore --force`
+a second time): the restore result (`obj/project.assets.json`) holds none of the added packages, so nothing of them reaches the build. The reason is
+that NuGet restore evaluates the project with the package imports switched off (`ExcludeRestorePackageImports`): the `build` files of a package are
+imported by the build that comes after the restore, when the set of packages is fixed. A package cannot add packages to its own restore. An MSBuild SDK is resolved
+by MSBuild itself before the project is evaluated, so its files are part of the evaluation that the restore reads: the same throw-away test with an
+`MSBuildSdk` package restored the packages it added (and set `$(PkgLLamaSharp_Backend_Cpu)`). That is the mechanism of `ContextIndex.Engine.Natives.Sdk`.
+The other way that was considered, making every native package (ONNX CPU, DirectML, CUDA; llama.cpp CPU, Vulkan, CUDA 12 and 13) a dependency of the
+engine packages and choosing the files by `Condition` and `Remove`, would make every application download all of them (unpacked, the llama.cpp CPU
+backend is 150 MB and each Vulkan backend 70 MB; the CUDA ones are larger still) to publish one, and was not needed.
+
+### In an application that has only NuGet packages
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="0.1.0-preview.7" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ContextIndexOnnx>DirectML</ContextIndexOnnx>      <!-- None (default), Cpu, DirectML or Cuda -->
+    <ContextIndexLlama>Cpu;Vulkan</ContextIndexLlama>  <!-- None (default) or a list of Cpu, Vulkan, Cuda12, Cuda13 -->
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ContextIndex.Engine.Embeddings.Onnx" Version="0.1.0-preview.7" />
+    <PackageReference Include="ContextIndex.Engine.Chat.LlamaCpp" Version="0.1.0-preview.7" />
+  </ItemGroup>
+</Project>
+```
+
+1. Add the `<Sdk>` line and the two settings as above. The version is the version of the engine packages (lockstep). It is a line of the project
+   file, not a `PackageReference`: there is nothing to `dotnet add package`. To keep the version in one place for several projects, name it in
+   the `global.json` of the solution instead and write `<Sdk Name="ContextIndex.Engine.Natives.Sdk" />` in the projects (tested):
+   `{ "msbuild-sdks": { "ContextIndex.Engine.Natives.Sdk": "0.1.0-preview.7" } }`.
+2. The SDK is restored from the package sources of the project's `nuget.config`, like any package, so it needs the same source as the engine
+   packages (nuget.org). With package source mapping, map `ContextIndex.Engine.*` to that source.
+3. To update, change the version in the `<Sdk>` line (or in `global.json`) together with the engine packages. Nothing is copied by hand, so there is
+   nothing to keep in step.
+4. Remove from the project file what the choice replaces: the `PackageReference` items of `Microsoft.ML.OnnxRuntime*`, `LLamaSharp.Backend.*` and the
+   `Content` items that copied `LLamaSharpRuntimes/<rid>/...` (the SDK adds both, once, for the platform).
+5. Publish with a platform: `dotnet publish -r win-x64`.
+
+### In an application that has the repository
+
+```xml
+<PropertyGroup>
+  <ContextIndexOnnx>DirectML</ContextIndexOnnx>      <!-- None (default), Cpu, DirectML or Cuda -->
+  <ContextIndexLlama>Cpu;Vulkan</ContextIndexLlama>  <!-- None (default) or a list of Cpu, Vulkan, Cuda12, Cuda13 -->
+</PropertyGroup>
+<Import Project="..\..\external\ContextIndex\build\ContextIndex.Engine.Natives.props" />
+```
+
+
+Nothing else: no condition on `RuntimeIdentifier`, no `Content` item. The file reads the platform from `RuntimeIdentifier` (`dotnet publish -r win-x64`),
+or from the machine that builds when none is set (override: `ContextIndexNativeRid`), and then:
+
+| Setting | win-x64, win-arm64 | linux-x64, linux-arm64 | osx-arm64, osx-x64 |
+|---|---|---|---|
+| `ContextIndexOnnx` = `Cpu` | `Microsoft.ML.OnnxRuntime` | the same | the same |
+| `DirectML` | `Microsoft.ML.OnnxRuntime.DirectML` (any graphics card) | `Cpu` instead | `Cpu` instead |
+| `Cuda` | `Microsoft.ML.OnnxRuntime.Gpu.Windows` | `Microsoft.ML.OnnxRuntime.Gpu.Linux` | `Cpu` instead |
+| `ContextIndexLlama` contains `Cpu` | `LLamaSharp.Backend.Cpu` | the same | the same |
+| `Vulkan` | `LLamaSharp.Backend.Vulkan.Windows` | `LLamaSharp.Backend.Vulkan.Linux` | left out, with warning `ContextIndexNatives001` |
+| `Cuda12`, `Cuda13` | `LLamaSharp.Backend.Cuda12.Windows`, `.Cuda13.Windows` | `.Cuda12.Linux`, `.Cuda13.Linux` | left out, with the warning |
+
+The managed ONNX part (`Microsoft.ML.OnnxRuntime.Managed`) is added in the version of the native package, which needs a newer one than the
+engine asks for. The llama.cpp backend packages are added with their own build files switched off, and the files of **one** platform
+(`LLamaSharpRuntimes/<rid>/...`) are copied to `runtimes/<rid>/...` of the output and the publish folder. So two backends (`Cpu;Vulkan`) never
+bring the files of every platform, which the packages do when no `RuntimeIdentifier` is set. The versions are `ContextIndexOnnxVersion`
+(1.32.0), `ContextIndexOnnxDirectMlVersion` (1.24.4: the newest DirectML package has an older native library) and `ContextIndexLlamaVersion`
+(0.30.0, exactly the version `Chat.LlamaCpp` asks for). In a project with central package management the file uses `VersionOverride`, so the
+application's `Directory.Packages.props` needs no entry for these packages.
+
+Limits. Publish with a `RuntimeIdentifier`: without one NuGet itself copies the ONNX Runtime files of every platform (a build without `-r` of the
+CPU case is 328 MiB, with `-r win-x64` 67 MiB), and the file does not change that, so that a portable build keeps working. Only one platform per project
+(`RuntimeIdentifiers` with several values is not read). The CUDA flavours restore from nuget.org but are not run by the repository's checks (no
+NVIDIA card there); CUDA and cuDNN must be installed on the machine that runs them.
+
+`python3 scripts/test-natives-props.py <new folder>` checks the file: it publishes a throwaway application for each platform and case three ways
+(every package added without a choice, the choice written by hand, the file imported) and requires that the last two publish the same files.
+Result on 2026-12-27 (published size, framework-dependent):
+
+| Platform | Case | Packages added without a choice | Written by hand | `Natives.props` |
+|---|---|---|---|---|
+| win-x64 | `Cpu` / `Cpu` | 66.9 MiB | 66.9 MiB | 66.9 MiB |
+| win-x64 | `DirectML` / `Cpu;Vulkan` | 119.2 MiB | 115.0 MiB | 115.0 MiB |
+| linux-x64 | `Cpu` / `Cpu` | 89.1 MiB | 89.1 MiB | 89.1 MiB |
+| linux-x64 | `DirectML` (becomes Cpu) / `Cpu;Vulkan` | 144.5 MiB | 144.5 MiB | 144.5 MiB |
+| no `-r` (win-x64 machine) | `Cpu` / `Cpu` | 417.4 MiB | 328.2 MiB | 328.2 MiB |
+| no `-r` (win-x64 machine) | `DirectML` / `Cpu;Vulkan` | 469.7 MiB | 112.0 MiB | 112.0 MiB |
 
 ## Which .NET a package needs
 
@@ -699,6 +808,14 @@ The engine cannot see in an index which ids its vectors were made from, so an ap
 model: no vectors were made with them, so they give the reference ids. An application can therefore set it for all models it had before.
 In 0.1.0-preview.5 the setting had no effect on BPE files.
 
+**Which models are affected.** `EmbeddingTokenizer.IdsDifferFromPreview4(path)` reads the structure of one `tokenizer.json` and answers whether
+the two choices can give other ids for it. An application with models outside its catalog calls it once per tokenizer file: only for the models with
+true does it embed again or set `Preview4`. The answer is about the file: for a file with true, some texts get other ids (for the BPE rules above
+nearly all of them), for a file with false none does. A file the old version refused, and a WordPiece file, give false. One case is called true
+without being sure: a file with a normalizer and an added token with `normalized`, where the old version normalized the pieces between the tokens
+one by one. The answer is not part of `VectorSpace.Id` (it would change the id of every model, also of the unaffected ones), and a missing, damaged
+or unsupported file fails as `EmbeddingTokenizer.Load` does.
+
 **Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
 its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still
 running for the old ones is discarded, and the calls that wait for it get the new devices. The model is loaded again also when the devices are
@@ -753,7 +870,7 @@ weights of the model.
 
 | Part | Job |
 |---|---|
-| `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid`. A second argument, `EmbeddingTokenizerIds`, keeps the ids of older versions ("Token ids of older versions") |
+| `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid`. A second argument, `EmbeddingTokenizerIds`, keeps the ids of older versions ("Token ids of older versions"); `IdsDifferFromPreview4` says whether a file needs that |
 | `VectorPooling` | `Pool` (mean, first or last token), `Finish` (cut, then normalise; null for a vector that cannot be used) and `CosineSimilarity`, with checked arguments |
 | `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`, `CheckDevice` compares the device with vectors of the application ("A device check with texts of the application"), `Measure` the speed of the device. The application chooses the device, the batches and the memory; errors have the codes of the provider |
 | `EmbeddingProbes` | `KeyFor` (the key of the probe vectors of a space) and `Compare` (the smallest cosine; 0 when they cannot be compared) |
@@ -1180,7 +1297,7 @@ in `Abstractions` has them; each package that computes lists its own devices:
 
 ```csharp
 IReadOnlyList<ComputeDevice> devices = ComputePlacements.Merge(ExecutionProviders.ListComputeDevices(), LlamaCppGpus.ListComputeDevices());
-ChatModelMemory needed = manifest.EstimateChatMemory(contextTokens: 8192)!;     // null: the catalog does not say enough
+ChatModelMemory needed = manifest.EstimateChatMemory(contextTokens: 8192)!;     // null: not a chat model
 ComputePlacement placement = ComputePlacements.Place(devices, needed.TotalBytes, limits, gpuMemory);
 ```
 
@@ -1552,7 +1669,8 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { GpuId = gpus[0].Id });
 | the same, 1 to 99 | only as many layers go to the GPU as fit into this share of its memory; the processor computes the others | the estimated working memory of the inferences stays within the share, when the memory of the GPU is known. The weights are not counted |
 
 - The percentage is a share of **all the memory** of the GPU, for this model alone. It says nothing about the computing time (`MaxGpuTimePercent`), and memory that other
-  programs use is not subtracted. For an integrated GPU it is a share of the memory of the computer that the GPU can use.
+  programs use is not subtracted. For an integrated GPU it is a share of its own part and its part of the computer's memory together
+  (`ChatMemoryRules.MemoryOf`).
 - `LlamaCppChatModel` reads the size of every layer from the GGUF file and estimates the contexts of `MaxParallelGenerations` answers with the whole
   context window. When fewer layers fit than `GpuLayers` asks for, `Status.Warning` has `ChatGpuLimited` and `Status.GpuLayers` the number. When
   the memory of the GPU or the sizes are not known, the GPU is not used. What the estimate leaves out: [LIMITS.md](LIMITS.md), "Share of a GPU".
@@ -1863,7 +1981,7 @@ the shared folder is proof against a program that changes both a model and its `
 while others load them must hold `.locks/use/<id>.lock` alone, as the engine's does; otherwise only the open files protect a load, and only on Windows.
 
 **Listing and removing.** `ListModelsAsync` returns every model with a readable record: who installed it and whether it is `Adopted`, that is
-copied into the folder by hand or by another program and taken over. `RemoveAsync` deletes a model and its partial download. It asks
+copied into the folder by hand or by another program and taken over. A model whose record it cannot read at that moment is left out. `RemoveAsync` deletes a model and its partial download. It asks
 `ConfirmReplaceAsync` for files this application did not install, adopted ones included, and fails with `ModelInUse` while the model is open or
 being installed. A folder without a readable record that the catalog does not know is never deleted.
 
@@ -1966,8 +2084,30 @@ await using var model = await LlamaCppChatModel.OpenAsync(
 `KeyValueHeads`, `HeadSize`, `AttentionHeads`, `EmbeddingLength` and `VocabularyTokens`. Whether a model can use tools or reasons is known when it is open
 (`LlamaCppChatModel.Info`).
 
+**How to run it.** `Chat` also has the sampling values the catalog recommends, one set for answers and, for a model that can think, one for
+thinking. They are defaults: nothing applies them by itself, and each can be replaced.
+
+```csharp
+using ContextIndex.Engine.Chat;
+using ContextIndex.Engine.Models;
+
+ModelManifest entry = ModelCatalog.BuiltInChat.Find("qwen3-4b-q4km")!;
+ChatModelSampling values = entry.Chat!.SamplingFor(thinking: false)!               // 0.7, top-p 0.8, top-k 20, min-p 0, penalty 1.05
+    .OverriddenBy(new ChatModelSampling { Temperature = 0.3 });                   // what the application sets itself
+var sampling = new ChatSamplingOptions
+{
+    Temperature = values.Temperature, TopP = values.TopP, TopK = values.TopK, MinP = values.MinP, RepeatPenalty = values.RepeatPenalty,
+};                                                                                // ChatOptions.Sampling
+```
+
+**What to tell people.** `entry.TextsFor("de")` gives description, notes and supported languages as plain text; a value the language lacks comes
+from English. `entry.Recommended` marks the first choice, without a look at the computer. The built-in chat models have texts in English,
+Arabic, German and Turkish. Read sampling values and texts from the catalog, not from the record of an installed model, which keeps those of the
+day of the installation.
+
 **Does it fit?** `EstimateChatMemory` estimates the memory from these facts and the sizes of the files, `FitsOn` compares it with a GPU and the limits the model
-will run with:
+will run with. It counts one answer at a time unless `parallelAnswers` says more; pass the `MaxParallelGenerations` of the model. When facts are
+missing, a GGUF chat model still gets an estimate, with `UsesAssumedValues` set and much rougher:
 
 ```csharp
 var limits = new ResourceLimits { MaxGpuMemoryPercent = 70 };                       // the limits your IResourceBudget gives for WorkKind.Chat
@@ -1978,7 +2118,8 @@ var choices = from model in ModelCatalog.BuiltInChat.Models
 ```
 
 `FitsOn` is null when the memory of the GPU is not known, for example for `LlamaCppGpus.ListInstalled()` on Linux. All memory of the GPU counts; if you know what is
-free, pass `gpu with { MemoryBytes = free }` (for an integrated GPU `SharedMemoryBytes`). For the processor, compare `TotalBytes` with the free memory of the computer.
+free, pass `gpu with { MemoryBytes = free }` (for an integrated GPU `gpu with { MemoryBytes = 0, SharedMemoryBytes = free }`); llama.cpp's
+adapters say it in `GpuAdapter.FreeMemoryBytes`. For the processor, compare `TotalBytes` with the free memory of the computer.
 It is advice: the installer refuses nothing because of it. A model that does not fit whole runs partly on the processor when its limit is a share below 100
 percent (`LlamaCppModelOptions.Budget`).
 
@@ -2004,10 +2145,44 @@ several parts works too: open the first part, and give only that one the role `M
 `ChatToolCallFinished`, at the end `ChatTurnCompleted` with the whole `ChatAnswer`. With `ChatOptions.IncludeReasoning`, what a model reasons before it
 answers arrives as `ChatReasoningDelta`. It is no part of the answer: it is not stored, not given to the model again, and its citations are not checked.
 
+**Thinking.** One check, one switch and one stream, the same for a local model and one on a server:
+
+<!-- snippet: params IChatModel model, string question, bool userWantsThinking -->
+```csharp
+using ContextIndex.Engine.Chat;
+
+bool showThinkButton = model.Info.CanSwitchReasoning;
+
+var chat = new ChatOrchestrator(model, new ChatOptions { IncludeReasoning = true, Thinking = false });   // off unless a turn says otherwise
+await foreach (var update in chat.AnswerAsync(new ChatTurnRequest(question) { Thinking = userWantsThinking }))
+{
+    if (update is ChatReasoningDelta thought)
+    {
+        Console.Error.Write(thought.Text);                                    // a panel of its own
+    }
+    else if (update is ChatTextDelta text)
+    {
+        Console.Write(text.Text);
+    }
+}
+```
+
+| `ChatModelInfo` | The model | Button |
+|---|---|---|
+| `SupportsReasoning` false | answers at once | no |
+| `CanSwitchReasoning` true | thinks or not, as `Thinking` says; null: as it does by default, and most then think | yes |
+| `AlwaysReasons` true | always thinks (DeepSeek-R1, QwQ, gpt-oss) | no |
+
+- `ChatTurnRequest.Thinking` counts before `ChatOptions.Thinking`. On a model without the choice neither has an effect, so the choice of a user can
+  stay when the model changes. Directly on `IChatModel`, `ChatModelRequest.Thinking` is refused where it cannot be honoured.
+- `ChatAnswer.Reasoning` and `ReasoningTime` have the whole reasoning and how long it took.
+- A turn with `Thinking = true` may generate `ChatLimits.MaxReasoningTokens` (2,048) more, at most a quarter of the context window, so that the
+  reasoning does not use up the answer. That room is missing for passages and earlier turns.
+
 **Model.** The host implements `IChatModel`: context size, token count, streamed generation. The implementation applies the chat template and
 turns the model's own tool-call format into `ChatModelToolCall`.
 `ChatModelRequest` carries optional sampling values (`TopP`, `TopK`, `MinP`, `RepeatPenalty`, `Seed`) and a reasoning switch (`Thinking`, for models with
-`ChatModelInfo.SupportsReasoning`). An implementation refuses a value it cannot honour with `ArgumentException` instead of ignoring it.
+`ChatModelInfo.CanSwitchReasoning`). An implementation refuses a value it cannot honour with `ArgumentException` instead of ignoring it.
 
 **Sampling.** `ChatOptions.Sampling` (`ChatSamplingOptions`) sets temperature, top-p, top-k, min-p, repeat penalty and seed for every generation of
 the orchestrator; a value that is null keeps its default, and without the option nothing changes. Values out of range, and top-p, top-k or min-p
@@ -2128,6 +2303,13 @@ that in `ChatModelUsage`. A prompt that does not fit fails with `ChatPromptTooLo
 sources, and for each prompt the question with its sources, and when wanted passages, earlier turns, sections, tools and images (`ChatPromptInput`).
 `ChatOrchestrator` uses the same builder, so everything above holds: order, token budget, neutralised text and random ends. The builder asks no port
 and starts no generation. Whether the model reads images or supports the language, the application checks itself.
+
+- `QuestionSuffix` is a text of the application at the end of the user message, for example how this answer is to be written. It is trusted, counts
+  against the token limit and is never left out.
+- A kind with `AsToolResponse` is for results of tool calls the application ran itself: each source is written as
+  `<tool_response>`, the text, `</tool_response>`, after the question and before what `SourcesAfterQuestion` and `QuestionSuffix` put there. It has
+  no id and no attributes in the prompt, so it cannot be cited. The text is neutralised and cannot close the element, and
+  `ChatPromptProfile.ToolResponseRule` tells the model that it is data. The other kinds stay where they are.
 
 ```csharp
 var builder = new ChatPromptBuilder(profile, [rows]);
@@ -2275,6 +2457,41 @@ with `ChatModelFailed` or `ChatModelOutOfMemory`; the next one runs on the other
 graphics processor is left out until `UnloadAsync` is called; an idle unload does not bring it back. When the context of a second answer does
 not fit beside a running one, only that second answer fails.
 
+**Which card.** An application that runs several models, its own ones too, asks the package which card to take, so that all parts agree:
+
+```csharp
+LlamaCppGpuChoice? card = LlamaCppGpus.Choose(estimatedBytes);      // null: none holds it
+```
+
+- It takes the first card that holds this much: discrete ones first, integrated ones last, so a discrete card wins also when an integrated one
+  reports more memory. What a card holds is `ChatMemoryRules.MemoryOf`: a discrete one its own memory, an integrated one its own part and its
+  part of the computer's memory together.
+- It looks at all the memory, not at what is free, so the answer does not change while a model is loaded. `FreeMemoryBytes` says what was free.
+- `Gpu.Id` is for `GpuId`; `DeviceName` (`Vulkan0`) is for work the application runs itself, and `LlamaCppGpus.DeviceName(id)` finds it again.
+
+**Starting a build.** The native library is loaded once per process. `LlamaCppNativeLibrary.StartProcessorBuild()` loads it without graphics
+processors, for example when the person turned them off; `StartGpuBuild()` loads it with them and says whether there is a card to use. Call
+one before anything else computes.
+
+**A card whose start did not end well.** `GpuFallback` cannot help when a driver ends the process, and it forgets with the model. A guard
+remembers such a card in a folder of the application, so that the next start does not try it again:
+
+```csharp
+var guard = new LlamaCppGpuGuard(folder);                             // a full path
+var options = new LlamaCppModelOptions(path) { GpuLayers = LlamaCppModelOptions.AllGpuLayers, GpuGuard = guard };
+var card = LlamaCppGpus.Choose(estimatedBytes, guard);                // passes over remembered cards
+```
+
+- A start is over when the model has computed its first token on the card. It did not end well when the driver lost the device or had not enough
+  memory, or when the process ended before that; a process that ends between a load and the first answer without disposing the model counts too.
+  A damaged model file does not count: a failed load is the card's fault only when another device then loads the model.
+- Without `GpuId` or `GpuIndex` the model takes the best of the other cards, as `Choose` does. A remembered card that was asked for is passed
+  over also with `GpuFallback = None`; the model then runs on the processor, or on another card with `NextGpu`. `Status.Warning` has
+  `ChatGpuFailed`.
+- `Forget(gpuId)` or `ForgetAll()` let the person try again. `UnloadAsync` does not.
+- Give every part of the application the same folder; several processes can share it. For work of its own the application marks the start itself:
+  `using var start = guard.Begin(card.Gpu.Id);`, then `start.Succeeded()` or `start.Aborted()`.
+
 | Code | Meaning |
 |---|---|
 | `ChatModelNotFound` | the file does not exist |
@@ -2321,9 +2538,16 @@ LLamaSharp's default (top-k 40, top-p 0.9, min-p 0.1, no repeat penalty), so a r
 `Temperature` of 0 takes the most likely token: top-p, top-k and min-p cannot change that and are refused there, a repeat penalty still works.
 Values out of range are refused with `ArgumentException` before anything is loaded.
 
-`Info.SupportsReasoning` is true when the chat template writes a reasoning block between `<think>` and `</think>` (Qwen 3, DeepSeek-R1 and
-their distillations). `Thinking = false` then ends the prompt with an empty block, as these templates do when reasoning is turned off; `null`
-and `true` leave the prompt as the template writes it. `Thinking = true` on a model without reasoning is refused; `false` changes nothing there.
+`Info.SupportsReasoning` is true when the chat template has a reasoning block between `<think>` and `</think>`. With the variable
+`enable_thinking` in the template it can be switched (`CanSwitchReasoning`: Qwen 3 and later, GLM 4.5 to 4.7, SmolLM 3, Nemotron 3); without it the
+model `AlwaysReasons` (DeepSeek-R1 and its distillations, QwQ, Qwen3 Thinking, Phi-4 reasoning).
+`Thinking = false` ends the prompt with an empty block, as these templates do when reasoning is turned off; `true` ends it with the
+beginning of the block; `null` leaves the prompt as the template writes it. So no `/think` or `/no_think` is needed in a message, but Qwen 3 still
+follows a `/no_think` that a user writes. On a model that always reasons, `false` ends the reasoning too, but it was not trained to answer that way.
+`Thinking = true` on a model without reasoning is refused; `false` changes nothing there.
+Not covered: models that reason in another form count as models without reasoning (Granite 3.3, which reasons only when its system prompt asks for it;
+Gemma 4 and gpt-oss with their channels). A template that only removes such blocks from earlier answers, as the one of LFM2 does, looks like one of a
+model that always reasons.
 The block is left out of the answer; with `ChatModelRequest.IncludeReasoning` its text arrives as `ChatModelReasoning`, piece by piece, before the answer.
 
 **Images.** `ProjectorPath` names the image projector of a vision model, its `mmproj` GGUF file; then `Info.SupportsImages` is true and
@@ -2395,6 +2619,8 @@ IReadOnlyList<LlamaCppModelStatus> replicas = small.Replicas;                 //
 | Which replica answers | the loaded one with the fewest answers. When all loaded ones generate `MaxParallelGenerations` answers, another replica is loaded; without room for it, or with all `Replicas` loaded, the answer waits for its turn |
 | Which GPU | the one of `GpuId` or `GpuIndex`. Without a choice, the first one with room ([`ComputePlacements.Place`](#listing-devices-and-choosing-one-for-a-model)), discrete before integrated, and one without a replica of the same model before others |
 | How much memory a model may take | `MaxGpuMemoryBytes` for each replica: only as many layers as fit run on the GPU, `Status.Warning` has `ChatGpuLimited` |
+| Too little free GPU memory for all layers | `GpuShortage`, of the model or set before a load: `UnloadIdle` (default) unloads idle models; `FewerLayers` unloads nothing for it and runs the layers that do not fit on the processor. A further replica is never loaded with fewer layers |
+| What is free | the budget less what is counted there. `pool.FreeGpuMemory` can state what the application measures, and then both count |
 | When weights leave | `IdleUnloadDelay` after the last answer of the replica, or earlier when another model needs the memory: the idle replica used longest ago first (`ModelUnloaded` with the reason `Evicted`). Weights an answer uses never leave |
 | No room, because others are answering | the answer waits until enough is idle; its token cancels the wait |
 | No room at all | nobody is unloaded; the answer fails with `ChatModelOutOfMemory`, or the model runs elsewhere with `GpuFallback` |
@@ -2404,8 +2630,20 @@ IReadOnlyList<LlamaCppModelStatus> replicas = small.Replicas;                 //
 - Replicas are for several GPUs. On one GPU, `MaxParallelGenerations` gives more answers at once with one copy of the weights.
 - Do not ask one model inside the loop over an answer of another one unless both fit: the inner answer would wait for the outer one. A model that
   answers without a pause is never idle, and others wait for its memory as long.
-- Models on the processor are not counted and leave only after their idle time.
+- Models on the processor take no GPU memory: they leave after their idle time, or for the limits below.
 - Every replica reads the vocabulary of the file when the model is added.
+
+**Limits.** `LlamaCppPoolLimits` bounds what the pool holds; give it to the constructor, and change it at any time with `SetLimitsAsync`, which
+unloads idle models that are not kept until the new limits hold.
+
+| Limit | Counts | When it is reached |
+|---|---|---|
+| `MaxModels` | models with weights in memory; replicas count once | the idle model used longest ago leaves; without one the load waits or fails |
+| `MaxLoadedBytes` | the model files in memory, less the weights of the layers on a graphics processor with memory of its own (`ReplicaInfos[..].RamBytes`, by estimate); on an integrated one and on the processor the whole file | idle models leave, the ones used longest ago first |
+
+**Checking the file.** The pool loads the weights again by itself after an idle unload. `LlamaCppModelOptions.BeforeLoad` is awaited before every
+load, the first one and every later one, also for a model without a pool; when it throws, nothing is loaded and the exception reaches the caller.
+Opening the model reads the vocabulary and does not call it, and an image projector is read by the first image of a load.
 
 ## Chat models on a server
 
@@ -2420,14 +2658,14 @@ third-party package.
 | Prompt above the window | an error of most servers (`ChatPromptTooLong`); some cut it | `ChatPromptTooLong`; the package turns the cutting off |
 | `TopP`, `Seed` | yes | yes |
 | `TopK`, `MinP`, `RepeatPenalty` | refused: the interface has no such fields | yes |
-| `Thinking` with `SupportsReasoning` | `reasoning_effort`: `medium` or `none` | `think`: true or false |
+| `Thinking` with `SupportsReasoning` | as `ReasoningSwitch` says, by default `reasoning_effort`: `medium` or `none` | `think`: true or false |
 | Memory of the server | not changed | `KeepAlive` |
 
 Ollama also has an OpenAI-compatible interface, but it cannot set the context window there. Its default can be as small as 4,096 tokens, less than a prompt
 with passages often needs. Use `OllamaChatModel` for Ollama.
 
 **What a model can do** comes from the application: `ContextTokens`, `SupportsTools`, `SupportsReasoning`, `SupportsImages`,
-`SupportedReplyLanguages`. The server is not asked. A
+`SupportedReplyLanguages`. The constructors do not ask the server; `OpenAsync` asks it about reasoning only (below). A
 request that needs more is refused with `ArgumentException` before anything is sent. Reasoning is never part of the answer, neither
 from the separate fields of the servers nor from a leading `<think>...</think>` block. With `ChatModelRequest.IncludeReasoning` it arrives as
 `ChatModelReasoning` before the answer, as far as the server sends it.
@@ -2440,7 +2678,50 @@ too few passages than too many. `ChatOrchestrator.MeasurePromptAsync` uses the s
 
 **Differences between OpenAI-compatible servers.** `UseMaxCompletionTokens` sends the newer name of the length limit, `SendTemperature = false`
 leaves out the temperature for models that accept only their own, `RequestUsage = false` leaves out `stream_options`. A model that always reasons
-can refuse `reasoning_effort: none`; leave `SupportsReasoning` off for it.
+can refuse `reasoning_effort: none`; set `AlwaysReasons` for it, and nothing is sent.
+
+**Models of a server and thinking.** `ChatServerModels.ListAsync(options)` lists the models of a server (`/v1/models`, for Ollama `/api/tags`);
+`ChatServerModels.DescribeAsync(options)` tells about the one of `options.Model`. `OpenAICompatibleChatModel.OpenAsync(options)` and
+`OllamaChatModel.OpenAsync(options)` create a model whose `Info` already has the result. No prompt is sent and no model is loaded.
+
+```csharp
+using ContextIndex.Engine.Chat.OpenAICompatible;
+
+var options = new OpenAICompatibleChatOptions(new Uri("http://localhost:8080/v1"), "qwen3-8b", ContextTokens: 16_384) { AllowInternalAddress = true };
+foreach (var entry in await ChatServerModels.ListAsync(options))
+{
+    Console.WriteLine($"{entry.Name}: thinking {(entry.CanSwitchReasoning ? "on or off" : entry.AlwaysReasons ? "always" : "no")} ({entry.ReasoningSource})");
+}
+using var model = await OpenAICompatibleChatModel.OpenAsync(options);
+```
+
+There is no common way to say that a model can think. `ReasoningSource` tells where the answer is from:
+
+| Server | What is read | `ReasoningSource` |
+|---|---|---|
+| llama.cpp | the chat template of `/props`; with several models only for the one `DescribeAsync` asks for, and only when it is loaded | `Server` |
+| Ollama | `thinking.values` or `capabilities` of `/api/show`, `capabilities` of `/api/tags` in newer versions | `Server` |
+| LM Studio | `capabilities.reasoning.allowed_options` of `/api/v1/models`; an older version or a model without them: the name | `Server` or `ModelName` |
+| OpenRouter | `reasoning` and `supported_parameters` of the list | `Server` |
+| vLLM, SGLang, OpenAI and others | nothing says it: only the name | `ModelName` or `Unknown` |
+
+By name only clear families are known: Qwen 3, GLM 4.5 to 4.7 and SmolLM 3 can be switched; DeepSeek-R1, QwQ, gpt-oss, Magistral and Qwen3 Thinking
+always reason. Everything else is `Unknown` and counts as a model that does not reason: set `SupportsReasoning` or `AlwaysReasons` yourself, for example for
+the reasoning models of OpenAI. In `OpenAsync` the word of the server counts before the options, and the options before the name.
+
+`ReasoningSwitch` is how `Thinking` is sent. `OpenAsync` chooses `ChatTemplate` for llama.cpp, vLLM and SGLang:
+
+| `ReasoningSwitchFormat` | Sent | For |
+|---|---|---|
+| `Effort` (default) | `reasoning_effort`: `medium` or `none` | OpenAI and other providers; current versions of vLLM and llama.cpp |
+| `ChatTemplate` | `chat_template_kwargs`: `enable_thinking` and `thinking`, true or false | vLLM, SGLang, llama.cpp, also older versions and servers started with thinking off |
+| `Prompt` | ` /think` or ` /no_think` after the last user message | Qwen 3 on a server that knows no field |
+
+A server started without a reasoning parser sends the reasoning inside the text; a leading `<think>` block is separated here. When the template opened
+the block, only `</think>` arrives and nothing marks the text before it as reasoning: start such a server with its parser (vLLM: `--reasoning-parser`).
+
+**Tests of an application.** `HttpHandler` takes an `HttpMessageHandler` that answers in place of the network. The address rules below belong to the own
+handler and do not apply to it.
 
 **Addresses.** The rules are those of the web search package. Without `AllowInternalAddress` only public addresses are reached, and only with
 https. With it, loopback, private and carrier-grade NAT addresses are allowed too, there also with http; a public address still needs https.

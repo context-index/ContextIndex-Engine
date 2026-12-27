@@ -58,6 +58,13 @@ public sealed record GpuAdapter(string Id, string Name)
     public long SharedMemoryBytes { get; init; }
 
     /// <summary>
+    /// The memory of the adapter that was free when it was listed, in bytes, as the runtime that listed it says; null: not known, for example
+    /// without a native library (<c>LlamaCppGpus.ListInstalled</c>). llama.cpp lists it. Other programs change it at any time, so read a new
+    /// list for a new number. A driver that cannot tell it reports all the memory. It takes part in the equality of the record.
+    /// </summary>
+    public long? FreeMemoryBytes { get; init; }
+
+    /// <summary>
     /// The LUID of the adapter in Windows, with the high part in the upper 32 bits; null: not known, or another system. With it the same card
     /// is found in the list of another Windows API or of another runtime in the same process. Windows assigns it anew at every start, so it is
     /// never stored: that is what <see cref="Id"/> is for.

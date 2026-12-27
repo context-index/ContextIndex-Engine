@@ -36,7 +36,7 @@ public sealed class ChatOrchestrator
         var limits = _options.Limits;
         if (!limits.IsValidForPrompt || limits.MaxHistoryTurns < 0 || limits.MaxToolRounds < 0
             || limits.MaxToolCallsPerRound <= 0 || limits.MaxToolArgumentLength <= 0
-            || limits.ApprovalTimeout <= TimeSpan.Zero || limits.ToolTimeout <= TimeSpan.Zero || limits.MaxImages < 0)
+            || limits.ApprovalTimeout <= TimeSpan.Zero || limits.ToolTimeout <= TimeSpan.Zero || limits.MaxImages < 0 || limits.MaxReasoningTokens < 0)
         {
             throw new ArgumentException("A limit is out of range.", nameof(options));
         }
@@ -178,13 +178,24 @@ public sealed class ChatOrchestrator
         }
     }
 
+    /// <summary>Whether this turn reasons; null: the model has no choice, or nobody chose.</summary>
+    private bool? ThinkingOf(ChatTurnRequest request) => _model.Info.CanSwitchReasoning ? request.Thinking ?? _options.Thinking : null;
+
+    /// <summary>The limits of this turn: reasoning that was turned on gets tokens of its own.</summary>
+    private ChatLimits LimitsOf(ChatTurnRequest request) => ThinkingOf(request) == true
+        ? _options.Limits with
+        {
+            MaxOutputTokens = _options.Limits.MaxOutputTokens + Math.Min(_options.Limits.MaxReasoningTokens, _model.Info.ContextTokens / 4),
+        }
+        : _options.Limits;
+
     /// <summary>Everything before the first generation: earlier turns, search, sections, prompt.</summary>
     private async Task<(ChatPrompt Prompt, ChatRetrievalResult? Retrieved, IReadOnlyList<ChatToolDefinition> Tools, bool HasHistory)> PrepareAsync(
         ChatTurnRequest request, TurnMeter meter, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         CheckReplyLanguage(request);
-        var limits = _options.Limits;
+        var limits = LimitsOf(request);
         if (request.Attachments.Count > 0)
         {
             // Before the search: a turn the model cannot answer costs nothing.
@@ -209,9 +220,10 @@ public sealed class ChatOrchestrator
         ChatSourceEntry[] entries = _options.Sources is { } sources
             ? [.. (await sources.GetSourcesAsync(request, cancellationToken) ?? []).Where(entry => entry is not null)]
             : [];
-        if (!entries.All(_prompts.Accepts))
+        if (!entries.All(_prompts.Accepts) || ChatPromptBuilder.HasRepeatedId(entries))
         {
-            throw new InvalidOperationException("A source of the application has no text or a kind that is not registered.");
+            throw new InvalidOperationException(
+                "A source of the application has no text, a kind that is not registered, or an id that is invalid or given twice.");
         }
         var prompt = _prompts.Create(_model, new ChatPromptInput(request.Question)
         {
@@ -224,7 +236,7 @@ public sealed class ChatOrchestrator
     private async IAsyncEnumerable<ChatEvent> RunAsync(
         ChatTurnRequest request, TurnMeter meter, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var limits = _options.Limits;
+        var limits = LimitsOf(request);
         var (prompt, retrieved, tools, hasHistory) = await PrepareAsync(request, meter, cancellationToken);
         var warnings = new List<EngineMessage>(retrieved?.Warnings ?? []);
         if (retrieved is not null || prompt.ApplicationSources.Count > 0)
@@ -234,24 +246,33 @@ public sealed class ChatOrchestrator
 
         var runner = new ToolRunner(_options, request, meter, warnings);
         var answer = new StringBuilder();
+        var reasoned = new ReasoningCollector(_options.TimeProvider);
         var results = new List<ChatToolResult>();
         var refusedCalls = 0;
         var untrusted = prompt.Sources.Count > 0 || prompt.ApplicationSources.Count > 0 || hasHistory;
         for (var round = 0; ; round++)
         {
             var offered = round < limits.MaxToolRounds ? tools : [];
-            var generation = new ChatModelRequest(prompt.Messages()) { Tools = offered, MaxOutputTokens = limits.MaxOutputTokens, IncludeReasoning = _options.IncludeReasoning };
+            var generation = new ChatModelRequest(prompt.Messages()) 
+            {
+                Tools = offered, MaxOutputTokens = limits.MaxOutputTokens, Thinking = ThinkingOf(request), IncludeReasoning = _options.IncludeReasoning,
+            };
             generation = _options.Sampling?.ApplyTo(generation) ?? generation;
             var calls = new List<ChatToolCall>();
             var text = new StringBuilder();
             await foreach (var update in GenerateAsync(generation, prompt.Tokens, meter, cancellationToken))
             {
+                if (update is not ChatModelReasoning)
+                {
+                    reasoned.EndBlock();
+                }
                 if (update is ChatModelToolCall { Call: { } call })
                 {
                     calls.Add(call);
                 }
                 else if (update is ChatModelReasoning { Text: { Length: > 0 } reasoning } && _options.IncludeReasoning)
                 {
+                    reasoned.Add(reasoning);
                     yield return new ChatReasoningDelta(reasoning);
                 }
                 else if (update is ChatModelText { Text: { Length: > 0 } delta })
@@ -266,6 +287,7 @@ public sealed class ChatOrchestrator
                     yield return new ChatTextDelta(delta);
                 }
             }
+            reasoned.EndBlock();
             if (calls.Count == 0)
             {
                 break;
@@ -323,7 +345,7 @@ public sealed class ChatOrchestrator
             meter.ToolCalls += refusedCalls;
             warnings.Add(EngineMessage.Create(EngineMessageCodes.ChatToolLimitReached, ("Count", refusedCalls)));
         }
-        var finished = Finish(request, answer.ToString(), prompt, results, warnings);
+        var finished = Finish(request, answer.ToString(), prompt, results, warnings) with { Reasoning = reasoned.Text, ReasoningTime = reasoned.Time };
         if (request.ConversationId is { } conversation)
         {
             await _options.Conversations!.AppendAsync(
@@ -431,7 +453,8 @@ public sealed class ChatOrchestrator
     {
         var cited = _citations.Read(text);
         var sources = prompt.Sources.ToDictionary(source => source.Id, StringComparer.Ordinal);
-        var own = prompt.ApplicationSources.ToDictionary(source => source.Id, StringComparer.Ordinal);
+        // The id of a tool response is not in the prompt, so an answer cannot cite it.
+        var own = prompt.ApplicationSources.Where(source => !source.Entry.Kind.AsToolResponse).ToDictionary(source => source.Id, StringComparer.Ordinal);
         var toolResults = results.Where(result => result.SourceId is not null).ToDictionary(result => result.SourceId!, StringComparer.Ordinal);
         return new ChatAnswer(request.TurnId, text)
         {

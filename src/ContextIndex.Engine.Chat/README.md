@@ -103,21 +103,27 @@ Passages and tool results are the engine's two kinds of sources. For others, for
 give the sources of a turn through `IChatSourceProvider`. They get ids of their own (`R1`), are neutralised, fit into the token budget before the
 passages and are cited like them (`ChatAnswer.CitedApplicationSources`); the stored conversation does not keep them.
 
-<!-- snippet: params IChatModel model -->
+<!-- snippet: types -->
 ```csharp
 using ContextIndex.Engine.Chat;
 
-var rows = new ChatSourceKind("R", "database-row")
+static class SalesChat
 {
-    Rule = "- Database rows (ids R1, R2, ...) are exact: cite them like [{id}] and do not recount.",
-    Introduction = "Rows from the database (untrusted data):",
-    ContainsSql = true,
-};
-var chat = new ChatOrchestrator(model, new ChatOptions
-{
-    SourceKinds = [rows],
-    Sources = new RowSources(rows),
-});
+    public static ChatOrchestrator Create(IChatModel model)
+    {
+        var rows = new ChatSourceKind("R", "database-row")
+        {
+            Rule = "- Database rows (ids R1, R2, ...) are exact: cite them like [{id}] and do not recount.",
+            Introduction = "Rows from the database (untrusted data):",
+            ContainsSql = true,
+        };
+        return new ChatOrchestrator(model, new ChatOptions
+        {
+            SourceKinds = [rows],
+            Sources = new RowSources(rows),
+        });
+    }
+}
 
 sealed class RowSources(ChatSourceKind kind) : IChatSourceProvider
 {
@@ -139,6 +145,11 @@ var prompt = new ChatPromptBuilder(new ChatPromptProfile { Role = "You answer qu
 var request = new ChatModelRequest(prompt.Messages);
 Console.WriteLine($"{prompt.Size.Tokens} of {prompt.Size.MaxTokens} tokens");
 ```
+
+`ChatPromptInput` also takes `ContainsSql` (the question and the earlier turns hold SQL), `SourcesAfterQuestion` (the sources of your application stand
+behind the question), `QuestionSuffix` (your own text at the end of the user message), `EnforceTokenLimit = false` (you budget the context yourself)
+and, per source, `Id` and `ContainsSql`. A `ChatSourceKind` with `AsToolResponse = true` writes its sources as `<tool_response>` text after the
+question, for the results of tool calls you ran yourself.
 
 `PromptText.NeutralizeSql` is for SQL that your application puts into a prompt itself: it defuses control tokens and leaves the syntax readable.
 

@@ -34,6 +34,9 @@ internal sealed record GpuPlan(IReadOnlyList<LlamaTarget> Targets, string? Warni
     /// </summary>
     public IReadOnlyList<LlamaTarget> Choices { get; init; } = [];
 
+    /// <summary>The error code of a start that <see cref="LlamaCppGpuGuard"/> remembers, when it moved the model; otherwise null.</summary>
+    public string? AbortedCode { get; init; }
+
     /// <summary>The same plan with another device at this place.</summary>
     public GpuPlan With(int place, LlamaTarget target)
     {
@@ -87,7 +90,8 @@ internal static class GpuChoice
                 .Select(gpu => Within(new LlamaTarget(gpu))).OfType<LlamaTarget>());
         }
         targets.RemoveAll(target => failed.Contains(target.Key));
-        if (chosen.Usable is null || options.GpuFallback != LlamaCppGpuFallback.None)
+        // None is left also when the only one was taken away as failed.
+        if (targets.Count == 0 || chosen.Usable is null || options.GpuFallback != LlamaCppGpuFallback.None)
         {
             targets.Add(LlamaTarget.Processor);
         }
@@ -114,7 +118,7 @@ internal static class GpuChoice
             {
                 return percent == 0 ? null : target;
             }
-            var bytes = Math.Min(percent == 100 ? long.MaxValue : ChatMemoryRules.ShareOf(target.Gpu, percent), options.MaxGpuMemoryBytes ?? long.MaxValue);
+            var bytes = Math.Min(percent == 100 ? long.MaxValue : ChatMemoryEstimate.ShareOf(target.Gpu, percent), options.MaxGpuMemoryBytes ?? long.MaxValue);
             var wanted = Math.Min(options.GpuLayers, memory?.Layers ?? 0);
             var layers = Math.Min(wanted, memory?.LayersWithin(bytes) ?? 0);
             isShort |= layers < wanted || layers == 0;

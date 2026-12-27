@@ -1,0 +1,31 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An MSBuild SDK package: no code, no dependency. An application names it in its project file (<Sdk Name="..." Version="..." />) and
+       sets ContextIndexOnnx and ContextIndexLlama; the SDK then adds the native ONNX Runtime and llama.cpp packages for the platform.
+       Why an SDK and not build/<id>.props: NuGet restore ignores the build files of the packages it restores (ExcludeRestorePackageImports),
+       so a PackageReference added there is never restored (docs/PACKAGES.md, "Native files: choosing them for a platform"). MSBuild
+       resolves an SDK package before it evaluates the project, so its files take part in the restore.
+       The choice itself is build/ContextIndex.Engine.Natives.props of the repository, packed as Sdk/ContextIndex.Engine.Natives.props and
+       imported by Sdk/Sdk.targets: one file for source and for package consumers.
+       SuppressDependenciesWhenPacking leaves out the dependency group (and so NU5128, a target framework without a lib folder). -->
+  <PropertyGroup>
+    <Title>ContextIndex Engine Natives SDK</Title>
+    <PackageType>MSBuildSdk</PackageType>
+    <PackageTags>$(PackageTags);msbuild-sdk;onnxruntime;llama-cpp;native;directml;vulkan;cuda</PackageTags>
+    <Description>An MSBuild SDK that adds the native ONNX Runtime and llama.cpp packages of ContextIndex Engine for the platform an application is published for, and publishes only the files of that platform.</Description>
+    <RootNamespace>ContextIndex.Engine.Natives.Sdk</RootNamespace>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="Sdk/Sdk.props" Pack="true" PackagePath="Sdk/" />
+    <None Include="Sdk/Sdk.targets" Pack="true" PackagePath="Sdk/" />
+    <None Include="../../build/ContextIndex.Engine.Natives.props" Pack="true" PackagePath="Sdk/" Visible="false" />
+  </ItemGroup>
+</Project>

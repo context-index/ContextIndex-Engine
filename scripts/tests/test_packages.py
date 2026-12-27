@@ -629,5 +629,67 @@ class MetaPackageTests(unittest.TestCase):
         self.assertEqual([], self.work.release()[0])
 
 
+class SdkPackageTests(unittest.TestCase):
+    """An MSBuild SDK package (ContextIndex.Engine.Natives.Sdk): SDK files and the props file of the repository, no code, no dependency."""
+
+    PROPS = b"<Project>the choice</Project>"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = pathlib.Path(folder.name)
+        (self.root / "build").mkdir()
+        (self.root / "build" / "ContextIndex.Engine.Natives.props").write_bytes(self.PROPS)
+        patch = mock.patch.object(engine, "SDK_PACKAGES", ("Demo.Sdk",))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def package(self, files=None, types='<packageTypes><packageType name="MSBuildSdk" /></packageTypes>', dependencies=""):
+        names = {"Sdk/Sdk.props": b"<Project />", "Sdk/Sdk.targets": b"<Project />", "Sdk/ContextIndex.Engine.Natives.props": self.PROPS}
+        names.update(files or {})
+        nuspec = f'<package xmlns="urn:x"><metadata><id>Demo.Sdk</id><version>1.0.0</version>{types}{dependencies}</metadata></package>'
+        return engine.Package(pathlib.Path("Demo.Sdk.1.0.0.nupkg"), "Demo.Sdk", "1.0.0", engine.nuspec_fields(nuspec), names)
+
+    def problems(self, package):
+        package.files = {name: data for name, data in package.files.items() if data is not None}
+        names = set(package.files)
+        code = {name for name in names if name.startswith("lib/") or name.endswith(".so")}
+        return check_packages.sdk_problems(package, self.root, names, code)
+
+    def assertError(self, errors, *parts):
+        self.assertTrue(any(all(part in error for part in parts) for error in errors), f"{parts} not in {errors}")
+
+    def test_a_package_with_the_sdk_files_and_the_props_file_of_the_repository_has_no_errors(self):
+        self.assertEqual([], self.problems(self.package()))
+
+    def test_a_missing_sdk_file_fails(self):
+        self.assertError(self.problems(self.package({"Sdk/Sdk.targets": None})), "the SDK file Sdk/Sdk.targets is missing")
+
+    def test_code_in_an_sdk_package_fails(self):
+        self.assertError(self.problems(self.package({"lib/net11.0/Demo.Sdk.dll": b"MZ"})), "has no code", "Demo.Sdk.dll")
+        self.assertError(self.problems(self.package({"lib/net11.0/_._": b""})), "no lib or ref folder")
+
+    def test_the_package_type_must_be_msbuild_sdk(self):
+        self.assertError(self.problems(self.package(types="")), "package type must be MSBuildSdk")
+        self.assertError(self.problems(self.package(types='<packageTypes><packageType name="Dependency" /></packageTypes>')), "MSBuildSdk")
+
+    def test_a_dependency_fails(self):
+        group = '<dependencies><group targetFramework="net11.0"><dependency id="X" version="1.0.0" /></group></dependencies>'
+        self.assertError(self.problems(self.package(dependencies=group)), "has no dependency")
+
+    def test_a_props_file_that_is_not_the_one_of_the_repository_fails(self):
+        self.assertError(self.problems(self.package({"Sdk/ContextIndex.Engine.Natives.props": b"<Project>old</Project>"})), "pack again")
+
+    def test_the_readme_shows_the_sdk_element_and_no_install_line(self):
+        package = self.package()
+        good = '# Demo.Sdk\n\nWhat it is.\n\n```xml\n<Sdk Name="Demo.Sdk" Version="1.0.0" />\n```\n\nSee [LICENSE.md](x) licence. [docs/PACKAGES.md](y)\n'
+        package.files["README.md"] = good.encode("utf-8")
+        self.assertEqual([], check_packages.readme_problems(package))
+        package.files["README.md"] = good.replace('<Sdk Name="Demo.Sdk"', "<Sdk Name=\"Other\"").encode("utf-8")
+        self.assertError(check_packages.readme_problems(package), "has no Sdk element")
+        package.files["README.md"] = good.replace("```xml", "```text").encode("utf-8")
+        self.assertError(check_packages.readme_problems(package), "no project file example")
+
+
 if __name__ == "__main__":
     unittest.main()

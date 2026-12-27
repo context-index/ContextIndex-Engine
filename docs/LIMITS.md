@@ -285,6 +285,14 @@ high for a model with a sliding window or with layers that keep no such cache, a
 `EstimateChatMemory` counts them, and has the same limits otherwise. It assumes that no flash attention is used, so with a long context window it can be more than a
 gigabyte too high, and it does not count what a projector needs beside its file. `FitsOn` does not know what other programs use.
 
+For a chat model in a GGUF file whose facts are incomplete the estimate uses assumed values (`ChatModelMemory.UsesAssumedValues`): 160 KiB
+of keys and values for each token, or a 65,536th of the weights when that is more, 262,144 tokens of vocabulary, 40 attention heads and an
+embedding length of 8,192. It is above the exact estimate for the four built-in models, not for every possible one: a model with many layers or
+heads for its size can need more.
+
+The sampling values of the built-in chat models are those of the model cards for Qwen3, and adjusted ones for the two smallest models. The
+texts restrict nothing: the built-in models have no `SupportedReplyLanguages`.
+
 A list of reply languages (`SupportedReplyLanguages`) has at most 500 language tags, each once.
 
 ## Language of a question

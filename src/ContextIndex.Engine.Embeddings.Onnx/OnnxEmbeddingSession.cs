@@ -15,7 +15,8 @@ namespace ContextIndex.Engine.Embeddings.Onnx;
 /// <see cref="OnnxEmbeddingProvider"/> computes, from token ids. Prefixes, batches, memory and priority belong to the caller.
 /// </summary>
 /// <remarks>
-/// A new session compares nothing. An application that keeps the vectors in an index guards it with <see cref="ApplyVectorPolicyAsync"/>.
+/// A new session compares nothing. An application that keeps the vectors in an index guards it with
+/// <see cref="ApplyVectorPolicyAsync(IReadOnlyList{ReadOnlyMemory{float}}, IDeviceVectorPolicy?, DeviceVectorReference, CancellationToken)"/>.
 /// Every member is safe to use from several threads. On a device that allows one inference at a time
 /// (<see cref="IExecutionProviderModule.AllowsConcurrentRuns"/>) they wait for each other; for more, open several sessions, each with its own
 /// copy of the weights.
@@ -59,7 +60,7 @@ public sealed class OnnxEmbeddingSession : IDisposable
     public EmbeddingProbeIdentity ProbeIdentity { get; }
 
     /// <summary>
-    /// The result of the last <see cref="ApplyVectorPolicyAsync"/>: the similarity, the decision that <see cref="Run"/> and
+    /// The result of the last <c>ApplyVectorPolicyAsync</c>: the similarity, the decision that <see cref="Run"/> and
     /// <see cref="RunQueries"/> follow, and the state. Null when it was never called: the session then computes everything.
     /// </summary>
     public EmbeddingDeviceStatus? VectorStatus => _vectorStatus;
@@ -183,7 +184,51 @@ public sealed class OnnxEmbeddingSession : IDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(reference), reference, "Unknown kind of vectors.");
         }
+        return await ApplyAsync(
+            () => Probes(cancellationToken) is { } current ? EmbeddingProbes.Compare(expected, current) : 0, policy, reference, cancellationToken);
+    }
 
+    /// <summary>
+    /// <see cref="ApplyVectorPolicyAsync(IReadOnlyList{ReadOnlyMemory{float}}, IDeviceVectorPolicy?, DeviceVectorReference, CancellationToken)"/>
+    /// with the probe texts of the application instead of those of the engine: computes every text of the record alone and compares its vector
+    /// with the one of the record. The smallest cosine counts; a text the tokenizer cannot encode or without a usable vector counts 0. The policy
+    /// gets <see cref="DeviceVectorReference.Imported"/>.
+    /// </summary>
+    /// <remarks>
+    /// Take this one when the application already has a record of its own texts with the vectors of its index, for example from a check it had
+    /// before it used the engine, or from <see cref="EmbeddingDeviceCheck.Current"/>, or when the texts of the engine say too little about its
+    /// data (languages, long texts). Every text costs one inference. Otherwise take the other overload with the vectors of
+    /// <see cref="ComputeProbes"/>: three short texts that the engine keeps the same, under <see cref="EmbeddingProbes.KeyFor"/>.
+    /// </remarks>
+    /// <param name="stored">The texts, exactly as the tokenizer shall get them, with their vectors.</param>
+    /// <param name="policy">Decides. Null: <see cref="DeviceVectorPolicies.Default"/>. An exception of it counts as refused.</param>
+    /// <param name="cancellationToken">Stops the inferences and the policy.</param>
+    /// <returns>The new <see cref="VectorStatus"/>. A refused device is no exception here.</returns>
+    /// <exception cref="ArgumentException">The vectors have another length than <see cref="VectorSpace.Dimensions"/>.</exception>
+    /// <exception cref="EmbeddingException">The inferences failed, with the codes of <see cref="CheckDevice"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The session was disposed before the call.</exception>
+    public async Task<EmbeddingDeviceStatus> ApplyVectorPolicyAsync(
+        EmbeddingProbeRecord stored, IDeviceVectorPolicy? policy, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        if (stored.Vectors[0].Length != Model.Space.Dimensions)
+        {
+            throw new ArgumentException("The stored vectors have another length than those of the model.", nameof(stored));
+        }
+        return await ApplyAsync(
+            () => stored.Compare(stored.Texts.Select(text => Alone(text, cancellationToken))).Min, policy, DeviceVectorReference.Imported,
+            cancellationToken);
+    }
+
+    /// <summary>The vector of one text of the application, computed without others; null when there is no usable one.</summary>
+    private ReadOnlyMemory<float>? Alone(string text, CancellationToken cancellationToken) =>
+        EncodeProbe(text, Model.MaxInputTokens) is { } ids && Infer([ids], ids.Length, cancellationToken)[0] is { } vector
+            ? new ReadOnlyMemory<float>(vector)
+            : null;
+
+    private async Task<EmbeddingDeviceStatus> ApplyAsync(
+        Func<double> compare, IDeviceVectorPolicy? policy, DeviceVectorReference reference, CancellationToken cancellationToken)
+    {
         Enter();
         try
         {
@@ -195,10 +240,10 @@ public sealed class OnnxEmbeddingSession : IDisposable
             Interlocked.CompareExchange(ref _vectorStatus, refused, null);
             try
             {
-                var current = await Task.Run(() => Probes(cancellationToken), cancellationToken);
+                var cosine = await Task.Run(compare, cancellationToken);
                 var status = await OnnxEmbeddingProvider.CompareAsync(
                     policy ?? DeviceVectorPolicies.Default, Model.Space.Id, new EmbeddingDeviceStatus(DeviceId, EmbeddingDeviceState.Active),
-                    current is null ? 0 : EmbeddingProbes.Compare(expected, current), reference, cancellationToken);
+                    cosine, reference, cancellationToken);
                 if (status.Decision == DeviceVectorDecision.Refuse)
                 {
                     status = status with { State = EmbeddingDeviceState.Inconsistent, Error = EngineMessageCodes.EmbeddingDeviceMismatch };

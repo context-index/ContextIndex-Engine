@@ -2959,6 +2959,7 @@ ContextIndex.Engine.Runs.IndexRunReporter.EndStage(ContextIndex.Engine.Events.En
 ContextIndex.Engine.Runs.IndexRunReporter.Enter(ContextIndex.Engine.Events.EngineStage stage, string? deviceId = null) -> void
 ContextIndex.Engine.Runs.IndexRunReporter.Expect(ContextIndex.Engine.Events.EngineStage stage) -> void
 ContextIndex.Engine.Runs.IndexRunReporter.Leave(ContextIndex.Engine.Events.EngineStage stage, string? deviceId = null) -> void
+ContextIndex.Engine.Runs.IndexRunReporter.Recount(ContextIndex.Engine.Events.EngineStage stage, long done) -> void
 ContextIndex.Engine.Runs.IndexRunReporter.SetCounts(ContextIndex.Engine.Runs.RunCounts! counts) -> void
 ContextIndex.Engine.Runs.IndexRunReporter.SetDeviceState(string! deviceId, ContextIndex.Engine.Embeddings.EmbeddingDeviceState state) -> void
 ContextIndex.Engine.Runs.IndexRunReporter.SetPaused(bool isPaused) -> void
@@ -3233,3 +3234,7 @@ virtual ContextIndex.Engine.Storage.IndexStoreBase.ListCollectionsCoreAsync(Syst
 virtual ContextIndex.Engine.Storage.IndexStoreBase.PruneModelEmbeddingsCoreAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.ListCollectionsCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<string!>!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.PruneModelEmbeddingsCoreAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
+ContextIndex.Engine.ChatMemoryRules
+ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.get -> long?
+ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.init -> void
+static ContextIndex.Engine.ChatMemoryRules.MemoryOf(ContextIndex.Engine.GpuAdapter? gpu) -> long

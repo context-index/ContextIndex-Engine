@@ -3,6 +3,8 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Resources;
+
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
 /// <summary>
@@ -42,6 +44,11 @@ public sealed class LlamaCppTestRuntime
 
     /// <summary>The model can reason. Read by <see cref="OpenAsync"/>.</summary>
     public bool SupportsReasoning { get; set; }
+
+    /// <summary>
+    /// A model with <see cref="SupportsReasoning"/> has no switch for it (<see cref="ChatModelInfo.AlwaysReasons"/>). Read by <see cref="OpenAsync"/>.
+    /// </summary>
+    public bool AlwaysReasons { get; set; }
 
     /// <summary>
     /// Gives the raw output of the model for a prompt, one text per token. It is read token by token on another thread, so it can wait, and an
@@ -109,6 +116,18 @@ public sealed class LlamaCppTestRuntime
     public Task<LlamaCppChatModel> OpenAsync(LlamaCppModelOptions options, CancellationToken cancellationToken = default) =>
         LlamaCppChatModel.OpenAsync(options, new Backend(this), cancellationToken);
 
+    /// <summary>
+    /// A <see cref="LlamaCppModelPool"/> that loads its models on this runtime, so that an application can test its use of the pool without a
+    /// native library, a model file or a graphics processor. <see cref="LlamaCppModelPool.AddAsync"/> needs no file either (a file that exists
+    /// counts its size for <see cref="LlamaCppPoolLimits.MaxLoadedBytes"/>, a missing one 0; with <see cref="LayerMemoryBytes"/> the layers on a
+    /// made-up card are taken off it). Every model added shares this runtime, with its
+    /// <see cref="Gpus"/>, <see cref="Answer"/> and <see cref="Load"/>.
+    /// </summary>
+    /// <param name="gpuMemory">As for <see cref="LlamaCppModelPool"/>.</param>
+    /// <param name="limits">As for <see cref="LlamaCppModelPool"/>; null: none.</param>
+    public LlamaCppModelPool CreatePool(GpuMemoryBudget? gpuMemory = null, LlamaCppPoolLimits? limits = null) =>
+        new(gpuMemory, limits ?? new LlamaCppPoolLimits(), () => new Backend(this));
+
     private static int CountWords(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     private void Check(LlamaTarget target)
@@ -155,7 +174,8 @@ public sealed class LlamaCppTestRuntime
 
         public string? ChatTemplate { get; } =
             (runtime.SupportsTools ? "<tools></tools><tool_call>{\"name\": , \"arguments\": }</tool_call><tool_response>" : "")
-            + (runtime.SupportsReasoning ? "<think></think>" : "");
+            + (runtime.SupportsReasoning ? "<think></think>" : "")
+            + (runtime.SupportsReasoning && !runtime.AlwaysReasons ? "{% if enable_thinking %}" : "");
 
         public IReadOnlyList<string> ControlTokens { get; } = runtime.SupportsTools ? ["<tool_call>", "</tool_call>"] : [];
 

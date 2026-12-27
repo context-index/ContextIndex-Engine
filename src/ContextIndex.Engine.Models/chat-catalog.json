@@ -2,11 +2,18 @@
   {
     "id": "qwen2.5-0.5b-instruct-q4km",
     "displayName": "Qwen2.5 0.5B Instruct (Q4_K_M)",
+    "texts": {
+      "en": { "description": "Tiny and fast (about 0.5 GB): for low-end machines, quick trials and tests. Answers are noticeably weaker than those of the 2-4B models.", "languages": "over 29 languages (incl. English and German)" },
+      "ar": { "description": "صغير وسريع (نحو 0.5 غيغابايت): للأجهزة الضعيفة والتجارب السريعة والاختبارات. إجاباته أضعف بوضوح من نماذج 2–4B.", "languages": "أكثر من 29 لغة (منها الإنجليزية والألمانية)" },
+      "de": { "description": "Winzig und schnell (etwa 0,5 GB): für schwache Rechner, schnelle Versuche und Tests. Die Antworten sind spürbar schwächer als die der 2–4B-Modelle.", "languages": "über 29 Sprachen (u. a. Englisch und Deutsch)" },
+      "tr": { "description": "Küçücük ve hızlı (yaklaşık 0,5 GB): düşük donanımlı makineler, hızlı denemeler ve testler için. Yanıtları 2–4B modellerinden belirgin biçimde daha zayıf.", "languages": "29'dan fazla dil (İngilizce ve Almanca dahil)" }
+    },
     "engineFormat": "gguf-chat-1",
     "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF" },
     "repository": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
     "revision": "9217f5db79a29953eb74d5343926648285ec7e67",
-    "chat": { "contextTokens": 32768, "layers": 24, "keyValueHeads": 2, "headSize": 64, "attentionHeads": 14, "embeddingLength": 896, "vocabularyTokens": 151936 },
+    "chat": { "contextTokens": 32768, "layers": 24, "keyValueHeads": 2, "headSize": 64, "attentionHeads": 14, "embeddingLength": 896, "vocabularyTokens": 151936,
+      "sampling": { "temperature": 0.5, "topP": 0.8, "topK": 20, "minP": 0.05, "repeatPenalty": 1.1 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "qwen2.5-0.5b-instruct-q4_k_m.gguf", "sizeBytes": 491400032, "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db" }
     ]
@@ -14,11 +21,18 @@
   {
     "id": "granite-4.0-micro-q4km",
     "displayName": "Granite 4.0 Micro (Q4_K_M)",
+    "texts": {
+      "en": { "description": "IBM's enterprise-oriented 3B instruction model (dense transformer) for answers from sources (RAG) and for summaries.", "languages": "English, German, Spanish, French, Japanese, Portuguese, Arabic, Czech, Italian, Korean, Dutch, Chinese" },
+      "ar": { "description": "نموذج IBM بحجم 3B موجّه للمؤسسات لاتباع التعليمات (محوِّل كثيف)، للإجابة من المصادر (RAG) وللتلخيص.", "languages": "الإنجليزية، الألمانية، الإسبانية، الفرنسية، اليابانية، البرتغالية، العربية، التشيكية، الإيطالية، الكورية، الهولندية، الصينية" },
+      "de": { "description": "IBMs unternehmensorientiertes 3B-Anweisungsmodell (dichter Transformer) für Antworten aus Quellen (RAG) und für Zusammenfassungen.", "languages": "Englisch, Deutsch, Spanisch, Französisch, Japanisch, Portugiesisch, Arabisch, Tschechisch, Italienisch, Koreanisch, Niederländisch, Chinesisch" },
+      "tr": { "description": "IBM'in kurumsal odaklı 3B talimat modeli (yoğun transformatör); kaynaklardan yanıt verme (RAG) ve özetleme için.", "languages": "İngilizce, Almanca, İspanyolca, Fransızca, Japonca, Portekizce, Arapça, Çekçe, İtalyanca, Korece, Felemenkçe, Çince" }
+    },
     "engineFormat": "gguf-chat-1",
     "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/ibm-granite/granite-4.0-micro-GGUF" },
     "repository": "ibm-granite/granite-4.0-micro-GGUF",
     "revision": "55cded3dcb8ab9f0fdd5373f4e960ffb7fda1c61",
-    "chat": { "contextTokens": 131072, "layers": 40, "keyValueHeads": 8, "headSize": 64, "attentionHeads": 40, "embeddingLength": 2560, "vocabularyTokens": 100352 },
+    "chat": { "contextTokens": 131072, "layers": 40, "keyValueHeads": 8, "headSize": 64, "attentionHeads": 40, "embeddingLength": 2560, "vocabularyTokens": 100352,
+      "sampling": { "temperature": 0.6, "topP": 0.9, "topK": 40, "minP": 0.05, "repeatPenalty": 1.1 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "granite-4.0-micro-Q4_K_M.gguf", "sizeBytes": 2099502528, "sha256": "97c417dcc0534b0737c74016fb2af083cb17c3b51eaac621192d23961b7024eb" }
     ]
@@ -26,11 +40,20 @@
   {
     "id": "qwen3-4b-q4km",
     "displayName": "Qwen3 4B (Q4_K_M)",
+    "recommended": true,
+    "texts": {
+      "en": { "description": "Strong multilingual reasoning and instruction following for its size; good default on CPUs with 16 GB RAM.", "notes": "A hybrid thinking model: it can reason before it answers, and this can be turned on and off for each request.", "languages": "119 languages and dialects (incl. English and German)" },
+      "ar": { "description": "نموذج قوي متعدد اللغات في الاستدلال واتباع التعليمات بالنسبة إلى حجمه؛ خيار افتراضي جيد على المعالجات ذات ذاكرة 16 غيغابايت.", "notes": "نموذج تفكير هجين: يمكنه الاستدلال قبل الإجابة، ويمكن تشغيل ذلك أو إيقافه في كل طلب.", "languages": "119 لغة ولهجة (منها الإنجليزية والألمانية)" },
+      "de": { "description": "Starkes mehrsprachiges Schlussfolgern und Befolgen von Anweisungen für seine Größe; gute Standardwahl auf Prozessoren mit 16 GB RAM.", "notes": "Ein hybrides Denkmodell: Es kann vor der Antwort nachdenken, und das lässt sich für jede Anfrage ein- und ausschalten.", "languages": "119 Sprachen und Dialekte (u. a. Englisch und Deutsch)" },
+      "tr": { "description": "Boyutuna göre güçlü çok dilli akıl yürütme ve talimat izleme; 16 GB RAM'li işlemcilerde iyi bir varsayılan.", "notes": "Karma düşünen bir model: yanıt vermeden önce akıl yürütebilir ve bu her istek için açılıp kapatılabilir.", "languages": "119 dil ve lehçe (İngilizce ve Almanca dahil)" }
+    },
     "engineFormat": "gguf-chat-1",
     "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/Qwen/Qwen3-4B-GGUF" },
     "repository": "Qwen/Qwen3-4B-GGUF",
     "revision": "bc640142c66e1fdd12af0bd68f40445458f3869b",
-    "chat": { "contextTokens": 40960, "layers": 36, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 32, "embeddingLength": 2560, "vocabularyTokens": 151936 },
+    "chat": { "contextTokens": 40960, "layers": 36, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 32, "embeddingLength": 2560, "vocabularyTokens": 151936,
+      "sampling": { "temperature": 0.7, "topP": 0.8, "topK": 20, "minP": 0, "repeatPenalty": 1.05 },
+      "thinkingSampling": { "temperature": 0.6, "topP": 0.95, "topK": 20, "minP": 0 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "Qwen3-4B-Q4_K_M.gguf", "sizeBytes": 2497280256, "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5" }
     ]
@@ -38,11 +61,19 @@
   {
     "id": "qwen3-8b-q4km",
     "displayName": "Qwen3 8B (Q4_K_M)",
+    "texts": {
+      "en": { "description": "The stronger thinking model: noticeably better reasoning, code and multilingual answers than the 4B model; for CPUs with 16 GB RAM or more (about half the speed of the 4B model).", "notes": "A hybrid thinking model: it can reason before it answers, and this can be turned on and off for each request.", "languages": "119 languages and dialects (incl. English and German)" },
+      "ar": { "description": "نموذج التفكير الأقوى: استدلال وبرمجة وإجابات متعددة اللغات أفضل بوضوح من نموذج 4B؛ للمعالجات ذات ذاكرة 16 غيغابايت أو أكثر (بنصف سرعة نموذج 4B تقريباً).", "notes": "نموذج تفكير هجين: يمكنه الاستدلال قبل الإجابة، ويمكن تشغيل ذلك أو إيقافه في كل طلب.", "languages": "119 لغة ولهجة (منها الإنجليزية والألمانية)" },
+      "de": { "description": "Das stärkere Denkmodell: spürbar besseres Schlussfolgern, Programmieren und mehrsprachige Antworten als das 4B-Modell; für Prozessoren mit 16 GB RAM oder mehr (etwa halb so schnell wie das 4B-Modell).", "notes": "Ein hybrides Denkmodell: Es kann vor der Antwort nachdenken, und das lässt sich für jede Anfrage ein- und ausschalten.", "languages": "119 Sprachen und Dialekte (u. a. Englisch und Deutsch)" },
+      "tr": { "description": "Daha güçlü düşünen model: 4B modelden belirgin biçimde daha iyi akıl yürütme, kod ve çok dilli yanıtlar; 16 GB veya daha fazla RAM'li işlemciler için (4B modelin yaklaşık yarı hızında).", "notes": "Karma düşünen bir model: yanıt vermeden önce akıl yürütebilir ve bu her istek için açılıp kapatılabilir.", "languages": "119 dil ve lehçe (İngilizce ve Almanca dahil)" }
+    },
     "engineFormat": "gguf-chat-1",
     "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/Qwen/Qwen3-8B-GGUF" },
     "repository": "Qwen/Qwen3-8B-GGUF",
     "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
-    "chat": { "contextTokens": 40960, "layers": 36, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 32, "embeddingLength": 4096, "vocabularyTokens": 151936 },
+    "chat": { "contextTokens": 40960, "layers": 36, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 32, "embeddingLength": 4096, "vocabularyTokens": 151936,
+      "sampling": { "temperature": 0.7, "topP": 0.8, "topK": 20, "minP": 0, "repeatPenalty": 1.05 },
+      "thinkingSampling": { "temperature": 0.6, "topP": 0.95, "topK": 20, "minP": 0 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "Qwen3-8B-Q4_K_M.gguf", "sizeBytes": 5027783488, "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785" }
     ]

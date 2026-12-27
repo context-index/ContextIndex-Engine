@@ -798,6 +798,8 @@ ContextIndex.Engine.Chat.ChatPromptProfile.NoAnswerRule.get -> string!
 ContextIndex.Engine.Chat.ChatPromptProfile.NoAnswerRule.init -> void
 ContextIndex.Engine.Chat.ChatPromptProfile.UntrustedTextRule.get -> string!
 ContextIndex.Engine.Chat.ChatPromptProfile.UntrustedTextRule.init -> void
+ContextIndex.Engine.Chat.ChatPromptProfile.ToolResponseRule.get -> string!
+ContextIndex.Engine.Chat.ChatPromptProfile.ToolResponseRule.init -> void
 ContextIndex.Engine.Chat.ChatPromptProfile.ToolRule.get -> string!
 ContextIndex.Engine.Chat.ChatPromptProfile.ToolRule.init -> void
 ContextIndex.Engine.Chat.ChatPromptProfile.NoToolsRule.get -> string!
@@ -851,6 +853,8 @@ ContextIndex.Engine.Chat.ChatSourceKind.Introduction.get -> string!
 ContextIndex.Engine.Chat.ChatSourceKind.Introduction.init -> void
 ContextIndex.Engine.Chat.ChatSourceKind.ContainsSql.get -> bool
 ContextIndex.Engine.Chat.ChatSourceKind.ContainsSql.init -> void
+ContextIndex.Engine.Chat.ChatSourceKind.AsToolResponse.get -> bool
+ContextIndex.Engine.Chat.ChatSourceKind.AsToolResponse.init -> void
 ContextIndex.Engine.Chat.ChatSourceEntry
 ContextIndex.Engine.Chat.ChatSourceEntry.<Clone>$() -> ContextIndex.Engine.Chat.ChatSourceEntry!
 ContextIndex.Engine.Chat.ChatSourceEntry.Equals(ContextIndex.Engine.Chat.ChatSourceEntry? other) -> bool
@@ -900,3 +904,28 @@ ContextIndex.Engine.Chat.ChatPromptSize.OmittedApplicationSources.init -> void
 ContextIndex.Engine.Chat.ChatSourcesFound.ApplicationSources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatApplicationSource!>!
 ContextIndex.Engine.Chat.ChatSourcesFound.ApplicationSources.init -> void
 static ContextIndex.Engine.Chat.PromptText.NeutralizeSql(string! text) -> string!
+ContextIndex.Engine.Chat.ChatAnswer.Reasoning.get -> string?
+ContextIndex.Engine.Chat.ChatAnswer.Reasoning.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.ReasoningTime.get -> System.TimeSpan?
+ContextIndex.Engine.Chat.ChatAnswer.ReasoningTime.init -> void
+ContextIndex.Engine.Chat.ChatLimits.MaxReasoningTokens.get -> int
+ContextIndex.Engine.Chat.ChatLimits.MaxReasoningTokens.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo.AlwaysReasons.get -> bool
+ContextIndex.Engine.Chat.ChatModelInfo.AlwaysReasons.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo.CanSwitchReasoning.get -> bool
+ContextIndex.Engine.Chat.ChatOptions.Thinking.get -> bool?
+ContextIndex.Engine.Chat.ChatOptions.Thinking.init -> void
+ContextIndex.Engine.Chat.ChatTurnRequest.Thinking.get -> bool?
+ContextIndex.Engine.Chat.ChatTurnRequest.Thinking.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.ContainsSql.get -> bool
+ContextIndex.Engine.Chat.ChatPromptInput.ContainsSql.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.EnforceTokenLimit.get -> bool
+ContextIndex.Engine.Chat.ChatPromptInput.EnforceTokenLimit.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.SourcesAfterQuestion.get -> bool
+ContextIndex.Engine.Chat.ChatPromptInput.SourcesAfterQuestion.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.QuestionSuffix.get -> string?
+ContextIndex.Engine.Chat.ChatPromptInput.QuestionSuffix.init -> void
+ContextIndex.Engine.Chat.ChatSourceEntry.ContainsSql.get -> bool?
+ContextIndex.Engine.Chat.ChatSourceEntry.ContainsSql.init -> void
+ContextIndex.Engine.Chat.ChatSourceEntry.Id.get -> string?
+ContextIndex.Engine.Chat.ChatSourceEntry.Id.init -> void

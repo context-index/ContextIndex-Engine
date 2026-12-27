@@ -109,12 +109,12 @@ public sealed class SamplingTests
         // The empty block is part of the prompt and of its tokens.
         Assert.Equal(17 + 2, usage!.PromptTokens);
 
-        // Default and on: the prompt as the template wrote it, and the reasoning stays out of the answer.
+        // Default: the prompt as the template wrote it. On: the block is open. The reasoning stays out of the answer.
         backend.Answer = ["<think>", "Capital", " of", " France", "</think>", "\n\n", "Paris"];
-        foreach (var thinking in new bool?[] { null, true })
+        foreach (var (thinking, end) in new (bool?, string)[] { (null, "[ assistant ] "), (true, "[ assistant ] <think>\n") })
         {
             Assert.Equal("Paris", (await model.AskAsync(Model.Question with { Thinking = thinking })).Text);
-            Assert.EndsWith("[ assistant ] ", backend.Prompt, StringComparison.Ordinal);
+            Assert.EndsWith(end, backend.Prompt, StringComparison.Ordinal);
         }
     }
 
@@ -130,6 +130,9 @@ public sealed class SamplingTests
         await using var model = await backend.OpenAsync();
         Assert.Equal("Paris", (await model.AskAsync(Model.Question with { Thinking = false })).Text);
         Assert.EndsWith("Assistant: <think>\n\n</think>\n\n", backend.Prompt, StringComparison.Ordinal);
+        backend.Answer = ["So.", "</think>", "Paris"];
+        Assert.Equal("Paris", (await model.AskAsync(Model.Question with { Thinking = true })).Text);
+        Assert.EndsWith("Assistant: <think>\n", backend.Prompt, StringComparison.Ordinal);
     }
 
     [Fact]
