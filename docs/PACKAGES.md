@@ -1168,7 +1168,7 @@ in `Abstractions` has them; each package that computes lists its own devices:
 
 ```csharp
 IReadOnlyList<ComputeDevice> devices = ComputePlacements.Merge(ExecutionProviders.ListComputeDevices(), LlamaCppGpus.ListComputeDevices());
-ChatModelMemory needed = manifest.EstimateChatMemory(contextTokens: 8192)!;     // null: the catalog does not say enough
+ChatModelMemory needed = manifest.EstimateChatMemory(contextTokens: 8192)!;     // null: not a chat model
 ComputePlacement placement = ComputePlacements.Place(devices, needed.TotalBytes, limits, gpuMemory);
 ```
 
@@ -1954,8 +1954,27 @@ await using var model = await LlamaCppChatModel.OpenAsync(
 `KeyValueHeads`, `HeadSize`, `AttentionHeads`, `EmbeddingLength` and `VocabularyTokens`. Whether a model can use tools or reasons is known when it is open
 (`LlamaCppChatModel.Info`).
 
+**How to run it.** `Chat` also has the sampling values the catalog recommends, one set for answers and, for a model that can think, one for
+thinking. They are defaults: nothing applies them by itself, and each can be replaced.
+
+```csharp
+ModelManifest entry = ModelCatalog.BuiltInChat.Find("qwen3-4b-q4km")!;
+ChatModelSampling values = entry.Chat!.SamplingFor(thinking: false)!               // 0.7, top-p 0.8, top-k 20, min-p 0, penalty 1.05
+    .OverriddenBy(new ChatModelSampling { Temperature = 0.3 });                   // what the application sets itself
+var sampling = new ChatSamplingOptions
+{
+    Temperature = values.Temperature, TopP = values.TopP, TopK = values.TopK, MinP = values.MinP, RepeatPenalty = values.RepeatPenalty,
+};                                                                                // ChatOptions.Sampling
+```
+
+**What to tell people.** `entry.TextsFor("de")` gives description, notes and supported languages as plain text; a value the language lacks comes
+from English. `entry.Recommended` marks the first choice, without a look at the computer. The built-in chat models have texts in English,
+Arabic, German and Turkish. Read sampling values and texts from the catalog, not from the record of an installed model, which keeps those of the
+day of the installation.
+
 **Does it fit?** `EstimateChatMemory` estimates the memory from these facts and the sizes of the files, `FitsOn` compares it with a GPU and the limits the model
-will run with:
+will run with. It counts one answer at a time unless `parallelAnswers` says more; pass the `MaxParallelGenerations` of the model. When facts are
+missing, a GGUF chat model still gets an estimate, with `UsesAssumedValues` set and much rougher:
 
 ```csharp
 var limits = new ResourceLimits { MaxGpuMemoryPercent = 70 };                       // the limits your IResourceBudget gives for WorkKind.Chat

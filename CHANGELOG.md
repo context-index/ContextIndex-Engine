@@ -14,6 +14,13 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- The catalog of chat models says more (`ContextIndex.Engine.Models`): `ChatModelFacts.Sampling` and `ThinkingSampling` are the recommended
+  temperature, top-p, top-k, min-p and repeat penalty (`SamplingFor`, `ChatModelSampling.OverriddenBy` for the host's own values),
+  `ModelManifest.Texts` has description, notes and supported languages in English, Arabic, German and Turkish (`TextsFor`), and
+  `ModelManifest.Recommended` marks the first choice. The four built-in chat models have them.
+- **Behaviour:** `ModelManifest.EstimateChatMemory` no longer returns null for a chat model in a GGUF file whose facts are incomplete: it
+  assumes rather large values and sets `ChatModelMemory.UsesAssumedValues`. A host that took null for "not known" reads that property.
+- The documentation of `EstimateChatMemory` says that it counts `parallelAnswers` sequences, by default one.
 - Several local chat models at once (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelPool` keeps the models added to it in GPU memory within a
   `GpuMemoryBudget`, with replicas of one model and a memory budget for each (`LlamaCppPooledModelOptions`). It chooses the GPU of each replica,
   loads on demand and unloads the idle weights used longest ago when another model needs the memory; `ModelUnloaded` then has the new reason

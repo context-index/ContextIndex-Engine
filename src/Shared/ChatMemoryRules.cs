@@ -17,6 +17,21 @@ internal static class ChatMemoryRules
     /// <summary>For the driver and what llama.cpp needs beside its large buffers: up to 260 MiB with CUDA, 50 MiB with Vulkan.</summary>
     public const long RuntimeBytes = 300L << 20;
 
+    /// <summary>For a model whose catalog entry does not name its vocabulary: the size of the largest usual ones (Gemma 3).</summary>
+    public const long AssumedVocabularyTokens = 262_144;
+
+    /// <summary>For a model whose catalog entry does not name its attention heads: those of the usual models up to 8 billion parameters, or more.</summary>
+    public const long AssumedAttentionHeads = 40;
+
+    /// <summary>For a model whose catalog entry does not name its embedding length.</summary>
+    public const long AssumedEmbeddingLength = 8192;
+
+    /// <summary>
+    /// The keys and values of one token for a model whose layers or heads are not known: 160 KiB, more than the usual models up to 14 billion
+    /// parameters take, and for a larger file a 65,536th of its weights (a context of 8,192 tokens then takes an eighth of the weights).
+    /// </summary>
+    public static long AssumedCacheBytesPerToken(long weightsBytes) => Math.Max(160L << 10, weightsBytes >> 16);
+
     /// <summary>The tokens a context has room for: llama.cpp makes it a multiple of 256.</summary>
     public static long Cells(long contextTokens) => (contextTokens + 255) / 256 * 256;
 

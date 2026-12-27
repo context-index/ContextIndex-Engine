@@ -402,6 +402,19 @@ Measurements: [Size of a SQLite index](MEASUREMENTS.md#size-of-a-sqlite-index).
 | PE3 | Meta data is copied by name: what the engine records, and what the caller names | A store cannot list its meta data, and that of a host may be private. |
 | PE4 | Only the version in use of a rebuilt collection is copied, under its stored id, with its record | Fact links and the engine's records stay as they are; the manifest and searches use the collection id, as for an SQLite index. |
 
+## 2026-12-27: sampling values, texts and a rough estimate in the catalog
+
+Applications kept their own table of models beside the catalog, only for these. This replaces the part of CF2 that left texts, recommendations
+and sampling values to the application, and GC8.
+
+| # | Question | Decision |
+|---|---|---|
+| CD1 | Where the sampling values are | `ChatModelFacts.Sampling` and `ThinkingSampling`, beside what else is said of a chat model. A value not said for thinking is that of the other set. |
+| CD2 | Who applies them | The application. The loader and the orchestrator take them from nowhere by themselves, so every value can be replaced and nothing changes for a host that ignores them. |
+| CD3 | Texts in several languages | Plain strings by language tag in the manifest, as `displayName` is a plain string. The engine has no resource files. |
+| CD4 | Supported languages | A text for people. `SupportedReplyLanguages` stays empty for the built-in models (RL5, RL6): it refuses other languages. |
+| CD5 | An estimate when a fact is missing | With assumed values that are rather too large, the buffers to compute in included, and `UsesAssumedValues` says so. |
+
 ## Proposals without a decision
 
 | Proposal | State |
