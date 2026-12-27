@@ -1,4 +1,5 @@
 #nullable enable
+ContextIndex.Engine.Events.ModelUnloadReason.Evicted = 4 -> ContextIndex.Engine.Events.ModelUnloadReason
 ContextIndex.Engine.Events.StoreUpgraded
 ContextIndex.Engine.Events.StoreUpgraded.FromSchemaVersion.get -> int
 ContextIndex.Engine.Events.StoreUpgraded.FromSchemaVersion.init -> void

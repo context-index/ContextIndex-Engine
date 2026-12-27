@@ -172,6 +172,9 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// </summary>
     public GpuMemoryBudget? GpuMemory { get; init; }
 
+    /// <summary><see cref="LlamaCppPooledModelOptions.MaxGpuMemoryBytes"/>.</summary>
+    internal long? MaxGpuMemoryBytes { get; init; }
+
     /// <summary>
     /// Writes the prompt for a file whose own chat template cannot be applied: it has none, or one llama.cpp does not know. It is not called for
     /// other files (<see cref="LlamaCppChatModel.UsesFallbackChatTemplate"/>). It gets the messages with the roles <c>system</c>, <c>user</c> and
@@ -246,8 +249,8 @@ public sealed record LlamaCppModelStatus(bool IsLoaded, bool UsesGpu, TimeSpan L
     /// <summary><see cref="EngineMessageCodes.ChatGpuUnavailable"/> when a graphics processor was asked for and none is available;
     /// <see cref="EngineMessageCodes.GpuAdapterMissing"/> when the one of <see cref="LlamaCppModelOptions.GpuId"/> is not;
     /// <see cref="EngineMessageCodes.ChatGpuFailed"/> when one failed and <see cref="LlamaCppModelOptions.GpuFallback"/> chose another
-    /// device; <see cref="EngineMessageCodes.ChatGpuLimited"/> when <see cref="LlamaCppModelOptions.Budget"/> leaves it fewer layers than asked
-    /// for, or none.</summary>
+    /// device; <see cref="EngineMessageCodes.ChatGpuLimited"/> when <see cref="LlamaCppModelOptions.Budget"/> or a
+    /// <see cref="LlamaCppModelPool"/> leaves it fewer layers than asked for, or none.</summary>
     public EngineMessage? Warning { get; init; }
 
     /// <summary>The graphics processor of the loaded model; null: none, or llama.cpp does not describe it.</summary>

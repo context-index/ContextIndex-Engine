@@ -29,6 +29,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private readonly LlamaCppModelOptions _options;
     private readonly ILlamaBackend _backend;
     private readonly ILlamaVocabulary _vocabulary;
+    private readonly ILlamaResidency? _residency;
     private readonly SearchValues<string> _controlTokens;
     private readonly string[] _controlTokenTexts;
     private readonly Lock _vocabularyLock = new();
@@ -50,8 +51,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private volatile LlamaCppModelStatus _status = new(false, false, TimeSpan.Zero);
     private int _disposed;
 
-    private LlamaCppChatModel(LlamaCppModelOptions options, ILlamaBackend backend, ILlamaVocabulary vocabulary, ChatModelInfo info)
+    private LlamaCppChatModel(LlamaCppModelOptions options, ILlamaBackend backend, ILlamaVocabulary vocabulary, ILlamaResidency? residency, ChatModelInfo info)
     {
+        _residency = residency;
         _options = options;
         _backend = backend;
         _vocabulary = vocabulary;
@@ -97,7 +99,15 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     public static Task<LlamaCppChatModel> OpenAsync(LlamaCppModelOptions options, CancellationToken cancellationToken = default) =>
         OpenAsync(options, new LlamaSharpBackend(), cancellationToken);
 
-    internal static async Task<LlamaCppChatModel> OpenAsync(LlamaCppModelOptions options, ILlamaBackend backend, CancellationToken cancellationToken)
+    internal static Task<LlamaCppChatModel> OpenAsync(LlamaCppModelOptions options, ILlamaBackend backend, CancellationToken cancellationToken) =>
+        OpenAsync(options, backend, null, cancellationToken);
+
+    /// <param name="options">The options.</param>
+    /// <param name="backend">The native runtime.</param>
+    /// <param name="residency">The pool that finds room for every load; null: the model stands alone.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
+    internal static async Task<LlamaCppChatModel> OpenAsync(
+        LlamaCppModelOptions options, ILlamaBackend backend, ILlamaResidency? residency, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
@@ -122,7 +132,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     {
                         info = ToolPrompt.Measure(vocabulary, info with { SupportsTools = true });
                     }
-                    return new LlamaCppChatModel(options, backend, vocabulary, info);
+                    return new LlamaCppChatModel(options, backend, vocabulary, residency, info);
                 }
                 catch
                 {
@@ -238,6 +248,34 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         {
             _gate.Release();
             PublishUnloaded(unloaded, reason);
+        }
+    }
+
+    /// <summary>
+    /// Releases the weights for another model of the pool, unless an answer uses them or they are being loaded or released right now. It does not
+    /// wait: a load that holds the gate can itself wait for the pool.
+    /// </summary>
+    /// <returns>Whether the weights are out of memory.</returns>
+    internal bool TryEvict()
+    {
+        if (!_gate.Wait(0))
+        {
+            return false;
+        }
+        var unloaded = false;
+        try
+        {
+            if (_loaded is { Users: > 0 } || _retired > 0)
+            {
+                return false;
+            }
+            unloaded = Unload();
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+            PublishUnloaded(unloaded, ModelUnloadReason.Evicted);
         }
     }
 
@@ -648,7 +686,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             _options.GpuLayers > 0 && limits.AllowGpu ? _backend.Gpus(_options) : [],
             _failed.Keys,
             limits,
-            _options.GpuLayers > 0 && GpuChoice.NeedsMemory(limits) ? _backend.Memory(_options, Info.ContextTokens) : null),
+            _options.GpuLayers > 0 && GpuChoice.NeedsMemory(_options, limits) ? _backend.Memory(_options, Info.ContextTokens) : null),
         caller, token);
 
     /// <summary>
@@ -692,20 +730,44 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     }
 
     /// <summary>What the weights and contexts would take on the graphics processor of a target; null: the file does not say.</summary>
-    private long? EstimateFor(LlamaTarget target) =>
-        _backend.Memory(_options, Info.ContextTokens) is { } memory
-            ? memory.BytesFor(Math.Min(target.MaxLayers ?? _options.GpuLayers, memory.Layers))
-            : null;
+    private long? EstimateFor(LlamaTarget target) => EstimateFor(target, _backend.Memory(_options, Info.ContextTokens));
+
+    private long? EstimateFor(LlamaTarget target, LlamaModelMemory? memory) =>
+        memory?.BytesFor(Math.Min(target.MaxLayers ?? _options.GpuLayers, memory.Layers));
+
+    /// <summary>The devices the first try of a plan can go to: the pool chooses when the application asked for none in particular.</summary>
+    private IReadOnlyList<LlamaTarget> Choices(GpuPlan plan) => _residency is not null && plan.Choices.Count > 0 ? plan.Choices : [plan.Targets[0]];
+
+    /// <summary>Asks the pool for room; null: there will be none. A device the pool cannot count needs none.</summary>
+    private async Task<LlamaRoom?> PlaceAsync(ILlamaResidency residency, GpuPlan plan, int attempt, CancellationToken caller, CancellationToken token)
+    {
+        var choices = attempt == 0 ? Choices(plan) : [plan.Targets[attempt]];
+        if (choices.All(target => target.Gpu is null))
+        {
+            return new LlamaRoom(choices[0], null);
+        }
+        var candidates = await RunAsync(
+            () =>
+            {
+                var memory = _backend.Memory(_options, Info.ContextTokens);
+                return choices.Select(target => new LlamaCandidate(target, EstimateFor(target, memory))).ToArray();
+            },
+            caller, token);
+        var placing = residency.PlaceAsync(candidates, token);
+        await UnlessDisposedAsync(placing, caller);
+        return await placing;
+    }
 
     /// <summary>Counts the weights of a target in the shared budget; null: there is none, the graphics processor or the size is not known.</summary>
-    private GpuMemoryReservation? Reserve(LlamaTarget target, ILlamaWeights? loaded)
+    private IDisposable? Reserve(LlamaTarget target, ILlamaWeights? loaded)
     {
         if (_options.GpuMemory is not { } budget || target.Gpu is not { } gpu)
         {
             return null;
         }
         var bytes = loaded is null ? EstimateFor(target) : loaded.GpuMemoryBytes ?? ShareOfFile(loaded);
-        return bytes is { } known ? budget.Reserve(gpu, ModelKind.Chat, Path.GetFileName(_options.ModelPath), known) : null;
+        return bytes is not { } known ? null
+            : _residency?.Count(gpu, known) ?? budget.Reserve(gpu, ModelKind.Chat, Path.GetFileName(_options.ModelPath), known);
     }
 
     /// <summary>A rough estimate when the headers do not say enough: the share of the file that belongs to the layers on the graphics processor.</summary>
@@ -728,7 +790,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             if (_loaded is { Users: 0 } ready && ready.Limits != relevant)
             {
                 plan = await PlanAsync(limits, caller, token);
-                if (plan.Targets[0].Key == ready.Target.Key && plan.Targets[0].MaxLayers == ready.Target.MaxLayers)
+                if (Choices(plan).Any(target => target.Key == ready.Target.Key && target.MaxLayers == ready.Target.MaxLayers))
                 {
                     ready.Limits = relevant;
                     _status = _status with { Warning = WarningOf(plan) };
@@ -765,19 +827,36 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             try
             {
                 plan ??= await PlanAsync(limits, caller, token);
+                IDisposable? reservation = null;
+                if (_residency is { } residency)
+                {
+                    if (await PlaceAsync(residency, plan, attempt, caller, token) is not { } room)
+                    {
+                        if (_options.GpuFallback == LlamaCppGpuFallback.None || attempt + 1 >= plan.Targets.Count)
+                        {
+                            throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
+                        }
+                        // The device did not fail, so it is not remembered: the next load asks for it again.
+                        plan = plan with { Warning = EngineMessageCodes.ChatGpuLimited };
+                        continue;
+                    }
+                    plan = plan.With(attempt, room.Target);
+                    reservation = room.Share;
+                    // The wait for room is not a part of the load.
+                    started = _options.TimeProvider.GetTimestamp();
+                }
                 var target = plan.Targets[attempt];
                 var progress = new LoadReporter(_options.LoadProgress, target.Gpu);
                 progress.Report(0);
                 var options = target.MaxLayers is { } layers ? _options with { GpuLayers = layers } : _options;
                 ILlamaWeights weights;
-                GpuMemoryReservation? reservation = null;
                 try
                 {
                     // Before the load, so that others that ask meanwhile count it too.
                     weights = await RunAsync(
                         () =>
                         {
-                            reservation = Reserve(target, null);
+                            reservation ??= Reserve(target, null);
                             return _backend.LoadWeights(options, target, progress.Report, token);
                         },
                         caller, token);
@@ -809,7 +888,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 measured.Add(new ModelLoadMeasured(ModelKind.Chat, ModelLoadOutcome.Loaded, _status.LoadTime) { Devices = 1, UsesGpu = usesGpu });
                 return new LoadedModel(weights, target) { Limits = GpuChoice.Relevant(_options, limits), Reservation = reservation };
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not LlamaPoolFullException)
             {
                 var duration = _options.TimeProvider.GetElapsedTime(started);
                 measured.Add(exception is OperationCanceledException
@@ -954,7 +1033,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         public bool IsRetired { get; set; }
 
         /// <summary>Their place in <see cref="LlamaCppModelOptions.GpuMemory"/>.</summary>
-        public GpuMemoryReservation? Reservation { get; init; }
+        public IDisposable? Reservation { get; init; }
 
         /// <summary>Frees the weights and their place in the budget.</summary>
         public void Release()

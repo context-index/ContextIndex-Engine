@@ -1587,6 +1587,7 @@ GpuMemoryUsage usage = gpuMemory.GetUsage(gpu);      // EstimatedBytes, Availabl
   The memory of a DirectML adapter is known after its first session: until then `CheckGpuMemoryAsync` of the provider answers a budget in percent with
   `Fits` null. A budget in bytes works at once.
 - A model the application runs itself is counted with `GpuMemoryBudget.Reserve`.
+- To have chat models loaded and unloaded within the budget, give it to a [pool](#several-local-chat-models-at-once).
 
 ## Document analyzers
 
@@ -2111,6 +2112,17 @@ the passages in the prompt and what was left out. The model generates nothing, a
 with the turn. The number is the one of the token budget, the sum of the parts; the model can count a few tokens less for the whole and reports
 that in `ChatModelUsage`. A prompt that does not fit fails with `ChatPromptTooLong`, which names both numbers.
 
+**A prompt without the orchestrator.** An application with a loop of its own builds the messages with `ChatPromptBuilder`: the profile, the kinds of
+sources, and for each prompt the question with its sources, and when wanted passages, earlier turns, sections, tools and images (`ChatPromptInput`).
+`ChatOrchestrator` uses the same builder, so everything above holds: order, token budget, neutralised text and random ends. The builder asks no port
+and starts no generation. Whether the model reads images or supports the language, the application checks itself.
+
+```csharp
+var builder = new ChatPromptBuilder(profile, [rows]);
+ChatBuiltPrompt prompt = builder.Build(model, new ChatPromptInput(question) { Sources = [new ChatSourceEntry(rows, "3 rows")] });
+var request = new ChatModelRequest(prompt.Messages);                 // prompt.Size: the tokens, the ids of the sources, what was left out
+```
+
 **Tool calls.** One call goes through these steps; whatever fails, the model gets a short note instead of a result.
 
 1. The tool must be registered and the arguments must match its JSON schema. A schema with a keyword the engine cannot check is refused when
@@ -2216,6 +2228,8 @@ first answer loads the weights. Answers share them; each has its own context, on
 `IdleUnloadDelay` after the last answer, or with `UnloadAsync`, the weights are released. `Status` says whether the model is loaded. `LoadAsync` loads
 the weights before the first answer needs them, and `LlamaCppModelOptions.LoadProgress` receives the share that is loaded, also when an answer starts
 the load.
+
+Several models at once: [a pool](#several-local-chat-models-at-once).
 
 **A budget per token.** `LlamaCppModelOptions.BeforeToken` is called before every token with the tokens and the time the answer has used. `false` ends
 the answer as its maximum would; what came so far stays, and the usage is reported. It may also wait, to slow an answer down or to pause it:
@@ -2346,6 +2360,40 @@ does not change, and answers to text go on.
   or one llama.cpp does not know. `LlamaCppChatModel.UsesFallbackChatTemplate` says so; such a model supports neither tools nor reasoning.
 - **The log of llama.cpp.** `LlamaCppNativeLibrary.ReceiveLog` passes it on for diagnostics. It can contain the path of the model.
   With `ConfigureNativeLibrary = false` it has no effect: the application then configures the log of LLamaSharp itself.
+
+### Several local chat models at once
+
+`LlamaCppModelPool` keeps several models in memory, also several copies of one, and unloads the ones used longest ago when another one needs the GPU
+memory. Each `LlamaCppPooledModel` is an `IChatModel` for a `ChatOrchestrator`.
+
+```csharp
+var gpuMemory = new GpuMemoryBudget();
+gpuMemory.SetMaxPercent(gpu.Id, 80);                                          // optional; without it all memory of the GPU counts
+
+await using var pool = new LlamaCppModelPool(gpuMemory);
+LlamaCppPooledModel small = await pool.AddAsync(new LlamaCppPooledModelOptions(smallOptions) { Replicas = 2 });
+LlamaCppPooledModel large = await pool.AddAsync(new LlamaCppPooledModelOptions(largeOptions) { MaxGpuMemoryBytes = 8L << 30 });
+
+await small.LoadAsync();                                                      // optional: the first answer loads it otherwise
+IReadOnlyList<LlamaCppModelStatus> replicas = small.Replicas;                 // loaded or not, on which GPU
+```
+
+| Question | Answer |
+|---|---|
+| Which replica answers | the loaded one with the fewest answers. When all loaded ones generate `MaxParallelGenerations` answers, another replica is loaded; without room for it, or with all `Replicas` loaded, the answer waits for its turn |
+| Which GPU | the one of `GpuId` or `GpuIndex`. Without a choice, the first one with room ([`ComputePlacements.Place`](#listing-devices-and-choosing-one-for-a-model)), discrete before integrated, and one without a replica of the same model before others |
+| How much memory a model may take | `MaxGpuMemoryBytes` for each replica: only as many layers as fit run on the GPU, `Status.Warning` has `ChatGpuLimited` |
+| When weights leave | `IdleUnloadDelay` after the last answer of the replica, or earlier when another model needs the memory: the idle replica used longest ago first (`ModelUnloaded` with the reason `Evicted`). Weights an answer uses never leave |
+| No room, because others are answering | the answer waits until enough is idle; its token cancels the wait |
+| No room at all | nobody is unloaded; the answer fails with `ChatModelOutOfMemory`, or the model runs elsewhere with `GpuFallback` |
+
+- The sizes are the estimates of the [GPU memory budget](#a-gpu-memory-budget-for-several-models). Models outside the pool that count in the same
+  budget take room, but the pool cannot unload them.
+- Replicas are for several GPUs. On one GPU, `MaxParallelGenerations` gives more answers at once with one copy of the weights.
+- Do not ask one model inside the loop over an answer of another one unless both fit: the inner answer would wait for the outer one. A model that
+  answers without a pause is never idle, and others wait for its memory as long.
+- Models on the processor are not counted and leave only after their idle time.
+- Every replica reads the vocabulary of the file when the model is added.
 
 ## Chat models on a server
 
@@ -3170,7 +3218,7 @@ id, a computer name as lease holder) gives the engine opaque ids, or maps them i
 | `EngineBuilder.UseEvents`, `IndexBuilder.UseEvents`, `IndexRunnerOptions.Events` | `StageMeasured` per stage of a run, then one `IndexRunFinished` (run id, state, wall time, `RunCounts`, reason code); `StageMeasured` per search; `RebuildRequired`, `StoreUpgraded`, `IndexReset`, `StoreFeatureUnavailable`, `IndexingElsewhere`, `RebuildProgress`, `IndexSwapped` |
 | `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed, device lost). The devices of a pool count as one load. `EmbeddingLibraryChecked` before a provider library is loaded for a device (kind of the device, telemetry of the library) |
 | `EmbeddingDispatcherOptions.Events`; `CollectionEmbedderOptions.Events` with a scheduler, so also the events of the engine | `EmbeddingDeviceMeasured` per device and run (passages, tokens, busy time, state) and `EmbeddingSchedulerIssue` |
-| `LlamaCppModelOptions.Events` | the same two for the weights of a chat model (`ModelKind.Chat`) |
+| `LlamaCppModelOptions.Events` | the same two for the weights of a chat model (`ModelKind.Chat`); in a pool, `ModelUnloaded` also has the reason evicted |
 | `PdfAnalyzerOptions.Events` | `PdfHelperStarted` (time until ready) and `PdfHelperEnded` (reason, documents read, lifetime) for every helper process |
 | `ModelInstallerOptions.Events` | `ModelInstallFinished` |
 | `ChatOptions.Events` | `ChatTurnMeasured` |
