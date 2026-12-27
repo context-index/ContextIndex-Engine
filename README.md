@@ -25,6 +25,7 @@ them: `ContextIndex.Engine.Models` to download a model, `ContextIndex.Engine.Web
 
 | Package | Use it for |
 |---|---|
+| `ContextIndex.Engine.Natives.Sdk` | an MSBuild SDK, no code: chooses the native ONNX Runtime and llama.cpp files for a platform; named in the project file, not added with `dotnet add package` |
 | `ContextIndex.Engine.Starter` | the easy start: the engine, the SQLite store, document, code and PDF analyzers and hosting in one package, no code of its own |
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |

@@ -46,6 +46,12 @@ foreach (var step in args.Skip(1))
                 {
                 }
                 break;
+            case "processor-build":
+                Console.WriteLine("processor " + LlamaCppNativeLibrary.StartProcessorBuild());
+                break;
+            case "gpu-build":
+                Console.WriteLine("card " + LlamaCppNativeLibrary.StartGpuBuild());
+                break;
             case "installed":
                 PrintGpus(LlamaCppGpus.ListInstalled());
                 break;

@@ -62,6 +62,12 @@ public static partial class PromptText
         return SqlControlLike().Replace(Visible(text), Defused);
     }
 
+    /// <summary>What keeps a text inside a <c>tool_response</c> element, which has no random end: no tag of that name in it.</summary>
+    internal static string KeepInToolResponse(string neutralized) => ToolResponseTag().Replace(neutralized, "‹");
+
+    [GeneratedRegex(@"<(?=(?>\s*(?:/\s*)?)tool_response)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ToolResponseTag();
+
     private static string Defused(Match match) => match.Value switch { "<" => "‹", "[" => "［", _ => "］" };
 
     /// <summary>The text without the characters a reader does not see.</summary>

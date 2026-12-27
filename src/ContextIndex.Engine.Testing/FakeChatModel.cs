@@ -109,6 +109,10 @@ public sealed class FakeChatModel : IChatModel
         {
             throw new ArgumentException("The model cannot reason.", nameof(request));
         }
+        if (request.Thinking == false && Info.SupportsReasoning && Info.AlwaysReasons)
+        {
+            throw new ArgumentException("The model always reasons.", nameof(request));
+        }
         if (!Info.SupportsImages && request.Messages.Any(message => message.Attachments.Count > 0))
         {
             throw new ArgumentException("The model reads no images.", nameof(request));

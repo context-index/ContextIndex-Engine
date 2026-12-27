@@ -30,6 +30,26 @@ public sealed class OpenAICompatibleChatModel : IChatModel, IDisposable
         Info = options.ToInfo();
     }
 
+    /// <summary>
+    /// Creates a model whose <see cref="Info"/> says whether it can think, as the server states it
+    /// (<see cref="ChatServerModels.DescribeAsync(ChatServerOptions, CancellationToken)"/>). What the options say about reasoning counts only when the server says nothing, and
+    /// <see cref="OpenAICompatibleChatOptions.ReasoningSwitch"/> only when the server is not recognized. The other options stay as they are.
+    /// </summary>
+    /// <param name="options">The options.</param>
+    /// <param name="cancellationToken">Ends the questions to the server.</param>
+    /// <exception cref="ChatFailureException">The server cannot be reached or refused the key; see the codes in the README.</exception>
+    public static Task<OpenAICompatibleChatModel> OpenAsync(OpenAICompatibleChatOptions options, CancellationToken cancellationToken = default) =>
+        OpenAsync(options, null, cancellationToken);
+
+    internal static async Task<OpenAICompatibleChatModel> OpenAsync(
+        OpenAICompatibleChatOptions options, ChatServerNetwork? network, CancellationToken cancellationToken)
+    {
+        var model = await ChatServerModels.DescribeAsync(options, network, cancellationToken);
+        options = options with { ReasoningSwitch = model.ReasoningSwitch ?? options.ReasoningSwitch };
+        return new OpenAICompatibleChatModel(
+            model.Replaces(options) ? options with { SupportsReasoning = model.SupportsReasoning, AlwaysReasons = model.AlwaysReasons } : options, network);
+    }
+
     /// <inheritdoc/>
     public ChatModelInfo Info { get; }
 
@@ -41,7 +61,8 @@ public sealed class OpenAICompatibleChatModel : IChatModel, IDisposable
     }
 
     /// <summary>
-    /// Generates an answer. <see cref="ChatModelRequest.Thinking"/> becomes <c>reasoning_effort</c>: <c>medium</c> or <c>none</c>.
+    /// Generates an answer. <see cref="ChatModelRequest.Thinking"/> is sent as <see cref="OpenAICompatibleChatOptions.ReasoningSwitch"/> says, by
+    /// default as <c>reasoning_effort</c>: <c>medium</c> or <c>none</c>. For a model that always reasons nothing is sent.
     /// <see cref="ChatModelRequest.Seed"/> is sent; whether the same seed gives the same answer depends on the server.
     /// </summary>
     /// <exception cref="ChatFailureException">The server cannot be reached, refused the request or failed; see the codes in the README.</exception>

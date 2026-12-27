@@ -21,13 +21,13 @@ internal sealed class ChatServerClient : IDisposable
 {
     private const int MaxErrorBytes = 64 * 1024;
     private const int MaxKeyLength = 8192;
+    private const int MaxJsonBytes = 16 * 1024 * 1024;
 
     private static readonly SearchValues<char> PathCharacters =
         SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/");
 
     private readonly ChatServerOptions _options;
-    private readonly Uri _address;
-    private readonly string _accept;
+    private readonly Call _generate;
     private readonly HttpClient _client;
     private readonly CancellationTokenSource _disposing = new();
     private int _disposed;
@@ -35,8 +35,12 @@ internal sealed class ChatServerClient : IDisposable
     public ChatServerClient(ChatServerOptions options, string path, string accept, ChatServerNetwork? network)
     {
         _options = options;
-        _address = Address(options.BaseUrl, path);
-        _accept = accept;
+        _generate = new Call(Address(options.BaseUrl, path), accept);
+        if (options.HttpHandler is { } handler)
+        {
+            _client = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+            return;
+        }
         var connector = new ChatServerConnector(network ?? ChatServerNetwork.System, options.AllowInternalAddress);
         _client = new HttpClient(new SocketsHttpHandler
         {
@@ -55,6 +59,9 @@ internal sealed class ChatServerClient : IDisposable
             Timeout = Timeout.InfiniteTimeSpan,
         };
     }
+
+    /// <summary>A request: where to, and what comes back.</summary>
+    private sealed record Call(Uri Address, string Accept);
 
     public void ThrowIfDisposed(object model) => ObjectDisposedException.ThrowIf(_disposed != 0, model);
 
@@ -79,7 +86,7 @@ internal sealed class ChatServerClient : IDisposable
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposing.Token);
         var failures = new FailureReader(_options.ContextTokens, hasImages, promptTokens);
-        using var exchange = await OpenAsync(body, failures, stop.Token, cancellationToken);
+        using var exchange = await OpenAsync(_generate, body, failures, stop.Token, cancellationToken);
         var updates = new List<ChatModelUpdate>();
         while (!reader.Ended)
         {
@@ -97,6 +104,33 @@ internal sealed class ChatServerClient : IDisposable
         if (reader.Filtered)
         {
             throw new ChatFailureException(EngineMessage.Create(EngineMessageCodes.ChatModelFailed, ("Error", "content filter")));
+        }
+    }
+
+    /// <summary>Asks the server something else than an answer. The key and the time limits are those of an answer.</summary>
+    /// <param name="baseUrl">The address in front of <paramref name="path"/>.</param>
+    /// <param name="path">The path, with its query.</param>
+    /// <param name="body">The body; null: GET.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <exception cref="ChatFailureException">As for an answer; what is no JSON has <see cref="EngineMessageCodes.ChatServerAnswerInvalid"/>.</exception>
+    public async Task<JsonDocument> ReadJsonAsync(Uri baseUrl, string path, byte[]? body, CancellationToken cancellationToken)
+    {
+        var query = path.IndexOf('?', StringComparison.Ordinal);
+        var address = new UriBuilder(Address(baseUrl, query < 0 ? path : path[..query])) { Query = query < 0 ? string.Empty : path[query..] }.Uri;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposing.Token);
+        var failures = new FailureReader(_options.ContextTokens, false, () => 0);
+        using var exchange = await OpenAsync(new Call(address, "application/json"), body, failures, stop.Token, cancellationToken);
+        try
+        {
+            return JsonDocument.Parse(await exchange.ReadAllAsync(Math.Min(_options.MaxResponseBytes, MaxJsonBytes)));
+        }
+        catch (JsonException exception)
+        {
+            throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatServerAnswerInvalid), exception);
+        }
+        catch (Exception exception) when (IsNetwork(exception))
+        {
+            throw Translate(exception, exchange, cancellationToken);
         }
     }
 
@@ -125,7 +159,7 @@ internal sealed class ChatServerClient : IDisposable
     }
 
     /// <summary>Sends the request, again after a failure that may pass, until an answer begins.</summary>
-    private async Task<Exchange> OpenAsync(byte[] body, FailureReader failures, CancellationToken stop, CancellationToken caller)
+    private async Task<Exchange> OpenAsync(Call call, byte[]? body, FailureReader failures, CancellationToken stop, CancellationToken caller)
     {
         string? key;
         try
@@ -144,7 +178,7 @@ internal sealed class ChatServerClient : IDisposable
         }
         for (var repetition = 0; ; repetition++)
         {
-            var (exchange, failure, wait) = await TryOpenAsync(body, key, failures, stop, caller);
+            var (exchange, failure, wait) = await TryOpenAsync(call, body, key, failures, stop, caller);
             if (exchange is not null)
             {
                 return exchange;
@@ -168,23 +202,26 @@ internal sealed class ChatServerClient : IDisposable
 
     /// <summary>One attempt. A failure that may pass comes with the wait the server asks for, or zero; any other without one.</summary>
     private async Task<(Exchange? Exchange, ChatFailureException? Failure, TimeSpan? Wait)> TryOpenAsync(
-        byte[] body, string? key, FailureReader failures, CancellationToken stop, CancellationToken caller)
+        Call call, byte[]? body, string? key, FailureReader failures, CancellationToken stop, CancellationToken caller)
     {
         var exchange = new Exchange(_options, stop);
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, _address);
+            using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, call.Address);
             // Exactly 1.1: HTTP/3 would open its connection without the check of the connector.
             request.Version = HttpVersion.Version11;
             request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
             request.Headers.UserAgent.ParseAdd("ContextIndex.Engine");
-            request.Headers.Accept.ParseAdd(_accept);
+            request.Headers.Accept.ParseAdd(call.Accept);
             if (!string.IsNullOrEmpty(key))
             {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             }
-            request.Content = new ByteArrayContent(body);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            if (body is not null)
+            {
+                request.Content = new ByteArrayContent(body);
+                request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            }
             var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, exchange.Token);
             await exchange.StartAsync(response);
             if (response.IsSuccessStatusCode)
@@ -346,6 +383,22 @@ internal sealed class ChatServerClient : IDisposable
             var bytes = new byte[maxBytes];
             var length = await _stream!.ReadAtLeastAsync(bytes, maxBytes, throwOnEndOfStream: false, Token);
             return Encoding.UTF8.GetString(bytes, 0, length);
+        }
+
+        /// <summary>The whole body.</summary>
+        public async Task<ReadOnlyMemory<byte>> ReadAllAsync(int maxBytes)
+        {
+            var body = new MemoryStream();
+            var buffer = new byte[16 * 1024];
+            for (int count; (count = await _stream!.ReadAsync(buffer, Token)) > 0;)
+            {
+                body.Write(buffer, 0, count);
+                if (body.Length > maxBytes)
+                {
+                    throw new ChatFailureException(EngineMessage.Create(EngineMessageCodes.WebResponseTooLarge, ("MaxBytes", maxBytes)));
+                }
+            }
+            return body.GetBuffer().AsMemory(0, (int)body.Length);
         }
 
         public void Dispose()

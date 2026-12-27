@@ -61,6 +61,17 @@ public sealed class NativeFolderTests : IDisposable
         }
     }
 
+    /// <summary>The folder has only the build for the processor, as a test machine needs no graphics processor.</summary>
+    [Fact]
+    public async Task The_build_for_the_processor_can_be_started_by_name_and_a_build_without_a_card_says_so()
+    {
+        CopyPack();
+        Assert.Equal(
+            [Ok, "processor True", Ok, "card False", Ok, Ok],
+            (await RunAsync("folder=" + Pack, "processor-build", "gpu-build", "open")).Take(6));
+        Assert.Equal([Ok, "card False", Ok], (await RunAsync("folder=" + Pack, "gpu-build")).Take(3));
+    }
+
     [Fact]
     public async Task The_last_call_before_the_first_model_counts()
     {

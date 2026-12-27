@@ -31,6 +31,13 @@ public sealed record ChatTurnRequest(string Question)
     /// </summary>
     public string? ReplyLanguage { get; init; }
 
+    /// <summary>
+    /// Whether the model reasons before it answers this question, for a model with <see cref="ChatModelInfo.CanSwitchReasoning"/>. Null:
+    /// <see cref="ChatOptions.Thinking"/>. Any other model answers as it always does, so a choice of the user can stay when the model changes.
+    /// What the model reasons arrives only with <see cref="ChatOptions.IncludeReasoning"/>.
+    /// </summary>
+    public bool? Thinking { get; init; }
+
     /// <summary>The model may ask for the registered tools.</summary>
     public bool AllowTools { get; init; } = true;
 
@@ -61,7 +68,8 @@ public sealed record ChatTextDelta(string Text) : ChatEvent;
 
 /// <summary>
 /// The next piece of what the model reasons before it answers, only with <see cref="ChatOptions.IncludeReasoning"/>. It is no part of the answer, is not
-/// stored, and its citations are not checked. A turn with tool calls can have reasoning before each generation.
+/// stored, and its citations are not checked. A turn with tool calls can have reasoning before each generation. All of it together is
+/// <see cref="ChatAnswer.Reasoning"/>.
 /// </summary>
 /// <param name="Text">The piece of text. Like the answer it is foreign text.</param>
 public sealed record ChatReasoningDelta(string Text) : ChatEvent;
@@ -92,6 +100,19 @@ public sealed record ChatToolResult(string CallId, string ToolName, ToolCallOutc
 /// <param name="Text">The text of the answer, all <see cref="ChatTextDelta"/> pieces together.</param>
 public sealed record ChatAnswer(Guid TurnId, string Text)
 {
+    /// <summary>
+    /// What the model reasoned before the answer, all <see cref="ChatReasoningDelta"/> pieces together, with an empty line between those of
+    /// different generations. It is no part of <see cref="Text"/>, and the stored conversation does not keep it. Null: the model did not reason,
+    /// or <see cref="ChatOptions.IncludeReasoning"/> is off.
+    /// </summary>
+    public string? Reasoning { get; init; }
+
+    /// <summary>
+    /// How long the model reasoned, from the first piece of <see cref="Reasoning"/> to the first output after it, over all generations. Null
+    /// without <see cref="Reasoning"/>.
+    /// </summary>
+    public TimeSpan? ReasoningTime { get; init; }
+
     /// <summary>The passages the model got.</summary>
     public IReadOnlyList<ChatSource> Sources { get; init; } = [];
 

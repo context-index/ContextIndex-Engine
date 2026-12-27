@@ -99,6 +99,42 @@ public static class EmbeddingTokenizer
         }
     }
 
+    /// <summary>
+    /// Whether the two choices of <see cref="EmbeddingTokenizerIds"/> can give other ids for a tokenizer file: only then are the vectors of a model
+    /// with that file different from those the old splitting made, and only then does an application that stored vectors have to embed again, or
+    /// keep <see cref="EmbeddingTokenizerIds.Preview4"/>. A file for which it is false gives the same ids with both.
+    /// </summary>
+    /// <remarks>
+    /// The answer is about the file, not about a text: true means that some texts get other ids (see the table of the kinds in
+    /// <see cref="EmbeddingTokenizerIds"/>), and for most of them nearly every text does. It reads the structure of the file only; no vocabulary is
+    /// loaded. A file that the old version refused, and a <c>WordPiece</c> file, give false: nothing was stored with other ids.
+    /// </remarks>
+    /// <param name="tokenizerJsonPath">The file. It is read completely and closed.</param>
+    /// <returns>True when <see cref="EmbeddingTokenizerIds.Reference"/> and <see cref="EmbeddingTokenizerIds.Preview4"/> can differ for the file.</returns>
+    /// <exception cref="EmbeddingException">As for <see cref="Load(string)"/>: a missing, damaged or unsupported file.</exception>
+    public static bool IdsDifferFromPreview4(string tokenizerJsonPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tokenizerJsonPath);
+        try
+        {
+            using var stream = File.OpenRead(tokenizerJsonPath);
+            using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 256 });
+            var root = document.RootElement;
+            var type = ModelType(root);
+            return type switch
+            {
+                "Unigram" => UnigramTokenizer.DiffersFromPreview4(root),
+                "BPE" => BpeTokenizer.DiffersFromPreview4(root),
+                "WordPiece" => false,
+                _ => throw new InvalidDataException($"Unsupported tokenizer model type '{type ?? "(none)"}'."),
+            };
+        }
+        catch (Exception exception) when (IsInvalidFile(exception))
+        {
+            throw InvalidFile(exception);
+        }
+    }
+
     /// <summary>The tokenizer of a parsed file. What it throws for a file it cannot use is <see cref="IsInvalidFile"/>.</summary>
     internal static IEmbeddingTokenizer FromJson(JsonElement root, EmbeddingTokenizerIds ids = EmbeddingTokenizerIds.Reference)
     {

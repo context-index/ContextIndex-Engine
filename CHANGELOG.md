@@ -21,6 +21,79 @@ New public API, no change of existing signatures. No index is built again.
 - `PromptText.NeutralizeSql` also defuses a source element with unquoted attributes or without `>`, role tags with spaces or not closed at the
   beginning of a line, string or comment, and `[inst]` in any case and with spaces (also a quoted SQL name `[inst]`).
 - New `OnnxEmbeddingSession.ApplyVectorPolicyAsync` overload that compares the device with the application's own `EmbeddingProbeRecord`.
+- New package `ContextIndex.Engine.Natives.Sdk`, an MSBuild SDK (no code, no dependency): the way an application that has only NuGet packages gets the choice of
+  native files described in the next entry. It names the SDK in its project file (`<Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="..." />`, or once in
+  `global.json` under `msbuild-sdks`) and sets `ContextIndexOnnx` and `ContextIndexLlama`; the SDK adds the ONNX Runtime and llama.cpp packages of that choice for the
+  platform and publishes only that platform's files. The reason for an SDK: a `build/<id>.props` of a normal package cannot add a `PackageReference`, because
+  NuGet restore does not import the build files of the packages it restores (tested with `build`, `buildTransitive` and a second restore: none of the added
+  packages reached `project.assets.json`); an SDK is resolved before the project is evaluated, so its references are restored (tested). The SDK packs the same file
+  as the repository, `build/ContextIndex.Engine.Natives.props`, which stays importable by path for an application with the repository. `scripts/test-natives-props.py`
+  now publishes both ways and compares them with the choice written by hand (all rows equal); `check-packages.py` and `test-install.py` know SDK packages.
+  See `docs/PACKAGES.md` ("Native files: choosing them for a platform") for the instructions.
+- `build/ContextIndex.Engine.Natives.props`: the choice of the native ONNX Runtime and llama.cpp files for a platform, written once. An application sets
+  `ContextIndexOnnx` (Cpu, DirectML, Cuda) and `ContextIndexLlama` (Cpu, Vulkan, Cuda12, Cuda13) and imports the file instead of keeping its own conditions on
+  `RuntimeIdentifier`; only the files of the one platform are published. No package and no API changes; see `docs/PACKAGES.md` ("Native files: choosing them
+  for a platform") and `scripts/test-natives-props.py`.
+- A vision model is one catalog entry with a `model` and a `projector` file (`ModelFileRoles`), each with its own SHA-256 and size. It is installed, checked,
+  repaired and removed as one model, and `ModelManifest.EstimateChatMemory` counts the projector. No new public member; `VisionModelTests` pins the behaviour.
+- Which card holds a model, the same answer for every part of an application (`ContextIndex.Engine.Chat.LlamaCpp`):
+  `LlamaCppGpus.Choose(estimatedBytes)` returns the card, its llama.cpp device name and its free memory, or null; a discrete card is taken before
+  an integrated one. `LlamaCppGpus.DeviceName` and `ChatMemoryRules.MemoryOf` (`Abstractions`) are public, `GpuAdapter.FreeMemoryBytes` is new.
+  `LlamaCppNativeLibrary.StartProcessorBuild` and `StartGpuBuild` load the build of llama.cpp by name. `LlamaCppGpuGuard`
+  (`LlamaCppModelOptions.GpuGuard`) remembers across restarts a card on which the start of a model did not end well.
+- Behaviour: the memory of an integrated GPU is now its own part and its shared part together (before: the shared part alone). Limits in percent,
+  `GpuMemoryBudget`, `ChatModelMemory.FitsOn` and `ComputeDevice.MemoryBytes` count it that way, so they allow a little more on such a GPU where
+  Windows states a part set aside for it.
+- Thinking as a capability of every chat model, local or on a server (`ContextIndex.Engine.Chat` and both packages with chat models).
+  `ChatModelInfo.CanSwitchReasoning` says whether to offer a "Think" button, `AlwaysReasons` that a model has no choice;
+  `ChatTurnRequest.Thinking` and `ChatOptions.Thinking` are the switch of a turn; `ChatAnswer.Reasoning` and `ReasoningTime` have the reasoning beside
+  the text; `ChatLimits.MaxReasoningTokens` (2,048) gives a turn with thinking turned on tokens of its own.
+- `ChatServerModels.ListAsync` and `DescribeAsync` (`ContextIndex.Engine.Chat.OpenAICompatible`) list the models of a server and tell whether they can
+  think, and `OpenAICompatibleChatModel.OpenAsync` and `OllamaChatModel.OpenAsync` create a model that knows it.
+  `OpenAICompatibleChatOptions.ReasoningSwitch` chooses how the switch is sent: `reasoning_effort` (as before), `chat_template_kwargs`, or
+  `/think` and `/no_think`. `ChatServerOptions.HttpHandler` takes an `HttpMessageHandler` for tests.
+- `LlamaCppChatModel` with `ChatModelRequest.Thinking` true now opens the reasoning block in the prompt; before, true and null were the same. Models whose
+  template has no switch (DeepSeek-R1) have `AlwaysReasons`; false still ends their reasoning. Granite 3.3 no longer counts as a reasoning model: it
+  reasons only when its system prompt asks for it, so `Thinking` true had no effect and is refused now.
+- The catalog of chat models says more (`ContextIndex.Engine.Models`): `ChatModelFacts.Sampling` and `ThinkingSampling` are the recommended
+  temperature, top-p, top-k, min-p and repeat penalty (`SamplingFor`, `ChatModelSampling.OverriddenBy` for the host's own values),
+  `ModelManifest.Texts` has description, notes and supported languages in English, Arabic, German and Turkish (`TextsFor`), and
+  `ModelManifest.Recommended` marks the first choice. The four built-in chat models have them.
+- **Behaviour:** `ModelManifest.EstimateChatMemory` no longer returns null for a chat model in a GGUF file whose facts are incomplete: it
+  assumes rather large values and sets `ChatModelMemory.UsesAssumedValues`. A host that took null for "not known" reads that property.
+- The documentation of `EstimateChatMemory` says that it counts `parallelAnswers` sequences, by default one.
+- `EmbeddingTokenizer.IdsDifferFromPreview4(path)` (`ContextIndex.Engine.Embeddings.Onnx`) says per `tokenizer.json` whether
+  `EmbeddingTokenizerIds.Reference` and `Preview4` can give other ids for it. An application that stored vectors of models outside its catalog embeds
+  again, or keeps `Preview4`, only for the models where it is true. It is not part of `VectorSpace.Id`: that would change the id of every model.
+  `docs/PACKAGES.md`, "Token ids of older versions".
+- Several local chat models at once (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelPool` keeps the models added to it in GPU memory within a
+  `GpuMemoryBudget`, with replicas of one model and a memory budget for each (`LlamaCppPooledModelOptions`). It chooses the GPU of each replica,
+  loads on demand and unloads the idle weights used longest ago when another model needs the memory; `ModelUnloaded` then has the new reason
+  `ModelUnloadReason.Evicted`. `LlamaCppChatModel` alone works as before.
+- `LlamaCppModelPool` gets control for hosts: `LlamaCppPooledModelOptions.Keep` (also `LlamaCppPooledModel.Keep`) marks a model the pool never
+  evicts for another one, and a load that only kept models block fails with `ChatModelOutOfMemory` instead of waiting; `WaitForRoom = false`
+  fails at once instead of waiting for answers to end. `LlamaCppChatModel.SetIdleUnloadDelayAsync` and the same on `LlamaCppPooledModel`
+  change `IdleUnloadDelay` while the weights are loaded. `LlamaCppPooledModel.UsesFallbackChatTemplate`, `ReplicaInfos` (card, counted GPU
+  memory, file size), `LlamaCppModelPool.Models`, `LoadedBytes`, the event `Evicted` (`LlamaCppEviction`: model, replica, card, memory, and the
+  model that needed the room) and `LlamaCppPoolLimits` (`MaxModels`, `MaxLoadedBytes`) show and bound what the pool holds.
+  `LlamaCppTestRuntime.CreatePool` runs a pool without a model file, a native library or a graphics processor.
+- `ChatPromptInput` gets `ContainsSql` (the question and earlier turns are neutralised with `PromptText.NeutralizeSql`), `SourcesAfterQuestion`
+  (the application's sources stand behind the question) and `EnforceTokenLimit` (false: nothing is left out and nothing fails, the host budgets
+  the context). `ChatSourceEntry` gets `Id` (an id of the host: the prefix of its kind and a number) and `ContainsSql` (per source). Source
+  kinds may share an id prefix and are then numbered together. The defaults keep every prompt as it was.
+- More host control of `LlamaCppModelPool` (`ContextIndex.Engine.Chat.LlamaCpp`). `LlamaCppModelOptions.BeforeLoad` is awaited before every
+  load of the weights, also the one after an idle unload, so that a host can check the file; when it throws, nothing is loaded.
+  `LlamaCppModelPool.SetLimitsAsync` changes `Limits` while the pool runs. `LlamaCppPooledModelOptions.GpuShortage` (also
+  `LlamaCppPooledModel.GpuShortage`) chooses between unloading idle models and running with fewer GPU layers (`FewerLayers`), and
+  `LlamaCppModelPool.FreeGpuMemory` states what is free on a card. `LlamaCppReplicaInfo.RamBytes`.
+- **Behaviour of the pool limits** (new in this version): `MaxModels` counts the models with weights in memory, and one more unloads the idle
+  model used longest ago instead of `AddAsync` refusing it. `MaxLoadedBytes` and `LoadedBytes` count the memory of the computer only, without
+  the weights on a graphics processor with memory of its own. A model in several files counts all of them.
+- `ChatPromptInput.QuestionSuffix` (`ContextIndex.Engine.Chat`) is a trusted text at the end of the user message, counted in the token limit.
+  `ChatSourceKind.AsToolResponse` writes the sources of a kind as `<tool_response>` text after the question, with the new rule
+  `ChatPromptProfile.ToolResponseRule`. Prompts without them stay as they were.
+- `ChatPromptBuilder` (`ContextIndex.Engine.Chat`) builds the messages of a prompt from a profile, source kinds and sources without a
+  `ChatOrchestrator`, which now uses it itself. Its prompts are unchanged.
 - `ModelInstaller.ListUnrecordedModelsAsync` leaves out a model folder it cannot read (no access, or in use) instead of failing the whole list
   with `ModelFolderAccessFailed`.
 - `ModelInstaller.AdoptInPlaceAsync` works when the models folder has no write access, and writes no lock file into it any more: the lock of a

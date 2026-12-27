@@ -25,6 +25,8 @@ internal static partial class ManifestRules
     private const int MaxContextTokens = 100_000_000;
     private const int MaxModelDimension = 10_000;
     private const int MaxEmbeddingLength = 1_000_000;
+    private const int MaxTextLanguages = 100;
+    private const int MaxTextLength = 2000;
 
     public static bool IsValidId(string? id) => id is not null && Id().IsMatch(id) && IsValidName(id);
 
@@ -75,6 +77,14 @@ internal static partial class ManifestRules
         if (!LanguageTags.IsList(manifest.Chat?.SupportedReplyLanguages))
         {
             throw ModelException.InvalidManifest("the reply languages of the chat model are not a list of different language tags");
+        }
+        if (manifest.Chat is { } facts && !new[] { facts.Sampling, facts.ThinkingSampling, facts.SamplingFor(true) }.All(set => set is null || set.IsValid))
+        {
+            throw ModelException.InvalidManifest("a sampling value of the chat model is not possible");
+        }
+        if (manifest.Texts is { } texts && !AreTexts(texts))
+        {
+            throw ModelException.InvalidManifest("the texts are not plain texts by different language tags");
         }
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { RecordFileName };
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -132,6 +142,15 @@ internal static partial class ManifestRules
         && first.Files.Select(Pin).ToHashSet().SetEquals(second.Files.Select(Pin));
 
     private static (string, string, long) Pin(ModelFile file) => (file.Path, file.Sha256.ToUpperInvariant(), file.SizeBytes);
+
+    private static bool AreTexts(IReadOnlyDictionary<string, ModelTexts> texts) =>
+        texts.Count <= MaxTextLanguages
+        && LanguageTags.IsList([.. texts.Keys])
+        && texts.Values.All(value => value is not null && IsText(value.Description) && IsText(value.Notes) && IsText(value.Languages));
+
+    /// <summary>Null, or a text for people: not blank, not endless, and no control characters but the line feed.</summary>
+    private static bool IsText(string? text) =>
+        text is null || (text.Length <= MaxTextLength && !string.IsNullOrWhiteSpace(text) && !text.Any(c => char.IsControl(c) && c != '\n'));
 
     private static bool IsWithin(int? value, int most) => value is null or > 0 && value.GetValueOrDefault() <= most;
 

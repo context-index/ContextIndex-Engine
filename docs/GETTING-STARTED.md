@@ -26,7 +26,7 @@ dotnet add package ContextIndex.Engine.Starter --prerelease
 
 `ContextIndex.Engine.Starter` has no code of its own. It brings the six packages of a first setup: the engine, the SQLite store, the
 analyzers for documents, source code and PDF, and the hosting package. Which is what and what each costs: [PACKAGES.md](PACKAGES.md). The
-download is about 117 MiB, almost all of it the grammars of the code analyzer for every platform; an application that does not read source
+download is about 118 MiB, almost all of it the grammars of the code analyzer for every platform; an application that does not read source
 code references `ContextIndex.Engine`, `ContextIndex.Engine.Store.Sqlite` and the analyzer it needs instead.
 
 ## 3. Write the program

@@ -23,7 +23,7 @@
     <Compile Include="..\Shared\ModelFolderUse.cs" LinkBase="Shared" />
     <Compile Include="..\Shared\LanguageTags.cs" LinkBase="Shared" />
     <!-- The estimate of the memory of a chat model, the same one ContextIndex.Engine.Chat.LlamaCpp makes from the file. -->
-    <Compile Include="..\Shared\ChatMemoryRules.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\ChatMemoryEstimate.cs" LinkBase="Shared" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ContextIndex.Engine.Models.Tests" />

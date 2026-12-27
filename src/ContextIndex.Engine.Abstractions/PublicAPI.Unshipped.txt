@@ -1,4 +1,5 @@
 #nullable enable
+ContextIndex.Engine.Events.ModelUnloadReason.Evicted = 4 -> ContextIndex.Engine.Events.ModelUnloadReason
 ContextIndex.Engine.Events.StoreUpgraded
 ContextIndex.Engine.Events.StoreUpgraded.FromSchemaVersion.get -> int
 ContextIndex.Engine.Events.StoreUpgraded.FromSchemaVersion.init -> void
@@ -3221,3 +3222,7 @@ static ContextIndex.Engine.Resources.ComputePlacements.Place(System.Collections.
 ContextIndex.Engine.Resources.ComputeDeviceFit.<Clone>$() -> ContextIndex.Engine.Resources.ComputeDeviceFit!
 ContextIndex.Engine.Resources.ComputePlacement.<Clone>$() -> ContextIndex.Engine.Resources.ComputePlacement!
 static ContextIndex.Engine.Embeddings.VectorSpace.TryParse(string? id, out ContextIndex.Engine.Embeddings.VectorSpace? space) -> bool
+ContextIndex.Engine.ChatMemoryRules
+ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.get -> long?
+ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.init -> void
+static ContextIndex.Engine.ChatMemoryRules.MemoryOf(ContextIndex.Engine.GpuAdapter? gpu) -> long

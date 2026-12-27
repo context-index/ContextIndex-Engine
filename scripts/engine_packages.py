@@ -23,6 +23,10 @@ OPTIONAL_RIDS = ("win-arm64", "osx-x64")
 # Meta-packages have no code of their own, only dependencies (IncludeBuildOutput=false in the project): no assembly, no symbol package,
 # only the empty marker lib/<framework>/_._ . Every other package has an assembly and its XML documentation per target framework.
 META_PACKAGES = ("ContextIndex.Engine.Starter",)
+# MSBuild SDK packages (PackageType MSBuildSdk) have no code and no dependency; an application names them with <Sdk Name="..." Version="..." />.
+# Their files are the SDK files and the one file of the repository they pack (build/ContextIndex.Engine.Natives.props).
+SDK_PACKAGES = ("ContextIndex.Engine.Natives.Sdk",)
+SDK_FILES = {"Sdk/Sdk.props", "Sdk/Sdk.targets", "Sdk/ContextIndex.Engine.Natives.props"}
 
 
 class PackageError(Exception):

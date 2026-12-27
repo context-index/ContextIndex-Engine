@@ -40,6 +40,10 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Threads.get -> int
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Threads.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.TimeProvider.get -> System.TimeProvider!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.TimeProvider.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.AddAsync(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.LlamaCppModelPool(ContextIndex.Engine.Resources.GpuMemoryBudget? gpuMemory = null, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits? limits = null) -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.Deconstruct(out bool IsLoaded, out bool UsesGpu, out System.TimeSpan LoadTime) -> void
@@ -54,12 +58,34 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.UsesGpu.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.Warning.get -> ContextIndex.Engine.EngineMessage?
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.Warning.init -> void
 const ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.AllGpuLayers = 2147483647 -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.CountTokens(string! text) -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.DisposeAsync() -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.GenerateAsync(ContextIndex.Engine.Chat.ChatModelRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ContextIndex.Engine.Chat.ChatModelUpdate!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.Info.get -> ContextIndex.Engine.Chat.ChatModelInfo!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.LoadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.Replicas.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.UnloadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.Deconstruct(out ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions! Model) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.LlamaCppPooledModelOptions(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions! Model) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.MaxGpuMemoryBytes.get -> long?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.MaxGpuMemoryBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.Model.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.Model.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.Replicas.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.Replicas.init -> void
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Equals(object? obj) -> bool
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GetHashCode() -> int
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ToString() -> string!
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.Equals(object? obj) -> bool
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.GetHashCode() -> int
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus.ToString() -> string!
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.ToString() -> string!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.OpenAsync(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel!>!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.List(bool configureNativeLibrary = true) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions? right) -> bool
@@ -159,6 +185,8 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.BeforeToken.init -> void
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.Equals(object? obj) -> bool
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.GetHashCode() -> int
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTokenBudget? right) -> bool
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.Budget.get -> ContextIndex.Engine.Resources.IResourceBudget!
@@ -215,3 +243,123 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuMemory.get -> ContextI
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuMemory.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.CheckGpuMemoryAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Resources.GpuMemoryCheck?>!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.ListComputeDevices(bool configureNativeLibrary = true) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDevice!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.Deconstruct(out ContextIndex.Engine.GpuAdapter! Gpu, out string! DeviceName, out long? FreeMemoryBytes) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.DeviceName.get -> string!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.DeviceName.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.FreeMemoryBytes.get -> long?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.FreeMemoryBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.Gpu.get -> ContextIndex.Engine.GpuAdapter!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.Gpu.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.LlamaCppGpuChoice(ContextIndex.Engine.GpuAdapter! Gpu, string! DeviceName, long? FreeMemoryBytes) -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.Begin(string! gpuId) -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.Forget(string! gpuId) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.ForgetAll() -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.IsAborted(string! gpuId) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.LlamaCppGpuGuard(string! folder) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart.Aborted(string! errorCode = "ChatModelLoadFailed") -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart.Dispose() -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart.Succeeded() -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuGuard.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuGuard.init -> void
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.Choose(long estimatedBytes, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard? guard = null, bool configureNativeLibrary = true) -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice?
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.DeviceName(string! gpuId, bool configureNativeLibrary = true) -> string?
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.StartGpuBuild(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard? guard = null) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.StartProcessorBuild() -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.AlwaysReasons.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.AlwaysReasons.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.IdleUnloadDelay.get -> System.TimeSpan
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.SetIdleUnloadDelayAsync(System.TimeSpan delay, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.Deconstruct(out ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel! Model, out int ReplicaIndex, out string? GpuId, out long GpuBytes, out long FileBytes, out ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel! For) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.FileBytes.get -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.FileBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.For.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.For.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.GpuBytes.get -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.GpuBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.GpuId.get -> string?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.GpuId.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.LlamaCppEviction(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel! Model, int ReplicaIndex, string? GpuId, long GpuBytes, long FileBytes, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel! For) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.Model.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.Model.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.ReplicaIndex.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.ReplicaIndex.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.Evicted -> System.Action<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction!>?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.LoadedBytes.get -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.Models.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.LlamaCppPoolLimits() -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.MaxLoadedBytes.get -> long?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.MaxLoadedBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.MaxModels.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.MaxModels.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.IdleUnloadDelay.get -> System.TimeSpan
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.Keep.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.Keep.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.Options.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.ReplicaInfos.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.SetIdleUnloadDelayAsync(System.TimeSpan delay, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.UsesFallbackChatTemplate.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.WaitForRoom.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.Keep.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.Keep.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.WaitForRoom.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.WaitForRoom.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.Deconstruct(out int Index, out ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus! Status, out long GpuBytes, out long FileBytes) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.FileBytes.get -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.FileBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.GpuBytes.get -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.GpuBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.Index.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.Index.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.LlamaCppReplicaInfo(int Index, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus! Status, long GpuBytes, long FileBytes) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.Status.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelStatus!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.Status.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.CreatePool(ContextIndex.Engine.Resources.GpuMemoryBudget? gpuMemory = null, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits? limits = null) -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool!
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.ToString() -> string!
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.ToString() -> string!
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppEviction? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.BeforeLoad.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.BeforeLoad.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage.UnloadIdle = 0 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage.FewerLayers = 1 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.GpuShortage.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.GpuShortage.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.GpuShortage.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.GpuShortage.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.FreeGpuMemory.get -> System.Func<ContextIndex.Engine.GpuAdapter!, long?>?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.FreeGpuMemory.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.Limits.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.SetLimitsAsync(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits! limits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.RamBytes.get -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.RamBytes.init -> void

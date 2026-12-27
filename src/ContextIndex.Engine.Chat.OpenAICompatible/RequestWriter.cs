@@ -25,6 +25,10 @@ internal static class RequestWriter
         {
             throw new ArgumentException("The model cannot reason: Thinking must not be true.", nameof(request));
         }
+        if (request.Thinking == false && info.AlwaysReasons)
+        {
+            throw new ArgumentException("The model always reasons: Thinking must not be false.", nameof(request));
+        }
         if (!info.SupportsTools
             && (request.Tools.Count > 0 || request.Messages.Any(message => message.Role == ChatRole.Tool || message.ToolCalls.Count > 0)))
         {
@@ -73,13 +77,26 @@ internal static class RequestWriter
         {
             writer.WriteNumber("seed", seed);
         }
-        if (options.SupportsReasoning && request.Thinking is { } thinking)
+        var thinking = options is { SupportsReasoning: true, AlwaysReasons: false } ? request.Thinking : null;
+        if (thinking is { } effort && options.ReasoningSwitch == ReasoningSwitchFormat.Effort)
         {
-            writer.WriteString("reasoning_effort", thinking ? "medium" : "none");
+            writer.WriteString("reasoning_effort", effort ? "medium" : "none");
         }
+        else if (thinking is { } value && options.ReasoningSwitch == ReasoningSwitchFormat.ChatTemplate)
+        {
+            // DeepSeek-V3.1 and Granite call the variable "thinking"; a template ignores the one it does not know.
+            writer.WriteStartObject("chat_template_kwargs");
+            writer.WriteBoolean(ReasoningTemplate.SwitchVariable, value);
+            writer.WriteBoolean("thinking", value);
+            writer.WriteEndObject();
+        }
+        // The last mark counts for the model, so an earlier one in a question or a passage changes nothing.
+        var marked = thinking is not null && options.ReasoningSwitch == ReasoningSwitchFormat.Prompt
+            ? request.Messages.LastOrDefault(message => message.Role == ChatRole.User) : null;
         writer.WriteStartArray("messages");
         foreach (var message in request.Messages)
         {
+            var content = ReferenceEquals(message, marked) ? message.Content + (thinking == true ? " /think" : " /no_think") : message.Content;
             writer.WriteStartObject();
             writer.WriteString("role", Role(message.Role));
             if (message.Attachments.Count > 0)
@@ -96,13 +113,13 @@ internal static class RequestWriter
                 }
                 writer.WriteStartObject();
                 writer.WriteString("type", "text");
-                writer.WriteString("text", message.Content);
+                writer.WriteString("text", content);
                 writer.WriteEndObject();
                 writer.WriteEndArray();
             }
             else
             {
-                writer.WriteString("content", message.Content);
+                writer.WriteString("content", content);
             }
             if (message.ToolCalls.Count > 0)
             {
@@ -137,7 +154,7 @@ internal static class RequestWriter
         // Without these Ollama drops the beginning of a prompt that does not fit, with the rules and the sources in it, and says nothing.
         writer.WriteBoolean("truncate", false);
         writer.WriteBoolean("shift", false);
-        if (options.SupportsReasoning && request.Thinking is { } thinking)
+        if ((options.SupportsReasoning || options.AlwaysReasons) && request.Thinking is { } thinking)
         {
             writer.WriteBoolean("think", thinking);
         }
@@ -212,6 +229,9 @@ internal static class RequestWriter
         writer.WriteEndArray();
         WriteTools(writer, request.Tools);
     });
+
+    /// <summary>A question about one model of Ollama.</summary>
+    public static byte[] Name(string model) => Write(writer => writer.WriteString("model", model));
 
     private static byte[] Write(Action<Utf8JsonWriter> content)
     {
