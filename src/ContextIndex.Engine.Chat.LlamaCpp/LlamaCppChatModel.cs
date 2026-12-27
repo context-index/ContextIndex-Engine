@@ -45,6 +45,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private LoadedModel? _loaded;
     private long _lastUse;
 
+    // IdleUnloadDelay as ticks: it can change while the model is open. Written under the gate.
+    private long _idleDelayTicks;
+
     // Weights whose graphics processor failed, as long as other answers still hold them.
     private int _retired;
 
@@ -63,6 +66,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         _controlTokenTexts = [.. vocabulary.ControlTokens.Where(token => token.Length > 1 && !string.IsNullOrWhiteSpace(token))];
         _controlTokens = SearchValues.Create(_controlTokenTexts, StringComparison.Ordinal);
         _slots = new SemaphoreSlim(options.MaxParallelGenerations);
+        _idleDelayTicks = options.IdleUnloadDelay.Ticks;
         _idleTimer = options.TimeProvider.CreateTimer(_ => _ = UnloadIdleAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Info = info;
     }
@@ -75,6 +79,62 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// model supports neither tools nor reasoning.
     /// </summary>
     public bool UsesFallbackChatTemplate => _vocabulary is FallbackTemplateVocabulary;
+
+    /// <summary>
+    /// How long the model stays in memory after its last answer now: <see cref="LlamaCppModelOptions.IdleUnloadDelay"/> until
+    /// <see cref="SetIdleUnloadDelayAsync"/> changes it.
+    /// </summary>
+    public TimeSpan IdleUnloadDelay => new(Interlocked.Read(ref _idleDelayTicks));
+
+    /// <summary>
+    /// Changes <see cref="IdleUnloadDelay"/>, also while the weights are in memory: when no answer uses them, the new delay counts from their last
+    /// use at once. <see cref="TimeSpan.Zero"/> unloads them now, <see cref="Timeout.InfiniteTimeSpan"/> keeps them until the model is disposed.
+    /// Answers that run now apply it when they end.
+    /// </summary>
+    /// <param name="delay">The new delay, as for <see cref="LlamaCppModelOptions.IdleUnloadDelay"/>.</param>
+    /// <param name="cancellationToken">Ends the wait for the model's gate.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The delay is negative (and not infinite) or too long for a timer.</exception>
+    public async Task SetIdleUnloadDelayAsync(TimeSpan delay, CancellationToken cancellationToken = default)
+    {
+        LlamaCppModelOptions.ValidateIdleUnloadDelay(delay, nameof(delay));
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        var unloaded = false;
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            Interlocked.Exchange(ref _idleDelayTicks, delay.Ticks);
+            if (_loaded is not { Users: 0 })
+            {
+                return;
+            }
+            if (delay == Timeout.InfiniteTimeSpan)
+            {
+                _idleTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            }
+            else if (delay == TimeSpan.Zero)
+            {
+                unloaded = Unload();
+            }
+            else
+            {
+                var rest = delay - _options.TimeProvider.GetElapsedTime(_lastUse);
+                if (rest <= TimeSpan.Zero)
+                {
+                    // The model has been idle for longer than the new delay already.
+                    unloaded = Unload();
+                }
+                else
+                {
+                    _idleTimer.Change(rest, Timeout.InfiniteTimeSpan);
+                }
+            }
+        }
+        finally
+        {
+            _gate.Release();
+            PublishUnloaded(unloaded, ModelUnloadReason.Idle);
+        }
+    }
 
     /// <summary>Whether the model is in memory, where it runs, and the limits of its computing time that count now.</summary>
     public LlamaCppModelStatus Status
@@ -261,8 +321,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// wait: a load that holds the gate can itself wait for the pool.
     /// </summary>
     /// <returns>Whether the weights are out of memory.</returns>
-    internal bool TryEvict()
+    internal bool TryEvict() => TryEvict(out _);
+
+    /// <inheritdoc cref="TryEvict()"/>
+    /// <param name="wasLoaded">Whether weights were in memory and left.</param>
+    internal bool TryEvict(out bool wasLoaded)
     {
+        wasLoaded = false;
         if (!_gate.Wait(0))
         {
             return false;
@@ -275,6 +340,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 return false;
             }
             unloaded = Unload();
+            wasLoaded = unloaded;
             return true;
         }
         finally
@@ -751,7 +817,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private async Task<LlamaRoom?> PlaceAsync(ILlamaResidency residency, GpuPlan plan, int attempt, CancellationToken caller, CancellationToken token)
     {
         var choices = attempt == 0 ? Choices(plan) : [plan.Targets[attempt]];
-        if (choices.All(target => target.Gpu is null))
+        if (!residency.LimitsMemory && choices.All(target => target.Gpu is null))
         {
             return new LlamaRoom(choices[0], null);
         }
@@ -818,6 +884,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             _gate.Release();
             // The host changed the limits of the budget: it asked for the other place.
             PublishUnloaded(unloaded, ModelUnloadReason.Requested);
+            // A load that ended, or failed, no longer holds the room it asked the pool for.
+            _residency?.Changed();
             foreach (var load in measured)
             {
                 _options.Events?.Publish(load);
@@ -942,17 +1010,18 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 }
                 return;
             }
-            if (loaded.Users > 0 || _options.IdleUnloadDelay == Timeout.InfiniteTimeSpan)
+            var delay = IdleUnloadDelay;
+            if (loaded.Users > 0 || delay == Timeout.InfiniteTimeSpan)
             {
                 return;
             }
-            if (_options.IdleUnloadDelay == TimeSpan.Zero)
+            if (delay == TimeSpan.Zero)
             {
                 reason = Unload() ? ModelUnloadReason.Idle : null;
             }
             else
             {
-                _idleTimer.Change(_options.IdleUnloadDelay, Timeout.InfiniteTimeSpan);
+                _idleTimer.Change(delay, Timeout.InfiniteTimeSpan);
             }
         }
         finally
@@ -969,7 +1038,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         try
         {
             // An answer may have ended after this timer fired: it started the timer again.
-            if (_loaded is { Users: 0 } && _options.TimeProvider.GetElapsedTime(_lastUse) >= _options.IdleUnloadDelay)
+            if (_loaded is { Users: 0 } && IdleUnloadDelay != Timeout.InfiniteTimeSpan && _options.TimeProvider.GetElapsedTime(_lastUse) >= IdleUnloadDelay)
             {
                 unloaded = Unload();
             }
@@ -999,6 +1068,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         if (unloaded)
         {
             _options.Events?.Publish(new ModelUnloaded(ModelKind.Chat, reason));
+            _residency?.Changed();
         }
     }
 

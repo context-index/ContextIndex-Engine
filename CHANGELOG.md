@@ -25,10 +25,32 @@ New public API, no change of existing signatures. No index is built again.
 - `LlamaCppChatModel` with `ChatModelRequest.Thinking` true now opens the reasoning block in the prompt; before, true and null were the same. Models whose
   template has no switch (DeepSeek-R1) have `AlwaysReasons`; false still ends their reasoning. Granite 3.3 no longer counts as a reasoning model: it
   reasons only when its system prompt asks for it, so `Thinking` true had no effect and is refused now.
+- The catalog of chat models says more (`ContextIndex.Engine.Models`): `ChatModelFacts.Sampling` and `ThinkingSampling` are the recommended
+  temperature, top-p, top-k, min-p and repeat penalty (`SamplingFor`, `ChatModelSampling.OverriddenBy` for the host's own values),
+  `ModelManifest.Texts` has description, notes and supported languages in English, Arabic, German and Turkish (`TextsFor`), and
+  `ModelManifest.Recommended` marks the first choice. The four built-in chat models have them.
+- **Behaviour:** `ModelManifest.EstimateChatMemory` no longer returns null for a chat model in a GGUF file whose facts are incomplete: it
+  assumes rather large values and sets `ChatModelMemory.UsesAssumedValues`. A host that took null for "not known" reads that property.
+- The documentation of `EstimateChatMemory` says that it counts `parallelAnswers` sequences, by default one.
+- `EmbeddingTokenizer.IdsDifferFromPreview4(path)` (`ContextIndex.Engine.Embeddings.Onnx`) says per `tokenizer.json` whether
+  `EmbeddingTokenizerIds.Reference` and `Preview4` can give other ids for it. An application that stored vectors of models outside its catalog embeds
+  again, or keeps `Preview4`, only for the models where it is true. It is not part of `VectorSpace.Id`: that would change the id of every model.
+  `docs/PACKAGES.md`, "Token ids of older versions".
 - Several local chat models at once (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelPool` keeps the models added to it in GPU memory within a
   `GpuMemoryBudget`, with replicas of one model and a memory budget for each (`LlamaCppPooledModelOptions`). It chooses the GPU of each replica,
   loads on demand and unloads the idle weights used longest ago when another model needs the memory; `ModelUnloaded` then has the new reason
   `ModelUnloadReason.Evicted`. `LlamaCppChatModel` alone works as before.
+- `LlamaCppModelPool` gets control for hosts: `LlamaCppPooledModelOptions.Keep` (also `LlamaCppPooledModel.Keep`) marks a model the pool never
+  evicts for another one, and a load that only kept models block fails with `ChatModelOutOfMemory` instead of waiting; `WaitForRoom = false`
+  fails at once instead of waiting for answers to end. `LlamaCppChatModel.SetIdleUnloadDelayAsync` and the same on `LlamaCppPooledModel`
+  change `IdleUnloadDelay` while the weights are loaded. `LlamaCppPooledModel.UsesFallbackChatTemplate`, `ReplicaInfos` (card, counted GPU
+  memory, file size), `LlamaCppModelPool.Models`, `LoadedBytes`, the event `Evicted` (`LlamaCppEviction`: model, replica, card, memory, and the
+  model that needed the room) and `LlamaCppPoolLimits` (`MaxModels`, `MaxLoadedBytes`) show and bound what the pool holds.
+  `LlamaCppTestRuntime.CreatePool` runs a pool without a model file, a native library or a graphics processor.
+- `ChatPromptInput` gets `ContainsSql` (the question and earlier turns are neutralised with `PromptText.NeutralizeSql`), `SourcesAfterQuestion`
+  (the application's sources stand behind the question) and `EnforceTokenLimit` (false: nothing is left out and nothing fails, the host budgets
+  the context). `ChatSourceEntry` gets `Id` (an id of the host: the prefix of its kind and a number) and `ContainsSql` (per source). Source
+  kinds may share an id prefix and are then numbered together. The defaults keep every prompt as it was.
 - `ChatPromptBuilder` (`ContextIndex.Engine.Chat`) builds the messages of a prompt from a profile, source kinds and sources without a
   `ChatOrchestrator`, which now uses it itself. Its prompts are unchanged.
 - `ModelInstaller.ListUnrecordedModelsAsync` leaves out a model folder it cannot read (no access, or in use) instead of failing the whole list
