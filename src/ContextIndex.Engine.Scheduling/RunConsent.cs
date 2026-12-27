@@ -19,7 +19,32 @@ public sealed record RunEstimate
 /// <param name="Ticket">The run (<see cref="RunQueued"/>).</param>
 /// <param name="Trigger">Why it is wanted.</param>
 /// <param name="Estimate">How large it may be. Downloads and paid calls are known only to the host.</param>
-public sealed record RunProposal(CollectionRef Collection, long Ticket, RunTrigger Trigger, RunEstimate Estimate);
+public sealed record RunProposal(CollectionRef Collection, long Ticket, RunTrigger Trigger, RunEstimate Estimate)
+{
+    /// <summary>
+    /// When the reason for the run first arose; for a probed stamp, when the probe was asked. It can be long before the proposal, for example
+    /// when the run had to wait for one the host asked for. After a restart it is the time of the restart.
+    /// </summary>
+    public DateTimeOffset WantedAt { get; init; }
+
+    /// <summary>
+    /// When a run of the collection last completed; null: none is known. Later than <see cref="WantedAt"/>: a run completed since this one was
+    /// wanted, so it may have done the work already.
+    /// </summary>
+    public DateTimeOffset? LastCompletedAt { get; init; }
+
+    /// <summary>
+    /// The stamp of the last completed run (<see cref="CollectionSchedule.ChangeProbe"/>, <see cref="CollectionSchedule.ReadStampAfterRun"/>);
+    /// null: no probe or no stamp.
+    /// </summary>
+    public ChangeStamp? CompletedStamp { get; init; }
+
+    /// <summary>
+    /// The stamp the probe returned last; null: no probe or no stamp. The probe is not asked again for the proposal. Equal to
+    /// <see cref="CompletedStamp"/>: the probe has seen no change since the last completed run.
+    /// </summary>
+    public ChangeStamp? LatestStamp { get; init; }
+}
 
 /// <summary>The answer to a <see cref="RunProposal"/>.</summary>
 public sealed record ConsentDecision

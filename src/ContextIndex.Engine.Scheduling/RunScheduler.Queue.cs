@@ -11,16 +11,17 @@ namespace ContextIndex.Engine.Scheduling;
 public sealed partial class RunScheduler
 {
     /// <summary>Adds a reason for a run. It joins the waiting run, or follows the running one.</summary>
-    private void Want(Slot slot, RunTrigger trigger, RunRequestOptions? request = null)
+    private void Want(Slot slot, RunTrigger trigger, RunRequestOptions? request = null, DateTimeOffset? since = null)
     {
+        var wantedAt = since ?? _time.GetUtcNow();
         WorkItem item;
         if (slot.Run is not null)
         {
-            item = slot.Next ??= new WorkItem(trigger);
+            item = slot.Next ??= new WorkItem(trigger) { WantedAt = wantedAt };
         }
         else
         {
-            item = slot.Pending ?? Enqueue(slot, new WorkItem(trigger));
+            item = slot.Pending ?? Enqueue(slot, new WorkItem(trigger) { WantedAt = wantedAt });
         }
         if (request is null)
         {
@@ -222,11 +223,12 @@ public sealed partial class RunScheduler
         }
         var call = new CancellationTokenSource();
         slot.Probe = call;
-        StartWork(() => ProbeAsync(slot, probe, due, call));
+        var asked = _time.GetUtcNow();
+        StartWork(() => ProbeAsync(slot, probe, due, asked, call));
     }
 
     /// <summary>Runs without the lock.</summary>
-    private async Task ProbeAsync(Slot slot, IChangeProbe probe, RunTrigger? due, CancellationTokenSource call)
+    private async Task ProbeAsync(Slot slot, IChangeProbe probe, RunTrigger? due, DateTimeOffset asked, CancellationTokenSource call)
     {
         ChangeStamp? stamp = null;
         Exception? failure = null;
@@ -275,7 +277,7 @@ public sealed partial class RunScheduler
             {
                 slot.IsBlocked = false;
             }
-            Want(slot, trigger);
+            Want(slot, trigger, since: asked);
         });
     }
 
@@ -302,7 +304,14 @@ public sealed partial class RunScheduler
         var question = new CancellationTokenSource();
         item.Question = question;
         _questionCount++;
-        var proposal = new RunProposal(slot.Collection, item.Ticket, item.Trigger, slot.Estimate);
+        var isProbed = slot.Schedule.ChangeProbe is not null;
+        var proposal = new RunProposal(slot.Collection, item.Ticket, item.Trigger, slot.Estimate)
+        {
+            WantedAt = item.WantedAt,
+            LastCompletedAt = slot.LastCompletedAt,
+            CompletedStamp = isProbed ? slot.Stamp : null,
+            LatestStamp = isProbed ? slot.SeenStamp : null,
+        };
         StartWork(() => AskAsync(slot, item, proposal, question));
     }
 

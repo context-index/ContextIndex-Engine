@@ -27,8 +27,9 @@ public sealed partial class ModelInstaller
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <returns><see cref="ModelInstallResult.Folder"/> is <paramref name="folder"/>.</returns>
     /// <exception cref="ModelException">
-    /// A file is missing (<see cref="EngineMessageCodes.ModelFileMissing"/>) or changed (<see cref="EngineMessageCodes.ModelFileCorrupt"/>),
-    /// or the licence was not accepted. Nothing was recorded.
+    /// A file is missing (<see cref="EngineMessageCodes.ModelFileMissing"/>) or changed (<see cref="EngineMessageCodes.ModelFileCorrupt"/>), a
+    /// <c>.gguf</c> file is of another format (<see cref="EngineMessageCodes.ModelFileNotGguf"/>), or the licence was not accepted. Nothing was
+    /// recorded.
     /// </exception>
     public ValueTask<ModelInstallResult> AdoptInPlaceAsync(
         ModelManifest manifest, string folder, IProgress<ModelInstallProgress>? progress = null, CancellationToken cancellationToken = default)
@@ -62,7 +63,7 @@ public sealed partial class ModelInstaller
                         var before = done;
                         if (!await IsIntactAsync(full, file, verifyContent: true, cancellationToken, read => run.Report(ModelInstallStep.Checking, before + read)))
                         {
-                            throw ModelException.OfFile(EngineMessageCodes.ModelFileCorrupt, file);
+                            throw Refused(file, path);
                         }
                         done += file.SizeBytes;
                     }

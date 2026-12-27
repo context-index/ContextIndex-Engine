@@ -140,7 +140,10 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
     /// With <see cref="ModelInstallerOptions.VerifyContentOnOpen"/> false, files that are still the ones that were verified are not read.
     /// </summary>
     /// <returns>Null when the model is not installed or cannot be used (<see cref="GetStatusAsync"/> says why).</returns>
-    /// <exception cref="ModelException">A file is missing or changed (<see cref="EngineMessageCodes.ModelFileCorrupt"/>).</exception>
+    /// <exception cref="ModelException">
+    /// A file is missing or changed (<see cref="EngineMessageCodes.ModelFileCorrupt"/>), or a <c>.gguf</c> file was replaced by one of another format
+    /// (<see cref="EngineMessageCodes.ModelFileNotGguf"/>).
+    /// </exception>
     public ValueTask<ModelFolderLease?> OpenModelAsync(string modelId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modelId);
@@ -190,7 +193,9 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                     }
                     if (status.State == ModelState.Corrupt)
                     {
-                        throw new ModelException(EngineMessage.Create(EngineMessageCodes.ModelFileCorrupt, ("File", corrupt ?? ManifestRules.RecordFileName)));
+                        throw model?.Files.FirstOrDefault(file => file.Path == corrupt) is { } refused
+                            ? Refused(refused, Path.Combine(location!.Folder, refused.Path))
+                            : new ModelException(EngineMessage.Create(EngineMessageCodes.ModelFileCorrupt, ("File", ManifestRules.RecordFileName)));
                     }
                     if (status.Folder is not { } folder)
                     {
@@ -586,6 +591,16 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
 
     private static ModelException HasOtherFiles() => new(new EngineMessage(EngineMessageCodes.ModelFolderHasOtherFiles));
 
+    /// <summary>
+    /// Why a file with another size or checksum is refused: a <c>.gguf</c> file that does not even start as one is of another format, not a
+    /// damaged copy.
+    /// </summary>
+    private static ModelException Refused(ModelFile file, string path) => ModelException.OfFile(
+        GgufFormat.IsGguf(file.Path) && File.Exists(path) && !GgufFormat.HasMagic(path)
+            ? EngineMessageCodes.ModelFileNotGguf
+            : EngineMessageCodes.ModelFileCorrupt,
+        file);
+
     private static async ValueTask<HashSet<ModelFile>> FindIntactFilesAsync(
         InstallRun run, string target, Dictionary<string, string> stamps, CancellationToken cancellationToken)
     {
@@ -644,7 +659,7 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
             if (!GgufFormat.IsValid(path))
             {
                 File.Delete(path);
-                throw ModelException.OfFile(EngineMessageCodes.ModelFileCorrupt, file);
+                throw ModelException.OfFile(EngineMessageCodes.ModelFileNotGguf, file);
             }
         }
         if (downloads is not null)
@@ -739,15 +754,17 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
             }
             if (tooLong)
             {
+                var refused = Refused(file, path);
                 File.Delete(path);
-                throw ModelException.OfFile(EngineMessageCodes.ModelFileCorrupt, file);
+                throw refused;
             }
         }
         if (!Matches(hash, file))
         {
             // Continuing this file would fail again.
+            var refused = Refused(file, path);
             File.Delete(path);
-            throw ModelException.OfFile(EngineMessageCodes.ModelFileCorrupt, file);
+            throw refused;
         }
     }
 

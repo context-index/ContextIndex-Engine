@@ -51,6 +51,44 @@ public sealed class SchedulingFollowupTests
         Assert.Contains(harness.Events.Events, e => e is RunSkippedUnchanged);
     }
 
+    // ---- The proposal of a run that waited for a requested one ----
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("2")]
+    public void A_startup_run_proposed_after_a_requested_run_says_when_it_was_wanted_and_the_stamps(string late)
+    {
+        var probe = new LateProbe();
+        var consent = new FakeConsent();
+        var harness = new SchedulerHarness(options => options with { Consent = consent })
+            .Start(Plain("a") with { ChangeProbe = probe });
+        var started = harness.Clock.GetUtcNow();
+        harness.Request("a");
+        harness.Seconds(5);
+        probe.First.SetResult(new ChangeStamp(late)); // The answer of the start comes while the requested run works.
+        Assert.Empty(consent.Questions);
+        harness.Seconds(60);
+        harness.Executor.Last.Complete();
+
+        var proposal = Assert.Single(consent.Questions).Proposal;
+        Assert.Equal(RunTrigger.Startup, proposal.Trigger);
+        Assert.Equal(started, proposal.WantedAt);
+        Assert.Equal(started + TimeSpan.FromSeconds(65), proposal.LastCompletedAt);
+        Assert.Equal(new ChangeStamp("1"), proposal.CompletedStamp);
+        Assert.Equal(new ChangeStamp(late), proposal.LatestStamp);
+    }
+
+    /// <summary>The first answer comes when the test gives it, the later ones at once.</summary>
+    private sealed class LateProbe : IChangeProbe
+    {
+        private int _reads;
+
+        public TaskCompletionSource<ChangeStamp> First { get; } = new();
+
+        public ValueTask<ChangeStamp> ReadAsync(CollectionRef collection, CancellationToken cancellationToken = default) =>
+            _reads++ == 0 ? new(First.Task) : new(new ChangeStamp("1"));
+    }
+
     // ---- RunSkippedUnchanged ----
 
     [Fact]

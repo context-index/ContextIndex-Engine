@@ -2419,6 +2419,10 @@ collection after every start and calls `RunAsync(stopToken)`. Stop it before the
 **Nothing starts unasked.** A run the host requests (`RequestRun`) starts without a question. Every other run is proposed to `IRunConsent`;
 the default refuses all of them. `RunConsent.Approve` allows all.
 
+A proposal can be older than the last run: one wanted while a requested run worked, such as the `Startup` run of a late probe, is proposed when
+that run ends. `RunProposal.WantedAt` and `LastCompletedAt` show this. With a change probe, `LatestStamp` equal to `CompletedStamp` says that the
+probe has seen no change since the last completed run, so the host can decline it. The probe is not asked again for the proposal.
+
 **Sources that are not folders.** For a database or another source the scheduler cannot watch, the host says that something changed, or lets
 the scheduler ask:
 

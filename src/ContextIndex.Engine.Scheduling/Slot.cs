@@ -87,6 +87,9 @@ internal sealed class WorkItem(RunTrigger trigger)
 
     public RunTrigger Trigger { get; set; } = trigger;
 
+    /// <summary>See <see cref="RunProposal.WantedAt"/>.</summary>
+    public DateTimeOffset WantedAt { get; init; }
+
     public bool Repair { get; set; }
 
     public bool IgnoreConditions { get; set; }
