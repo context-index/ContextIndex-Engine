@@ -14,6 +14,17 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Thinking as a capability of every chat model, local or on a server (`ContextIndex.Engine.Chat` and both packages with chat models).
+  `ChatModelInfo.CanSwitchReasoning` says whether to offer a "Think" button, `AlwaysReasons` that a model has no choice;
+  `ChatTurnRequest.Thinking` and `ChatOptions.Thinking` are the switch of a turn; `ChatAnswer.Reasoning` and `ReasoningTime` have the reasoning beside
+  the text; `ChatLimits.MaxReasoningTokens` (2,048) gives a turn with thinking turned on tokens of its own.
+- `ChatServerModels.ListAsync` and `DescribeAsync` (`ContextIndex.Engine.Chat.OpenAICompatible`) list the models of a server and tell whether they can
+  think, and `OpenAICompatibleChatModel.OpenAsync` and `OllamaChatModel.OpenAsync` create a model that knows it.
+  `OpenAICompatibleChatOptions.ReasoningSwitch` chooses how the switch is sent: `reasoning_effort` (as before), `chat_template_kwargs`, or
+  `/think` and `/no_think`. `ChatServerOptions.HttpHandler` takes an `HttpMessageHandler` for tests.
+- `LlamaCppChatModel` with `ChatModelRequest.Thinking` true now opens the reasoning block in the prompt; before, true and null were the same. Models whose
+  template has no switch (DeepSeek-R1) have `AlwaysReasons`; false still ends their reasoning. Granite 3.3 no longer counts as a reasoning model: it
+  reasons only when its system prompt asks for it, so `Thinking` true had no effect and is refused now.
 - The catalog of chat models says more (`ContextIndex.Engine.Models`): `ChatModelFacts.Sampling` and `ThinkingSampling` are the recommended
   temperature, top-p, top-k, min-p and repeat penalty (`SamplingFor`, `ChatModelSampling.OverriddenBy` for the host's own values),
   `ModelManifest.Texts` has description, notes and supported languages in English, Arabic, German and Turkish (`TextsFor`), and

@@ -46,6 +46,11 @@ public sealed class LlamaCppTestRuntime
     public bool SupportsReasoning { get; set; }
 
     /// <summary>
+    /// A model with <see cref="SupportsReasoning"/> has no switch for it (<see cref="ChatModelInfo.AlwaysReasons"/>). Read by <see cref="OpenAsync"/>.
+    /// </summary>
+    public bool AlwaysReasons { get; set; }
+
+    /// <summary>
     /// Gives the raw output of the model for a prompt, one text per token. It is read token by token on another thread, so it can wait, and an
     /// exception ends the answer like one of the native library: a <see cref="ChatFailureException"/> keeps its code.
     /// </summary>
@@ -168,7 +173,8 @@ public sealed class LlamaCppTestRuntime
 
         public string? ChatTemplate { get; } =
             (runtime.SupportsTools ? "<tools></tools><tool_call>{\"name\": , \"arguments\": }</tool_call><tool_response>" : "")
-            + (runtime.SupportsReasoning ? "<think></think>" : "");
+            + (runtime.SupportsReasoning ? "<think></think>" : "")
+            + (runtime.SupportsReasoning && !runtime.AlwaysReasons ? "{% if enable_thinking %}" : "");
 
         public IReadOnlyList<string> ControlTokens { get; } = runtime.SupportsTools ? ["<tool_call>", "</tool_call>"] : [];
 

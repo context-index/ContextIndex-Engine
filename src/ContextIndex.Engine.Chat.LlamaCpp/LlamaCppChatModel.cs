@@ -18,8 +18,11 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// JSON between <c>&lt;tool_call&gt;</c> and <c>&lt;/tool_call&gt;</c> (<see cref="ChatModelInfo.SupportsTools"/>); a grammar keeps a call to the
 /// offered names and their schemas. Models whose chat template writes a reasoning block between <c>&lt;think&gt;</c> and <c>&lt;/think&gt;</c>
 /// (<see cref="ChatModelInfo.SupportsReasoning"/>) can answer without reasoning (<see cref="ChatModelRequest.Thinking"/> false): the prompt then
-/// ends with an empty block, as the templates of these models write it when reasoning is turned off. The block is left out of the answer and
-/// passed on as <see cref="ChatModelReasoning"/> when the request asks for it.
+/// ends with an empty block, as the templates of these models write it when reasoning is turned off. With true it ends with the beginning of the
+/// block, as the templates of models that always reason do. Qwen 3 still follows a <c>/no_think</c> in the text of a message and closes the block at
+/// once, but never a <c>/think</c> against false. The block is left out of the answer and passed on as <see cref="ChatModelReasoning"/> when the
+/// request asks for it. A model whose template has no switch (<c>enable_thinking</c>)
+/// <see cref="ChatModelInfo.AlwaysReasons"/>; false still ends its reasoning, but it was not trained to answer that way.
 /// </summary>
 public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 {
@@ -180,10 +183,12 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     vocabulary = FallbackTemplateVocabulary.IfNeeded(vocabulary, options.FallbackChatTemplate);
                     cancellationToken.ThrowIfCancellationRequested();
                     var trained = vocabulary.TrainedContextTokens;
+                    var reasoning = ReasoningTemplate.Read(vocabulary.ChatTemplate);
                     var info = new ChatModelInfo(trained > 0 ? Math.Min(trained, options.ContextTokens) : options.ContextTokens)
                     {
                         MessageOverheadTokens = MessageOverhead(vocabulary),
-                        SupportsReasoning = vocabulary.ChatTemplate?.Contains(ReasoningEnd, StringComparison.Ordinal) ?? false,
+                        SupportsReasoning = reasoning != ReasoningKind.None,
+                        AlwaysReasons = reasoning == ReasoningKind.Always,
                         SupportsImages = options.ProjectorPath is not null,
                         ImageTokens = options.ProjectorPath is null ? 0 : options.ImageTokens,
                         SupportedReplyLanguages = options.SupportedReplyLanguages?.ToArray(),
@@ -369,19 +374,23 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     }
 
     /// <summary>
-    /// Turns reasoning off by ending the prompt with an empty reasoning block, as the chat templates of reasoning models do; some templates open
-    /// the block themselves. Null and true leave the prompt as the template wrote it.
+    /// Turns reasoning off by ending the prompt with an empty reasoning block, as the chat templates of reasoning models do, and on by opening the
+    /// block; some templates open it themselves. It works for every family with such a block, while <c>/think</c> and <c>/no_think</c> in a message
+    /// are known to few, and a model that is told so still writes an empty block. Null leaves the prompt as the template wrote it.
     /// </summary>
     private string WithThinking(string prompt, bool? thinking)
     {
-        if (thinking != false || !Info.SupportsReasoning)
+        if (thinking is not { } wanted || !Info.SupportsReasoning)
         {
             return prompt;
         }
-        var opened = prompt.TrimEnd();
-        return opened.EndsWith(ReasoningStart, StringComparison.Ordinal)
-            ? opened + "\n\n" + ReasoningEnd + "\n\n"
-            : prompt + ReasoningStart + "\n\n" + ReasoningEnd + "\n\n";
+        var trimmed = prompt.TrimEnd();
+        var isOpen = trimmed.EndsWith(ReasoningStart, StringComparison.Ordinal);
+        if (wanted)
+        {
+            return isOpen ? prompt : prompt + ReasoningStart + "\n";
+        }
+        return (isOpen ? trimmed : prompt + ReasoningStart) + "\n\n" + ReasoningEnd + "\n\n";
     }
 
     /// <summary>

@@ -13,6 +13,13 @@ public sealed record ChatLimits
     /// <summary>The most tokens of one generation; this part of the context window is kept free for the answer.</summary>
     public int MaxOutputTokens { get; init; } = 1024;
 
+    /// <summary>
+    /// Tokens a generation may have on top of <see cref="MaxOutputTokens"/> when reasoning was turned on for the turn
+    /// (<see cref="ChatTurnRequest.Thinking"/>), so that it does not use up the answer; at most a quarter of the context window. This part of the
+    /// window is kept free as well. 0: reasoning and answer share <see cref="MaxOutputTokens"/>.
+    /// </summary>
+    public int MaxReasoningTokens { get; init; } = 2048;
+
     /// <summary>The most earlier turns to load. The token budget can leave the oldest out.</summary>
     public int MaxHistoryTurns { get; init; } = 20;
 
@@ -222,7 +229,14 @@ public sealed record ChatOptions
     public string? ReplyLanguage { get; init; }
 
     /// <summary>
-    /// Passes on what a model with <see cref="ChatModelInfo.SupportsReasoning"/> reasons as <see cref="ChatReasoningDelta"/>. False: it is left out.
+    /// Whether a model with <see cref="ChatModelInfo.CanSwitchReasoning"/> reasons before it answers. <see cref="ChatTurnRequest.Thinking"/>
+    /// overrides it. Null: as the model does by default; many then reason, which takes time. It has no effect on any other model.
+    /// </summary>
+    public bool? Thinking { get; init; }
+
+    /// <summary>
+    /// Passes on what a model with <see cref="ChatModelInfo.SupportsReasoning"/> reasons as <see cref="ChatReasoningDelta"/> and in
+    /// <see cref="ChatAnswer.Reasoning"/>. False: it is left out.
     /// </summary>
     public bool IncludeReasoning { get; init; }
 
