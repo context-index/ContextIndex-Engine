@@ -29,6 +29,12 @@ internal interface ILlamaResidency
     /// <exception cref="LlamaPoolFullException">There is no room now, and another replica of the model is in memory.</exception>
     Task<LlamaRoom?> PlaceAsync(IReadOnlyList<LlamaCandidate> candidates, CancellationToken cancellationToken);
 
+    /// <summary>Whether the pool counts memory of the processor too, so that a load without a graphics processor needs a place as well.</summary>
+    bool LimitsMemory { get; }
+
+    /// <summary>Says that a load ended or failed, or that weights left memory: what waits for room looks again.</summary>
+    void Changed();
+
     /// <summary>Counts weights whose size was not known before they were loaded.</summary>
     IDisposable Count(GpuAdapter gpu, long bytes);
 }

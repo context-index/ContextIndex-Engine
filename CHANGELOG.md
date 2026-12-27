@@ -25,6 +25,17 @@ New public API, no change of existing signatures. No index is built again.
   `GpuMemoryBudget`, with replicas of one model and a memory budget for each (`LlamaCppPooledModelOptions`). It chooses the GPU of each replica,
   loads on demand and unloads the idle weights used longest ago when another model needs the memory; `ModelUnloaded` then has the new reason
   `ModelUnloadReason.Evicted`. `LlamaCppChatModel` alone works as before.
+- `LlamaCppModelPool` gets control for hosts: `LlamaCppPooledModelOptions.Keep` (also `LlamaCppPooledModel.Keep`) marks a model the pool never
+  evicts for another one, and a load that only kept models block fails with `ChatModelOutOfMemory` instead of waiting; `WaitForRoom = false`
+  fails at once instead of waiting for answers to end. `LlamaCppChatModel.SetIdleUnloadDelayAsync` and the same on `LlamaCppPooledModel`
+  change `IdleUnloadDelay` while the weights are loaded. `LlamaCppPooledModel.UsesFallbackChatTemplate`, `ReplicaInfos` (card, counted GPU
+  memory, file size), `LlamaCppModelPool.Models`, `LoadedBytes`, the event `Evicted` (`LlamaCppEviction`: model, replica, card, memory, and the
+  model that needed the room) and `LlamaCppPoolLimits` (`MaxModels`, `MaxLoadedBytes`) show and bound what the pool holds.
+  `LlamaCppTestRuntime.CreatePool` runs a pool without a model file, a native library or a graphics processor.
+- `ChatPromptInput` gets `ContainsSql` (the question and earlier turns are neutralised with `PromptText.NeutralizeSql`), `SourcesAfterQuestion`
+  (the application's sources stand behind the question) and `EnforceTokenLimit` (false: nothing is left out and nothing fails, the host budgets
+  the context). `ChatSourceEntry` gets `Id` (an id of the host: the prefix of its kind and a number) and `ContainsSql` (per source). Source
+  kinds may share an id prefix and are then numbered together. The defaults keep every prompt as it was.
 - `ChatPromptBuilder` (`ContextIndex.Engine.Chat`) builds the messages of a prompt from a profile, source kinds and sources without a
   `ChatOrchestrator`, which now uses it itself. Its prompts are unchanged.
 - `ModelInstaller.ListUnrecordedModelsAsync` leaves out a model folder it cannot read (no access, or in use) instead of failing the whole list

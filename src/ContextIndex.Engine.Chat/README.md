@@ -146,6 +146,9 @@ var request = new ChatModelRequest(prompt.Messages);
 Console.WriteLine($"{prompt.Size.Tokens} of {prompt.Size.MaxTokens} tokens");
 ```
 
+`ChatPromptInput` also takes `ContainsSql` (the question and the earlier turns hold SQL), `SourcesAfterQuestion` (the sources of your application stand
+behind the question), `EnforceTokenLimit = false` (you budget the context yourself) and, per source, `Id` and `ContainsSql`.
+
 `PromptText.NeutralizeSql` is for SQL that your application puts into a prompt itself: it defuses control tokens and leaves the syntax readable.
 
 Details: [docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md#chat).
