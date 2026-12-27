@@ -14,6 +14,13 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- A model file that is no GGUF file at all is refused with the new code `ModelFileNotGguf` ("The model file {File} is not a valid GGUF
+  file.") instead of `ModelFileCorrupt`, which said that its size or checksum was wrong: by `OpenModelAsync` and `AdoptInPlaceAsync` for a
+  `.gguf` file that does not start as one, and by an installation for a new file with the described size and checksum whose header cannot be
+  read. A host that handles `ModelFileCorrupt` should handle the new code the same way.
+- `RunProposal` (`ContextIndex.Engine.Scheduling`) says why and since when a run is wanted: `DueSince`, `LastDueAt`, `DueStamp`, and what
+  was completed: `CompletedStamp`, `CompletedRunStartedAt`. So a host can see that a startup run proposed after a requested run may have
+  nothing left to do.
 - A signed edition of a PostgreSQL index: `CollectionCopy.CopyAsync` (`ContextIndex.Engine`) copies collections from one store into another
   with their passages, vectors, facts, graphs and engine meta data, and `tools/ContextIndex.Engine.EditionTool` has `export-postgres`.
   The grants for a PostgreSQL role that can only read an index are in `docs/PACKAGES.md`, "PostgreSQL store".

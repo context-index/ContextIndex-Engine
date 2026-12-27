@@ -2062,6 +2062,7 @@ const ContextIndex.Engine.EngineMessageCodes.ModelDownloadDenied = "ModelDownloa
 const ContextIndex.Engine.EngineMessageCodes.ModelDownloadFailed = "ModelDownloadFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelDownloadHostRefused = "ModelDownloadHostRefused" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelFileCorrupt = "ModelFileCorrupt" -> string!
+const ContextIndex.Engine.EngineMessageCodes.ModelFileNotGguf = "ModelFileNotGguf" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelFileMissing = "ModelFileMissing" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelFolderAccessFailed = "ModelFolderAccessFailed" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ModelFolderHasOtherFiles = "ModelFolderHasOtherFiles" -> string!

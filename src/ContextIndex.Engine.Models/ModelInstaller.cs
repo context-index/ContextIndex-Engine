@@ -140,7 +140,10 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
     /// With <see cref="ModelInstallerOptions.VerifyContentOnOpen"/> false, files that are still the ones that were verified are not read.
     /// </summary>
     /// <returns>Null when the model is not installed or cannot be used (<see cref="GetStatusAsync"/> says why).</returns>
-    /// <exception cref="ModelException">A file is missing or changed (<see cref="EngineMessageCodes.ModelFileCorrupt"/>).</exception>
+    /// <exception cref="ModelException">
+    /// A file is missing or changed (<see cref="EngineMessageCodes.ModelFileCorrupt"/>), or a changed <c>.gguf</c> file is no GGUF file
+    /// (<see cref="EngineMessageCodes.ModelFileNotGguf"/>).
+    /// </exception>
     public ValueTask<ModelFolderLease?> OpenModelAsync(string modelId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modelId);
@@ -190,7 +193,8 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                     }
                     if (status.State == ModelState.Corrupt)
                     {
-                        throw new ModelException(EngineMessage.Create(EngineMessageCodes.ModelFileCorrupt, ("File", corrupt ?? ManifestRules.RecordFileName)));
+                        var code = corrupt is null ? EngineMessageCodes.ModelFileCorrupt : ChangedFileCode(location!.Folder, corrupt);
+                        throw new ModelException(EngineMessage.Create(code, ("File", corrupt ?? ManifestRules.RecordFileName)));
                     }
                     if (status.Folder is not { } folder)
                     {
@@ -644,7 +648,8 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
             if (!GgufFormat.IsValid(path))
             {
                 File.Delete(path);
-                throw ModelException.OfFile(EngineMessageCodes.ModelFileCorrupt, file);
+                // Size and checksum were checked before: only the format is wrong.
+                throw ModelException.OfFile(EngineMessageCodes.ModelFileNotGguf, file);
             }
         }
         if (downloads is not null)
@@ -871,6 +876,15 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
         return status.NeedsLicence
             ? (status with { State = ModelState.NeedsLicenceAcceptance, Folder = null, NeedsLicence = false }, null)
             : (status, null);
+    }
+
+    /// <summary>Why a file that is not the described one is refused: a <c>.gguf</c> file that is not GGUF at all says so.</summary>
+    private static string ChangedFileCode(string folder, string file)
+    {
+        var path = Path.Combine(folder, file);
+        return GgufFormat.IsGguf(file) && File.Exists(path) && !GgufFormat.HasMagic(path)
+            ? EngineMessageCodes.ModelFileNotGguf
+            : EngineMessageCodes.ModelFileCorrupt;
     }
 
     private bool IsSupported(ModelManifest model) => _options.SupportedEngineFormats.Contains(model.EngineFormat, StringComparer.Ordinal);

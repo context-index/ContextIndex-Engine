@@ -96,6 +96,15 @@ internal sealed class WorkItem(RunTrigger trigger)
 
     public int Attempts { get; set; }
 
+    /// <summary><see cref="RunProposal.DueSince"/>.</summary>
+    public DateTimeOffset? DueSince { get; set; }
+
+    /// <summary><see cref="RunProposal.LastDueAt"/>.</summary>
+    public DateTimeOffset? LastDueAt { get; set; }
+
+    /// <summary><see cref="RunProposal.DueStamp"/>.</summary>
+    public ChangeStamp? DueStamp { get; set; }
+
     /// <summary>When it may start, and since when it waits.</summary>
     public TimeSpan Due { get; set; }
 

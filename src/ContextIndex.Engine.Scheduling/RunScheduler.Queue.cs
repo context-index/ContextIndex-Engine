@@ -11,7 +11,7 @@ namespace ContextIndex.Engine.Scheduling;
 public sealed partial class RunScheduler
 {
     /// <summary>Adds a reason for a run. It joins the waiting run, or follows the running one.</summary>
-    private void Want(Slot slot, RunTrigger trigger, RunRequestOptions? request = null)
+    private void Want(Slot slot, RunTrigger trigger, RunRequestOptions? request = null, ChangeStamp? stamp = null)
     {
         WorkItem item;
         if (slot.Run is not null)
@@ -22,6 +22,9 @@ public sealed partial class RunScheduler
         {
             item = slot.Pending ?? Enqueue(slot, new WorkItem(trigger));
         }
+        item.LastDueAt = _time.GetUtcNow();
+        item.DueSince ??= item.LastDueAt;
+        item.DueStamp = stamp;
         if (request is null)
         {
             return;
@@ -275,7 +278,7 @@ public sealed partial class RunScheduler
             {
                 slot.IsBlocked = false;
             }
-            Want(slot, trigger);
+            Want(slot, trigger, stamp: stamp);
         });
     }
 
@@ -302,7 +305,14 @@ public sealed partial class RunScheduler
         var question = new CancellationTokenSource();
         item.Question = question;
         _questionCount++;
-        var proposal = new RunProposal(slot.Collection, item.Ticket, item.Trigger, slot.Estimate);
+        var proposal = new RunProposal(slot.Collection, item.Ticket, item.Trigger, slot.Estimate)
+        {
+            DueSince = item.DueSince,
+            LastDueAt = item.LastDueAt,
+            DueStamp = item.DueStamp,
+            CompletedStamp = slot.Stamp,
+            CompletedRunStartedAt = slot.LastStartedAt,
+        };
         StartWork(() => AskAsync(slot, item, proposal, question));
     }
 

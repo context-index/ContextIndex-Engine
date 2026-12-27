@@ -51,6 +51,39 @@ public sealed class SchedulingFollowupTests
         Assert.Contains(harness.Events.Events, e => e is RunSkippedUnchanged);
     }
 
+    // ---- What a proposal says about its reason ----
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_startup_run_proposed_after_a_requested_run_says_since_when_it_is_due_and_what_was_completed(bool after)
+    {
+        var consent = new FakeConsent();
+        var probe = new FakeProbe();
+        var harness = new SchedulerHarness(options => options with { Consent = consent });
+        var schedule = Plain("a") with { ChangeProbe = probe, ReadStampAfterRun = after };
+        harness.Start(schedule);
+        harness.Seconds(1);
+        var requested = harness.Clock.GetUtcNow();
+        harness.Request("a");
+        harness.Seconds(1);
+        probe.Value = "2"; // The run writes to the source it reads.
+        var replaced = harness.Clock.GetUtcNow();
+        // Replaced folders: a startup run becomes due while the requested one works.
+        harness.Scheduler.SetSchedule(schedule with { WatchedFolders = Watched("a").WatchedFolders });
+        harness.Seconds(1);
+        harness.Executor.Last.Complete();
+
+        var proposal = consent.Questions[^1].Proposal;
+        Assert.Equal(RunTrigger.Startup, proposal.Trigger);
+        Assert.Equal(replaced, proposal.DueSince);
+        Assert.Equal(replaced, proposal.LastDueAt);
+        Assert.Equal(new ChangeStamp("2"), proposal.DueStamp);
+        Assert.Equal(new ChangeStamp(after ? "2" : "1"), proposal.CompletedStamp);
+        Assert.Equal(requested, proposal.CompletedRunStartedAt);
+        await harness.StopAsync();
+    }
+
     // ---- RunSkippedUnchanged ----
 
     [Fact]

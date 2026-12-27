@@ -28,6 +28,7 @@ public sealed partial class ModelInstaller
     /// <returns><see cref="ModelInstallResult.Folder"/> is <paramref name="folder"/>.</returns>
     /// <exception cref="ModelException">
     /// A file is missing (<see cref="EngineMessageCodes.ModelFileMissing"/>) or changed (<see cref="EngineMessageCodes.ModelFileCorrupt"/>),
+    /// a changed <c>.gguf</c> file is no GGUF file (<see cref="EngineMessageCodes.ModelFileNotGguf"/>),
     /// or the licence was not accepted. Nothing was recorded.
     /// </exception>
     public ValueTask<ModelInstallResult> AdoptInPlaceAsync(
@@ -62,7 +63,7 @@ public sealed partial class ModelInstaller
                         var before = done;
                         if (!await IsIntactAsync(full, file, verifyContent: true, cancellationToken, read => run.Report(ModelInstallStep.Checking, before + read)))
                         {
-                            throw ModelException.OfFile(EngineMessageCodes.ModelFileCorrupt, file);
+                            throw ModelException.OfFile(ChangedFileCode(full, file.Path), file);
                         }
                         done += file.SizeBytes;
                     }
