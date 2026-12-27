@@ -51,6 +51,32 @@ public sealed class RunRateTests
     }
 
     [Fact]
+    public void A_recount_lowers_the_done_units_and_is_no_work()
+    {
+        var clock = new Clock();
+        var monitor = new IndexRunMonitor { TimeProvider = clock };
+        var reporter = monitor.Start(Guid.NewGuid(), "docs");
+        StageProgress Parse() => monitor.GetSnapshot().Find(EngineStage.Parse)!;
+        reporter.BeginStage(EngineStage.Parse);
+        reporter.SetTotal(EngineStage.Parse, 100);
+        clock.Pass(5);
+        reporter.Advance(EngineStage.Parse, 50);
+
+        reporter.Recount(EngineStage.Parse, 20);
+        Assert.Equal((20L, 10.0, TimeSpan.FromSeconds(8)), (Parse().Done, Parse().UnitsPerSecond!.Value, Parse().TimeLeft!.Value));
+
+        clock.Pass(5);
+        reporter.Advance(EngineStage.Parse, 10);
+        Assert.Equal((30L, 6.0), (Parse().Done, Parse().UnitsPerSecond!.Value));
+        Assert.Throws<ArgumentOutOfRangeException>(() => reporter.Advance(EngineStage.Parse, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => reporter.Recount(EngineStage.Parse, -1));
+
+        reporter.End(RunProgressState.Completed);
+        reporter.Recount(EngineStage.Parse, 1);
+        Assert.Equal(30, Parse().Done);
+    }
+
+    [Fact]
     public async Task A_host_chooses_the_name_of_the_lock_file()
     {
         var folder = Directory.CreateTempSubdirectory("engine-lease-").FullName;

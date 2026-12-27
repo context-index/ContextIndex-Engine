@@ -14,6 +14,13 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- `ModelInstaller.ListModelsAsync` leaves out a model whose record cannot be read (no access, or in use) instead of failing the whole list
+  with `ModelFolderAccessFailed`.
+- `IndexRunReporter.Recount` sets the done units of a stage, also to a lower number, for applications that count a stage again. `Advance` still
+  only counts up, and the rate still comes from it.
+- `PromptText.NeutralizeSql` also defuses a source element with unquoted attributes or without `>`, role tags with spaces or not closed at the
+  beginning of a line, string or comment, and `[inst]` in any case and with spaces (also a quoted SQL name `[inst]`).
+- New `OnnxEmbeddingSession.ApplyVectorPolicyAsync` overload that compares the device with the application's own `EmbeddingProbeRecord`.
 - `ModelInstaller.ListUnrecordedModelsAsync` leaves out a model folder it cannot read (no access, or in use) instead of failing the whole list
   with `ModelFolderAccessFailed`.
 - `ModelInstaller.AdoptInPlaceAsync` works when the models folder has no write access, and writes no lock file into it any more: the lock of a
