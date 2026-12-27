@@ -257,7 +257,7 @@ public sealed class ChatModelMemoryTests
     }
 
     [Fact]
-    public void Without_the_facts_there_is_no_estimate()
+    public void Without_a_fact_the_estimate_says_that_it_assumed_values()
     {
         var model = Model("qwen3-4b-q4km");
         ChatModelFacts?[] incomplete =
@@ -265,8 +265,8 @@ public sealed class ChatModelMemoryTests
             null, model.Chat! with { Layers = null }, model.Chat! with { KeyValueHeads = null }, model.Chat! with { HeadSize = null },
             model.Chat! with { AttentionHeads = null }, model.Chat! with { EmbeddingLength = null }, model.Chat! with { VocabularyTokens = null },
         ];
-        Assert.All(incomplete, facts => Assert.Null((model with { Chat = facts }).EstimateChatMemory(4096)));
-        Assert.NotNull((model with { Chat = model.Chat! with { ContextTokens = null } }).EstimateChatMemory(4096));
+        Assert.All(incomplete, facts => Assert.True((model with { Chat = facts }).EstimateChatMemory(4096)!.UsesAssumedValues));
+        Assert.False((model with { Chat = model.Chat! with { ContextTokens = null } }).EstimateChatMemory(4096)!.UsesAssumedValues);
         Assert.Throws<ArgumentOutOfRangeException>(() => model.EstimateChatMemory(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => model.EstimateChatMemory(1, 0));
     }

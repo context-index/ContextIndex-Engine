@@ -90,3 +90,43 @@ virtual ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.Equals(Conte
 virtual ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.PrintMembers(System.Text.StringBuilder! builder) -> bool
 ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.SupportedReplyLanguages.get -> System.Collections.Generic.IReadOnlyList<string!>?
 ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.SupportedReplyLanguages.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.<Clone>$() -> ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel!
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.AlwaysReasons.get -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.AlwaysReasons.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.CanSwitchReasoning.get -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.ChatServerModel(string! Name) -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.Deconstruct(out string! Name) -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.Equals(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel? other) -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.Name.get -> string!
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.Name.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.ReasoningSource.get -> ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSource
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.ReasoningSource.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.ReasoningSwitch.get -> ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSwitchFormat?
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.ReasoningSwitch.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.SupportsReasoning.get -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.SupportsReasoning.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModels
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.AlwaysReasons.get -> bool
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.AlwaysReasons.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.HttpHandler.get -> System.Net.Http.HttpMessageHandler?
+ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions.HttpHandler.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.ReasoningSwitch.get -> ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSwitchFormat
+ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions.ReasoningSwitch.init -> void
+ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSource
+ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSource.ModelName = 1 -> ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSource
+ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSource.Server = 2 -> ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSource
+ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSource.Unknown = 0 -> ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSource
+ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSwitchFormat
+ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSwitchFormat.ChatTemplate = 1 -> ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSwitchFormat
+ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSwitchFormat.Effort = 0 -> ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSwitchFormat
+ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSwitchFormat.Prompt = 2 -> ContextIndex.Engine.Chat.OpenAICompatible.ReasoningSwitchFormat
+override ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.GetHashCode() -> int
+override ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.ToString() -> string!
+static ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.operator !=(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel? left, ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel? right) -> bool
+static ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel.operator ==(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel? left, ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel? right) -> bool
+static ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModels.DescribeAsync(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel!>!
+static ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModels.ListAsync(ContextIndex.Engine.Chat.OpenAICompatible.ChatServerOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.OpenAICompatible.ChatServerModel!>!>!
+static ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatModel.OpenAsync(ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.OpenAICompatible.OllamaChatModel!>!
+static ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatModel.OpenAsync(ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.OpenAICompatible.OpenAICompatibleChatModel!>!

@@ -227,6 +227,15 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     internal int EffectiveThreads =>
         Threads > 0 ? Threads : Math.Clamp(Environment.ProcessorCount > 4 ? Environment.ProcessorCount / 2 : Environment.ProcessorCount, 1, 32);
 
+    /// <summary>The rule of <see cref="IdleUnloadDelay"/>: the longest time a timer accepts.</summary>
+    internal static void ValidateIdleUnloadDelay(TimeSpan delay, string name)
+    {
+        if (delay != Timeout.InfiniteTimeSpan && (delay < TimeSpan.Zero || delay.TotalMilliseconds > uint.MaxValue - 1))
+        {
+            throw new ArgumentOutOfRangeException(name);
+        }
+    }
+
     internal void Validate()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ModelPath);
@@ -247,10 +256,7 @@ public sealed record LlamaCppModelOptions(string ModelPath)
             throw new ArgumentException("A stop sequence is empty.", nameof(StopSequences));
         }
         // The longest time a timer accepts.
-        if (IdleUnloadDelay != Timeout.InfiniteTimeSpan && (IdleUnloadDelay < TimeSpan.Zero || IdleUnloadDelay.TotalMilliseconds > uint.MaxValue - 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(IdleUnloadDelay));
-        }
+        ValidateIdleUnloadDelay(IdleUnloadDelay, nameof(IdleUnloadDelay));
         LanguageTags.CheckList(SupportedReplyLanguages, nameof(SupportedReplyLanguages));
         ProjectorFile.Validate(this);
     }

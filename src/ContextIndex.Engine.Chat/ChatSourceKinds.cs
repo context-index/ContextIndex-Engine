@@ -7,7 +7,8 @@ namespace ContextIndex.Engine.Chat;
 
 /// <summary>
 /// A kind of source of the application, besides the passages and tool results of the engine, for example rows of a database or pages of a user
-/// guide. Its sources have ids of their own (<see cref="IdPrefix"/> and a number), which the answer cites like <c>[P1]</c>. Register every kind
+/// guide. Its sources have ids of their own (<see cref="IdPrefix"/> and a number), which the answer cites like <c>[P1]</c>. Several kinds can
+/// share one prefix: their sources are then numbered together, so every id stays unique. Register every kind
 /// in <see cref="ChatOptions.SourceKinds"/> and give the sources of a turn with <see cref="ChatOptions.Sources"/>. All texts of a kind are
 /// trusted: never put foreign text here.
 /// </summary>
@@ -15,8 +16,8 @@ public sealed class ChatSourceKind
 {
     /// <summary>Creates a kind.</summary>
     /// <param name="idPrefix">
-    /// The prefix of the ids: 1 to 4 upper-case ASCII letters, different from the other kinds and from
-    /// <see cref="ChatPromptProfile.PassageIdPrefix"/> and <see cref="ChatPromptProfile.ToolResultIdPrefix"/>.
+    /// The prefix of the ids: 1 to 4 upper-case ASCII letters, different from <see cref="ChatPromptProfile.PassageIdPrefix"/> and
+    /// <see cref="ChatPromptProfile.ToolResultIdPrefix"/>. Another kind may have the same prefix.
     /// </param>
     /// <param name="type">
     /// The <c>type</c> of its source elements: 1 to 32 lower-case ASCII letters, digits and <c>-</c>, beginning with a letter; not
@@ -66,6 +67,19 @@ public sealed class ChatSourceKind
 /// <param name="Text">The content. It is untrusted: the engine neutralises it.</param>
 public sealed record ChatSourceEntry(ChatSourceKind Kind, string Text)
 {
+    /// <summary>
+    /// The id to cite the source by, given by the application: the <see cref="ChatSourceKind.IdPrefix"/> of its kind and a number of 1 to 4 digits,
+    /// for example <c>R17</c>. Null: the engine numbers it, skipping the ids that sources of the same prefix were given. A given id must be unique
+    /// within the sources of a prompt; a source that does not fit is left out with its id.
+    /// </summary>
+    public string? Id { get; init; }
+
+    /// <summary>
+    /// Whether this text holds SQL, so that it is neutralised with <see cref="PromptText.NeutralizeSql"/> instead of
+    /// <see cref="PromptText.Neutralize"/>. Null: <see cref="ChatSourceKind.ContainsSql"/> of its kind decides.
+    /// </summary>
+    public bool? ContainsSql { get; init; }
+
     /// <summary>
     /// The attributes of the source element after its <c>id</c> and <c>type</c>, in order, with the rules of
     /// <see cref="ChatCitationFormatter.PassageAttributes"/>. The values are untrusted.

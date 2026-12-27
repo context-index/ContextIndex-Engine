@@ -13,11 +13,20 @@ namespace ContextIndex.Engine.Models;
 /// <c>ContextIndex.Engine.Chat.LlamaCpp</c>, which has the file and can be more exact. The numbers can improve in any version.
 /// </summary>
 /// <param name="WeightsBytes">The weights: all files but the projector.</param>
-/// <param name="CacheBytes">The keys and values of all answers at once, each with its whole context window.</param>
+/// <param name="CacheBytes">
+/// The keys and values of all answers at once, each with its whole context window: of as many sequences as
+/// <see cref="ModelManifest.EstimateChatMemory"/> was asked for, by default one.
+/// </param>
 /// <param name="OverheadBytes">The buffers to compute in, and what the driver takes.</param>
 /// <param name="ProjectorBytes">The image projector; 0: none. It is loaded by the first image.</param>
 public sealed record ChatModelMemory(long WeightsBytes, long CacheBytes, long OverheadBytes, long ProjectorBytes)
 {
+    /// <summary>
+    /// The catalog did not say everything about the model, so assumed values stand for the missing facts
+    /// (<see cref="ModelManifest.EstimateChatMemory"/>). The estimate is then much rougher, and usually higher.
+    /// </summary>
+    public bool UsesAssumedValues { get; init; }
+
     /// <summary>Everything together. For a model on the processor, compare it with the free memory of the computer.</summary>
     public long TotalBytes => Limited((Int128)WeightsBytes + CacheBytes + OverheadBytes + ProjectorBytes);
 

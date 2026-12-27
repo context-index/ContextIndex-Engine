@@ -687,6 +687,14 @@ The engine cannot see in an index which ids its vectors were made from, so an ap
 model: no vectors were made with them, so they give the reference ids. An application can therefore set it for all models it had before.
 In 0.1.0-preview.5 the setting had no effect on BPE files.
 
+**Which models are affected.** `EmbeddingTokenizer.IdsDifferFromPreview4(path)` reads the structure of one `tokenizer.json` and answers whether
+the two choices can give other ids for it. An application with models outside its catalog calls it once per tokenizer file: only for the models with
+true does it embed again or set `Preview4`. The answer is about the file: for a file with true, some texts get other ids (for the BPE rules above
+nearly all of them), for a file with false none does. A file the old version refused, and a WordPiece file, give false. One case is called true
+without being sure: a file with a normalizer and an added token with `normalized`, where the old version normalized the pieces between the tokens
+one by one. The answer is not part of `VectorSpace.Id` (it would change the id of every model, also of the unaffected ones), and a missing, damaged
+or unsupported file fails as `EmbeddingTokenizer.Load` does.
+
 **Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
 its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still
 running for the old ones is discarded, and the calls that wait for it get the new devices. The model is loaded again also when the devices are
@@ -741,7 +749,7 @@ weights of the model.
 
 | Part | Job |
 |---|---|
-| `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid`. A second argument, `EmbeddingTokenizerIds`, keeps the ids of older versions ("Token ids of older versions") |
+| `EmbeddingTokenizer.Load` | reads a `tokenizer.json` and returns an `IEmbeddingTokenizer`: `Encode` gives the token ids with the special tokens, cut to a limit, `PadId` the id for padding. A missing, damaged or unsupported file fails with `EmbeddingModelInvalid`. A second argument, `EmbeddingTokenizerIds`, keeps the ids of older versions ("Token ids of older versions"); `IdsDifferFromPreview4` says whether a file needs that |
 | `VectorPooling` | `Pool` (mean, first or last token), `Finish` (cut, then normalise; null for a vector that cannot be used) and `CosineSimilarity`, with checked arguments |
 | `OnnxEmbeddingSession` | one model on one device: `Run` turns a batch of token ids into finished vectors, `ComputeProbes` gives the vectors of an `IProbeVectorStore`, `CheckDevice` compares the device with vectors of the application ("A device check with texts of the application"), `Measure` the speed of the device. The application chooses the device, the batches and the memory; errors have the codes of the provider |
 | `EmbeddingProbes` | `KeyFor` (the key of the probe vectors of a space) and `Compare` (the smallest cosine; 0 when they cannot be compared) |
@@ -1168,7 +1176,7 @@ in `Abstractions` has them; each package that computes lists its own devices:
 
 ```csharp
 IReadOnlyList<ComputeDevice> devices = ComputePlacements.Merge(ExecutionProviders.ListComputeDevices(), LlamaCppGpus.ListComputeDevices());
-ChatModelMemory needed = manifest.EstimateChatMemory(contextTokens: 8192)!;     // null: the catalog does not say enough
+ChatModelMemory needed = manifest.EstimateChatMemory(contextTokens: 8192)!;     // null: not a chat model
 ComputePlacement placement = ComputePlacements.Place(devices, needed.TotalBytes, limits, gpuMemory);
 ```
 
@@ -1955,8 +1963,30 @@ await using var model = await LlamaCppChatModel.OpenAsync(
 `KeyValueHeads`, `HeadSize`, `AttentionHeads`, `EmbeddingLength` and `VocabularyTokens`. Whether a model can use tools or reasons is known when it is open
 (`LlamaCppChatModel.Info`).
 
+**How to run it.** `Chat` also has the sampling values the catalog recommends, one set for answers and, for a model that can think, one for
+thinking. They are defaults: nothing applies them by itself, and each can be replaced.
+
+```csharp
+using ContextIndex.Engine.Chat;
+using ContextIndex.Engine.Models;
+
+ModelManifest entry = ModelCatalog.BuiltInChat.Find("qwen3-4b-q4km")!;
+ChatModelSampling values = entry.Chat!.SamplingFor(thinking: false)!               // 0.7, top-p 0.8, top-k 20, min-p 0, penalty 1.05
+    .OverriddenBy(new ChatModelSampling { Temperature = 0.3 });                   // what the application sets itself
+var sampling = new ChatSamplingOptions
+{
+    Temperature = values.Temperature, TopP = values.TopP, TopK = values.TopK, MinP = values.MinP, RepeatPenalty = values.RepeatPenalty,
+};                                                                                // ChatOptions.Sampling
+```
+
+**What to tell people.** `entry.TextsFor("de")` gives description, notes and supported languages as plain text; a value the language lacks comes
+from English. `entry.Recommended` marks the first choice, without a look at the computer. The built-in chat models have texts in English,
+Arabic, German and Turkish. Read sampling values and texts from the catalog, not from the record of an installed model, which keeps those of the
+day of the installation.
+
 **Does it fit?** `EstimateChatMemory` estimates the memory from these facts and the sizes of the files, `FitsOn` compares it with a GPU and the limits the model
-will run with:
+will run with. It counts one answer at a time unless `parallelAnswers` says more; pass the `MaxParallelGenerations` of the model. When facts are
+missing, a GGUF chat model still gets an estimate, with `UsesAssumedValues` set and much rougher:
 
 ```csharp
 var limits = new ResourceLimits { MaxGpuMemoryPercent = 70 };                       // the limits your IResourceBudget gives for WorkKind.Chat
@@ -1994,10 +2024,44 @@ several parts works too: open the first part, and give only that one the role `M
 `ChatToolCallFinished`, at the end `ChatTurnCompleted` with the whole `ChatAnswer`. With `ChatOptions.IncludeReasoning`, what a model reasons before it
 answers arrives as `ChatReasoningDelta`. It is no part of the answer: it is not stored, not given to the model again, and its citations are not checked.
 
+**Thinking.** One check, one switch and one stream, the same for a local model and one on a server:
+
+<!-- snippet: params IChatModel model, string question, bool userWantsThinking -->
+```csharp
+using ContextIndex.Engine.Chat;
+
+bool showThinkButton = model.Info.CanSwitchReasoning;
+
+var chat = new ChatOrchestrator(model, new ChatOptions { IncludeReasoning = true, Thinking = false });   // off unless a turn says otherwise
+await foreach (var update in chat.AnswerAsync(new ChatTurnRequest(question) { Thinking = userWantsThinking }))
+{
+    if (update is ChatReasoningDelta thought)
+    {
+        Console.Error.Write(thought.Text);                                    // a panel of its own
+    }
+    else if (update is ChatTextDelta text)
+    {
+        Console.Write(text.Text);
+    }
+}
+```
+
+| `ChatModelInfo` | The model | Button |
+|---|---|---|
+| `SupportsReasoning` false | answers at once | no |
+| `CanSwitchReasoning` true | thinks or not, as `Thinking` says; null: as it does by default, and most then think | yes |
+| `AlwaysReasons` true | always thinks (DeepSeek-R1, QwQ, gpt-oss) | no |
+
+- `ChatTurnRequest.Thinking` counts before `ChatOptions.Thinking`. On a model without the choice neither has an effect, so the choice of a user can
+  stay when the model changes. Directly on `IChatModel`, `ChatModelRequest.Thinking` is refused where it cannot be honoured.
+- `ChatAnswer.Reasoning` and `ReasoningTime` have the whole reasoning and how long it took.
+- A turn with `Thinking = true` may generate `ChatLimits.MaxReasoningTokens` (2,048) more, at most a quarter of the context window, so that the
+  reasoning does not use up the answer. That room is missing for passages and earlier turns.
+
 **Model.** The host implements `IChatModel`: context size, token count, streamed generation. The implementation applies the chat template and
 turns the model's own tool-call format into `ChatModelToolCall`.
 `ChatModelRequest` carries optional sampling values (`TopP`, `TopK`, `MinP`, `RepeatPenalty`, `Seed`) and a reasoning switch (`Thinking`, for models with
-`ChatModelInfo.SupportsReasoning`). An implementation refuses a value it cannot honour with `ArgumentException` instead of ignoring it.
+`ChatModelInfo.CanSwitchReasoning`). An implementation refuses a value it cannot honour with `ArgumentException` instead of ignoring it.
 
 **Sampling.** `ChatOptions.Sampling` (`ChatSamplingOptions`) sets temperature, top-p, top-k, min-p, repeat penalty and seed for every generation of
 the orchestrator; a value that is null keeps its default, and without the option nothing changes. Values out of range, and top-p, top-k or min-p
@@ -2346,9 +2410,16 @@ LLamaSharp's default (top-k 40, top-p 0.9, min-p 0.1, no repeat penalty), so a r
 `Temperature` of 0 takes the most likely token: top-p, top-k and min-p cannot change that and are refused there, a repeat penalty still works.
 Values out of range are refused with `ArgumentException` before anything is loaded.
 
-`Info.SupportsReasoning` is true when the chat template writes a reasoning block between `<think>` and `</think>` (Qwen 3, DeepSeek-R1 and
-their distillations). `Thinking = false` then ends the prompt with an empty block, as these templates do when reasoning is turned off; `null`
-and `true` leave the prompt as the template writes it. `Thinking = true` on a model without reasoning is refused; `false` changes nothing there.
+`Info.SupportsReasoning` is true when the chat template has a reasoning block between `<think>` and `</think>`. With the variable
+`enable_thinking` in the template it can be switched (`CanSwitchReasoning`: Qwen 3 and later, GLM 4.5 to 4.7, SmolLM 3, Nemotron 3); without it the
+model `AlwaysReasons` (DeepSeek-R1 and its distillations, QwQ, Qwen3 Thinking, Phi-4 reasoning).
+`Thinking = false` ends the prompt with an empty block, as these templates do when reasoning is turned off; `true` ends it with the
+beginning of the block; `null` leaves the prompt as the template writes it. So no `/think` or `/no_think` is needed in a message, but Qwen 3 still
+follows a `/no_think` that a user writes. On a model that always reasons, `false` ends the reasoning too, but it was not trained to answer that way.
+`Thinking = true` on a model without reasoning is refused; `false` changes nothing there.
+Not covered: models that reason in another form count as models without reasoning (Granite 3.3, which reasons only when its system prompt asks for it;
+Gemma 4 and gpt-oss with their channels). A template that only removes such blocks from earlier answers, as the one of LFM2 does, looks like one of a
+model that always reasons.
 The block is left out of the answer; with `ChatModelRequest.IncludeReasoning` its text arrives as `ChatModelReasoning`, piece by piece, before the answer.
 
 **Images.** `ProjectorPath` names the image projector of a vision model, its `mmproj` GGUF file; then `Info.SupportsImages` is true and
@@ -2445,14 +2516,14 @@ third-party package.
 | Prompt above the window | an error of most servers (`ChatPromptTooLong`); some cut it | `ChatPromptTooLong`; the package turns the cutting off |
 | `TopP`, `Seed` | yes | yes |
 | `TopK`, `MinP`, `RepeatPenalty` | refused: the interface has no such fields | yes |
-| `Thinking` with `SupportsReasoning` | `reasoning_effort`: `medium` or `none` | `think`: true or false |
+| `Thinking` with `SupportsReasoning` | as `ReasoningSwitch` says, by default `reasoning_effort`: `medium` or `none` | `think`: true or false |
 | Memory of the server | not changed | `KeepAlive` |
 
 Ollama also has an OpenAI-compatible interface, but it cannot set the context window there. Its default can be as small as 4,096 tokens, less than a prompt
 with passages often needs. Use `OllamaChatModel` for Ollama.
 
 **What a model can do** comes from the application: `ContextTokens`, `SupportsTools`, `SupportsReasoning`, `SupportsImages`,
-`SupportedReplyLanguages`. The server is not asked. A
+`SupportedReplyLanguages`. The constructors do not ask the server; `OpenAsync` asks it about reasoning only (below). A
 request that needs more is refused with `ArgumentException` before anything is sent. Reasoning is never part of the answer, neither
 from the separate fields of the servers nor from a leading `<think>...</think>` block. With `ChatModelRequest.IncludeReasoning` it arrives as
 `ChatModelReasoning` before the answer, as far as the server sends it.
@@ -2465,7 +2536,50 @@ too few passages than too many. `ChatOrchestrator.MeasurePromptAsync` uses the s
 
 **Differences between OpenAI-compatible servers.** `UseMaxCompletionTokens` sends the newer name of the length limit, `SendTemperature = false`
 leaves out the temperature for models that accept only their own, `RequestUsage = false` leaves out `stream_options`. A model that always reasons
-can refuse `reasoning_effort: none`; leave `SupportsReasoning` off for it.
+can refuse `reasoning_effort: none`; set `AlwaysReasons` for it, and nothing is sent.
+
+**Models of a server and thinking.** `ChatServerModels.ListAsync(options)` lists the models of a server (`/v1/models`, for Ollama `/api/tags`);
+`ChatServerModels.DescribeAsync(options)` tells about the one of `options.Model`. `OpenAICompatibleChatModel.OpenAsync(options)` and
+`OllamaChatModel.OpenAsync(options)` create a model whose `Info` already has the result. No prompt is sent and no model is loaded.
+
+```csharp
+using ContextIndex.Engine.Chat.OpenAICompatible;
+
+var options = new OpenAICompatibleChatOptions(new Uri("http://localhost:8080/v1"), "qwen3-8b", ContextTokens: 16_384) { AllowInternalAddress = true };
+foreach (var entry in await ChatServerModels.ListAsync(options))
+{
+    Console.WriteLine($"{entry.Name}: thinking {(entry.CanSwitchReasoning ? "on or off" : entry.AlwaysReasons ? "always" : "no")} ({entry.ReasoningSource})");
+}
+using var model = await OpenAICompatibleChatModel.OpenAsync(options);
+```
+
+There is no common way to say that a model can think. `ReasoningSource` tells where the answer is from:
+
+| Server | What is read | `ReasoningSource` |
+|---|---|---|
+| llama.cpp | the chat template of `/props`; with several models only for the one `DescribeAsync` asks for, and only when it is loaded | `Server` |
+| Ollama | `thinking.values` or `capabilities` of `/api/show`, `capabilities` of `/api/tags` in newer versions | `Server` |
+| LM Studio | `capabilities.reasoning.allowed_options` of `/api/v1/models`; an older version or a model without them: the name | `Server` or `ModelName` |
+| OpenRouter | `reasoning` and `supported_parameters` of the list | `Server` |
+| vLLM, SGLang, OpenAI and others | nothing says it: only the name | `ModelName` or `Unknown` |
+
+By name only clear families are known: Qwen 3, GLM 4.5 to 4.7 and SmolLM 3 can be switched; DeepSeek-R1, QwQ, gpt-oss, Magistral and Qwen3 Thinking
+always reason. Everything else is `Unknown` and counts as a model that does not reason: set `SupportsReasoning` or `AlwaysReasons` yourself, for example for
+the reasoning models of OpenAI. In `OpenAsync` the word of the server counts before the options, and the options before the name.
+
+`ReasoningSwitch` is how `Thinking` is sent. `OpenAsync` chooses `ChatTemplate` for llama.cpp, vLLM and SGLang:
+
+| `ReasoningSwitchFormat` | Sent | For |
+|---|---|---|
+| `Effort` (default) | `reasoning_effort`: `medium` or `none` | OpenAI and other providers; current versions of vLLM and llama.cpp |
+| `ChatTemplate` | `chat_template_kwargs`: `enable_thinking` and `thinking`, true or false | vLLM, SGLang, llama.cpp, also older versions and servers started with thinking off |
+| `Prompt` | ` /think` or ` /no_think` after the last user message | Qwen 3 on a server that knows no field |
+
+A server started without a reasoning parser sends the reasoning inside the text; a leading `<think>` block is separated here. When the template opened
+the block, only `</think>` arrives and nothing marks the text before it as reasoning: start such a server with its parser (vLLM: `--reasoning-parser`).
+
+**Tests of an application.** `HttpHandler` takes an `HttpMessageHandler` that answers in place of the network. The address rules below belong to the own
+handler and do not apply to it.
 
 **Addresses.** The rules are those of the web search package. Without `AllowInternalAddress` only public addresses are reached, and only with
 https. With it, loopback, private and carrier-grade NAT addresses are allowed too, there also with http; a public address still needs https.

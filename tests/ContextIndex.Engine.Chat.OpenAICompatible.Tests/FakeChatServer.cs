@@ -86,6 +86,16 @@ internal sealed class FakeChatServer : IAsyncDisposable
         return this;
     }
 
+    /// <summary>The answers of paths that give the same one every time; any other path has the next one of the queue.</summary>
+    public ConcurrentDictionary<string, Func<Stream, CancellationToken, Task>> Routes { get; } = [];
+
+    public FakeChatServer Route(string target, string json, string status = "200 OK")
+    {
+        Routes[target] = (stream, token) => stream.WriteAsync(
+            Encoding.UTF8.GetBytes($"{Head(status, "application/json")}Content-Length: {Encoding.UTF8.GetByteCount(json)}\r\n\r\n{json}"), token).AsTask();
+        return this;
+    }
+
     public FakeChatServer Answer(string body, string status = "200 OK", string contentType = "text/event-stream", string headers = "") =>
         Raw((stream, token) => stream.WriteAsync(
             Encoding.UTF8.GetBytes($"{Head(status, contentType)}{headers}Content-Length: {Encoding.UTF8.GetByteCount(body)}\r\n\r\n{body}"), token).AsTask());
@@ -171,10 +181,10 @@ internal sealed class FakeChatServer : IAsyncDisposable
                 var lines = head.ToString().Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
                 var headers = lines.Skip(1).Select(line => line.Split(':', 2))
                     .ToDictionary(pair => pair[0], pair => pair[1].Trim(), StringComparer.OrdinalIgnoreCase);
-                var body = new byte[int.Parse(headers["Content-Length"], System.Globalization.CultureInfo.InvariantCulture)];
+                var body = new byte[int.Parse(headers.GetValueOrDefault("Content-Length", "0"), System.Globalization.CultureInfo.InvariantCulture)];
                 await stream.ReadExactlyAsync(body, _stop.Token);
                 Requests.Enqueue(new ServerRequest(lines[0].Split(' ')[1], headers, Encoding.UTF8.GetString(body)));
-                var answer = _answers.Count > 1 && _answers.TryDequeue(out var next) ? next : _answers.TryPeek(out var last) ? last : null;
+                var answer = Routes.TryGetValue(lines[0].Split(' ')[1], out var route) ? route : _answers.Count > 1 && _answers.TryDequeue(out var next) ? next : _answers.TryPeek(out var last) ? last : null;
                 await (answer ?? throw new InvalidOperationException("The test gave no answer."))(stream, _stop.Token);
             }
             catch (Exception exception) when (exception is IOException or OperationCanceledException)

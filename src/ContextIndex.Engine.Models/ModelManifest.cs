@@ -63,7 +63,8 @@ public sealed record ModelLicence(string Name)
 
 /// <summary>
 /// What a chat model is like, known before its files are there: for the choice of a model and of the options it is opened with. The numbers are
-/// those of the header of its GGUF file; null: not known. The installer does not compare them with the file.
+/// those of the header of its GGUF file; null: not known. The installer does not compare them with the file. The sampling values are
+/// recommendations of the catalog, not facts of the file.
 /// </summary>
 public sealed record ChatModelFacts
 {
@@ -95,6 +96,26 @@ public sealed record ChatModelFacts
     public IReadOnlyList<string>? SupportedReplyLanguages { get; init; }
 
     /// <summary>
+    /// The sampling values for answers without thinking, and of a model that cannot think. Null: the catalog says none. Read them with
+    /// <see cref="SamplingFor"/>.
+    /// </summary>
+    public ChatModelSampling? Sampling { get; init; }
+
+    /// <summary>
+    /// The sampling values while the model thinks before it answers (<c>ChatModelRequest.Thinking</c>). A value that is null here is taken from
+    /// <see cref="Sampling"/>. Null: the catalog says none of its own.
+    /// </summary>
+    public ChatModelSampling? ThinkingSampling { get; init; }
+
+    /// <summary>
+    /// The sampling values of one answer: <see cref="Sampling"/>, and while the model thinks, <see cref="ThinkingSampling"/> in its place value
+    /// by value (<see cref="ChatModelSampling.OverriddenBy"/>). The values of the host go on top of the result. Null: the catalog says none.
+    /// </summary>
+    /// <param name="thinking">Whether the model thinks before this answer.</param>
+    public ChatModelSampling? SamplingFor(bool thinking) =>
+        !thinking || ThinkingSampling is null ? Sampling : Sampling?.OverriddenBy(ThinkingSampling) ?? ThinkingSampling;
+
+    /// <summary>
     /// The memory of the keys and values of one answer with a context window of this size, stored with 16 bits as
     /// <c>ContextIndex.Engine.Chat.LlamaCpp</c> does; an estimate that comes on top of the weights (<see cref="ModelManifest.TotalBytes"/>). Null: a value is missing.
     /// </summary>
@@ -119,6 +140,19 @@ public sealed record ModelManifest
 
     /// <summary>A name for people.</summary>
     public string? DisplayName { get; init; }
+
+    /// <summary>
+    /// The catalog recommends this model as the first choice among those of its kind. It is advice without a look at the computer: whether the
+    /// model fits there says <see cref="EstimateChatMemory"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Recommended { get; init; }
+
+    /// <summary>
+    /// What the catalog says about the model to people, by language tag (BCP 47) such as <c>en</c> or <c>de</c>. Null: nothing. Read them with
+    /// <see cref="TextsFor"/>. Take them from the catalog: the record of an installed model has those of the day it was installed.
+    /// </summary>
+    public IReadOnlyDictionary<string, ModelTexts>? Texts { get; init; }
 
     /// <summary>The engine format the model needs (<see cref="ModelFormats"/>).</summary>
     public required string EngineFormat { get; init; }
@@ -151,8 +185,59 @@ public sealed record ModelManifest
     }
 
     /// <summary>
-    /// What a chat model needs in memory when <c>ContextIndex.Engine.Chat.LlamaCpp</c> runs it whole on one device, estimated without its files. Null: this
-    /// is no chat model, or one of its facts for the estimate is missing (all of <see cref="Chat"/> but <see cref="ChatModelFacts.ContextTokens"/>).
+    /// The texts in this language, value by value: from the tag itself, else from its shorter forms (<c>de-CH</c>, then <c>de</c>), else from
+    /// English (<c>en</c>). Null: none of them has a value.
+    /// </summary>
+    /// <param name="language">A language tag such as <c>ar</c> or <c>de-CH</c>; upper and lower case do not matter.</param>
+    public ModelTexts? TextsFor(string language)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(language);
+        if (Texts is not { } texts)
+        {
+            return null;
+        }
+        var found = new ModelTexts();
+        for (var tag = language; tag.Length > 0; tag = tag[..Math.Max(0, tag.LastIndexOf('-'))])
+        {
+            Add(tag);
+        }
+        Add("en");
+        return found == new ModelTexts() ? null : found;
+
+        void Add(string tag)
+        {
+            foreach (var (key, value) in texts)
+            {
+                if (string.Equals(key, tag, StringComparison.OrdinalIgnoreCase))
+                {
+                    found = new ModelTexts
+                    {
+                        Description = found.Description ?? value.Description,
+                        Notes = found.Notes ?? value.Notes,
+                        Languages = found.Languages ?? value.Languages,
+                    };
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// What a chat model needs in memory when <c>ContextIndex.Engine.Chat.LlamaCpp</c> runs it whole on one device, estimated without its files.
+    /// <para>
+    /// <b>Parallel sequences:</b> the estimate counts exactly <paramref name="parallelAnswers"/> sequences, by default ONE. Each has the whole
+    /// context window of <paramref name="contextTokens"/> to itself, so keys, values and buffers to compute in grow with their number; the weights
+    /// and the projector count once. A host that lets several answers run at once (<c>LlamaCppModelOptions.MaxParallelGenerations</c>) passes that
+    /// number, or the estimate is too low.
+    /// </para>
+    /// <para>
+    /// <b>Without facts:</b> a chat model in a GGUF file (<see cref="ModelFormats.GgufChat"/>) gets an estimate also when facts of
+    /// <see cref="Chat"/> are missing, and <see cref="ChatModelMemory.UsesAssumedValues"/> is true. Each missing fact is replaced by one that is
+    /// rather too large: without <see cref="ChatModelFacts.Layers"/>, <see cref="ChatModelFacts.KeyValueHeads"/> or
+    /// <see cref="ChatModelFacts.HeadSize"/> the keys and values take the larger of 160 KiB and a 65,536th of the weights for each token;
+    /// a vocabulary of 262,144 tokens, 40 attention heads and an embedding length of 8,192 stand for the others. Without
+    /// <see cref="ChatModelFacts.ContextTokens"/> the context window is taken as asked.
+    /// </para>
+    /// Null: this is no chat model, that is, another engine format without all facts but <see cref="ChatModelFacts.ContextTokens"/>.
     /// </summary>
     /// <param name="contextTokens">The context window of an answer. A model trained for less is counted with its own maximum.</param>
     /// <param name="parallelAnswers">The answers at the same time, each with a context of its own.</param>
@@ -160,16 +245,30 @@ public sealed record ModelManifest
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(contextTokens, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(parallelAnswers, 1);
-        if (Chat is not { Layers: { } layers, KeyValueHeads: { } pairs, HeadSize: { } size, AttentionHeads: { } heads, EmbeddingLength: { } width,
-            VocabularyTokens: { } vocabulary })
+        var complete = Chat is
+        {
+            Layers: not null, KeyValueHeads: not null, HeadSize: not null, AttentionHeads: not null, EmbeddingLength: not null, VocabularyTokens: not null,
+        };
+        if (!complete && EngineFormat != ModelFormats.GgufChat)
         {
             return null;
         }
-        var cells = ChatMemoryEstimate.Cells(Math.Min(contextTokens, Chat.ContextTokens ?? int.MaxValue));
-        var cache = (Int128)(2 * sizeof(short)) * pairs * size * layers * cells * parallelAnswers;
-        var overhead = ChatMemoryEstimate.RuntimeBytes + ChatMemoryEstimate.ComputeBytes(cells, vocabulary, heads, width, parallelAnswers);
         var projector = FileOf(ModelFileRoles.Projector)?.SizeBytes ?? 0;
-        return new ChatModelMemory(TotalBytes - projector, ChatModelMemory.Limited(cache), ChatModelMemory.Limited(overhead), projector);
+        var weights = TotalBytes - projector;
+        var cells = ChatMemoryEstimate.Cells(Math.Min(contextTokens, Chat?.ContextTokens ?? int.MaxValue));
+        var perToken = Chat is { Layers: { } layers, KeyValueHeads: { } pairs, HeadSize: { } size }
+            ? (Int128)(2 * sizeof(short)) * pairs * size * layers
+            : ChatMemoryEstimate.AssumedCacheBytesPerToken(weights);
+        var overhead = ChatMemoryEstimate.RuntimeBytes + ChatMemoryEstimate.ComputeBytes(
+            cells,
+            Chat?.VocabularyTokens ?? ChatMemoryEstimate.AssumedVocabularyTokens,
+            Chat?.AttentionHeads ?? ChatMemoryEstimate.AssumedAttentionHeads,
+            Chat?.EmbeddingLength ?? ChatMemoryEstimate.AssumedEmbeddingLength,
+            parallelAnswers);
+        return new ChatModelMemory(weights, ChatModelMemory.Limited(perToken * cells * parallelAnswers), ChatModelMemory.Limited(overhead), projector)
+        {
+            UsesAssumedValues = !complete,
+        };
     }
 
     /// <summary>Reads a manifest from JSON (camelCase names) and checks it.</summary>

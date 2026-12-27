@@ -18,8 +18,11 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// JSON between <c>&lt;tool_call&gt;</c> and <c>&lt;/tool_call&gt;</c> (<see cref="ChatModelInfo.SupportsTools"/>); a grammar keeps a call to the
 /// offered names and their schemas. Models whose chat template writes a reasoning block between <c>&lt;think&gt;</c> and <c>&lt;/think&gt;</c>
 /// (<see cref="ChatModelInfo.SupportsReasoning"/>) can answer without reasoning (<see cref="ChatModelRequest.Thinking"/> false): the prompt then
-/// ends with an empty block, as the templates of these models write it when reasoning is turned off. The block is left out of the answer and
-/// passed on as <see cref="ChatModelReasoning"/> when the request asks for it.
+/// ends with an empty block, as the templates of these models write it when reasoning is turned off. With true it ends with the beginning of the
+/// block, as the templates of models that always reason do. Qwen 3 still follows a <c>/no_think</c> in the text of a message and closes the block at
+/// once, but never a <c>/think</c> against false. The block is left out of the answer and passed on as <see cref="ChatModelReasoning"/> when the
+/// request asks for it. A model whose template has no switch (<c>enable_thinking</c>)
+/// <see cref="ChatModelInfo.AlwaysReasons"/>; false still ends its reasoning, but it was not trained to answer that way.
 /// </summary>
 public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 {
@@ -42,6 +45,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private LoadedModel? _loaded;
     private long _lastUse;
 
+    // IdleUnloadDelay as ticks: it can change while the model is open. Written under the gate.
+    private long _idleDelayTicks;
+
     // Weights whose graphics processor failed, as long as other answers still hold them.
     private int _retired;
 
@@ -60,6 +66,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         _controlTokenTexts = [.. vocabulary.ControlTokens.Where(token => token.Length > 1 && !string.IsNullOrWhiteSpace(token))];
         _controlTokens = SearchValues.Create(_controlTokenTexts, StringComparison.Ordinal);
         _slots = new SemaphoreSlim(options.MaxParallelGenerations);
+        _idleDelayTicks = options.IdleUnloadDelay.Ticks;
         _idleTimer = options.TimeProvider.CreateTimer(_ => _ = UnloadIdleAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Info = info;
     }
@@ -72,6 +79,62 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// model supports neither tools nor reasoning.
     /// </summary>
     public bool UsesFallbackChatTemplate => _vocabulary is FallbackTemplateVocabulary;
+
+    /// <summary>
+    /// How long the model stays in memory after its last answer now: <see cref="LlamaCppModelOptions.IdleUnloadDelay"/> until
+    /// <see cref="SetIdleUnloadDelayAsync"/> changes it.
+    /// </summary>
+    public TimeSpan IdleUnloadDelay => new(Interlocked.Read(ref _idleDelayTicks));
+
+    /// <summary>
+    /// Changes <see cref="IdleUnloadDelay"/>, also while the weights are in memory: when no answer uses them, the new delay counts from their last
+    /// use at once. <see cref="TimeSpan.Zero"/> unloads them now, <see cref="Timeout.InfiniteTimeSpan"/> keeps them until the model is disposed.
+    /// Answers that run now apply it when they end.
+    /// </summary>
+    /// <param name="delay">The new delay, as for <see cref="LlamaCppModelOptions.IdleUnloadDelay"/>.</param>
+    /// <param name="cancellationToken">Ends the wait for the model's gate.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The delay is negative (and not infinite) or too long for a timer.</exception>
+    public async Task SetIdleUnloadDelayAsync(TimeSpan delay, CancellationToken cancellationToken = default)
+    {
+        LlamaCppModelOptions.ValidateIdleUnloadDelay(delay, nameof(delay));
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        var unloaded = false;
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            Interlocked.Exchange(ref _idleDelayTicks, delay.Ticks);
+            if (_loaded is not { Users: 0 })
+            {
+                return;
+            }
+            if (delay == Timeout.InfiniteTimeSpan)
+            {
+                _idleTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            }
+            else if (delay == TimeSpan.Zero)
+            {
+                unloaded = Unload();
+            }
+            else
+            {
+                var rest = delay - _options.TimeProvider.GetElapsedTime(_lastUse);
+                if (rest <= TimeSpan.Zero)
+                {
+                    // The model has been idle for longer than the new delay already.
+                    unloaded = Unload();
+                }
+                else
+                {
+                    _idleTimer.Change(rest, Timeout.InfiniteTimeSpan);
+                }
+            }
+        }
+        finally
+        {
+            _gate.Release();
+            PublishUnloaded(unloaded, ModelUnloadReason.Idle);
+        }
+    }
 
     /// <summary>Whether the model is in memory, where it runs, and the limits of its computing time that count now.</summary>
     public LlamaCppModelStatus Status
@@ -120,10 +183,12 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     vocabulary = FallbackTemplateVocabulary.IfNeeded(vocabulary, options.FallbackChatTemplate);
                     cancellationToken.ThrowIfCancellationRequested();
                     var trained = vocabulary.TrainedContextTokens;
+                    var reasoning = ReasoningTemplate.Read(vocabulary.ChatTemplate);
                     var info = new ChatModelInfo(trained > 0 ? Math.Min(trained, options.ContextTokens) : options.ContextTokens)
                     {
                         MessageOverheadTokens = MessageOverhead(vocabulary),
-                        SupportsReasoning = vocabulary.ChatTemplate?.Contains(ReasoningEnd, StringComparison.Ordinal) ?? false,
+                        SupportsReasoning = reasoning != ReasoningKind.None,
+                        AlwaysReasons = reasoning == ReasoningKind.Always,
                         SupportsImages = options.ProjectorPath is not null,
                         ImageTokens = options.ProjectorPath is null ? 0 : options.ImageTokens,
                         SupportedReplyLanguages = options.SupportedReplyLanguages?.ToArray(),
@@ -256,8 +321,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     /// wait: a load that holds the gate can itself wait for the pool.
     /// </summary>
     /// <returns>Whether the weights are out of memory.</returns>
-    internal bool TryEvict()
+    internal bool TryEvict() => TryEvict(out _);
+
+    /// <inheritdoc cref="TryEvict()"/>
+    /// <param name="wasLoaded">Whether weights were in memory and left.</param>
+    internal bool TryEvict(out bool wasLoaded)
     {
+        wasLoaded = false;
         if (!_gate.Wait(0))
         {
             return false;
@@ -270,6 +340,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 return false;
             }
             unloaded = Unload();
+            wasLoaded = unloaded;
             return true;
         }
         finally
@@ -303,19 +374,23 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     }
 
     /// <summary>
-    /// Turns reasoning off by ending the prompt with an empty reasoning block, as the chat templates of reasoning models do; some templates open
-    /// the block themselves. Null and true leave the prompt as the template wrote it.
+    /// Turns reasoning off by ending the prompt with an empty reasoning block, as the chat templates of reasoning models do, and on by opening the
+    /// block; some templates open it themselves. It works for every family with such a block, while <c>/think</c> and <c>/no_think</c> in a message
+    /// are known to few, and a model that is told so still writes an empty block. Null leaves the prompt as the template wrote it.
     /// </summary>
     private string WithThinking(string prompt, bool? thinking)
     {
-        if (thinking != false || !Info.SupportsReasoning)
+        if (thinking is not { } wanted || !Info.SupportsReasoning)
         {
             return prompt;
         }
-        var opened = prompt.TrimEnd();
-        return opened.EndsWith(ReasoningStart, StringComparison.Ordinal)
-            ? opened + "\n\n" + ReasoningEnd + "\n\n"
-            : prompt + ReasoningStart + "\n\n" + ReasoningEnd + "\n\n";
+        var trimmed = prompt.TrimEnd();
+        var isOpen = trimmed.EndsWith(ReasoningStart, StringComparison.Ordinal);
+        if (wanted)
+        {
+            return isOpen ? prompt : prompt + ReasoningStart + "\n";
+        }
+        return (isOpen ? trimmed : prompt + ReasoningStart) + "\n\n" + ReasoningEnd + "\n\n";
     }
 
     /// <summary>
@@ -767,7 +842,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private async Task<LlamaRoom?> PlaceAsync(ILlamaResidency residency, GpuPlan plan, int attempt, CancellationToken caller, CancellationToken token)
     {
         var choices = attempt == 0 ? Choices(plan) : [plan.Targets[attempt]];
-        if (choices.All(target => target.Gpu is null))
+        if (!residency.LimitsMemory && choices.All(target => target.Gpu is null))
         {
             return new LlamaRoom(choices[0], null);
         }
@@ -834,6 +909,8 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             _gate.Release();
             // The host changed the limits of the budget: it asked for the other place.
             PublishUnloaded(unloaded, ModelUnloadReason.Requested);
+            // A load that ended, or failed, no longer holds the room it asked the pool for.
+            _residency?.Changed();
             foreach (var load in measured)
             {
                 _options.Events?.Publish(load);
@@ -1001,17 +1078,18 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 }
                 return;
             }
-            if (loaded.Users > 0 || _options.IdleUnloadDelay == Timeout.InfiniteTimeSpan)
+            var delay = IdleUnloadDelay;
+            if (loaded.Users > 0 || delay == Timeout.InfiniteTimeSpan)
             {
                 return;
             }
-            if (_options.IdleUnloadDelay == TimeSpan.Zero)
+            if (delay == TimeSpan.Zero)
             {
                 reason = Unload() ? ModelUnloadReason.Idle : null;
             }
             else
             {
-                _idleTimer.Change(_options.IdleUnloadDelay, Timeout.InfiniteTimeSpan);
+                _idleTimer.Change(delay, Timeout.InfiniteTimeSpan);
             }
         }
         finally
@@ -1028,7 +1106,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         try
         {
             // An answer may have ended after this timer fired: it started the timer again.
-            if (_loaded is { Users: 0 } && _options.TimeProvider.GetElapsedTime(_lastUse) >= _options.IdleUnloadDelay)
+            if (_loaded is { Users: 0 } && IdleUnloadDelay != Timeout.InfiniteTimeSpan && _options.TimeProvider.GetElapsedTime(_lastUse) >= IdleUnloadDelay)
             {
                 unloaded = Unload();
             }
@@ -1058,6 +1136,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         if (unloaded)
         {
             _options.Events?.Publish(new ModelUnloaded(ModelKind.Chat, reason));
+            _residency?.Changed();
         }
     }
 
