@@ -1168,9 +1168,14 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         }
     }
 
-    /// <summary>Runs blocking native work on another thread and waits for its end also after a cancellation, so nothing runs on unnoticed.</summary>
+    /// <summary>
+    /// Runs blocking native work on another thread and waits for its end also after a cancellation, so nothing runs on unnoticed. Nothing begins
+    /// once the model is disposed: <see cref="DisposeAsync"/> cancels <paramref name="token"/> on another thread, which can come later.
+    /// </summary>
     private async Task<T> RunAsync<T>(Func<T> work, CancellationToken caller, CancellationToken token)
     {
+        caller.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         var task = Task.Run(work, token);
         await UnlessDisposedAsync(task, caller);
         return await task;

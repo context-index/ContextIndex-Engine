@@ -25,6 +25,8 @@ New public API, no change of existing signatures. No index is built again.
   only counts up, and the rate still comes from it.
 - `PromptText.NeutralizeSql` also defuses a source element with unquoted attributes or without `>`, role tags with spaces or not closed at the
   beginning of a line, string or comment, and `[inst]` in any case and with spaces (also a quoted SQL name `[inst]`).
+- `LlamaCppChatModel.DisposeAsync` and `LlamaCppModelPool.DisposeAsync`: a running answer ends with `ObjectDisposedException` at its next step.
+  Under load it could go on, even to its normal end, until the cancellation had reached it on another thread.
 - New `OnnxEmbeddingSession.ApplyVectorPolicyAsync` overload that compares the device with the application's own `EmbeddingProbeRecord`.
 - New package `ContextIndex.Engine.Natives.Sdk`, an MSBuild SDK (no code, no dependency): the way an application that has only NuGet packages gets the choice of
   native files described in the next entry. It names the SDK in its project file (`<Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="..." />`, or once in
