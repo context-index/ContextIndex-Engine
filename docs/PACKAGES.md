@@ -1958,6 +1958,9 @@ await using var model = await LlamaCppChatModel.OpenAsync(
 thinking. They are defaults: nothing applies them by itself, and each can be replaced.
 
 ```csharp
+using ContextIndex.Engine.Chat;
+using ContextIndex.Engine.Models;
+
 ModelManifest entry = ModelCatalog.BuiltInChat.Find("qwen3-4b-q4km")!;
 ChatModelSampling values = entry.Chat!.SamplingFor(thinking: false)!               // 0.7, top-p 0.8, top-k 20, min-p 0, penalty 1.05
     .OverriddenBy(new ChatModelSampling { Temperature = 0.3 });                   // what the application sets itself
