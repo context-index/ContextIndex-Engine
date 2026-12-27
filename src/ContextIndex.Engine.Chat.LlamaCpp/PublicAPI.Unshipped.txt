@@ -243,6 +243,38 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuMemory.get -> ContextI
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuMemory.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.CheckGpuMemoryAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Resources.GpuMemoryCheck?>!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.ListComputeDevices(bool configureNativeLibrary = true) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDevice!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.Deconstruct(out ContextIndex.Engine.GpuAdapter! Gpu, out string! DeviceName, out long? FreeMemoryBytes) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.DeviceName.get -> string!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.DeviceName.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.FreeMemoryBytes.get -> long?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.FreeMemoryBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.Gpu.get -> ContextIndex.Engine.GpuAdapter!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.Gpu.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.LlamaCppGpuChoice(ContextIndex.Engine.GpuAdapter! Gpu, string! DeviceName, long? FreeMemoryBytes) -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.Begin(string! gpuId) -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.Forget(string! gpuId) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.ForgetAll() -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.IsAborted(string! gpuId) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.LlamaCppGpuGuard(string! folder) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart.Aborted(string! errorCode = "ChatModelLoadFailed") -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart.Dispose() -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart.Succeeded() -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuGuard.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuGuard.init -> void
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.Choose(long estimatedBytes, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard? guard = null, bool configureNativeLibrary = true) -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice?
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.DeviceName(string! gpuId, bool configureNativeLibrary = true) -> string?
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.StartGpuBuild(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard? guard = null) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.StartProcessorBuild() -> bool
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.AlwaysReasons.get -> bool
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTestRuntime.AlwaysReasons.set -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.IdleUnloadDelay.get -> System.TimeSpan

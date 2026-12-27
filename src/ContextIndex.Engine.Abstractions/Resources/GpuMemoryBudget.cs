@@ -50,8 +50,8 @@ public sealed class GpuMemoryBudget
     }
 
     /// <summary>
-    /// Sets the budget of a GPU as a share of all its memory: <see cref="GpuAdapter.MemoryBytes"/>, or <see cref="GpuAdapter.SharedMemoryBytes"/> for an
-    /// integrated GPU. With a number of bytes as well, the smaller one counts.
+    /// Sets the budget of a GPU as a share of all its memory (<see cref="ChatMemoryRules.MemoryOf"/>). With a number of bytes as well, the smaller
+    /// one counts.
     /// </summary>
     /// <param name="gpuId">The <see cref="GpuAdapter.Id"/>.</param>
     /// <param name="maxPercent">From 0 to 100; null: no limit in percent.</param>
@@ -154,7 +154,7 @@ public sealed class GpuMemoryBudget
         {
             return (budget, false);
         }
-        var all = gpu.Kind == GpuKind.Integrated && gpu.SharedMemoryBytes > 0 ? gpu.SharedMemoryBytes : gpu.MemoryBytes;
+        var all = ChatMemoryRules.MemoryOf(gpu);
         if (percent == 0)
         {
             return (0, false);

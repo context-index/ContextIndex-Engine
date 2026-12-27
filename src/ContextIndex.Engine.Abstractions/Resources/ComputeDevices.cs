@@ -56,15 +56,14 @@ public sealed class ComputeDevice
     public string Name => Gpu?.Name ?? "CPU";
 
     /// <summary>
-    /// All the memory a graphics processor can use, in bytes: its own, or for an integrated one the memory of the computer it may use. It is not
-    /// what is free now. Null: not known, and always for the processor.
+    /// All the memory a graphics processor can use, in bytes, by <see cref="ChatMemoryRules.MemoryOf"/>. It is not what is free now. Null: not
+    /// known, and always for the processor.
     /// </summary>
     public long? MemoryBytes
     {
         get
         {
-            var bytes = Gpu is null ? 0
-                : Gpu.Kind == GpuKind.Integrated && Gpu.SharedMemoryBytes > 0 ? Gpu.SharedMemoryBytes : Gpu.MemoryBytes;
+            var bytes = ChatMemoryRules.MemoryOf(Gpu);
             return bytes > 0 ? bytes : null;
         }
     }
@@ -174,6 +173,7 @@ public static class ComputePlacements
         Kind = first.Kind == GpuKind.Unknown ? later.Kind : first.Kind,
         MemoryBytes = first.MemoryBytes > 0 ? first.MemoryBytes : later.MemoryBytes,
         SharedMemoryBytes = first.SharedMemoryBytes > 0 ? first.SharedMemoryBytes : later.SharedMemoryBytes,
+        FreeMemoryBytes = first.FreeMemoryBytes ?? later.FreeMemoryBytes,
         DriverVersion = first.DriverVersion ?? later.DriverVersion,
         AdapterLuid = first.AdapterLuid ?? later.AdapterLuid,
     };

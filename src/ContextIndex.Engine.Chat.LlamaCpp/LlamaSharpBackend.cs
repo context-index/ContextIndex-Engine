@@ -89,7 +89,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             options.GpuLayers > 0, options.ConfigureNativeLibrary, options.Budget.GetLimits(WorkKind.Chat).MaxCpuTimePercent is < 100);
         var usesGpu = target is { IsGpu: true };
         var device = target is { Gpu: { } gpu }
-            ? LlamaNative.Run(() => LlamaCppGpus.DeviceName(gpu.Id), EngineMessageCodes.ChatModelLoadFailed, cancellationToken)
+            ? LlamaNative.Run(() => LlamaCppGpus.DeviceName(gpu.Id, options.ConfigureNativeLibrary), EngineMessageCodes.ChatModelLoadFailed, cancellationToken)
                 ?? throw new ChatFailureException(EngineMessage.Create(EngineMessageCodes.ChatModelLoadFailed, ("Error", "the graphics adapter is gone")))
             : null;
         var parameters = new ModelParams(options.ModelPath)

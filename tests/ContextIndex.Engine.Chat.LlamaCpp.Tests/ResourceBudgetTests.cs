@@ -65,7 +65,7 @@ public sealed class ResourceBudgetTests
         {
             var target = Plan(new ResourceLimits { GpuId = gpu.Id, MaxGpuMemoryPercent = percent }).Targets[0];
             var layers = target.IsGpu ? target.MaxLayers ?? 25 : 0;
-            var share = (gpu.Kind == GpuKind.Integrated ? gpu.SharedMemoryBytes : gpu.MemoryBytes) * percent / 100;
+            var share = ChatMemoryRules.MemoryOf(gpu) * percent / 100;
             Assert.True(_backend.Memory!.BytesFor(layers) <= share, $"{gpu.Id}: {layers} layers");
             Assert.True(layers == 25 || _backend.Memory.BytesFor(layers + 1) > share, $"{gpu.Id}: {layers} layers are too few");
         }

@@ -1548,7 +1548,8 @@ budget.SetLimits(WorkKind.Embedding, new ResourceLimits { GpuId = gpus[0].Id });
 | the same, 1 to 99 | only as many layers go to the GPU as fit into this share of its memory; the processor computes the others | the estimated working memory of the inferences stays within the share, when the memory of the GPU is known. The weights are not counted |
 
 - The percentage is a share of **all the memory** of the GPU, for this model alone. It says nothing about the computing time (`MaxGpuTimePercent`), and memory that other
-  programs use is not subtracted. For an integrated GPU it is a share of the memory of the computer that the GPU can use.
+  programs use is not subtracted. For an integrated GPU it is a share of its own part and its part of the computer's memory together
+  (`ChatMemoryRules.MemoryOf`).
 - `LlamaCppChatModel` reads the size of every layer from the GGUF file and estimates the contexts of `MaxParallelGenerations` answers with the whole
   context window. When fewer layers fit than `GpuLayers` asks for, `Status.Warning` has `ChatGpuLimited` and `Status.GpuLayers` the number. When
   the memory of the GPU or the sizes are not known, the GPU is not used. What the estimate leaves out: [LIMITS.md](LIMITS.md), "Share of a GPU".
@@ -1996,7 +1997,8 @@ var choices = from model in ModelCatalog.BuiltInChat.Models
 ```
 
 `FitsOn` is null when the memory of the GPU is not known, for example for `LlamaCppGpus.ListInstalled()` on Linux. All memory of the GPU counts; if you know what is
-free, pass `gpu with { MemoryBytes = free }` (for an integrated GPU `SharedMemoryBytes`). For the processor, compare `TotalBytes` with the free memory of the computer.
+free, pass `gpu with { MemoryBytes = free }` (for an integrated GPU `gpu with { MemoryBytes = 0, SharedMemoryBytes = free }`); llama.cpp's
+adapters say it in `GpuAdapter.FreeMemoryBytes`. For the processor, compare `TotalBytes` with the free memory of the computer.
 It is advice: the installer refuses nothing because of it. A model that does not fit whole runs partly on the processor when its limit is a share below 100
 percent (`LlamaCppModelOptions.Budget`).
 
@@ -2326,6 +2328,41 @@ An answer that has not passed on anything yet begins again on the other device, 
 with `ChatModelFailed` or `ChatModelOutOfMemory`; the next one runs on the other device. `Status.Warning` then carries `ChatGpuFailed`. A failed
 graphics processor is left out until `UnloadAsync` is called; an idle unload does not bring it back. When the context of a second answer does
 not fit beside a running one, only that second answer fails.
+
+**Which card.** An application that runs several models, its own ones too, asks the package which card to take, so that all parts agree:
+
+```csharp
+LlamaCppGpuChoice? card = LlamaCppGpus.Choose(estimatedBytes);      // null: none holds it
+```
+
+- It takes the first card that holds this much: discrete ones first, integrated ones last, so a discrete card wins also when an integrated one
+  reports more memory. What a card holds is `ChatMemoryRules.MemoryOf`: a discrete one its own memory, an integrated one its own part and its
+  part of the computer's memory together.
+- It looks at all the memory, not at what is free, so the answer does not change while a model is loaded. `FreeMemoryBytes` says what was free.
+- `Gpu.Id` is for `GpuId`; `DeviceName` (`Vulkan0`) is for work the application runs itself, and `LlamaCppGpus.DeviceName(id)` finds it again.
+
+**Starting a build.** The native library is loaded once per process. `LlamaCppNativeLibrary.StartProcessorBuild()` loads it without graphics
+processors, for example when the person turned them off; `StartGpuBuild()` loads it with them and says whether there is a card to use. Call
+one before anything else computes.
+
+**A card whose start did not end well.** `GpuFallback` cannot help when a driver ends the process, and it forgets with the model. A guard
+remembers such a card in a folder of the application, so that the next start does not try it again:
+
+```csharp
+var guard = new LlamaCppGpuGuard(folder);                             // a full path
+var options = new LlamaCppModelOptions(path) { GpuLayers = LlamaCppModelOptions.AllGpuLayers, GpuGuard = guard };
+var card = LlamaCppGpus.Choose(estimatedBytes, guard);                // passes over remembered cards
+```
+
+- A start is over when the model has computed its first token on the card. It did not end well when the driver lost the device or had not enough
+  memory, or when the process ended before that; a process that ends between a load and the first answer without disposing the model counts too.
+  A damaged model file does not count: a failed load is the card's fault only when another device then loads the model.
+- Without `GpuId` or `GpuIndex` the model takes the best of the other cards, as `Choose` does. A remembered card that was asked for is passed
+  over also with `GpuFallback = None`; the model then runs on the processor, or on another card with `NextGpu`. `Status.Warning` has
+  `ChatGpuFailed`.
+- `Forget(gpuId)` or `ForgetAll()` let the person try again. `UnloadAsync` does not.
+- Give every part of the application the same folder; several processes can share it. For work of its own the application marks the start itself:
+  `using var start = guard.Begin(card.Gpu.Id);`, then `start.Succeeded()` or `start.Aborted()`.
 
 | Code | Meaning |
 |---|---|

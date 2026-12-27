@@ -16,6 +16,14 @@ New public API, no change of existing signatures. No index is built again.
 
 - A vision model is one catalog entry with a `model` and a `projector` file (`ModelFileRoles`), each with its own SHA-256 and size. It is installed, checked,
   repaired and removed as one model, and `ModelManifest.EstimateChatMemory` counts the projector. No new public member; `VisionModelTests` pins the behaviour.
+- Which card holds a model, the same answer for every part of an application (`ContextIndex.Engine.Chat.LlamaCpp`):
+  `LlamaCppGpus.Choose(estimatedBytes)` returns the card, its llama.cpp device name and its free memory, or null; a discrete card is taken before
+  an integrated one. `LlamaCppGpus.DeviceName` and `ChatMemoryRules.MemoryOf` (`Abstractions`) are public, `GpuAdapter.FreeMemoryBytes` is new.
+  `LlamaCppNativeLibrary.StartProcessorBuild` and `StartGpuBuild` load the build of llama.cpp by name. `LlamaCppGpuGuard`
+  (`LlamaCppModelOptions.GpuGuard`) remembers across restarts a card on which the start of a model did not end well.
+- Behaviour: the memory of an integrated GPU is now its own part and its shared part together (before: the shared part alone). Limits in percent,
+  `GpuMemoryBudget`, `ChatModelMemory.FitsOn` and `ComputeDevice.MemoryBytes` count it that way, so they allow a little more on such a GPU where
+  Windows states a part set aside for it.
 - Thinking as a capability of every chat model, local or on a server (`ContextIndex.Engine.Chat` and both packages with chat models).
   `ChatModelInfo.CanSwitchReasoning` says whether to offer a "Think" button, `AlwaysReasons` that a model has no choice;
   `ChatTurnRequest.Thinking` and `ChatOptions.Thinking` are the switch of a turn; `ChatAnswer.Reasoning` and `ReasoningTime` have the reasoning beside

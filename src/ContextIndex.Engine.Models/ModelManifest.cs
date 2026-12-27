@@ -255,15 +255,15 @@ public sealed record ModelManifest
         }
         var projector = FileOf(ModelFileRoles.Projector)?.SizeBytes ?? 0;
         var weights = TotalBytes - projector;
-        var cells = ChatMemoryRules.Cells(Math.Min(contextTokens, Chat?.ContextTokens ?? int.MaxValue));
+        var cells = ChatMemoryEstimate.Cells(Math.Min(contextTokens, Chat?.ContextTokens ?? int.MaxValue));
         var perToken = Chat is { Layers: { } layers, KeyValueHeads: { } pairs, HeadSize: { } size }
             ? (Int128)(2 * sizeof(short)) * pairs * size * layers
-            : ChatMemoryRules.AssumedCacheBytesPerToken(weights);
-        var overhead = ChatMemoryRules.RuntimeBytes + ChatMemoryRules.ComputeBytes(
+            : ChatMemoryEstimate.AssumedCacheBytesPerToken(weights);
+        var overhead = ChatMemoryEstimate.RuntimeBytes + ChatMemoryEstimate.ComputeBytes(
             cells,
-            Chat?.VocabularyTokens ?? ChatMemoryRules.AssumedVocabularyTokens,
-            Chat?.AttentionHeads ?? ChatMemoryRules.AssumedAttentionHeads,
-            Chat?.EmbeddingLength ?? ChatMemoryRules.AssumedEmbeddingLength,
+            Chat?.VocabularyTokens ?? ChatMemoryEstimate.AssumedVocabularyTokens,
+            Chat?.AttentionHeads ?? ChatMemoryEstimate.AssumedAttentionHeads,
+            Chat?.EmbeddingLength ?? ChatMemoryEstimate.AssumedEmbeddingLength,
             parallelAnswers);
         return new ChatModelMemory(weights, ChatModelMemory.Limited(perToken * cells * parallelAnswers), ChatModelMemory.Limited(overhead), projector)
         {

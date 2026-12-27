@@ -9,7 +9,7 @@ namespace ContextIndex.Engine;
 /// What a local chat model needs beside its weights, as an estimate that is rather too high. Compiled into the package that knows a model before its
 /// download and into the one that loads it, so that both say the same. The numbers were measured: docs/MEASUREMENTS.md, "Share of a GPU".
 /// </summary>
-internal static class ChatMemoryRules
+internal static class ChatMemoryEstimate
 {
     /// <summary>The prompt is read in parts of this size.</summary>
     public const int BatchTokens = 512;
@@ -42,10 +42,6 @@ internal static class ChatMemoryRules
     public static Int128 ComputeBytes(long cells, long vocabulary, long heads, long width, int answers) =>
         (Int128)(BatchTokens * sizeof(float)) * (Int128.Max(vocabulary, (Int128)cells * heads) + ((Int128)8 * width)) * answers;
 
-    /// <summary>All the memory a graphics processor has, or can use when it works in that of the computer; 0: not known.</summary>
-    public static long MemoryOf(GpuAdapter? gpu) =>
-        gpu is null ? 0 : gpu.Kind == GpuKind.Integrated && gpu.SharedMemoryBytes > 0 ? gpu.SharedMemoryBytes : gpu.MemoryBytes;
-
-    /// <summary>The part of that memory a limit in percent leaves.</summary>
-    public static long ShareOf(GpuAdapter? gpu, int percent) => MemoryOf(gpu) / 100 * percent;
+    /// <summary>The part of <see cref="ChatMemoryRules.MemoryOf"/> a limit in percent leaves.</summary>
+    public static long ShareOf(GpuAdapter? gpu, int percent) => ChatMemoryRules.MemoryOf(gpu) / 100 * percent;
 }
