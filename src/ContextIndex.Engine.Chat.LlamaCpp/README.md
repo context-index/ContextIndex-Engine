@@ -60,6 +60,10 @@ var second = await pool.AddAsync(new LlamaCppPooledModelOptions(options with { M
 // Each one is an IChatModel.
 ```
 
+A model can be marked `Keep` (the pool never unloads it for another one) or `WaitForRoom = false` (it fails at once instead of waiting for room);
+`LlamaCppPoolLimits` caps the number of models and the memory of the computer, `ReplicaInfos` and the `Evicted` event show what each replica holds and
+what was unloaded. `LlamaCppTestRuntime.CreatePool` gives a pool for the tests of your application, without a model file or a graphics processor.
+
 Models whose chat template writes tool calls as JSON between `<tool_call>` marks (Qwen 2.5, Qwen 3, Granite 4.0) can ask for the tools of your
 application: `model.Info.SupportsTools`. A grammar keeps their calls to the offered names and argument types, and `ChatOrchestrator` runs none without
 your approval.

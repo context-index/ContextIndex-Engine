@@ -3,6 +3,8 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using ContextIndex.Engine.Resources;
+
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
 /// <summary>
@@ -108,6 +110,17 @@ public sealed class LlamaCppTestRuntime
     /// <param name="cancellationToken">Ends the opening.</param>
     public Task<LlamaCppChatModel> OpenAsync(LlamaCppModelOptions options, CancellationToken cancellationToken = default) =>
         LlamaCppChatModel.OpenAsync(options, new Backend(this), cancellationToken);
+
+    /// <summary>
+    /// A <see cref="LlamaCppModelPool"/> that loads its models on this runtime, so that an application can test its use of the pool without a
+    /// native library, a model file or a graphics processor. <see cref="LlamaCppModelPool.AddAsync"/> needs no file either (a file that exists
+    /// counts its size for <see cref="LlamaCppPoolLimits.MaxLoadedBytes"/>, a missing one 0). Every model added shares this runtime, with its
+    /// <see cref="Gpus"/>, <see cref="Answer"/> and <see cref="Load"/>.
+    /// </summary>
+    /// <param name="gpuMemory">As for <see cref="LlamaCppModelPool"/>.</param>
+    /// <param name="limits">As for <see cref="LlamaCppModelPool"/>; null: none.</param>
+    public LlamaCppModelPool CreatePool(GpuMemoryBudget? gpuMemory = null, LlamaCppPoolLimits? limits = null) =>
+        new(gpuMemory, limits ?? new LlamaCppPoolLimits(), () => new Backend(this));
 
     private static int CountWords(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
