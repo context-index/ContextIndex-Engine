@@ -209,9 +209,10 @@ public sealed class ChatOrchestrator
         ChatSourceEntry[] entries = _options.Sources is { } sources
             ? [.. (await sources.GetSourcesAsync(request, cancellationToken) ?? []).Where(entry => entry is not null)]
             : [];
-        if (!entries.All(_prompts.Accepts))
+        if (!entries.All(_prompts.Accepts) || ChatPromptBuilder.HasRepeatedId(entries))
         {
-            throw new InvalidOperationException("A source of the application has no text or a kind that is not registered.");
+            throw new InvalidOperationException(
+                "A source of the application has no text, a kind that is not registered, or an id that is invalid or given twice.");
         }
         var prompt = _prompts.Create(_model, new ChatPromptInput(request.Question)
         {

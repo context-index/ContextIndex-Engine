@@ -900,3 +900,13 @@ ContextIndex.Engine.Chat.ChatPromptSize.OmittedApplicationSources.init -> void
 ContextIndex.Engine.Chat.ChatSourcesFound.ApplicationSources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatApplicationSource!>!
 ContextIndex.Engine.Chat.ChatSourcesFound.ApplicationSources.init -> void
 static ContextIndex.Engine.Chat.PromptText.NeutralizeSql(string! text) -> string!
+ContextIndex.Engine.Chat.ChatPromptInput.ContainsSql.get -> bool
+ContextIndex.Engine.Chat.ChatPromptInput.ContainsSql.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.EnforceTokenLimit.get -> bool
+ContextIndex.Engine.Chat.ChatPromptInput.EnforceTokenLimit.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.SourcesAfterQuestion.get -> bool
+ContextIndex.Engine.Chat.ChatPromptInput.SourcesAfterQuestion.init -> void
+ContextIndex.Engine.Chat.ChatSourceEntry.ContainsSql.get -> bool?
+ContextIndex.Engine.Chat.ChatSourceEntry.ContainsSql.init -> void
+ContextIndex.Engine.Chat.ChatSourceEntry.Id.get -> string?
+ContextIndex.Engine.Chat.ChatSourceEntry.Id.init -> void
