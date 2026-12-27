@@ -26,31 +26,21 @@ internal sealed class ChatPrompt
     private int _used;
     private readonly IReadOnlyList<ChatAttachment> _attachments;
 
-    public ChatPrompt(
-        IChatModel model,
-        ChatOptions options,
-        CitationReader citations,
-        ChatTurnRequest request,
-        IReadOnlyList<ChatPassage>? passages,
-        IReadOnlyList<ChatTurn> history,
-        IReadOnlyList<ChatToolDefinition> tools,
-        IReadOnlyList<ChatPromptSection> sections,
-        IReadOnlyList<ChatSourceEntry> entries)
+    public ChatPrompt(IChatModel model, ChatPromptProfile prompts, ChatCitationFormatter formatter, CitationReader citations, ChatPromptInput input)
     {
+        var (passages, history, tools, entries, limits) = (input.Passages, input.History, input.Tools, input.Sources, input.Limits);
         _model = model;
-        _attachments = request.Attachments;
-        var limits = options.Limits;
-        var prompts = _texts = options.Prompts;
+        _attachments = input.Attachments;
+        _texts = prompts;
         _budget = model.Info.ContextTokens - limits.MaxOutputTokens;
         _loadedTurns = history.Count;
-        var language = request.ReplyLanguage ?? options.ReplyLanguage;
-        _system = new ChatMessage(ChatRole.System, (Rules(prompts, language, passages is not null, tools.Count > 0, [.. entries.Select(entry => entry.Kind).Distinct()]) + Sections(sections)).TrimStart());
+        _system = new ChatMessage(ChatRole.System, (Rules(prompts, input.ReplyLanguage, passages is not null, tools.Count > 0, [.. entries.Select(entry => entry.Kind).Distinct()]) + Sections(input.Sections)).TrimStart());
         var toolTokens = tools.Sum(tool =>
             model.CountTokens(tool.Name) + model.CountTokens(tool.Description) + model.CountTokens(tool.ParametersSchema) + ToolItemTokens)
             + (tools.Count > 0 ? model.Info.ToolPromptTokens : 0);
 
         // The wording around the passages depends on their number, so the longest one is counted.
-        var question = PromptText.Neutralize(request.Question.Trim());
+        var question = PromptText.Neutralize(input.Question.Trim());
         var needed = Count(_system) + toolTokens
             + Math.Max(Count(QuestionMessage(question, passages, [], [])), Count(QuestionMessage(question, passages, [string.Empty], [])));
         if (needed > _budget)
@@ -101,7 +91,7 @@ internal sealed class ChatPrompt
         foreach (var passage in passages ?? [])
         {
             var source = ToSource(passage, prompts.PassageIdPrefix + (sources.Count + 1).ToString(CultureInfo.InvariantCulture));
-            var block = Block(source, boundary, options.CitationFormatter);
+            var block = Block(source, boundary, formatter);
             var tokens = model.CountTokens(block);
             if (tokens <= room)
             {
@@ -161,6 +151,13 @@ internal sealed class ChatPrompt
 
     /// <summary>The room for the prompt: the context window without the answer.</summary>
     public int Budget => _budget;
+
+    /// <summary>The size of the prompt as it is now, and what is in it.</summary>
+    public ChatPromptSize Size => new(Tokens, Budget)
+    {
+        Sources = Sources, OmittedSources = OmittedSources, OmittedTurns = OmittedTurns,
+        ApplicationSources = ApplicationSources, OmittedApplicationSources = OmittedApplicationSources,
+    };
 
     /// <summary>What an offered tool, a call or a result needs besides its text.</summary>
     private int ToolItemTokens => _model.Info.MessageOverheadTokens + _model.Info.ToolOverheadTokens;
@@ -286,10 +283,6 @@ internal sealed class ChatPrompt
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var section in sections)
         {
-            if (section is null)
-            {
-                continue;
-            }
             if (!names.Add(section.Name))
             {
                 throw new InvalidOperationException("Two prompt sections of a turn have the same name.");
