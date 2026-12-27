@@ -14,6 +14,12 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- `build/ContextIndex.Engine.Natives.props`: the choice of the native ONNX Runtime and llama.cpp files for a platform, written once. An application sets
+  `ContextIndexOnnx` (Cpu, DirectML, Cuda) and `ContextIndexLlama` (Cpu, Vulkan, Cuda12, Cuda13) and imports the file instead of keeping its own conditions on
+  `RuntimeIdentifier`; only the files of the one platform are published. No package and no API changes; see `docs/PACKAGES.md` ("Native files: choosing them
+  for a platform") and `scripts/test-natives-props.py`.
+- A vision model is one catalog entry with a `model` and a `projector` file (`ModelFileRoles`), each with its own SHA-256 and size. It is installed, checked,
+  repaired and removed as one model, and `ModelManifest.EstimateChatMemory` counts the projector. No new public member; `VisionModelTests` pins the behaviour.
 - Which card holds a model, the same answer for every part of an application (`ContextIndex.Engine.Chat.LlamaCpp`):
   `LlamaCppGpus.Choose(estimatedBytes)` returns the card, its llama.cpp device name and its free memory, or null; a discrete card is taken before
   an integrated one. `LlamaCppGpus.DeviceName` and `ChatMemoryRules.MemoryOf` (`Abstractions`) are public, `GpuAdapter.FreeMemoryBytes` is new.
