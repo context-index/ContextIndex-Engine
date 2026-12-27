@@ -11,7 +11,7 @@ public sealed record ChatPromptInput(string Question)
 {
     /// <summary>
     /// The application's sources, most important first, of the kinds the builder was given. They take their room before the passages; one that
-    /// does not fit is left out.
+    /// does not fit is left out. Those of a kind with <see cref="ChatSourceKind.AsToolResponse"/> stand after the question.
     /// </summary>
     public IReadOnlyList<ChatSourceEntry> Sources { get; init; } = [];
 
@@ -30,6 +30,13 @@ public sealed record ChatPromptInput(string Question)
     /// the passages stay before it. False: all sources stand before the question, as the orchestrator builds its prompts.
     /// </summary>
     public bool SourcesAfterQuestion { get; init; }
+
+    /// <summary>
+    /// A text of the application at the end of the user message, after the question and after everything else that follows it, for example how this
+    /// answer is to be written. It is trusted and not neutralised: never put foreign text here. It counts against the token limit and is never left
+    /// out (<see cref="EnforceTokenLimit"/>). It is not a part of <see cref="ChatTurn.Question"/> of later turns. Null or empty: none.
+    /// </summary>
+    public string? QuestionSuffix { get; init; }
 
     /// <summary>
     /// True (default): the prompt is kept within the context window of the model: sources, passages and the oldest turns that do not fit are left
@@ -139,7 +146,9 @@ public sealed class ChatPromptBuilder
         }
         if (!input.Sources.All(Accepts))
         {
-            throw new ArgumentException("A source has no text, a kind the builder does not know, or an id that is not the prefix of its kind and a number.", nameof(input));
+            throw new ArgumentException(
+                "A source has no text, a kind the builder does not know, an id that is not the prefix of its kind and a number, or attributes on a tool response.",
+                nameof(input));
         }
         if (HasRepeatedId(input.Sources))
         {
@@ -160,9 +169,13 @@ public sealed class ChatPromptBuilder
     /// <summary>The prompt of a turn, which tool calls can still make longer. The input is checked by the caller.</summary>
     internal ChatPrompt Create(IChatModel model, ChatPromptInput input) => new(model, _profile, CitationFormatter, Citations, input);
 
-    /// <summary>Whether a source has a text, a known kind and, when it brings one, an id of the prefix of its kind and 1 to 4 digits.</summary>
+    /// <summary>
+    /// Whether a source has a text, a known kind, when it brings one an id of the prefix of its kind and 1 to 4 digits, and no attributes that
+    /// could not be written.
+    /// </summary>
     internal bool Accepts(ChatSourceEntry entry) =>
-        entry.Text is not null && _kinds.Contains(entry.Kind) && (entry.Id is not { } id || IsId(entry.Kind.IdPrefix, id));
+        entry.Text is not null && _kinds.Contains(entry.Kind) && (entry.Id is not { } id || IsId(entry.Kind.IdPrefix, id))
+        && !(entry.Kind.AsToolResponse && entry.Attributes is { Count: > 0 });
 
     /// <summary>Whether two sources were given the same id.</summary>
     internal static bool HasRepeatedId(IEnumerable<ChatSourceEntry> entries)

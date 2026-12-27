@@ -16,6 +16,7 @@ public sealed class LlamaCppPooledModel : IChatModel, IAsyncDisposable
     private readonly LlamaCppModelPool _pool;
 
     private volatile bool _keep;
+    private volatile LlamaCppGpuShortage _gpuShortage;
 
     internal LlamaCppPooledModel(LlamaCppModelPool pool, IReadOnlyList<LlamaReplica> members, int answersPerReplica, LlamaCppPooledModelOptions options)
     {
@@ -45,6 +46,17 @@ public sealed class LlamaCppPooledModel : IChatModel, IAsyncDisposable
         set => _keep = value;
     }
 
+    /// <summary>
+    /// What the next load does when the free memory of the graphics processors is too little (<see cref="LlamaCppPooledModelOptions.GpuShortage"/>).
+    /// It can be changed at any time, for example before <see cref="LoadAsync"/>; weights in memory stay as they are.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not a value of <see cref="LlamaCppGpuShortage"/>.</exception>
+    public LlamaCppGpuShortage GpuShortage
+    {
+        get => _gpuShortage;
+        set => _gpuShortage = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value));
+    }
+
     /// <summary>Whether a load without room waits for it (<see cref="LlamaCppPooledModelOptions.WaitForRoom"/>).</summary>
     public bool WaitForRoom => Options.WaitForRoom;
 
@@ -59,7 +71,12 @@ public sealed class LlamaCppPooledModel : IChatModel, IAsyncDisposable
 
     /// <summary>Each replica with its graphics processor and the memory counted for it.</summary>
     public IReadOnlyList<LlamaCppReplicaInfo> ReplicaInfos =>
-        [.. Members.Select(replica => new LlamaCppReplicaInfo(replica.Index, replica.Model.Status, _pool.CountedGpuBytes(replica), replica.FileBytes))];
+        [
+            .. Members.Select(replica => new LlamaCppReplicaInfo(replica.Index, replica.Model.Status, _pool.CountedGpuBytes(replica), replica.FileBytes)
+            {
+                RamBytes = _pool.CountedRamBytes(replica),
+            }),
+        ];
 
     /// <summary>How long a replica stays in memory after its last answer now; see <see cref="SetIdleUnloadDelayAsync"/>.</summary>
     public TimeSpan IdleUnloadDelay => Members[0].Model.IdleUnloadDelay;

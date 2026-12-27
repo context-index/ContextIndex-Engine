@@ -147,7 +147,9 @@ Console.WriteLine($"{prompt.Size.Tokens} of {prompt.Size.MaxTokens} tokens");
 ```
 
 `ChatPromptInput` also takes `ContainsSql` (the question and the earlier turns hold SQL), `SourcesAfterQuestion` (the sources of your application stand
-behind the question), `EnforceTokenLimit = false` (you budget the context yourself) and, per source, `Id` and `ContainsSql`.
+behind the question), `QuestionSuffix` (your own text at the end of the user message), `EnforceTokenLimit = false` (you budget the context yourself)
+and, per source, `Id` and `ContainsSql`. A `ChatSourceKind` with `AsToolResponse = true` writes its sources as `<tool_response>` text after the
+question, for the results of tool calls you ran yourself.
 
 `PromptText.NeutralizeSql` is for SQL that your application puts into a prompt itself: it defuses control tokens and leaves the syntax readable.
 

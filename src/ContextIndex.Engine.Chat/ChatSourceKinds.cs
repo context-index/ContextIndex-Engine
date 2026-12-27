@@ -60,6 +60,15 @@ public sealed class ChatSourceKind
     /// <see cref="PromptText.Neutralize"/>.
     /// </summary>
     public bool ContainsSql { get; init; }
+
+    /// <summary>
+    /// True for the results of tool calls the application ran itself: each source of the kind is written as plain text,
+    /// <c>&lt;tool_response&gt;</c>, the text, <c>&lt;/tool_response&gt;</c>, after the question, not as a source element before it. Its id and
+    /// <see cref="Type"/> are not written, so the model cannot cite it, and it takes no <see cref="ChatSourceEntry.Attributes"/>. The text is
+    /// untrusted and neutralised like that of every source, and <see cref="ChatPromptProfile.ToolResponseRule"/> goes into the system message.
+    /// The other kinds stay where they are.
+    /// </summary>
+    public bool AsToolResponse { get; init; }
 }
 
 /// <summary>One source of the application for a turn.</summary>

@@ -2292,6 +2292,13 @@ sources, and for each prompt the question with its sources, and when wanted pass
 `ChatOrchestrator` uses the same builder, so everything above holds: order, token budget, neutralised text and random ends. The builder asks no port
 and starts no generation. Whether the model reads images or supports the language, the application checks itself.
 
+- `QuestionSuffix` is a text of the application at the end of the user message, for example how this answer is to be written. It is trusted, counts
+  against the token limit and is never left out.
+- A kind with `AsToolResponse` is for results of tool calls the application ran itself: each source is written as
+  `<tool_response>`, the text, `</tool_response>`, after the question and before what `SourcesAfterQuestion` and `QuestionSuffix` put there. It has
+  no id and no attributes in the prompt, so it cannot be cited. The text is neutralised and cannot close the element, and
+  `ChatPromptProfile.ToolResponseRule` tells the model that it is data. The other kinds stay where they are.
+
 ```csharp
 var builder = new ChatPromptBuilder(profile, [rows]);
 ChatBuiltPrompt prompt = builder.Build(model, new ChatPromptInput(question) { Sources = [new ChatSourceEntry(rows, "3 rows")] });
@@ -2600,6 +2607,8 @@ IReadOnlyList<LlamaCppModelStatus> replicas = small.Replicas;                 //
 | Which replica answers | the loaded one with the fewest answers. When all loaded ones generate `MaxParallelGenerations` answers, another replica is loaded; without room for it, or with all `Replicas` loaded, the answer waits for its turn |
 | Which GPU | the one of `GpuId` or `GpuIndex`. Without a choice, the first one with room ([`ComputePlacements.Place`](#listing-devices-and-choosing-one-for-a-model)), discrete before integrated, and one without a replica of the same model before others |
 | How much memory a model may take | `MaxGpuMemoryBytes` for each replica: only as many layers as fit run on the GPU, `Status.Warning` has `ChatGpuLimited` |
+| Too little free GPU memory for all layers | `GpuShortage`, of the model or set before a load: `UnloadIdle` (default) unloads idle models; `FewerLayers` unloads nothing for it and runs the layers that do not fit on the processor. A further replica is never loaded with fewer layers |
+| What is free | the budget less what is counted there. `pool.FreeGpuMemory` can state what the application measures, and then both count |
 | When weights leave | `IdleUnloadDelay` after the last answer of the replica, or earlier when another model needs the memory: the idle replica used longest ago first (`ModelUnloaded` with the reason `Evicted`). Weights an answer uses never leave |
 | No room, because others are answering | the answer waits until enough is idle; its token cancels the wait |
 | No room at all | nobody is unloaded; the answer fails with `ChatModelOutOfMemory`, or the model runs elsewhere with `GpuFallback` |
@@ -2609,8 +2618,20 @@ IReadOnlyList<LlamaCppModelStatus> replicas = small.Replicas;                 //
 - Replicas are for several GPUs. On one GPU, `MaxParallelGenerations` gives more answers at once with one copy of the weights.
 - Do not ask one model inside the loop over an answer of another one unless both fit: the inner answer would wait for the outer one. A model that
   answers without a pause is never idle, and others wait for its memory as long.
-- Models on the processor are not counted and leave only after their idle time.
+- Models on the processor take no GPU memory: they leave after their idle time, or for the limits below.
 - Every replica reads the vocabulary of the file when the model is added.
+
+**Limits.** `LlamaCppPoolLimits` bounds what the pool holds; give it to the constructor, and change it at any time with `SetLimitsAsync`, which
+unloads idle models that are not kept until the new limits hold.
+
+| Limit | Counts | When it is reached |
+|---|---|---|
+| `MaxModels` | models with weights in memory; replicas count once | the idle model used longest ago leaves; without one the load waits or fails |
+| `MaxLoadedBytes` | the model files in memory, less the weights of the layers on a graphics processor with memory of its own (`ReplicaInfos[..].RamBytes`, by estimate); on an integrated one and on the processor the whole file | idle models leave, the ones used longest ago first |
+
+**Checking the file.** The pool loads the weights again by itself after an idle unload. `LlamaCppModelOptions.BeforeLoad` is awaited before every
+load, the first one and every later one, also for a model without a pool; when it throws, nothing is loaded and the exception reaches the caller.
+Opening the model reads the vocabulary and does not call it, and an image projector is read by the first image of a load.
 
 ## Chat models on a server
 

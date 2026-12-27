@@ -325,7 +325,12 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 
     /// <inheritdoc cref="TryEvict()"/>
     /// <param name="wasLoaded">Whether weights were in memory and left.</param>
-    internal bool TryEvict(out bool wasLoaded)
+    internal bool TryEvict(out bool wasLoaded) => TryEvict(out wasLoaded, ModelUnloadReason.Evicted);
+
+    /// <inheritdoc cref="TryEvict()"/>
+    /// <param name="wasLoaded">Whether weights were in memory and left.</param>
+    /// <param name="reason">Why they leave.</param>
+    internal bool TryEvict(out bool wasLoaded, ModelUnloadReason reason)
     {
         wasLoaded = false;
         if (!_gate.Wait(0))
@@ -346,7 +351,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         finally
         {
             _gate.Release();
-            PublishUnloaded(unloaded, ModelUnloadReason.Evicted);
+            PublishUnloaded(unloaded, reason);
         }
     }
 
@@ -842,17 +847,20 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private async Task<LlamaRoom?> PlaceAsync(ILlamaResidency residency, GpuPlan plan, int attempt, CancellationToken caller, CancellationToken token)
     {
         var choices = attempt == 0 ? Choices(plan) : [plan.Targets[attempt]];
-        if (!residency.LimitsMemory && choices.All(target => target.Gpu is null))
-        {
-            return new LlamaRoom(choices[0], null);
-        }
-        var candidates = await RunAsync(
-            () =>
-            {
-                var memory = _backend.Memory(_options, Info.ContextTokens);
-                return choices.Select(target => new LlamaCandidate(target, EstimateFor(target, memory))).ToArray();
-            },
-            caller, token);
+        // Without a graphics processor nothing of the file has to be read for the pool.
+        var candidates = choices.All(target => target.Gpu is null)
+            ? [.. choices.Select(target => new LlamaCandidate(target, null))]
+            : await RunAsync(
+                () =>
+                {
+                    var memory = _backend.Memory(_options, Info.ContextTokens);
+                    return choices.Select(target => new LlamaCandidate(target, EstimateFor(target, memory))
+                    {
+                        Memory = memory,
+                        Layers = memory is null ? 0 : Math.Min(target.MaxLayers ?? _options.GpuLayers, memory.Layers),
+                    }).ToArray();
+                },
+                caller, token);
         var placing = residency.PlaceAsync(candidates, token);
         await UnlessDisposedAsync(placing, caller);
         return await placing;
@@ -923,6 +931,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         GpuPlan? plan, ResourceLimits limits, List<ModelLoadMeasured> measured, CancellationToken caller, CancellationToken token)
     {
         var failedNow = new List<string>();
+        // The application is asked once per load, also when it goes to another device after a failure.
+        var asked = false;
+        var refused = false;
         // Starts on cards whose load failed: it was the card when another device then takes the model.
         var suspects = new List<(LlamaCppGpuStart Start, string Code)>();
         using var forgotten = new Disposer(() => suspects.ForEach(suspect => suspect.Start.Dispose()));
@@ -948,6 +959,23 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     plan = plan.With(attempt, room.Target);
                     reservation = room.Share;
                     // The wait for room is not a part of the load.
+                    started = _options.TimeProvider.GetTimestamp();
+                }
+                if (!asked && _options.BeforeLoad is { } beforeLoad)
+                {
+                    try
+                    {
+                        var check = beforeLoad(token).AsTask();
+                        await UnlessDisposedAsync(check, caller);
+                    }
+                    catch
+                    {
+                        reservation?.Dispose();
+                        refused = true;
+                        throw;
+                    }
+                    asked = true;
+                    // The application's own work is not a part of the load.
                     started = _options.TimeProvider.GetTimestamp();
                 }
                 var target = plan.Targets[attempt];
@@ -1009,7 +1037,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     {
                         ErrorCode = exception is IEngineMessageException engine ? engine.ErrorCode : exception.GetType().Name,
                     });
-                if (exception is ChatFailureException failure && MayRunElsewhere(failure) && plan is not null && attempt + 1 < plan.Targets.Count)
+                if (!refused && exception is ChatFailureException failure && MayRunElsewhere(failure) && plan is not null && attempt + 1 < plan.Targets.Count)
                 {
                     _failed[plan.Targets[attempt].Key] = failure.ErrorCode;
                     failedNow.Add(plan.Targets[attempt].Key);

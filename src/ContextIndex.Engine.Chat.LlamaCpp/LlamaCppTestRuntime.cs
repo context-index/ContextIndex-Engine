@@ -119,7 +119,8 @@ public sealed class LlamaCppTestRuntime
     /// <summary>
     /// A <see cref="LlamaCppModelPool"/> that loads its models on this runtime, so that an application can test its use of the pool without a
     /// native library, a model file or a graphics processor. <see cref="LlamaCppModelPool.AddAsync"/> needs no file either (a file that exists
-    /// counts its size for <see cref="LlamaCppPoolLimits.MaxLoadedBytes"/>, a missing one 0). Every model added shares this runtime, with its
+    /// counts its size for <see cref="LlamaCppPoolLimits.MaxLoadedBytes"/>, a missing one 0; with <see cref="LayerMemoryBytes"/> the layers on a
+    /// made-up card are taken off it). Every model added shares this runtime, with its
     /// <see cref="Gpus"/>, <see cref="Answer"/> and <see cref="Load"/>.
     /// </summary>
     /// <param name="gpuMemory">As for <see cref="LlamaCppModelPool"/>.</param>

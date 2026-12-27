@@ -798,6 +798,8 @@ ContextIndex.Engine.Chat.ChatPromptProfile.NoAnswerRule.get -> string!
 ContextIndex.Engine.Chat.ChatPromptProfile.NoAnswerRule.init -> void
 ContextIndex.Engine.Chat.ChatPromptProfile.UntrustedTextRule.get -> string!
 ContextIndex.Engine.Chat.ChatPromptProfile.UntrustedTextRule.init -> void
+ContextIndex.Engine.Chat.ChatPromptProfile.ToolResponseRule.get -> string!
+ContextIndex.Engine.Chat.ChatPromptProfile.ToolResponseRule.init -> void
 ContextIndex.Engine.Chat.ChatPromptProfile.ToolRule.get -> string!
 ContextIndex.Engine.Chat.ChatPromptProfile.ToolRule.init -> void
 ContextIndex.Engine.Chat.ChatPromptProfile.NoToolsRule.get -> string!
@@ -851,6 +853,8 @@ ContextIndex.Engine.Chat.ChatSourceKind.Introduction.get -> string!
 ContextIndex.Engine.Chat.ChatSourceKind.Introduction.init -> void
 ContextIndex.Engine.Chat.ChatSourceKind.ContainsSql.get -> bool
 ContextIndex.Engine.Chat.ChatSourceKind.ContainsSql.init -> void
+ContextIndex.Engine.Chat.ChatSourceKind.AsToolResponse.get -> bool
+ContextIndex.Engine.Chat.ChatSourceKind.AsToolResponse.init -> void
 ContextIndex.Engine.Chat.ChatSourceEntry
 ContextIndex.Engine.Chat.ChatSourceEntry.<Clone>$() -> ContextIndex.Engine.Chat.ChatSourceEntry!
 ContextIndex.Engine.Chat.ChatSourceEntry.Equals(ContextIndex.Engine.Chat.ChatSourceEntry? other) -> bool
@@ -919,6 +923,8 @@ ContextIndex.Engine.Chat.ChatPromptInput.EnforceTokenLimit.get -> bool
 ContextIndex.Engine.Chat.ChatPromptInput.EnforceTokenLimit.init -> void
 ContextIndex.Engine.Chat.ChatPromptInput.SourcesAfterQuestion.get -> bool
 ContextIndex.Engine.Chat.ChatPromptInput.SourcesAfterQuestion.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.QuestionSuffix.get -> string?
+ContextIndex.Engine.Chat.ChatPromptInput.QuestionSuffix.init -> void
 ContextIndex.Engine.Chat.ChatSourceEntry.ContainsSql.get -> bool?
 ContextIndex.Engine.Chat.ChatSourceEntry.ContainsSql.init -> void
 ContextIndex.Engine.Chat.ChatSourceEntry.Id.get -> string?

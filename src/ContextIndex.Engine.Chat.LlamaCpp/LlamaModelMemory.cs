@@ -26,6 +26,13 @@ internal sealed record LlamaModelMemory(IReadOnlyList<long> LayerBytes, long Out
     /// <summary>All layers, counted as llama.cpp does: the output is one.</summary>
     public int Layers => LayerBytes.Count + 1;
 
+    /// <summary>The part of <see cref="OutputBytes"/> that is a copy of what stays in the memory of the computer: the input of a model without an output of its own.</summary>
+    public long CopiedBytes { get; init; }
+
+    /// <summary>The weights of the file that move to the graphics processor with this many layers, and so need no memory of the computer.</summary>
+    public long FileBytesOnGpu(int layers) =>
+        LayerBytes.Skip(LayerBytes.Count - Math.Clamp(layers, 0, LayerBytes.Count)).Sum() + (layers > LayerBytes.Count ? OutputBytes - CopiedBytes : 0);
+
     /// <summary>What this many layers take. llama.cpp puts the last ones on the graphics processor.</summary>
     public long BytesFor(int layers)
     {
@@ -140,7 +147,8 @@ internal sealed record LlamaModelMemory(IReadOnlyList<long> LayerBytes, long Out
                 }
             }
             // Without an output of its own a model uses its embeddings, and llama.cpp keeps a second copy of them for that.
-            output += hasOutput ? 0 : embeddings;
+            var copied = hasOutput ? 0 : embeddings;
+            output += copied;
 
             // Of the keys and values llama.cpp keeps 16-bit numbers, for a multiple of 256 tokens.
             var cells = ChatMemoryEstimate.Cells(contextTokens);
@@ -149,7 +157,7 @@ internal sealed record LlamaModelMemory(IReadOnlyList<long> LayerBytes, long Out
             var value = NumberOr("attention.value_length", (width + heads - 1) / heads);
             var context = cells * pairs * (key + value) * 2 * parallel;
             var compute = (long)ChatMemoryEstimate.ComputeBytes(cells, sizes.Tokens, heads, width, parallel);
-            return new LlamaModelMemory(weights, output, context, RuntimeBytes + compute + projectorBytes);
+            return new LlamaModelMemory(weights, output, context, RuntimeBytes + compute + projectorBytes) { CopiedBytes = copied };
         }
 
         long NumberOr(string name, long other)

@@ -348,3 +348,18 @@ static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.operator !=(ContextI
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.BeforeLoad.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.BeforeLoad.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage.UnloadIdle = 0 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage.FewerLayers = 1 -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.GpuShortage.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModelOptions.GpuShortage.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.GpuShortage.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuShortage
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPooledModel.GpuShortage.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.FreeGpuMemory.get -> System.Func<ContextIndex.Engine.GpuAdapter!, long?>?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.FreeGpuMemory.set -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.Limits.get -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.SetLimitsAsync(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits! limits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.RamBytes.get -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.RamBytes.init -> void
