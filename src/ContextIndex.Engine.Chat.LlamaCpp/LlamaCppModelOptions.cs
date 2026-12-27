@@ -146,6 +146,20 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     public IProgress<LlamaCppLoadProgress>? LoadProgress { get; init; }
 
     /// <summary>
+    /// Awaited before every load of the weights: the first one, and every later one after an idle unload, an eviction, an
+    /// <see cref="LlamaCppChatModel.UnloadAsync(CancellationToken)"/>, a change of the limits or a failed graphics processor, for example to check
+    /// the file again. When it throws, nothing is loaded and the exception reaches the caller of the answer or of
+    /// <see cref="LlamaCppChatModel.LoadAsync"/>; the next load asks again. It is called once per load, also when that goes on to another device
+    /// after a failure, after a <see cref="LlamaCppModelPool"/> has found room, and for every replica by itself.
+    /// <list type="bullet">
+    /// <item>The model waits for it: do not call the model from it, and end when the token is cancelled.</item>
+    /// <item>Opening the model reads its vocabulary and does not call it. The image projector is read later, by the first image of a load.</item>
+    /// </list>
+    /// Null: nothing.
+    /// </summary>
+    public Func<CancellationToken, ValueTask>? BeforeLoad { get; init; }
+
+    /// <summary>
     /// Called before every token of an answer, the first one too. <c>true</c>: go on; <c>false</c>: the answer ends here as if it had reached its
     /// maximum, and its usage is reported. It may wait, to slow an answer down or to pause it; the model stays in memory and other answers wait for
     /// the place meanwhile. The token is cancelled with the answer. An exception ends the answer and reaches its caller. Answers at the same time

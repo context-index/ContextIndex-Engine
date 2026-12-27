@@ -59,6 +59,17 @@ New public API, no change of existing signatures. No index is built again.
   (the application's sources stand behind the question) and `EnforceTokenLimit` (false: nothing is left out and nothing fails, the host budgets
   the context). `ChatSourceEntry` gets `Id` (an id of the host: the prefix of its kind and a number) and `ContainsSql` (per source). Source
   kinds may share an id prefix and are then numbered together. The defaults keep every prompt as it was.
+- More host control of `LlamaCppModelPool` (`ContextIndex.Engine.Chat.LlamaCpp`). `LlamaCppModelOptions.BeforeLoad` is awaited before every
+  load of the weights, also the one after an idle unload, so that a host can check the file; when it throws, nothing is loaded.
+  `LlamaCppModelPool.SetLimitsAsync` changes `Limits` while the pool runs. `LlamaCppPooledModelOptions.GpuShortage` (also
+  `LlamaCppPooledModel.GpuShortage`) chooses between unloading idle models and running with fewer GPU layers (`FewerLayers`), and
+  `LlamaCppModelPool.FreeGpuMemory` states what is free on a card. `LlamaCppReplicaInfo.RamBytes`.
+- **Behaviour of the pool limits** (new in this version): `MaxModels` counts the models with weights in memory, and one more unloads the idle
+  model used longest ago instead of `AddAsync` refusing it. `MaxLoadedBytes` and `LoadedBytes` count the memory of the computer only, without
+  the weights on a graphics processor with memory of its own. A model in several files counts all of them.
+- `ChatPromptInput.QuestionSuffix` (`ContextIndex.Engine.Chat`) is a trusted text at the end of the user message, counted in the token limit.
+  `ChatSourceKind.AsToolResponse` writes the sources of a kind as `<tool_response>` text after the question, with the new rule
+  `ChatPromptProfile.ToolResponseRule`. Prompts without them stay as they were.
 - `ChatPromptBuilder` (`ContextIndex.Engine.Chat`) builds the messages of a prompt from a profile, source kinds and sources without a
   `ChatOrchestrator`, which now uses it itself. Its prompts are unchanged.
 - `ModelInstaller.ListUnrecordedModelsAsync` leaves out a model folder it cannot read (no access, or in use) instead of failing the whole list

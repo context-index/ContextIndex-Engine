@@ -10,7 +10,14 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// <summary>A place the weights of a model could go to.</summary>
 /// <param name="Target">The device.</param>
 /// <param name="Bytes">What they would take of its memory, by estimate; null: not known.</param>
-internal sealed record LlamaCandidate(LlamaTarget Target, long? Bytes);
+internal sealed record LlamaCandidate(LlamaTarget Target, long? Bytes)
+{
+    /// <summary>The sizes of the layers; null: not known, or not read because no graphics processor is asked for.</summary>
+    public LlamaModelMemory? Memory { get; init; }
+
+    /// <summary>The layers <see cref="Bytes"/> counts; 0 without <see cref="Memory"/>.</summary>
+    public int Layers { get; init; }
+}
 
 /// <summary>The place a pool gave to weights.</summary>
 /// <param name="Target">The device.</param>
@@ -28,9 +35,6 @@ internal interface ILlamaResidency
     /// <returns>Null: there will be no room.</returns>
     /// <exception cref="LlamaPoolFullException">There is no room now, and another replica of the model is in memory.</exception>
     Task<LlamaRoom?> PlaceAsync(IReadOnlyList<LlamaCandidate> candidates, CancellationToken cancellationToken);
-
-    /// <summary>Whether the pool counts memory of the processor too, so that a load without a graphics processor needs a place as well.</summary>
-    bool LimitsMemory { get; }
 
     /// <summary>Says that a load ended or failed, or that weights left memory: what waits for room looks again.</summary>
     void Changed();

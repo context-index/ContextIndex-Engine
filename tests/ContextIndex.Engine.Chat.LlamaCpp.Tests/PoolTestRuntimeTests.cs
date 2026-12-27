@@ -97,17 +97,19 @@ public sealed class PoolTestRuntimeTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task The_number_of_models_can_be_capped()
+    public async Task The_number_of_models_in_memory_can_be_capped_and_changed()
     {
-        var pool = Pool(new LlamaCppTestRuntime(), limits: new LlamaCppPoolLimits { MaxModels = 2 });
+        var pool = Pool(new LlamaCppTestRuntime(), limits: new LlamaCppPoolLimits { MaxModels = 1 });
         var first = await pool.AddAsync(Cpu("a.gguf"), Ct);
-        await pool.AddAsync(Cpu("b.gguf"), Ct);
+        var second = await pool.AddAsync(Cpu("b.gguf"), Ct);
+        await AskAsync(first);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => pool.AddAsync(Cpu("c.gguf"), Ct));
-        await first.DisposeAsync();
+        await AskAsync(second);
+        Assert.Equal((false, true), (first.Replicas[0].IsLoaded, second.Replicas[0].IsLoaded));
 
-        await pool.AddAsync(Cpu("c.gguf"), Ct);
-        Assert.Equal(2, pool.Models.Count);
+        await pool.SetLimitsAsync(new LlamaCppPoolLimits { MaxModels = 2 }, Ct);
+        await AskAsync(first);
+        Assert.Equal((true, true), (first.Replicas[0].IsLoaded, second.Replicas[0].IsLoaded));
     }
 
     [Fact]
