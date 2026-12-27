@@ -79,7 +79,7 @@ A project that needs only some of the six packages above references those instea
 ## What it needs
 
 - The .NET 11 SDK or runtime. Everything else is in the package.
-- About 117 MiB of download, almost all of it the code analyzer's TreeSitter grammars for every platform; see the sizes in the packages table.
+- About 118 MiB of download, almost all of it the code analyzer's TreeSitter grammars for every platform; see the sizes in the packages table.
 
 ## Related packages
 
