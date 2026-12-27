@@ -489,6 +489,28 @@ public abstract class IndexStoreBase : IAsyncDisposable
     }
 
     /// <summary>
+    /// Removes the vectors of <paramref name="model"/> from one collection, for example those of the old model after a change of the
+    /// embedding model, which otherwise stay until the text of their passage changes. <paramref name="model"/> is the exact name the
+    /// vectors were stored under (with the engine's embedders: <c>VectorSpace.Id</c>, so another revision of a model is another name).
+    /// Passages, other collections and vectors of other models stay. The passages are pending for <paramref name="model"/> again, so
+    /// naming the model in use makes the next run embed them anew. Returns the number removed. The collection id is the one in the
+    /// store, as for <see cref="ListCollectionsAsync"/>.
+    /// </summary>
+    public async ValueTask<long> PruneModelEmbeddingsAsync(string collectionId, string model, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        ArgumentException.ThrowIfNullOrEmpty(model);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.CollectionEmbeddingPrune);
+        var removed = await Guard(() => PruneModelEmbeddingsCoreAsync(collectionId, model, cancellationToken));
+        if (removed > 0)
+        {
+            await AdvanceGenerationAsync([collectionId]);
+        }
+        return removed;
+    }
+
+    /// <summary>
     /// Deduplication: gives pending chunks of a collection the vector of another chunk with the same model, text hash, heading path and
     /// document title (all of them are embedded), so they need no embedding run. Returns the number of chunks that received a vector.
     /// </summary>
@@ -560,6 +582,26 @@ public abstract class IndexStoreBase : IAsyncDisposable
         EnsureWritable(cancellationToken);
         await Guard(() => DeleteCollectionCoreAsync(collectionId, cancellationToken));
         await AdvanceGenerationAsync([collectionId]);
+    }
+
+    // ---------------------------------------------------------------- collections
+
+    /// <summary>
+    /// The ids of the collections the store holds content of: at least one document or a graph. In ordinal order, each once.
+    /// <list type="bullet">
+    /// <item>A collection without any is not listed: one whose documents and graph were deleted, or whose sources had no document.</item>
+    /// <item>The ids are those of the store. A collection that the engine rebuilt is stored under another id, which begins with
+    /// <c>engine.version.</c> and does not tell the application's id; while a rebuild runs or its previous version is kept, a
+    /// collection has two or three ids. <c>IndexEngine.GetStoredCollectionIdAsync</c> gives the stored id of an id the application
+    /// knows.</item>
+    /// </list>
+    /// </summary>
+    public async ValueTask<IReadOnlyList<string>> ListCollectionsAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureOpen(cancellationToken);
+        EnsureCallable(StoreFeature.CollectionList);
+        var collectionIds = await Guard(() => ListCollectionsCoreAsync(cancellationToken));
+        return [.. collectionIds.Order(StringComparer.Ordinal)];
     }
 
     // ---------------------------------------------------------------- sweep
@@ -996,6 +1038,23 @@ public abstract class IndexStoreBase : IAsyncDisposable
     [StoreFeatureMember(StoreFeature.PruneEmbeddings)]
     protected internal virtual ValueTask<long> PruneEmbeddingsCoreAsync(
         IReadOnlyCollection<string> activeModels, CancellationToken cancellationToken) => ValueTask.FromResult(0L);
+
+    /// <summary>
+    /// Implements <see cref="PruneModelEmbeddingsAsync"/>; the arguments are already validated. A store that declares Generation Native
+    /// raises the collection's counter in the same transaction when it removed a vector. Default (NotSupported).
+    /// </summary>
+    [StoreFeatureMember(StoreFeature.CollectionEmbeddingPrune)]
+    protected internal virtual ValueTask<long> PruneModelEmbeddingsCoreAsync(
+        string collectionId, string model, CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.CollectionEmbeddingPrune);
+
+    /// <summary>
+    /// Implements <see cref="ListCollectionsAsync"/>: every collection with a document or a graph, each once, in any order. Default
+    /// (NotSupported).
+    /// </summary>
+    [StoreFeatureMember(StoreFeature.CollectionList)]
+    protected internal virtual ValueTask<IReadOnlyList<string>> ListCollectionsCoreAsync(CancellationToken cancellationToken) =>
+        throw new StoreFeatureNotSupportedException(StoreFeature.CollectionList);
 
     /// <summary>Default (NotSupported): vectors are per chunk.</summary>
     [StoreFeatureMember(StoreFeature.Deduplication)]

@@ -14,6 +14,11 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Stores: `IndexStoreBase.ListCollectionsAsync` lists the collections that have documents or a graph, and
+  `IndexStoreBase.PruneModelEmbeddingsAsync` removes the vectors of one model from one collection. The SQLite and PostgreSQL stores have both,
+  also behind `ValueProtectingIndexStore`; no schema change. New store features `CollectionList` and `CollectionEmbeddingPrune`, NotSupported
+  by default: a store of your own adds them by overriding `ListCollectionsCoreAsync` and `PruneModelEmbeddingsCoreAsync`. A switch over
+  `StoreFeature` that names every value needs the two new ones.
 - `ModelInstaller.ListModelsAsync` leaves out a model whose record cannot be read (no access, or in use) instead of failing the whole list
   with `ModelFolderAccessFailed`.
 - `IndexRunReporter.Recount` sets the done units of a stage, also to a lower number, for applications that count a stage again. `Advance` still

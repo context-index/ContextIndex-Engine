@@ -49,6 +49,7 @@ public sealed class PostgreSqlReadOnlyRoleTests : IAsyncDisposable
                 Assert.Single((await reader.FindFactsAsync(new FactQuery(new SearchFilter(["c"])), Ct)).Items);
                 Assert.Equal(2, (await reader.GetStatisticsAsync("c", Ct)).Documents);
                 await reader.GetGraphAsync("c", Ct);
+                Assert.Equal(["c"], await reader.ListCollectionsAsync(Ct));
             }
         }
 

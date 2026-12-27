@@ -369,6 +369,18 @@ Progress goes to `IProgress<RebuildProgress>` and, as the same events, to the ev
 **Reading the store directly.** A rebuilt collection is stored under another id. Searches, runs, `CollectionEmbedder` and `VectorSpaceGuard` take
 the collection id as always; calls such as `ListDocumentsAsync` need the id of `IndexEngine.GetStoredCollectionIdAsync`.
 
+**What a store holds.** `ListCollectionsAsync` gives the ids of the collections with at least one document or a graph, so a collection without
+any is not listed. These are stored ids: a rebuilt collection appears as `engine.version.…`, which does not tell its own id (while a rebuild
+runs or its previous version is kept, it has two or three). A host that knows its ids asks `GetStoredCollectionIdAsync` for each and compares.
+
+**Vectors of an old model.** After a change of the embedding model the old vectors stay until the text of their passage changes.
+`PruneModelEmbeddingsAsync(storedId, oldModel)` removes them from one collection; `oldModel` is the `VectorSpace.Id` they were stored under,
+which `VectorSpaceGuard.ReadAsync` returns before the change. `PruneEmbeddingsAsync` removes, in all collections, those of every model you do
+not name. Naming the model in use removes its vectors too, and the next run embeds those passages again.
+
+Both are store features (`CollectionList`, `CollectionEmbeddingPrune`). The stores of the engine have them; a store of your own has them when
+it implements them and names them in its capabilities.
+
 **Several collections in one store.** Each collection records its own format (`engine.collection.<id>.versions` in the store's meta). The store
 counts as rebuilt when all collections set in the engine are.
 
