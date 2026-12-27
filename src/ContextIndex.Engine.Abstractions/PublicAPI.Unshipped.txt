@@ -3220,3 +3220,15 @@ static ContextIndex.Engine.Resources.ComputePlacements.Place(System.Collections.
 ContextIndex.Engine.Resources.ComputeDeviceFit.<Clone>$() -> ContextIndex.Engine.Resources.ComputeDeviceFit!
 ContextIndex.Engine.Resources.ComputePlacement.<Clone>$() -> ContextIndex.Engine.Resources.ComputePlacement!
 static ContextIndex.Engine.Embeddings.VectorSpace.TryParse(string? id, out ContextIndex.Engine.Embeddings.VectorSpace? space) -> bool
+ContextIndex.Engine.Storage.StoreCapabilities.CollectionList.get -> ContextIndex.Engine.Storage.CapabilityLevel
+ContextIndex.Engine.Storage.StoreCapabilities.CollectionList.init -> void
+ContextIndex.Engine.Storage.StoreCapabilities.CollectionEmbeddingPrune.get -> ContextIndex.Engine.Storage.CapabilityLevel
+ContextIndex.Engine.Storage.StoreCapabilities.CollectionEmbeddingPrune.init -> void
+ContextIndex.Engine.Storage.StoreFeature.CollectionList = 16 -> ContextIndex.Engine.Storage.StoreFeature
+ContextIndex.Engine.Storage.StoreFeature.CollectionEmbeddingPrune = 17 -> ContextIndex.Engine.Storage.StoreFeature
+ContextIndex.Engine.Storage.IndexStoreBase.ListCollectionsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<string!>!>
+ContextIndex.Engine.Storage.IndexStoreBase.PruneModelEmbeddingsAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<long>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.ListCollectionsCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<string!>!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.PruneModelEmbeddingsCoreAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.ListCollectionsCoreAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<string!>!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.PruneModelEmbeddingsCoreAsync(string! collectionId, string! model, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<long>

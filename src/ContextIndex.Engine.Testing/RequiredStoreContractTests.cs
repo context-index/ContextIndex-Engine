@@ -1004,6 +1004,7 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
             async () => await store.StoreEmbeddingsAsync(CollectionA, Model, [new ChunkEmbedding(1, Vector(1))], Ct),
             async () => await store.BeginRunAsync(CollectionA, SourceA, Ct),
             async () => await store.PruneEmbeddingsAsync([Model], Ct),
+            async () => await store.PruneModelEmbeddingsAsync(CollectionA, Model, Ct),
             async () => await store.UpsertStreamedDocumentAsync(Doc("c") with { Chunks = [] }, AsyncChunks("x"), Ct),
         ];
         foreach (var write in writes)
