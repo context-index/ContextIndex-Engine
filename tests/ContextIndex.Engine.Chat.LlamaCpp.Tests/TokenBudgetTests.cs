@@ -71,34 +71,42 @@ public sealed class TokenBudgetTests
     }
 
     [Fact]
-    public async Task Disposing_ends_every_answer_at_its_next_step_also_while_a_callback_holds_up_the_cancellation()
+    public async Task Disposing_ends_an_answer_at_its_next_step_also_while_a_callback_holds_up_its_cancellation()
     {
         using var release = new ManualResetEventSlim();
+        var held = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var begun = 0;
         var model = await _backend.OpenAsync(Model.Options with
         {
             MaxParallelGenerations = 2,
-            // The callbacks of a cancellation run one after the other: the one that comes first keeps the token of the other answer from being cancelled.
+            // The callbacks of a cancellation run one after the other: the first one keeps the token of the other answer from being cancelled.
             BeforeToken = (_, token) =>
             {
-                token.Register(() => release.Wait(TimeSpan.FromSeconds(30)));
+                var index = begun;
+                token.Register(() =>
+                {
+                    held.TrySetResult(index);
+                    release.Wait(Model.Ct);
+                });
                 return ValueTask.FromResult(true);
             },
         });
         IAsyncEnumerator<ChatModelUpdate>[] answers =
             [model.GenerateAsync(Model.Question).GetAsyncEnumerator(Model.Ct), model.GenerateAsync(Model.Question).GetAsyncEnumerator(Model.Ct)];
-        foreach (var answer in answers)
+        for (; begun < answers.Length; begun++)
         {
-            Assert.True(await answer.MoveNextAsync());
+            Assert.True(await answers[begun].MoveNextAsync());
         }
 
         var disposing = model.DisposeAsync().AsTask();
         try
         {
-            foreach (var answer in answers)
-            {
-                await Assert.ThrowsAsync<ObjectDisposedException>(async () => await answer.MoveNextAsync());
-            }
+            // Not before the callback holds up the cancellation: an answer that ends earlier takes its callback with it.
+            var first = await held.Task.WaitAsync(Model.Ct);
+            await Assert.ThrowsAsync<ObjectDisposedException>(async () => await answers[1 - first].MoveNextAsync());
             Assert.False(disposing.IsCompleted);
+            release.Set();
+            await Assert.ThrowsAsync<ObjectDisposedException>(async () => await answers[first].MoveNextAsync());
         }
         finally
         {
