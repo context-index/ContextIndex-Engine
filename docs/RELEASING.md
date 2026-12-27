@@ -76,7 +76,11 @@ the assemblies. Use an empty folder: packages of an older version in it are an e
 
 **Meta-packages and icons.** `ContextIndex.Engine.Starter` has no code: no assembly, only the empty marker `lib/net11.0/_._`, no symbol
 package, and as dependencies exactly the packages its project references (`check-packages.py` compares them, and the README has to name
-each). The packages in `scripts/engine_packages.py` under `META_PACKAGES` are checked like this. Every package has
+each). The packages in `scripts/engine_packages.py` under `META_PACKAGES` are checked like this. `ContextIndex.Engine.Natives.Sdk` is an MSBuild SDK
+(`SDK_PACKAGES`): package type `MSBuildSdk`, no assembly, no dependency, no symbol package, the three files `Sdk/Sdk.props`, `Sdk/Sdk.targets` and
+`Sdk/ContextIndex.Engine.Natives.props` (which must be `build/ContextIndex.Engine.Natives.props` byte for byte; pack again after changing it), and a README
+with the `<Sdk>` element instead of an install line. `python3 scripts/test-natives-props.py <new folder>` is the test of its delivery; run it when the props file
+or the SDK changed, and `test-install.py` restores the packed SDK. Every package has
 `docs/brand/icons/<package id>.png` in its root, and the check compares the bytes. A new project without that file packs the generic
 `docs/brand/icon-512.png`, and the check fails until the file is there.
 

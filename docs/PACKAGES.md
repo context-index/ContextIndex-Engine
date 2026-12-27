@@ -4,10 +4,10 @@
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Packages
 
-All packages are named `ContextIndex.Engine.*` and share one version (lockstep, SemVer, `0.x` previews first). There are 17: 16 with code and
-the meta-package `ContextIndex.Engine.Starter`. They are published on nuget.org as pre-releases.
+All packages are named `ContextIndex.Engine.*` and share one version (lockstep, SemVer, `0.x` previews first). There are 18: 16 with code, the
+meta-package `ContextIndex.Engine.Starter` and the MSBuild SDK `ContextIndex.Engine.Natives.Sdk`. They are published on nuget.org as pre-releases.
 
-## All 17 packages at a glance
+## All 18 packages at a glance
 
 One row per package. "Needs" lists the engine packages it references directly (`Abstractions` is behind every one of them and not repeated; NuGet
 restores all of them for you). "Your application provides" is what the package does not bring and a program must supply: a native library, a
@@ -19,6 +19,7 @@ it needs and all third-party packages for every platform); both come from the ta
 <!-- at-a-glance:begin -->
 | Package | What it is for | Needs | Your application provides | Native files it brings | Download (alone / closure) |
 |---|---|---|---|---|---|
+| `ContextIndex.Engine.Natives.Sdk` | an MSBuild SDK, no code: adds the native ONNX Runtime and llama.cpp packages for a platform and publishes only that platform's files, see [Native files](#native-files-choosing-them-for-a-platform) | none | the setting `ContextIndexOnnx` and `ContextIndexLlama` and an `<Sdk>` line in the project file | none (the packages it adds bring them) | 62 KiB / 62 KiB |
 | `ContextIndex.Engine.Starter` | the easy start: one package that brings the six below it marked ★ | the six marked ★ | nothing | 288 (SQLite and TreeSitter, every platform) | 61 KiB / 117.97 MiB |
 | `ContextIndex.Engine` ★ | the engine: folders into an index, passages, keyword, vector and hybrid search with citations | `Abstractions` | an index store (`Store.Sqlite`, `Store.PostgreSql`) and the analyzers for the file types you read | none | 414 KiB / 967 KiB |
 | `ContextIndex.Engine.Abstractions` | the contracts: document model, store base classes, search types, events, ports; write your own store or connector | none | nothing | none | 552 KiB / 552 KiB |
@@ -44,6 +45,7 @@ it needs and all third-party packages for every platform); both come from the ta
 |---|---|---|---|
 | `ContextIndex.Engine.Abstractions` | net10.0; net11.0 | document model (`DocumentKey`, `DocumentKind`, `ChangeToken`, `ContentHash`), `IndexStoreBase`, `DelegatingIndexStore` (decorator base), `ValueProtectingIndexStore` with the `IStoreValueCodec` port and `AesGcmStoreValueCodec` (values encrypted at rest, optionally vectors, meta values and document keys, see [Encrypting stored values](#encrypting-stored-values)), `StoreCapabilities`, `EngineMessage`, engine events and the `IEngineEventSink` port (the only outbound seam; no event carries content), search contracts (`SearchQuery`, `SearchResult`, `Citation`, `PassageRef`), the `IRunJournal`, `IWriteLease` and `IResourceBudget` ports, `IndexRunMonitor` (the live progress of a run, see [Watching a run](#watching-a-run)), the compute devices of a machine and the choice of one for a model ([Listing devices](#listing-devices-and-choosing-one-for-a-model)), the source connector contracts (`ISourceConnector`, and `IPagedSourceConnector` for [sources page by page](#sources-page-by-page)), the analyzer contract (`IDocumentAnalyzer`), `SemanticVersion` (SemVer 2.0.0 parsing and precedence), facts of a document (`ContextIndex.Engine.Facts`, see [Facts](#facts)), the ports for conversations `IConversationStore` and `IManagedConversationStore` | none |
 | `ContextIndex.Engine` | net11.0 | the facade (`EngineBuilder`, `IndexEngine`), `IndexBuilder` (an index in one call), rebuild and swap (`RebuildOptions`), `EngineStoreOpener` and `EngineFormat` (rebuild and reset events), change-token/content-hash skip rules, `SourceSynchronizer`, `IndexPipeline` (one run over the sources of a collection), `InMemoryVectorIndex` (int8 ranking, float32 re-rank, incremental refresh) and `VectorIndexTrimmer` (idle and memory-pressure unloading), `HybridSearcher` (keyword and vector search fused by rank), `IndexRunner` (every run ends in a terminal state; recovery of runs left by a dead process), `InMemoryRunJournal`, `FileWriteLease` (one run per collection across processes), `EmbeddingCalibrator` (which device is faster), `EmbeddingDispatcher` and `EmbeddingSchedulers` (passages over several devices, see [Several devices](#several-devices)), text decoding and chunking (`TextChunker`, `StreamingTextChunker`, `StructuredTextChunker` for JSON, JSON Lines, CSV and TSV), `FileSystemConnector` with `ScanPolicy` and its `.gitignore` matcher `IgnoreMatcher`, `IndexEngine.ReadLinesAsync` (lines of an indexed document), facts in the index run, `IndexEngine.FindFactsAsync` and `WalkFactsAsync`, `SectionFactExtractor` for numbered sections (see [Facts](#facts)) | none |
+| `ContextIndex.Engine.Natives.Sdk` | net11.0 (an MSBuild SDK: no assembly, no dependency) | `Sdk/Sdk.props`, `Sdk/Sdk.targets` and `Sdk/ContextIndex.Engine.Natives.props`, the choice of the native ONNX Runtime and llama.cpp files for a platform; see [Native files](#native-files-choosing-them-for-a-platform) | none (it adds the packages of the application's choice) |
 | `ContextIndex.Engine.Starter` | net11.0 | a meta-package without code: it depends on `Engine`, `Store.Sqlite`, `Analyzers.Documents`, `Analyzers.Code`, `Analyzers.Pdf` and `Hosting`, so that one `dotnet add package` gives a working setup to index files and search them; see [The Starter package](#the-starter-package) | those of its dependencies |
 | `ContextIndex.Engine.Hosting` | net11.0 | the engine in a .NET generic host: `AddContextIndexEngine`, opening, running the scheduler and closing with the host, settings from the configuration, `EngineHost` with its health status. No other package needs it | none (the `Microsoft.Extensions` abstractions are part of .NET 11) |
 | `ContextIndex.Engine.Store.Sqlite` | net11.0 | `SqliteIndexStore`: the complete reference store, every feature native; sealed and signed editions (`EditionVerifier`); optional: keyword index in memory only, secure delete, untrusted schema, a copy before a reset (see [Nothing readable in the file](#nothing-readable-in-the-file)); read snapshots hold a read transaction (`proposals/READ-SNAPSHOT.md`); `SqliteRunJournal`: the run journal in an SQLite file; `SqliteConversationStore`: conversations of the chat in an SQLite file (see [Chat](#chat)) | Microsoft.Data.Sqlite (SQLitePCLRaw bundle), Dapper |
@@ -100,6 +102,7 @@ with every version). "Package" is the compressed `.nupkg` of the engine package 
 | `ContextIndex.Engine.Embeddings.Onnx` | 322 KiB | 998 KiB | 0 | 1.29 MiB | 1.83 MiB |
 | `ContextIndex.Engine.Hosting` | 72 KiB | none | 0 | 72 KiB | 1.13 MiB |
 | `ContextIndex.Engine.Models` | 186 KiB | none | 0 | 186 KiB | 739 KiB |
+| `ContextIndex.Engine.Natives.Sdk` | 62 KiB | none | 0 | 62 KiB | 62 KiB |
 | `ContextIndex.Engine.Scheduling` | 121 KiB | none | 0 | 121 KiB | 1.06 MiB |
 | `ContextIndex.Engine.Starter` | 61 KiB | 116.25 MiB | 288 | 116.31 MiB | 117.97 MiB |
 | `ContextIndex.Engine.Store.PostgreSql` | 192 KiB | 629 KiB | 0 | 821 KiB | 1.34 MiB |
@@ -164,9 +167,60 @@ packed under its file name. A new project without that file packs `docs/brand/ic
 
 The engine packages bring no ONNX Runtime and no llama.cpp library: the application adds the ones it wants (the "Your application provides"
 column above). What to add depends on the platform and on the graphics card, and an application that copied the conditions into its own
-project file had to keep them in step with the engine. `build/ContextIndex.Engine.Natives.props` is that choice written once. It is a file of the
-repository (an application that takes the engine as source or as a submodule imports it by path); it is not inside a package, because it adds
-`PackageReference` items and NuGet reads those before it unpacks any package.
+project file had to keep them in step with the engine. The choice is written once, in one file, `build/ContextIndex.Engine.Natives.props`,
+and it reaches an application in one of two ways:
+
+| The application has | It uses | How |
+|---|---|---|
+| only NuGet packages (no repository, no submodule) | the MSBuild SDK package `ContextIndex.Engine.Natives.Sdk` | an `<Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="..." />` line in the project file |
+| the repository (source or submodule) | the file itself | an `<Import>` of its path |
+
+Both read the same two settings and publish the same files; `scripts/test-natives-props.py` publishes both and compares them with the choice
+written by hand (below).
+
+**Why an SDK package and not a `build/<id>.props` in a normal package.** The obvious way, a props file in the `build` folder of a package, does
+not work, and this was tested, not assumed (a throw-away package with a `build/<id>.props`, a `build/<id>.targets` and a
+`buildTransitive/<id>.props`, each adding a `PackageReference`, restored from a local feed into a new project; the same with `dotnet restore --force`
+a second time): the restore result (`obj/project.assets.json`) holds none of the added packages, so nothing of them reaches the build. The reason is
+that NuGet restore evaluates the project with the package imports switched off (`ExcludeRestorePackageImports`): the `build` files of a package are
+imported by the build that comes after the restore, when the set of packages is fixed. A package cannot add packages to its own restore. An MSBuild SDK is resolved
+by MSBuild itself before the project is evaluated, so its files are part of the evaluation that the restore reads: the same throw-away test with an
+`MSBuildSdk` package restored the packages it added (and set `$(PkgLLamaSharp_Backend_Cpu)`). That is the mechanism of `ContextIndex.Engine.Natives.Sdk`.
+The other way that was considered, making every native package (ONNX CPU, DirectML, CUDA; llama.cpp CPU, Vulkan, CUDA 12 and 13) a dependency of the
+engine packages and choosing the files by `Condition` and `Remove`, would make every application download all of them (unpacked, the llama.cpp CPU
+backend is 150 MB and each Vulkan backend 70 MB; the CUDA ones are larger still) to publish one, and was not needed.
+
+### In an application that has only NuGet packages
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="0.1.0-preview.7" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ContextIndexOnnx>DirectML</ContextIndexOnnx>      <!-- None (default), Cpu, DirectML or Cuda -->
+    <ContextIndexLlama>Cpu;Vulkan</ContextIndexLlama>  <!-- None (default) or a list of Cpu, Vulkan, Cuda12, Cuda13 -->
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ContextIndex.Engine.Embeddings.Onnx" Version="0.1.0-preview.7" />
+    <PackageReference Include="ContextIndex.Engine.Chat.LlamaCpp" Version="0.1.0-preview.7" />
+  </ItemGroup>
+</Project>
+```
+
+1. Add the `<Sdk>` line and the two settings as above. The version is the version of the engine packages (lockstep). It is a line of the project
+   file, not a `PackageReference`: there is nothing to `dotnet add package`. To keep the version in one place for several projects, name it in
+   the `global.json` of the solution instead and write `<Sdk Name="ContextIndex.Engine.Natives.Sdk" />` in the projects (tested):
+   `{ "msbuild-sdks": { "ContextIndex.Engine.Natives.Sdk": "0.1.0-preview.7" } }`.
+2. The SDK is restored from the package sources of the project's `nuget.config`, like any package, so it needs the same source as the engine
+   packages (nuget.org). With package source mapping, map `ContextIndex.Engine.*` to that source.
+3. To update, change the version in the `<Sdk>` line (or in `global.json`) together with the engine packages. Nothing is copied by hand, so there is
+   nothing to keep in step.
+4. Remove from the project file what the choice replaces: the `PackageReference` items of `Microsoft.ML.OnnxRuntime*`, `LLamaSharp.Backend.*` and the
+   `Content` items that copied `LLamaSharpRuntimes/<rid>/...` (the SDK adds both, once, for the platform).
+5. Publish with a platform: `dotnet publish -r win-x64`.
+
+### In an application that has the repository
 
 ```xml
 <PropertyGroup>
@@ -175,6 +229,7 @@ repository (an application that takes the engine as source or as a submodule imp
 </PropertyGroup>
 <Import Project="..\..\external\ContextIndex\build\ContextIndex.Engine.Natives.props" />
 ```
+
 
 Nothing else: no condition on `RuntimeIdentifier`, no `Content` item. The file reads the platform from `RuntimeIdentifier` (`dotnet publish -r win-x64`),
 or from the machine that builds when none is set (override: `ContextIndexNativeRid`), and then:

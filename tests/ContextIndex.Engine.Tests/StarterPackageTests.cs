@@ -89,7 +89,9 @@ public sealed partial class StarterPackageTests
     public void Nothing_else_references_the_starter_and_every_package_is_either_a_member_or_left_out()
     {
         Assert.All(PackageClosure.SourceProjects().Where(project => project != Starter), project => Assert.DoesNotContain(Starter, PackageClosure.Closure(project).Projects));
-        var accounted = Members.Concat(LeftOut).Append(Starter).Append("ContextIndex.Engine.Abstractions").Append("ContextIndex.Engine.Scheduling");
+        // The MSBuild SDK of the native files is neither a member nor a package to add: an application names it with an Sdk element.
+        var accounted = Members.Concat(LeftOut).Append(Starter).Append("ContextIndex.Engine.Abstractions").Append("ContextIndex.Engine.Scheduling")
+            .Append("ContextIndex.Engine.Natives.Sdk");
         Assert.Equal(PackageClosure.SourceProjects(), accounted.Order(StringComparer.Ordinal));
     }
 

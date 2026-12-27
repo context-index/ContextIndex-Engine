@@ -14,6 +14,15 @@ New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- New package `ContextIndex.Engine.Natives.Sdk`, an MSBuild SDK (no code, no dependency): the way an application that has only NuGet packages gets the choice of
+  native files described in the next entry. It names the SDK in its project file (`<Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="..." />`, or once in
+  `global.json` under `msbuild-sdks`) and sets `ContextIndexOnnx` and `ContextIndexLlama`; the SDK adds the ONNX Runtime and llama.cpp packages of that choice for the
+  platform and publishes only that platform's files. The reason for an SDK: a `build/<id>.props` of a normal package cannot add a `PackageReference`, because
+  NuGet restore does not import the build files of the packages it restores (tested with `build`, `buildTransitive` and a second restore: none of the added
+  packages reached `project.assets.json`); an SDK is resolved before the project is evaluated, so its references are restored (tested). The SDK packs the same file
+  as the repository, `build/ContextIndex.Engine.Natives.props`, which stays importable by path for an application with the repository. `scripts/test-natives-props.py`
+  now publishes both ways and compares them with the choice written by hand (all rows equal); `check-packages.py` and `test-install.py` know SDK packages.
+  See `docs/PACKAGES.md` ("Native files: choosing them for a platform") for the instructions.
 - `build/ContextIndex.Engine.Natives.props`: the choice of the native ONNX Runtime and llama.cpp files for a platform, written once. An application sets
   `ContextIndexOnnx` (Cpu, DirectML, Cuda) and `ContextIndexLlama` (Cpu, Vulkan, Cuda12, Cuda13) and imports the file instead of keeping its own conditions on
   `RuntimeIdentifier`; only the files of the one platform are published. No package and no API changes; see `docs/PACKAGES.md` ("Native files: choosing them
