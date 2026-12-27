@@ -19,6 +19,12 @@ New public API, no change of existing signatures. No index is built again.
 - The lock file of a model in use, `.locks/use/<id>.lock`, is a documented contract that other programs can take part in (`docs/PACKAGES.md`,
   "Models").
 - `ModelFileCheck.IsOnnxGraphAsync` says whether a file reads as an ONNX model, for example before it is adopted.
+- Several local chat models at once (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelPool` keeps the models added to it in GPU memory within a
+  `GpuMemoryBudget`, with replicas of one model and a memory budget for each (`LlamaCppPooledModelOptions`). It chooses the GPU of each replica,
+  loads on demand and unloads the idle weights used longest ago when another model needs the memory; `ModelUnloaded` then has the new reason
+  `ModelUnloadReason.Evicted`. `LlamaCppChatModel` alone works as before.
+- `ChatPromptBuilder` (`ContextIndex.Engine.Chat`) builds the messages of a prompt from a profile, source kinds and sources without a
+  `ChatOrchestrator`, which now uses it itself. Its prompts are unchanged.
 - `ModelInstaller.ListUnrecordedModelsAsync` leaves out a model folder it cannot read (no access, or in use) instead of failing the whole list
   with `ModelFolderAccessFailed`.
 - `ModelInstaller.AdoptInPlaceAsync` works when the models folder has no write access, and writes no lock file into it any more: the lock of a

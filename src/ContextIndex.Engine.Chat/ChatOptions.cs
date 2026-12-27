@@ -41,6 +41,9 @@ public sealed record ChatLimits
 
     /// <summary>The most images of one question (<see cref="ChatTurnRequest.Attachments"/>); 0: none.</summary>
     public int MaxImages { get; init; } = 4;
+
+    /// <summary>Whether the limits a prompt is built with are in range.</summary>
+    internal bool IsValidForPrompt => MaxOutputTokens > 0 && HistoryShare is >= 0 and <= 1 && MaxToolResultTokens > 0;
 }
 
 /// <summary>

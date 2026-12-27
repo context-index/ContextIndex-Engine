@@ -50,6 +50,8 @@ of a public page can.
 To refuse more, set `ConnectionFilter`. It is asked before every new connection and can only refuse:
 
 ```csharp
+using ContextIndex.Engine.WebSearch;
+
 using var fetcher = new WebPageFetcher(new WebPageFetcherOptions("MyApp/1.0")
 {
     ConnectionFilter = target => !target.Host.EndsWith(".example.com", StringComparison.Ordinal),

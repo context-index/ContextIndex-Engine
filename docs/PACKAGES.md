@@ -19,23 +19,23 @@ it needs and all third-party packages for every platform); both come from the ta
 <!-- at-a-glance:begin -->
 | Package | What it is for | Needs | Your application provides | Native files it brings | Download (alone / closure) |
 |---|---|---|---|---|---|
-| `ContextIndex.Engine.Starter` | the easy start: one package that brings the six below it marked ★ | the six marked ★ | nothing | 288 (SQLite and TreeSitter, every platform) | 76 KiB / 117.59 MiB |
-| `ContextIndex.Engine` ★ | the engine: folders into an index, passages, keyword, vector and hybrid search with citations | `Abstractions` | an index store (`Store.Sqlite`, `Store.PostgreSql`) and the analyzers for the file types you read | none | 290 KiB / 600 KiB |
-| `ContextIndex.Engine.Abstractions` | the contracts: document model, store base classes, search types, events, ports; write your own store or connector | none | nothing | none | 310 KiB / 310 KiB |
-| `ContextIndex.Engine.Store.Sqlite` ★ | the index in one SQLite file, no server | `Engine` | a file path | 31 (SQLite, every platform) | 190 KiB / 27.92 MiB |
-| `ContextIndex.Engine.Store.PostgreSql` | the index in a schema of a PostgreSQL database; several processes, one write lease | `Abstractions` | a PostgreSQL server with the `vector` extension (pgvector) | none | 170 KiB / 1.08 MiB |
-| `ContextIndex.Engine.Analyzers.Documents` ★ | Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; the headers of pictures (format and dimensions) | `Engine` | nothing | none | 94 KiB / 4.27 MiB |
-| `ContextIndex.Engine.Analyzers.Code` ★ | C#, TypeScript, Python, Java, Go, Rust and more, cut at their declarations | `Engine` | nothing | 257 (TreeSitter grammars, every platform; 63 to 71 MB per platform) | 106 KiB / 70.25 MiB |
-| `ContextIndex.Engine.Analyzers.Pdf` ★ | PDF into text with page numbers, read in a helper process | `Abstractions` | nothing on an installed .NET; a self-contained app calls `PdfHelper.RunIfRequested(args)` | none | 104 KiB / 16.34 MiB |
-| `ContextIndex.Engine.Hosting` ★ | the engine in a .NET generic host: opens and closes with the host, runs the scheduler | `Engine`, `Scheduling` | a host: `Microsoft.Extensions.Hosting` for `Host.CreateApplicationBuilder` (not brought by this package; a Worker Service has it) | none | 83 KiB / 807 KiB |
-| `ContextIndex.Engine.Scheduling` | when collections are synchronised: requests, file changes, rescans, retries, after a crash | `Engine` | a consent port (`RunConsent`); the default refuses every run the scheduler proposes | none | 124 KiB / 724 KiB |
-| `ContextIndex.Engine.Embeddings.Onnx` | search by meaning: local embeddings with ONNX Runtime | `Abstractions` | the native ONNX Runtime (`Microsoft.ML.OnnxRuntime`) and the model files | none | 130 KiB / 1.40 MiB |
-| `ContextIndex.Engine.Models` | installs and verifies model files (download or folder), pinned SHA-256 | `Abstractions` | the user's consent to a download; a models folder | none | 130 KiB / 441 KiB |
-| `ContextIndex.Engine.Chat` | answers from the index with citations; tools that run only after approval | `Engine` | a model behind `IChatModel`, an approval port | none | 135 KiB / 735 KiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 0.30.0 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 112 KiB / 6.79 MiB |
-| `ContextIndex.Engine.Chat.OpenAICompatible` | a chat model on a server as `IChatModel`: OpenAI-compatible, or Ollama | `Chat` | a server with the model, its address and, if it needs one, an API key | none | not measured yet |
-| `ContextIndex.Engine.WebSearch` | web search through SearXNG, reads the best pages, marks the text untrusted | `Abstractions` | a SearXNG instance with the `json` format enabled | none | 129 KiB / 4.02 MiB |
-| `ContextIndex.Engine.Testing` | contract tests for your own store or run journal, an in-memory store, a scripted chat model, a virtual clock | `Engine`, `Chat` | an xunit.v3 test runner | none | 200 KiB / 1.66 MiB |
+| `ContextIndex.Engine.Starter` | the easy start: one package that brings the six below it marked ★ | the six marked ★ | nothing | 288 (SQLite and TreeSitter, every platform) | 61 KiB / 117.97 MiB |
+| `ContextIndex.Engine` ★ | the engine: folders into an index, passages, keyword, vector and hybrid search with citations | `Abstractions` | an index store (`Store.Sqlite`, `Store.PostgreSql`) and the analyzers for the file types you read | none | 414 KiB / 967 KiB |
+| `ContextIndex.Engine.Abstractions` | the contracts: document model, store base classes, search types, events, ports; write your own store or connector | none | nothing | none | 552 KiB / 552 KiB |
+| `ContextIndex.Engine.Store.Sqlite` ★ | the index in one SQLite file, no server | `Engine` | a file path | 31 (SQLite, every platform) | 256 KiB / 28.35 MiB |
+| `ContextIndex.Engine.Store.PostgreSql` | the index in a schema of a PostgreSQL database; several processes, one write lease | `Abstractions` | a PostgreSQL server with the `vector` extension (pgvector) | none | 192 KiB / 1.34 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` ★ | Word, PowerPoint, Excel, HTML and Markdown into text with headings and pages; the headers of pictures (format and dimensions) | `Engine` | nothing | none | 91 KiB / 4.63 MiB |
+| `ContextIndex.Engine.Analyzers.Code` ★ | C#, TypeScript, Python, Java, Go, Rust and more, cut at their declarations | `Engine` | nothing | 257 (TreeSitter grammars, every platform; 63 to 71 MB per platform) | 95 KiB / 70.60 MiB |
+| `ContextIndex.Engine.Analyzers.Pdf` ★ | PDF into text with page numbers, read in a helper process | `Abstractions` | nothing on an installed .NET; a self-contained app calls `PdfHelper.RunIfRequested(args)` | none | 98 KiB / 16.57 MiB |
+| `ContextIndex.Engine.Hosting` ★ | the engine in a .NET generic host: opens and closes with the host, runs the scheduler | `Engine`, `Scheduling` | a host: `Microsoft.Extensions.Hosting` for `Host.CreateApplicationBuilder` (not brought by this package; a Worker Service has it) | none | 72 KiB / 1.13 MiB |
+| `ContextIndex.Engine.Scheduling` | when collections are synchronised: requests, file changes, rescans, retries, after a crash | `Engine` | a consent port (`RunConsent`); the default refuses every run the scheduler proposes | none | 121 KiB / 1.06 MiB |
+| `ContextIndex.Engine.Embeddings.Onnx` | search by meaning: local embeddings with ONNX Runtime | `Abstractions` | the native ONNX Runtime (`Microsoft.ML.OnnxRuntime`) and the model files | none | 322 KiB / 1.83 MiB |
+| `ContextIndex.Engine.Models` | installs and verifies model files (download or folder), pinned SHA-256 | `Abstractions` | the user's consent to a download; a models folder | none | 186 KiB / 739 KiB |
+| `ContextIndex.Engine.Chat` | answers from the index with citations; tools that run only after approval | `Engine` | a model behind `IChatModel`, an approval port | none | 184 KiB / 1.12 MiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 0.30.0 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 182 KiB / 7.26 MiB |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | a chat model on a server as `IChatModel`: OpenAI-compatible, or Ollama | `Chat` | a server with the model, its address and, if it needs one, an API key | none | 95 KiB / 1.22 MiB |
+| `ContextIndex.Engine.WebSearch` | web search through SearXNG, reads the best pages, marks the text untrusted | `Abstractions` | a SearXNG instance with the `json` format enabled | none | 119 KiB / 4.25 MiB |
+| `ContextIndex.Engine.Testing` | contract tests for your own store or run journal, an in-memory store, a scripted chat model, a virtual clock | `Engine`, `Chat` | an xunit.v3 test runner | none | 250 KiB / 2.25 MiB |
 <!-- at-a-glance:end -->
 
 ## In this repository now
@@ -81,7 +81,7 @@ without one). The first three run the contract suites of
 
 ## Pack sizes
 
-Sizes of the packages of `0.1.0-preview.6`, from `python3 scripts/pack-sizes.py artifacts/packages --write` (release step; they change
+Sizes of the packages built on 2026-12-27 from the sources at version `0.1.0-preview.7`, from `python3 scripts/pack-sizes.py artifacts/packages --write` (release step; they change
 with every version). "Package" is the compressed `.nupkg` of the engine package itself; the third-party dependencies are the compressed
 `.nupkg` files an application restores for all platforms, and an application publishes only the native files of its own platform
 (`natives.json` lists them). The engine packages bring no native file themselves.
@@ -89,23 +89,23 @@ with every version). "Package" is the compressed `.nupkg` of the engine package 
 <!-- pack-sizes:begin -->
 | Package | Package (compressed) | Third-party dependencies (compressed, all platforms) | Native files of the dependencies | Total | Whole closure (with the engine packages it needs) |
 |---|---|---|---|---|---|
-| `ContextIndex.Engine` | 402 KiB | none | 0 | 402 KiB | 917 KiB |
-| `ContextIndex.Engine.Abstractions` | 515 KiB | none | 0 | 515 KiB | 515 KiB |
-| `ContextIndex.Engine.Analyzers.Code` | 95 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.55 MiB |
-| `ContextIndex.Engine.Analyzers.Documents` | 91 KiB | 3.60 MiB | 0 | 3.68 MiB | 4.58 MiB |
-| `ContextIndex.Engine.Analyzers.Pdf` | 96 KiB | 15.94 MiB | 0 | 16.03 MiB | 16.53 MiB |
-| `ContextIndex.Engine.Chat` | 166 KiB | none | 0 | 166 KiB | 1.06 MiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | 153 KiB | 5.96 MiB | 0 | 6.11 MiB | 7.17 MiB |
-| `ContextIndex.Engine.Chat.OpenAICompatible` | 95 KiB | none | 0 | 95 KiB | 1.15 MiB |
-| `ContextIndex.Engine.Embeddings.Onnx` | 308 KiB | 998 KiB | 0 | 1.28 MiB | 1.78 MiB |
-| `ContextIndex.Engine.Hosting` | 72 KiB | none | 0 | 72 KiB | 1.08 MiB |
-| `ContextIndex.Engine.Models` | 146 KiB | none | 0 | 146 KiB | 661 KiB |
-| `ContextIndex.Engine.Scheduling` | 113 KiB | none | 0 | 113 KiB | 1.01 MiB |
-| `ContextIndex.Engine.Starter` | 61 KiB | 116.25 MiB | 288 | 116.31 MiB | 117.89 MiB |
-| `ContextIndex.Engine.Store.PostgreSql` | 187 KiB | 629 KiB | 0 | 816 KiB | 1.30 MiB |
-| `ContextIndex.Engine.Store.Sqlite` | 232 KiB | 27.15 MiB | 31 | 27.38 MiB | 28.27 MiB |
-| `ContextIndex.Engine.Testing` | 242 KiB | 902 KiB | 0 | 1.12 MiB | 2.18 MiB |
-| `ContextIndex.Engine.WebSearch` | 119 KiB | 3.60 MiB | 0 | 3.71 MiB | 4.22 MiB |
+| `ContextIndex.Engine` | 414 KiB | none | 0 | 414 KiB | 967 KiB |
+| `ContextIndex.Engine.Abstractions` | 552 KiB | none | 0 | 552 KiB | 552 KiB |
+| `ContextIndex.Engine.Analyzers.Code` | 95 KiB | 69.56 MiB | 257 | 69.66 MiB | 70.60 MiB |
+| `ContextIndex.Engine.Analyzers.Documents` | 91 KiB | 3.60 MiB | 0 | 3.68 MiB | 4.63 MiB |
+| `ContextIndex.Engine.Analyzers.Pdf` | 98 KiB | 15.94 MiB | 0 | 16.03 MiB | 16.57 MiB |
+| `ContextIndex.Engine.Chat` | 184 KiB | none | 0 | 184 KiB | 1.12 MiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | 182 KiB | 5.96 MiB | 0 | 6.14 MiB | 7.26 MiB |
+| `ContextIndex.Engine.Chat.OpenAICompatible` | 95 KiB | none | 0 | 95 KiB | 1.22 MiB |
+| `ContextIndex.Engine.Embeddings.Onnx` | 322 KiB | 998 KiB | 0 | 1.29 MiB | 1.83 MiB |
+| `ContextIndex.Engine.Hosting` | 72 KiB | none | 0 | 72 KiB | 1.13 MiB |
+| `ContextIndex.Engine.Models` | 186 KiB | none | 0 | 186 KiB | 739 KiB |
+| `ContextIndex.Engine.Scheduling` | 121 KiB | none | 0 | 121 KiB | 1.06 MiB |
+| `ContextIndex.Engine.Starter` | 61 KiB | 116.25 MiB | 288 | 116.31 MiB | 117.97 MiB |
+| `ContextIndex.Engine.Store.PostgreSql` | 192 KiB | 629 KiB | 0 | 821 KiB | 1.34 MiB |
+| `ContextIndex.Engine.Store.Sqlite` | 256 KiB | 27.15 MiB | 31 | 27.40 MiB | 28.35 MiB |
+| `ContextIndex.Engine.Testing` | 250 KiB | 902 KiB | 0 | 1.12 MiB | 2.25 MiB |
+| `ContextIndex.Engine.WebSearch` | 119 KiB | 3.60 MiB | 0 | 3.71 MiB | 4.25 MiB |
 <!-- pack-sizes:end -->
 
 Every package also contains its licence, `THIRD-PARTY-NOTICES.md`, an SPDX SBOM (`_manifest/spdx_2.3/manifest.spdx.json`) and `natives.json`,
@@ -1587,6 +1587,7 @@ GpuMemoryUsage usage = gpuMemory.GetUsage(gpu);      // EstimatedBytes, Availabl
   The memory of a DirectML adapter is known after its first session: until then `CheckGpuMemoryAsync` of the provider answers a budget in percent with
   `Fits` null. A budget in bytes works at once.
 - A model the application runs itself is counted with `GpuMemoryBudget.Reserve`.
+- To have chat models loaded and unloaded within the budget, give it to a [pool](#several-local-chat-models-at-once).
 
 ## Document analyzers
 
@@ -2146,6 +2147,17 @@ the passages in the prompt and what was left out. The model generates nothing, a
 with the turn. The number is the one of the token budget, the sum of the parts; the model can count a few tokens less for the whole and reports
 that in `ChatModelUsage`. A prompt that does not fit fails with `ChatPromptTooLong`, which names both numbers.
 
+**A prompt without the orchestrator.** An application with a loop of its own builds the messages with `ChatPromptBuilder`: the profile, the kinds of
+sources, and for each prompt the question with its sources, and when wanted passages, earlier turns, sections, tools and images (`ChatPromptInput`).
+`ChatOrchestrator` uses the same builder, so everything above holds: order, token budget, neutralised text and random ends. The builder asks no port
+and starts no generation. Whether the model reads images or supports the language, the application checks itself.
+
+```csharp
+var builder = new ChatPromptBuilder(profile, [rows]);
+ChatBuiltPrompt prompt = builder.Build(model, new ChatPromptInput(question) { Sources = [new ChatSourceEntry(rows, "3 rows")] });
+var request = new ChatModelRequest(prompt.Messages);                 // prompt.Size: the tokens, the ids of the sources, what was left out
+```
+
 **Tool calls.** One call goes through these steps; whatever fails, the model gets a short note instead of a result.
 
 1. The tool must be registered and the arguments must match its JSON schema. A schema with a keyword the engine cannot check is refused when
@@ -2251,6 +2263,8 @@ first answer loads the weights. Answers share them; each has its own context, on
 `IdleUnloadDelay` after the last answer, or with `UnloadAsync`, the weights are released. `Status` says whether the model is loaded. `LoadAsync` loads
 the weights before the first answer needs them, and `LlamaCppModelOptions.LoadProgress` receives the share that is loaded, also when an answer starts
 the load.
+
+Several models at once: [a pool](#several-local-chat-models-at-once).
 
 **A budget per token.** `LlamaCppModelOptions.BeforeToken` is called before every token with the tokens and the time the answer has used. `false` ends
 the answer as its maximum would; what came so far stays, and the usage is reported. It may also wait, to slow an answer down or to pause it:
@@ -2381,6 +2395,40 @@ does not change, and answers to text go on.
   or one llama.cpp does not know. `LlamaCppChatModel.UsesFallbackChatTemplate` says so; such a model supports neither tools nor reasoning.
 - **The log of llama.cpp.** `LlamaCppNativeLibrary.ReceiveLog` passes it on for diagnostics. It can contain the path of the model.
   With `ConfigureNativeLibrary = false` it has no effect: the application then configures the log of LLamaSharp itself.
+
+### Several local chat models at once
+
+`LlamaCppModelPool` keeps several models in memory, also several copies of one, and unloads the ones used longest ago when another one needs the GPU
+memory. Each `LlamaCppPooledModel` is an `IChatModel` for a `ChatOrchestrator`.
+
+```csharp
+var gpuMemory = new GpuMemoryBudget();
+gpuMemory.SetMaxPercent(gpu.Id, 80);                                          // optional; without it all memory of the GPU counts
+
+await using var pool = new LlamaCppModelPool(gpuMemory);
+LlamaCppPooledModel small = await pool.AddAsync(new LlamaCppPooledModelOptions(smallOptions) { Replicas = 2 });
+LlamaCppPooledModel large = await pool.AddAsync(new LlamaCppPooledModelOptions(largeOptions) { MaxGpuMemoryBytes = 8L << 30 });
+
+await small.LoadAsync();                                                      // optional: the first answer loads it otherwise
+IReadOnlyList<LlamaCppModelStatus> replicas = small.Replicas;                 // loaded or not, on which GPU
+```
+
+| Question | Answer |
+|---|---|
+| Which replica answers | the loaded one with the fewest answers. When all loaded ones generate `MaxParallelGenerations` answers, another replica is loaded; without room for it, or with all `Replicas` loaded, the answer waits for its turn |
+| Which GPU | the one of `GpuId` or `GpuIndex`. Without a choice, the first one with room ([`ComputePlacements.Place`](#listing-devices-and-choosing-one-for-a-model)), discrete before integrated, and one without a replica of the same model before others |
+| How much memory a model may take | `MaxGpuMemoryBytes` for each replica: only as many layers as fit run on the GPU, `Status.Warning` has `ChatGpuLimited` |
+| When weights leave | `IdleUnloadDelay` after the last answer of the replica, or earlier when another model needs the memory: the idle replica used longest ago first (`ModelUnloaded` with the reason `Evicted`). Weights an answer uses never leave |
+| No room, because others are answering | the answer waits until enough is idle; its token cancels the wait |
+| No room at all | nobody is unloaded; the answer fails with `ChatModelOutOfMemory`, or the model runs elsewhere with `GpuFallback` |
+
+- The sizes are the estimates of the [GPU memory budget](#a-gpu-memory-budget-for-several-models). Models outside the pool that count in the same
+  budget take room, but the pool cannot unload them.
+- Replicas are for several GPUs. On one GPU, `MaxParallelGenerations` gives more answers at once with one copy of the weights.
+- Do not ask one model inside the loop over an answer of another one unless both fit: the inner answer would wait for the outer one. A model that
+  answers without a pause is never idle, and others wait for its memory as long.
+- Models on the processor are not counted and leave only after their idle time.
+- Every replica reads the vocabulary of the file when the model is added.
 
 ## Chat models on a server
 
@@ -3205,7 +3253,7 @@ id, a computer name as lease holder) gives the engine opaque ids, or maps them i
 | `EngineBuilder.UseEvents`, `IndexBuilder.UseEvents`, `IndexRunnerOptions.Events` | `StageMeasured` per stage of a run, then one `IndexRunFinished` (run id, state, wall time, `RunCounts`, reason code); `StageMeasured` per search; `RebuildRequired`, `StoreUpgraded`, `IndexReset`, `StoreFeatureUnavailable`, `IndexingElsewhere`, `RebuildProgress`, `IndexSwapped` |
 | `OnnxEmbeddingOptions.Events` | `ModelLoadMeasured` per load of the embedding model (outcome, duration, devices, GPU or not, error code) and `ModelUnloaded` (idle, requested, also by a budget that changes the devices, disposed, device lost). The devices of a pool count as one load. `EmbeddingLibraryChecked` before a provider library is loaded for a device (kind of the device, telemetry of the library) |
 | `EmbeddingDispatcherOptions.Events`; `CollectionEmbedderOptions.Events` with a scheduler, so also the events of the engine | `EmbeddingDeviceMeasured` per device and run (passages, tokens, busy time, state) and `EmbeddingSchedulerIssue` |
-| `LlamaCppModelOptions.Events` | the same two for the weights of a chat model (`ModelKind.Chat`) |
+| `LlamaCppModelOptions.Events` | the same two for the weights of a chat model (`ModelKind.Chat`); in a pool, `ModelUnloaded` also has the reason evicted |
 | `PdfAnalyzerOptions.Events` | `PdfHelperStarted` (time until ready) and `PdfHelperEnded` (reason, documents read, lifetime) for every helper process |
 | `ModelInstallerOptions.Events` | `ModelInstallFinished` |
 | `ChatOptions.Events` | `ChatTurnMeasured` |

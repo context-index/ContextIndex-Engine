@@ -20,6 +20,7 @@ public sealed class ChatOrchestrator
 
     private readonly IChatModel _model;
     private readonly ChatOptions _options;
+    private readonly ChatPromptBuilder _prompts;
     private readonly CitationReader _citations;
 
     /// <summary>Creates an orchestrator. Tools without <see cref="ChatOptions.Approval"/> are refused.</summary>
@@ -33,8 +34,8 @@ public sealed class ChatOrchestrator
             throw new ArgumentException("Tools need an approval port.", nameof(options));
         }
         var limits = _options.Limits;
-        if (limits.MaxOutputTokens <= 0 || limits.MaxHistoryTurns < 0 || limits.HistoryShare is not (>= 0 and <= 1) || limits.MaxToolRounds < 0
-            || limits.MaxToolCallsPerRound <= 0 || limits.MaxToolResultTokens <= 0 || limits.MaxToolArgumentLength <= 0
+        if (!limits.IsValidForPrompt || limits.MaxHistoryTurns < 0 || limits.MaxToolRounds < 0
+            || limits.MaxToolCallsPerRound <= 0 || limits.MaxToolArgumentLength <= 0
             || limits.ApprovalTimeout <= TimeSpan.Zero || limits.ToolTimeout <= TimeSpan.Zero || limits.MaxImages < 0)
         {
             throw new ArgumentException("A limit is out of range.", nameof(options));
@@ -44,12 +45,7 @@ public sealed class ChatOrchestrator
             throw new ArgumentException(
                 "A sampling value is out of range, or top-p, top-k or min-p is set with a temperature of 0, where nothing is drawn.", nameof(options));
         }
-        var prompts = _options.Prompts;
-        if (!IsPrefix(prompts.PassageIdPrefix) || !IsPrefix(prompts.ToolResultIdPrefix) || prompts.PassageIdPrefix == prompts.ToolResultIdPrefix)
-        {
-            throw new ArgumentException("The id prefixes have 1 to 4 upper-case letters and differ.", nameof(options));
-        }
-        if (_options.ReplyLanguage is { } language && !IsLanguage(language))
+        if (_options.ReplyLanguage is { } language && !ChatPromptBuilder.IsLanguage(language))
         {
             throw new ArgumentException("The reply language is neither a language tag nor an English language name.", nameof(options));
         }
@@ -57,21 +53,16 @@ public sealed class ChatOrchestrator
         {
             throw new ArgumentException("The citation formatter is missing.", nameof(options));
         }
-        if (_options.SourceKinds is null || _options.SourceKinds.Any(kind => kind is null))
+        if (_options.SourceKinds is null)
         {
-            throw new ArgumentException("A source kind is missing.", nameof(options));
+            throw new ArgumentException("The source kinds are missing.", nameof(options));
         }
-        string[] prefixes = [prompts.PassageIdPrefix, prompts.ToolResultIdPrefix, .. _options.SourceKinds.Select(kind => kind.IdPrefix)];
-        if (prefixes.Distinct(StringComparer.Ordinal).Count() != prefixes.Length
-            || _options.SourceKinds.Select(kind => kind.Type).Distinct(StringComparer.Ordinal).Count() != _options.SourceKinds.Count)
-        {
-            throw new ArgumentException("The id prefixes and the types of the source kinds differ from each other and from the engine's.", nameof(options));
-        }
+        _prompts = new ChatPromptBuilder(_options.Prompts, _options.SourceKinds) { CitationFormatter = _options.CitationFormatter };
         if (_options.Sources is not null && _options.SourceKinds.Count == 0)
         {
             throw new ArgumentException("Sources of the application need their kinds.", nameof(options));
         }
-        _citations = new CitationReader(prefixes);
+        _citations = _prompts.Citations;
     }
 
     /// <summary>
@@ -108,11 +99,7 @@ public sealed class ChatOrchestrator
     {
         Check(request);
         var (prompt, _, _, _) = await PrepareAsync(request, new TurnMeter(_options.TimeProvider, _model), cancellationToken);
-        return new ChatPromptSize(prompt.Tokens, prompt.Budget)
-        {
-            Sources = prompt.Sources, OmittedSources = prompt.OmittedSources, OmittedTurns = prompt.OmittedTurns,
-            ApplicationSources = prompt.ApplicationSources, OmittedApplicationSources = prompt.OmittedApplicationSources,
-        };
+        return prompt.Size;
     }
 
     private void Check(ChatTurnRequest request)
@@ -135,16 +122,11 @@ public sealed class ChatOrchestrator
             throw new ArgumentException("A conversation needs a conversation store.", nameof(request));
         }
         // The name goes into the rules of the prompt.
-        if (request.ReplyLanguage is { } language && !IsLanguage(language))
+        if (request.ReplyLanguage is { } language && !ChatPromptBuilder.IsLanguage(language))
         {
             throw new ArgumentException("The reply language is neither a language tag nor an English language name.", nameof(request));
         }
     }
-
-    private static bool IsPrefix(string prefix) => prefix.Length is > 0 and <= 4 && prefix.All(char.IsAsciiLetterUpper);
-
-    private static bool IsLanguage(string language) =>
-        LanguageTags.IsTag(language) || (language.Length is > 0 and <= 50 && language.All(c => char.IsAsciiLetter(c) || c is ' ' or '-' or '(' or ')'));
 
     /// <summary>Refuses a turn whose answer would have to be in a language the model does not support.</summary>
     private void CheckReplyLanguage(ChatTurnRequest request)
@@ -222,16 +204,21 @@ public sealed class ChatOrchestrator
         IReadOnlyList<ChatToolDefinition> tools =
             request.AllowTools && _model.Info.SupportsTools && limits.MaxToolRounds > 0 ? [.. _options.Tools?.Definitions ?? []] : [];
         IReadOnlyList<ChatPromptSection> sections = _options.PromptSections is { } provider
-            ? await provider.GetSectionsAsync(request, cancellationToken) ?? []
+            ? [.. (await provider.GetSectionsAsync(request, cancellationToken) ?? []).Where(section => section is not null)]
             : [];
         ChatSourceEntry[] entries = _options.Sources is { } sources
             ? [.. (await sources.GetSourcesAsync(request, cancellationToken) ?? []).Where(entry => entry is not null)]
             : [];
-        if (entries.Any(entry => !_options.SourceKinds.Contains(entry.Kind) || entry.Text is null))
+        if (!entries.All(_prompts.Accepts))
         {
             throw new InvalidOperationException("A source of the application has no text or a kind that is not registered.");
         }
-        return (new ChatPrompt(_model, _options, _citations, request, retrieved?.Passages, history, tools, sections, entries), retrieved, tools, history.Count > 0);
+        var prompt = _prompts.Create(_model, new ChatPromptInput(request.Question)
+        {
+            Sources = entries, Passages = retrieved?.Passages, History = history, Sections = sections, Tools = tools,
+            Attachments = request.Attachments, ReplyLanguage = request.ReplyLanguage ?? _options.ReplyLanguage, Limits = limits,
+        });
+        return (prompt, retrieved, tools, history.Count > 0);
     }
 
     private async IAsyncEnumerable<ChatEvent> RunAsync(
