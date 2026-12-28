@@ -311,11 +311,12 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
 
     private static long LogLength(string path) => new FileInfo(path + "-wal") is { Exists: true } log ? log.Length : 0;
 
-    /// <summary>Retries a trivial open for up to 2 s: on Windows a just-killed process's file handle can still be held by the
-    /// OS for a moment after <c>WaitForExitAsync</c> returns, and the first open after that sees SQLite error 10 (disk I/O).</summary>
+    /// <summary>Retries a trivial open for up to 15 s: on Windows a just-killed process's file handle can still be held by
+    /// the OS for a moment after <c>WaitForExitAsync</c> returns, and the first open after that sees SQLite error 10 (disk
+    /// I/O). A short window was not enough on windows-11-arm, a slower runner than windows-latest.</summary>
     private static async Task WaitUntilOpenableAsync(string path, CancellationToken cancellationToken)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(2);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
         while (true)
         {
             try
