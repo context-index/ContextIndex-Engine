@@ -33,7 +33,7 @@
     <!-- Tests -->
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
     <PackageVersion Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <!-- The test app that is packed as a Velopack app (scripts/test-packaged-pdf-helper.sh, which installs vpk of the same version) -->
