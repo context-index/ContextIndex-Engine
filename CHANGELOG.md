@@ -8,12 +8,164 @@ All packages share one version. An index of an earlier version of a store is upg
 indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine format is listed under "Index rebuild required": the store reports
 `RebuildRequired`.
 
+## 0.1.0-preview.9 (2026-12-28)
+
+New public API, no change of existing signatures. No index is built again.
+
+### Changes
+
+- New package `ContextIndex.Engine.Natives.Sdk`: an MSBuild SDK that delivers the choice of native files (ONNX Runtime, llama.cpp)
+  through NuGet, so a pure-NuGet consumer can add the `PackageReference`s it needs without a separate props-file step.
+- Chat.LlamaCpp: `LlamaCppModelPool` keeps several models and replicas within the GPU memory budget, can mark models, fail instead
+  of wait, show its replicas and evictions, and has limits and a test seam. A check runs before every load; limits can change while
+  the pool runs; a request can ask for fewer layers. Disposing a model now ends its answers at their very next step, even while a
+  callback is holding up the cancellation (a real race: a step already queued when disposal starts could otherwise still complete).
+- Chat: `ChatPromptBuilder` builds the messages of a prompt without the orchestrator, takes SQL questions, a trusted text after the
+  question written as a tool response, its own source ids, and no token limit on request. Thinking is now a capability of every
+  chat model, local or on a server.
+- Models: vision model entries (a model and a projector file), sampling values, texts and a recommendation in the chat catalog, a
+  rough memory estimate, and adopting from a read-only models folder (an unreadable folder is skipped instead of failing the list).
+- Stores: `IndexStoreBase.ListCollectionsAsync` lists the collections that have documents or a graph, and
+  `IndexStoreBase.PruneModelEmbeddingsAsync` removes the vectors of one model from one collection, both also behind
+  `ValueProtectingIndexStore`; no schema change. New store features `CollectionList` and `CollectionEmbeddingPrune`, NotSupported by
+  default.
+- PostgreSQL: signed editions of an index, and a role that can only read one.
+- SQLite: signed editions verify and open the same bytes, and refuse a rollback; store upgrades document their cost, and cancelling
+  or killing one is proven safe.
+- Devices: one list of compute devices for embeddings and chat, with a placement for a model.
+- A timing flake fixed: the reader thread must be `LongRunning` too, like the writers, or a constrained runner can starve it of any
+  time slice.
+
 ## 0.1.0-preview.8 (2026-12-26)
 
 New public API, no change of existing signatures. No index is built again.
 
 ### Changes
 
+- Stores: `IndexStoreBase.ListCollectionsAsync` lists the collections that have documents or a graph, and
+  `IndexStoreBase.PruneModelEmbeddingsAsync` removes the vectors of one model from one collection. The SQLite and PostgreSQL stores have both,
+  also behind `ValueProtectingIndexStore`; no schema change. New store features `CollectionList` and `CollectionEmbeddingPrune`, NotSupported
+  by default: a store of your own adds them by overriding `ListCollectionsCoreAsync` and `PruneModelEmbeddingsCoreAsync`. A switch over
+  `StoreFeature` that names every value needs the two new ones.
+- `ModelInstaller.ListModelsAsync` leaves out a model whose record cannot be read (no access, or in use) instead of failing the whole list
+  with `ModelFolderAccessFailed`.
+- `IndexRunReporter.Recount` sets the done units of a stage, also to a lower number, for applications that count a stage again. `Advance` still
+  only counts up, and the rate still comes from it.
+- `PromptText.NeutralizeSql` also defuses a source element with unquoted attributes or without `>`, role tags with spaces or not closed at the
+  beginning of a line, string or comment, and `[inst]` in any case and with spaces (also a quoted SQL name `[inst]`).
+- `LlamaCppChatModel.DisposeAsync` and `LlamaCppModelPool.DisposeAsync`: a running answer ends with `ObjectDisposedException` at its next step.
+  Under load it could go on, even to its normal end, until the cancellation had reached it on another thread.
+- New `OnnxEmbeddingSession.ApplyVectorPolicyAsync` overload that compares the device with the application's own `EmbeddingProbeRecord`.
+- New package `ContextIndex.Engine.Natives.Sdk`, an MSBuild SDK (no code, no dependency): the way an application that has only NuGet packages gets the choice of
+  native files described in the next entry. It names the SDK in its project file (`<Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="..." />`, or once in
+  `global.json` under `msbuild-sdks`) and sets `ContextIndexOnnx` and `ContextIndexLlama`; the SDK adds the ONNX Runtime and llama.cpp packages of that choice for the
+  platform and publishes only that platform's files. The reason for an SDK: a `build/<id>.props` of a normal package cannot add a `PackageReference`, because
+  NuGet restore does not import the build files of the packages it restores (tested with `build`, `buildTransitive` and a second restore: none of the added
+  packages reached `project.assets.json`); an SDK is resolved before the project is evaluated, so its references are restored (tested). The SDK packs the same file
+  as the repository, `build/ContextIndex.Engine.Natives.props`, which stays importable by path for an application with the repository. `scripts/test-natives-props.py`
+  now publishes both ways and compares them with the choice written by hand (all rows equal); `check-packages.py` and `test-install.py` know SDK packages.
+  See `docs/PACKAGES.md` ("Native files: choosing them for a platform") for the instructions.
+- `build/ContextIndex.Engine.Natives.props`: the choice of the native ONNX Runtime and llama.cpp files for a platform, written once. An application sets
+  `ContextIndexOnnx` (Cpu, DirectML, Cuda) and `ContextIndexLlama` (Cpu, Vulkan, Cuda12, Cuda13) and imports the file instead of keeping its own conditions on
+  `RuntimeIdentifier`; only the files of the one platform are published. No package and no API changes; see `docs/PACKAGES.md` ("Native files: choosing them
+  for a platform") and `scripts/test-natives-props.py`.
+- A vision model is one catalog entry with a `model` and a `projector` file (`ModelFileRoles`), each with its own SHA-256 and size. It is installed, checked,
+  repaired and removed as one model, and `ModelManifest.EstimateChatMemory` counts the projector. No new public member; `VisionModelTests` pins the behaviour.
+- Which card holds a model, the same answer for every part of an application (`ContextIndex.Engine.Chat.LlamaCpp`):
+  `LlamaCppGpus.Choose(estimatedBytes)` returns the card, its llama.cpp device name and its free memory, or null; a discrete card is taken before
+  an integrated one. `LlamaCppGpus.DeviceName` and `ChatMemoryRules.MemoryOf` (`Abstractions`) are public, `GpuAdapter.FreeMemoryBytes` is new.
+  `LlamaCppNativeLibrary.StartProcessorBuild` and `StartGpuBuild` load the build of llama.cpp by name. `LlamaCppGpuGuard`
+  (`LlamaCppModelOptions.GpuGuard`) remembers across restarts a card on which the start of a model did not end well.
+- Behaviour: the memory of an integrated GPU is now its own part and its shared part together (before: the shared part alone). Limits in percent,
+  `GpuMemoryBudget`, `ChatModelMemory.FitsOn` and `ComputeDevice.MemoryBytes` count it that way, so they allow a little more on such a GPU where
+  Windows states a part set aside for it.
+- Thinking as a capability of every chat model, local or on a server (`ContextIndex.Engine.Chat` and both packages with chat models).
+  `ChatModelInfo.CanSwitchReasoning` says whether to offer a "Think" button, `AlwaysReasons` that a model has no choice;
+  `ChatTurnRequest.Thinking` and `ChatOptions.Thinking` are the switch of a turn; `ChatAnswer.Reasoning` and `ReasoningTime` have the reasoning beside
+  the text; `ChatLimits.MaxReasoningTokens` (2,048) gives a turn with thinking turned on tokens of its own.
+- `ChatServerModels.ListAsync` and `DescribeAsync` (`ContextIndex.Engine.Chat.OpenAICompatible`) list the models of a server and tell whether they can
+  think, and `OpenAICompatibleChatModel.OpenAsync` and `OllamaChatModel.OpenAsync` create a model that knows it.
+  `OpenAICompatibleChatOptions.ReasoningSwitch` chooses how the switch is sent: `reasoning_effort` (as before), `chat_template_kwargs`, or
+  `/think` and `/no_think`. `ChatServerOptions.HttpHandler` takes an `HttpMessageHandler` for tests.
+- `LlamaCppChatModel` with `ChatModelRequest.Thinking` true now opens the reasoning block in the prompt; before, true and null were the same. Models whose
+  template has no switch (DeepSeek-R1) have `AlwaysReasons`; false still ends their reasoning. Granite 3.3 no longer counts as a reasoning model: it
+  reasons only when its system prompt asks for it, so `Thinking` true had no effect and is refused now.
+- The catalog of chat models says more (`ContextIndex.Engine.Models`): `ChatModelFacts.Sampling` and `ThinkingSampling` are the recommended
+  temperature, top-p, top-k, min-p and repeat penalty (`SamplingFor`, `ChatModelSampling.OverriddenBy` for the host's own values),
+  `ModelManifest.Texts` has description, notes and supported languages in English, Arabic, German and Turkish (`TextsFor`), and
+  `ModelManifest.Recommended` marks the first choice. The four built-in chat models have them.
+- **Behaviour:** `ModelManifest.EstimateChatMemory` no longer returns null for a chat model in a GGUF file whose facts are incomplete: it
+  assumes rather large values and sets `ChatModelMemory.UsesAssumedValues`. A host that took null for "not known" reads that property.
+- The documentation of `EstimateChatMemory` says that it counts `parallelAnswers` sequences, by default one.
+- `EmbeddingTokenizer.IdsDifferFromPreview4(path)` (`ContextIndex.Engine.Embeddings.Onnx`) says per `tokenizer.json` whether
+  `EmbeddingTokenizerIds.Reference` and `Preview4` can give other ids for it. An application that stored vectors of models outside its catalog embeds
+  again, or keeps `Preview4`, only for the models where it is true. It is not part of `VectorSpace.Id`: that would change the id of every model.
+  `docs/PACKAGES.md`, "Token ids of older versions".
+- Several local chat models at once (`ContextIndex.Engine.Chat.LlamaCpp`): `LlamaCppModelPool` keeps the models added to it in GPU memory within a
+  `GpuMemoryBudget`, with replicas of one model and a memory budget for each (`LlamaCppPooledModelOptions`). It chooses the GPU of each replica,
+  loads on demand and unloads the idle weights used longest ago when another model needs the memory; `ModelUnloaded` then has the new reason
+  `ModelUnloadReason.Evicted`. `LlamaCppChatModel` alone works as before.
+- `LlamaCppModelPool` gets control for hosts: `LlamaCppPooledModelOptions.Keep` (also `LlamaCppPooledModel.Keep`) marks a model the pool never
+  evicts for another one, and a load that only kept models block fails with `ChatModelOutOfMemory` instead of waiting; `WaitForRoom = false`
+  fails at once instead of waiting for answers to end. `LlamaCppChatModel.SetIdleUnloadDelayAsync` and the same on `LlamaCppPooledModel`
+  change `IdleUnloadDelay` while the weights are loaded. `LlamaCppPooledModel.UsesFallbackChatTemplate`, `ReplicaInfos` (card, counted GPU
+  memory, file size), `LlamaCppModelPool.Models`, `LoadedBytes`, the event `Evicted` (`LlamaCppEviction`: model, replica, card, memory, and the
+  model that needed the room) and `LlamaCppPoolLimits` (`MaxModels`, `MaxLoadedBytes`) show and bound what the pool holds.
+  `LlamaCppTestRuntime.CreatePool` runs a pool without a model file, a native library or a graphics processor.
+- `ChatPromptInput` gets `ContainsSql` (the question and earlier turns are neutralised with `PromptText.NeutralizeSql`), `SourcesAfterQuestion`
+  (the application's sources stand behind the question) and `EnforceTokenLimit` (false: nothing is left out and nothing fails, the host budgets
+  the context). `ChatSourceEntry` gets `Id` (an id of the host: the prefix of its kind and a number) and `ContainsSql` (per source). Source
+  kinds may share an id prefix and are then numbered together. The defaults keep every prompt as it was.
+- More host control of `LlamaCppModelPool` (`ContextIndex.Engine.Chat.LlamaCpp`). `LlamaCppModelOptions.BeforeLoad` is awaited before every
+  load of the weights, also the one after an idle unload, so that a host can check the file; when it throws, nothing is loaded.
+  `LlamaCppModelPool.SetLimitsAsync` changes `Limits` while the pool runs. `LlamaCppPooledModelOptions.GpuShortage` (also
+  `LlamaCppPooledModel.GpuShortage`) chooses between unloading idle models and running with fewer GPU layers (`FewerLayers`), and
+  `LlamaCppModelPool.FreeGpuMemory` states what is free on a card. `LlamaCppReplicaInfo.RamBytes`.
+- **Behaviour of the pool limits** (new in this version): `MaxModels` counts the models with weights in memory, and one more unloads the idle
+  model used longest ago instead of `AddAsync` refusing it. `MaxLoadedBytes` and `LoadedBytes` count the memory of the computer only, without
+  the weights on a graphics processor with memory of its own. A model in several files counts all of them.
+- `ChatPromptInput.QuestionSuffix` (`ContextIndex.Engine.Chat`) is a trusted text at the end of the user message, counted in the token limit.
+  `ChatSourceKind.AsToolResponse` writes the sources of a kind as `<tool_response>` text after the question, with the new rule
+  `ChatPromptProfile.ToolResponseRule`. Prompts without them stay as they were.
+- `ChatPromptBuilder` (`ContextIndex.Engine.Chat`) builds the messages of a prompt from a profile, source kinds and sources without a
+  `ChatOrchestrator`, which now uses it itself. Its prompts are unchanged.
+- `ModelInstaller.ListUnrecordedModelsAsync` leaves out a model folder it cannot read (no access, or in use) instead of failing the whole list
+  with `ModelFolderAccessFailed`.
+- `ModelInstaller.AdoptInPlaceAsync` works when the models folder has no write access, and writes no lock file into it any more: the lock of a
+  reference is `<id>.lock` in `ModelInstallerOptions.ReferencesFolder`. `RemoveAsync` of a reference and `OpenAsync` work there too.
+- A model file that is no GGUF file at all is refused with the new code `ModelFileNotGguf` ("The model file {File} is not a valid GGUF
+  file.") instead of `ModelFileCorrupt`, which said that its size or checksum was wrong: by `OpenModelAsync` and `AdoptInPlaceAsync` for a
+  `.gguf` file that does not start as one, and by an installation for a new file with the described size and checksum whose header cannot be
+  read. A host that handles `ModelFileCorrupt` should handle the new code the same way.
+- `RunProposal` (`ContextIndex.Engine.Scheduling`) says why and since when a run is wanted: `DueSince`, `LastDueAt`, `DueStamp`, and what
+  was completed: `CompletedStamp`, `CompletedRunStartedAt`. So a host can see that a startup run proposed after a requested run may have
+  nothing left to do.
+- A signed edition of a PostgreSQL index: `CollectionCopy.CopyAsync` (`ContextIndex.Engine`) copies collections from one store into another
+  with their passages, vectors, facts, graphs and engine meta data, and `tools/ContextIndex.Engine.EditionTool` has `export-postgres`.
+  The grants for a PostgreSQL role that can only read an index are in `docs/PACKAGES.md`, "PostgreSQL store".
+- Store upgrades: measured time, memory and disk space for indexes of about 1 GB, and what cancelling an upgrade or ending its process does, in
+  `docs/design/STORE-MIGRATION-POLICY.md`, with tests that cancel and kill running upgrades. No change of behaviour.
+- A signed edition names its embedding models: `EditionManifest.EmbeddingModels` has each name the vectors are stored under, its length, the
+  number of vectors and its collections; `EditionEmbeddingModel.Space` reads a `VectorSpace.Id` back into model and revision (new
+  `VectorSpace.TryParse`).
+- A signed edition has SHA-256 and size of each of its parts (`EditionManifest.Parts`, `EditionPartRoles`: schema, metadata, documents, keyword
+  index, vectors, graph, statistics, facts). The verifier compares them and names what differs (`EditionVerification.ChangedParts`); it also
+  returns SHA-256 and length of the manifest. The existing hashes stay.
+- Editions signed earlier are read as before; the two new manifest members are then null. The other direction does not work: an earlier version
+  reports an edition signed by this one as `SignatureInvalid`, because it refuses a manifest with members it does not know. Update the readers
+  before the publisher.
+- Verify and open a signed edition in one step (`ContextIndex.Engine.Store.Sqlite`): `EditionVerifier.VerifyAndHoldAsync` opens the file once,
+  checks it and keeps it for `new SqliteIndexStore(edition)`, which serves exactly the checked bytes. `VerifyAsync` followed by an open by path
+  left a gap in which the file could be exchanged.
+- A store that opens a file checks the seal again on the open connection, so a file exchanged between the two is refused before anything is
+  written to it.
+- Anti-rollback for signed editions: `EditionHistory` records in a store of the host when the newest accepted edition of an identity was signed
+  (`EditionManifest.CreatedAt`) and refuses an older one unless a downgrade is allowed. The format of editions is unchanged.
+- Search over several stores (`ContextIndex.Engine`): `StoreSetSearchResult.VectorModels` names the embedding models whose vector hits took
+  part. Hits of one model are merged by score; with several models each is ranked by itself, so their `VectorScore` values are not comparable.
+- Devices and placement (`ContextIndex.Engine.Abstractions`): `ComputeDevice`, `ComputePlacements.Merge` and `Place` give one list of the
+  processor and the GPUs and say where a model of a given size fits, with the limits and the GPU memory budget. The devices come from
+  `ExecutionProviders.ListComputeDevices` and `LlamaCppGpus.ListComputeDevices`; how the loaders choose is unchanged.
 - Models copied by hand (`ContextIndex.Engine.Models`): `ModelInstaller.ListUnrecordedModelsAsync` finds folders with GGUF or ONNX files and no
   record, `VerifyAsync` returns the SHA-256 of every file and compares it with the catalog or the record, and `IdentifyFileAsync` says which
   catalog file a loose file is. Folders and record ids that differ from the model id only in capitals are found, also by `FolderModelSource`.

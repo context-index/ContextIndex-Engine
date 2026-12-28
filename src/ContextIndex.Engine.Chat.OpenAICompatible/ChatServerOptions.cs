@@ -49,8 +49,17 @@ public abstract record ChatServerOptions
     /// <summary>The model was trained to call tools (<see cref="ChatModelInfo.SupportsTools"/>).</summary>
     public bool SupportsTools { get; init; }
 
-    /// <summary>The reasoning of the model can be turned on and off (<see cref="ChatModelInfo.SupportsReasoning"/>).</summary>
+    /// <summary>
+    /// The model can reason (<see cref="ChatModelInfo.SupportsReasoning"/>), and unless <see cref="AlwaysReasons"/> is set too, its reasoning can
+    /// be turned on and off. <c>OpenAsync</c> of the model asks the server for both.
+    /// </summary>
     public bool SupportsReasoning { get; init; }
+
+    /// <summary>
+    /// The model reasons before every answer (<see cref="ChatModelInfo.AlwaysReasons"/>): <see cref="ChatModelRequest.Thinking"/> false is
+    /// refused, because the server would ignore it or refuse the request. It includes <see cref="SupportsReasoning"/>.
+    /// </summary>
+    public bool AlwaysReasons { get; init; }
 
     /// <summary>The model reads images (<see cref="ChatModelInfo.SupportsImages"/>).</summary>
     public bool SupportsImages { get; init; }
@@ -69,6 +78,13 @@ public abstract record ChatServerOptions
     /// for most texts, so less of the context window is used.
     /// </summary>
     public Func<string, int>? TokenCounter { get; init; }
+
+    /// <summary>
+    /// Sends the requests in place of the package's own handler, for the tests of an application. <b>The checks of the address are then those of
+    /// this handler</b>: <see cref="AllowInternalAddress"/>, the rule that a public server needs https, <see cref="ConnectTimeout"/> and the rules
+    /// about redirects and proxies are applied by the own handler only. It is not disposed with the model. Null: the own handler.
+    /// </summary>
+    public HttpMessageHandler? HttpHandler { get; init; }
 
     /// <summary>The time to open a connection.</summary>
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(15);
@@ -136,7 +152,8 @@ public abstract record ChatServerOptions
     internal ChatModelInfo ToInfo() => new(ContextTokens)
     {
         SupportsTools = SupportsTools,
-        SupportsReasoning = SupportsReasoning,
+        SupportsReasoning = SupportsReasoning || AlwaysReasons,
+        AlwaysReasons = AlwaysReasons,
         SupportsImages = SupportsImages,
         ImageTokens = SupportsImages ? ImageTokens : 0,
         SupportedReplyLanguages = SupportedReplyLanguages?.ToArray(),
@@ -144,6 +161,27 @@ public abstract record ChatServerOptions
         ToolPromptTokens = SupportsTools ? 256 : 0,
         ToolOverheadTokens = SupportsTools ? 32 : 0,
     };
+}
+
+/// <summary>How a request tells an OpenAI-compatible server to reason or not (<see cref="ChatModelRequest.Thinking"/>).</summary>
+public enum ReasoningSwitchFormat
+{
+    /// <summary>
+    /// <c>reasoning_effort</c>, <c>medium</c> or <c>none</c>: OpenAI and other providers, and current versions of vLLM and of the server of llama.cpp.
+    /// </summary>
+    Effort,
+
+    /// <summary>
+    /// <c>chat_template_kwargs</c> with <c>enable_thinking</c> and <c>thinking</c>, the variables of the chat templates: vLLM, SGLang and the server
+    /// of llama.cpp, also older versions. It also turns reasoning on where the server was started with it off. Providers can refuse the field.
+    /// </summary>
+    ChatTemplate,
+
+    /// <summary>
+    /// <c>/think</c> or <c>/no_think</c> at the end of the last user message, as Qwen 3 was trained for: for a server that knows no field. Other models
+    /// read it as a part of the question.
+    /// </summary>
+    Prompt,
 }
 
 /// <summary>A model behind the OpenAI-compatible interface.</summary>
@@ -171,6 +209,21 @@ public sealed record OpenAICompatibleChatOptions(Uri BaseUrl, string Model, int 
     /// field; the engine then counts by itself.
     /// </summary>
     public bool RequestUsage { get; init; } = true;
+
+    /// <summary>
+    /// How <see cref="ChatModelRequest.Thinking"/> is sent, for a model whose reasoning can be turned on and off.
+    /// <see cref="OpenAICompatibleChatModel.OpenAsync(OpenAICompatibleChatOptions, CancellationToken)"/> chooses it when it recognizes the server.
+    /// </summary>
+    public ReasoningSwitchFormat ReasoningSwitch { get; init; }
+
+    internal override void Validate()
+    {
+        base.Validate();
+        if (!Enum.IsDefined(ReasoningSwitch))
+        {
+            throw new ArgumentOutOfRangeException(nameof(ReasoningSwitch));
+        }
+    }
 }
 
 /// <summary>A model of an Ollama server.</summary>

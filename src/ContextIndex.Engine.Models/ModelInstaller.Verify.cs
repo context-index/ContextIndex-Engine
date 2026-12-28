@@ -14,6 +14,7 @@ public sealed partial class ModelInstaller
     /// The folders in the models folder that have model files (GGUF or ONNX) and no readable record, for example copied there by hand, sorted
     /// by name; also folders whose names are not ids. <see cref="ListModelsAsync"/> does not have them: nothing pins their content.
     /// <see cref="InstallAsync"/> or <see cref="AdoptInPlaceAsync"/> takes one over. It reads no more than the first bytes of a file.
+    /// A folder that cannot be read, or whose record cannot, is left out.
     /// </summary>
     public ValueTask<IReadOnlyList<UnrecordedModelFolder>> ListUnrecordedModelsAsync(CancellationToken cancellationToken = default) =>
         GuardAsync<IReadOnlyList<UnrecordedModelFolder>>(
@@ -35,24 +36,31 @@ public sealed partial class ModelInstaller
                 foreach (var folder in new DirectoryInfo(_root).GetDirectories().OrderBy(folder => folder.Name, StringComparer.Ordinal))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (folder.LinkTarget is not null || folder.Name.StartsWith('.') || referenced.Contains(folder.FullName, FileNames))
+                    try
                     {
-                        continue;
-                    }
-                    var id = folder.Name.ToLowerInvariant();
-                    var isId = ManifestRules.IsValidId(id);
-                    if (isId && await ReadRecordAsync(id, cancellationToken) is not null)
-                    {
-                        continue;
-                    }
-                    var files = ListFiles(folder.FullName).Where(file => IsModelFile(folder.FullName, file)).Select(file => file.Path).ToList();
-                    if (files.Count > 0)
-                    {
-                        found.Add(new UnrecordedModelFolder(folder.Name, folder.FullName, files)
+                        if (folder.LinkTarget is not null || folder.Name.StartsWith('.') || referenced.Contains(folder.FullName, FileNames))
                         {
-                            ModelId = isId ? id : null,
-                            CatalogModel = isId ? _options.Catalog.Find(id) : null,
-                        });
+                            continue;
+                        }
+                        var id = folder.Name.ToLowerInvariant();
+                        var isId = ManifestRules.IsValidId(id);
+                        if (isId && await ReadRecordAsync(id, cancellationToken) is not null)
+                        {
+                            continue;
+                        }
+                        var files = ListFiles(folder.FullName).Where(file => IsModelFile(folder.FullName, file)).Select(file => file.Path).ToList();
+                        if (files.Count > 0)
+                        {
+                            found.Add(new UnrecordedModelFolder(folder.Name, folder.FullName, files)
+                            {
+                                ModelId = isId ? id : null,
+                                CatalogModel = isId ? _options.Catalog.Find(id) : null,
+                            });
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        // Not readable now, for example while another program writes it: the other folders are still listed.
                     }
                 }
                 return found;

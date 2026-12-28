@@ -140,7 +140,10 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
     /// With <see cref="ModelInstallerOptions.VerifyContentOnOpen"/> false, files that are still the ones that were verified are not read.
     /// </summary>
     /// <returns>Null when the model is not installed or cannot be used (<see cref="GetStatusAsync"/> says why).</returns>
-    /// <exception cref="ModelException">A file is missing or changed (<see cref="EngineMessageCodes.ModelFileCorrupt"/>).</exception>
+    /// <exception cref="ModelException">
+    /// A file is missing or changed (<see cref="EngineMessageCodes.ModelFileCorrupt"/>), or a changed <c>.gguf</c> file is no GGUF file
+    /// (<see cref="EngineMessageCodes.ModelFileNotGguf"/>).
+    /// </exception>
     public ValueTask<ModelFolderLease?> OpenModelAsync(string modelId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modelId);
@@ -190,7 +193,8 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                     }
                     if (status.State == ModelState.Corrupt)
                     {
-                        throw new ModelException(EngineMessage.Create(EngineMessageCodes.ModelFileCorrupt, ("File", corrupt ?? ManifestRules.RecordFileName)));
+                        var code = corrupt is null ? EngineMessageCodes.ModelFileCorrupt : ChangedFileCode(location!.Folder, corrupt);
+                        throw new ModelException(EngineMessage.Create(code, ("File", corrupt ?? ManifestRules.RecordFileName)));
                     }
                     if (status.Folder is not { } folder)
                     {
@@ -217,7 +221,8 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
 
     /// <summary>
     /// The models in the folder that have a readable record, sorted by id; also those of other applications and those that are not in the
-    /// catalog. It reads no model file: <see cref="GetStatusAsync"/> says whether one can be used.
+    /// catalog. It reads no model file: <see cref="GetStatusAsync"/> says whether one can be used. A model whose record cannot be read now
+    /// (no access, or in use) is left out.
     /// </summary>
     public ValueTask<IReadOnlyList<InstalledModelEntry>> ListModelsAsync(CancellationToken cancellationToken = default) =>
         GuardAsync<IReadOnlyList<InstalledModelEntry>>(
@@ -226,18 +231,32 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                 var found = new List<InstalledModelEntry>();
                 foreach (var id in ModelIdsIn(_root))
                 {
-                    using var use = await UseAsync(id, cancellationToken);
-                    if (await ReadRecordAsync(id, cancellationToken) is { } record)
+                    try
                     {
-                        found.Add(new InstalledModelEntry(record.Model, FolderOf(id)) { InstalledBy = record.InstalledBy, Adopted = record.Found });
+                        using var use = await UseAsync(id, cancellationToken);
+                        if (await ReadRecordAsync(id, cancellationToken) is { } record)
+                        {
+                            found.Add(new InstalledModelEntry(record.Model, FolderOf(id)) { InstalledBy = record.InstalledBy, Adopted = record.Found });
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        // Not readable now, for example while another program writes it: the other models are still listed.
                     }
                 }
                 var installed = found.Select(entry => entry.Model.Id).ToHashSet(StringComparer.Ordinal);
                 foreach (var id in ReferencedIds().Where(id => !installed.Contains(id)))
                 {
-                    if (await ReadReferenceAsync(id, cancellationToken) is { Folder: { } folder } reference && Directory.Exists(folder))
+                    try
                     {
-                        found.Add(new InstalledModelEntry(reference.Model, folder) { InstalledBy = reference.InstalledBy, Adopted = true, IsReference = true });
+                        if (await ReadReferenceAsync(id, cancellationToken) is { Folder: { } folder } reference && Directory.Exists(folder))
+                        {
+                            found.Add(new InstalledModelEntry(reference.Model, folder) { InstalledBy = reference.InstalledBy, Adopted = true, IsReference = true });
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        // As above.
                     }
                 }
                 found.Sort((first, second) => string.CompareOrdinal(first.Model.Id, second.Model.Id));
@@ -270,10 +289,22 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                 }
                 var target = FolderOf(modelId);
                 var reference = ReferenceOf(modelId);
+                // An adoption of the model holds this lock, also before there is a record.
+                using var recording = File.Exists(ReferenceLockOf(modelId)) || File.Exists(reference)
+                    ? TryLockReference(modelId) ?? throw new ModelException(new EngineMessage(EngineMessageCodes.ModelInUse))
+                    : null;
                 var referenced = File.Exists(reference);
                 if (!referenced && !Directory.Exists(target) && !HasDownloads(modelId) && !Directory.Exists(Path.Combine(Replaced, modelId)))
                 {
                     return false;
+                }
+                // Nothing of the installer's own: only the record goes, and the models folder, which may refuse writing, is not touched.
+                if (referenced && !HasDownloads(modelId) && !Directory.Exists(Path.Combine(Staging, modelId))
+                    && !Directory.Exists(Path.Combine(Replaced, modelId))
+                    && (!Directory.Exists(target) || await ReadRecordAsync(modelId, cancellationToken) is null))
+                {
+                    File.Delete(reference);
+                    return true;
                 }
                 CreateFolder(Locks);
                 CreateFolder(ModelFolderUse.LocksOf(_root));
@@ -478,7 +509,7 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
         var complete = intact.Count == model.Files.Count && (record is null || ManifestRules.SameFiles(model, record.Model));
         if (complete && accepted && record is not null)
         {
-            Forget(model.Id);
+            await ForgetAsync(model.Id, cancellationToken);
             run.Report(ModelInstallStep.Finished, model.TotalBytes);
             return new ModelInstallResult(model, target, AlreadyInstalled: true);
         }
@@ -539,7 +570,7 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
             await ModelDisk.TryDeleteFolderAsync(staging);
         }
         await DeleteDownloadsAsync(model.Id);
-        Forget(model.Id);
+        await ForgetAsync(model.Id, CancellationToken.None);
         run.Report(ModelInstallStep.Finished, model.TotalBytes);
         return new ModelInstallResult(model, target, AlreadyInstalled: false);
     }
@@ -644,7 +675,8 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
             if (!GgufFormat.IsValid(path))
             {
                 File.Delete(path);
-                throw ModelException.OfFile(EngineMessageCodes.ModelFileCorrupt, file);
+                // Size and checksum were checked before: only the format is wrong.
+                throw ModelException.OfFile(EngineMessageCodes.ModelFileNotGguf, file);
             }
         }
         if (downloads is not null)
@@ -873,6 +905,15 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
             : (status, null);
     }
 
+    /// <summary>Why a file that is not the described one is refused: a <c>.gguf</c> file that is not GGUF at all says so.</summary>
+    private static string ChangedFileCode(string folder, string file)
+    {
+        var path = Path.Combine(folder, file);
+        return GgufFormat.IsGguf(file) && File.Exists(path) && !GgufFormat.HasMagic(path)
+            ? EngineMessageCodes.ModelFileNotGguf
+            : EngineMessageCodes.ModelFileCorrupt;
+    }
+
     private bool IsSupported(ModelManifest model) => _options.SupportedEngineFormats.Contains(model.EngineFormat, StringComparer.Ordinal);
 
     private static bool IsAccepted(ModelManifest model, InstalledModel? record) =>
@@ -1001,15 +1042,27 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
         {
             return;
         }
-        CreateFolder(Locks);
         foreach (var id in ids)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await CleanUpUnusedAsync(id);
+            }
+            catch (Exception exception) when (IsWriteRefused(exception))
+            {
+                // Without write access nothing can be removed; whoever has it does that. Reading and adopting still work.
+            }
+        }
+
+        async ValueTask CleanUpUnusedAsync(string id)
+        {
+            CreateFolder(Locks);
             using var held = ModelFolderUse.TryLock(LockOf(id));
             if (held is null)
             {
                 // The model is being installed right now, so nothing was left behind.
-                continue;
+                return;
             }
             await CleanUpAsync(id);
             var downloads = new DirectoryInfo(Path.Combine(Downloads, id));
@@ -1023,6 +1076,11 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
             }
         }
     }
+
+    // Access denied; a read-only file system (EROFS) or a write-protected drive (ERROR_WRITE_PROTECT).
+    private static bool IsWriteRefused(Exception exception) =>
+        exception is UnauthorizedAccessException
+        || (exception is IOException && exception.HResult == (OperatingSystem.IsWindows() ? unchecked((int)0x80070013) : 30));
 
     /// <summary>Removes what an interrupted installation of the model left; the caller holds its lock.</summary>
     private async ValueTask CleanUpAsync(string id)

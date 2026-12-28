@@ -138,7 +138,10 @@ internal static partial class LlamaNative
         ((delegate* unmanaged[Cdecl]<IntPtr, DeviceProperties*, void>)function)(device, &properties);
         return new LlamaDevice(
             Marshal.PtrToStringUTF8(properties.Name) ?? "", Marshal.PtrToStringUTF8(properties.Description) ?? "", (LlamaDeviceKind)properties.Kind,
-            Marshal.PtrToStringUTF8(properties.PciAddress), (long)properties.TotalMemory);
+            Marshal.PtrToStringUTF8(properties.PciAddress), (long)properties.TotalMemory)
+        {
+            FreeMemoryBytes = (long)properties.FreeMemory,
+        };
     }
 
     /// <summary>LLamaSharp loaded it from a folder it chose; opening the same file again gives the same library.</summary>

@@ -96,6 +96,8 @@ public sealed class SqliteFactTests : IAsyncDisposable
         var trusted = new TrustedEditionKey(EditionPublicKey.FromPem(publicKey), EditionFixture.Press);
         var old = await EditionVerifier.VerifyAsync(path, [trusted], cancellationToken: Ct);
         Assert.True(old.IsValid, old.ToString());
+        // Signed before the manifest named models and parts.
+        Assert.Equal((null, null), (old.Manifest!.EmbeddingModels, old.Manifest.Parts));
         await using (var edition = new SqliteIndexStore(path))
         {
             await edition.OpenAsync(StoreOpenMode.ReadOnly, StoreUpgradePolicy.NoUpgrades, Ct);

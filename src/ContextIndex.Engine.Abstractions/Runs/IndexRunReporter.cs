@@ -124,7 +124,7 @@ public sealed class IndexRunReporter
         }
     }
 
-    /// <summary>More units of a stage are done.</summary>
+    /// <summary>More units of a stage are done. To correct the number, for example downwards, use <see cref="Recount"/>.</summary>
     public void Advance(EngineStage stage, long count = 1)
     {
         var index = IndexOf(stage);
@@ -136,7 +136,31 @@ public sealed class IndexRunReporter
                 _stages[index].IsPart = true;
                 Start(index);
                 _stages[index].Done += count;
+                _stages[index].Worked += count;
                 Measure(index);
+                _snapshot = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Corrects how many units of a stage are done: sets the number, also to a lower one, for example when documents that were counted are read
+    /// again or are left out after all. Normal progress is reported with <see cref="Advance"/>, which only counts up. It does not start the stage
+    /// and does not count as work: <see cref="StageProgress.UnitsPerSecond"/> still comes from <see cref="Advance"/> alone. Reports of parallel
+    /// work must not arrive after it with units that it has counted already.
+    /// </summary>
+    /// <param name="stage">The stage; it belongs to the run from then on.</param>
+    /// <param name="done">The units that are done now.</param>
+    public void Recount(EngineStage stage, long done)
+    {
+        var index = IndexOf(stage);
+        ArgumentOutOfRangeException.ThrowIfNegative(done);
+        lock (_gate)
+        {
+            if (!HasEnded)
+            {
+                _stages[index].IsPart = true;
+                _stages[index].Done = done;
                 _snapshot = null;
             }
         }
@@ -373,7 +397,7 @@ public sealed class IndexRunReporter
         // A batch that had started is finished during a pause: its time is not measured.
         if (!_paused && seconds > 0)
         {
-            stage.Rate = stage.Done / seconds;
+            stage.Rate = stage.Worked / seconds;
         }
     }
 
@@ -422,6 +446,9 @@ public sealed class IndexRunReporter
         public bool IsPart;
         public RunProgressState State;
         public long Done;
+
+        // What Advance added: Done can be corrected, the rate is that of the work.
+        public long Worked;
         public long? Total;
         public bool IsTotalFinal;
         public int Workers;

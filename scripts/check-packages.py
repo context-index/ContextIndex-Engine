@@ -64,6 +64,7 @@ def content_problems(package, repository=engine.REPOSITORY):
     file = package.path.name
     names = {name for name in package.files if not PLUMBING.fullmatch(name)}
     meta = package.id in engine.META_PACKAGES
+    sdk = package.id in engine.SDK_PACKAGES
     library = re.compile(r"lib/net\d+\.0/" + re.escape(package.id) + r"\.(dll|xml)")
     libraries = {name for name in names if library.fullmatch(name)}
     # A meta-package has the empty marker lib/<framework>/_._ instead of an assembly.
@@ -72,7 +73,8 @@ def content_problems(package, repository=engine.REPOSITORY):
     natives = {name for name in names if engine.native_architectures(package.files[name]) is not None}
     for name in sorted(REQUIRED - names):
         errors.append(f"{file}: {name} is missing")
-    for name in sorted(names - REQUIRED - libraries - markers - natives - {package.id + ".nuspec", engine.SBOM_PATH, engine.text_of(package.metadata, "icon")}):
+    sdk_files = engine.SDK_FILES if sdk else set()
+    for name in sorted(names - REQUIRED - libraries - markers - natives - sdk_files - {package.id + ".nuspec", engine.SBOM_PATH, engine.text_of(package.metadata, "icon")}):
         errors.append(f"{file}: unexpected file {name}")
     frameworks = {name.split("/")[1] for name in libraries}
     if meta:
@@ -80,6 +82,8 @@ def content_problems(package, repository=engine.REPOSITORY):
         errors.extend(f"{file}: the marker {name} must be an empty file" for name in sorted(markers) if package.files[name])
         if not markers:
             errors.append(f"{file}: a meta-package needs the empty marker lib/<framework>/_._ for every target framework")
+    elif sdk:
+        errors.extend(sdk_problems(package, repository, names, natives | libraries))
     elif not frameworks or len(libraries) != 2 * len(frameworks):
         errors.append(f"{file}: every target framework needs the assembly and its XML documentation")
     for field in ("authors", "title", "description", "tags", "readme", "icon", "license", "projectUrl", "releaseNotes", "copyright"):
@@ -95,10 +99,33 @@ def content_problems(package, repository=engine.REPOSITORY):
         if re.search(rb"[A-Za-z]:\\(Users|source)\\|/home/", package.files[name]):
             errors.append(f"{file}: {name} contains a path of the build machine")
     # A meta-package has no assembly, so it has no symbols.
-    if not meta and not package.path.with_suffix(".snupkg").is_file():
+    if not meta and not sdk and not package.path.with_suffix(".snupkg").is_file():
         errors.append(f"{file}: no symbol package")
     if meta and package.path.with_suffix(".snupkg").is_file():
         errors.append(f"{file}: a meta-package has no symbol package")
+    if sdk and package.path.with_suffix(".snupkg").is_file():
+        errors.append(f"{file}: an SDK package has no assembly, so no symbol package")
+    return errors
+
+
+def sdk_problems(package, repository, names, code):
+    """An MSBuild SDK package: its package type, the SDK files, no assembly, no native file, no dependency group, and the choice of native
+    files it packs is the file of the repository (build/ContextIndex.Engine.Natives.props), byte for byte."""
+    errors, file = [], package.path.name
+    for name in sorted(engine.SDK_FILES - names):
+        errors.append(f"{file}: the SDK file {name} is missing")
+    errors.extend(f"{file}: an SDK package has no code and no native file, but brings {name}" for name in sorted(code))
+    errors.extend(f"{file}: an SDK package brings no lib or ref folder, but has {name}" for name in sorted(names) if name.startswith(("lib/", "ref/")))
+    types = package.metadata.get("packageTypes")
+    found = [element.get("name") for element in types] if types is not None else []
+    if found != ["MSBuildSdk"]:
+        errors.append(f"{file}: the package type must be MSBuildSdk, it is {found or 'the default'}")
+    if package.metadata.get("dependencies") is not None and len(package.metadata["dependencies"]):
+        errors.append(f"{file}: an SDK package has no dependency; the packages it adds are chosen by the application's settings")
+    source = repository / "build" / "ContextIndex.Engine.Natives.props"
+    packed = package.files.get("Sdk/ContextIndex.Engine.Natives.props")
+    if packed is not None and (not source.is_file() or packed != source.read_bytes()):
+        errors.append(f"{file}: Sdk/ContextIndex.Engine.Natives.props is not build/ContextIndex.Engine.Natives.props of the repository; pack again")
     return errors
 
 
@@ -139,10 +166,17 @@ def readme_problems(package):
         errors.append(f"{file}: the README must start with the heading # {package.id}")
     elif len(lines) < 3 or not lines[1].strip() == "" or not lines[2].strip() or lines[2].startswith(("#", "`", "-")):
         errors.append(f"{file}: the README must say what the package is right after the heading")
-    if f"dotnet add package {package.id}" not in body:
-        errors.append(f"{file}: the README has no install line (dotnet add package {package.id})")
-    if not re.search(r"```csharp\n.*?\n```", body, re.DOTALL):
-        errors.append(f"{file}: the README has no C# example")
+    if package.id in engine.SDK_PACKAGES:
+        # An SDK is not installed with dotnet add package: the README shows the Sdk element of the project file instead.
+        if f'<Sdk Name="{package.id}"' not in body:
+            errors.append(f'{file}: the README has no Sdk element (<Sdk Name="{package.id}" Version="..." />)')
+        if not re.search(r"```xml\n.*?\n```", body, re.DOTALL):
+            errors.append(f"{file}: the README has no project file example")
+    else:
+        if f"dotnet add package {package.id}" not in body:
+            errors.append(f"{file}: the README has no install line (dotnet add package {package.id})")
+        if not re.search(r"```csharp\n.*?\n```", body, re.DOTALL):
+            errors.append(f"{file}: the README has no C# example")
     if "docs/PACKAGES.md" not in body:
         errors.append(f"{file}: the README has no link to docs/PACKAGES.md")
     if not re.search(r"licen[sc]e", body, re.IGNORECASE) or "LICENSE.md" not in body:

@@ -19,6 +19,7 @@ internal sealed class AnswerFilter
     private readonly IReadOnlyList<string> _stops;
     private readonly StringBuilder _held = new();
     private readonly StringBuilder _reasoning = new();
+    private readonly bool _opened;
     private Part _part;
     private bool _skipWhitespace;
     private bool _reasoned;
@@ -28,7 +29,7 @@ internal sealed class AnswerFilter
     public AnswerFilter(IReadOnlyList<string> stops, string prompt)
     {
         _stops = stops;
-        _part = prompt.AsSpan().TrimEnd().EndsWith(ReasoningStart, StringComparison.Ordinal) ? Part.Reasoning : Part.Beginning;
+        _opened = prompt.AsSpan().TrimEnd().EndsWith(ReasoningStart, StringComparison.Ordinal);
     }
 
     private enum Part
@@ -65,7 +66,8 @@ internal sealed class AnswerFilter
             }
             else
             {
-                _part = Part.Answer;
+                // After a prompt that opened the block, a model that opens it once more is understood as well.
+                _part = _opened ? Part.Reasoning : Part.Answer;
             }
         }
         if (_part == Part.Reasoning)
@@ -103,6 +105,10 @@ internal sealed class AnswerFilter
     /// <summary>The output is complete: returns what was held back.</summary>
     public string Finish()
     {
+        if (_part == Part.Beginning && _opened)
+        {
+            _part = Part.Reasoning;
+        }
         if (_part == Part.Reasoning)
         {
             Reason(_held.ToString().TrimEnd());

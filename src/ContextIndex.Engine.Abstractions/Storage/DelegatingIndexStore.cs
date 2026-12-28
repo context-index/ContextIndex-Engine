@@ -196,6 +196,15 @@ public abstract class DelegatingIndexStore : IndexStoreBase
         Inner.PruneEmbeddingsCoreAsync(activeModels, cancellationToken);
 
     /// <inheritdoc/>
+    protected internal override ValueTask<long> PruneModelEmbeddingsCoreAsync(
+        string collectionId, string model, CancellationToken cancellationToken) =>
+        Inner.PruneModelEmbeddingsCoreAsync(collectionId, model, cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<IReadOnlyList<string>> ListCollectionsCoreAsync(CancellationToken cancellationToken) =>
+        Inner.ListCollectionsCoreAsync(cancellationToken);
+
+    /// <inheritdoc/>
     protected internal override ValueTask<long> ReuseEmbeddingsCoreAsync(string collectionId, string model, CancellationToken cancellationToken) =>
         Inner.ReuseEmbeddingsCoreAsync(collectionId, model, cancellationToken);
 

@@ -1,0 +1,8 @@
+<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
+<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
+<Project>
+  <!-- Nothing is decided here: the choice needs the properties of the project (ContextIndexOnnx, ContextIndexLlama), which MSBuild reads after
+       this file. It is made in Sdk.targets. The file exists because an SDK has to have one. -->
+</Project>

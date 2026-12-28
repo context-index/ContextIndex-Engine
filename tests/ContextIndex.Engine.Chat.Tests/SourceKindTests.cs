@@ -107,11 +107,19 @@ public sealed class SourceKindTests
     [Theory]
     [InlineData("P", "row")]
     [InlineData("D", "row")]
-    [InlineData("R", "database-row")]
     [InlineData("X", "database-row")]
     public void PrefixesAndTypesMustDiffer(string prefix, string type) =>
         Assert.Throws<ArgumentException>(() => new ChatOrchestrator(
             ScriptedChatModel.Says(), new ChatOptions { SourceKinds = [Rows, new ChatSourceKind(prefix, type)] }));
+
+    [Fact]
+    public void KindsMayShareAPrefixButNotAType()
+    {
+        _ = new ChatOrchestrator(ScriptedChatModel.Says(), new ChatOptions { SourceKinds = [Rows, new ChatSourceKind("R", "other-row")] });
+
+        Assert.Throws<ArgumentException>(() => new ChatOrchestrator(
+            ScriptedChatModel.Says(), new ChatOptions { SourceKinds = [Rows, new ChatSourceKind("S", "database-row")] }));
+    }
 
     [Theory]
     [InlineData("", "row")]

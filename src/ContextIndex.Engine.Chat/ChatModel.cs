@@ -71,10 +71,22 @@ public sealed record ChatModelInfo(int ContextTokens)
     public int ToolOverheadTokens { get; init; }
 
     /// <summary>
-    /// The model was trained to reason before it answers, and its reasoning can be turned on and off with
-    /// <see cref="ChatModelRequest.Thinking"/>. The reasoning is never part of the answer.
+    /// The model was trained to reason ("think") before it answers. The reasoning is never part of the answer. Whether it can be turned on and off
+    /// says <see cref="CanSwitchReasoning"/>.
     /// </summary>
     public bool SupportsReasoning { get; init; }
+
+    /// <summary>
+    /// A model with <see cref="SupportsReasoning"/> that was trained to reason before every answer, such as DeepSeek-R1: there is no choice to
+    /// offer. False: its reasoning can be turned on and off, or it has none.
+    /// </summary>
+    public bool AlwaysReasons { get; init; }
+
+    /// <summary>
+    /// The reasoning can be turned on and off for each answer, with <see cref="ChatTurnRequest.Thinking"/> or
+    /// <see cref="ChatModelRequest.Thinking"/>: whether an application shows a "Think" button, whatever the model runs on.
+    /// </summary>
+    public bool CanSwitchReasoning => SupportsReasoning && !AlwaysReasons;
 
     /// <summary>The model reads the images of <see cref="ChatMessage.Attachments"/>. Without it, a message with an image is refused.</summary>
     public bool SupportsImages { get; init; }
@@ -151,7 +163,9 @@ public sealed record ChatModelRequest(IReadOnlyList<ChatMessage> Messages)
 
     /// <summary>
     /// Whether a model with <see cref="ChatModelInfo.SupportsReasoning"/> reasons before it answers. Null: as the model does by default.
-    /// True with a model that cannot reason is refused; false with such a model changes nothing.
+    /// True with a model that cannot reason is refused; false with such a model changes nothing. True with a model that
+    /// <see cref="ChatModelInfo.AlwaysReasons"/> changes nothing either; false is refused there, unless the implementation can end the reasoning
+    /// itself, as <c>LlamaCppChatModel</c> does. Reasoning takes tokens of <see cref="MaxOutputTokens"/>.
     /// </summary>
     public bool? Thinking { get; init; }
 

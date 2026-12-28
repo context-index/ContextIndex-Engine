@@ -1,6 +1,15 @@
 #nullable enable
 ContextIndex.Engine.Chat.ChatAttachment
 ContextIndex.Engine.Chat.ChatAttachment.Name.get -> string?
+ContextIndex.Engine.Chat.ChatBuiltPrompt
+ContextIndex.Engine.Chat.ChatBuiltPrompt.<Clone>$() -> ContextIndex.Engine.Chat.ChatBuiltPrompt!
+ContextIndex.Engine.Chat.ChatBuiltPrompt.ChatBuiltPrompt(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatMessage!>! Messages, ContextIndex.Engine.Chat.ChatPromptSize! Size) -> void
+ContextIndex.Engine.Chat.ChatBuiltPrompt.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatMessage!>! Messages, out ContextIndex.Engine.Chat.ChatPromptSize! Size) -> void
+ContextIndex.Engine.Chat.ChatBuiltPrompt.Equals(ContextIndex.Engine.Chat.ChatBuiltPrompt? other) -> bool
+ContextIndex.Engine.Chat.ChatBuiltPrompt.Messages.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatMessage!>!
+ContextIndex.Engine.Chat.ChatBuiltPrompt.Messages.init -> void
+ContextIndex.Engine.Chat.ChatBuiltPrompt.Size.get -> ContextIndex.Engine.Chat.ChatPromptSize!
+ContextIndex.Engine.Chat.ChatBuiltPrompt.Size.init -> void
 ContextIndex.Engine.Chat.ChatImage
 ContextIndex.Engine.Chat.ChatImage.Data.get -> System.ReadOnlyMemory<byte>
 ContextIndex.Engine.Chat.ChatImage.Height.get -> int
@@ -22,6 +31,34 @@ ContextIndex.Engine.Chat.ChatModelInfo.ImageTokens.get -> int
 ContextIndex.Engine.Chat.ChatModelInfo.ImageTokens.init -> void
 ContextIndex.Engine.Chat.ChatModelInfo.SupportsImages.get -> bool
 ContextIndex.Engine.Chat.ChatModelInfo.SupportsImages.init -> void
+ContextIndex.Engine.Chat.ChatPromptBuilder
+ContextIndex.Engine.Chat.ChatPromptBuilder.Build(ContextIndex.Engine.Chat.IChatModel! model, ContextIndex.Engine.Chat.ChatPromptInput! input) -> ContextIndex.Engine.Chat.ChatBuiltPrompt!
+ContextIndex.Engine.Chat.ChatPromptBuilder.ChatPromptBuilder(ContextIndex.Engine.Chat.ChatPromptProfile? profile = null, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSourceKind!>? sourceKinds = null) -> void
+ContextIndex.Engine.Chat.ChatPromptBuilder.CitationFormatter.get -> ContextIndex.Engine.Chat.ChatCitationFormatter!
+ContextIndex.Engine.Chat.ChatPromptBuilder.CitationFormatter.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput
+ContextIndex.Engine.Chat.ChatPromptInput.<Clone>$() -> ContextIndex.Engine.Chat.ChatPromptInput!
+ContextIndex.Engine.Chat.ChatPromptInput.Attachments.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatAttachment!>!
+ContextIndex.Engine.Chat.ChatPromptInput.Attachments.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.ChatPromptInput(string! Question) -> void
+ContextIndex.Engine.Chat.ChatPromptInput.Deconstruct(out string! Question) -> void
+ContextIndex.Engine.Chat.ChatPromptInput.Equals(ContextIndex.Engine.Chat.ChatPromptInput? other) -> bool
+ContextIndex.Engine.Chat.ChatPromptInput.History.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatTurn!>!
+ContextIndex.Engine.Chat.ChatPromptInput.History.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.Limits.get -> ContextIndex.Engine.Chat.ChatLimits!
+ContextIndex.Engine.Chat.ChatPromptInput.Limits.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.Passages.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatPassage!>?
+ContextIndex.Engine.Chat.ChatPromptInput.Passages.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.Question.get -> string!
+ContextIndex.Engine.Chat.ChatPromptInput.Question.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.ReplyLanguage.get -> string?
+ContextIndex.Engine.Chat.ChatPromptInput.ReplyLanguage.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.Sections.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatPromptSection!>!
+ContextIndex.Engine.Chat.ChatPromptInput.Sections.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.Sources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatSourceEntry!>!
+ContextIndex.Engine.Chat.ChatPromptInput.Sources.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.Tools.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatToolDefinition!>!
+ContextIndex.Engine.Chat.ChatPromptInput.Tools.init -> void
 ContextIndex.Engine.Chat.ChatTurnRequest.Attachments.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatAttachment!>!
 ContextIndex.Engine.Chat.ChatTurnRequest.Attachments.init -> void
 abstract ContextIndex.Engine.Chat.ChatEvent.<Clone>$() -> ContextIndex.Engine.Chat.ChatEvent!
@@ -476,6 +513,9 @@ const ContextIndex.Engine.Chat.ChatImageLimits.DefaultMaxPixels = 50000000 -> lo
 override ContextIndex.Engine.Chat.ChatAnswer.Equals(object? obj) -> bool
 override ContextIndex.Engine.Chat.ChatAnswer.GetHashCode() -> int
 override ContextIndex.Engine.Chat.ChatAnswer.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatBuiltPrompt.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatBuiltPrompt.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatBuiltPrompt.ToString() -> string!
 override ContextIndex.Engine.Chat.ChatEvent.Equals(object? obj) -> bool
 override ContextIndex.Engine.Chat.ChatEvent.GetHashCode() -> int
 override ContextIndex.Engine.Chat.ChatEvent.ToString() -> string!
@@ -515,6 +555,9 @@ override ContextIndex.Engine.Chat.ChatOptions.ToString() -> string!
 override ContextIndex.Engine.Chat.ChatPassage.Equals(object? obj) -> bool
 override ContextIndex.Engine.Chat.ChatPassage.GetHashCode() -> int
 override ContextIndex.Engine.Chat.ChatPassage.ToString() -> string!
+override ContextIndex.Engine.Chat.ChatPromptInput.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.ChatPromptInput.GetHashCode() -> int
+override ContextIndex.Engine.Chat.ChatPromptInput.ToString() -> string!
 override ContextIndex.Engine.Chat.ChatPromptProfile.Equals(object? obj) -> bool
 override ContextIndex.Engine.Chat.ChatPromptProfile.GetHashCode() -> int
 override ContextIndex.Engine.Chat.ChatPromptProfile.ToString() -> string!
@@ -581,6 +624,8 @@ override sealed ContextIndex.Engine.Chat.ChatTurnCompleted.Equals(ContextIndex.E
 override sealed ContextIndex.Engine.Chat.ChatTurnMeasured.Equals(ContextIndex.Engine.Events.EngineEvent? other) -> bool
 static ContextIndex.Engine.Chat.ChatAnswer.operator !=(ContextIndex.Engine.Chat.ChatAnswer? left, ContextIndex.Engine.Chat.ChatAnswer? right) -> bool
 static ContextIndex.Engine.Chat.ChatAnswer.operator ==(ContextIndex.Engine.Chat.ChatAnswer? left, ContextIndex.Engine.Chat.ChatAnswer? right) -> bool
+static ContextIndex.Engine.Chat.ChatBuiltPrompt.operator !=(ContextIndex.Engine.Chat.ChatBuiltPrompt? left, ContextIndex.Engine.Chat.ChatBuiltPrompt? right) -> bool
+static ContextIndex.Engine.Chat.ChatBuiltPrompt.operator ==(ContextIndex.Engine.Chat.ChatBuiltPrompt? left, ContextIndex.Engine.Chat.ChatBuiltPrompt? right) -> bool
 static ContextIndex.Engine.Chat.ChatEvent.operator !=(ContextIndex.Engine.Chat.ChatEvent? left, ContextIndex.Engine.Chat.ChatEvent? right) -> bool
 static ContextIndex.Engine.Chat.ChatEvent.operator ==(ContextIndex.Engine.Chat.ChatEvent? left, ContextIndex.Engine.Chat.ChatEvent? right) -> bool
 static ContextIndex.Engine.Chat.ChatImage.FromBytes(System.ReadOnlySpan<byte> data, string! mediaType, string? name = null, ContextIndex.Engine.Chat.ChatImageLimits? limits = null) -> ContextIndex.Engine.Chat.ChatImage!
@@ -608,6 +653,8 @@ static ContextIndex.Engine.Chat.ChatOptions.operator !=(ContextIndex.Engine.Chat
 static ContextIndex.Engine.Chat.ChatOptions.operator ==(ContextIndex.Engine.Chat.ChatOptions? left, ContextIndex.Engine.Chat.ChatOptions? right) -> bool
 static ContextIndex.Engine.Chat.ChatPassage.operator !=(ContextIndex.Engine.Chat.ChatPassage? left, ContextIndex.Engine.Chat.ChatPassage? right) -> bool
 static ContextIndex.Engine.Chat.ChatPassage.operator ==(ContextIndex.Engine.Chat.ChatPassage? left, ContextIndex.Engine.Chat.ChatPassage? right) -> bool
+static ContextIndex.Engine.Chat.ChatPromptInput.operator !=(ContextIndex.Engine.Chat.ChatPromptInput? left, ContextIndex.Engine.Chat.ChatPromptInput? right) -> bool
+static ContextIndex.Engine.Chat.ChatPromptInput.operator ==(ContextIndex.Engine.Chat.ChatPromptInput? left, ContextIndex.Engine.Chat.ChatPromptInput? right) -> bool
 static ContextIndex.Engine.Chat.ChatPromptProfile.operator !=(ContextIndex.Engine.Chat.ChatPromptProfile? left, ContextIndex.Engine.Chat.ChatPromptProfile? right) -> bool
 static ContextIndex.Engine.Chat.ChatPromptProfile.operator ==(ContextIndex.Engine.Chat.ChatPromptProfile? left, ContextIndex.Engine.Chat.ChatPromptProfile? right) -> bool
 static ContextIndex.Engine.Chat.ChatRetrievalResult.operator !=(ContextIndex.Engine.Chat.ChatRetrievalResult? left, ContextIndex.Engine.Chat.ChatRetrievalResult? right) -> bool
@@ -751,6 +798,8 @@ ContextIndex.Engine.Chat.ChatPromptProfile.NoAnswerRule.get -> string!
 ContextIndex.Engine.Chat.ChatPromptProfile.NoAnswerRule.init -> void
 ContextIndex.Engine.Chat.ChatPromptProfile.UntrustedTextRule.get -> string!
 ContextIndex.Engine.Chat.ChatPromptProfile.UntrustedTextRule.init -> void
+ContextIndex.Engine.Chat.ChatPromptProfile.ToolResponseRule.get -> string!
+ContextIndex.Engine.Chat.ChatPromptProfile.ToolResponseRule.init -> void
 ContextIndex.Engine.Chat.ChatPromptProfile.ToolRule.get -> string!
 ContextIndex.Engine.Chat.ChatPromptProfile.ToolRule.init -> void
 ContextIndex.Engine.Chat.ChatPromptProfile.NoToolsRule.get -> string!
@@ -804,6 +853,8 @@ ContextIndex.Engine.Chat.ChatSourceKind.Introduction.get -> string!
 ContextIndex.Engine.Chat.ChatSourceKind.Introduction.init -> void
 ContextIndex.Engine.Chat.ChatSourceKind.ContainsSql.get -> bool
 ContextIndex.Engine.Chat.ChatSourceKind.ContainsSql.init -> void
+ContextIndex.Engine.Chat.ChatSourceKind.AsToolResponse.get -> bool
+ContextIndex.Engine.Chat.ChatSourceKind.AsToolResponse.init -> void
 ContextIndex.Engine.Chat.ChatSourceEntry
 ContextIndex.Engine.Chat.ChatSourceEntry.<Clone>$() -> ContextIndex.Engine.Chat.ChatSourceEntry!
 ContextIndex.Engine.Chat.ChatSourceEntry.Equals(ContextIndex.Engine.Chat.ChatSourceEntry? other) -> bool
@@ -853,3 +904,28 @@ ContextIndex.Engine.Chat.ChatPromptSize.OmittedApplicationSources.init -> void
 ContextIndex.Engine.Chat.ChatSourcesFound.ApplicationSources.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Chat.ChatApplicationSource!>!
 ContextIndex.Engine.Chat.ChatSourcesFound.ApplicationSources.init -> void
 static ContextIndex.Engine.Chat.PromptText.NeutralizeSql(string! text) -> string!
+ContextIndex.Engine.Chat.ChatAnswer.Reasoning.get -> string?
+ContextIndex.Engine.Chat.ChatAnswer.Reasoning.init -> void
+ContextIndex.Engine.Chat.ChatAnswer.ReasoningTime.get -> System.TimeSpan?
+ContextIndex.Engine.Chat.ChatAnswer.ReasoningTime.init -> void
+ContextIndex.Engine.Chat.ChatLimits.MaxReasoningTokens.get -> int
+ContextIndex.Engine.Chat.ChatLimits.MaxReasoningTokens.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo.AlwaysReasons.get -> bool
+ContextIndex.Engine.Chat.ChatModelInfo.AlwaysReasons.init -> void
+ContextIndex.Engine.Chat.ChatModelInfo.CanSwitchReasoning.get -> bool
+ContextIndex.Engine.Chat.ChatOptions.Thinking.get -> bool?
+ContextIndex.Engine.Chat.ChatOptions.Thinking.init -> void
+ContextIndex.Engine.Chat.ChatTurnRequest.Thinking.get -> bool?
+ContextIndex.Engine.Chat.ChatTurnRequest.Thinking.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.ContainsSql.get -> bool
+ContextIndex.Engine.Chat.ChatPromptInput.ContainsSql.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.EnforceTokenLimit.get -> bool
+ContextIndex.Engine.Chat.ChatPromptInput.EnforceTokenLimit.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.SourcesAfterQuestion.get -> bool
+ContextIndex.Engine.Chat.ChatPromptInput.SourcesAfterQuestion.init -> void
+ContextIndex.Engine.Chat.ChatPromptInput.QuestionSuffix.get -> string?
+ContextIndex.Engine.Chat.ChatPromptInput.QuestionSuffix.init -> void
+ContextIndex.Engine.Chat.ChatSourceEntry.ContainsSql.get -> bool?
+ContextIndex.Engine.Chat.ChatSourceEntry.ContainsSql.init -> void
+ContextIndex.Engine.Chat.ChatSourceEntry.Id.get -> string?
+ContextIndex.Engine.Chat.ChatSourceEntry.Id.init -> void

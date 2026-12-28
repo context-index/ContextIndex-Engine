@@ -105,6 +105,8 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
             [StoreFeature.InstanceId] = async () => await store.RenewInstanceIdAsync(Ct),
             [StoreFeature.Facts] = async () => await store.FindFactsAsync(new Facts.FactQuery(new SearchFilter([CollectionA])), Ct),
             [StoreFeature.KeyPrefixSearch] = async () => await store.FindDocumentIdsAsync(CollectionA, "a", Ct),
+            [StoreFeature.CollectionList] = async () => await store.ListCollectionsAsync(Ct),
+            [StoreFeature.CollectionEmbeddingPrune] = async () => await store.PruneModelEmbeddingsAsync(CollectionA, Model, Ct),
         };
         Assert.Equal(Enum.GetValues<StoreFeature>().Length, calls.Count);
         foreach (var (feature, call) in calls.Where(c => store.Capabilities.Get(c.Key) == CapabilityLevel.NotSupported))
@@ -313,6 +315,134 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
             Assert.Empty(oldVectors);
         }
         Assert.Equal(2, (await store.ReadVectorsAsync(CollectionA, Model, null, 10, Ct)).Items.Count);
+    }
+
+    [Fact]
+    public async Task Collections_with_documents_are_listed_once_in_ordinal_order()
+    {
+        var store = await OpenStoreAsync();
+        if (!store.Capabilities.IsCallable(StoreFeature.CollectionList))
+        {
+            return;
+        }
+        Assert.Empty(await store.ListCollectionsAsync(Ct));
+        // Ids are told apart by case and may hold any character a collection id allows.
+        string[] ids = [CollectionB, CollectionA, "Collection-A", "a'b\"c; --", "ünïcode \U0001F4C1", "\uE000"];
+        foreach (var id in ids)
+        {
+            await WriteAsync(store, Doc("one", ["alpha"], id), Doc("two", ["beta"], id, SourceB));
+        }
+        await store.SetMetaAsync("engine.collection.only-meta", "x", Ct);
+        Assert.Equal(ids.Order(StringComparer.Ordinal), await store.ListCollectionsAsync(Ct));
+
+        await store.DeleteDocumentsAsync(CollectionA, SourceA, ["one"], Ct);
+        Assert.Contains(CollectionA, await store.ListCollectionsAsync(Ct));
+        await store.DeleteSourceAsync(CollectionA, SourceB, Ct);
+        Assert.DoesNotContain(CollectionA, await store.ListCollectionsAsync(Ct));
+        foreach (var id in ids)
+        {
+            await store.DeleteCollectionAsync(id, Ct);
+        }
+        Assert.Empty(await store.ListCollectionsAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_collection_with_only_a_graph_is_listed_and_a_read_only_store_lists()
+    {
+        var writer = await OpenStoreAsync();
+        if (!writer.Capabilities.IsCallable(StoreFeature.CollectionList))
+        {
+            return;
+        }
+        await WriteAsync(writer, Doc("a", ["alpha"]));
+        List<string> expected = [CollectionA];
+        if (writer.Capabilities.IsCallable(StoreFeature.Graph))
+        {
+            await writer.ReplaceGraphAsync(CollectionB, new GraphData([new GraphNode("n", "type", "N")], []), Ct);
+            expected.Add(CollectionB);
+        }
+        await writer.DisposeAsync();
+
+        var store = await OpenStoreAsync(mode: StoreOpenMode.ReadOnly);
+        Assert.Equal(expected, await store.ListCollectionsAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Pruning_a_model_of_a_collection_removes_only_those_vectors()
+    {
+        var store = await OpenStoreAsync();
+        if (!store.Capabilities.IsCallable(StoreFeature.CollectionEmbeddingPrune))
+        {
+            return;
+        }
+        await WriteAsync(store, Doc("a", ["alpha", "beta"]), Doc("b", ["gamma"], CollectionB));
+        foreach (var collectionId in new[] { CollectionA, CollectionB })
+        {
+            await EmbedAllAsync(store, collectionId);
+            var chunks = (await store.GetPendingEmbeddingsPageAsync(collectionId, "old-model", null, 10, Ct)).Items;
+            await store.StoreEmbeddingsAsync(
+                collectionId, "old-model", [.. chunks.Select(c => new ChunkEmbedding(c.ChunkId, Vector(9)))], Ct);
+        }
+        var hasGeneration = store.Capabilities.IsCallable(StoreFeature.Generation);
+        var generationA = hasGeneration ? await store.GetGenerationAsync(CollectionA, Ct) : 0;
+        var generationB = hasGeneration ? await store.GetGenerationAsync(CollectionB, Ct) : 0;
+
+        Assert.Equal(0, await store.PruneModelEmbeddingsAsync(CollectionA, "unknown-model", Ct));
+        Assert.Equal(0, await store.PruneModelEmbeddingsAsync("unknown-collection", "old-model", Ct));
+        Assert.Equal(0, await store.PruneModelEmbeddingsAsync(CollectionA, "OLD-MODEL", Ct));
+        if (hasGeneration)
+        {
+            Assert.Equal(generationA, await store.GetGenerationAsync(CollectionA, Ct));
+        }
+
+        Assert.Equal(2, await store.PruneModelEmbeddingsAsync(CollectionA, "old-model", Ct));
+
+        Assert.Empty((await store.ReadVectorsAsync(CollectionA, "old-model", null, 10, Ct)).Items);
+        Assert.Equal(2, (await store.ReadVectorsAsync(CollectionA, Model, null, 10, Ct)).Items.Count);
+        Assert.Single((await store.ReadVectorsAsync(CollectionB, "old-model", null, 10, Ct)).Items);
+        Assert.Single((await store.ReadVectorsAsync(CollectionB, Model, null, 10, Ct)).Items);
+        Assert.Equal(2, (await store.GetPendingEmbeddingsPageAsync(CollectionA, "old-model", null, 10, Ct)).Items.Count);
+        Assert.Equal(2, (await ListAllAsync(store, new DocumentListQuery(CollectionA))).Single().ChunkCount);
+        if (hasGeneration)
+        {
+            Assert.True(await store.GetGenerationAsync(CollectionA, Ct) > generationA);
+            Assert.Equal(generationB, await store.GetGenerationAsync(CollectionB, Ct));
+        }
+        Assert.Equal(0, await store.PruneModelEmbeddingsAsync(CollectionA, "old-model", Ct));
+    }
+
+    [Fact]
+    public async Task A_search_does_not_find_a_pruned_vector_and_the_next_embedding_brings_it_back()
+    {
+        var store = await OpenStoreAsync();
+        if (!store.Capabilities.IsCallable(StoreFeature.CollectionEmbeddingPrune))
+        {
+            return;
+        }
+        await WriteAsync(store, Doc("a", ["alpha", "beta"]));
+        await EmbedAllAsync(store);
+        // Searching first loads whatever the store or the engine keeps in memory.
+        var filter = new SearchFilter([CollectionA]);
+        Assert.Equal(2, (await VectorSearchAsync(store, Vector(3), filter)).Count);
+
+        Assert.Equal(2, await store.PruneModelEmbeddingsAsync(CollectionA, Model, Ct));
+        Assert.Empty(await VectorSearchAsync(store, Vector(3), filter));
+
+        await EmbedAllAsync(store);
+        Assert.Equal(2, (await VectorSearchAsync(store, Vector(3), filter)).Count);
+    }
+
+    [Fact]
+    public async Task Listing_and_pruning_check_their_arguments_and_cancellation()
+    {
+        var store = await OpenStoreAsync();
+        await Assert.ThrowsAsync<EngineValidationException>(async () => await store.PruneModelEmbeddingsAsync("", Model, Ct));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await store.PruneModelEmbeddingsAsync(CollectionA, "", Ct));
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await store.ListCollectionsAsync(cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await store.PruneModelEmbeddingsAsync(CollectionA, Model, cancelled.Token));
     }
 
     [Fact]

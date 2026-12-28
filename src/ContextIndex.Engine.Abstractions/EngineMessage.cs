@@ -203,6 +203,8 @@ public static class EngineMessageCodes
     public const string ModelFileMissing = "ModelFileMissing";
     /// <summary>A file of the model has another size or checksum than the manifest says.</summary>
     public const string ModelFileCorrupt = "ModelFileCorrupt";
+    /// <summary>A <c>.gguf</c> file of the model is not a valid GGUF file.</summary>
+    public const string ModelFileNotGguf = "ModelFileNotGguf";
     /// <summary>The transfer of a model file ended early; installing again continues it.</summary>
     public const string ModelTransferInterrupted = "ModelTransferInterrupted";
     /// <summary>The download server did not deliver.</summary>
@@ -428,6 +430,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ModelFormatUnsupported] = "The model needs the engine format {EngineFormat}, which this version does not have.",
         [EngineMessageCodes.ModelFileMissing] = "The source does not have the model file {File}.",
         [EngineMessageCodes.ModelFileCorrupt] = "The model file {File} has another size or checksum than expected.",
+        [EngineMessageCodes.ModelFileNotGguf] = "The model file {File} is not a valid GGUF file.",
         [EngineMessageCodes.ModelTransferInterrupted] = "The transfer of the model file {File} ended early. Installing again continues it.",
         [EngineMessageCodes.ModelDownloadFailed] = "The download server did not deliver ({Reason}).",
         [EngineMessageCodes.ModelDownloadDenied] = "The download server refused access: the model needs an account, or it does not exist.",

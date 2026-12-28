@@ -62,5 +62,36 @@ public sealed class ReasoningTests
         Assert.Equal("Yes.", (await model.AskAsync(Model.Question with { IncludeReasoning = true })).Text);
     }
 
+    /// <summary>Parts of real chat templates.</summary>
+    [Theory]
+    [InlineData("{%- if enable_thinking is defined and enable_thinking is false %}{{- '<think></think>' }}", true, false)] // Qwen 3
+    [InlineData("<|assistant|>{{- '</think>' if (enable_thinking is defined and not enable_thinking) else '<think>' -}}", true, false)] // GLM 4.7
+    [InlineData("{{content.split('</think>')[-1]}}", true, true)] // DeepSeek-R1
+    [InlineData("{{- '<|im_start|>assistant\\n<think>\\n' }}{%- if '</think>' in content %}", true, true)] // Qwen3 Thinking
+    [InlineData("between <think></think> and write your response between <response></response>", false, false)] // Granite 3.3
+    [InlineData("{%- if enable_thinking %}<|think|>{% endif %}<|channel>thought", false, false)] // Gemma 4: another block, off by default
+    [InlineData("{{ content }}", false, false)]
+    [InlineData(null, false, false)]
+    public async Task The_template_says_whether_the_model_reasons_and_can_be_switched(string? template, bool supports, bool always)
+    {
+        _backend.ChatTemplate = template;
+        await using var model = await _backend.OpenAsync();
+        Assert.Equal((supports, always, supports && !always), (model.Info.SupportsReasoning, model.Info.AlwaysReasons, model.Info.CanSwitchReasoning));
+    }
+
+    [Theory]
+    [InlineData("Two", " and two.")]
+    [InlineData("<think>", "\nTwo", " and two.")]
+    public async Task Reasoning_after_a_prompt_that_opened_the_block_is_no_answer(params string[] thought)
+    {
+        _backend.ChatTemplate = "<think></think>{% if enable_thinking %}";
+        _backend.Answer = [.. thought, "</think>", "Four."];
+        await using var model = await _backend.OpenAsync();
+        var updates = await ReadAsync(model, Model.Question with { Thinking = true, IncludeReasoning = true });
+        Assert.EndsWith("<think>\n", _backend.Prompt, StringComparison.Ordinal);
+        Assert.Equal("Two and two.", string.Concat(updates.OfType<ChatModelReasoning>().Select(update => update.Text)));
+        Assert.Equal("Four.", string.Concat(updates.OfType<ChatModelText>().Select(update => update.Text)));
+    }
+
     private readonly int _promptTokens = 1 + "[ system ] Be brief. [end] [ user ] Who is there? [end] [ assistant ]".Split(' ').Length;
 }

@@ -50,7 +50,7 @@ public sealed class GpuMemoryBudgetTests
         _budget.SetMaxPercent(Card.Id, 50);
         _budget.SetMaxPercent(Inside.Id, 50);
         Assert.Equal(500, _budget.GetUsage(Card).BudgetBytes);
-        Assert.Equal(2_000, _budget.GetUsage(Inside).BudgetBytes);
+        Assert.Equal(2_050, _budget.GetUsage(Inside).BudgetBytes);
 
         _budget.SetMaxBytes(Card.Id, 200);
         Assert.Equal(200, _budget.GetUsage(Card).BudgetBytes);

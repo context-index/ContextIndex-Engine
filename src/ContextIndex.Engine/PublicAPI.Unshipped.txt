@@ -735,6 +735,8 @@ ContextIndex.Engine.Stores.StoreSetSearchResult.ModeUsed.get -> ContextIndex.Eng
 ContextIndex.Engine.Stores.StoreSetSearchResult.ModeUsed.init -> void
 ContextIndex.Engine.Stores.StoreSetSearchResult.State.get -> ContextIndex.Engine.IndexState
 ContextIndex.Engine.Stores.StoreSetSearchResult.State.init -> void
+ContextIndex.Engine.Stores.StoreSetSearchResult.VectorModels.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Stores.StoreSetSearchResult.VectorModels.init -> void
 ContextIndex.Engine.Stores.StoreSetSearchResult.StoreSetSearchResult(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Stores.StoreSetHit!>! Hits, ContextIndex.Engine.SearchMode ModeUsed) -> void
 ContextIndex.Engine.Stores.StoreSetSearchResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.EngineMessage!>!
 ContextIndex.Engine.Stores.StoreSetSearchResult.Warnings.init -> void
@@ -1237,3 +1239,5 @@ ContextIndex.Engine.Indexing.IndexRunOptions.RemoveMissingAfterResume.get -> boo
 ContextIndex.Engine.Indexing.IndexRunOptions.RemoveMissingAfterResume.init -> void
 ContextIndex.Engine.Indexing.SourceRunReport.RemovedMissingAfterResume.get -> bool
 ContextIndex.Engine.Indexing.SourceRunReport.RemovedMissingAfterResume.init -> void
+ContextIndex.Engine.Stores.CollectionCopy
+static ContextIndex.Engine.Stores.CollectionCopy.CopyAsync(ContextIndex.Engine.Storage.IndexStoreBase! source, ContextIndex.Engine.Storage.IndexStoreBase! target, System.Collections.Generic.IReadOnlyList<string!>! collectionIds, System.Collections.Generic.IReadOnlyList<string!>? metaKeys = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask

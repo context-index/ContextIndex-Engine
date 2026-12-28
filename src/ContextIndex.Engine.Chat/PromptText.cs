@@ -47,9 +47,11 @@ public static partial class PromptText
     /// <summary>
     /// <see cref="Neutralize"/> for text with SQL, so that the model still reads its syntax: quotes, comment marks, brackets, comparisons and
     /// names such as <c>[Mask]</c>, <c>[call_id]</c> or <c>d &lt; end_of_month</c> stay. It removes the same invisible characters, and it defuses
-    /// with the same replacements only what is written exactly as a delimiter or control token: a whole tag without spaces
-    /// (<c>&lt;think&gt;</c>, <c>&lt;|im_start|&gt;</c>, <c>&lt;&lt;SYS&gt;&gt;</c>), a closing tag, a source element with quoted attributes,
-    /// and the tokens in square brackets in their own case (<c>[INST]</c>, <c>[/INST]</c>, <c>[gMASK]</c>). It recognises fewer imitations than
+    /// with the same replacements only what reads as a delimiter or control token: a whole tag (<c>&lt;think&gt;</c>, <c>&lt;|im_start|&gt;</c>,
+    /// <c>&lt;&lt;SYS&gt;&gt;</c>), a closing tag, a source element with attributes, quoted or not, also when it is not closed; a role tag
+    /// (system, instruction, user, assistant, human) with spaces (<c>&lt; system &gt;</c>), or not closed at the beginning of a line, a string or
+    /// a comment (<c>'&lt;system</c>); <c>[INST]</c> and <c>[/INST]</c> in any case, also with spaces, so a quoted name <c>[inst]</c> is changed
+    /// too; and the other tokens in square brackets in their own case (<c>[gMASK]</c>). It recognises fewer imitations than
     /// <see cref="Neutralize"/>: use it for SQL only.
     /// </summary>
     /// <param name="text">Any text.</param>
@@ -59,6 +61,12 @@ public static partial class PromptText
         ArgumentNullException.ThrowIfNull(text);
         return SqlControlLike().Replace(Visible(text), Defused);
     }
+
+    /// <summary>What keeps a text inside a <c>tool_response</c> element, which has no random end: no tag of that name in it.</summary>
+    internal static string KeepInToolResponse(string neutralized) => ToolResponseTag().Replace(neutralized, "‹");
+
+    [GeneratedRegex(@"<(?=(?>\s*(?:/\s*)?)tool_response)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ToolResponseTag();
 
     private static string Defused(Match match) => match.Value switch { "<" => "‹", "[" => "［", _ => "］" };
 
@@ -142,6 +150,8 @@ public static partial class PromptText
     /// <summary>The names that are a token only as a whole.</summary>
     private const string WholeTags = @"[bes]o[sp]>|pad>|unk>|s>|mask>|cls>|sep>|arg_(?:key|value)>";
 
+    private const string RoleNames = "system|instructions?|user|assistant|human";
+
     private const string BracketNames = "INST|SYSTEM_PROMPT|AVAILABLE_TOOLS|TOOL_CALLS|TOOL_RESULTS|TOOL_CONTENT|ARGS|CALL_ID|THINK";
 
     // <turn|>: the bar at the end. ]~b]: a token that begins with a closing bracket.
@@ -158,13 +168,20 @@ public static partial class PromptText
     // In SQL "<" compares and shifts and "[...]" quotes a name, so only a token as it is written counts.
     [GeneratedRegex(
         // A closing tag means nothing in SQL.
-        @"<(?=/(?>\s*)(?:" + TagNames + "|" + WholeTags + "))"
+        @"<(?=(?>\s*)/(?>\s*)(?:" + TagNames + "|" + WholeTags + "))"
         // A whole tag: <think>, <start_of_turn>, <tool_call>.
         + @"|<(?=(?:(?:" + TagNames + @")[\w:.\-]{0,40}>|" + WholeTags + "))"
-        + @"|<(?=source(?>(?:\s+[a-z\-]+=(?:""[^""<>]*""|'[^'<>]*'))+)\s*>)"
+        // A source element with an attribute, quoted or not, closed or not: no comparison continues with "source name=".
+        + @"|<(?=(?>\s*)source(?>\s+)(?>[a-z\-]+)(?>\s*)=)"
+        // A role tag with spaces: < system >. ">=" is a comparison.
+        + @"|<(?=(?>\s*)(?:" + RoleNames + @")(?>\s*)>(?!=))"
+        // A role tag that is not closed. After an operand "<user" compares, so only where nothing is before it to compare.
+        + @"|<(?=(?:" + RoleNames + @")(?![\w.:\-(]))(?<=(?:^|[\r\n'""#]|--|/\*)(?>[ \t]*)<)"
         // <|im_start|>, <|turn>, DeepSeek's full-width bar, Llama 2's <<SYS>>.
         + @"|<(?=\|[^\s<>]{0,60}\|>|\|\w{1,40}>|｜|<(?>\s*)(?:/\s*)?sys>>)"
-        // Tokenizers know these in one spelling only.
+        // Imitations of the best known token.
+        + @"|\[(?=(?>\s*)(?:/(?>\s*))?INST(?>\s*)\])"
+        // Tokenizers know the others in one spelling only.
         + @"|(?-i:\[(?=/?(?:" + BracketNames + @"|[gs]?MASK)\]))"
         + OtherTokens,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

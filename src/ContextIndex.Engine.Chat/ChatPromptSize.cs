@@ -6,7 +6,7 @@
 namespace ContextIndex.Engine.Chat;
 
 /// <summary>
-/// The size of the first prompt of a turn, from <see cref="ChatOrchestrator.MeasurePromptAsync"/>. The engine counts the parts of the prompt with
+/// The size of a prompt: the first one of a turn (<see cref="ChatOrchestrator.MeasurePromptAsync"/>) or one of <see cref="ChatPromptBuilder"/>. The engine counts the parts of the prompt with
 /// <see cref="IChatModel.CountTokens"/> and adds what <see cref="ChatModelInfo"/> states for messages, tools and images: this is the number the
 /// token budget works with. The model can count a few tokens less for the whole; <see cref="ChatModelUsage"/> has its exact number.
 /// </summary>
