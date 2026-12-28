@@ -109,6 +109,14 @@ public sealed class GpuAdapterTests
         Assert.Equal([0, 1], used);
     }
 
+    [Fact]
+    public void Compute_devices_are_the_processor_and_the_directml_adapters_under_their_ids()
+    {
+        var listed = ExecutionProviders.ListComputeDevices(() => Detected([Nvidia, Amd]));
+        Assert.Equal([.. Ids(Nvidia, Amd), "cpu"], listed.Select(device => device.Id));
+        Assert.Equal(["directml", "directml", "cpu"], listed.SelectMany(device => device.Backends));
+    }
+
     /// <summary>A software adapter is not listed but has a place in DXGI, so the places of the others have a gap.</summary>
     [Fact]
     public void A_place_has_the_dxgi_index_that_the_device_of_its_id_opens()

@@ -23,6 +23,8 @@
     <!-- The reference store: the keyword ranking of both stores is compared. -->
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Store.Sqlite\ContextIndex.Engine.Store.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\ContextIndex.Engine.Testing\ContextIndex.Engine.Testing.csproj" />
+    <!-- export-postgres against a real server. -->
+    <ProjectReference Include="..\..\tools\ContextIndex.Engine.EditionTool\ContextIndex.Engine.EditionTool.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The closure reader of the repository's own architecture tests (not part of the Testing package). -->

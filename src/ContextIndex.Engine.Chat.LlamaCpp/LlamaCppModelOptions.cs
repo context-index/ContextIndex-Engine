@@ -87,9 +87,25 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// What happens when the graphics processor fails: its driver was reset, it was removed, or its memory is not enough. An answer that has not
     /// passed on anything yet begins again on the other device; one that has fails with its code, and the next answer runs there. A failed graphics
     /// processor is not tried again until <see cref="LlamaCppChatModel.UnloadAsync(CancellationToken)"/> or a new
-    /// <see cref="LlamaCppChatModel"/>. A driver that ends the process cannot be caught.
+    /// <see cref="LlamaCppChatModel"/>. A driver that ends the process cannot be caught: <see cref="GpuGuard"/> remembers that for the next start.
     /// </summary>
     public LlamaCppGpuFallback GpuFallback { get; init; }
+
+    /// <summary>
+    /// Remembers across restarts the graphics processors on which the start of the model did not end well, and does not use them again: a driver
+    /// that lost the device or had not enough memory, or a process that ended before the model computed its first token there. Without a card
+    /// that was asked for, the best of the others is taken, as <see cref="LlamaCppGpus.Choose(long, LlamaCppGpuGuard?, bool)"/> does. A card that was asked for is passed over
+    /// also with <see cref="LlamaCppGpuFallback.None"/>: the model then runs on the processor, or on another card with
+    /// <see cref="LlamaCppGpuFallback.NextGpu"/>. <see cref="LlamaCppModelStatus.Warning"/> then has <see cref="EngineMessageCodes.ChatGpuFailed"/>.
+    /// <list type="bullet">
+    /// <item>A failed load counts when another device then loads the model, so that a damaged file does not count; not enough memory counts by
+    /// itself, except in a <see cref="LlamaCppModelPool"/>, where the other models can have taken it.</item>
+    /// <item>A failure after the first token is one of this run only (<see cref="GpuFallback"/>).</item>
+    /// <item>A graphics processor llama.cpp does not describe is not guarded.</item>
+    /// </list>
+    /// Null, the default: nothing is remembered.
+    /// </summary>
+    public LlamaCppGpuGuard? GpuGuard { get; init; }
 
     /// <summary>The threads of a generation; 0: half of the logical processors, or all of them up to four.</summary>
     public int Threads { get; init; }
@@ -128,6 +144,20 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// device. Called on the thread of the load, which waits for it: return at once. What it throws is ignored. Null: none.
     /// </summary>
     public IProgress<LlamaCppLoadProgress>? LoadProgress { get; init; }
+
+    /// <summary>
+    /// Awaited before every load of the weights: the first one, and every later one after an idle unload, an eviction, an
+    /// <see cref="LlamaCppChatModel.UnloadAsync(CancellationToken)"/>, a change of the limits or a failed graphics processor, for example to check
+    /// the file again. When it throws, nothing is loaded and the exception reaches the caller of the answer or of
+    /// <see cref="LlamaCppChatModel.LoadAsync"/>; the next load asks again. It is called once per load, also when that goes on to another device
+    /// after a failure, after a <see cref="LlamaCppModelPool"/> has found room, and for every replica by itself.
+    /// <list type="bullet">
+    /// <item>The model waits for it: do not call the model from it, and end when the token is cancelled.</item>
+    /// <item>Opening the model reads its vocabulary and does not call it. The image projector is read later, by the first image of a load.</item>
+    /// </list>
+    /// Null: nothing.
+    /// </summary>
+    public Func<CancellationToken, ValueTask>? BeforeLoad { get; init; }
 
     /// <summary>
     /// Called before every token of an answer, the first one too. <c>true</c>: go on; <c>false</c>: the answer ends here as if it had reached its
@@ -172,6 +202,9 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// </summary>
     public GpuMemoryBudget? GpuMemory { get; init; }
 
+    /// <summary><see cref="LlamaCppPooledModelOptions.MaxGpuMemoryBytes"/>.</summary>
+    internal long? MaxGpuMemoryBytes { get; init; }
+
     /// <summary>
     /// Writes the prompt for a file whose own chat template cannot be applied: it has none, or one llama.cpp does not know. It is not called for
     /// other files (<see cref="LlamaCppChatModel.UsesFallbackChatTemplate"/>). It gets the messages with the roles <c>system</c>, <c>user</c> and
@@ -208,6 +241,15 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     internal int EffectiveThreads =>
         Threads > 0 ? Threads : Math.Clamp(Environment.ProcessorCount > 4 ? Environment.ProcessorCount / 2 : Environment.ProcessorCount, 1, 32);
 
+    /// <summary>The rule of <see cref="IdleUnloadDelay"/>: the longest time a timer accepts.</summary>
+    internal static void ValidateIdleUnloadDelay(TimeSpan delay, string name)
+    {
+        if (delay != Timeout.InfiniteTimeSpan && (delay < TimeSpan.Zero || delay.TotalMilliseconds > uint.MaxValue - 1))
+        {
+            throw new ArgumentOutOfRangeException(name);
+        }
+    }
+
     internal void Validate()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ModelPath);
@@ -228,10 +270,7 @@ public sealed record LlamaCppModelOptions(string ModelPath)
             throw new ArgumentException("A stop sequence is empty.", nameof(StopSequences));
         }
         // The longest time a timer accepts.
-        if (IdleUnloadDelay != Timeout.InfiniteTimeSpan && (IdleUnloadDelay < TimeSpan.Zero || IdleUnloadDelay.TotalMilliseconds > uint.MaxValue - 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(IdleUnloadDelay));
-        }
+        ValidateIdleUnloadDelay(IdleUnloadDelay, nameof(IdleUnloadDelay));
         LanguageTags.CheckList(SupportedReplyLanguages, nameof(SupportedReplyLanguages));
         ProjectorFile.Validate(this);
     }
@@ -246,8 +285,8 @@ public sealed record LlamaCppModelStatus(bool IsLoaded, bool UsesGpu, TimeSpan L
     /// <summary><see cref="EngineMessageCodes.ChatGpuUnavailable"/> when a graphics processor was asked for and none is available;
     /// <see cref="EngineMessageCodes.GpuAdapterMissing"/> when the one of <see cref="LlamaCppModelOptions.GpuId"/> is not;
     /// <see cref="EngineMessageCodes.ChatGpuFailed"/> when one failed and <see cref="LlamaCppModelOptions.GpuFallback"/> chose another
-    /// device; <see cref="EngineMessageCodes.ChatGpuLimited"/> when <see cref="LlamaCppModelOptions.Budget"/> leaves it fewer layers than asked
-    /// for, or none.</summary>
+    /// device; <see cref="EngineMessageCodes.ChatGpuLimited"/> when <see cref="LlamaCppModelOptions.Budget"/> or a
+    /// <see cref="LlamaCppModelPool"/> leaves it fewer layers than asked for, or none.</summary>
     public EngineMessage? Warning { get; init; }
 
     /// <summary>The graphics processor of the loaded model; null: none, or llama.cpp does not describe it.</summary>

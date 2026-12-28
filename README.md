@@ -25,6 +25,7 @@ them: `ContextIndex.Engine.Models` to download a model, `ContextIndex.Engine.Web
 
 | Package | Use it for |
 |---|---|
+| `ContextIndex.Engine.Natives.Sdk` | an MSBuild SDK, no code: chooses the native ONNX Runtime and llama.cpp files for a platform; named in the project file, not added with `dotnet add package` |
 | `ContextIndex.Engine.Starter` | the easy start: the engine, the SQLite store, document, code and PDF analyzers and hosting in one package, no code of its own |
 | `ContextIndex.Engine` | the engine: synchronise sources, search |
 | `ContextIndex.Engine.Store.Sqlite` | the index in one SQLite file |
@@ -117,10 +118,13 @@ foreach (var hit in result.Hits)
 
 | Platform | State |
 |---|---|
-| Windows x64 | developed and tested here |
-| Linux x64 | all tests run in a container |
-| Windows ARM64, Linux ARM64, macOS ARM64 | expected to work, not tested yet |
-| macOS x64 (Intel) | expected to work without `ContextIndex.Engine.Embeddings.Onnx`, not tested yet |
+| Windows x64 | developed here; tested in CI |
+| Linux x64 | tested in CI and in a container |
+| Windows ARM64, Linux ARM64, macOS ARM64 | tested in CI |
+| macOS x64 (Intel) | tested in CI, without `ContextIndex.Engine.Embeddings.Onnx` |
+
+CI has no graphics processor, no PostgreSQL server and no language model: what that leaves out is in
+[docs/PLATFORMS.md](docs/PLATFORMS.md), "Tested or only expected".
 
 Details for every package: [docs/PLATFORMS.md](docs/PLATFORMS.md). What ran on Linux, with numbers: [docs/CROSS-PLATFORM.md](docs/CROSS-PLATFORM.md).
 

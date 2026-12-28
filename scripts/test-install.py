@@ -8,6 +8,8 @@ the closure tests: the engine packages of the project references of the package 
 banned package, and no third-party package at all for the packages that have none. The meta-package ContextIndex.Engine.Starter is
 restored alone (only that package is referenced), brings exactly the packages of its project references and the third-party packages of
 those, and the C# example of its README, taken from the packed README, indexes a folder with a text, a Markdown and a C# file and finds each.
+The MSBuild SDK package ContextIndex.Engine.Natives.Sdk is named with an Sdk element in a new project (it cannot be installed as a library), and the
+restore of that project must contain the native packages its settings choose.
 Usage: python3 scripts/test-install.py <folder with .nupkg files> [--only <package id>]... [--cache <folder>] [--keep]
 Third-party dependencies come from nuget.org (or from --cache, when it holds them). Needs the .NET SDK of global.json."""
 import argparse
@@ -194,9 +196,37 @@ def starter_problems(label, folder, framework, environment):
     return errors
 
 
+def sdk_install(package, packages, work, environment):
+    """(errors, notes) of an MSBuild SDK package: a project that names it and chooses CPU natives must restore the native packages of that
+    choice from the SDK, and nothing of the choices that were not made."""
+    folder = work / f"{package.id}.sdk"
+    create_project(folder, package, "net11.0", packages, "Console.WriteLine(\"OK\");\n")
+    (folder / "Probe.csproj").write_text(
+        '<Project Sdk="Microsoft.NET.Sdk">'
+        f'<Sdk Name="{package.id}" Version="{package.version}" />'
+        '<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>'
+        '<Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit><ContextIndexOnnx>Cpu</ContextIndexOnnx><ContextIndexLlama>Cpu</ContextIndexLlama>'
+        '</PropertyGroup></Project>\n', encoding="utf-8")
+    label = f"{package.id} {package.version} as an SDK"
+    restore = run(["dotnet", "restore", "-v:q", "-nologo"], folder, environment)
+    if restore.returncode != 0:
+        return [f"{label}: restore failed:\n{(restore.stdout + restore.stderr)[-1500:]}"], []
+    assets = json.loads((folder / "obj" / "project.assets.json").read_text(encoding="utf-8"))
+    restored = {key.split("/")[0] for target in assets["targets"].values() for key in target}
+    errors = [f"{label}: the restore has no {name}" for name in ("Microsoft.ML.OnnxRuntime", "Microsoft.ML.OnnxRuntime.Managed", "LLamaSharp.Backend.Cpu")
+              if name not in restored]
+    errors += [f"{label}: the restore has {name}, which the settings did not choose" for name in sorted(restored)
+               if name.startswith(("Microsoft.ML.OnnxRuntime.DirectML", "Microsoft.ML.OnnxRuntime.Gpu", "LLamaSharp.Backend.Vulkan", "LLamaSharp.Backend.Cuda"))]
+    if not errors:
+        print(f"OK   {label}")
+    return errors, []
+
+
 def install(package, packages, all_packages, work, cache, environment, runtimes, repository):
     """(errors, notes) of one package."""
     errors, notes = [], []
+    if package.id in engine.SDK_PACKAGES:
+        return sdk_install(package, packages, work, environment)
     key = package.id[len(PREFIX) + 1:]
     meta = package.id in engine.META_PACKAGES
     if key not in SMOKE and not meta:

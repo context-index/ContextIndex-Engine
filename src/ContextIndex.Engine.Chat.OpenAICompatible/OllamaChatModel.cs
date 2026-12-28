@@ -30,6 +30,23 @@ public sealed class OllamaChatModel : IChatModel, IDisposable
         Info = options.ToInfo();
     }
 
+    /// <summary>
+    /// Creates a model whose <see cref="Info"/> says whether it can think, as Ollama states it (<see cref="ChatServerModels.DescribeAsync(ChatServerOptions, CancellationToken)"/>). What
+    /// the options say about reasoning counts only when Ollama says nothing. The other options stay as they are.
+    /// </summary>
+    /// <param name="options">The options.</param>
+    /// <param name="cancellationToken">Ends the question to the server.</param>
+    /// <exception cref="ChatFailureException">The server cannot be reached or does not have the model; see the codes in the README.</exception>
+    public static Task<OllamaChatModel> OpenAsync(OllamaChatOptions options, CancellationToken cancellationToken = default) =>
+        OpenAsync(options, null, cancellationToken);
+
+    internal static async Task<OllamaChatModel> OpenAsync(OllamaChatOptions options, ChatServerNetwork? network, CancellationToken cancellationToken)
+    {
+        var model = await ChatServerModels.DescribeAsync(options, network, cancellationToken);
+        return new OllamaChatModel(
+            model.Replaces(options) ? options with { SupportsReasoning = model.SupportsReasoning, AlwaysReasons = model.AlwaysReasons } : options, network);
+    }
+
     /// <inheritdoc/>
     public ChatModelInfo Info { get; }
 

@@ -214,11 +214,43 @@ public sealed class AdoptionAndPartialTests : ModelFixture
         foreach (var content in new[] { broken, good[..^8] })
         {
             IModelSource source = new Cut(content, int.MaxValue) { SupportsResume = resumable };
-            await FailsAsync(EngineMessageCodes.ModelFileCorrupt, () => installer.InstallManifestAsync(Manifest(content), source, cancellationToken: Ct));
+            await FailsAsync(EngineMessageCodes.ModelFileNotGguf, () => installer.InstallManifestAsync(Manifest(content), source, cancellationToken: Ct));
             Assert.Equal(good, File.ReadAllBytes(Path.Combine(Installed, "model.gguf")));
             Assert.Empty(await installer.ListPartialDownloadsAsync(Ct));
         }
         Assert.Equal(ModelState.Usable, (await installer.GetStatusAsync(Id, verifyContent: true, Ct)).State);
+    }
+
+    [Theory]
+    // Another length and the same length as the installed file.
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_file_that_is_no_GGUF_file_over_an_installed_one_is_named_as_such(bool sameLength)
+    {
+        var good = Gguf("llama");
+        var manifest = new ModelManifest
+        {
+            Id = Id, EngineFormat = ModelFormats.GgufChat, Licence = new ModelLicence("MIT"), Files = [FileOf("model.gguf", good)],
+        };
+        var installer = await OpenAsync(Options() with { Catalog = new ModelCatalog([]), SupportedEngineFormats = [ModelFormats.GgufChat] });
+        await installer.InstallManifestAsync(manifest, new Cut(good, int.MaxValue), cancellationToken: Ct);
+        var file = Path.Combine(Installed, "model.gguf");
+        File.WriteAllBytes(file, sameLength ? new byte[good.Length] : "not a model"u8.ToArray());
+
+        var opened = await Assert.ThrowsAsync<ModelException>(async () => await installer.OpenModelAsync(Id, Ct));
+        var adopted = await Assert.ThrowsAsync<ModelException>(
+            async () => await installer.AdoptInPlaceAsync(manifest, Installed, cancellationToken: Ct));
+
+        foreach (var exception in new[] { opened, adopted })
+        {
+            Assert.Equal(EngineMessageCodes.ModelFileNotGguf, exception.ErrorCode);
+            Assert.Equal("The model file model.gguf is not a valid GGUF file.", exception.Message);
+        }
+
+        // A GGUF file with another content stays a mismatch of size or checksum.
+        File.WriteAllBytes(file, Gguf("qwen3"));
+        var changed = await Assert.ThrowsAsync<ModelException>(async () => await installer.OpenModelAsync(Id, Ct));
+        Assert.Equal(EngineMessageCodes.ModelFileCorrupt, changed.ErrorCode);
     }
 
     /// <summary>Delivers the first file from the asked offset, at most up to <paramref name="end"/>, and the second one whole.</summary>

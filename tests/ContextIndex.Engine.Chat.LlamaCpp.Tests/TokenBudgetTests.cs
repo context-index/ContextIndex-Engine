@@ -71,6 +71,56 @@ public sealed class TokenBudgetTests
     }
 
     [Fact]
+    public async Task Disposing_ends_an_answer_at_its_next_step_also_while_a_callback_holds_up_its_cancellation()
+    {
+        using var release = new ManualResetEventSlim();
+        var held = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var begun = 0;
+        var model = await _backend.OpenAsync(Model.Options with
+        {
+            MaxParallelGenerations = 2,
+            // The callbacks of a cancellation run one after the other: the first one keeps the token of the other answer from being cancelled.
+            BeforeToken = (_, token) =>
+            {
+                var index = begun;
+                token.Register(() =>
+                {
+                    held.TrySetResult(index);
+                    release.Wait(Model.Ct);
+                });
+                return ValueTask.FromResult(true);
+            },
+        });
+        IAsyncEnumerator<ChatModelUpdate>[] answers =
+            [model.GenerateAsync(Model.Question).GetAsyncEnumerator(Model.Ct), model.GenerateAsync(Model.Question).GetAsyncEnumerator(Model.Ct)];
+        for (; begun < answers.Length; begun++)
+        {
+            Assert.True(await answers[begun].MoveNextAsync());
+        }
+
+        var disposing = model.DisposeAsync().AsTask();
+        try
+        {
+            // Not before the callback holds up the cancellation: an answer that ends earlier takes its callback with it.
+            var first = await held.Task.WaitAsync(Model.Ct);
+            await Assert.ThrowsAsync<ObjectDisposedException>(async () => await answers[1 - first].MoveNextAsync());
+            Assert.False(disposing.IsCompleted);
+            release.Set();
+            await Assert.ThrowsAsync<ObjectDisposedException>(async () => await answers[first].MoveNextAsync());
+        }
+        finally
+        {
+            release.Set();
+            foreach (var answer in answers)
+            {
+                await answer.DisposeAsync();
+            }
+            await disposing;
+        }
+        Assert.Equal((0, 0), (_backend.LiveGenerations, _backend.LiveWeights));
+    }
+
+    [Fact]
     public async Task Its_exception_reaches_the_caller_and_frees_the_model()
     {
         await using var model = await _backend.OpenAsync(Model.Options with { BeforeToken = (_, _) => throw new InvalidOperationException("no budget") });

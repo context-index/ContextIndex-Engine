@@ -170,6 +170,16 @@ ContextIndex.Engine.Scheduling.RunProposal
 ContextIndex.Engine.Scheduling.RunProposal.<Clone>$() -> ContextIndex.Engine.Scheduling.RunProposal!
 ContextIndex.Engine.Scheduling.RunProposal.Collection.get -> ContextIndex.Engine.Scheduling.CollectionRef
 ContextIndex.Engine.Scheduling.RunProposal.Collection.init -> void
+ContextIndex.Engine.Scheduling.RunProposal.CompletedRunStartedAt.get -> System.DateTimeOffset?
+ContextIndex.Engine.Scheduling.RunProposal.CompletedRunStartedAt.init -> void
+ContextIndex.Engine.Scheduling.RunProposal.CompletedStamp.get -> ContextIndex.Engine.Scheduling.ChangeStamp?
+ContextIndex.Engine.Scheduling.RunProposal.CompletedStamp.init -> void
+ContextIndex.Engine.Scheduling.RunProposal.DueSince.get -> System.DateTimeOffset?
+ContextIndex.Engine.Scheduling.RunProposal.DueSince.init -> void
+ContextIndex.Engine.Scheduling.RunProposal.DueStamp.get -> ContextIndex.Engine.Scheduling.ChangeStamp?
+ContextIndex.Engine.Scheduling.RunProposal.DueStamp.init -> void
+ContextIndex.Engine.Scheduling.RunProposal.LastDueAt.get -> System.DateTimeOffset?
+ContextIndex.Engine.Scheduling.RunProposal.LastDueAt.init -> void
 ContextIndex.Engine.Scheduling.RunProposal.Deconstruct(out ContextIndex.Engine.Scheduling.CollectionRef Collection, out long Ticket, out ContextIndex.Engine.Scheduling.RunTrigger Trigger, out ContextIndex.Engine.Scheduling.RunEstimate! Estimate) -> void
 ContextIndex.Engine.Scheduling.RunProposal.Equals(ContextIndex.Engine.Scheduling.RunProposal? other) -> bool
 ContextIndex.Engine.Scheduling.RunProposal.Estimate.get -> ContextIndex.Engine.Scheduling.RunEstimate!

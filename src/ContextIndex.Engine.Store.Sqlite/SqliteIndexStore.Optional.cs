@@ -240,6 +240,45 @@ public sealed partial class SqliteIndexStore
         }
     }
 
+    /// <inheritdoc/>
+    protected override async ValueTask<long> PruneModelEmbeddingsCoreAsync(
+        string collectionId, string model, CancellationToken cancellationToken)
+    {
+        long removed;
+        var (connection, transaction, facts) = await BeginWriteAsync(cancellationToken);
+        await using (connection)
+        await using (transaction)
+        await using (facts)
+        {
+            removed = await connection.ExecuteAsync(
+                "DELETE FROM embeddings WHERE model = @m AND chunk_id IN " +
+                "(SELECT c.id FROM chunks c JOIN documents d ON d.id = c.document_id WHERE d.collection_id = @c);",
+                new { c = collectionId, m = model }, transaction);
+            if (removed > 0)
+            {
+                await facts.BumpGenerationAsync(collectionId);
+            }
+            await facts.CommitAsync(cancellationToken);
+        }
+        // The vectors held in memory for searching are of no use any more.
+        if (removed > 0 && _vectorIndexes.TryRemove((collectionId, model), out var index))
+        {
+            index.Dispose();
+        }
+        return removed;
+    }
+
+    /// <inheritdoc/>
+    protected override async ValueTask<IReadOnlyList<string>> ListCollectionsCoreAsync(CancellationToken cancellationToken)
+    {
+        await using var lease = await OpenReadAsync(cancellationToken);
+        var ids = await SqliteFailures.StoredAsync(lease.Connection.QueryAsync<string>(new CommandDefinition(
+            "SELECT collection_id FROM documents UNION SELECT collection_id FROM graph_nodes " +
+            "UNION SELECT collection_id FROM graph_edges;",
+            cancellationToken: cancellationToken)));
+        return [.. ids];
+    }
+
     /// <summary>
     /// The statement of <see cref="ReuseEmbeddingsCoreAsync"/>. CROSS JOIN fixes the join order of the lookup (SQLite never reorders it): the
     /// text hash comes first. With a plain JOIN and no statistics in the file, SQLite walked every stored vector of the model for every

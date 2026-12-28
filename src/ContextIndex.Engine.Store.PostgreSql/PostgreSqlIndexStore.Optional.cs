@@ -171,6 +171,33 @@ public sealed partial class PostgreSqlIndexStore
         return removed;
     }
 
+    /// <inheritdoc/>
+    protected override async ValueTask<long> PruneModelEmbeddingsCoreAsync(
+        string collectionId, string model, CancellationToken cancellationToken)
+    {
+        await using var write = await BeginWriteAsync(collectionId, cancellationToken);
+        long removed = await write.Connection.ExecuteAsync(
+            $"DELETE FROM {_t.Embeddings} e USING {_t.Chunks} c, {_t.Documents} d WHERE c.id = e.chunk_id AND d.id = c.document_id " +
+            $"AND d.collection_id = $1 AND e.model_id = (SELECT id FROM {_t.Models} WHERE name = $2)",
+            [collectionId, Sql.Encode(model)], cancellationToken);
+        if (removed > 0)
+        {
+            await write.Facts.BumpGenerationAsync(collectionId, cancellationToken);
+        }
+        await write.CommitAsync(cancellationToken);
+        return removed;
+    }
+
+    /// <inheritdoc/>
+    protected override async ValueTask<IReadOnlyList<string>> ListCollectionsCoreAsync(CancellationToken cancellationToken)
+    {
+        await using var read = await OpenReadAsync(cancellationToken);
+        await using var command = read.Connection.Command(
+            $"SELECT collection_id FROM {_t.Documents} UNION SELECT collection_id FROM {_t.GraphNodes} " +
+            $"UNION SELECT collection_id FROM {_t.GraphEdges}");
+        return await ReadListAsync(command, static r => r.GetString(0), cancellationToken);
+    }
+
     /// <summary>The statement of <see cref="ReuseEmbeddingsCoreAsync"/>; a test checks that its plan looks chunks up by their text hash.</summary>
     internal static string ReuseEmbeddingsSql(PostgreSqlSchema tables) =>
         $"""

@@ -47,7 +47,20 @@ using var model = new OllamaChatModel(new OllamaChatOptions(new Uri("http://loca
 });
 ```
 
-The package does not ask the server what a model can do. `ContextTokens`, `SupportsTools`, `SupportsReasoning`, `SupportsImages` and `SupportedReplyLanguages` come from you; a
+Whether the model can think, the server can often say. `OpenAsync` asks it, and `ChatServerModels.ListAsync` lists the models of a server:
+
+```csharp
+using ContextIndex.Engine.Chat.OpenAICompatible;
+
+using var model = await OpenAICompatibleChatModel.OpenAsync(
+    new OpenAICompatibleChatOptions(new Uri("http://localhost:8080/v1"), "qwen3-8b", ContextTokens: 16_384) { AllowInternalAddress = true });
+bool showThinkButton = model.Info.CanSwitchReasoning;      // then set ChatTurnRequest.Thinking or ChatModelRequest.Thinking
+```
+
+The reasoning never is in the text of the answer; it arrives on its own when you ask for it (`IncludeReasoning`). Which servers say what:
+[docs/PACKAGES.md](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/PACKAGES.md), "Chat models on a server".
+
+Beyond that the package does not ask the server what a model can do. `ContextTokens`, `SupportsTools`, `SupportsReasoning`, `SupportsImages` and `SupportedReplyLanguages` come from you; a
 request that needs more is refused with `ArgumentException` before anything is sent.
 
 ## Safety

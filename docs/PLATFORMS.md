@@ -17,6 +17,7 @@ brings. This page lists them and says what is tested and what is only expected.
 | `ContextIndex.Engine.Analyzers.Code` | yes | yes | yes | yes | yes | yes | TreeSitter, comes with the package |
 | `ContextIndex.Engine.Models`, `ContextIndex.Engine.Chat`, `ContextIndex.Engine.Chat.OpenAICompatible`, `ContextIndex.Engine.Scheduling`, `ContextIndex.Engine.Hosting`, `ContextIndex.Engine.WebSearch`, `ContextIndex.Engine.Testing` | yes | yes | yes | yes | yes | yes | none |
 | `ContextIndex.Engine.Store.Sqlite` | yes | yes | yes | yes | yes | yes | SQLite, comes with the package |
+| `ContextIndex.Engine.Natives.Sdk` | yes | yes | yes | yes | yes | yes | none (an MSBuild SDK; the packages it adds bring them) |
 | `ContextIndex.Engine.Starter` | yes | yes | yes | yes | yes | yes | those of the Sqlite store and the code analyzers (TreeSitter), which come with it |
 | `ContextIndex.Engine.Store.PostgreSql` | yes | yes | yes | yes | yes | yes | none (the database server is separate) |
 | `ContextIndex.Engine.Chat.LlamaCpp` | yes | yes | yes | yes | yes | yes | llama.cpp, added by the host |
@@ -26,22 +27,92 @@ brings. This page lists them and says what is tested and what is only expected.
 
 ## Tested or only expected
 
-| Platform | Runner in `ci.yml` | State |
+`ci.yml` builds and runs the whole test suite in Debug on one GitHub runner for each platform, on every push to `main` and `maintainer/**`
+and on every pull request to `main`. "Tested in CI" means exactly that: what the suite runs there without a graphics processor, a database
+server or a language model. The numbers are those of
+[run 51989030660](https://github.com/context-index/ContextIndex-Engine/actions/runs/51989030660) (26 December 2026, commit `fdd01d4`, no test
+failed).
+
+| Platform | Runner | State | Tests run / skipped | PDF helper packaged (single file, Velopack) |
+|---|---|---|---|---|
+| win-x64 | `windows-latest` | tested in CI and on a developer's machine | 6,610 / 967 | tested in CI |
+| win-arm64 | `windows-11-arm` | tested in CI | 6,605 / 972 | **not tested** |
+| linux-x64 | `ubuntu-latest` | tested in CI and in a container ([CROSS-PLATFORM.md](CROSS-PLATFORM.md)) | 6,590 / 987 | tested in CI |
+| linux-arm64 | `ubuntu-24.04-arm` | tested in CI | 6,586 / 991 | **not tested** |
+| osx-arm64 | `macos-latest` | tested in CI | 6,585 / 992 | tested in CI |
+| osx-x64 | `macos-15-intel` | tested in CI without embeddings (ONNX Runtime has no file) | 6,119 / 1,458 | tested in CI |
+
+What runs on each platform, and what does not:
+
+| Part | In CI | Not in CI |
 |---|---|---|
-| win-x64 | `windows-latest` | tested on a developer's machine |
-| win-arm64 | `windows-11-arm` | expected; no CI run yet |
-| linux-x64 | `ubuntu-latest` | tested in a container ([CROSS-PLATFORM.md](CROSS-PLATFORM.md)); no CI run yet |
-| linux-arm64 | `ubuntu-24.04-arm` | expected; only one small test project ran, emulated; no CI run yet |
-| osx-arm64 | `macos-latest` | expected; no CI run yet |
-| osx-x64 | `macos-15-intel` | expected without embeddings; no CI run yet |
+| SQLite store, code analyzers (TreeSitter) | loaded and tested on all six | |
+| ONNX Runtime | embeddings on the processor with small test models, on all but osx-x64 | real embedding models and their tokenizers |
+| llama.cpp (`LLamaSharp.Backend.Cpu`) | the native library is loaded, on all six | no model is opened from a GGUF file, so no chat, tool call or image is computed |
+| PostgreSQL store | the 53 tests that need no server | **883 tests are skipped on every platform**: CI has no PostgreSQL server. The last full run with one recorded here is older and smaller: 399 tests on Linux x64 in a container ([CROSS-PLATFORM.md](CROSS-PLATFORM.md)) |
+| Web search | against local fake servers | the real web |
 
-Change a row to "tested in CI" after the first green run of its job. GitHub no longer offers `macos-13`; `macos-15-intel` is the Intel runner.
+Besides the six platform jobs: on `ubuntu-latest` CI packs once in Release, checks the packages and installs each of them into a new project,
+and runs the WebGPU tests on a software driver. The Release tests run in `publish-nuget.yml`, on `ubuntu-latest` only.
 
-CI builds and runs all tests in Debug on every platform, and packs once, in Release on `ubuntu-latest`. The Release tests run in
-`publish-nuget.yml`. Not tested anywhere: musl (Alpine), 32-bit and mobile platforms, although SQLite has files for them, and GPUs.
+Not tested anywhere: musl (Alpine), 32-bit and mobile platforms, although SQLite has files for them, and Linux distributions with an older
+glibc than those of the runners and containers.
 
 The tests of right-to-left PDF text draw their own glyphs and need no installed font, so they run on every platform. There is no test yet
 that prints a document with real Arabic fonts.
+
+## Native versions tested together
+
+| Part | Versions | Tested in CI on |
+|---|---|---|
+| llama.cpp | `LLamaSharp` 0.30.0 (exactly) with `LLamaSharp.Backend.Cpu` 0.30.0: loading only | all six |
+| ONNX Runtime, processor | managed 1.32.0 with `Microsoft.ML.OnnxRuntime` 1.32.0 | win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64 |
+| | managed 1.24.4 with a native library 1.32.0 | the same five |
+| ONNX Runtime, DirectML build | managed 1.24.4 with `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4, **on the processor only** | win-x64, win-arm64 |
+
+`LLamaSharp.Backend.Vulkan.*` and `.Cuda*` are never installed in CI. Which other pairs of ONNX Runtime work is in [PACKAGES.md](PACKAGES.md),
+under "Search by meaning".
+
+## GPUs: Vulkan, DirectML and CUDA
+
+The GitHub runners have no graphics processor. **No CI job computes on a GPU.**
+
+| Path | Platforms with native files | In CI | By hand |
+|---|---|---|---|
+| llama.cpp, Vulkan | win-x64, linux-x64 | only the choice of a build, with a stand-in (the processor build beside a copy under the name of `ggml-vulkan`) | Windows x64, one NVIDIA card ([MEASUREMENTS.md](MEASUREMENTS.md)); not on Linux |
+| llama.cpp, CUDA | win-x64, linux-x64 | nothing | Windows x64, the same card; not on Linux |
+| ONNX Runtime, DirectML | win-x64, win-arm64 | finding `DirectML.dll` and loading the DirectML build; no session on a GPU | Windows x64 ([MEASUREMENTS.md](MEASUREMENTS.md)); **not on win-arm64** |
+| ONNX Runtime, WebGPU | see "When a file is missing" | a software driver on linux-x64 | Windows x64 ([PACKAGES.md](PACKAGES.md), "WebGPU") |
+
+How the two packages pair up on one card:
+
+- They give a card the same id, so a stored choice works for embeddings (DirectML) and chat (llama.cpp). The one exception, and what keeps an id
+  stable, are in [PACKAGES.md](PACKAGES.md), "Choosing a graphics adapter". The tests of these rules use made-up adapter lists.
+- The two are independent: DirectML needs `Microsoft.ML.OnnxRuntime.DirectML` and a new enough `DirectML.dll`, Vulkan needs
+  `LLamaSharp.Backend.Vulkan.*` beside `LLamaSharp.Backend.Cpu` and the Vulkan loader of the system.
+- Embeddings on DirectML and chat on Vulkan in **one process on one card at the same time are not tested** by any automated test.
+- Linux and macOS have no DirectML, and there is no Vulkan build for ARM64 (the table under "Known gaps").
+
+## Starting llama.cpp natively
+
+A program that uses llama.cpp itself (LLamaSharp) beside the engine, or that wants the build for graphics cards whenever a usable card exists,
+starts the library before it opens a model. llama.cpp is loaded **once per process, and the first load decides the build**:
+
+```csharp
+LlamaCppNativeLibrary.UseFolders(packFolder);          // optional; also UseLibrary and ChooseGpuBuild, all before the load
+if (LlamaCppGpus.ListInstalled().Count > 0)            // asks the system, loads nothing
+{
+    IReadOnlyList<GpuAdapter> usable = LlamaCppGpus.List();   // loads llama.cpp and looks for the Vulkan and CUDA builds
+    LlamaCppBuild? build = LlamaCppNativeLibrary.LoadedGpuBuild;   // null: the processor build (always null on macOS)
+}
+```
+
+- There is no method that only starts: `LlamaCppGpus.List()` is the start. With only the CPU backend it loads that and returns an empty list.
+  It throws `ChatRuntimeMissing` when no library can be loaded.
+- A first model with `GpuLayers = 0` loads without the graphics builds, and nothing in the process gets one afterwards.
+- No test in CI checks that a `List()` which is the first call picks a Vulkan or CUDA build: no build of those is installed there.
+- On macOS `ListInstalled()` is empty, and Metal is part of the processor build: call `List()` there without asking first.
+- ONNX Runtime has no such step. For an `InferenceSession` of the application, call `OnnxRuntimeSetup.Prepare` before it.
 
 ## How an application can be published
 
@@ -137,4 +208,4 @@ So chat on Windows ARM64 and Linux ARM64 runs on the processor only. The Linux A
 
 The 11 grammars that the code analyzers use (TypeScript, TSX, JavaScript, Python, Java, Go, Rust, PHP, Ruby, C, C++) exist on all six
 platforms. The missing ones are not used; TOML is read without TreeSitter. There is no musl file. Where a file is missing, the language is
-read as plain text. The ARM64 files have not been loaded in a test yet; the CI matrix will do it.
+read as plain text. The tests load these grammars on all six platforms, ARM64 included.

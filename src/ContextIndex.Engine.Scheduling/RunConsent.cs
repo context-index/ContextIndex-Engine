@@ -19,7 +19,33 @@ public sealed record RunEstimate
 /// <param name="Ticket">The run (<see cref="RunQueued"/>).</param>
 /// <param name="Trigger">Why it is wanted.</param>
 /// <param name="Estimate">How large it may be. Downloads and paid calls are known only to the host.</param>
-public sealed record RunProposal(CollectionRef Collection, long Ticket, RunTrigger Trigger, RunEstimate Estimate);
+public sealed record RunProposal(CollectionRef Collection, long Ticket, RunTrigger Trigger, RunEstimate Estimate)
+{
+    /// <summary>
+    /// When the run became wanted. It stays over retries and repeated questions; after a restart of the scheduler it counts anew. A run
+    /// that waited behind another one has the time it was wanted, not the time the other one ended.
+    /// </summary>
+    public DateTimeOffset? DueSince { get; init; }
+
+    /// <summary>
+    /// When the latest reason for this run came up, for example a folder change that joined the waiting run. When it is not after
+    /// <see cref="CompletedRunStartedAt"/>, a run that started later has completed since, and may have done this work already.
+    /// </summary>
+    public DateTimeOffset? LastDueAt { get; init; }
+
+    /// <summary>
+    /// The stamp <see cref="CollectionSchedule.ChangeProbe"/> returned for the latest reason; null: that reason came without a stamp
+    /// (no probe, a probe that failed, or for example a folder change). Equal to <see cref="CompletedStamp"/>: the last completed run
+    /// has that content, so the probe tells of nothing new.
+    /// </summary>
+    public ChangeStamp? DueStamp { get; init; }
+
+    /// <summary>The stamp of the last completed run (<see cref="ScheduleState.ChangeStamp"/>), when the question is asked; null: none.</summary>
+    public ChangeStamp? CompletedStamp { get; init; }
+
+    /// <summary>When the last completed run started, when the question is asked; null: none is known.</summary>
+    public DateTimeOffset? CompletedRunStartedAt { get; init; }
+}
 
 /// <summary>The answer to a <see cref="RunProposal"/>.</summary>
 public sealed record ConsentDecision

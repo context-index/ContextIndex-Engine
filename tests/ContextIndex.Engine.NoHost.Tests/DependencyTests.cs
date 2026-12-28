@@ -22,7 +22,7 @@ public sealed class DependencyTests
     /// <summary>Packages, assemblies and namespaces of the generic host and the service container.</summary>
     private static readonly string[] HostNames = ["Microsoft.Extensions.Hosting", "Microsoft.Extensions.DependencyInjection", "Microsoft.AspNetCore"];
 
-    /// <summary>Every package but Hosting itself and the Starter, which has no code and exists to bring Hosting with the others.</summary>
+    /// <summary>Every package but Hosting itself, the Starter (no code, it exists to bring Hosting with the others) and the MSBuild SDK of the native files (no code, no reference).</summary>
     public static TheoryData<string> Packages() => [.. PackageClosure.OtherPackages(Hosting)];
 
     [Theory]

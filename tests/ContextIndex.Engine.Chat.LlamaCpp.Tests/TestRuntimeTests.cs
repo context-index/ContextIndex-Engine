@@ -72,6 +72,11 @@ public sealed class TestRuntimeTests
         Assert.Equal("look", Assert.IsType<ChatModelToolCall>(updates[1]).Call.ToolName);
         await using var plain = await new LlamaCppTestRuntime().OpenAsync(new LlamaCppModelOptions("none.gguf"), Model.Ct);
         Assert.True(plain.Info is { SupportsTools: false, SupportsReasoning: false });
+        foreach (var always in new[] { false, true })
+        {
+            await using var reasoner = await new LlamaCppTestRuntime { SupportsReasoning = true, AlwaysReasons = always }.OpenAsync(new LlamaCppModelOptions("none.gguf"), Model.Ct);
+            Assert.Equal(!always, reasoner.Info.CanSwitchReasoning);
+        }
     }
 
     [Fact]

@@ -257,6 +257,44 @@ public static class LlamaCppNativeLibrary
     }
 
     /// <summary>
+    /// Starts llama.cpp with its build for the processor, for an application that must not touch a graphics processor, for example because the
+    /// person turned that off. The native library is loaded once per process and its build never changes afterwards, so call it before anything
+    /// else of this package computes. It takes the folders of <see cref="UseFolders"/> into account. A library of <see cref="UseLibrary"/> is
+    /// loaded as it is, whatever it computes on; on macOS the only build has Metal.
+    /// </summary>
+    /// <returns>
+    /// Whether the library of this process has no graphics processors. False: it was loaded with them before, or it is one of those above; models
+    /// with <see cref="LlamaCppModelOptions.GpuLayers"/> 0 still run on the processor.
+    /// </returns>
+    /// <exception cref="ChatFailureException"><see cref="EngineMessageCodes.ChatRuntimeMissing"/>.</exception>
+    public static bool StartProcessorBuild()
+    {
+        LlamaNative.EnsureLoaded(gpu: false, configure: true);
+        return !NativeApi.llama_supports_gpu_offload();
+    }
+
+    /// <summary>
+    /// Starts llama.cpp with a build for graphics processors and says whether it has a card to use. As <see cref="StartProcessorBuild"/> it has an
+    /// effect only before anything else loaded the library. When <paramref name="guard"/> remembers every installed card as failed, the build for
+    /// the processor is started instead, so that the driver that failed is not loaded at all.
+    /// </summary>
+    /// <param name="guard">Cards it remembers as failed are not usable; null: none.</param>
+    /// <returns>
+    /// Whether llama.cpp of this process has a card it can use. False: the machine has none, the application ships no backend for it, the guard
+    /// remembers all of them, or the build for the processor was loaded before.
+    /// </returns>
+    /// <exception cref="ChatFailureException"><see cref="EngineMessageCodes.ChatRuntimeMissing"/>.</exception>
+    public static bool StartGpuBuild(LlamaCppGpuGuard? guard = null)
+    {
+        if (guard is not null && LlamaCppGpus.ListInstalled() is { Count: > 0 } installed && installed.All(gpu => guard.IsAborted(gpu.Id)))
+        {
+            StartProcessorBuild();
+            return false;
+        }
+        return LlamaCppGpus.List().Any(gpu => guard?.IsAborted(gpu.Id) != true);
+    }
+
+    /// <summary>
     /// The build for graphics processors this process has loaded; null: none was loaded yet, or the one for the processor. Always null on macOS,
     /// where the only build has Metal.
     /// </summary>

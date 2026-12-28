@@ -302,3 +302,8 @@ ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.A_page_continu
 ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.Conversations_are_counted_and_deleted_one_by_one() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.A_delete_by_age_takes_whole_conversations_by_their_newest_answer() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.A_key_prefix_narrows_keyword_and_vector_hits_before_the_limit() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.A_collection_with_only_a_graph_is_listed_and_a_read_only_store_lists() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.A_search_does_not_find_a_pruned_vector_and_the_next_embedding_brings_it_back() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Collections_with_documents_are_listed_once_in_ordinal_order() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Listing_and_pruning_check_their_arguments_and_cancellation() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Pruning_a_model_of_a_collection_removes_only_those_vectors() -> System.Threading.Tasks.Task!

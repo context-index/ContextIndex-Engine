@@ -22,44 +22,43 @@ internal sealed class ChatPrompt
     private readonly List<(ChatMessage Question, ChatMessage Answer, int Tokens)> _history = [];
     private readonly List<ChatMessage> _exchange = [];
     private readonly int _budget;
+    private readonly int _room;
+    private readonly bool _sourcesAfterQuestion;
+    private readonly string _suffix;
+    private readonly bool _sql;
     private readonly int _loadedTurns;
     private int _used;
     private readonly IReadOnlyList<ChatAttachment> _attachments;
 
-    public ChatPrompt(
-        IChatModel model,
-        ChatOptions options,
-        CitationReader citations,
-        ChatTurnRequest request,
-        IReadOnlyList<ChatPassage>? passages,
-        IReadOnlyList<ChatTurn> history,
-        IReadOnlyList<ChatToolDefinition> tools,
-        IReadOnlyList<ChatPromptSection> sections,
-        IReadOnlyList<ChatSourceEntry> entries)
+    public ChatPrompt(IChatModel model, ChatPromptProfile prompts, ChatCitationFormatter formatter, CitationReader citations, ChatPromptInput input)
     {
+        var (passages, history, tools, entries, limits) = (input.Passages, input.History, input.Tools, input.Sources, input.Limits);
         _model = model;
-        _attachments = request.Attachments;
-        var limits = options.Limits;
-        var prompts = _texts = options.Prompts;
+        _attachments = input.Attachments;
+        _texts = prompts;
         _budget = model.Info.ContextTokens - limits.MaxOutputTokens;
+        // Without the limit nothing is left out and nothing fails; the budget stays what Size reports.
+        _room = input.EnforceTokenLimit ? _budget : int.MaxValue;
+        _sourcesAfterQuestion = input.SourcesAfterQuestion;
+        _suffix = input.QuestionSuffix?.Trim() ?? string.Empty;
+        _sql = input.ContainsSql;
         _loadedTurns = history.Count;
-        var language = request.ReplyLanguage ?? options.ReplyLanguage;
-        _system = new ChatMessage(ChatRole.System, (Rules(prompts, language, passages is not null, tools.Count > 0, [.. entries.Select(entry => entry.Kind).Distinct()]) + Sections(sections)).TrimStart());
+        _system = new ChatMessage(ChatRole.System, (Rules(prompts, input.ReplyLanguage, passages is not null, tools.Count > 0, [.. entries.Select(entry => entry.Kind).Distinct()]) + Sections(input.Sections)).TrimStart());
         var toolTokens = tools.Sum(tool =>
             model.CountTokens(tool.Name) + model.CountTokens(tool.Description) + model.CountTokens(tool.ParametersSchema) + ToolItemTokens)
             + (tools.Count > 0 ? model.Info.ToolPromptTokens : 0);
 
         // The wording around the passages depends on their number, so the longest one is counted.
-        var question = PromptText.Neutralize(request.Question.Trim());
+        var question = Neutralized(input.Question.Trim());
         var needed = Count(_system) + toolTokens
             + Math.Max(Count(QuestionMessage(question, passages, [], [])), Count(QuestionMessage(question, passages, [string.Empty], [])));
-        if (needed > _budget)
+        if (needed > _room)
         {
             throw new ChatFailureException(EngineMessage.Create(
                 EngineMessageCodes.ChatPromptTooLong, ("Tokens", needed), ("MaxTokens", Math.Max(0, _budget))));
         }
 
-        var free = _budget - needed;
+        var free = _room - needed;
         if (tools.Count > 0)
         {
             free -= Math.Min(limits.MaxToolResultTokens, free / 3);
@@ -74,15 +73,30 @@ internal sealed class ChatPrompt
         var room = free - historyTokens;
         var own = new List<(ChatSourceKind Kind, string Block)>();
         var applicationSources = new List<ChatApplicationSource>();
-        var numbers = new Dictionary<ChatSourceKind, int>();
+        // Kinds can share a prefix: the numbers run over the prefix. The ids the application gave are never handed out again.
+        var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
+        var given = entries.Where(entry => entry.Id is not null).Select(entry => entry.Id!).ToHashSet(StringComparer.Ordinal);
+        var introduced = new HashSet<ChatSourceKind>();
         foreach (var entry in entries)
         {
-            var number = numbers.GetValueOrDefault(entry.Kind) + 1;
-            var id = entry.Kind.IdPrefix + number.ToString(CultureInfo.InvariantCulture);
+            var number = numbers.GetValueOrDefault(entry.Kind.IdPrefix);
+            string id;
+            if (entry.Id is { } givenId)
+            {
+                id = givenId;
+            }
+            else
+            {
+                do
+                {
+                    id = entry.Kind.IdPrefix + (++number).ToString(CultureInfo.InvariantCulture);
+                }
+                while (given.Contains(id));
+            }
             var block = Block(id, entry, boundary);
             var tokens = model.CountTokens(block);
             // The first of a kind brings the line before it; the first of all, without a search, the label of the question.
-            if (number == 1 && entry.Kind.Introduction.Length > 0)
+            if (!introduced.Contains(entry.Kind) && entry.Kind.Introduction.Length > 0)
             {
                 tokens += model.CountTokens(entry.Kind.Introduction);
             }
@@ -93,7 +107,8 @@ internal sealed class ChatPrompt
             if (tokens <= room)
             {
                 room -= tokens;
-                numbers[entry.Kind] = number;
+                numbers[entry.Kind.IdPrefix] = number;
+                introduced.Add(entry.Kind);
                 own.Add((entry.Kind, block));
                 applicationSources.Add(new ChatApplicationSource(id, entry));
             }
@@ -101,7 +116,7 @@ internal sealed class ChatPrompt
         foreach (var passage in passages ?? [])
         {
             var source = ToSource(passage, prompts.PassageIdPrefix + (sources.Count + 1).ToString(CultureInfo.InvariantCulture));
-            var block = Block(source, boundary, options.CitationFormatter);
+            var block = Block(source, boundary, formatter);
             var tokens = model.CountTokens(block);
             if (tokens <= room)
             {
@@ -118,7 +133,7 @@ internal sealed class ChatPrompt
         _used = Count(_system) + toolTokens + historyTokens + Count(_question);
 
         // A tokenizer may need more tokens for the whole than for the parts.
-        while (_used > _budget && sources.Count + own.Count > 0)
+        while (_used > _room && sources.Count + own.Count > 0)
         {
             if (sources.Count > 0)
             {
@@ -162,6 +177,13 @@ internal sealed class ChatPrompt
     /// <summary>The room for the prompt: the context window without the answer.</summary>
     public int Budget => _budget;
 
+    /// <summary>The size of the prompt as it is now, and what is in it.</summary>
+    public ChatPromptSize Size => new(Tokens, Budget)
+    {
+        Sources = Sources, OmittedSources = OmittedSources, OmittedTurns = OmittedTurns,
+        ApplicationSources = ApplicationSources, OmittedApplicationSources = OmittedApplicationSources,
+    };
+
     /// <summary>What an offered tool, a call or a result needs besides its text.</summary>
     private int ToolItemTokens => _model.Info.MessageOverheadTokens + _model.Info.ToolOverheadTokens;
 
@@ -193,7 +215,7 @@ internal sealed class ChatPrompt
         var frame = _model.CountTokens(Wrap(string.Empty)) + ToolItemTokens;
         var content = PromptText.CutToTokens(PromptText.Neutralize(text).Trim(), maxTokens, _model.CountTokens);
         DropTurnsUntilFree(frame + _model.CountTokens(content) + reserved);
-        content = PromptText.CutToTokens(content, Math.Max(0, _budget - _used - reserved - frame), _model.CountTokens);
+        content = PromptText.CutToTokens(content, Math.Max(0, _room - _used - reserved - frame), _model.CountTokens);
         Add(new ChatMessage(ChatRole.Tool, Wrap(content)) { ToolCallId = callId });
         return content;
     }
@@ -211,12 +233,12 @@ internal sealed class ChatPrompt
 
     private bool DropTurnsUntilFree(int tokens)
     {
-        while (_budget - _used < tokens && _history.Count > 0)
+        while (_room - _used < tokens && _history.Count > 0)
         {
             _used -= _history[0].Tokens;
             _history.RemoveAt(0);
         }
-        return _budget - _used >= tokens;
+        return _room - _used >= tokens;
     }
 
     private static int TakeTurns((ChatMessage, ChatMessage, int Tokens)[] newestFirst, int taken, int limit, ref int tokens)
@@ -233,11 +255,14 @@ internal sealed class ChatPrompt
         + (message.Attachments.Count * _model.Info.ImageTokens)
         + message.ToolCalls.Sum(call => _model.CountTokens(call.ToolName) + _model.CountTokens(call.Arguments) + ToolItemTokens);
 
+    /// <summary>The question and the earlier turns, with the neutralising their text needs.</summary>
+    private string Neutralized(string text) => _sql ? PromptText.NeutralizeSql(text) : PromptText.Neutralize(text);
+
     private (ChatMessage, ChatMessage, int) ToHistory(ChatTurn turn, CitationReader citations)
     {
-        var question = new ChatMessage(ChatRole.User, PromptText.Neutralize(turn.Question.Trim()));
+        var question = new ChatMessage(ChatRole.User, Neutralized(turn.Question.Trim()));
         // The model can have repeated a text of a passage, so an earlier answer is not trusted either.
-        var answer = new ChatMessage(ChatRole.Assistant, PromptText.Neutralize(citations.Remove(turn.Answer).Trim()));
+        var answer = new ChatMessage(ChatRole.Assistant, Neutralized(citations.Remove(turn.Answer).Trim()));
         return (question, answer, Count(question) + Count(answer));
     }
 
@@ -257,8 +282,10 @@ internal sealed class ChatPrompt
     private static string Block(string id, ChatSourceEntry entry, string boundary)
     {
         var attributes = Attributes(entry.Kind.Type, entry.Attributes, "A source of the application");
-        var content = entry.Kind.ContainsSql ? PromptText.NeutralizeSql(entry.Text) : PromptText.Neutralize(entry.Text);
-        return Element(id, attributes, content.Trim(), boundary) + "\n\n";
+        var content = entry.ContainsSql ?? entry.Kind.ContainsSql ? PromptText.NeutralizeSql(entry.Text) : PromptText.Neutralize(entry.Text);
+        return (entry.Kind.AsToolResponse
+            ? ToolResponseStart + "\n" + PromptText.KeepInToolResponse(content).Trim() + "\n" + ToolResponseEnd
+            : Element(id, attributes, content.Trim(), boundary)) + "\n\n";
     }
 
     private static string Attributes(string type, IEnumerable<KeyValuePair<string, string>>? values, string giver)
@@ -286,10 +313,6 @@ internal sealed class ChatPrompt
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var section in sections)
         {
-            if (section is null)
-            {
-                continue;
-            }
             if (!names.Add(section.Name))
             {
                 throw new InvalidOperationException("Two prompt sections of a turn have the same name.");
@@ -303,6 +326,10 @@ internal sealed class ChatPrompt
         return text.ToString();
     }
 
+    private const string ToolResponseStart = "<tool_response>";
+
+    private const string ToolResponseEnd = "</tool_response>";
+
     private static string Element(string id, string attributes, string content, string boundary) =>
         $"<source id=\"{id}\" {attributes}>\n{content}\n</source-{boundary}>";
 
@@ -310,22 +337,63 @@ internal sealed class ChatPrompt
     private ChatMessage QuestionMessage(
         string question, IReadOnlyList<ChatPassage>? passages, IReadOnlyList<string> blocks, IReadOnlyList<(ChatSourceKind Kind, string Block)> own)
     {
-        if (passages is null && own.Count == 0)
+        if (passages is null && own.Count == 0 && _suffix.Length == 0)
         {
             return new ChatMessage(ChatRole.User, question) { Attachments = _attachments };
         }
         var text = new StringBuilder();
-        foreach (var group in own.GroupBy(item => item.Kind))
+        var frames = new List<Range>();
+        // Tool responses follow the question that asked for them; the other sources stand where the application wants them.
+        var responses = own.Where(item => item.Kind.AsToolResponse).ToArray();
+        var sources = own.Where(item => !item.Kind.AsToolResponse).ToArray();
+        if (!_sourcesAfterQuestion)
         {
-            Line(group.Key.Introduction);
-            text.AppendJoin(string.Empty, group.Select(item => item.Block));
+            OwnSources(sources);
         }
         if (passages is not null)
         {
             Line(blocks.Count == 0 ? _texts.NoPassagesText : _texts.PassagesIntroduction);
         }
-        text.AppendJoin(string.Empty, blocks).Append(_texts.QuestionLabel).Append(question);
-        return new ChatMessage(ChatRole.User, text.ToString()) { Attachments = _attachments };
+        text.AppendJoin(string.Empty, blocks);
+        if (passages is not null || own.Count > 0)
+        {
+            text.Append(_texts.QuestionLabel);
+        }
+        text.Append(question);
+        var after = responses.Length > 0 || (_sourcesAfterQuestion && sources.Length > 0) || _suffix.Length > 0;
+        if (after)
+        {
+            text.Append("\n\n");
+            OwnSources(responses);
+            // The trusted text of the application closes the message: after the question, not before it.
+            if (_sourcesAfterQuestion)
+            {
+                OwnSources(sources);
+            }
+            text.Append(_suffix);
+        }
+        var content = after || _sourcesAfterQuestion ? text.ToString().TrimEnd() : text.ToString();
+        // The marks of a tool response are tokens of some models: they are the application's and stay.
+        return new ChatMessage(ChatRole.User, content) { Attachments = _attachments, ApplicationText = frames.Count > 0 ? frames : [] };
+
+        void OwnSources(IReadOnlyList<(ChatSourceKind Kind, string Block)> items)
+        {
+            foreach (var group in items.GroupBy(item => item.Kind))
+            {
+                Line(group.Key.Introduction);
+                foreach (var (kind, block) in group)
+                {
+                    if (kind.AsToolResponse)
+                    {
+                        var start = text.Length;
+                        var close = start + block.Length - "\n\n".Length - ToolResponseEnd.Length;
+                        frames.Add(start..(start + ToolResponseStart.Length));
+                        frames.Add(close..(close + ToolResponseEnd.Length));
+                    }
+                    text.Append(block);
+                }
+            }
+        }
 
         void Line(string line)
         {
@@ -346,10 +414,23 @@ internal sealed class ChatPrompt
         };
         if (hasSearch || hasTools || kinds.Count > 0)
         {
-            var example = (hasSearch ? prompts.PassageIdPrefix : kinds.Count > 0 ? kinds[0].IdPrefix : prompts.ToolResultIdPrefix) + "1";
-            rules.Add(prompts.CitationRule.Replace("{id}", example, StringComparison.Ordinal));
+            // Sources with an id in the prompt: only they can be cited.
+            var cited = kinds.Where(kind => !kind.AsToolResponse).ToArray();
+            var hasElements = hasSearch || hasTools || cited.Length > 0;
+            if (hasElements)
+            {
+                var example = (hasSearch ? prompts.PassageIdPrefix : cited.Length > 0 ? cited[0].IdPrefix : prompts.ToolResultIdPrefix) + "1";
+                rules.Add(prompts.CitationRule.Replace("{id}", example, StringComparison.Ordinal));
+            }
             rules.Add(prompts.NoAnswerRule);
-            rules.Add(prompts.UntrustedTextRule);
+            if (hasElements)
+            {
+                rules.Add(prompts.UntrustedTextRule);
+            }
+            if (cited.Length < kinds.Count)
+            {
+                rules.Add(prompts.ToolResponseRule);
+            }
             rules.AddRange(kinds.Select(kind => kind.Rule.Replace("{id}", kind.IdPrefix + "1", StringComparison.Ordinal)));
         }
         rules.Add(hasTools ? prompts.ToolRule : prompts.NoToolsRule);

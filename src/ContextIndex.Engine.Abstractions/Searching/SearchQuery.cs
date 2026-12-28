@@ -136,7 +136,7 @@ public sealed record SearchHit(Citation Citation, string Text)
     /// <summary>The store's keyword score (comparable only within one store and query); null when keywords did not find it.</summary>
     public double? KeywordScore { get; init; }
 
-    /// <summary>Cosine similarity with the query; null when vector search did not find it.</summary>
+    /// <summary>Cosine similarity with the query (comparable only between hits of one embedding model); null when vector search did not find it.</summary>
     public double? VectorScore { get; init; }
 
     /// <summary>With <see cref="SearchQuery.GroupByDocument"/>: how many more passages of the document were found.</summary>

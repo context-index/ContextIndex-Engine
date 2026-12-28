@@ -587,3 +587,50 @@ static ContextIndex.Engine.Models.UnrecordedModelFolder.operator !=(ContextIndex
 static ContextIndex.Engine.Models.UnrecordedModelFolder.operator ==(ContextIndex.Engine.Models.UnrecordedModelFolder? left, ContextIndex.Engine.Models.UnrecordedModelFolder? right) -> bool
 static ContextIndex.Engine.Models.VerifiedModelFile.operator !=(ContextIndex.Engine.Models.VerifiedModelFile? left, ContextIndex.Engine.Models.VerifiedModelFile? right) -> bool
 static ContextIndex.Engine.Models.VerifiedModelFile.operator ==(ContextIndex.Engine.Models.VerifiedModelFile? left, ContextIndex.Engine.Models.VerifiedModelFile? right) -> bool
+ContextIndex.Engine.Models.ChatModelSampling
+ContextIndex.Engine.Models.ChatModelSampling.<Clone>$() -> ContextIndex.Engine.Models.ChatModelSampling!
+ContextIndex.Engine.Models.ChatModelSampling.Equals(ContextIndex.Engine.Models.ChatModelSampling? other) -> bool
+ContextIndex.Engine.Models.ChatModelSampling.ChatModelSampling() -> void
+override ContextIndex.Engine.Models.ChatModelSampling.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ChatModelSampling.GetHashCode() -> int
+override ContextIndex.Engine.Models.ChatModelSampling.ToString() -> string!
+static ContextIndex.Engine.Models.ChatModelSampling.operator !=(ContextIndex.Engine.Models.ChatModelSampling? left, ContextIndex.Engine.Models.ChatModelSampling? right) -> bool
+static ContextIndex.Engine.Models.ChatModelSampling.operator ==(ContextIndex.Engine.Models.ChatModelSampling? left, ContextIndex.Engine.Models.ChatModelSampling? right) -> bool
+ContextIndex.Engine.Models.ChatModelSampling.Temperature.get -> double?
+ContextIndex.Engine.Models.ChatModelSampling.Temperature.init -> void
+ContextIndex.Engine.Models.ChatModelSampling.TopP.get -> double?
+ContextIndex.Engine.Models.ChatModelSampling.TopP.init -> void
+ContextIndex.Engine.Models.ChatModelSampling.TopK.get -> int?
+ContextIndex.Engine.Models.ChatModelSampling.TopK.init -> void
+ContextIndex.Engine.Models.ChatModelSampling.MinP.get -> double?
+ContextIndex.Engine.Models.ChatModelSampling.MinP.init -> void
+ContextIndex.Engine.Models.ChatModelSampling.RepeatPenalty.get -> double?
+ContextIndex.Engine.Models.ChatModelSampling.RepeatPenalty.init -> void
+ContextIndex.Engine.Models.ModelTexts
+ContextIndex.Engine.Models.ModelTexts.<Clone>$() -> ContextIndex.Engine.Models.ModelTexts!
+ContextIndex.Engine.Models.ModelTexts.Equals(ContextIndex.Engine.Models.ModelTexts? other) -> bool
+ContextIndex.Engine.Models.ModelTexts.ModelTexts() -> void
+override ContextIndex.Engine.Models.ModelTexts.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelTexts.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelTexts.ToString() -> string!
+static ContextIndex.Engine.Models.ModelTexts.operator !=(ContextIndex.Engine.Models.ModelTexts? left, ContextIndex.Engine.Models.ModelTexts? right) -> bool
+static ContextIndex.Engine.Models.ModelTexts.operator ==(ContextIndex.Engine.Models.ModelTexts? left, ContextIndex.Engine.Models.ModelTexts? right) -> bool
+ContextIndex.Engine.Models.ModelTexts.Description.get -> string?
+ContextIndex.Engine.Models.ModelTexts.Description.init -> void
+ContextIndex.Engine.Models.ModelTexts.Notes.get -> string?
+ContextIndex.Engine.Models.ModelTexts.Notes.init -> void
+ContextIndex.Engine.Models.ModelTexts.Languages.get -> string?
+ContextIndex.Engine.Models.ModelTexts.Languages.init -> void
+ContextIndex.Engine.Models.ChatModelSampling.OverriddenBy(ContextIndex.Engine.Models.ChatModelSampling? host) -> ContextIndex.Engine.Models.ChatModelSampling!
+ContextIndex.Engine.Models.ChatModelFacts.Sampling.get -> ContextIndex.Engine.Models.ChatModelSampling?
+ContextIndex.Engine.Models.ChatModelFacts.Sampling.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.ThinkingSampling.get -> ContextIndex.Engine.Models.ChatModelSampling?
+ContextIndex.Engine.Models.ChatModelFacts.ThinkingSampling.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.SamplingFor(bool thinking) -> ContextIndex.Engine.Models.ChatModelSampling?
+ContextIndex.Engine.Models.ModelManifest.Recommended.get -> bool
+ContextIndex.Engine.Models.ModelManifest.Recommended.init -> void
+ContextIndex.Engine.Models.ModelManifest.Texts.get -> System.Collections.Generic.IReadOnlyDictionary<string!, ContextIndex.Engine.Models.ModelTexts!>?
+ContextIndex.Engine.Models.ModelManifest.Texts.init -> void
+ContextIndex.Engine.Models.ModelManifest.TextsFor(string! language) -> ContextIndex.Engine.Models.ModelTexts?
+ContextIndex.Engine.Models.ChatModelMemory.UsesAssumedValues.get -> bool
+ContextIndex.Engine.Models.ChatModelMemory.UsesAssumedValues.init -> void
