@@ -311,9 +311,9 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
 
     private static long LogLength(string path) => new FileInfo(path + "-wal") is { Exists: true } log ? log.Length : 0;
 
-    /// <summary>Retries a trivial open for up to 15 s: on Windows a just-killed process's file handle can still be held by
-    /// the OS for a moment after <c>WaitForExitAsync</c> returns, and the first open after that sees SQLite error 10 (disk
-    /// I/O). A short window was not enough on windows-11-arm, a slower runner than windows-latest.</summary>
+    /// <summary>Retries a real read for up to 15 s: on Windows a just-killed process's file handle can still be held by
+    /// the OS for a moment after <c>WaitForExitAsync</c> returns, and the first read of the WAL after that sees SQLite
+    /// error 10 (disk I/O). A bare open never touches the WAL content, so it does not detect this; a query does.</summary>
     private static async Task WaitUntilOpenableAsync(string path, CancellationToken cancellationToken)
     {
         var deadline = DateTime.UtcNow.AddSeconds(15);
@@ -323,6 +323,9 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
             {
                 await using var connection = new SqliteConnection($"Data Source={path}");
                 await connection.OpenAsync(cancellationToken);
+                await using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA quick_check;";
+                await command.ExecuteScalarAsync(cancellationToken);
                 return;
             }
             catch (SqliteException ex) when (ex.SqliteErrorCode == 10 && DateTime.UtcNow < deadline)
