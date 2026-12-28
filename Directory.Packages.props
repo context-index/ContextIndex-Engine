@@ -26,7 +26,7 @@
     <!-- ContextIndex.Engine.Embeddings.Onnx: the lowest version that works, so that hosts with the DirectML package 1.24.4 can keep it -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.24.4" />
     <!-- ContextIndex.Engine.Chat.LlamaCpp. Exact version: the native backend the application adds must have the same one. -->
-    <PackageVersion Include="LLamaSharp" Version="[0.30.0]" />
+    <PackageVersion Include="LLamaSharp" Version="[1.1.2]" />
     <!-- ContextIndex.Engine.Testing: the xunit.v3 library packages only (no runner) -->
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.assert" Version="4.0.4" />
