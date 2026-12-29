@@ -244,6 +244,26 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
 
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_first_device_that_computes_only_zero_vectors_does_not_become_the_reference()
+    {
+        _files.WriteFixedGraph("zero.onnx", new float[TestModel.Dimensions]);
+        await using var provider = Provider(new OnnxEmbeddingOptions
+        {
+            Devices = [new BatchDevice("zero"), new BatchDevice("good")],
+            OpenSession = (module, path) => OnnxEmbeddingProvider.OpenSession(
+                module, module.DeviceId == "zero" ? Path.Combine(Path.GetDirectoryName(path)!, "zero.onnx") : path),
+        });
+
+        var results = await EmbedAsync(provider, "red");
+
+        AssertVector(TestModel.Expected("red"), Assert.Single(results));
+        Assert.Equal([EmbeddingDeviceState.Inconsistent, EmbeddingDeviceState.Active], provider.Devices.Select(device => device.State));
+        Assert.Equal(EngineMessageCodes.EmbeddingDeviceImplausible, provider.Devices[0].Error);
+        Assert.Null(provider.Devices[0].MinCosine);
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_first_device_is_enough_by_default()
     {
         await using var provider = Provider(new OnnxEmbeddingOptions { Devices = [ExecutionProviders.Cpu, new BatchDevice()] });

@@ -731,7 +731,12 @@ With `OnnxEmbeddingOptions.ProbeVectors = new StoreProbeVectors(store)`, the fir
 the index. Every later load compares each device it tries with them. By default a device below cosine 0.99 is refused with
 `EmbeddingDeviceMismatch` and the next one is tried, so a fallback never mixes unlike vectors in one index. To embed an index again with a refused device, call
 `StoreProbeVectors.RemoveAsync(provider.ProbeKey)` and remove the old vectors. A provider for several stores needs one `IProbeVectorStore`
-of the host. Without the option, devices are compared with each other only.
+of the host. Without the option, devices are compared with each other only; the very first device still fails with
+`EmbeddingDeviceImplausible` when every one of its probe vectors is all zero or not finite.
+
+0.99 is a default for every kind of model. A model stored at a low precision (int8, for example) computes closer to the processor than that
+on a device that works correctly, so an application that only uses such a model can ask for a stricter limit, for example
+`DeviceVectorPolicies.RefuseBelow(0.999)`, and refuse a device sooner.
 
 **A device that does not fit.** `OnnxEmbeddingOptions.DeviceVectors` changes that rule:
 

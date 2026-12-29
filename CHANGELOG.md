@@ -8,6 +8,13 @@ All packages share one version. An index of an earlier version of a store is upg
 indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine format is listed under "Index rebuild required": the store reports
 `RebuildRequired`.
 
+## Unreleased
+
+- Embeddings.Onnx: the very first device tried, when there is nothing stored, imported or lost to compare it with, is still refused with the
+  new `EngineMessageCodes.EmbeddingDeviceImplausible` when every one of its probe vectors is all zero or not finite, instead of silently
+  becoming the reference every later device is measured against. Documented: `DeviceVectorPolicies.RefuseBelow(0.999)` for a model stored at
+  a low precision such as int8.
+
 ## 0.1.0-preview.9 (2026-12-28)
 
 New public API, no change of existing signatures. No index is built again.
