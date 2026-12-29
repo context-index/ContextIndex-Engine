@@ -54,6 +54,20 @@ public sealed class GpuFallbackTests
     }
 
     [Fact]
+    public async Task MaxGpuMemoryBytes_limits_the_layers_of_a_model_opened_without_a_pool()
+    {
+        _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
+        var expected = _backend.Memory.LayersWithin(1_100);
+        Assert.InRange(expected, 1, 24);
+
+        await using var model = await _backend.OpenAsync(OnGpu with { MaxGpuMemoryBytes = 1_100 });
+        await model.AskAsync();
+
+        Assert.Equal(expected, model.Status.GpuLayers);
+        Assert.Equal(EngineMessageCodes.ChatGpuLimited, model.Status.Warning?.Code);
+    }
+
+    [Fact]
     public async Task A_part_of_the_layers_is_reported_as_such()
     {
         await using var model = await _backend.OpenAsync(OnGpu with { GpuLayers = 10 });

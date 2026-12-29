@@ -202,8 +202,14 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// </summary>
     public GpuMemoryBudget? GpuMemory { get; init; }
 
-    /// <summary><see cref="LlamaCppPooledModelOptions.MaxGpuMemoryBytes"/>.</summary>
-    internal long? MaxGpuMemoryBytes { get; init; }
+    /// <summary>
+    /// The most memory of a graphics processor this model may take, by estimate, with its contexts and buffers. Only as many layers of
+    /// <see cref="GpuLayers"/> as fit run there, the others on the processor; <see cref="LlamaCppModelStatus.Warning"/> then has
+    /// <see cref="EngineMessageCodes.ChatGpuLimited"/>. Null, the default: as much as the model needs.
+    /// <see cref="LlamaCppModelPool"/> sets this from <see cref="LlamaCppPooledModelOptions.MaxGpuMemoryBytes"/> of its own accord; set it
+    /// directly only when opening a model without a pool.
+    /// </summary>
+    public long? MaxGpuMemoryBytes { get; init; }
 
     /// <summary>
     /// Writes the prompt for a file whose own chat template cannot be applied: it has none, or one llama.cpp does not know. It is not called for
@@ -262,6 +268,10 @@ public sealed record LlamaCppModelOptions(string ModelPath)
         }
         ArgumentOutOfRangeException.ThrowIfNegative(Threads);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxParallelGenerations, 1);
+        if (MaxGpuMemoryBytes is { } maxGpuMemoryBytes)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(maxGpuMemoryBytes, nameof(MaxGpuMemoryBytes));
+        }
         ArgumentNullException.ThrowIfNull(Budget);
         ArgumentNullException.ThrowIfNull(TimeProvider);
         ArgumentNullException.ThrowIfNull(StopSequences);
