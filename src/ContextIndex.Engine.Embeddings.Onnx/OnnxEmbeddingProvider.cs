@@ -1475,7 +1475,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     {
         var (texts, tokens) = device.Session.SizeOf(ids, length);
         // Before the memory is taken: a device that rests holds none.
-        using var turn = await TimeTurnAsync(device.Module, call, cancellationToken);
+        using var turn = await TimeTurnAsync(device, call, cancellationToken);
         using (await Memory.EnterAsync(MemoryGate.Estimate(texts, tokens, _model.ModelDimensions), call.MemoryLimitOn(device.Module), cancellationToken))
         {
             try
@@ -1494,14 +1494,14 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     /// With a limit of the computing time of the device, waits until it is its turn and it has rested enough; null: no limit. Queries have none, so
     /// that a search does not wait.
     /// </summary>
-    private async Task<BusyTimeTurn?> TimeTurnAsync(IExecutionProviderModule device, CallBudget call, CancellationToken cancellationToken)
+    private async Task<BusyTimeTurn?> TimeTurnAsync(PooledDevice device, CallBudget call, CancellationToken cancellationToken)
     {
         if (!call.Pauses)
         {
             return null;
         }
-        var kind = DeviceChoice.KindOf(device);
-        var gpuId = device.Info.GpuId;
+        var kind = DeviceChoice.KindOf(device.Module);
+        var gpuId = device.Module.Info.GpuId;
         TimeLimit Limit()
         {
             var limits = _options.Budget.GetLimits(WorkKind.Embedding);
@@ -1520,11 +1520,12 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         {
             if (limit.Processor is not null)
             {
-                await turn.EnterProcessorAsync(_options.Budget, "cpu", _options.TimeProvider, cancellationToken);
+                await turn.EnterProcessorAsync(_options.Budget, WorkKind.Embedding, "cpu", _options.TimeProvider, device.Slots, cancellationToken);
             }
             else
             {
-                await turn.EnterGpuAsync(_options.Budget, gpuId ?? device.DeviceId, _options.TimeProvider, cancellationToken);
+                await turn.EnterGpuAsync(
+                    _options.Budget, WorkKind.Embedding, gpuId ?? device.Module.DeviceId, _options.TimeProvider, device.Slots, cancellationToken);
             }
             while (turn.Rest(Limit()) is { Ticks: > 0 } rest)
             {

@@ -1668,7 +1668,8 @@ budget.SetLimits(WorkKind.Chat, new ResourceLimits { MaxGpuTimePercent = 30 }); 
 - **`MaxCpuTimePercent` needs threads that sleep while they rest.** On Windows the engine asks for them when the limit is already set as the first model is opened. An application
   whose user can set it later calls `Environment.SetEnvironmentVariable("OMP_WAIT_POLICY", "PASSIVE")` before it uses the package for the first time; on Linux the variable must
   be there when the process starts. The model is then slower also without a limit.
-- No other component keeps these two limits. What they cannot do: [LIMITS.md](LIMITS.md), "Computing time of a chat model".
+- The `ONNX` embedding provider keeps the same two limits for passage embeddings, with its own share of a device's time, separate from a chat model's
+  share even on the same device. What they cannot do: [LIMITS.md](LIMITS.md), "Computing time of a chat model and of passage embeddings".
 
 **One GPU, or a part of it.** Three limits are for GPUs, with the ids of `GpuAdapter.Id` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)):
 
