@@ -79,6 +79,43 @@ internal sealed class BusyTimeDevice(TimeProvider time)
     private void MakeUp(TimeSpan passed, int percent) => _used = Math.Max(0, _used - (passed.TotalSeconds * percent / 100));
 }
 
+/// <summary>
+/// A limit on how many steps run at the same time, shared by every caller that gives the same budget and key, however many callers or
+/// models they belong to.
+/// </summary>
+internal sealed class ThreadGate
+{
+    private static readonly ConditionalWeakTable<IResourceBudget, ConcurrentDictionary<string, ThreadGate>> ByBudget = [];
+
+    private readonly SemaphoreSlim _slots;
+
+    private ThreadGate(int maxThreads) => _slots = new SemaphoreSlim(maxThreads, maxThreads);
+
+    /// <summary>The gate as all callers with this budget and key share it. Sized once, by whichever of them asks for it first.</summary>
+    public static ThreadGate Of(IResourceBudget budget, string key, int maxThreads) =>
+        ByBudget.GetOrCreateValue(budget).GetOrAdd(key, static (_, max) => new ThreadGate(max), maxThreads);
+
+    /// <summary>Waits for a free slot; dispose the result to give it back.</summary>
+    public IDisposable Enter(CancellationToken cancellationToken)
+    {
+        _slots.Wait(cancellationToken);
+        return new Lease(_slots);
+    }
+
+    private sealed class Lease(SemaphoreSlim slots) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+            {
+                slots.Release();
+            }
+        }
+    }
+}
+
 /// <summary>The turn of one step on the devices that have a limit. Dispose it when the step has ended.</summary>
 internal sealed class BusyTimeTurn : IDisposable
 {

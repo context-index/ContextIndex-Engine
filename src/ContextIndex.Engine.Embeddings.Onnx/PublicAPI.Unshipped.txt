@@ -33,7 +33,8 @@ ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.TextsPerSecond.ge
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Tokens.get -> long (forwarded, contained in ContextIndex.Engine.Abstractions)
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceMeasurement.Tokens.init -> void (forwarded, contained in ContextIndex.Engine.Abstractions)
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss
-ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss.FailTexts = 0 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss.Fail = 0 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss
+ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss.UseCpuAtOnce = 2 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss.UseNextDevice = 1 -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceLoss
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning
 ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.EmbeddingDeviceTuning!
@@ -172,6 +173,8 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.ImportedProbes.get -> C
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.ImportedProbes.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxBatchTokens.get -> int
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxBatchTokens.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxProcessThreads.get -> int?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxProcessThreads.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MemoryBudgetBytes.get -> long
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MemoryBudgetBytes.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.OnnxEmbeddingOptions() -> void
@@ -297,6 +300,7 @@ static ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer.IdsDifferFromPrevi
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer.Load(string! tokenizerJsonPath) -> ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer!
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer.Load(string! tokenizerJsonPath, ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizerIds ids) -> ContextIndex.Engine.Embeddings.Onnx.IEmbeddingTokenizer!
 static ContextIndex.Engine.Embeddings.Onnx.EmbeddingTokenizer.SupportedModelTypes.get -> System.Collections.Generic.IReadOnlySet<string!>!
+static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.CoreML(Microsoft.ML.OnnxRuntime.CoreMLFlags flags = Microsoft.ML.OnnxRuntime.CoreMLFlags.COREML_FLAG_USE_NONE) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cpu.get -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.Cuda(int deviceIndex = 0) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.DirectMl(int deviceIndex = 0) -> ContextIndex.Engine.Embeddings.Onnx.IExecutionProviderModule!

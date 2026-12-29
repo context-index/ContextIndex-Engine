@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Resources;
 using ContextIndex.Engine.Searching;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Testing;
@@ -85,6 +86,40 @@ public sealed class MemoryGateTests
         (await next).Dispose();
         first.Dispose();
         (await gate.EnterAsync(10, default)).Dispose();
+    }
+}
+
+/// <summary>The process-wide limit of <see cref="OnnxEmbeddingOptions.MaxProcessThreads"/>.</summary>
+public sealed class ThreadGateTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_second_caller_waits_for_the_one_slot_the_first_holds()
+    {
+        var budget = new ResourceBudget();
+        var gate = ThreadGate.Of(budget, "embedding", 1);
+        var first = gate.Enter(Ct);
+        var second = Task.Run(() => gate.Enter(Ct), Ct);
+        await Task.Delay(20, Ct);
+        Assert.False(second.IsCompleted);
+
+        first.Dispose();
+
+        (await second).Dispose();
+    }
+
+    [Fact]
+    public void The_same_budget_and_key_share_one_gate_others_do_not()
+    {
+        var budget = new ResourceBudget();
+        Assert.Same(ThreadGate.Of(budget, "embedding", 4), ThreadGate.Of(budget, "embedding", 4));
+        Assert.NotSame(ThreadGate.Of(budget, "embedding", 4), ThreadGate.Of(budget, "other", 4));
+        Assert.NotSame(ThreadGate.Of(budget, "embedding", 4), ThreadGate.Of(new ResourceBudget(), "embedding", 4));
+
+        // A different key never waits for the first gate's one slot.
+        using var heldSlot = ThreadGate.Of(budget, "embedding", 1).Enter(Ct);
+        using var otherSlot = ThreadGate.Of(budget, "other", 1).Enter(Ct);
     }
 }
 

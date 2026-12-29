@@ -161,6 +161,14 @@ public sealed record EmbeddingResult
     /// </summary>
     public bool Deviates { get; init; }
 
+    /// <summary>
+    /// The text failed in its first, batched attempt but then got a vector when it was tried alone, the way a failed batch is retried
+    /// (<c>OnnxEmbeddingProvider</c>: "When a batch fails, its texts are tried one by one"). False when <see cref="Error"/> is set: a text
+    /// that fails on its own retry too keeps its error, not this flag. An application that wants to know about a silently recovered partial
+    /// failure checks this together with a null <see cref="Error"/>, for example to log or surface it.
+    /// </summary>
+    public bool RecoveredFromBatchFailure { get; init; }
+
     /// <summary>A computed vector.</summary>
     public static EmbeddingResult Success(ReadOnlyMemory<float> vector, int tokens = 0) =>
         vector.IsEmpty ? throw new ArgumentException("The vector is empty.", nameof(vector)) : new() { Vector = vector, Tokens = tokens };
