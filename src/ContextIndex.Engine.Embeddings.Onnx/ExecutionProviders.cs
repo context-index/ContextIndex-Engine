@@ -77,6 +77,7 @@ public sealed record DirectMlAdapterPlace(GpuAdapter Adapter, int DxgiIndex);
 public static class ExecutionProviders
 {
     private const int NvidiaVendorId = 0x10DE;
+    private const int AppleVendorId = 0x106B;
 
     /// <summary>The processor. It works with every native ONNX Runtime package.</summary>
     public static IExecutionProviderModule Cpu { get; } = new Module("cpu", new(EmbeddingDeviceKind.Cpu), false, static _ => { });
@@ -138,6 +139,15 @@ public static class ExecutionProviders
     /// <summary>An NVIDIA GPU through CUDA; needs <c>Microsoft.ML.OnnxRuntime.Gpu.*</c> and the CUDA libraries.</summary>
     public static IExecutionProviderModule Cuda(int deviceIndex = 0) =>
         new Module(Id("cuda", deviceIndex), new(EmbeddingDeviceKind.Gpu) { VendorId = NvidiaVendorId }, true, options => options.AppendExecutionProvider_CUDA(deviceIndex));
+
+    /// <summary>
+    /// The GPU or the Neural Engine through CoreML; macOS only. The native library of <c>Microsoft.ML.OnnxRuntime</c> already has it there, so
+    /// no extra package is needed.
+    /// </summary>
+    /// <exception cref="PlatformNotSupportedException">The process does not run on macOS.</exception>
+    public static IExecutionProviderModule CoreML(CoreMLFlags flags = CoreMLFlags.COREML_FLAG_USE_NONE) => OperatingSystem.IsMacOS()
+        ? new Module("coreml", new(EmbeddingDeviceKind.Gpu) { VendorId = AppleVendorId }, true, options => options.AppendExecutionProvider_CoreML(flags))
+        : throw new PlatformNotSupportedException("CoreML needs macOS.");
 
     /// <summary>
     /// A device of a provider that the package does not know, for example an NPU. The provider and its settings are data of the application; its

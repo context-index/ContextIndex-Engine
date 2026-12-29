@@ -652,11 +652,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
             // Always in this order: two answers that need both can then never wait for each other.
             if (limit.Processor is not null)
             {
-                await UnlessDisposedAsync(turn.EnterProcessorAsync(_options.Budget, LlamaTarget.Processor.Key, _options.TimeProvider, token), caller);
+                await UnlessDisposedAsync(
+                    turn.EnterProcessorAsync(_options.Budget, WorkKind.Chat, LlamaTarget.Processor.Key, _options.TimeProvider, maxConcurrent: 1, token), caller);
             }
             if (limit.Gpu is not null)
             {
-                await UnlessDisposedAsync(turn.EnterGpuAsync(_options.Budget, loaded.Target.Key, _options.TimeProvider, token), caller);
+                await UnlessDisposedAsync(
+                    turn.EnterGpuAsync(_options.Budget, WorkKind.Chat, loaded.Target.Key, _options.TimeProvider, maxConcurrent: 1, token), caller);
             }
             while (turn.Rest(TimeLimitOf(loaded)) is { Ticks: > 0 } rest)
             {

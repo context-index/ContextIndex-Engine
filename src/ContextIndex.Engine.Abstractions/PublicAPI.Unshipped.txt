@@ -378,6 +378,8 @@ ContextIndex.Engine.Embeddings.EmbeddingResult.DeviceId.get -> string?
 ContextIndex.Engine.Embeddings.EmbeddingResult.DeviceId.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingResult.Equals(ContextIndex.Engine.Embeddings.EmbeddingResult? other) -> bool
 ContextIndex.Engine.Embeddings.EmbeddingResult.Error.get -> ContextIndex.Engine.EngineMessage?
+ContextIndex.Engine.Embeddings.EmbeddingResult.RecoveredFromBatchFailure.get -> bool
+ContextIndex.Engine.Embeddings.EmbeddingResult.RecoveredFromBatchFailure.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingResult.Tokens.get -> int
 ContextIndex.Engine.Embeddings.EmbeddingResult.Vector.get -> System.ReadOnlyMemory<float>
 ContextIndex.Engine.Embeddings.EmbeddingRepeat

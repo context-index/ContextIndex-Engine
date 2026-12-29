@@ -100,12 +100,13 @@ public sealed class DeviceFallbackTests : StoreTestBase<InMemoryStoreFactory>, I
         public void Configure(SessionOptions options) => device.Configure(options);
     }
 
-    private OnnxEmbeddingProvider Provider(OnnxEmbeddingOptions options) => new(TestModel.Definition, _files.Source, options with
-    {
-        DeviceLoss = EmbeddingDeviceLoss.UseNextDevice, Events = _events,
-        OpenSession = (module, path) => OnnxEmbeddingProvider.OpenSession(
-            module, module.DeviceId.StartsWith("bad", StringComparison.Ordinal) ? Path.Combine(Path.GetDirectoryName(path)!, "bad.onnx") : path),
-    });
+    private OnnxEmbeddingProvider Provider(OnnxEmbeddingOptions options, EmbeddingDeviceLoss deviceLoss = EmbeddingDeviceLoss.UseNextDevice) =>
+        new(TestModel.Definition, _files.Source, options with
+        {
+            DeviceLoss = deviceLoss, Events = _events,
+            OpenSession = (module, path) => OnnxEmbeddingProvider.OpenSession(
+                module, module.DeviceId.StartsWith("bad", StringComparison.Ordinal) ? Path.Combine(Path.GetDirectoryName(path)!, "bad.onnx") : path),
+        });
 
     private static async Task<IReadOnlyList<EmbeddingResult>> PassagesAsync(OnnxEmbeddingProvider provider, params string[] texts) =>
         await provider.EmbedAsync(texts, EmbeddingPurpose.Passage, Ct).AsTask().WaitAsync(Limit, Ct);
@@ -621,10 +622,66 @@ public sealed class DeviceFallbackTests : StoreTestBase<InMemoryStoreFactory>, I
     }
 
     [Fact]
-    public void The_texts_fail_by_default_and_an_unknown_choice_is_refused()
+    public void The_call_fails_by_default_and_an_unknown_choice_is_refused()
     {
-        Assert.Equal(EmbeddingDeviceLoss.FailTexts, new OnnxEmbeddingOptions().DeviceLoss);
+        Assert.Equal(EmbeddingDeviceLoss.Fail, new OnnxEmbeddingOptions().DeviceLoss);
         Assert.Throws<ArgumentOutOfRangeException>("options", () => new OnnxEmbeddingProvider(
             TestModel.Definition, _files.Source, new OnnxEmbeddingOptions { DeviceLoss = (EmbeddingDeviceLoss)7 }));
+    }
+
+    [Fact]
+    public async Task MaxProcessThreads_is_not_limited_by_default_and_must_be_at_least_one()
+    {
+        Assert.Null(new OnnxEmbeddingOptions().MaxProcessThreads);
+        Assert.Throws<ArgumentOutOfRangeException>("options", () => new OnnxEmbeddingProvider(
+            TestModel.Definition, _files.Source, new OnnxEmbeddingOptions { MaxProcessThreads = 0 }));
+        await using var provider = new OnnxEmbeddingProvider(TestModel.Definition, _files.Source, new OnnxEmbeddingOptions { MaxProcessThreads = 1 });
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task With_Fail_the_whole_call_ends_at_the_first_device_error()
+    {
+        await using var provider = Provider(
+            new OnnxEmbeddingOptions { Devices = [_gpu, ExecutionProviders.Cpu], MaxBatchTokens = 64, Budget = BreakBefore(2) },
+            EmbeddingDeviceLoss.Fail);
+        // Three batches of four texts, one after the other: the second one fails, the third is never tried.
+        string[] texts = [.. Enumerable.Repeat("red green blue", 12)];
+
+        var results = await PassagesAsync(provider, texts);
+
+        AssertComputed(texts.Take(4), results.Take(4), "gpu:0");
+        // The batch that failed: each of its own texts was tried alone and failed again.
+        AssertFailed(EngineMessageCodes.EmbeddingTextFailed, results.Skip(4).Take(4));
+        // The whole call ends there: the third batch is never tried.
+        AssertFailed(EngineMessageCodes.EmbeddingDeviceLost, results.Skip(8));
+        AssertDevices(provider, ("gpu:0", EmbeddingDeviceState.Lost));
+        // The device was not removed: a later call tries it again, and it fails each of its texts on its own.
+        Assert.True(provider.IsLoaded);
+        _gpu.Broken = false;
+        AssertComputed(["red"], await PassagesAsync(provider, "red"), "gpu:0");
+        AssertDevices(provider, ("gpu:0", EmbeddingDeviceState.Active));
+        Assert.Equal(1, _gpu.Opened);
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task With_UseCpuAtOnce_the_processor_takes_over_without_trying_another_GPU_first()
+    {
+        await using var provider = Provider(
+            new OnnxEmbeddingOptions { Devices = [_gpu, _other, ExecutionProviders.Cpu], MaxBatchTokens = 64, Budget = BreakBefore(2) },
+            EmbeddingDeviceLoss.UseCpuAtOnce);
+        string[] texts = [.. Enumerable.Repeat("red green blue", 8)];
+
+        var results = await PassagesAsync(provider, texts);
+
+        AssertComputed(texts.Take(4), results.Take(4), "gpu:0");
+        AssertComputed(texts.Skip(4), results.Skip(4), "cpu");
+        AssertDevices(provider, ("gpu:0", EmbeddingDeviceState.Lost), ("gpu:1", EmbeddingDeviceState.Lost), ("cpu", EmbeddingDeviceState.Active));
+        Assert.Equal(0, _other.Opened);
+
+        // From now on the processor works, and both GPUs are left alone.
+        AssertComputed(texts, await PassagesAsync(provider, texts), "cpu");
+        Assert.Equal((1, 0), (_gpu.Opened, _other.Opened));
     }
 }

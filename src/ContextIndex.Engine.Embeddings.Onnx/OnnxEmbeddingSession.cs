@@ -669,7 +669,8 @@ public sealed class OnnxEmbeddingSession : IDisposable
         catch (Exception exception) when (exception is OnnxRuntimeException or InvalidDataException)
         {
             throw new EmbeddingException(
-                EngineMessage.Create(EngineMessageCodes.EmbeddingTextFailed, ("Error", exception.GetType().Name)), exception);
+                EngineMessage.Create(EngineMessageCodes.EmbeddingTextFailed, ("Error", exception.GetType().Name), ("Message", exception.Message)),
+                exception);
         }
         finally
         {

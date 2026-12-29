@@ -230,6 +230,8 @@ public sealed class OnnxEmbeddingSessionTests : IDisposable
         Assert.Equal(EngineMessageCodes.EmbeddingTextFailed, exception.ErrorCode);
         Assert.IsType<OnnxRuntimeException>(exception.InnerException);
         Assert.Equal(nameof(OnnxRuntimeException), exception.EngineMessage.Args["Error"]);
+        Assert.Equal(exception.InnerException.Message, exception.EngineMessage.Args["Message"]);
+        Assert.NotEmpty(exception.EngineMessage.Args["Message"]);
         AssertVector(TestModel.Expected("red"), session.Run([Ids("red")], 3, Ct)[0]);
 
         using var wrong = await OpenAsync(model: TestModel.Definition with { ModelDimensions = 5 }, cancellationToken: Ct);
