@@ -882,6 +882,37 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task An_analyzer_can_give_finished_passages_with_their_own_title_and_search_text()
+    {
+        var open = await OpenAsync();
+        var analyzed = new AnalyzedDocument("unused: the passages carry the text")
+        {
+            Title = "FAQ",
+            Passages =
+            [
+                new AnalyzedPassage("Run it with --fast.") { Title = "How do I start it quickly?" },
+                new AnalyzedPassage("Logs are under /var/log.") { SearchText = "custom search text only" },
+            ],
+        };
+        var analyzer = new ScriptedAnalyzer("docx", (_, _) => analyzed);
+        var options = new IndexPipelineOptions { Analyzers = [analyzer] };
+        _connector.SetBytes("faq.docx", [1, 2, 3], "1");
+        Completed(await Pipeline(open, options).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct));
+        var document = (await open.Store.FindDocumentAsync(CollectionA, SourceA, "faq.docx", Ct))!;
+        Assert.Equal("FAQ", document.Title);
+        var chunks = await ChunksAsync(open.Store, "faq.docx");
+        Assert.Equal(["Run it with --fast.", "Logs are under /var/log."], chunks.Select(chunk => chunk.Text));
+        Assert.Contains("start", chunks[0].SearchText, StringComparison.Ordinal);
+        Assert.Equal("custom search text only", chunks[1].SearchText);
+
+        // Each passage's own title is part of the content: changing it alone forces a reindex.
+        analyzed = analyzed with { Passages = [analyzed.Passages![0] with { Title = "How do I start it?" }, analyzed.Passages![1]] };
+        _connector.SetBytes("faq.docx", [1, 2, 3], "2");
+        Assert.Equal(1, Completed(await Pipeline(open, options).RunAsync(CollectionA, [Source(paths: true)], cancellationToken: Ct)).Reindexed);
+        Assert.Contains("How do I start it?", (await ChunksAsync(open.Store, "faq.docx"))[0].SearchText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_new_analyzer_or_version_reads_only_the_documents_of_its_kinds_again()
     {
         var open = await OpenAsync();

@@ -3243,6 +3243,24 @@ ContextIndex.Engine.ChatMemoryRules
 ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.get -> long?
 ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.init -> void
 static ContextIndex.Engine.ChatMemoryRules.MemoryOf(ContextIndex.Engine.GpuAdapter? gpu) -> long
+ContextIndex.Engine.Analysis.AnalyzedDocument.Passages.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.AnalyzedPassage!>?
+ContextIndex.Engine.Analysis.AnalyzedDocument.Passages.init -> void
+ContextIndex.Engine.Analysis.AnalyzedPassage
+ContextIndex.Engine.Analysis.AnalyzedPassage.<Clone>$() -> ContextIndex.Engine.Analysis.AnalyzedPassage!
+ContextIndex.Engine.Analysis.AnalyzedPassage.AnalyzedPassage(string! Text) -> void
+ContextIndex.Engine.Analysis.AnalyzedPassage.Deconstruct(out string! Text) -> void
+ContextIndex.Engine.Analysis.AnalyzedPassage.Equals(ContextIndex.Engine.Analysis.AnalyzedPassage? other) -> bool
+ContextIndex.Engine.Analysis.AnalyzedPassage.SearchText.get -> string?
+ContextIndex.Engine.Analysis.AnalyzedPassage.SearchText.init -> void
+ContextIndex.Engine.Analysis.AnalyzedPassage.Text.get -> string!
+ContextIndex.Engine.Analysis.AnalyzedPassage.Text.init -> void
+ContextIndex.Engine.Analysis.AnalyzedPassage.Title.get -> string?
+ContextIndex.Engine.Analysis.AnalyzedPassage.Title.init -> void
+override ContextIndex.Engine.Analysis.AnalyzedPassage.Equals(object? obj) -> bool
+override ContextIndex.Engine.Analysis.AnalyzedPassage.GetHashCode() -> int
+override ContextIndex.Engine.Analysis.AnalyzedPassage.ToString() -> string!
+static ContextIndex.Engine.Analysis.AnalyzedPassage.operator !=(ContextIndex.Engine.Analysis.AnalyzedPassage? left, ContextIndex.Engine.Analysis.AnalyzedPassage? right) -> bool
+static ContextIndex.Engine.Analysis.AnalyzedPassage.operator ==(ContextIndex.Engine.Analysis.AnalyzedPassage? left, ContextIndex.Engine.Analysis.AnalyzedPassage? right) -> bool
 ContextIndex.Engine.Storage.IndexStoreBase.ContinueRunAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
 override ContextIndex.Engine.Storage.DelegatingIndexStore.ContinueRunCoreAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
 virtual ContextIndex.Engine.Storage.IndexStoreBase.ContinueRunCoreAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>

@@ -82,4 +82,23 @@ public sealed record AnalyzedDocument(string Text)
     /// What the document states, with lines of <see cref="Text"/>. Stored only when <see cref="IDocumentAnalyzer.FactsVersion"/> is set.
     /// </summary>
     public IReadOnlyList<DocumentFact> Facts { get; init; } = [];
+
+    /// <summary>
+    /// Finished passages: the engine stores them as given and does not cut <see cref="Text"/> into chunks itself. Null (the default): the
+    /// engine cuts <see cref="Text"/> into passages, as it always did; the two are not combined. There is no streamed read, no fact
+    /// production and no document-wide heading list for this path: a format whose passages do not come from one linear text (for example
+    /// rows of a table, each its own passage) is the intended use.
+    /// </summary>
+    public IReadOnlyList<AnalyzedPassage>? Passages { get; init; }
+}
+
+/// <summary>A passage an analyzer hands to the engine already finished (<see cref="AnalyzedDocument.Passages"/>).</summary>
+/// <param name="Text">The text shown to users.</param>
+public sealed record AnalyzedPassage(string Text)
+{
+    /// <summary>The passage's own title, folded into its search text; null: the document's title, if any.</summary>
+    public string? Title { get; init; }
+
+    /// <summary>Normalised text for keyword search; null: built from <see cref="Text"/> and <see cref="Title"/>.</summary>
+    public string? SearchText { get; init; }
 }
