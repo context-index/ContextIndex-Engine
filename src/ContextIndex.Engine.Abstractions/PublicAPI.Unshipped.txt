@@ -3238,3 +3238,6 @@ ContextIndex.Engine.ChatMemoryRules
 ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.get -> long?
 ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.init -> void
 static ContextIndex.Engine.ChatMemoryRules.MemoryOf(ContextIndex.Engine.GpuAdapter? gpu) -> long
+ContextIndex.Engine.Storage.IndexStoreBase.ContinueRunAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.ContinueRunCoreAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.ContinueRunCoreAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>

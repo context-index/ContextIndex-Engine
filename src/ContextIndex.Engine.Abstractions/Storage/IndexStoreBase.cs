@@ -615,6 +615,20 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return Guard(() => BeginRunCoreAsync(collectionId, sourceId, cancellationToken));
     }
 
+    /// <summary>
+    /// Continues a sweep run <see cref="BeginRunAsync"/> started earlier, by the id it returned (<see cref="SweepRun.RunId"/>): what it
+    /// already marked seen still counts, so a run resumed after a crash need not visit again what an earlier page of it already committed,
+    /// to still remove what neither run offers. Meaningful only with a native sweep (<see cref="StoreCapabilities.Sweep"/>), whose seen marks
+    /// survive the crash; default (not native): begins a new run instead, since this store's sweep keeps nothing between calls.
+    /// </summary>
+    public ValueTask<SweepRun> ContinueRunAsync(string collectionId, Guid sourceId, long runId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Sweep);
+        return Guard(() => ContinueRunCoreAsync(collectionId, sourceId, runId, cancellationToken));
+    }
+
     /// <summary>Marks documents of a sweep as still existing.</summary>
     public ValueTask MarkSeenAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default)
     {
@@ -1103,6 +1117,12 @@ public abstract class IndexStoreBase : IAsyncDisposable
         }
         return new SweepRun(collectionId, sourceId, Interlocked.Increment(ref _emulatedRunCounter), sweep);
     }
+
+    /// <summary>Implements <see cref="ContinueRunAsync"/>; the arguments are already validated. Default: begins a new run instead.</summary>
+    [StoreFeatureMember(StoreFeature.Sweep)]
+    protected internal virtual ValueTask<SweepRun> ContinueRunCoreAsync(
+        string collectionId, Guid sourceId, long runId, CancellationToken cancellationToken) =>
+        BeginRunCoreAsync(collectionId, sourceId, cancellationToken);
 
     /// <summary>Implements <see cref="MarkSeenAsync"/>; the arguments are already validated.</summary>
     [StoreFeatureMember(StoreFeature.Sweep)]
