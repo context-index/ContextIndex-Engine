@@ -344,6 +344,26 @@ public sealed partial class SqliteIndexStore
         }
     }
 
+    /// <summary>
+    /// Continues at <paramref name="runId"/> when it is still the latest run of the source: what was marked seen under it still is. When
+    /// something else moved the run on since, continuing it could delete documents that run marked seen for no reason; begins a new run
+    /// instead, exactly as <see cref="BeginRunCoreAsync"/> would.
+    /// </summary>
+    protected override async ValueTask<SweepRun> ContinueRunCoreAsync(
+        string collectionId, Guid sourceId, long runId, CancellationToken cancellationToken)
+    {
+        long? last;
+        await using (var lease = await OpenReadAsync(cancellationToken))
+        {
+            last = await lease.Connection.ExecuteScalarAsync<long?>(
+                "SELECT last_run FROM sweep_runs WHERE collection_id = @c AND source_id = @s;",
+                new { c = collectionId, s = SourceText(sourceId) });
+        }
+        return last == runId
+            ? new SweepRun(collectionId, sourceId, runId, this)
+            : await BeginRunCoreAsync(collectionId, sourceId, cancellationToken);
+    }
+
     /// <inheritdoc/>
     protected override async ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {

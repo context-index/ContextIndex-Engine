@@ -112,6 +112,7 @@ ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Concurrent_read
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Construction_and_open_succeed_whatever_the_capabilities() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Current_storage_opens_with_NoUpgrades_and_keeps_its_content() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Delete_source_removes_only_that_source() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Deleting_a_collection_clears_its_checkpoint_and_vector_space_but_keeps_its_write_counters_and_the_other_collections() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Document_lists_page_without_gaps_and_filter_by_source_kind_and_language() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Documents_without_lines_headings_pages_or_paths_work() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Duplicate_keys_in_one_write_are_rejected() -> System.Threading.Tasks.Task!
@@ -307,3 +308,4 @@ ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.A_search_does_n
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Collections_with_documents_are_listed_once_in_ordinal_order() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Listing_and_pruning_check_their_arguments_and_cancellation() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Pruning_a_model_of_a_collection_removes_only_those_vectors() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Reindexed_documents_are_split_into_added_and_changed() -> System.Threading.Tasks.Task!

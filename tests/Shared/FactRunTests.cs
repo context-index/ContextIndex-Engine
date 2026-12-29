@@ -95,7 +95,7 @@ public sealed class FactAnalyzer(string kind, Func<string, AnalyzedDocument> rea
 public abstract class FactRunTests<TFactory> : StoreTestBase<TFactory>
     where TFactory : IStoreFactory, new()
 {
-    private static readonly string CheckpointKey = $"engine.run.{SourceA:D}.checkpoint";
+    private static readonly string CheckpointKey = IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA);
 
     private readonly RecordingEventSink _events = new();
     private readonly ScriptedConnector _connector = new();

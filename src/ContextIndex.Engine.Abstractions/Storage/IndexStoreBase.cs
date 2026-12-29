@@ -5,6 +5,7 @@
 
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using ContextIndex.Engine.Facts;
 
 namespace ContextIndex.Engine.Storage;
@@ -29,6 +30,15 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     /// <summary>Meta key of the emulated <see cref="StoreInfo.InstanceId"/>.</summary>
     public const string InstanceIdMetaKey = "engine.instance_id";
+
+    /// <summary>Meta key prefix of the vector space <c>VectorSpaceGuard</c> records for a collection.</summary>
+    public const string VectorSpaceMetaKeyPrefix = "engine.vector-space.";
+
+    /// <summary>Meta key of the sources <c>CollectionSources</c> remembers for a collection.</summary>
+    public static string CollectionSourcesMetaKey(string collectionId) => $"engine.collection.{collectionId}.sources";
+
+    /// <summary>Meta key of the checkpoint <c>RunCheckpoint</c> keeps for one source of a collection.</summary>
+    public static string RunCheckpointMetaKey(string collectionId, Guid sourceId) => $"engine.run.{collectionId}.{sourceId:D}.checkpoint";
 
     /// <summary>Largest limit of a list or page request.</summary>
     public const int MaxListLimit = 10_000;
@@ -575,13 +585,43 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return deleted;
     }
 
-    /// <summary>Deletes every document, chunk, vector, fact and graph entry of a collection.</summary>
+    /// <summary>
+    /// Deletes every document, chunk, vector, fact and graph entry of a collection, together with its checkpoint
+    /// (<see cref="RunCheckpointMetaKey"/>, one per source <c>CollectionSources</c> remembers) and its recorded vector space
+    /// (<see cref="VectorSpaceMetaKeyPrefix"/>). The collection's write counters (<c>CollectionVersions</c>, under
+    /// <c>engine.collection.&lt;id&gt;.versions</c>) are a different key and are left alone: their number must never go backward,
+    /// even across a delete. Probe vectors are not collection-scoped (one vector space's probes may serve several collections) and
+    /// are left alone too.
+    /// </summary>
     public async ValueTask DeleteCollectionAsync(string collectionId, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
         EnsureWritable(cancellationToken);
         await Guard(() => DeleteCollectionCoreAsync(collectionId, cancellationToken));
+        await DeleteCollectionMetaAsync(collectionId, cancellationToken);
         await AdvanceGenerationAsync([collectionId]);
+    }
+
+    /// <summary>The checkpoint and vector-space keys <see cref="DeleteCollectionAsync"/> deletes by their exact name.</summary>
+    private async ValueTask DeleteCollectionMetaAsync(string collectionId, CancellationToken cancellationToken)
+    {
+        if (await Guard(() => GetMetaCoreAsync(CollectionSourcesMetaKey(collectionId), cancellationToken)) is { } sourcesJson)
+        {
+            Guid[]? sourceIds;
+            try
+            {
+                sourceIds = JsonSerializer.Deserialize<Guid[]>(sourcesJson);
+            }
+            catch (JsonException)
+            {
+                sourceIds = null;
+            }
+            foreach (var sourceId in sourceIds ?? [])
+            {
+                await Guard(() => SetMetaCoreAsync(RunCheckpointMetaKey(collectionId, sourceId), null, cancellationToken));
+            }
+        }
+        await Guard(() => SetMetaCoreAsync(VectorSpaceMetaKeyPrefix + collectionId, null, cancellationToken));
     }
 
     // ---------------------------------------------------------------- collections
@@ -613,6 +653,20 @@ public abstract class IndexStoreBase : IAsyncDisposable
         EnsureWritable(cancellationToken);
         EnsureCallable(StoreFeature.Sweep);
         return Guard(() => BeginRunCoreAsync(collectionId, sourceId, cancellationToken));
+    }
+
+    /// <summary>
+    /// Continues a sweep run <see cref="BeginRunAsync"/> started earlier, by the id it returned (<see cref="SweepRun.RunId"/>): what it
+    /// already marked seen still counts, so a run resumed after a crash need not visit again what an earlier page of it already committed,
+    /// to still remove what neither run offers. Meaningful only with a native sweep (<see cref="StoreCapabilities.Sweep"/>), whose seen marks
+    /// survive the crash; default (not native): begins a new run instead, since this store's sweep keeps nothing between calls.
+    /// </summary>
+    public ValueTask<SweepRun> ContinueRunAsync(string collectionId, Guid sourceId, long runId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Sweep);
+        return Guard(() => ContinueRunCoreAsync(collectionId, sourceId, runId, cancellationToken));
     }
 
     /// <summary>Marks documents of a sweep as still existing.</summary>
@@ -1103,6 +1157,12 @@ public abstract class IndexStoreBase : IAsyncDisposable
         }
         return new SweepRun(collectionId, sourceId, Interlocked.Increment(ref _emulatedRunCounter), sweep);
     }
+
+    /// <summary>Implements <see cref="ContinueRunAsync"/>; the arguments are already validated. Default: begins a new run instead.</summary>
+    [StoreFeatureMember(StoreFeature.Sweep)]
+    protected internal virtual ValueTask<SweepRun> ContinueRunCoreAsync(
+        string collectionId, Guid sourceId, long runId, CancellationToken cancellationToken) =>
+        BeginRunCoreAsync(collectionId, sourceId, cancellationToken);
 
     /// <summary>Implements <see cref="MarkSeenAsync"/>; the arguments are already validated.</summary>
     [StoreFeatureMember(StoreFeature.Sweep)]

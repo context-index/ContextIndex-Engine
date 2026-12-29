@@ -177,6 +177,9 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
 
         // What the process had written is on the disk, and none of it counts.
         Assert.True(LogLength(path) > SpilledBytes);
+        // Windows can hold the killed process's file handle for a moment after WaitForExitAsync returns (disk I/O error 10
+        // otherwise): retry briefly before the first real SQLite open.
+        await WaitUntilOpenableAsync(path, Ct);
         Assert.Equal(layout, await LayoutAsync(path));
         Assert.Equal(rows, await RowsAsync(path));
         Assert.Equal(words, await KeywordIndexAsync(path));
@@ -307,6 +310,30 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
     private const long SpilledBytes = 1024 * 1024;
 
     private static long LogLength(string path) => new FileInfo(path + "-wal") is { Exists: true } log ? log.Length : 0;
+
+    /// <summary>Retries a real read for up to 15 s: on Windows a just-killed process's file handle can still be held by
+    /// the OS for a moment after <c>WaitForExitAsync</c> returns, and the first read of the WAL after that sees SQLite
+    /// error 10 (disk I/O). A bare open never touches the WAL content, so it does not detect this; a query does.</summary>
+    private static async Task WaitUntilOpenableAsync(string path, CancellationToken cancellationToken)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (true)
+        {
+            try
+            {
+                await using var connection = new SqliteConnection($"Data Source={path}");
+                await connection.OpenAsync(cancellationToken);
+                await using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA quick_check;";
+                await command.ExecuteScalarAsync(cancellationToken);
+                return;
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 10 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(50, cancellationToken);
+            }
+        }
+    }
 
     /// <summary>Passages with vectors beside those of the fixture, in its tables, so that a conversion takes a while.</summary>
     private static Task GrowAsync(string path) => EditionFixture.ExecuteAsync(path,

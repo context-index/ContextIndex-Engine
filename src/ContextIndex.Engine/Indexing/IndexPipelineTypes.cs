@@ -106,9 +106,16 @@ public sealed record IndexRunOptions
     public IndexRunMonitor? Monitor { get; init; }
 
     /// <summary>
-    /// For a paged source (<see cref="IPagedSourceConnector"/>): when the run went on at the cursor of an interrupted one, it lists the source
-    /// once more from its first page at the end and removes the documents that are gone. Only the keys are listed; no document is read, so
-    /// changes on the earlier pages still wait for the next run. Nothing is removed when that listing has a <see cref="SourceProblem"/>.
+    /// For a paged source (<see cref="IPagedSourceConnector"/>): when the run went on at the cursor of an interrupted one, it still removes
+    /// the documents that are gone.
+    /// <list type="bullet">
+    /// <item>With a native sweep (<see cref="Storage.StoreCapabilities.Sweep"/>) and a checkpoint from this feature, it continues the sweep
+    /// the interrupted run started: nothing is listed again, and what neither run's pages offer is removed; a document gone from a page the
+    /// interrupted run already committed is not seen as gone until the next run, which starts from the first page.</item>
+    /// <item>Otherwise, it lists the source once more from its first page at the end instead. Only the keys are listed; no document is
+    /// read, so changes on the earlier pages still wait for the next run either way. Nothing is removed when that listing has a
+    /// <see cref="SourceProblem"/>.</item>
+    /// </list>
     /// Default: false, a resumed run removes nothing.
     /// </summary>
     public bool RemoveMissingAfterResume { get; init; }
@@ -165,7 +172,8 @@ public sealed record SourceRunReport(Guid SourceId, SyncResult Documents)
     public bool ResumedAtCursor { get; init; }
 
     /// <summary>
-    /// True when a resumed run listed the source again and removed what is gone (<see cref="IndexRunOptions.RemoveMissingAfterResume"/>).
+    /// True when a resumed run removed what is gone (<see cref="IndexRunOptions.RemoveMissingAfterResume"/>): either by continuing the
+    /// interrupted run's sweep, or, without one to continue, by listing the source again.
     /// </summary>
     public bool RemovedMissingAfterResume { get; init; }
 

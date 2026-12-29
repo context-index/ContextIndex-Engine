@@ -3,7 +3,9 @@
 // SPDX-FileCopyrightText: 2026 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Text.Json;
 using ContextIndex.Engine;
+using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Vectors;
@@ -434,6 +436,20 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
     }
 
     [Fact]
+    public async Task Reindexed_documents_are_split_into_added_and_changed()
+    {
+        var store = await OpenStoreAsync();
+        var source = new FakeConnector { ["a"] = ("token-1", "alpha") };
+        var first = await source.SyncAsync(store);
+        Assert.Equal((1, 1, 0), (first.Reindexed, first.Added, first.Changed));
+
+        source["a"] = ("token-2", "alpha, edited");
+        source["b"] = ("token-1", "beta");
+        var second = await source.SyncAsync(store);
+        Assert.Equal((2, 1, 1), (second.Reindexed, second.Added, second.Changed));
+    }
+
+    [Fact]
     public async Task Ignore_change_tokens_forces_extraction_and_analyzer_change_forces_reindex()
     {
         var store = await OpenStoreAsync();
@@ -565,6 +581,36 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
         var survivor = await store.FindDocumentAsync(CollectionB, SourceA, "same key", Ct);
         Assert.NotNull(survivor);
         Assert.Equal("apple in b", await store.GetDocumentContentAsync(survivor.Id, Ct));
+    }
+
+    [Fact]
+    public async Task Deleting_a_collection_clears_its_checkpoint_and_vector_space_but_keeps_its_write_counters_and_the_other_collections()
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, Doc("a", ["apple"], collectionId: CollectionA, sourceId: SourceA));
+        await WriteAsync(store, Doc("b", ["apple"], collectionId: CollectionB, sourceId: SourceA));
+        await store.SetMetaAsync(IndexStoreBase.CollectionSourcesMetaKey(CollectionA), JsonSerializer.Serialize(new[] { SourceA }), Ct);
+        await store.SetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA), "checkpoint-a", Ct);
+        await store.SetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionB, SourceA), "checkpoint-b", Ct);
+        var space = new VectorSpace("model", "1", 4, EmbeddingPooling.Mean, EmbeddingNormalization.L2);
+        await VectorSpaceGuard.RecordAsync(store, CollectionA, space, Ct);
+        await VectorSpaceGuard.RecordAsync(store, CollectionB, space, Ct);
+        // A collection's write counters (CollectionVersions) live under the same "engine.collection.<id>." prefix, with a number that
+        // must never go backward, and must survive the delete.
+        var countersKey = $"engine.collection.{CollectionA}.versions";
+        var counters = $$"""{"Live":{"StoredId":"{{CollectionA}}","Format":null},"Obsolete":[],"LastNumber":3}""";
+        await store.SetMetaAsync(countersKey, counters, Ct);
+
+        await store.DeleteCollectionAsync(CollectionA, Ct);
+
+        Assert.Null(await store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA), Ct));
+        Assert.Null(await store.GetMetaAsync(IndexStoreBase.VectorSpaceMetaKeyPrefix + CollectionA, Ct));
+        Assert.Null(await VectorSpaceGuard.ReadAsync(store, CollectionA, Ct));
+        Assert.Equal(counters, await store.GetMetaAsync(countersKey, Ct));
+
+        // Collection B shares the source id and the vector space; deleting A must not touch B's.
+        Assert.Equal("checkpoint-b", await store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionB, SourceA), Ct));
+        Assert.Equal(space.Id, await VectorSpaceGuard.ReadAsync(store, CollectionB, Ct));
     }
 
     [Fact]
