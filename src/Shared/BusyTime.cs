@@ -24,11 +24,12 @@ internal readonly record struct TimeLimit(int? Gpu, int? Processor)
 }
 
 /// <summary>
-/// The computing time of one device. It counts how long the device computed beyond its share; that is made up for by time that passes. One step at a
-/// time computes on it, in the order in which the steps asked, so that the time one step takes is the time the device is busy.
+/// The computing time of one device, for one kind of work. It counts how long the device computed beyond its share; that is made up for by time that
+/// passes. Up to <paramref name="maxConcurrent"/> steps at a time compute on it, admitted in the order in which they asked, so that the time a step
+/// takes is time the device is busy with it.
 /// </summary>
-/// <remarks>In any period, the device computes for at most its share of the period and of <see cref="Window"/>, and one step more.</remarks>
-internal sealed class BusyTimeDevice(TimeProvider time)
+/// <remarks>In any period, the device computes for at most its share of the period and of <see cref="Window"/>, and one step more per turn in flight.</remarks>
+internal sealed class BusyTimeDevice(TimeProvider time, int maxConcurrent)
 {
     /// <summary>
     /// How far a step may come early after steps that came late: a timer of the system can wake 15 ms late or more, longer than a token takes. Without
@@ -36,18 +37,22 @@ internal sealed class BusyTimeDevice(TimeProvider time)
     /// </summary>
     public static readonly TimeSpan Window = TimeSpan.FromMilliseconds(250);
 
-    private static readonly ConditionalWeakTable<IResourceBudget, ConcurrentDictionary<(string Key, TimeProvider Time), BusyTimeDevice>> ByBudget = [];
+    private static readonly ConditionalWeakTable<IResourceBudget, ConcurrentDictionary<(WorkKind Kind, string Key, TimeProvider Time), BusyTimeDevice>> ByBudget = [];
 
-    // Its waiting steps go on in the order in which they came. It guards the fields below.
-    private readonly SemaphoreSlim _turn = new(1, 1);
+    // Its waiting steps go on in the order in which they came.
+    private readonly SemaphoreSlim _turn = new(maxConcurrent, maxConcurrent);
+
+    // Guards the fields below: with more than one turn admitted at a time, _turn no longer does.
+    private readonly Lock _gate = new();
 
     /// <summary>Seconds of computing that no time has made up for yet, at <see cref="_settled"/>.</summary>
     private double _used;
     private long _settled = time.GetTimestamp();
 
-    /// <summary>The device as all models with this budget see it.</summary>
-    public static BusyTimeDevice Of(IResourceBudget budget, string key, TimeProvider time) =>
-        ByBudget.GetOrCreateValue(budget).GetOrAdd((key, time), static device => new BusyTimeDevice(device.Time));
+    /// <summary>The device as all models with this budget see it, for this kind of work.</summary>
+    public static BusyTimeDevice Of(IResourceBudget budget, WorkKind kind, string key, TimeProvider time, int maxConcurrent) =>
+        ByBudget.GetOrCreateValue(budget).GetOrAdd(
+            (kind, key, time), static (device, concurrent) => new BusyTimeDevice(device.Time, concurrent), maxConcurrent);
 
     public Task EnterAsync(CancellationToken cancellationToken) => _turn.WaitAsync(cancellationToken);
 
@@ -56,26 +61,32 @@ internal sealed class BusyTimeDevice(TimeProvider time)
     /// <summary>How long the device has to rest before the next step. Only in a turn.</summary>
     public TimeSpan Rest(int percent)
     {
-        var now = time.GetTimestamp();
-        MakeUp(time.GetElapsedTime(_settled, now), percent);
-        _settled = now;
-        var over = (_used * 100 / percent) - Window.TotalSeconds;
-        // A timer counts whole milliseconds. The small part is what is left of a rest by rounding.
-        return over <= 1e-6 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Math.Ceiling((over * 1000) - 1e-3));
+        lock (_gate)
+        {
+            var now = time.GetTimestamp();
+            MakeUp(time.GetElapsedTime(_settled, now), percent);
+            _settled = now;
+            var over = (_used * 100 / percent) - Window.TotalSeconds;
+            // A timer counts whole milliseconds. The small part is what is left of a rest by rounding.
+            return over <= 1e-6 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Math.Ceiling((over * 1000) - 1e-3));
+        }
     }
 
     /// <summary>Counts a step that has just ended. Only in a turn.</summary>
     public void Computed(TimeSpan duration, int percent)
     {
-        // First the time before the step, then the step with its own time: a part of that belongs to the share.
-        var now = time.GetTimestamp();
-        MakeUp(time.GetElapsedTime(_settled, now) - duration, percent);
-        _used += duration.TotalSeconds;
-        MakeUp(duration, percent);
-        _settled = now;
+        lock (_gate)
+        {
+            // First the time before the step, then the step with its own time: a part of that belongs to the share.
+            var now = time.GetTimestamp();
+            MakeUp(time.GetElapsedTime(_settled, now) - duration, percent);
+            _used += duration.TotalSeconds;
+            MakeUp(duration, percent);
+            _settled = now;
+        }
     }
 
-    /// <summary>Time that has passed makes up for its share of computing.</summary>
+    /// <summary>Time that has passed makes up for its share of computing. Only under <see cref="_gate"/>.</summary>
     private void MakeUp(TimeSpan passed, int percent) => _used = Math.Max(0, _used - (passed.TotalSeconds * percent / 100));
 }
 
@@ -90,11 +101,11 @@ internal sealed class BusyTimeTurn : IDisposable
     private TimeProvider _time = TimeProvider.System;
     private TimeLimit _limit;
 
-    public async Task EnterProcessorAsync(IResourceBudget budget, string key, TimeProvider time, CancellationToken cancellationToken) =>
-        _processor = await EnterAsync(budget, key, time, cancellationToken);
+    public async Task EnterProcessorAsync(IResourceBudget budget, WorkKind kind, string key, TimeProvider time, int maxConcurrent, CancellationToken cancellationToken) =>
+        _processor = await EnterAsync(budget, kind, key, time, maxConcurrent, cancellationToken);
 
-    public async Task EnterGpuAsync(IResourceBudget budget, string key, TimeProvider time, CancellationToken cancellationToken) =>
-        _gpu = await EnterAsync(budget, key, time, cancellationToken);
+    public async Task EnterGpuAsync(IResourceBudget budget, WorkKind kind, string key, TimeProvider time, int maxConcurrent, CancellationToken cancellationToken) =>
+        _gpu = await EnterAsync(budget, kind, key, time, maxConcurrent, cancellationToken);
 
     /// <summary>How long to wait before asking again; zero: the step may begin. A limit that is gone no longer counts.</summary>
     public TimeSpan Rest(TimeLimit limit)
@@ -134,10 +145,11 @@ internal sealed class BusyTimeTurn : IDisposable
         (_gpu, _processor) = (null, null);
     }
 
-    private async Task<BusyTimeDevice> EnterAsync(IResourceBudget budget, string key, TimeProvider time, CancellationToken cancellationToken)
+    private async Task<BusyTimeDevice> EnterAsync(
+        IResourceBudget budget, WorkKind kind, string key, TimeProvider time, int maxConcurrent, CancellationToken cancellationToken)
     {
         _time = time;
-        var device = BusyTimeDevice.Of(budget, key, time);
+        var device = BusyTimeDevice.Of(budget, kind, key, time, maxConcurrent);
         await device.EnterAsync(cancellationToken);
         return device;
     }
