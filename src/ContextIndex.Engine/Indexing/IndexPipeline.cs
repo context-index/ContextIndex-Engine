@@ -282,7 +282,7 @@ public sealed class IndexPipeline
             var documents = await _store.DeleteSourceAsync(collectionId, sourceId, cancellationToken);
             context.Counts = context.Counts with { Removed = context.Counts.Removed + documents };
             removed.Add(new RemovedSource(sourceId, documents));
-            await RunCheckpoint.ClearAsync(_store, sourceId, cancellationToken);
+            await RunCheckpoint.ClearAsync(_store, collectionId, sourceId, cancellationToken);
             await CollectionSources.WriteAsync(
                 _store, collectionId, listed.Union(remembered).Except(removed.Select(source => source.SourceId)), cancellationToken);
         }
@@ -320,7 +320,7 @@ public sealed class IndexPipeline
         var renewal = _facts.IsEmpty ? null : await FactRenewal.BeginAsync(
             _store, collectionId, source.Id, _facts, key => reader.FactProducersOf(byKey[key]), _options.Runner.Events, cancellationToken);
 
-        var checkpoint = await RunCheckpoint.ReadAsync(_store, source.Id, cancellationToken);
+        var checkpoint = await RunCheckpoint.ReadAsync(_store, collectionId, source.Id, cancellationToken);
         var hasCheckpoint = checkpoint is not null;
         // Where every document has a token, the tokens already tell what an interrupted run has done.
         var writesCheckpoint = run.IgnoreChangeTokens || entries.Any(entry => entry.ChangeToken is null);
@@ -350,7 +350,7 @@ public sealed class IndexPipeline
                     if (writesCheckpoint && commit.LastKey is { } key
                         && !(resumes && string.CompareOrdinal(key, checkpoint!.Key) <= 0))
                     {
-                        await new RunCheckpoint(collectionId, fingerprint, run.IgnoreChangeTokens, key).WriteAsync(_store, source.Id, token);
+                        await new RunCheckpoint(collectionId, fingerprint, run.IgnoreChangeTokens, key).WriteAsync(_store, collectionId, source.Id, token);
                         hasCheckpoint = true;
                     }
                     progress?.Report(new IndexProgress(context.RunId, source.Id, commit.Processed, entries.Length, context.Counts));
@@ -360,7 +360,7 @@ public sealed class IndexPipeline
         context.Counts = Add(before, result);
         if (hasCheckpoint)
         {
-            await RunCheckpoint.ClearAsync(_store, source.Id, cancellationToken);
+            await RunCheckpoint.ClearAsync(_store, collectionId, source.Id, cancellationToken);
         }
         return new SourceRunReport(source.Id, result)
         {
@@ -399,7 +399,7 @@ public sealed class IndexPipeline
         var reader = new TextDocumentReader(listing, source, _analyzers, _facts, applicationId, _options, context);
         // A cursor means nothing to another connector.
         var work = new RunCheckpoint(collectionId, CheckpointFingerprint(reader) + "|pages:" + connector.Id, run.IgnoreChangeTokens, "");
-        var checkpoint = await RunCheckpoint.ReadAsync(_store, source.Id, cancellationToken);
+        var checkpoint = await RunCheckpoint.ReadAsync(_store, collectionId, source.Id, cancellationToken);
         var hasCheckpoint = checkpoint is not null;
         var resumes = checkpoint?.Cursor is not null && !run.ListsFromFirstPage
             && checkpoint == work with { Cursor = checkpoint.Cursor, Documents = checkpoint.Documents }
@@ -446,7 +446,7 @@ public sealed class IndexPipeline
                             {
                                 Cursor = next,
                                 Documents = documentsBefore + done.Skipped + done.Unchanged + done.RevisionsUpdated + done.Reindexed,
-                            }).WriteAsync(_store, source.Id, token);
+                            }).WriteAsync(_store, collectionId, source.Id, token);
                             hasCheckpoint = true;
                         }
                         if (run.PageCommitted is { } committed)
@@ -460,7 +460,7 @@ public sealed class IndexPipeline
             context.Counts = Add(before, result);
             if (hasCheckpoint)
             {
-                await RunCheckpoint.ClearAsync(_store, source.Id, cancellationToken);
+                await RunCheckpoint.ClearAsync(_store, collectionId, source.Id, cancellationToken);
             }
             var swept = false;
             if (resumes && run.RemoveMissingAfterResume)
@@ -483,7 +483,7 @@ public sealed class IndexPipeline
         catch (SourceCursorException) when (hasCheckpoint)
         {
             // Refused in the middle of the listing: the next run must not ask for it again.
-            await RunCheckpoint.ClearAsync(_store, source.Id, cancellationToken);
+            await RunCheckpoint.ClearAsync(_store, collectionId, source.Id, cancellationToken);
             throw;
         }
     }

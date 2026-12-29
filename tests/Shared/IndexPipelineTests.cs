@@ -105,7 +105,7 @@ public sealed class ScriptedAnalyzer(string kind, Func<SourceContent, Cancellati
 public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
     where TFactory : IStoreFactory, new()
 {
-    private static readonly string CheckpointKey = $"engine.run.{SourceA:D}.checkpoint";
+    private static readonly string CheckpointKey = IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA);
 
     private readonly InMemoryRunJournal _journal = new();
     private readonly RecordingEventSink _events = new();
@@ -527,6 +527,59 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task Two_collections_that_share_a_source_id_keep_their_own_checkpoint()
+    {
+        var open = await OpenAsync();
+        var pipeline = Pipeline(open, new IndexPipelineOptions { BatchSize = 1 });
+        _connector.Set("a", "text a");
+        _connector.Set("b", "text b");
+        using var cancelA = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        _connector.BeforeRead = key =>
+        {
+            if (key == "b")
+            {
+                cancelA.Cancel();
+                cancelA.Token.ThrowIfCancellationRequested();
+            }
+        };
+        var cancelledA = await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: cancelA.Token);
+        Assert.Equal(IndexRunState.Cancelled, cancelledA.Run.State);
+        var checkpointA = await open.Store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA), Ct);
+        Assert.NotNull(checkpointA);
+
+        // Another collection, the same source id, its own documents and its own interrupted run.
+        var otherConnector = new ScriptedConnector();
+        otherConnector.Set("x", "text x");
+        otherConnector.Set("y", "text y");
+        using var cancelB = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        otherConnector.BeforeRead = key =>
+        {
+            if (key == "y")
+            {
+                cancelB.Cancel();
+                cancelB.Token.ThrowIfCancellationRequested();
+            }
+        };
+        var cancelledB = await pipeline.RunAsync(
+            CollectionB, [ConnectorSource.Create(SourceA, otherConnector)], cancellationToken: cancelB.Token);
+        Assert.Equal(IndexRunState.Cancelled, cancelledB.Run.State);
+        Assert.NotNull(await open.Store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionB, SourceA), Ct));
+
+        // B's run of the same source id did not touch A's checkpoint.
+        Assert.Equal(checkpointA, await open.Store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA), Ct));
+
+        // Resuming A reads only what A had left to do, not what B did.
+        _connector.BeforeRead = null;
+        _connector.TakeReads();
+        Completed(await pipeline.RunAsync(CollectionA, [Source()], cancellationToken: Ct));
+        Assert.Equal(["b"], _connector.TakeReads());
+        Assert.Null(await open.Store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA), Ct));
+
+        // A finishing did not clear B's still-interrupted checkpoint.
+        Assert.NotNull(await open.Store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionB, SourceA), Ct));
+    }
+
+    [Fact]
     public async Task A_checkpoint_counts_only_for_the_same_kind_of_run_and_not_for_changed_documents()
     {
         var open = await OpenAsync();
@@ -719,7 +772,7 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
         Completed(result);
         Assert.Equal([new RemovedSource(SourceB, 1)], result.RemovedSources);
         Assert.Equal("a", Assert.Single(await ListAllAsync(open.Store, new DocumentListQuery(CollectionA))).Key);
-        Assert.Null(await open.Store.GetMetaAsync($"engine.run.{SourceB:D}.checkpoint", Ct));
+        Assert.Null(await open.Store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceB), Ct));
     }
 
     [Fact]
