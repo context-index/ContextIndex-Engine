@@ -202,7 +202,23 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
         Assert.Equal(nameof(OnnxRuntimeExceptionProbe), provider.Devices[0].Error);
     }
 
-    private sealed class OnnxRuntimeExceptionProbe : Exception;
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task No_device_working_reports_the_cause_and_its_message()
+    {
+        await using var provider = Provider(new OnnxEmbeddingOptions
+        {
+            Devices = [new BatchDevice("gpu:0", _ => throw new OnnxRuntimeExceptionProbe("no driver"))],
+        });
+
+        var failure = await Assert.ThrowsAsync<EmbeddingException>(() => EmbedAsync(provider, "red"));
+
+        Assert.Equal(EngineMessageCodes.EmbeddingDeviceUnavailable, failure.ErrorCode);
+        Assert.Equal(nameof(OnnxRuntimeExceptionProbe), failure.EngineMessage.Args["Error"]);
+        Assert.Equal("no driver", failure.EngineMessage.Args["Message"]);
+    }
+
+    private sealed class OnnxRuntimeExceptionProbe(string message = "") : Exception(message);
 
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]

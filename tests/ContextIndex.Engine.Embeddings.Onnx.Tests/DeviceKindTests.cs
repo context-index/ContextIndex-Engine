@@ -52,6 +52,14 @@ public sealed class DeviceKindTests : IDisposable
         Assert.Equal(EmbeddingDeviceKind.Gpu, ExecutionProviders.DirectMlAdapter("gpu-1").Info.Kind);
         Assert.Equal(EmbeddingDeviceKind.Gpu, ExecutionProviders.DirectMlAdapter("mine", _ => throw new InvalidOperationException("not asked")).Info.Kind);
         Assert.Equal(new EmbeddingDeviceInfo(EmbeddingDeviceKind.Gpu) { VendorId = 0x10DE }, ExecutionProviders.Cuda().Info);
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.Equal(new EmbeddingDeviceInfo(EmbeddingDeviceKind.Gpu) { VendorId = 0x106B }, ExecutionProviders.CoreML().Info);
+        }
+        else
+        {
+            Assert.Throws<PlatformNotSupportedException>(() => ExecutionProviders.CoreML());
+        }
         Assert.Equal(EmbeddingDeviceKind.Unknown, ((IExecutionProviderModule)new OldDevice("own:0")).Info.Kind);
         var npu = new KindDevice("npu:0", EmbeddingDeviceKind.Npu);
         Assert.Equal(npu.Info, ExecutionProviders.WithTuning(npu, new EmbeddingDeviceTuning()).Info);

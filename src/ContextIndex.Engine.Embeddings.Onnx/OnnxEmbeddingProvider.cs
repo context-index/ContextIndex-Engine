@@ -26,8 +26,12 @@ public enum EmbeddingDeviceUse
 /// </summary>
 public enum EmbeddingDeviceLoss
 {
-    /// <summary>Its texts get errors, and the application decides (<see cref="OnnxEmbeddingProvider.ChangeDevices"/>).</summary>
-    FailTexts = 0,
+    /// <summary>
+    /// Fails the whole call at once on the first device error: every text that is not finished yet gets
+    /// <see cref="EngineMessageCodes.EmbeddingDeviceLost"/>, and no other device is tried for them. The device is not removed: the
+    /// application decides (<see cref="OnnxEmbeddingProvider.ChangeDevices"/>), and the next call tries it again. Default.
+    /// </summary>
+    Fail = 0,
 
     /// <summary>
     /// The next device of <see cref="OnnxEmbeddingOptions.Devices"/> takes over the texts that are not finished, when its vectors fit. Vectors
@@ -35,6 +39,14 @@ public enum EmbeddingDeviceLoss
     /// <see cref="OnnxEmbeddingProvider.Unload"/>.
     /// </summary>
     UseNextDevice = 1,
+
+    /// <summary>
+    /// Every other device but the processor stops being tried at once, and the processor, which cannot be lost, takes over the texts that are
+    /// not finished. Unlike <see cref="UseNextDevice"/> this never tries another GPU or NPU first. None of <see cref="OnnxEmbeddingOptions.Devices"/>
+    /// is tried again before <see cref="OnnxEmbeddingProvider.ChangeDevices"/> or <see cref="OnnxEmbeddingProvider.Unload"/>. The processor should
+    /// be in <see cref="OnnxEmbeddingOptions.Devices"/>, or there is nothing left to switch to.
+    /// </summary>
+    UseCpuAtOnce = 2,
 }
 
 /// <summary>Options of an <see cref="OnnxEmbeddingProvider"/>.</summary>
@@ -53,15 +65,21 @@ public sealed record OnnxEmbeddingOptions
     /// <see cref="Devices"/> take over: without the processor in the list there is no fallback to it. The next device is compared with the
     /// stored vectors of <see cref="ProbeVectors"/> or, without them, with those of the lost device, and <see cref="DeviceVectors"/> decides.
     /// Texts that no device could take over get <see cref="EngineMessageCodes.EmbeddingDeviceMismatch"/> or
-    /// <see cref="EngineMessageCodes.EmbeddingDeviceLost"/>. Default: <see cref="EmbeddingDeviceLoss.FailTexts"/>.
+    /// <see cref="EngineMessageCodes.EmbeddingDeviceLost"/>. Default: <see cref="EmbeddingDeviceLoss.Fail"/>.
     /// </summary>
-    public EmbeddingDeviceLoss DeviceLoss { get; init; } = EmbeddingDeviceLoss.FailTexts;
+    public EmbeddingDeviceLoss DeviceLoss { get; init; } = EmbeddingDeviceLoss.Fail;
 
     /// <summary>
     /// Inferences at the same time on a device without batches (the processor), each on one thread. Default: half of the logical
     /// processors, at most 16.
     /// </summary>
     public int Parallelism { get; init; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 16);
+
+    /// <summary>
+    /// Tokenizer threads across every call that shares <see cref="Budget"/>, whatever provider or model started them, on top of
+    /// <see cref="Parallelism"/> within one call. Null, the default: not limited.
+    /// </summary>
+    public int? MaxProcessThreads { get; init; }
 
     /// <summary>
     /// Inferences at the same time on a device with batches. On a device that allows one at a time per session (DirectML,
@@ -201,6 +219,9 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     /// <summary>The setting of ONNX Runtime for the folder with the weights of a graph in memory.</summary>
     private const string WeightsFolderKey = "session.model_external_initializers_file_folder_path";
 
+    /// <summary>The key of the shared gate of <see cref="OnnxEmbeddingOptions.MaxProcessThreads"/>, one for every model on the same budget.</summary>
+    private const string ProcessThreadsKey = "embedding";
+
     private readonly OnnxEmbeddingModel _model;
     private readonly IEmbeddingModelSource _source;
     private readonly OnnxEmbeddingOptions _options;
@@ -224,6 +245,10 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         _source = source;
         _options = options ?? new OnnxEmbeddingOptions();
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.Parallelism, 1, nameof(options));
+        if (_options.MaxProcessThreads is { } maxProcessThreads)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxProcessThreads, 1, nameof(options));
+        }
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.BatchesPerDevice, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MaxBatchTokens, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MemoryBudgetBytes, 1, nameof(options));
@@ -1181,7 +1206,8 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         InvalidDataException => new EmbeddingException(
             EngineMessage.Create(EngineMessageCodes.EmbeddingModelInvalid, ("Reason", "model")), failure),
         _ => new EmbeddingException(
-            EngineMessage.Create(EngineMessageCodes.EmbeddingDeviceUnavailable, ("Error", failure.GetType().Name)), failure),
+            EngineMessage.Create(EngineMessageCodes.EmbeddingDeviceUnavailable, ("Error", failure.GetType().Name), ("Message", failure.Message)),
+            failure),
     };
 
     /// <summary>The smallest similarity. Texts without a vector on both sides are equal; on one side only, they are not.</summary>
@@ -1208,8 +1234,10 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         {
             MaxDegreeOfParallelism = Math.Min(_options.Parallelism, call.Limits.MaxThreads ?? int.MaxValue), CancellationToken = cancellationToken,
         };
+        var gate = _options.MaxProcessThreads is { } max ? ThreadGate.Of(_options.Budget, ProcessThreadsKey, max) : null;
         Parallel.For(0, inputs.Count, parallel, i =>
         {
+            using var slot = gate?.Enter(cancellationToken);
             try
             {
                 call.Encoded[i] = tokenizer.Encode(prefix + Cut(inputs[i]), _model.MaxInputTokens);
@@ -1234,12 +1262,24 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             call.Pool)
         {
             Limits = call.Limits,
+            Abort = _options.DeviceLoss == EmbeddingDeviceLoss.Fail ? new AbortOnDeviceLoss() : null,
         };
         var work = new WorkList(texts, text => call.Encoded[text]!.Length);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await Task.WhenAll(Enumerable.Range(0, Math.Min(budget.Workers, texts.Length))
             .Select(_ => Task.Run(() => WorkAsync(loaded, work, call.Encoded, call.Results, budget, stop), CancellationToken.None)));
-        return work.Rest();
+        var rest = work.Rest();
+        if (!loaded.Holder.IsPool && budget.Abort is { Triggered: true } abort && rest.Length > 0)
+        {
+            // EmbeddingDeviceLoss.Fail: the call ends here, the texts that were not started yet never try another device. A pool call keeps
+            // reporting a lost device as "nothing finished" (null), the way every policy already does for it, and its caller throws.
+            foreach (var text in rest)
+            {
+                call.Results[text] = EmbeddingResult.Failure(abort.Error!) with { DeviceId = abort.DeviceId };
+            }
+            return [];
+        }
+        return rest;
     }
 
     /// <summary>
@@ -1304,6 +1344,9 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         /// <summary>The limits of single GPUs are in them.</summary>
         public ResourceLimits Limits { get; init; } = ResourceLimits.None;
 
+        /// <summary>Set once a device fails, with <see cref="EmbeddingDeviceLoss.Fail"/>; null with every other choice.</summary>
+        public AbortOnDeviceLoss? Abort { get; init; }
+
         /// <summary>The estimated working memory on a device: that of the call and, when the memory of a GPU is known, its share of it.</summary>
         public long MemoryLimitOn(IExecutionProviderModule device)
         {
@@ -1315,12 +1358,22 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         }
     }
 
+    /// <summary>Set under the lock of the provider once a device fails, so every worker of the call stops taking more work.</summary>
+    private sealed class AbortOnDeviceLoss
+    {
+        public bool Triggered { get; set; }
+
+        public EngineMessage? Error { get; set; }
+
+        public string? DeviceId { get; set; }
+    }
+
     private async Task WorkAsync(
         LoadedModel loaded, WorkList work, int[]?[] encoded, EmbeddingResult[] results, CallBudget call, CancellationTokenSource stop)
     {
         try
         {
-            while (work.HasMore)
+            while (work.HasMore && call.Abort is not { Triggered: true })
             {
                 if (call.Pauses)
                 {
@@ -1379,7 +1432,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
 
     private async Task RunAsync(
         LoadedModel loaded, PooledDevice device, WorkList work, int[] texts, int[]?[] encoded, EmbeddingResult[] results, CallBudget call,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool retryingAfterBatchFailure = false)
     {
         if (device.Health.Removed)
         {
@@ -1393,7 +1446,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         {
             foreach (var text in texts)
             {
-                await RunAsync(loaded, device, work, [text], encoded, results, call, cancellationToken);
+                await RunAsync(loaded, device, work, [text], encoded, results, call, cancellationToken, retryingAfterBatchFailure: true);
             }
             return;
         }
@@ -1408,7 +1461,11 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             var result = failure is not null ? Failed(failure)
                 : vectors![i] is { } vector ? EmbeddingResult.Success(vector, ids[i].Length)
                 : EmbeddingResult.Failure(EngineMessage.Create(EngineMessageCodes.EmbeddingTextFailed, ("Error", "VectorNotUsable")));
-            results[texts[i]] = result with { DeviceId = device.Module.DeviceId, Deviates = device.Deviates && result.Error is null };
+            results[texts[i]] = result with
+            {
+                DeviceId = device.Module.DeviceId, Deviates = device.Deviates && result.Error is null,
+                RecoveredFromBatchFailure = retryingAfterBatchFailure && result.Error is null,
+            };
         }
     }
 
@@ -1418,7 +1475,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     {
         var (texts, tokens) = device.Session.SizeOf(ids, length);
         // Before the memory is taken: a device that rests holds none.
-        using var turn = await TimeTurnAsync(device.Module, call, cancellationToken);
+        using var turn = await TimeTurnAsync(device, call, cancellationToken);
         using (await Memory.EnterAsync(MemoryGate.Estimate(texts, tokens, _model.ModelDimensions), call.MemoryLimitOn(device.Module), cancellationToken))
         {
             try
@@ -1437,14 +1494,14 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     /// With a limit of the computing time of the device, waits until it is its turn and it has rested enough; null: no limit. Queries have none, so
     /// that a search does not wait.
     /// </summary>
-    private async Task<BusyTimeTurn?> TimeTurnAsync(IExecutionProviderModule device, CallBudget call, CancellationToken cancellationToken)
+    private async Task<BusyTimeTurn?> TimeTurnAsync(PooledDevice device, CallBudget call, CancellationToken cancellationToken)
     {
         if (!call.Pauses)
         {
             return null;
         }
-        var kind = DeviceChoice.KindOf(device);
-        var gpuId = device.Info.GpuId;
+        var kind = DeviceChoice.KindOf(device.Module);
+        var gpuId = device.Module.Info.GpuId;
         TimeLimit Limit()
         {
             var limits = _options.Budget.GetLimits(WorkKind.Embedding);
@@ -1463,11 +1520,12 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         {
             if (limit.Processor is not null)
             {
-                await turn.EnterProcessorAsync(_options.Budget, "cpu", _options.TimeProvider, cancellationToken);
+                await turn.EnterProcessorAsync(_options.Budget, WorkKind.Embedding, "cpu", _options.TimeProvider, device.Slots, cancellationToken);
             }
             else
             {
-                await turn.EnterGpuAsync(_options.Budget, gpuId ?? device.DeviceId, _options.TimeProvider, cancellationToken);
+                await turn.EnterGpuAsync(
+                    _options.Budget, WorkKind.Embedding, gpuId ?? device.Module.DeviceId, _options.TimeProvider, device.Slots, cancellationToken);
             }
             while (turn.Rest(Limit()) is { Ticks: > 0 } rest)
             {
@@ -1520,6 +1578,12 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             {
                 Volatile.Write(ref _devices, loaded.Statuses);
             }
+            if (failed && _options.DeviceLoss == EmbeddingDeviceLoss.Fail && call.Abort is { } abort)
+            {
+                abort.Triggered = true;
+                abort.Error = new EngineMessage(error!);
+                abort.DeviceId = device.Module.DeviceId;
+            }
             if (failed && loaded.Holder.IsPool)
             {
                 // It leaves the pool whatever the option says, and the option decides whether a later load tries it again.
@@ -1530,7 +1594,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                 loaded.Remove(device);
                 detached = LoseShared(loaded);
             }
-            else if (failed && _options.DeviceLoss == EmbeddingDeviceLoss.UseNextDevice)
+            else if (failed && _options.DeviceLoss is EmbeddingDeviceLoss.UseNextDevice or EmbeddingDeviceLoss.UseCpuAtOnce)
             {
                 // A model that was loaded since then has devices that work, maybe this one again.
                 if (_loaded is null || ReferenceEquals(_loaded, loaded))
@@ -1539,6 +1603,11 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                         device.Module,
                         loaded.Statuses.First(status => status.DeviceId == device.Module.DeviceId && status.State == EmbeddingDeviceState.Lost),
                         loaded.Reference);
+                    if (_options.DeviceLoss == EmbeddingDeviceLoss.UseCpuAtOnce)
+                    {
+                        // Every other device but the processor leaves at once too, so the texts that are not finished go straight to it.
+                        LoseOtherDevices(loaded, device);
+                    }
                 }
                 detached = loaded.Remove(device) && ReferenceEquals(_loaded, loaded) && Detach();
             }
@@ -1546,6 +1615,27 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             device.Health.Lost = failed;
         }
         PublishUnloaded(detached, ModelUnloadReason.DeviceLost);
+    }
+
+    /// <summary>
+    /// Leaves every device of <see cref="OnnxEmbeddingOptions.Devices"/> but the processor and the one that was just lost out of the next
+    /// loads too (<see cref="EmbeddingDeviceLoss.UseCpuAtOnce"/>), whether or not this load had tried it: with
+    /// <see cref="EmbeddingDeviceUse.First"/> a device after the one that worked never got the chance to. The next load re-reports each of
+    /// them as <see cref="EmbeddingDeviceState.Lost"/>, the way a device that failed does. Call under the lock of the provider, for a
+    /// <paramref name="loaded"/> that is not a pool's.
+    /// </summary>
+    private static void LoseOtherDevices(LoadedModel loaded, PooledDevice justLost)
+    {
+        foreach (var other in loaded.Choice.Modules)
+        {
+            if (ReferenceEquals(other, justLost.Module) || DeviceChoice.IsProcessor(other) || loaded.Choice.Lost?.StatusOf(other) is not null)
+            {
+                continue;
+            }
+            loaded.Choice.Lose(
+                other, new EmbeddingDeviceStatus(other.DeviceId, EmbeddingDeviceState.Lost) { Error = EngineMessageCodes.EmbeddingDeviceLost },
+                loaded.Reference);
+        }
     }
 
     /// <summary>One inference at a thread priority below normal; the thread of the pool gets its priority back afterwards.</summary>
@@ -1577,7 +1667,8 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     }
 
     private static EmbeddingResult Failed(Exception exception) =>
-        EmbeddingResult.Failure(EngineMessage.Create(EngineMessageCodes.EmbeddingTextFailed, ("Error", exception.GetType().Name)));
+        EmbeddingResult.Failure(
+            EngineMessage.Create(EngineMessageCodes.EmbeddingTextFailed, ("Error", exception.GetType().Name), ("Message", exception.Message)));
 
     /// <summary>The part of a text that can matter: a very long text is not normalised as a whole only to be cut afterwards.</summary>
     private string Cut(string text)

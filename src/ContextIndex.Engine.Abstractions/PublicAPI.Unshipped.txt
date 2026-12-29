@@ -378,6 +378,8 @@ ContextIndex.Engine.Embeddings.EmbeddingResult.DeviceId.get -> string?
 ContextIndex.Engine.Embeddings.EmbeddingResult.DeviceId.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingResult.Equals(ContextIndex.Engine.Embeddings.EmbeddingResult? other) -> bool
 ContextIndex.Engine.Embeddings.EmbeddingResult.Error.get -> ContextIndex.Engine.EngineMessage?
+ContextIndex.Engine.Embeddings.EmbeddingResult.RecoveredFromBatchFailure.get -> bool
+ContextIndex.Engine.Embeddings.EmbeddingResult.RecoveredFromBatchFailure.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingResult.Tokens.get -> int
 ContextIndex.Engine.Embeddings.EmbeddingResult.Vector.get -> System.ReadOnlyMemory<float>
 ContextIndex.Engine.Embeddings.EmbeddingRepeat
@@ -2128,6 +2130,7 @@ const ContextIndex.Engine.Storage.IndexStoreBase.InstanceIdMetaKey = "engine.ins
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxListLimit = 10000 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxSearchLimit = 1000 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.SweepSpillThreshold = 100000 -> int
+const ContextIndex.Engine.Storage.IndexStoreBase.VectorSpaceMetaKeyPrefix = "engine.vector-space." -> string!
 const ContextIndex.Engine.Storage.ValueProtectingIndexStore.KeyCheckMetaKey = "engine.value_protection.check" -> string!
 override ContextIndex.Engine.Analysis.AnalyzedDocument.Equals(object? obj) -> bool
 override ContextIndex.Engine.Analysis.AnalyzedDocument.GetHashCode() -> int
@@ -2761,9 +2764,11 @@ static ContextIndex.Engine.Storage.GraphNode.operator ==(ContextIndex.Engine.Sto
 static ContextIndex.Engine.Storage.ImportResult.operator !=(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
 static ContextIndex.Engine.Storage.ImportResult.operator ==(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
 static ContextIndex.Engine.Storage.IndexStoreBase.CollectSections(System.Collections.Generic.IEnumerable<(int Ordinal, System.Collections.Generic.IReadOnlyList<string!>? HeadingPath, ContextIndex.Engine.LineRange? Lines)>! chunks) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentSection!>!
+static ContextIndex.Engine.Storage.IndexStoreBase.CollectionSourcesMetaKey(string! collectionId) -> string!
 static ContextIndex.Engine.Storage.IndexStoreBase.FoldedName(ContextIndex.Engine.Facts.DocumentFact! fact) -> string?
 static ContextIndex.Engine.Storage.IndexStoreBase.FoldedName(ContextIndex.Engine.Facts.FactQuery! query) -> string?
 static ContextIndex.Engine.Storage.IndexStoreBase.NewInstanceId() -> string!
+static ContextIndex.Engine.Storage.IndexStoreBase.RunCheckpointMetaKey(string! collectionId, System.Guid sourceId) -> string!
 static ContextIndex.Engine.Storage.IndexStoreBase.ValidateDocument(ContextIndex.Engine.IndexDocument! document, bool requireNoChunks) -> ContextIndex.Engine.EngineMessage?
 static ContextIndex.Engine.Storage.IndexStoreBase.ValidateNextChunk(int? previousOrdinal, ContextIndex.Engine.DocumentChunk? chunk) -> ContextIndex.Engine.EngineMessage?
 static ContextIndex.Engine.Storage.StoreCapabilities.AllNative.get -> ContextIndex.Engine.Storage.StoreCapabilities!
@@ -3256,3 +3261,10 @@ override ContextIndex.Engine.Analysis.AnalyzedPassage.GetHashCode() -> int
 override ContextIndex.Engine.Analysis.AnalyzedPassage.ToString() -> string!
 static ContextIndex.Engine.Analysis.AnalyzedPassage.operator !=(ContextIndex.Engine.Analysis.AnalyzedPassage? left, ContextIndex.Engine.Analysis.AnalyzedPassage? right) -> bool
 static ContextIndex.Engine.Analysis.AnalyzedPassage.operator ==(ContextIndex.Engine.Analysis.AnalyzedPassage? left, ContextIndex.Engine.Analysis.AnalyzedPassage? right) -> bool
+ContextIndex.Engine.Storage.IndexStoreBase.ContinueRunAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.ContinueRunCoreAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.ContinueRunCoreAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
+ContextIndex.Engine.Runs.RunCounts.Added.get -> long
+ContextIndex.Engine.Runs.RunCounts.Added.init -> void
+ContextIndex.Engine.Runs.RunCounts.Changed.get -> long
+ContextIndex.Engine.Runs.RunCounts.Changed.init -> void

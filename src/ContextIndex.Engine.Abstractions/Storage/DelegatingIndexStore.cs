@@ -217,6 +217,11 @@ public abstract class DelegatingIndexStore : IndexStoreBase
         Inner.BeginRunCoreAsync(collectionId, sourceId, cancellationToken);
 
     /// <inheritdoc/>
+    protected internal override ValueTask<SweepRun> ContinueRunCoreAsync(
+        string collectionId, Guid sourceId, long runId, CancellationToken cancellationToken) =>
+        Inner.ContinueRunCoreAsync(collectionId, sourceId, runId, cancellationToken);
+
+    /// <inheritdoc/>
     protected internal override ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken) =>
         Inner.MarkSeenCoreAsync(run, keys, cancellationToken);
 

@@ -14,7 +14,7 @@ namespace ContextIndex.Engine.Indexing;
 /// </summary>
 internal static class CollectionSources
 {
-    internal static string MetaKey(string collectionId) => $"engine.collection.{collectionId}.sources";
+    internal static string MetaKey(string collectionId) => IndexStoreBase.CollectionSourcesMetaKey(collectionId);
 
     /// <summary>The remembered ids; empty when there are none or they are not readable (nothing is removed then).</summary>
     public static async ValueTask<IReadOnlyList<Guid>> ReadAsync(
