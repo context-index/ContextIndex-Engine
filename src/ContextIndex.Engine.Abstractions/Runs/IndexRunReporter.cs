@@ -259,6 +259,7 @@ public sealed class IndexRunReporter
             {
                 // A new object only for a report that would go back: the usual one allocates nothing.
                 _counts = counts.Skipped >= _counts.Skipped && counts.Unchanged >= _counts.Unchanged && counts.Reindexed >= _counts.Reindexed
+                    && counts.Added >= _counts.Added && counts.Changed >= _counts.Changed
                     && counts.Removed >= _counts.Removed && counts.Rejected >= _counts.Rejected
                     ? counts
                     : new RunCounts
@@ -266,6 +267,8 @@ public sealed class IndexRunReporter
                         Skipped = Math.Max(_counts.Skipped, counts.Skipped),
                         Unchanged = Math.Max(_counts.Unchanged, counts.Unchanged),
                         Reindexed = Math.Max(_counts.Reindexed, counts.Reindexed),
+                        Added = Math.Max(_counts.Added, counts.Added),
+                        Changed = Math.Max(_counts.Changed, counts.Changed),
                         Removed = Math.Max(_counts.Removed, counts.Removed),
                         Rejected = Math.Max(_counts.Rejected, counts.Rejected),
                     };

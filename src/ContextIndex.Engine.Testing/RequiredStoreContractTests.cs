@@ -436,6 +436,20 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
     }
 
     [Fact]
+    public async Task Reindexed_documents_are_split_into_added_and_changed()
+    {
+        var store = await OpenStoreAsync();
+        var source = new FakeConnector { ["a"] = ("token-1", "alpha") };
+        var first = await source.SyncAsync(store);
+        Assert.Equal((1, 1, 0), (first.Reindexed, first.Added, first.Changed));
+
+        source["a"] = ("token-2", "alpha, edited");
+        source["b"] = ("token-1", "beta");
+        var second = await source.SyncAsync(store);
+        Assert.Equal((2, 1, 1), (second.Reindexed, second.Added, second.Changed));
+    }
+
+    [Fact]
     public async Task Ignore_change_tokens_forces_extraction_and_analyzer_change_forces_reindex()
     {
         var store = await OpenStoreAsync();

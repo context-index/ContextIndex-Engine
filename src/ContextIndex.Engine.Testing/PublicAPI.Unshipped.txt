@@ -308,3 +308,4 @@ ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.A_search_does_n
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Collections_with_documents_are_listed_once_in_ordinal_order() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Listing_and_pruning_check_their_arguments_and_cancellation() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Pruning_a_model_of_a_collection_removes_only_those_vectors() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Reindexed_documents_are_split_into_added_and_changed() -> System.Threading.Tasks.Task!
