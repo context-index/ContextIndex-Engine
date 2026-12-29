@@ -140,6 +140,12 @@ public sealed record SyncResult(
 
     /// <summary>Documents that could not be read and whose older version, if there is one, stays.</summary>
     internal IReadOnlyList<string> Unread { get; init; } = [];
+
+    /// <summary>Of <see cref="Reindexed"/>: documents the source did not have before.</summary>
+    public int Added { get; init; }
+
+    /// <summary>Of <see cref="Reindexed"/>: documents that replaced an earlier version.</summary>
+    public int Changed { get; init; }
 }
 
 /// <summary>
@@ -206,7 +212,7 @@ public static class SourceSynchronizer
         var offered = new HashSet<string>(StringComparer.Ordinal);
         var kept = new HashSet<string>(StringComparer.Ordinal);
         var pendingKept = new List<string>();
-        var documents = new List<IndexDocument>();
+        var documents = new List<(IndexDocument Document, bool IsNew)>();
         var revisions = new List<RevisionUpdate>();
         // Unchanged documents with new facts. Those of a streamed document are written alone, because its passages are not in memory.
         var renewals = new List<(IndexDocument Document, bool HasNewToken)>();
@@ -215,14 +221,14 @@ public static class SourceSynchronizer
         var factSets = 0;
         var rejected = new List<DocumentRejection>();
         var unread = new List<string>();
-        int skipped = 0, resumed = 0, extracted = 0, unchanged = 0, revisionsUpdated = 0, reindexed = 0, processed = 0, pending = 0;
+        int skipped = 0, resumed = 0, extracted = 0, unchanged = 0, revisionsUpdated = 0, reindexed = 0, added = 0, changed = 0, processed = 0, pending = 0;
         long batchCharacters = 0;
         string? lastKey = null;
 
         SyncResult Result(int removed) =>
             new(skipped, extracted, unchanged, revisionsUpdated, reindexed, removed, rejected)
             {
-                Resumed = resumed, Unread = unread, FactSets = factSets, FactProblems = factProblems,
+                Resumed = resumed, Unread = unread, FactSets = factSets, FactProblems = factProblems, Added = added, Changed = changed,
             };
 
         void Keep(string key)
@@ -241,6 +247,22 @@ public static class SourceSynchronizer
             factSets += written.Where(document => !keys.Contains(document.Key)).Sum(document => document.FactSets?.Count ?? 0);
         }
 
+        void CountReindexed(IEnumerable<(IndexDocument Document, bool IsNew)> written, IReadOnlyList<DocumentRejection> refused)
+        {
+            var keys = refused.Select(rejection => rejection.Key).ToHashSet(StringComparer.Ordinal);
+            foreach (var (document, isNew) in written.Where(item => !keys.Contains(item.Document.Key)))
+            {
+                if (isNew)
+                {
+                    added++;
+                }
+                else
+                {
+                    changed++;
+                }
+            }
+        }
+
         async ValueTask FlushAsync()
         {
             if (pending == 0)
@@ -252,14 +274,15 @@ public static class SourceSynchronizer
                 using var write = options.Run?.Measure(EngineStage.Write);
                 if (documents.Count > 0)
                 {
-                    var result = await store.UpsertDocumentsAsync(documents, cancellationToken);
+                    var result = await store.UpsertDocumentsAsync([.. documents.Select(item => item.Document)], cancellationToken);
                     if (write is not null)
                     {
                         write.Count = result.Written;
                     }
                     reindexed += result.Written;
                     rejected.AddRange(result.Rejected);
-                    CountFacts(documents, result.Rejected);
+                    CountFacts(documents.Select(item => item.Document), result.Rejected);
+                    CountReindexed(documents, result.Rejected);
                     documents.Clear();
                 }
                 if (renewals.Count > 0)
@@ -303,7 +326,7 @@ public static class SourceSynchronizer
         }
 
         async ValueTask WriteStreamedAsync(
-            IndexDocument document, Func<CancellationToken, IAsyncEnumerable<DocumentChunk>> chunks)
+            IndexDocument document, bool isNew, Func<CancellationToken, IAsyncEnumerable<DocumentChunk>> chunks)
         {
             // The batch first: documents are committed in the order they are offered.
             await FlushAsync();
@@ -329,6 +352,7 @@ public static class SourceSynchronizer
             reindexed += result.Written;
             rejected.AddRange(result.Rejected);
             CountFacts([document], result.Rejected);
+            CountReindexed([(document, isNew)], result.Rejected);
         }
 
         async ValueTask ProcessAsync(SourceItem item)
@@ -417,7 +441,7 @@ public static class SourceSynchronizer
                 };
                 if (document.StreamedChunks is { } chunks)
                 {
-                    await WriteStreamedAsync(indexed, chunks);
+                    await WriteStreamedAsync(indexed, state is null, chunks);
                     Keep(item.Key);
                     return;
                 }
@@ -427,7 +451,7 @@ public static class SourceSynchronizer
                 }
                 else
                 {
-                    documents.Add(indexed);
+                    documents.Add((indexed, state is null));
                 }
                 Keep(item.Key);
                 foreach (var chunk in indexed.Chunks)

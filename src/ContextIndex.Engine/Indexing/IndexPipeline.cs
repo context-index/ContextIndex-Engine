@@ -558,6 +558,8 @@ public sealed class IndexPipeline
         Skipped = counts.Skipped + result.Skipped,
         Unchanged = counts.Unchanged + result.Unchanged + result.RevisionsUpdated,
         Reindexed = counts.Reindexed + result.Reindexed,
+        Added = counts.Added + result.Added,
+        Changed = counts.Changed + result.Changed,
         Removed = counts.Removed + result.Removed,
         Rejected = counts.Rejected + result.Rejected.Count,
     };

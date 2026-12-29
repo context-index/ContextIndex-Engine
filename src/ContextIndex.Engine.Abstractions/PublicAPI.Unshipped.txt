@@ -3238,3 +3238,7 @@ ContextIndex.Engine.ChatMemoryRules
 ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.get -> long?
 ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.init -> void
 static ContextIndex.Engine.ChatMemoryRules.MemoryOf(ContextIndex.Engine.GpuAdapter? gpu) -> long
+ContextIndex.Engine.Runs.RunCounts.Added.get -> long
+ContextIndex.Engine.Runs.RunCounts.Added.init -> void
+ContextIndex.Engine.Runs.RunCounts.Changed.get -> long
+ContextIndex.Engine.Runs.RunCounts.Changed.init -> void
