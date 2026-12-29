@@ -92,6 +92,12 @@ public sealed record SyncOptions
     /// <summary>The last key an interrupted run of the same kind committed; the items must be ordered by key (ordinal).</summary>
     internal string? ResumeAfterKey { get; init; }
 
+    /// <summary>
+    /// The id of a native sweep run to continue (<see cref="IndexStoreBase.ContinueRunAsync"/>) instead of beginning a new one; what it
+    /// already marked seen still counts towards <see cref="RemoveMissing"/>. Null: begins a new run, as always.
+    /// </summary>
+    internal long? ContinueSweepRunId { get; init; }
+
     /// <summary>Called after every commit.</summary>
     internal Func<SyncCommit, CancellationToken, ValueTask>? Committed { get; init; }
 
@@ -140,6 +146,9 @@ public sealed record SyncResult(
 
     /// <summary>Documents that could not be read and whose older version, if there is one, stays.</summary>
     internal IReadOnlyList<string> Unread { get; init; } = [];
+
+    /// <summary>The id of the native sweep run this synchronisation used, if any; a later run can continue it (<see cref="SyncOptions.ContinueSweepRunId"/>).</summary>
+    internal long? SweepRunId { get; init; }
 
     /// <summary>Of <see cref="Reindexed"/>: documents the source did not have before.</summary>
     public int Added { get; init; }
@@ -207,7 +216,11 @@ public static class SourceSynchronizer
         {
             StoreFeatureNotices.ReportOnce(store, StoreFeature.Sweep, options.Events);
         }
-        var run = useSweep ? await store.BeginRunAsync(collectionId, sourceId, cancellationToken) : null;
+        var run = useSweep
+            ? options.ContinueSweepRunId is { } continueId
+                ? await store.ContinueRunAsync(collectionId, sourceId, continueId, cancellationToken)
+                : await store.BeginRunAsync(collectionId, sourceId, cancellationToken)
+            : null;
 
         var offered = new HashSet<string>(StringComparer.Ordinal);
         var kept = new HashSet<string>(StringComparer.Ordinal);
@@ -228,7 +241,8 @@ public static class SourceSynchronizer
         SyncResult Result(int removed) =>
             new(skipped, extracted, unchanged, revisionsUpdated, reindexed, removed, rejected)
             {
-                Resumed = resumed, Unread = unread, FactSets = factSets, FactProblems = factProblems, Added = added, Changed = changed,
+                Resumed = resumed, Unread = unread, FactSets = factSets, FactProblems = factProblems,
+                SweepRunId = run?.RunId, Added = added, Changed = changed,
             };
 
         void Keep(string key)

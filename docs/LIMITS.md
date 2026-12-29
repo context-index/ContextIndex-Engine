@@ -150,8 +150,8 @@ switch for a percentage, so these are estimates and no guarantee:
 | `LlamaCppChatModel` | by the number of layers on the GPU. Weights: the sizes in the file. Contexts: keys and values in 16 bits for the whole context window, and one buffer to compute in, for each of `MaxParallelGenerations` answers. 300 MiB for the driver and the runtime (Vulkan, CUDA). An image projector counts with the size of its file | the memory an image projector computes in; the case without flash attention below |
 | `OnnxEmbeddingProvider` | by the number of inferences at the same time and the size of a batch (`MemoryGate`, an estimate). One text that is larger than the share runs alone | the weights, and what ONNX Runtime keeps for later. A GPU whose memory is not known has no limit from 1 to 99 percent |
 
-- It does not limit the **computing time**: a model with 70 percent of the memory can use the whole GPU while it computes. For a chat model there is
-  `MaxGpuTimePercent`, see below.
+- It does not limit the **computing time**: a model with 70 percent of the memory can use the whole GPU while it computes. There is
+  `MaxGpuTimePercent` for that, see below.
 - Memory that other programs or other models of the application use is not subtracted: two models with 70 percent each do not fit together. Measured: two
   models with 50 percent each took 67 percent of the GPU together.
 - The estimate for a chat model is rather too high, above all with a large context window. A smaller `ContextTokens` leaves room for more layers.
@@ -169,16 +169,21 @@ switch for a percentage, so these are estimates and no guarantee:
   16,384 tokens and 32 heads: it then took twice the memory, 0.8 GiB more than the estimate. Choose a smaller context window for such a GPU.
 - Leave room: with 90 percent or more, the parts that are not counted can exceed the memory of the GPU.
 
-## Computing time of a chat model
+## Computing time of a chat model and of passage embeddings
 
-`ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent` are kept by rests between the tokens of `LlamaCppChatModel`:
+`ResourceLimits.MaxGpuTimePercent` and `MaxCpuTimePercent` are kept by rests between the tokens of `LlamaCppChatModel`, and, with the `ONNX`
+embedding provider, between inferences of passages (queries have none):
 
-- The share is an average. While a token is computed, the device is fully busy; in any period it computes for at most its share of the period and of 250 ms, and one step
-  more. A step is a token, or at most 512 tokens of the prompt; a prompt with images is one step.
+- The share is an average. While a step is computed, the device is busy with it; in any period it computes for at most its share of the period and
+  of 250 ms, and one step more per inference that may run at the same time. A step is a token, or at most 512 tokens of the prompt, for a chat model;
+  a prompt with images is one step. For embeddings a step is one inference, which may be a batch of several passages.
 - **The real share is below the limit, more so for small models**: the time counts from the call until the result is there, with what the driver needs. Measured on one GPU,
   50 percent were 46 percent with a model of 8 billion parameters and 32 with one of 3 billion (`docs/MEASUREMENTS.md`, "Computing time of a chat model").
-- Not counted: loading the model, reserving a context, preparing images on the processor, other programs, and models with another budget object. Embeddings of passages have the
-  same limit, between inferences (`ONNX` provider only; queries have none).
+- Not counted: loading the model, reserving a context, preparing images on the processor, other programs, and models with another budget object.
+- **Chat and passage embeddings keep their own, separate share of a device's time**, even when both run on the same GPU: they are not held to one
+  combined limit. `OnnxEmbeddingOptions.BatchesPerDevice` (and the slots a device opens from it) may let more than one inference of passages run on
+  the device at once; the device still computes for at most its configured share of wall-clock time in total across those inferences, not per
+  inference.
 - **`MaxCpuTimePercent` that is set after the first model was opened is not kept** when the threads of OpenMP do not sleep: measured 164 percent instead of 50, more than without
   a limit. Set
   `OMP_WAIT_POLICY=PASSIVE` before ([PACKAGES.md](PACKAGES.md#resource-budget)). Also with `ConfigureNativeLibrary = false` the application has to set it. Measured on Windows only.

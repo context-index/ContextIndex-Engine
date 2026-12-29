@@ -242,7 +242,7 @@ public sealed class PoolSessionTests : PoolTestBase
     }
 
     [Theory]
-    [InlineData(EmbeddingDeviceLoss.FailTexts)]
+    [InlineData(EmbeddingDeviceLoss.Fail)]
     [InlineData(EmbeddingDeviceLoss.UseNextDevice)]
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_lost_device_leaves_the_pool_and_frees_its_session(EmbeddingDeviceLoss loss)
@@ -272,7 +272,7 @@ public sealed class PoolSessionTests : PoolTestBase
 
         // The option decides whether it is tried again.
         gpu.Broken = false;
-        var triesAgain = loss == EmbeddingDeviceLoss.FailTexts;
+        var triesAgain = loss == EmbeddingDeviceLoss.Fail;
         Assert.Equal(!triesAgain, (await provider.ListPoolDevicesAsync(Ct))[0].Problem?.Code == EngineMessageCodes.EmbeddingDeviceLost);
         await using (var next = await OpenAsync(provider, "gpu:0", "cpu"))
         {

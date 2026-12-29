@@ -402,7 +402,7 @@ public sealed class IndexPipeline
         var checkpoint = await RunCheckpoint.ReadAsync(_store, collectionId, source.Id, cancellationToken);
         var hasCheckpoint = checkpoint is not null;
         var resumes = checkpoint?.Cursor is not null && !run.ListsFromFirstPage
-            && checkpoint == work with { Cursor = checkpoint.Cursor, Documents = checkpoint.Documents }
+            && checkpoint == work with { Cursor = checkpoint.Cursor, Documents = checkpoint.Documents, SweepRunId = checkpoint.SweepRunId }
             // The pages before the cursor are not read again. Somebody may have deleted their documents since.
             && (await _store.GetDocumentStatesAsync(collectionId, source.Id, cancellationToken)).Count >= checkpoint.Documents;
         try
@@ -412,6 +412,12 @@ public sealed class IndexPipeline
                 _store, collectionId, source.Id, _facts, key => reader.FactProducersOf(listing.EntryOf(key)), _options.Runner.Events, cancellationToken);
             var before = context.Counts;
             var documentsBefore = resumes ? checkpoint!.Documents : 0;
+            // What the interrupted run already marked seen in the store's own sweep still counts: the pages before the cursor need not be
+            // listed again just to find out whether they are still offered.
+            var continuesSweep = resumes && run.RemoveMissingAfterResume && checkpoint!.SweepRunId is { } sweepRunId
+                && _store.Capabilities.Sweep == CapabilityLevel.Native
+                ? sweepRunId
+                : (long?)null;
 
             var result = await SourceSynchronizer.SyncPagesAsync(
                 _store, collectionId, source.Id, listing.ItemsAsync(),
@@ -421,7 +427,8 @@ public sealed class IndexPipeline
                     FingerprintOf = key => reader.FingerprintOf(listing.EntryOf(key)),
                     Facts = renewal,
                     IgnoreChangeTokens = run.IgnoreChangeTokens,
-                    RemoveMissing = !resumes,
+                    RemoveMissing = !resumes || continuesSweep is not null,
+                    ContinueSweepRunId = continuesSweep,
                     MayRemove = () => listing.Problems.Count == 0,
                     KeepsMissing = listing.Keeps,
                     BatchSize = _options.BatchSize,
@@ -446,6 +453,7 @@ public sealed class IndexPipeline
                             {
                                 Cursor = next,
                                 Documents = documentsBefore + done.Skipped + done.Unchanged + done.RevisionsUpdated + done.Reindexed,
+                                SweepRunId = _store.Capabilities.Sweep == CapabilityLevel.Native ? done.SweepRunId : null,
                             }).WriteAsync(_store, collectionId, source.Id, token);
                             hasCheckpoint = true;
                         }
@@ -462,10 +470,10 @@ public sealed class IndexPipeline
             {
                 await RunCheckpoint.ClearAsync(_store, collectionId, source.Id, cancellationToken);
             }
-            var swept = false;
-            if (resumes && run.RemoveMissingAfterResume)
+            var swept = continuesSweep is not null;
+            if (resumes && run.RemoveMissingAfterResume && continuesSweep is null)
             {
-                // The checkpoint is gone: when this is interrupted, the next run lists from the first page and removes.
+                // No sweep run of the interrupted run to continue: only a full listing can still tell what is gone.
                 (swept, var removed) = await RemoveMissingAsync(collectionId, source.Id, connector, cancellationToken);
                 result = result with { Removed = result.Removed + removed };
                 context.Counts = Add(before, result);

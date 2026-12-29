@@ -251,6 +251,25 @@ public sealed partial class PostgreSqlIndexStore
         return new SweepRun(collectionId, sourceId, run, this);
     }
 
+    /// <summary>
+    /// Continues at <paramref name="runId"/> when it is still the latest run of the source: what was marked seen under it still is. When
+    /// something else moved the run on since, continuing it could delete documents that run marked seen for no reason; begins a new run
+    /// instead, exactly as <see cref="BeginRunCoreAsync"/> would.
+    /// </summary>
+    protected override async ValueTask<SweepRun> ContinueRunCoreAsync(
+        string collectionId, Guid sourceId, long runId, CancellationToken cancellationToken)
+    {
+        long? last;
+        await using (var read = await OpenReadAsync(cancellationToken))
+        {
+            last = await read.Connection.ScalarAsync<long?>(
+                $"SELECT last_run FROM {_t.SweepRuns} WHERE collection_id = $1 AND source_id = $2", [collectionId, sourceId], cancellationToken);
+        }
+        return last == runId
+            ? new SweepRun(collectionId, sourceId, runId, this)
+            : await BeginRunCoreAsync(collectionId, sourceId, cancellationToken);
+    }
+
     /// <inheritdoc/>
     protected override async ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
     {

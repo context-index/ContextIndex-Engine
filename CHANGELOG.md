@@ -8,7 +8,35 @@ All packages share one version. An index of an earlier version of a store is upg
 indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine format is listed under "Index rebuild required": the store reports
 `RebuildRequired`.
 
-## Unreleased
+## 0.1.0-preview.9 (2026-12-28)
+
+New public API, no change of existing signatures. No index is built again.
+
+### Changes
+
+- New package `ContextIndex.Engine.Natives.Sdk`: an MSBuild SDK that delivers the choice of native files (ONNX Runtime, llama.cpp)
+  through NuGet, so a pure-NuGet consumer can add the `PackageReference`s it needs without a separate props-file step.
+- Chat.LlamaCpp: `LlamaCppModelPool` keeps several models and replicas within the GPU memory budget, can mark models, fail instead
+  of wait, show its replicas and evictions, and has limits and a test seam. A check runs before every load; limits can change while
+  the pool runs; a request can ask for fewer layers. Disposing a model now ends its answers at their very next step, even while a
+  callback is holding up the cancellation (a real race: a step already queued when disposal starts could otherwise still complete).
+- Chat: `ChatPromptBuilder` builds the messages of a prompt without the orchestrator, takes SQL questions, a trusted text after the
+  question written as a tool response, its own source ids, and no token limit on request. Thinking is now a capability of every
+  chat model, local or on a server.
+- Models: vision model entries (a model and a projector file), sampling values, texts and a recommendation in the chat catalog, a
+  rough memory estimate, and adopting from a read-only models folder (an unreadable folder is skipped instead of failing the list).
+- Stores: `IndexStoreBase.ListCollectionsAsync` lists the collections that have documents or a graph, and
+  `IndexStoreBase.PruneModelEmbeddingsAsync` removes the vectors of one model from one collection, both also behind
+  `ValueProtectingIndexStore`; no schema change. New store features `CollectionList` and `CollectionEmbeddingPrune`, NotSupported by
+  default.
+- PostgreSQL: signed editions of an index, and a role that can only read one.
+- SQLite: signed editions verify and open the same bytes, and refuse a rollback; store upgrades document their cost, and cancelling
+  or killing one is proven safe.
+- Devices: one list of compute devices for embeddings and chat, with a placement for a model.
+- A timing flake fixed: the reader thread must be `LongRunning` too, like the writers, or a constrained runner can starve it of any
+  time slice.
+
+## 0.1.0-preview.8 (2026-12-26)
 
 New public API, no change of existing signatures. No index is built again.
 

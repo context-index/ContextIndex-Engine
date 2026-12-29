@@ -64,7 +64,7 @@ public sealed class DeviceLossTests : StoreTestBase<InMemoryStoreFactory>, IAsyn
     [InlineData(2)]
     [InlineData(3)]
     [RequiresNative(NativeRuntimeTests.Package)]
-    public async Task The_texts_of_a_lost_device_fail_and_no_other_device_takes_over(int lostBeforeBatch)
+    public async Task The_call_ends_at_the_first_failing_batch_and_no_other_device_takes_over(int lostBeforeBatch)
     {
         var events = new RecordingEventSink();
         // Three batches of four texts, one after the other.
@@ -83,10 +83,17 @@ public sealed class DeviceLossTests : StoreTestBase<InMemoryStoreFactory>, IAsyn
 
         var finished = (lostBeforeBatch - 1) * 4;
         Assert.All(texts.Zip(results).Take(finished), pair => AssertComputed(pair.First, pair.Second));
-        Assert.All(results.Skip(finished), result => AssertFailed(result));
+        // The batch that failed: each of its own texts was tried alone and failed again.
+        Assert.All(results.Skip(finished).Take(4), result => AssertFailed(result));
+        // With the default EmbeddingDeviceLoss.Fail the call ends there: the texts of the batches after it are never tried.
+        Assert.All(results.Skip(finished + 4), result =>
+        {
+            Assert.Equal(EngineMessageCodes.EmbeddingDeviceLost, result.Error?.Code);
+            Assert.Equal("gpu:0", result.DeviceId);
+        });
         AssertDevice(provider, EmbeddingDeviceState.Lost);
-        // Each batch of the lost device: itself and its four texts alone. The probe text runs once.
-        var inferences = lostBeforeBatch - 1 + 5 * (4 - lostBeforeBatch) + 1;
+        // The one batch that failed: itself, its four texts alone, and the probe text.
+        var inferences = lostBeforeBatch - 1 + 6;
         Assert.Equal(inferences, provider.Memory.Entries);
 
         // The next calls fail too, also a query. The model stays loaded, on this device only.
@@ -115,6 +122,12 @@ public sealed class DeviceLossTests : StoreTestBase<InMemoryStoreFactory>, IAsyn
         AssertDevice(provider, EmbeddingDeviceState.Active);
         // The texts (with batches also the batch that failed) and one probe text, for the one inference that failed alone.
         Assert.Equal(batches ? 6 : 5, provider.Memory.Entries);
+        // With batches, the whole batch failed first and every text of it was then tried alone: the two that got a vector this way say so,
+        // the two that still have an error do not, whatever caused it.
+        Assert.Equal(batches, results[0].RecoveredFromBatchFailure);
+        Assert.False(results[1].RecoveredFromBatchFailure);
+        Assert.Equal(batches, results[2].RecoveredFromBatchFailure);
+        Assert.False(results[3].RecoveredFromBatchFailure);
 
         // Alone in its call: no other text can show afterwards that the device works.
         AssertFailed((await PassagesAsync(provider, TestModel.FailingWord))[0]);
@@ -183,7 +196,13 @@ public sealed class DeviceLossTests : StoreTestBase<InMemoryStoreFactory>, IAsyn
 
         var calls = await Task.WhenAll(PassagesAsync(provider, Texts(20)), PassagesAsync(provider, Texts(20))).WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
-        Assert.All(calls.SelectMany(results => results), result => AssertFailed(result));
+        var results = calls.SelectMany(call => call).ToArray();
+        Assert.All(results, result => Assert.Equal("gpu:0", result.DeviceId));
+        Assert.All(results, result => Assert.NotNull(result.Error));
+        // The batch each call was already retrying text by text fails with EmbeddingTextFailed; with the default EmbeddingDeviceLoss.Fail the
+        // rest of each call ends at once with EmbeddingDeviceLost, without ever being tried.
+        Assert.Contains(results, result => result.Error!.Code == EngineMessageCodes.EmbeddingTextFailed);
+        Assert.Contains(results, result => result.Error!.Code == EngineMessageCodes.EmbeddingDeviceLost);
         AssertDevice(provider, EmbeddingDeviceState.Lost);
         Assert.Equal(concurrent ? 1 : 2, gpu.Opened);
         // Every slot is free again, and any of them can find out that the device works.
@@ -194,7 +213,7 @@ public sealed class DeviceLossTests : StoreTestBase<InMemoryStoreFactory>, IAsyn
 
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
-    public async Task With_several_devices_only_the_texts_of_the_lost_one_fail()
+    public async Task With_several_devices_and_Fail_the_whole_call_still_ends_at_the_first_error()
     {
         await using var provider = Provider(new OnnxEmbeddingOptions
         {
@@ -206,25 +225,19 @@ public sealed class DeviceLossTests : StoreTestBase<InMemoryStoreFactory>, IAsyn
 
         var results = await PassagesAsync(provider, texts);
 
-        // The devices take turns, so both had texts.
-        Assert.Equal(2, results.Select(result => result.DeviceId).Distinct().Count());
-        foreach (var (text, result) in texts.Zip(results))
-        {
-            if (result.DeviceId == "cpu")
-            {
-                AssertComputed(text, result);
-            }
-            else
-            {
-                AssertFailed(result);
-            }
-        }
+        // Gpu never delivers a vector. Cpu may still finish some texts it had already started before the call ended, with no error and no
+        // other DeviceId; every other result is an error, named by the device that ended the call (gpu:0), whether it is gpu's own failed
+        // text or one cpu had not started yet when the call ended.
+        Assert.All(results, result => Assert.Equal(result.DeviceId == "cpu", result.Error is null));
+        Assert.Contains(results, result => result.Error?.Code == EngineMessageCodes.EmbeddingTextFailed);
+        Assert.Contains(results, result => result.Error?.Code == EngineMessageCodes.EmbeddingDeviceLost);
         Assert.Equal(2, provider.Devices.Count);
         AssertStatus(provider.Devices[0], EmbeddingDeviceState.Active, "cpu");
         AssertStatus(provider.Devices[1], EmbeddingDeviceState.Lost, "gpu:0");
         // What the load found stays.
         Assert.NotNull(provider.Devices[1].MinCosine);
     }
+
 
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]

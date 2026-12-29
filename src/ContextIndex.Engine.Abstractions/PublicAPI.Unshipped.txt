@@ -378,6 +378,8 @@ ContextIndex.Engine.Embeddings.EmbeddingResult.DeviceId.get -> string?
 ContextIndex.Engine.Embeddings.EmbeddingResult.DeviceId.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingResult.Equals(ContextIndex.Engine.Embeddings.EmbeddingResult? other) -> bool
 ContextIndex.Engine.Embeddings.EmbeddingResult.Error.get -> ContextIndex.Engine.EngineMessage?
+ContextIndex.Engine.Embeddings.EmbeddingResult.RecoveredFromBatchFailure.get -> bool
+ContextIndex.Engine.Embeddings.EmbeddingResult.RecoveredFromBatchFailure.init -> void
 ContextIndex.Engine.Embeddings.EmbeddingResult.Tokens.get -> int
 ContextIndex.Engine.Embeddings.EmbeddingResult.Vector.get -> System.ReadOnlyMemory<float>
 ContextIndex.Engine.Embeddings.EmbeddingRepeat
@@ -3241,6 +3243,9 @@ ContextIndex.Engine.ChatMemoryRules
 ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.get -> long?
 ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.init -> void
 static ContextIndex.Engine.ChatMemoryRules.MemoryOf(ContextIndex.Engine.GpuAdapter? gpu) -> long
+ContextIndex.Engine.Storage.IndexStoreBase.ContinueRunAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.ContinueRunCoreAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.ContinueRunCoreAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
 ContextIndex.Engine.Runs.RunCounts.Added.get -> long
 ContextIndex.Engine.Runs.RunCounts.Added.init -> void
 ContextIndex.Engine.Runs.RunCounts.Changed.get -> long

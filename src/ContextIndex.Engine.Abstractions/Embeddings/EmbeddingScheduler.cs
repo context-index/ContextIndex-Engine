@@ -11,7 +11,8 @@ namespace ContextIndex.Engine.Embeddings;
 /// <para>
 /// A scheduler cannot damage an index: it only names devices, and the pool checks them. What it answers wrongly, and an exception, counts as
 /// <see cref="EmbeddingRoute.Automatic"/> and is reported once per run (<see cref="Events.EmbeddingSchedulerIssue"/>). During a run its members
-/// are called one after the other, never at the same time. There is no time limit: an application that runs foreign code adds one.
+/// are called one after the other, never at the same time. The scheduler itself has no time limit: an application that runs foreign code in it adds
+/// one. The pool's own batches do have one, independent of the scheduler (<c>ResourceLimits.MaxGpuTimePercent</c>, <c>MaxCpuTimePercent</c>).
 /// </para>
 /// </summary>
 public interface IEmbeddingScheduler

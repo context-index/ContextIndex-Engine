@@ -24,6 +24,14 @@ internal sealed record RunCheckpoint(string CollectionId, string Fingerprint, bo
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Documents { get; init; }
 
+    /// <summary>
+    /// With <see cref="Cursor"/>: the id of the store's native sweep run the pages before it marked seen, so a resumed run can continue
+    /// it (<see cref="IndexStoreBase.ContinueRunAsync"/>) and remove what neither half of the listing offers, without listing the pages
+    /// before the cursor again. Null: there was none, or the store's sweep is not native.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? SweepRunId { get; init; }
+
     /// <summary>The stored checkpoint, also one of another kind of run; null when there is none or it is not readable.</summary>
     public static async ValueTask<RunCheckpoint?> ReadAsync(
         IndexStoreBase store, string collectionId, Guid sourceId, CancellationToken cancellationToken)
