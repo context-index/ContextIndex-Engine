@@ -38,8 +38,14 @@ public sealed record RunCounts
     /// <summary>Documents that had not changed.</summary>
     public long Unchanged { get; init; }
 
-    /// <summary>Documents that were written to the index.</summary>
+    /// <summary>Documents that were written to the index: <see cref="Added"/> plus <see cref="Changed"/>.</summary>
     public long Reindexed { get; init; }
+
+    /// <summary>Of <see cref="Reindexed"/>: documents the source did not have before.</summary>
+    public long Added { get; init; }
+
+    /// <summary>Of <see cref="Reindexed"/>: documents that replaced an earlier version.</summary>
+    public long Changed { get; init; }
 
     /// <summary>Documents removed because they are gone from the source.</summary>
     public long Removed { get; init; }

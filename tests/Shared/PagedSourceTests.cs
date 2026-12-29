@@ -85,7 +85,7 @@ public sealed class PagedConnector : IPagedSourceConnector
 public abstract class PagedSourceTests<TFactory> : StoreTestBase<TFactory>
     where TFactory : IStoreFactory, new()
 {
-    private static readonly string CheckpointKey = $"engine.run.{SourceA:D}.checkpoint";
+    private static readonly string CheckpointKey = IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA);
     private static readonly EngineMessage Unreadable = new(EngineMessageCodes.SourceUnavailable);
 
     private readonly PagedConnector _connector = new();

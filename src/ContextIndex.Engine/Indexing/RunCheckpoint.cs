@@ -10,7 +10,8 @@ using ContextIndex.Engine.Storage;
 namespace ContextIndex.Engine.Indexing;
 
 /// <summary>
-/// Where an interrupted run of a source stopped, kept in the store's meta under <c>engine.run.&lt;source&gt;.checkpoint</c>.
+/// Where an interrupted run of a source stopped, kept in the store's meta under <see cref="IndexStoreBase.RunCheckpointMetaKey"/>, one
+/// per collection and source: two collections that happen to share a source id each keep their own checkpoint.
 /// It counts only for a run that would do the same work: same collection, same chunking, same kind of run.
 /// </summary>
 internal sealed record RunCheckpoint(string CollectionId, string Fingerprint, bool IgnoreChangeTokens, string Key)
@@ -31,12 +32,11 @@ internal sealed record RunCheckpoint(string CollectionId, string Fingerprint, bo
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? SweepRunId { get; init; }
 
-    private static string MetaKey(Guid sourceId) => $"engine.run.{sourceId:D}.checkpoint";
-
     /// <summary>The stored checkpoint, also one of another kind of run; null when there is none or it is not readable.</summary>
-    public static async ValueTask<RunCheckpoint?> ReadAsync(IndexStoreBase store, Guid sourceId, CancellationToken cancellationToken)
+    public static async ValueTask<RunCheckpoint?> ReadAsync(
+        IndexStoreBase store, string collectionId, Guid sourceId, CancellationToken cancellationToken)
     {
-        if (await store.GetMetaAsync(MetaKey(sourceId), cancellationToken) is not { } value)
+        if (await store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(collectionId, sourceId), cancellationToken) is not { } value)
         {
             return null;
         }
@@ -50,9 +50,9 @@ internal sealed record RunCheckpoint(string CollectionId, string Fingerprint, bo
         }
     }
 
-    public ValueTask WriteAsync(IndexStoreBase store, Guid sourceId, CancellationToken cancellationToken) =>
-        store.SetMetaAsync(MetaKey(sourceId), JsonSerializer.Serialize(this), cancellationToken);
+    public ValueTask WriteAsync(IndexStoreBase store, string collectionId, Guid sourceId, CancellationToken cancellationToken) =>
+        store.SetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(collectionId, sourceId), JsonSerializer.Serialize(this), cancellationToken);
 
-    public static ValueTask ClearAsync(IndexStoreBase store, Guid sourceId, CancellationToken cancellationToken) =>
-        store.SetMetaAsync(MetaKey(sourceId), null, cancellationToken);
+    public static ValueTask ClearAsync(IndexStoreBase store, string collectionId, Guid sourceId, CancellationToken cancellationToken) =>
+        store.SetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(collectionId, sourceId), null, cancellationToken);
 }
