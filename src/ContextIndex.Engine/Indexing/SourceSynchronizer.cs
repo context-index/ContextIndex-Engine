@@ -216,11 +216,16 @@ public static class SourceSynchronizer
         {
             StoreFeatureNotices.ReportOnce(store, StoreFeature.Sweep, options.Events);
         }
+        var continueId = options.ContinueSweepRunId;
         var run = useSweep
-            ? options.ContinueSweepRunId is { } continueId
-                ? await store.ContinueRunAsync(collectionId, sourceId, continueId, cancellationToken)
+            ? continueId is { } id
+                ? await store.ContinueRunAsync(collectionId, sourceId, id, cancellationToken)
                 : await store.BeginRunAsync(collectionId, sourceId, cancellationToken)
             : null;
+        // A store that cannot truly continue a run is free to begin a new one instead (IndexStoreBase.ContinueRunAsync); that new run
+        // has not seen the pages before the resumed cursor, so removing what it did not see would delete documents this call never
+        // revisited. Only a genuine continuation, confirmed by its id, may still remove what the source no longer offers.
+        var sweepContinued = continueId is null || run?.RunId == continueId;
 
         var offered = new HashSet<string>(StringComparer.Ordinal);
         var kept = new HashSet<string>(StringComparer.Ordinal);
@@ -541,7 +546,7 @@ public static class SourceSynchronizer
         await FlushAsync();
 
         var removed = 0;
-        if (removes && run is not null)
+        if (removes && run is not null && sweepContinued)
         {
             using var write = options.Run?.Measure(EngineStage.Write);
             removed = await store.RemoveUnseenAsync(run, cancellationToken);

@@ -460,7 +460,11 @@ public sealed class IndexPipeline
                         if (run.PageCommitted is { } committed)
                         {
                             await committed(
-                                new SourcePageCommit(context.RunId, applicationId, source.Id, listing.Number, next is null, context.Counts), token);
+                                new SourcePageCommit(context.RunId, applicationId, source.Id, listing.Number, next is null, context.Counts)
+                                {
+                                    Reporter = context.Progress,
+                                },
+                                token);
                         }
                     },
                 },
@@ -470,8 +474,10 @@ public sealed class IndexPipeline
             {
                 await RunCheckpoint.ClearAsync(_store, collectionId, source.Id, cancellationToken);
             }
-            var swept = continuesSweep is not null;
-            if (resumes && run.RemoveMissingAfterResume && continuesSweep is null)
+            // The store is free to begin a new run instead of truly continuing (IndexStoreBase.ContinueRunAsync) when it no longer can;
+            // its sweep has then not seen the pages before the cursor, so SourceSynchronizer did not remove what it did not see.
+            var swept = continuesSweep is not null && result.SweepRunId == continuesSweep;
+            if (resumes && run.RemoveMissingAfterResume && !swept)
             {
                 // No sweep run of the interrupted run to continue: only a full listing can still tell what is gone.
                 (swept, var removed) = await RemoveMissingAsync(collectionId, source.Id, connector, cancellationToken);

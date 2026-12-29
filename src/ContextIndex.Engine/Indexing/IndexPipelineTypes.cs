@@ -134,7 +134,14 @@ public sealed record IndexRunOptions
 /// <param name="Page">The number of the page in this run, from 1.</param>
 /// <param name="IsLast">Whether no page follows. Documents that are gone are removed after it.</param>
 /// <param name="Counts">What the run did so far, over all its sources.</param>
-public sealed record SourcePageCommit(Guid RunId, string CollectionId, Guid SourceId, int Page, bool IsLast, RunCounts Counts);
+public sealed record SourcePageCommit(Guid RunId, string CollectionId, Guid SourceId, int Page, bool IsLast, RunCounts Counts)
+{
+    /// <summary>
+    /// The run's own reporter (<see cref="IndexRunOptions.Monitor"/>), so a host's embedding stage can report into the same
+    /// <see cref="IndexRun.Stages"/>, for example <see cref="Events.EngineStage.Embed"/>, instead of its own overlay. Null: nobody watches the run.
+    /// </summary>
+    public IndexRunReporter? Reporter { get; init; }
+}
 
 /// <summary>How far a run is. Reported after every commit; <see cref="IndexRunOptions.Monitor"/> also shows what happens in between.</summary>
 /// <param name="RunId">The run (<see cref="IndexRun.Id"/>).</param>
