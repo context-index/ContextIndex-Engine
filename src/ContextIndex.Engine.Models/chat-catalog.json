@@ -6,7 +6,9 @@
       "en": { "description": "Tiny and fast (about 0.5 GB): for low-end machines, quick trials and tests. Answers are noticeably weaker than those of the 2-4B models.", "languages": "over 29 languages (incl. English and German)" },
       "ar": { "description": "صغير وسريع (نحو 0.5 غيغابايت): للأجهزة الضعيفة والتجارب السريعة والاختبارات. إجاباته أضعف بوضوح من نماذج 2–4B.", "languages": "أكثر من 29 لغة (منها الإنجليزية والألمانية)" },
       "de": { "description": "Winzig und schnell (etwa 0,5 GB): für schwache Rechner, schnelle Versuche und Tests. Die Antworten sind spürbar schwächer als die der 2–4B-Modelle.", "languages": "über 29 Sprachen (u. a. Englisch und Deutsch)" },
-      "tr": { "description": "Küçücük ve hızlı (yaklaşık 0,5 GB): düşük donanımlı makineler, hızlı denemeler ve testler için. Yanıtları 2–4B modellerinden belirgin biçimde daha zayıf.", "languages": "29'dan fazla dil (İngilizce ve Almanca dahil)" }
+      "tr": { "description": "Küçücük ve hızlı (yaklaşık 0,5 GB): düşük donanımlı makineler, hızlı denemeler ve testler için. Yanıtları 2–4B modellerinden belirgin biçimde daha zayıf.", "languages": "29'dan fazla dil (İngilizce ve Almanca dahil)" },
+      "fr": { "description": "Minuscule et rapide (environ 0,5 Go) : pour les machines peu puissantes, les essais rapides et les tests. Les réponses sont nettement plus faibles que celles des modèles 2-4B.", "languages": "plus de 29 langues (dont l'anglais et l'allemand)" },
+      "it": { "description": "Piccolissimo e veloce (circa 0,5 GB): per computer poco potenti, prove rapide e test. Le risposte sono nettamente più deboli di quelle dei modelli 2-4B.", "languages": "oltre 29 lingue (tra cui inglese e tedesco)" }
     },
     "engineFormat": "gguf-chat-1",
     "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF" },
@@ -19,13 +21,80 @@
     ]
   },
   {
+    "id": "qwen3-vl-2b-instruct-q4km",
+    "displayName": "Qwen3 VL 2B Instruct (Q4_K_M)",
+    "texts": {
+      "en": { "description": "Small vision-and-language model (about 1.1 GB, with its projector file): reads images as well as text; for weaker machines that still need pictures understood.", "notes": "Does not think before it answers; a separate Thinking model exists, not in this catalog.", "languages": "119 languages and dialects for text (incl. English and German)" },
+      "ar": { "description": "نموذج رؤية ولغة صغير (نحو 1.1 غيغابايت، مع ملف العارض الخاص به): يقرأ الصور إلى جانب النصوص؛ للأجهزة الأضعف التي لا تزال بحاجة إلى فهم الصور.", "notes": "لا يستدل قبل الإجابة؛ يوجد نموذج تفكير منفصل، غير مدرج في هذا الكتالوج.", "languages": "119 لغة ولهجة للنص (منها الإنجليزية والألمانية)" },
+      "de": { "description": "Kleines Bild-und-Sprache-Modell (etwa 1,1 GB, mit seiner Projektor-Datei): liest Bilder ebenso wie Text; für schwächere Rechner, die trotzdem Bilder verstehen müssen.", "notes": "Denkt vor der Antwort nicht nach; ein eigenes Denkmodell gibt es, aber nicht in diesem Katalog.", "languages": "119 Sprachen und Dialekte für Text (u. a. Englisch und Deutsch)" },
+      "tr": { "description": "Küçük görsel-dil modeli (projektör dosyasıyla birlikte yaklaşık 1,1 GB): metnin yanı sıra görselleri de okur; görselleri anlamaya hâlâ ihtiyaç duyan daha zayıf makineler için.", "notes": "Yanıt vermeden önce akıl yürütmez; ayrı bir Düşünen model vardır, bu katalogda değildir.", "languages": "Metin için 119 dil ve lehçe (İngilizce ve Almanca dahil)" },
+      "fr": { "description": "Petit modèle vision-langage (environ 1,1 Go, avec son fichier de projection) : lit les images aussi bien que le texte ; pour les machines moins puissantes qui doivent tout de même comprendre des images.", "notes": "Ne raisonne pas avant de répondre ; un modèle de réflexion séparé existe, absent de ce catalogue.", "languages": "119 langues et dialectes pour le texte (dont l'anglais et l'allemand)" },
+      "it": { "description": "Piccolo modello visione-linguaggio (circa 1,1 GB, con il suo file di proiezione): legge le immagini oltre al testo; per macchine meno potenti che devono comunque comprendere le immagini.", "notes": "Non ragiona prima di rispondere; esiste un modello di pensiero separato, non incluso in questo catalogo.", "languages": "119 lingue e dialetti per il testo (tra cui inglese e tedesco)" }
+    },
+    "engineFormat": "gguf-chat-1",
+    "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct" },
+    "repository": "Qwen/Qwen3-VL-2B-Instruct-GGUF",
+    "revision": "52d6c8ffea26cc873ac5ad116f8631268d7eb503",
+    "chat": { "contextTokens": 262144, "layers": 28, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 16, "embeddingLength": 2048, "vocabularyTokens": 151936,
+      "sampling": { "temperature": 0.7, "topP": 0.8, "topK": 20, "minP": 0, "repeatPenalty": 1.05 } },
+    "files": [
+      { "path": "model.gguf", "role": "model", "remotePath": "Qwen3VL-2B-Instruct-Q4_K_M.gguf", "sizeBytes": 1107409952, "sha256": "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae" },
+      { "path": "mmproj.gguf", "role": "projector", "remotePath": "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf", "sizeBytes": 445053216, "sha256": "f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82" }
+    ]
+  },
+  {
+    "id": "granite-3.3-2b-instruct-q4km",
+    "displayName": "Granite 3.3 2B Instruct (Q4_K_M)",
+    "texts": {
+      "en": { "description": "IBM's enterprise-oriented 2B instruction model (dense transformer): lighter than Granite 4.0 Micro, for answers from sources (RAG) and for summaries on weaker machines.", "languages": "English, German, Spanish, French, Japanese, Portuguese, Arabic, Czech, Italian, Korean, Dutch, Chinese" },
+      "ar": { "description": "نموذج التعليمات من IBM الموجّه للمؤسسات بحجم 2B (محوِّل كثيف): أخف من Granite 4.0 Micro، للإجابة من المصادر (RAG) وللتلخيص على الأجهزة الأضعف.", "languages": "الإنجليزية، الألمانية، الإسبانية، الفرنسية، اليابانية، البرتغالية، العربية، التشيكية، الإيطالية، الكورية، الهولندية، الصينية" },
+      "de": { "description": "IBMs unternehmensorientiertes 2B-Anweisungsmodell (dichter Transformer): leichter als Granite 4.0 Micro, für Antworten aus Quellen (RAG) und für Zusammenfassungen auf schwächeren Rechnern.", "languages": "Englisch, Deutsch, Spanisch, Französisch, Japanisch, Portugiesisch, Arabisch, Tschechisch, Italienisch, Koreanisch, Niederländisch, Chinesisch" },
+      "tr": { "description": "IBM'in kurumsal odaklı 2B talimat modeli (yoğun transformatör): Granite 4.0 Micro'dan daha hafif; daha zayıf makinelerde kaynaklardan yanıt verme (RAG) ve özetleme için.", "languages": "İngilizce, Almanca, İspanyolca, Fransızca, Japonca, Portekizce, Arapça, Çekçe, İtalyanca, Korece, Felemenkçe, Çince" },
+      "fr": { "description": "Modèle d'instructions 2B d'IBM orienté entreprise (transformeur dense) : plus léger que Granite 4.0 Micro, pour répondre à partir de sources (RAG) et pour résumer sur des machines moins puissantes.", "languages": "anglais, allemand, espagnol, français, japonais, portugais, arabe, tchèque, italien, coréen, néerlandais, chinois" },
+      "it": { "description": "Modello di istruzioni 2B di IBM orientato alle aziende (transformer denso): più leggero di Granite 4.0 Micro, per rispondere a partire da fonti (RAG) e per riassumere su macchine meno potenti.", "languages": "inglese, tedesco, spagnolo, francese, giapponese, portoghese, arabo, ceco, italiano, coreano, olandese, cinese" }
+    },
+    "engineFormat": "gguf-chat-1",
+    "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/ibm-granite/granite-3.3-2b-instruct-GGUF" },
+    "repository": "ibm-granite/granite-3.3-2b-instruct-GGUF",
+    "revision": "7cdf86ccd1f1bb3491c9b7017b033f2e51367397",
+    "chat": { "contextTokens": 131072, "layers": 40, "keyValueHeads": 8, "headSize": 64, "attentionHeads": 32, "embeddingLength": 2048, "vocabularyTokens": 49159,
+      "sampling": { "temperature": 0.6, "topP": 0.9, "topK": 40, "minP": 0.05, "repeatPenalty": 1.1 } },
+    "files": [
+      { "path": "model.gguf", "role": "model", "remotePath": "granite-3.3-2b-instruct-Q4_K_M.gguf", "sizeBytes": 1545303328, "sha256": "ac71e9e32c0bea919b409c5918f69ca74339854b0319c5065e4e9fb6d95c4852" }
+    ]
+  },
+  {
+    "id": "qwen3-1.7b-q8",
+    "displayName": "Qwen3 1.7B (Q8_0)",
+    "texts": {
+      "en": { "description": "Small and capable hybrid thinking model (about 1.8 GB): our recommendation for weak computers when the 0.5B model is too weak.", "notes": "A hybrid thinking model: it can reason before it answers, and this can be turned on and off for each request.", "languages": "119 languages and dialects (incl. English and German)" },
+      "ar": { "description": "نموذج تفكير هجين صغير وقادر (نحو 1.8 غيغابايت): توصيتنا للأجهزة الضعيفة عندما يكون نموذج 0.5B أضعف من اللازم.", "notes": "نموذج تفكير هجين: يمكنه الاستدلال قبل الإجابة، ويمكن تشغيل ذلك أو إيقافه في كل طلب.", "languages": "119 لغة ولهجة (منها الإنجليزية والألمانية)" },
+      "de": { "description": "Kleines, fähiges hybrides Denkmodell (etwa 1,8 GB): unsere Empfehlung für schwache Rechner, wenn das 0,5B-Modell zu schwach ist.", "notes": "Ein hybrides Denkmodell: Es kann vor der Antwort nachdenken, und das lässt sich für jede Anfrage ein- und ausschalten.", "languages": "119 Sprachen und Dialekte (u. a. Englisch und Deutsch)" },
+      "tr": { "description": "Küçük ve yetenekli karma düşünen model (yaklaşık 1,8 GB): 0,5B modelin yetersiz kaldığı düşük donanımlı makineler için önerimiz.", "notes": "Karma düşünen bir model: yanıt vermeden önce akıl yürütebilir ve bu her istek için açılıp kapatılabilir.", "languages": "119 dil ve lehçe (İngilizce ve Almanca dahil)" },
+      "fr": { "description": "Petit modèle de réflexion hybride et performant (environ 1,8 Go) : notre recommandation pour les machines peu puissantes lorsque le modèle 0,5B est trop faible.", "notes": "Un modèle de réflexion hybride : il peut raisonner avant de répondre, et cela peut être activé ou désactivé pour chaque requête.", "languages": "119 langues et dialectes (dont l'anglais et l'allemand)" },
+      "it": { "description": "Modello di pensiero ibrido piccolo e capace (circa 1,8 GB): la nostra raccomandazione per computer poco potenti quando il modello 0,5B è troppo debole.", "notes": "Un modello di pensiero ibrido: può ragionare prima di rispondere, e questo può essere attivato o disattivato per ogni richiesta.", "languages": "119 lingue e dialetti (tra cui inglese e tedesco)" }
+    },
+    "engineFormat": "gguf-chat-1",
+    "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF" },
+    "repository": "Qwen/Qwen3-1.7B-GGUF",
+    "revision": "90862c4b9d2787eaed51d12237eafdfe7c5f6077",
+    "chat": { "contextTokens": 40960, "layers": 28, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 16, "embeddingLength": 2048, "vocabularyTokens": 151936,
+      "sampling": { "temperature": 0.7, "topP": 0.8, "topK": 20, "minP": 0, "repeatPenalty": 1.05 },
+      "thinkingSampling": { "temperature": 0.6, "topP": 0.95, "topK": 20, "minP": 0 } },
+    "files": [
+      { "path": "model.gguf", "role": "model", "remotePath": "Qwen3-1.7B-Q8_0.gguf", "sizeBytes": 1834426016, "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a" }
+    ]
+  },
+  {
     "id": "granite-4.0-micro-q4km",
     "displayName": "Granite 4.0 Micro (Q4_K_M)",
     "texts": {
       "en": { "description": "IBM's enterprise-oriented 3B instruction model (dense transformer) for answers from sources (RAG) and for summaries.", "languages": "English, German, Spanish, French, Japanese, Portuguese, Arabic, Czech, Italian, Korean, Dutch, Chinese" },
       "ar": { "description": "نموذج IBM بحجم 3B موجّه للمؤسسات لاتباع التعليمات (محوِّل كثيف)، للإجابة من المصادر (RAG) وللتلخيص.", "languages": "الإنجليزية، الألمانية، الإسبانية، الفرنسية، اليابانية، البرتغالية، العربية، التشيكية، الإيطالية، الكورية، الهولندية، الصينية" },
       "de": { "description": "IBMs unternehmensorientiertes 3B-Anweisungsmodell (dichter Transformer) für Antworten aus Quellen (RAG) und für Zusammenfassungen.", "languages": "Englisch, Deutsch, Spanisch, Französisch, Japanisch, Portugiesisch, Arabisch, Tschechisch, Italienisch, Koreanisch, Niederländisch, Chinesisch" },
-      "tr": { "description": "IBM'in kurumsal odaklı 3B talimat modeli (yoğun transformatör); kaynaklardan yanıt verme (RAG) ve özetleme için.", "languages": "İngilizce, Almanca, İspanyolca, Fransızca, Japonca, Portekizce, Arapça, Çekçe, İtalyanca, Korece, Felemenkçe, Çince" }
+      "tr": { "description": "IBM'in kurumsal odaklı 3B talimat modeli (yoğun transformatör); kaynaklardan yanıt verme (RAG) ve özetleme için.", "languages": "İngilizce, Almanca, İspanyolca, Fransızca, Japonca, Portekizce, Arapça, Çekçe, İtalyanca, Korece, Felemenkçe, Çince" },
+      "fr": { "description": "Modèle d'instructions 3B d'IBM orienté entreprise (transformeur dense), pour répondre à partir de sources (RAG) et pour résumer.", "languages": "anglais, allemand, espagnol, français, japonais, portugais, arabe, tchèque, italien, coréen, néerlandais, chinois" },
+      "it": { "description": "Modello di istruzioni 3B di IBM orientato alle aziende (transformer denso), per rispondere a partire da fonti (RAG) e per riassumere.", "languages": "inglese, tedesco, spagnolo, francese, giapponese, portoghese, arabo, ceco, italiano, coreano, olandese, cinese" }
     },
     "engineFormat": "gguf-chat-1",
     "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/ibm-granite/granite-4.0-micro-GGUF" },
@@ -38,6 +107,49 @@
     ]
   },
   {
+    "id": "gemma-3-4b-it-q4km",
+    "displayName": "Gemma 3 4B IT (Q4_K_M)",
+    "texts": {
+      "en": { "description": "Google's 4B instruction model: reads images as well as text (needs its projector file); good general-purpose choice on CPUs with 16 GB RAM.", "notes": "Does not think before it answers.", "languages": "140 languages (incl. English and German)" },
+      "ar": { "description": "نموذج التعليمات من غوغل بحجم 4B: يقرأ الصور إلى جانب النصوص (يحتاج ملف العارض الخاص به)؛ خيار عام جيد على معالجات بذاكرة 16 غيغابايت.", "notes": "لا يستدل قبل الإجابة.", "languages": "140 لغة (منها الإنجليزية والألمانية)" },
+      "de": { "description": "Googles 4B-Anweisungsmodell: liest Bilder ebenso wie Text (benötigt seine Projektor-Datei); eine gute Allzweckwahl auf Prozessoren mit 16 GB RAM.", "notes": "Denkt vor der Antwort nicht nach.", "languages": "140 Sprachen (u. a. Englisch und Deutsch)" },
+      "tr": { "description": "Google'ın 4B talimat modeli: metnin yanı sıra görselleri de okur (projektör dosyasına ihtiyaç duyar); 16 GB RAM'li işlemcilerde iyi bir genel amaçlı seçim.", "notes": "Yanıt vermeden önce akıl yürütmez.", "languages": "140 dil (İngilizce ve Almanca dahil)" },
+      "fr": { "description": "Modèle d'instructions 4B de Google : lit les images aussi bien que le texte (nécessite son fichier de projection) ; bon choix polyvalent sur processeurs avec 16 Go de RAM.", "notes": "Ne raisonne pas avant de répondre.", "languages": "140 langues (dont l'anglais et l'allemand)" },
+      "it": { "description": "Modello di istruzioni 4B di Google: legge le immagini oltre al testo (richiede il suo file di proiezione); buona scelta generica su CPU con 16 GB di RAM.", "notes": "Non ragiona prima di rispondere.", "languages": "140 lingue (tra cui inglese e tedesco)" }
+    },
+    "engineFormat": "gguf-chat-1",
+    "licence": { "name": "Gemma Terms of Use", "url": "https://ai.google.dev/gemma/terms", "requiresAcceptance": true },
+    "repository": "ggml-org/gemma-3-4b-it-GGUF",
+    "revision": "d0976223747697cb51e056d85c532013931fe52e",
+    "chat": { "contextTokens": 131072, "layers": 34, "keyValueHeads": 4, "headSize": 256, "attentionHeads": 8, "embeddingLength": 2560, "vocabularyTokens": 262208,
+      "sampling": { "temperature": 1.0, "topP": 0.95, "topK": 64, "minP": 0 } },
+    "files": [
+      { "path": "model.gguf", "role": "model", "remotePath": "gemma-3-4b-it-Q4_K_M.gguf", "sizeBytes": 2489757856, "sha256": "882e8d2db44dc554fb0ea5077cb7e4bc49e7342a1f0da57901c0802ea21a0863" },
+      { "path": "mmproj.gguf", "role": "projector", "remotePath": "mmproj-model-f16.gguf", "sizeBytes": 851251104, "sha256": "8c0fb064b019a6972856aaae2c7e4792858af3ca4561be2dbf649123ba6c40cb" }
+    ]
+  },
+  {
+    "id": "phi-4-mini-instruct-q4km",
+    "displayName": "Phi-4 Mini Instruct (Q4_K_M)",
+    "texts": {
+      "en": { "description": "Microsoft's compact 3.8B instruction model: strong at reasoning and code for its size, with a long context window; for CPUs with 8 GB RAM or more.", "languages": "over 20 languages (incl. English and German)" },
+      "ar": { "description": "نموذج التعليمات المدمج من مايكروسوفت بحجم 3.8B: قوي في الاستدلال والبرمجة بالنسبة إلى حجمه، مع نافذة سياق طويلة؛ للمعالجات ذات ذاكرة 8 غيغابايت أو أكثر.", "languages": "أكثر من 20 لغة (منها الإنجليزية والألمانية)" },
+      "de": { "description": "Microsofts kompaktes 3,8B-Anweisungsmodell: stark im Schlussfolgern und Programmieren für seine Größe, mit einem langen Kontextfenster; für Prozessoren mit 8 GB RAM oder mehr.", "languages": "über 20 Sprachen (u. a. Englisch und Deutsch)" },
+      "tr": { "description": "Microsoft'un kompakt 3,8B talimat modeli: boyutuna göre akıl yürütme ve kodlamada güçlü, uzun bir bağlam penceresiyle; 8 GB veya daha fazla RAM'li işlemciler için.", "languages": "20'den fazla dil (İngilizce ve Almanca dahil)" },
+      "fr": { "description": "Modèle d'instructions compact 3,8B de Microsoft : performant en raisonnement et en code pour sa taille, avec une longue fenêtre de contexte ; pour processeurs avec 8 Go de RAM ou plus.", "languages": "plus de 20 langues (dont l'anglais et l'allemand)" },
+      "it": { "description": "Modello di istruzioni compatto 3,8B di Microsoft: valido nel ragionamento e nel codice per le sue dimensioni, con un'ampia finestra di contesto; per CPU con 8 GB di RAM o più.", "languages": "oltre 20 lingue (tra cui inglese e tedesco)" }
+    },
+    "engineFormat": "gguf-chat-1",
+    "licence": { "name": "MIT", "url": "https://huggingface.co/microsoft/Phi-4-mini-instruct" },
+    "repository": "unsloth/Phi-4-mini-instruct-GGUF",
+    "revision": "78eb92a46fc37e6b524df991ed9aca9bc6aa7b80",
+    "chat": { "contextTokens": 131072, "layers": 32, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 24, "embeddingLength": 3072, "vocabularyTokens": 200064,
+      "sampling": { "temperature": 0.7, "topP": 0.9, "topK": 40, "minP": 0.05, "repeatPenalty": 1.1 } },
+    "files": [
+      { "path": "model.gguf", "role": "model", "remotePath": "Phi-4-mini-instruct-Q4_K_M.gguf", "sizeBytes": 2491874272, "sha256": "88c00229914083cd112853aab84ed51b87bdf6b9ce42f532d8c85c7c63b1730a" }
+    ]
+  },
+  {
     "id": "qwen3-4b-q4km",
     "displayName": "Qwen3 4B (Q4_K_M)",
     "recommended": true,
@@ -45,7 +157,9 @@
       "en": { "description": "Strong multilingual reasoning and instruction following for its size; good default on CPUs with 16 GB RAM.", "notes": "A hybrid thinking model: it can reason before it answers, and this can be turned on and off for each request.", "languages": "119 languages and dialects (incl. English and German)" },
       "ar": { "description": "نموذج قوي متعدد اللغات في الاستدلال واتباع التعليمات بالنسبة إلى حجمه؛ خيار افتراضي جيد على المعالجات ذات ذاكرة 16 غيغابايت.", "notes": "نموذج تفكير هجين: يمكنه الاستدلال قبل الإجابة، ويمكن تشغيل ذلك أو إيقافه في كل طلب.", "languages": "119 لغة ولهجة (منها الإنجليزية والألمانية)" },
       "de": { "description": "Starkes mehrsprachiges Schlussfolgern und Befolgen von Anweisungen für seine Größe; gute Standardwahl auf Prozessoren mit 16 GB RAM.", "notes": "Ein hybrides Denkmodell: Es kann vor der Antwort nachdenken, und das lässt sich für jede Anfrage ein- und ausschalten.", "languages": "119 Sprachen und Dialekte (u. a. Englisch und Deutsch)" },
-      "tr": { "description": "Boyutuna göre güçlü çok dilli akıl yürütme ve talimat izleme; 16 GB RAM'li işlemcilerde iyi bir varsayılan.", "notes": "Karma düşünen bir model: yanıt vermeden önce akıl yürütebilir ve bu her istek için açılıp kapatılabilir.", "languages": "119 dil ve lehçe (İngilizce ve Almanca dahil)" }
+      "tr": { "description": "Boyutuna göre güçlü çok dilli akıl yürütme ve talimat izleme; 16 GB RAM'li işlemcilerde iyi bir varsayılan.", "notes": "Karma düşünen bir model: yanıt vermeden önce akıl yürütebilir ve bu her istek için açılıp kapatılabilir.", "languages": "119 dil ve lehçe (İngilizce ve Almanca dahil)" },
+      "fr": { "description": "Raisonnement multilingue et suivi des instructions solides pour sa taille ; bon choix par défaut sur des processeurs avec 16 Go de RAM.", "notes": "Un modèle de réflexion hybride : il peut raisonner avant de répondre, et cela peut être activé ou désactivé pour chaque requête.", "languages": "119 langues et dialectes (dont l'anglais et l'allemand)" },
+      "it": { "description": "Ragionamento multilingue e capacità di seguire le istruzioni solidi per le sue dimensioni; buona scelta predefinita su CPU con 16 GB di RAM.", "notes": "Un modello di pensiero ibrido: può ragionare prima di rispondere, e questo può essere attivato o disattivato per ogni richiesta.", "languages": "119 lingue e dialetti (tra cui inglese e tedesco)" }
     },
     "engineFormat": "gguf-chat-1",
     "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/Qwen/Qwen3-4B-GGUF" },
@@ -65,7 +179,9 @@
       "en": { "description": "The stronger thinking model: noticeably better reasoning, code and multilingual answers than the 4B model; for CPUs with 16 GB RAM or more (about half the speed of the 4B model).", "notes": "A hybrid thinking model: it can reason before it answers, and this can be turned on and off for each request.", "languages": "119 languages and dialects (incl. English and German)" },
       "ar": { "description": "نموذج التفكير الأقوى: استدلال وبرمجة وإجابات متعددة اللغات أفضل بوضوح من نموذج 4B؛ للمعالجات ذات ذاكرة 16 غيغابايت أو أكثر (بنصف سرعة نموذج 4B تقريباً).", "notes": "نموذج تفكير هجين: يمكنه الاستدلال قبل الإجابة، ويمكن تشغيل ذلك أو إيقافه في كل طلب.", "languages": "119 لغة ولهجة (منها الإنجليزية والألمانية)" },
       "de": { "description": "Das stärkere Denkmodell: spürbar besseres Schlussfolgern, Programmieren und mehrsprachige Antworten als das 4B-Modell; für Prozessoren mit 16 GB RAM oder mehr (etwa halb so schnell wie das 4B-Modell).", "notes": "Ein hybrides Denkmodell: Es kann vor der Antwort nachdenken, und das lässt sich für jede Anfrage ein- und ausschalten.", "languages": "119 Sprachen und Dialekte (u. a. Englisch und Deutsch)" },
-      "tr": { "description": "Daha güçlü düşünen model: 4B modelden belirgin biçimde daha iyi akıl yürütme, kod ve çok dilli yanıtlar; 16 GB veya daha fazla RAM'li işlemciler için (4B modelin yaklaşık yarı hızında).", "notes": "Karma düşünen bir model: yanıt vermeden önce akıl yürütebilir ve bu her istek için açılıp kapatılabilir.", "languages": "119 dil ve lehçe (İngilizce ve Almanca dahil)" }
+      "tr": { "description": "Daha güçlü düşünen model: 4B modelden belirgin biçimde daha iyi akıl yürütme, kod ve çok dilli yanıtlar; 16 GB veya daha fazla RAM'li işlemciler için (4B modelin yaklaşık yarı hızında).", "notes": "Karma düşünen bir model: yanıt vermeden önce akıl yürütebilir ve bu her istek için açılıp kapatılabilir.", "languages": "119 dil ve lehçe (İngilizce ve Almanca dahil)" },
+      "fr": { "description": "Le modèle de réflexion le plus puissant : raisonnement, code et réponses multilingues nettement meilleurs que le modèle 4B ; pour processeurs avec 16 Go de RAM ou plus (environ moitié moins rapide que le modèle 4B).", "notes": "Un modèle de réflexion hybride : il peut raisonner avant de répondre, et cela peut être activé ou désactivé pour chaque requête.", "languages": "119 langues et dialectes (dont l'anglais et l'allemand)" },
+      "it": { "description": "Il modello di pensiero più potente: ragionamento, codice e risposte multilingue nettamente migliori rispetto al modello 4B; per CPU con 16 GB di RAM o più (circa la metà della velocità del modello 4B).", "notes": "Un modello di pensiero ibrido: può ragionare prima di rispondere, e questo può essere attivato o disattivato per ogni richiesta.", "languages": "119 lingue e dialetti (tra cui inglese e tedesco)" }
     },
     "engineFormat": "gguf-chat-1",
     "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/Qwen/Qwen3-8B-GGUF" },
@@ -76,6 +192,28 @@
       "thinkingSampling": { "temperature": 0.6, "topP": 0.95, "topK": 20, "minP": 0 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "Qwen3-8B-Q4_K_M.gguf", "sizeBytes": 5027783488, "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785" }
+    ]
+  },
+  {
+    "id": "qwen3-vl-8b-instruct-q4km",
+    "displayName": "Qwen3 VL 8B Instruct (Q4_K_M)",
+    "texts": {
+      "en": { "description": "Stronger vision-and-language model (about 4.7 GB, with its projector file): noticeably better at reading images and text together than the 2B model; for CPUs with 16 GB RAM or more.", "notes": "Does not think before it answers; a separate Thinking model exists, not in this catalog.", "languages": "119 languages and dialects for text (incl. English and German)" },
+      "ar": { "description": "نموذج رؤية ولغة أقوى (نحو 4.7 غيغابايت، مع ملف العارض الخاص به): أفضل بوضوح في قراءة الصور والنصوص معاً من نموذج 2B؛ للمعالجات ذات ذاكرة 16 غيغابايت أو أكثر.", "notes": "لا يستدل قبل الإجابة؛ يوجد نموذج تفكير منفصل، غير مدرج في هذا الكتالوج.", "languages": "119 لغة ولهجة للنص (منها الإنجليزية والألمانية)" },
+      "de": { "description": "Stärkeres Bild-und-Sprache-Modell (etwa 4,7 GB, mit seiner Projektor-Datei): deutlich besser im gemeinsamen Lesen von Bildern und Text als das 2B-Modell; für Prozessoren mit 16 GB RAM oder mehr.", "notes": "Denkt vor der Antwort nicht nach; ein eigenes Denkmodell gibt es, aber nicht in diesem Katalog.", "languages": "119 Sprachen und Dialekte für Text (u. a. Englisch und Deutsch)" },
+      "tr": { "description": "Daha güçlü görsel-dil modeli (projektör dosyasıyla birlikte yaklaşık 4,7 GB): görselleri ve metni birlikte okumada 2B modelden belirgin biçimde daha iyi; 16 GB veya daha fazla RAM'li işlemciler için.", "notes": "Yanıt vermeden önce akıl yürütmez; ayrı bir Düşünen model vardır, bu katalogda değildir.", "languages": "Metin için 119 dil ve lehçe (İngilizce ve Almanca dahil)" },
+      "fr": { "description": "Modèle vision-langage plus puissant (environ 4,7 Go, avec son fichier de projection) : nettement meilleur pour lire conjointement images et texte que le modèle 2B ; pour processeurs avec 16 Go de RAM ou plus.", "notes": "Ne raisonne pas avant de répondre ; un modèle de réflexion séparé existe, absent de ce catalogue.", "languages": "119 langues et dialectes pour le texte (dont l'anglais et l'allemand)" },
+      "it": { "description": "Modello visione-linguaggio più potente (circa 4,7 GB, con il suo file di proiezione): nettamente migliore nel leggere insieme immagini e testo rispetto al modello 2B; per CPU con 16 GB di RAM o più.", "notes": "Non ragiona prima di rispondere; esiste un modello di pensiero separato, non incluso in questo catalogo.", "languages": "119 lingue e dialetti per il testo (tra cui inglese e tedesco)" }
+    },
+    "engineFormat": "gguf-chat-1",
+    "licence": { "name": "Apache-2.0", "url": "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct" },
+    "repository": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+    "revision": "f982a07559d4a2f6c8744d840bf6fccab30eea96",
+    "chat": { "contextTokens": 262144, "layers": 36, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 32, "embeddingLength": 4096, "vocabularyTokens": 151936,
+      "sampling": { "temperature": 0.7, "topP": 0.8, "topK": 20, "minP": 0, "repeatPenalty": 1.05 } },
+    "files": [
+      { "path": "model.gguf", "role": "model", "remotePath": "Qwen3VL-8B-Instruct-Q4_K_M.gguf", "sizeBytes": 5027784800, "sha256": "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2" },
+      { "path": "mmproj.gguf", "role": "projector", "remotePath": "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf", "sizeBytes": 752289728, "sha256": "c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd" }
     ]
   }
 ]

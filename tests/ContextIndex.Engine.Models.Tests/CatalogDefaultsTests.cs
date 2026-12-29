@@ -124,12 +124,12 @@ public sealed class ModelTextsTests
         $$"""{"id":"a","engineFormat":"gguf-chat-1","licence":{"name":"MIT"},"files":[{"path":"model.gguf","sizeBytes":1,"sha256":"{{new string('0', 64)}}"}]{{more}}}"""));
 
     [Fact]
-    public void Every_built_in_chat_model_is_described_in_four_languages()
+    public void Every_built_in_chat_model_is_described_in_six_languages()
     {
         foreach (var model in ModelCatalog.BuiltInChat.Models)
         {
-            Assert.Equal(["ar", "de", "en", "tr"], model.Texts!.Keys.Order(StringComparer.Ordinal));
-            foreach (var language in new[] { "ar", "de", "en", "tr" })
+            Assert.Equal(["ar", "de", "en", "fr", "it", "tr"], model.Texts!.Keys.Order(StringComparer.Ordinal));
+            foreach (var language in new[] { "ar", "de", "en", "fr", "it", "tr" })
             {
                 var texts = model.TextsFor(language)!;
                 Assert.False(string.IsNullOrWhiteSpace(texts.Description));

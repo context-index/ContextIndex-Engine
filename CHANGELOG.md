@@ -8,6 +8,13 @@ All packages share one version. An index of an earlier version of a store is upg
 indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine format is listed under "Index rebuild required": the store reports
 `RebuildRequired`.
 
+## Unreleased
+
+- Models: six more built-in chat models (`qwen3-1.7b-q8`, `gemma-3-4b-it-q4km` with a projector, `phi-4-mini-instruct-q4km`,
+  `granite-3.3-2b-instruct-q4km`, `qwen3-vl-2b-instruct-q4km` and `qwen3-vl-8b-instruct-q4km` with a projector), each with sampling
+  defaults, facts and texts. Every built-in chat model now also has French and Italian texts, next to English, Arabic, German and
+  Turkish.
+
 ## 0.1.0-preview.9 (2026-12-28)
 
 New public API, no change of existing signatures. No index is built again.
