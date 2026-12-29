@@ -722,10 +722,10 @@ the best hit.
 | `IDeviceVectorPolicy` | decides what happens with a device that does not fit those vectors; `DeviceVectorPolicies` has the usual rules |
 | `ISpeedSampleStore`, `IHardwareProfileStore` | measured speeds and the devices that were found; `JsonSpeedSampleStore` and `JsonHardwareProfileStore` keep them in files |
 
-**Devices.** The processor is the default. `ExecutionProviders.DirectMl()` and `Cuda()` need the matching native package from the host; a
-host can add others with `IExecutionProviderModule`. With `DeviceUse.First` the first device that works is used. With `All`, every device
-works that returns the same vectors as the first one (cosine 0.999 over five short texts). `OnnxEmbeddingProvider.Devices` says what
-became of each.
+**Devices.** The processor is the default. `ExecutionProviders.DirectMl()` and `Cuda()` need the matching native package from the host;
+`CoreML()` needs macOS, and nothing else, since `Microsoft.ML.OnnxRuntime` already has it there. A host can add others with
+`IExecutionProviderModule`. With `DeviceUse.First` the first device that works is used. With `All`, every device works that returns the
+same vectors as the first one (cosine 0.999 over five short texts). `OnnxEmbeddingProvider.Devices` says what became of each.
 
 With `OnnxEmbeddingOptions.ProbeVectors = new StoreProbeVectors(store)`, the first load of a model stores the vectors of three short texts in
 the index. Every later load compares each device it tries with them. By default a device below cosine 0.99 is refused with
@@ -747,6 +747,10 @@ A device that fits always wins, whatever its place in the list. Only when none f
 `EmbeddingDeviceStatus.StoredCosine` and `Decision` say what was found, and `EmbeddingResult.DeviceId` names the device of each result. The
 engine does not store `Deviates`: `CollectionEmbedder` keeps such vectors like all others, so an application that wants to replace them later
 records the passages itself.
+
+When a batch of texts fails, the provider tries each of its texts alone, so only the one that causes the failure gets an error. A text that
+gets a vector this way has `EmbeddingResult.RecoveredFromBatchFailure`, so a host can notice and log a partial failure that would otherwise
+pass silently. The engine does not store this flag either.
 
 To keep the vectors of such a device apart instead, create a second provider for the model with another `OnnxEmbeddingModel.SpaceVariant`. It is
 added to `VectorSpace.Id`, so the two kinds of vectors never meet in one ranking, and the passages are embedded again. Without a variant the id
@@ -824,9 +828,10 @@ the same. New devices are checked like those of any load: set `ProbeVectors`, or
 **A lost device.** The driver of a GPU can be reset, or the card removed, while a model is loaded. ONNX Runtime reports that with the same
 exception as a text it cannot process. So when a text fails alone on a device other than the processor, the provider runs a short test text there.
 When that fails too, the device is lost, and `OnnxEmbeddingProvider.Devices` has the state `Lost` and the error `EmbeddingDeviceLost` for it.
-`OnnxEmbeddingOptions.DeviceLoss` says what happens then. By default (`EmbeddingDeviceLoss.FailTexts`):
+`OnnxEmbeddingOptions.DeviceLoss` says what happens then. By default (`EmbeddingDeviceLoss.Fail`):
 
-- Its texts fail with `EmbeddingTextFailed`; in an index the passages stay pending. Vectors that were finished are kept.
+- The whole call ends at the first device error: every text that is not finished yet fails with `EmbeddingDeviceLost`; in an index the
+  passages stay pending. Vectors that were finished are kept, and no other device of the call is tried for the rest.
 - **No other device takes over by itself**, also when the list names one. That list is for a load: after an idle time (`UnloadAfter`) or
   `Unload` the next call loads the model again, begins with the first device and uses the next one when it cannot be opened.
 - With `DeviceUse.All` the lost device keeps getting its share of the texts, and these fail; the results of the other devices are not affected.
@@ -857,6 +862,13 @@ With `DeviceLoss = EmbeddingDeviceLoss.UseNextDevice` the next device of the lis
 - With `DeviceUse.All` the other devices go on without a new load. A load follows only when the last one is lost.
 - A call that still runs on devices replaced by `ChangeDevices` goes on with the new ones only when `ProbeVectors` has compared them.
 - The event `ModelUnloaded` has the reason `DeviceLost`. A call that lost a device gives no speed sample.
+
+With `DeviceLoss = EmbeddingDeviceLoss.UseCpuAtOnce` the processor takes over at once, without trying another GPU or NPU of the list first:
+
+- At the first error of a device, every other device of `Devices` but the processor is left out of the next loads too, the way the failed
+  device itself is; the processor, which cannot be lost, computes the texts that are not finished. Everything else of `UseNextDevice` above
+  applies the same way, with the processor as the one device that is ever tried next.
+- The processor should be in `Devices`, or there is nothing left to switch to and the call fails with `EmbeddingDeviceLost`.
 
 This was tested with stand-ins for GPUs, not yet with the loss of a real one.
 
@@ -934,6 +946,10 @@ A null leaves the option. The id of the device, its vectors and `MemoryBudgetByt
 texts, the tokens and the duration. `Measure` does not look at the vectors: compare `ComputeProbes()` with the stored ones first. The engine
 decides and stores nothing here: both records can be written as JSON to a store of the application. Example: the
 [README](../src/ContextIndex.Engine.Embeddings.Onnx/README.md#measuring-a-device) of the package.
+
+**Across calls.** `Parallelism` limits the tokenizer threads of one call. `OnnxEmbeddingOptions.MaxProcessThreads`, null and unlimited by
+default, additionally limits them across every call that shares `Budget`, whatever provider or model started them: a host that embeds with
+several models or providers on the same resource budget can still cap the total tokenizer threads for the whole process.
 
 **Which device is faster?** One measurement does not say it: the first batches compile shaders, a laptop changes its clock, and other programs run.
 `EmbeddingCalibrator.CompareAsync` (in `Engine`) compares devices with texts of the application. Each one is an `IEmbeddingExecutor`; the
