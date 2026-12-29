@@ -452,7 +452,11 @@ public sealed class IndexPipeline
                         if (run.PageCommitted is { } committed)
                         {
                             await committed(
-                                new SourcePageCommit(context.RunId, applicationId, source.Id, listing.Number, next is null, context.Counts), token);
+                                new SourcePageCommit(context.RunId, applicationId, source.Id, listing.Number, next is null, context.Counts)
+                                {
+                                    Reporter = context.Progress,
+                                },
+                                token);
                         }
                     },
                 },

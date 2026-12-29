@@ -156,6 +156,36 @@ public abstract class PagedSourceTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task A_host_s_embedding_stage_reports_into_the_run_s_own_reporter()
+    {
+        _connector.With("a b", "c d");
+        var store = CreateStore();
+        var pipeline = await PipelineAsync(store);
+        var monitor = new IndexRunMonitor();
+        var reporters = new List<IndexRunReporter?>();
+        var run = new IndexRunOptions
+        {
+            Monitor = monitor,
+            PageCommitted = (page, _) =>
+            {
+                reporters.Add(page.Reporter);
+                // A host's own embedding stage reports into the same reporter the rest of the run uses, not an overlay of its own.
+                page.Reporter!.Enter(EngineStage.Embed);
+                page.Reporter!.Advance(EngineStage.Embed, 2);
+                page.Reporter!.Leave(EngineStage.Embed);
+                return ValueTask.CompletedTask;
+            },
+        };
+        Completed(await RunAsync(pipeline, run));
+        Assert.Equal(2, reporters.Count);
+        Assert.NotNull(reporters[0]);
+        Assert.Same(reporters[0], reporters[1]);
+        var embed = monitor.GetSnapshot().Find(EngineStage.Embed);
+        Assert.NotNull(embed);
+        Assert.Equal(4, embed!.Done);
+    }
+
+    [Fact]
     public async Task Documents_with_the_stored_token_are_not_read()
     {
         _connector.With("a b", "c").Token = "1";

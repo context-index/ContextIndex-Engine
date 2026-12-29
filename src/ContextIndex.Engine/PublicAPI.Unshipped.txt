@@ -1241,3 +1241,5 @@ ContextIndex.Engine.Indexing.SourceRunReport.RemovedMissingAfterResume.get -> bo
 ContextIndex.Engine.Indexing.SourceRunReport.RemovedMissingAfterResume.init -> void
 ContextIndex.Engine.Stores.CollectionCopy
 static ContextIndex.Engine.Stores.CollectionCopy.CopyAsync(ContextIndex.Engine.Storage.IndexStoreBase! source, ContextIndex.Engine.Storage.IndexStoreBase! target, System.Collections.Generic.IReadOnlyList<string!>! collectionIds, System.Collections.Generic.IReadOnlyList<string!>? metaKeys = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Indexing.SourcePageCommit.Reporter.get -> ContextIndex.Engine.Runs.IndexRunReporter?
+ContextIndex.Engine.Indexing.SourcePageCommit.Reporter.init -> void
