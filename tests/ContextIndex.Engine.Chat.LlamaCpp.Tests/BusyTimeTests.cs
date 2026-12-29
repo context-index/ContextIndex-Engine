@@ -118,7 +118,7 @@ public sealed class BusyTimeTests
     [Fact]
     public async Task The_turns_go_from_answer_to_answer()
     {
-        var device = BusyTimeDevice.Of(_budget, Card, _time);
+        var device = BusyTimeDevice.Of(_budget, WorkKind.Chat, Card, _time, maxConcurrent: 1);
         await device.EnterAsync(Model.Ct);
         // Three answers queue up. Each one whose step ended queues up again, behind the others.
         var queue = new Queue<Task>([device.EnterAsync(Model.Ct), device.EnterAsync(Model.Ct), device.EnterAsync(Model.Ct)]);
@@ -132,6 +132,42 @@ public sealed class BusyTimeTests
     }
 
     [Fact]
+    public async Task A_device_with_several_permits_lets_that_many_turns_run_at_once_and_holds_back_the_next()
+    {
+        var device = BusyTimeDevice.Of(_budget, WorkKind.Embedding, Card, _time, maxConcurrent: 3);
+        await Task.WhenAll(device.EnterAsync(Model.Ct), device.EnterAsync(Model.Ct), device.EnterAsync(Model.Ct));
+        var fourth = device.EnterAsync(Model.Ct);
+        await Task.Delay(50, Model.Ct);
+        Assert.False(fourth.IsCompleted);
+        device.Leave();
+        await fourth.WaitAsync(TimeSpan.FromSeconds(30), Model.Ct);
+    }
+
+    /// <summary>
+    /// With a frozen clock, every <see cref="BusyTimeDevice.Computed"/> call adds exactly its own duration to the device's used time (the time
+    /// before and after it cancel out). Enough concurrent calls make a lost update from a missing lock near-certain to show up as less used time
+    /// than every call's duration adds up to.
+    /// </summary>
+    [Fact]
+    public void Concurrent_calls_to_Computed_do_not_lose_time_to_a_race()
+    {
+        var device = BusyTimeDevice.Of(new ResourceBudget(), WorkKind.Embedding, "race-device", new ManualTime(), maxConcurrent: 16);
+        const int threads = 16;
+        const int perThread = 2_000;
+        var duration = TimeSpan.FromMilliseconds(1);
+        Parallel.For(0, threads, _ =>
+        {
+            for (var i = 0; i < perThread; i++)
+            {
+                device.Computed(duration, 100);
+            }
+        });
+        var expectedUsedMs = threads * perThread * duration.TotalMilliseconds;
+        var expectedRestMs = expectedUsedMs - BusyTimeDevice.Window.TotalMilliseconds;
+        Assert.InRange(device.Rest(100).TotalMilliseconds, expectedRestMs - 1, expectedRestMs + 1);
+    }
+
+    [Fact]
     public async Task Models_with_the_same_budget_share_a_device_and_other_devices_and_budgets_are_free()
     {
         Limit(new ResourceLimits { MaxGpuTimePercent = 40 });
@@ -141,9 +177,18 @@ public sealed class BusyTimeTests
         Assert.Equal((2, 1), (_backend.Loads, _mostComputing));
         AssertShare(40, Card);
 
-        Assert.Same(BusyTimeDevice.Of(_budget, Card, _time), BusyTimeDevice.Of(_budget, Card, _time));
-        Assert.NotSame(BusyTimeDevice.Of(_budget, Card, _time), BusyTimeDevice.Of(_budget, Second, _time));
-        Assert.NotSame(BusyTimeDevice.Of(_budget, Card, _time), BusyTimeDevice.Of(new ResourceBudget(), Card, _time));
+        Assert.Same(
+            BusyTimeDevice.Of(_budget, WorkKind.Chat, Card, _time, maxConcurrent: 1),
+            BusyTimeDevice.Of(_budget, WorkKind.Chat, Card, _time, maxConcurrent: 1));
+        Assert.NotSame(
+            BusyTimeDevice.Of(_budget, WorkKind.Chat, Card, _time, maxConcurrent: 1),
+            BusyTimeDevice.Of(_budget, WorkKind.Chat, Second, _time, maxConcurrent: 1));
+        Assert.NotSame(
+            BusyTimeDevice.Of(_budget, WorkKind.Chat, Card, _time, maxConcurrent: 1),
+            BusyTimeDevice.Of(new ResourceBudget(), WorkKind.Chat, Card, _time, maxConcurrent: 1));
+        Assert.NotSame(
+            BusyTimeDevice.Of(_budget, WorkKind.Chat, Card, _time, maxConcurrent: 1),
+            BusyTimeDevice.Of(_budget, WorkKind.Embedding, Card, _time, maxConcurrent: 1));
     }
 
     [Theory]
@@ -277,7 +322,7 @@ public sealed class BusyTimeTests
         await model.DisposeAsync();
         await Assert.ThrowsAsync<ObjectDisposedException>(() => waiting);
         Assert.Equal((0, 0), (_backend.LiveWeights, _backend.LiveGenerations));
-        await BusyTimeDevice.Of(_budget, Card, time).EnterAsync(Model.Ct).WaitAsync(TimeSpan.FromSeconds(10), Model.Ct);
+        await BusyTimeDevice.Of(_budget, WorkKind.Chat, Card, time, maxConcurrent: 1).EnterAsync(Model.Ct).WaitAsync(TimeSpan.FromSeconds(10), Model.Ct);
     }
 
     [Fact]
