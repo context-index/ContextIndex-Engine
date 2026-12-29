@@ -226,7 +226,7 @@ public sealed class ResourceBudgetTests : StoreTestBase<InMemoryStoreFactory>
         Assert.Equal(4, (await KeysWhenAsync(open.Store, 4)).Length);
         // The checkpoint is written after the batch.
         var until = DateTime.UtcNow.AddSeconds(30);
-        while (await open.Store.GetMetaAsync($"engine.run.{SourceA:D}.checkpoint", Ct) is null && DateTime.UtcNow < until)
+        while (await open.Store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA), Ct) is null && DateTime.UtcNow < until)
         {
             await Task.Delay(10, Ct);
         }
