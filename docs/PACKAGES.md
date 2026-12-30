@@ -194,7 +194,7 @@ backend is 150 MB and each Vulkan backend 70 MB; the CUDA ones are larger still)
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="0.1.0-preview.7" />
+  <Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="0.1.0-preview.9" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
@@ -202,8 +202,8 @@ backend is 150 MB and each Vulkan backend 70 MB; the CUDA ones are larger still)
     <ContextIndexLlama>Cpu;Vulkan</ContextIndexLlama>  <!-- None (default) or a list of Cpu, Vulkan, Cuda12, Cuda13 -->
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ContextIndex.Engine.Embeddings.Onnx" Version="0.1.0-preview.7" />
-    <PackageReference Include="ContextIndex.Engine.Chat.LlamaCpp" Version="0.1.0-preview.7" />
+    <PackageReference Include="ContextIndex.Engine.Embeddings.Onnx" Version="0.1.0-preview.9" />
+    <PackageReference Include="ContextIndex.Engine.Chat.LlamaCpp" Version="0.1.0-preview.9" />
   </ItemGroup>
 </Project>
 ```
@@ -211,7 +211,7 @@ backend is 150 MB and each Vulkan backend 70 MB; the CUDA ones are larger still)
 1. Add the `<Sdk>` line and the two settings as above. The version is the version of the engine packages (lockstep). It is a line of the project
    file, not a `PackageReference`: there is nothing to `dotnet add package`. To keep the version in one place for several projects, name it in
    the `global.json` of the solution instead and write `<Sdk Name="ContextIndex.Engine.Natives.Sdk" />` in the projects (tested):
-   `{ "msbuild-sdks": { "ContextIndex.Engine.Natives.Sdk": "0.1.0-preview.7" } }`.
+   `{ "msbuild-sdks": { "ContextIndex.Engine.Natives.Sdk": "0.1.0-preview.9" } }`.
 2. The SDK is restored from the package sources of the project's `nuget.config`, like any package, so it needs the same source as the engine
    packages (nuget.org). With package source mapping, map `ContextIndex.Engine.*` to that source.
 3. To update, change the version in the `<Sdk>` line (or in `global.json`) together with the engine packages. Nothing is copied by hand, so there is
@@ -731,7 +731,12 @@ With `OnnxEmbeddingOptions.ProbeVectors = new StoreProbeVectors(store)`, the fir
 the index. Every later load compares each device it tries with them. By default a device below cosine 0.99 is refused with
 `EmbeddingDeviceMismatch` and the next one is tried, so a fallback never mixes unlike vectors in one index. To embed an index again with a refused device, call
 `StoreProbeVectors.RemoveAsync(provider.ProbeKey)` and remove the old vectors. A provider for several stores needs one `IProbeVectorStore`
-of the host. Without the option, devices are compared with each other only.
+of the host. Without the option, devices are compared with each other only; the very first device still fails with
+`EmbeddingDeviceImplausible` when every one of its probe vectors is all zero or not finite.
+
+0.99 is a default for every kind of model. A model stored at a low precision (int8, for example) computes closer to the processor than that
+on a device that works correctly, so an application that only uses such a model can ask for a stricter limit, for example
+`DeviceVectorPolicies.RefuseBelow(0.999)`, and refuse a device sooner.
 
 **A device that does not fit.** `OnnxEmbeddingOptions.DeviceVectors` changes that rule:
 

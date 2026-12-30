@@ -251,6 +251,27 @@ public abstract class IndexEngineTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task A_removed_collection_is_gone_from_the_list_the_search_and_a_later_synchronisation()
+    {
+        await using var engine = await EngineBuilder.Create().UseStore(Factory.Create("main")).OpenAsync(Ct);
+        engine.SetCollection(Collection(Connector("a", "alpha")));
+        await engine.SyncAsync(CollectionA, cancellationToken: Ct);
+        var query = new SearchQuery("alpha", [CollectionA]);
+        Assert.Single((await engine.SearchAsync(query, Ct)).Hits);
+
+        await engine.RemoveCollectionAsync(CollectionA, cancellationToken: Ct);
+        Assert.Empty(engine.Collections);
+        Assert.Empty((await engine.SearchAsync(query, Ct)).Hits);
+        await Assert.ThrowsAsync<ArgumentException>(async () => await engine.SyncAsync(CollectionA, cancellationToken: Ct));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await engine.RemoveCollectionAsync(CollectionA, cancellationToken: Ct));
+
+        // Set again under the same id: a fresh collection, not the removed one come back.
+        engine.SetCollection(Collection(Connector("b", "beta")));
+        await engine.SyncAsync(CollectionA, cancellationToken: Ct);
+        Assert.Equal("b", Assert.Single((await engine.SearchAsync(new SearchQuery("beta", [CollectionA]), Ct)).Hits).Citation.Passage.DocumentKey);
+    }
+
+    [Fact]
     public async Task Opening_marks_runs_a_dead_process_left_behind()
     {
         var journal = new InMemoryRunJournal();

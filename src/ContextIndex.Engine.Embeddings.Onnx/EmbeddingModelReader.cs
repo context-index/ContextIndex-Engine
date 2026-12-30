@@ -252,7 +252,7 @@ internal sealed class ModelFacts(string folder, OnnxEmbeddingModel draft, Embedd
         var model = draft with
         {
             ModelDimensions = dimensions, Pooling = chosen, MaxInputTokens = limit, QueryPrefix = query, PassagePrefix = passage,
-            WeightFiles = graph.WeightFiles.Count == 0 ? [] : [.. graph.WeightFiles],
+            WeightFiles = graph.WeightFiles.Count == 0 ? [] : [.. graph.WeightFiles], Precision = graph.Precision,
         };
         model.Validate();
         return new EmbeddingModelReading(model, findings);

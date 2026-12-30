@@ -920,10 +920,19 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                         }
                     }
                     status = status with { MinCosine = reference is null ? null : MinCosine(reference, vectors) };
-                    if (status.MinCosine < MinDeviceCosine)
+                    // The very first device, with nothing stored, imported or lost to compare it with, still has its own vectors checked when
+                    // there was something to check them with (checkable): without this, a device whose graph silently computes nothing (every
+                    // number 0) or something that is not a number at all would become the reference every later device is measured against, and
+                    // no device would ever be refused. Without any checkable text at all (not this device's fault), the first device, usually
+                    // the processor, is trusted as before.
+                    if (status.MinCosine < MinDeviceCosine || (reference is null && checkable && !IsPlausible(vectors)))
                     {
                         opened.Dispose();
-                        statuses.Add(status with { State = EmbeddingDeviceState.Inconsistent });
+                        statuses.Add(status with
+                        {
+                            State = EmbeddingDeviceState.Inconsistent,
+                            Error = status.MinCosine is null ? EngineMessageCodes.EmbeddingDeviceImplausible : status.Error,
+                        });
                         continue;
                     }
                     Add(module, session, graph, vectors, status);
@@ -1217,6 +1226,13 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         (null, _) or (_, null) => 0,
         _ => PoolingMath.Cosine(x, y),
     }).DefaultIfEmpty(1).Min();
+
+    /// <summary>
+    /// At least one of the probe texts has a usable vector (a vector that is all zero or not finite is null): a device
+    /// nothing else is compared with still has this much checked, so a graph that silently fails on every text cannot pass as the reference
+    /// every later device is measured against.
+    /// </summary>
+    private static bool IsPlausible(float[]?[] vectors) => Array.Exists(vectors, vector => vector is not null);
 
     /// <summary>One call: what was asked for, and what is known about each text by now.</summary>
     /// <param name="Purpose">Queries or passages.</param>

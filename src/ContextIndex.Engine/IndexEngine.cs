@@ -117,6 +117,36 @@ public sealed class IndexEngine : IAsyncDisposable
     }
 
     /// <summary>
+    /// Deletes a collection's documents and chunks from the store (<see cref="IndexStoreBase.DeleteCollectionAsync"/>) and forgets its
+    /// sources, so neither <see cref="Collections"/> nor the next <see cref="SyncAsync"/> see it again; set it again with
+    /// <see cref="SetCollection"/> to bring it back. A rebuilt collection is deleted under its current stored id
+    /// (<see cref="GetStoredCollectionIdAsync"/>); its write counter is not reset, so a collection set again under the same id never
+    /// reuses a stored id of the one just removed. Fails with <see cref="EngineMessageCodes.IndexingElsewhere"/> while a run writes to
+    /// the collection.
+    /// </summary>
+    /// <param name="collectionId">A collection of <see cref="SetCollection"/>.</param>
+    /// <param name="storeId">Its store, with a <see cref="StoreSet"/>.</param>
+    /// <param name="cancellationToken">Cancels the removal.</param>
+    /// <exception cref="ArgumentException">The collection is not set.</exception>
+    public async ValueTask RemoveCollectionAsync(string collectionId, string? storeId = null, CancellationToken cancellationToken = default)
+    {
+        _ = Find(collectionId, storeId);
+        await WithStoreAsync<object?>(
+            storeId,
+            async (store, _, token) =>
+            {
+                var storedId = await CollectionVersions.ResolveAsync(store, collectionId, token);
+                await store.DeleteCollectionAsync(storedId, token);
+                lock (_gate)
+                {
+                    _collections.Remove((storeId, collectionId));
+                }
+                return null;
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
     /// Brings a collection up to date with its sources (<see cref="IndexPipeline"/>). The run always ends Completed, Failed or Cancelled;
     /// only a store of a set that cannot be opened throws, before the run starts.
     /// <list type="bullet">

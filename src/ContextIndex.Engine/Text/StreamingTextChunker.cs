@@ -67,7 +67,7 @@ public sealed class StreamingTextChunker
     private bool _started;
     private string? _contentHash;
     private readonly List<DocumentHeading> _headings = [];
-    private readonly Queue<(long Offset, int Level, string Title)> _unplaced = new();
+    private readonly Queue<(long Offset, int Level, string Title, int Line)> _unplaced = new();
     private long _emitted;
     private bool _hasText;
 
@@ -196,7 +196,7 @@ public sealed class StreamingTextChunker
         if (boundary.HeadingLevel > 0 && boundary.HeadingPath is { Count: > 0 } headings
             && _headings.Count + _unplaced.Count < HeadingList.MaxHeadings)
         {
-            _unplaced.Enqueue((_emitted + _current.Length, boundary.HeadingLevel, TitleOf(headings[^1])));
+            _unplaced.Enqueue((_emitted + _current.Length, boundary.HeadingLevel, TitleOf(headings[^1]), _line));
         }
         _lineClassified = true;
         _lineHead.Clear();
@@ -280,7 +280,10 @@ public sealed class StreamingTextChunker
         while (_unplaced.TryPeek(out var heading) && heading.Offset < _emitted)
         {
             _unplaced.Dequeue();
-            _headings.Add(new DocumentHeading(_headings.Count, heading.Level, heading.Title, ChunkCount));
+            _headings.Add(new DocumentHeading(_headings.Count, heading.Level, heading.Title, ChunkCount)
+            {
+                Line = _options.LineNumbers ? heading.Line : 0,
+            });
         }
         var breaks = text.AsSpan().Count('\n');
         var endLine = _chunkStartLine + breaks - (text.EndsWith('\n') ? 1 : 0);

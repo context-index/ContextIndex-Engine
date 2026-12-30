@@ -102,28 +102,43 @@ public sealed class ManifestTests : ModelFixture
     }
 
     [Fact]
-    public void The_chat_models_are_a_catalog_of_their_own_with_one_file_each()
+    public void The_chat_models_are_a_catalog_of_their_own()
     {
         var catalog = ModelCatalog.BuiltInChat;
-        Assert.Equal(["qwen2.5-0.5b-instruct-q4km", "granite-4.0-micro-q4km", "qwen3-4b-q4km", "qwen3-8b-q4km"], catalog.Models.Select(model => model.Id));
+        Assert.Equal(
+            [
+                "qwen2.5-0.5b-instruct-q4km", "qwen3-vl-2b-instruct-q4km", "granite-3.3-2b-instruct-q4km", "qwen3-1.7b-q8", "granite-4.0-micro-q4km",
+                "gemma-3-4b-it-q4km", "phi-4-mini-instruct-q4km", "qwen3-4b-q4km", "qwen3-8b-q4km", "qwen3-vl-8b-instruct-q4km",
+            ],
+            catalog.Models.Select(model => model.Id));
         Assert.Equal(catalog.Models.OrderBy(model => model.Files[0].SizeBytes), catalog.Models);
+        var visionModels = new HashSet<string> { "gemma-3-4b-it-q4km", "qwen3-vl-2b-instruct-q4km", "qwen3-vl-8b-instruct-q4km" };
         Assert.All(catalog.Models, model =>
         {
             Assert.NotNull(model.Repository);
             Assert.Equal(40, model.Revision?.Length);
             Assert.NotNull(model.Licence.Url);
-            Assert.False(model.Licence.RequiresAcceptance);
             Assert.Equal(ModelFormats.GgufChat, model.EngineFormat);
-            Assert.Equal("model.gguf", Assert.Single(model.Files).Path);
             Assert.Same(model.Files[0], model.FileOf(ModelFileRoles.Model));
-            Assert.Null(model.FileOf(ModelFileRoles.Projector));
+            Assert.Equal("model.gguf", model.Files[0].Path);
             Assert.NotNull(model.EstimateChatMemory(4096));
             Assert.Null(ModelCatalog.BuiltIn.Find(model.Id));
             Assert.True(model.Chat is { ContextTokens: >= 32768, Layers: > 0, KeyValueHeads: > 0, HeadSize: > 0 });
+            if (visionModels.Contains(model.Id))
+            {
+                Assert.Equal("mmproj.gguf", model.FileOf(ModelFileRoles.Projector)?.Path);
+            }
+            else
+            {
+                Assert.Single(model.Files);
+                Assert.Null(model.FileOf(ModelFileRoles.Projector));
+                Assert.False(model.Licence.RequiresAcceptance);
+            }
         });
+        Assert.Equal(["gemma-3-4b-it-q4km"], catalog.Models.Where(model => model.Licence.RequiresAcceptance).Select(model => model.Id));
         Assert.All(ModelCatalog.BuiltIn.Models, model => Assert.Null(model.Chat));
         // Both can be offered together.
-        Assert.Equal(11, new ModelCatalog([.. ModelCatalog.BuiltIn.Models, .. catalog.Models]).Models.Count);
+        Assert.Equal(17, new ModelCatalog([.. ModelCatalog.BuiltIn.Models, .. catalog.Models]).Models.Count);
     }
 }
 

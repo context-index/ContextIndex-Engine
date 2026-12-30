@@ -36,7 +36,8 @@ public sealed class ModelDefinitionTests
           "weightFiles": [
             "model_q4.onnx_data"
           ],
-          "spaceVariant": "q4"
+          "spaceVariant": "q4",
+          "precision": null
         }
         """;
 
@@ -60,6 +61,21 @@ public sealed class ModelDefinitionTests
         Assert.Equal(Full.ShorterDimensions, read.ShorterDimensions);
         Assert.Equal(Full.WeightFiles, read.WeightFiles);
         Assert.Equal(Full, read with { ShorterDimensions = Full.ShorterDimensions, WeightFiles = Full.WeightFiles });
+    }
+
+    /// <summary>
+    /// Precision carries no information a space depends on, so a definition written before it existed is read without it, not refused: it
+    /// is not one of the values "overlooked" that could give the vectors another space.
+    /// </summary>
+    [Fact]
+    public void A_definition_without_a_precision_is_read_as_not_known()
+    {
+        var read = Parse(Text.Replace(",\n          \"precision\": null", "", StringComparison.Ordinal));
+        Assert.Null(read.Precision);
+        Assert.Equal(Full.Space, read.Space);
+
+        var withPrecision = Parse(Text.Replace("\"precision\": null", "\"precision\": \"int8\"", StringComparison.Ordinal));
+        Assert.Equal("int8", withPrecision.Precision);
     }
 
     [Fact]

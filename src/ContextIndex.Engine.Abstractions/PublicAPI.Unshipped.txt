@@ -2037,6 +2037,7 @@ const ContextIndex.Engine.EngineMessageCodes.DocumentTooLarge = "DocumentTooLarg
 const ContextIndex.Engine.EngineMessageCodes.DuplicateKeyInBatch = "DuplicateKeyInBatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionTooLarge = "EditionTooLarge" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceImplausible = "EmbeddingDeviceImplausible" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceLost = "EmbeddingDeviceLost" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceShapesTooShort = "EmbeddingDeviceShapesTooShort" -> string!
@@ -3268,3 +3269,9 @@ ContextIndex.Engine.Runs.RunCounts.Added.get -> long
 ContextIndex.Engine.Runs.RunCounts.Added.init -> void
 ContextIndex.Engine.Runs.RunCounts.Changed.get -> long
 ContextIndex.Engine.Runs.RunCounts.Changed.init -> void
+ContextIndex.Engine.Chat.ChatTurn.Reasoning.get -> string?
+ContextIndex.Engine.Chat.ChatTurn.Reasoning.init -> void
+ContextIndex.Engine.Chat.ChatTurn.ReasoningTime.get -> System.TimeSpan?
+ContextIndex.Engine.Chat.ChatTurn.ReasoningTime.init -> void
+ContextIndex.Engine.DocumentHeading.Line.get -> int
+ContextIndex.Engine.DocumentHeading.Line.init -> void

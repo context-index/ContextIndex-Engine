@@ -552,7 +552,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 }
             }
             var started = _options.TimeProvider.GetTimestamp();
-            var settings = new GenerationSettings(promptTokens + maxTokens, ThreadsWithin(limits), request.Temperature)
+            var settings = new GenerationSettings(promptTokens + maxTokens, ThreadsWithin(limits, loaded.Target.IsGpu), request.Temperature)
             {
                 TopP = request.TopP, TopK = request.TopK, MinP = request.MinP, RepeatPenalty = request.RepeatPenalty,
                 Seed = request.Seed,
@@ -762,7 +762,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         return _options.Budget.GetLimits(WorkKind.Chat);
     }
 
-    private int ThreadsWithin(ResourceLimits limits) => Math.Min(_options.EffectiveThreads, limits.MaxThreads ?? int.MaxValue);
+    private int ThreadsWithin(ResourceLimits limits, bool isGpu) => Math.Min(_options.EffectiveThreads(isGpu), limits.MaxThreads ?? int.MaxValue);
 
     /// <summary>Chooses the devices of a load. Called while <see cref="_gate"/> is held.</summary>
     private Task<GpuPlan> PlanAsync(ResourceLimits limits, CancellationToken caller, CancellationToken token) =>

@@ -105,6 +105,23 @@ public sealed class HeadingTests
         AssertPlaced(indexed);
     }
 
+    /// <summary>Without a styles part there is nothing to translate a style id into a level through, but Word's own built-in ids
+    /// ("Heading1", "Title") already name the level themselves, the same way their display name would.</summary>
+    [Fact]
+    public async Task A_word_document_without_a_styles_part_still_finds_its_built_in_headings()
+    {
+        var body = OfficeFile.Paragraph("Book", "Title") + OfficeFile.Paragraph("Chapter 1", "Heading1") + OfficeFile.Paragraph("Text.")
+            + OfficeFile.Paragraph("Section 1", "Heading2") + OfficeFile.Paragraph("More text.");
+        var connector = new ScriptedConnector();
+        connector.SetBytes("book.docx", OfficeFile.WordWithoutStyles(body).ToBytes());
+
+        var indexed = (await IndexAsync(connector))["book.docx"];
+
+        Assert.Equal(
+            [(1, "Book"), (1, "Chapter 1"), (2, "Section 1")],
+            indexed.Headings.Select(h => (h.Level, h.Title)));
+    }
+
     [Fact]
     public async Task Underlined_headings_and_headings_in_html_are_listed()
     {
@@ -180,6 +197,15 @@ public sealed class HeadingTests
         Assert.Equal([0, 1, 2], indexed.Headings.Select(h => h.ChunkOrdinal));
         // The blank lines before the first heading go with it.
         Assert.Equal(1, indexed.Chunks[0].Lines!.Value.Start);
+        Assert.Equal([3, 4, 7], indexed.Headings.Select(h => h.Line));
+    }
+
+    [Fact]
+    public async Task A_heading_s_line_is_left_out_without_line_numbers()
+    {
+        var indexed = await IndexAsync("a.md", "# One\ntext\n", EveryHeading with { LineNumbers = false });
+
+        Assert.Equal(0, Assert.Single(indexed.Headings).Line);
     }
 
     [Fact]

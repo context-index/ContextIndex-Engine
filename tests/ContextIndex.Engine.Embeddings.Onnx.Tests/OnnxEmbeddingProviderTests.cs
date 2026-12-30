@@ -244,6 +244,26 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
 
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_first_device_that_computes_only_zero_vectors_does_not_become_the_reference()
+    {
+        _files.WriteFixedGraph("zero.onnx", new float[TestModel.Dimensions]);
+        await using var provider = Provider(new OnnxEmbeddingOptions
+        {
+            Devices = [new BatchDevice("zero"), new BatchDevice("good")],
+            OpenSession = (module, path) => OnnxEmbeddingProvider.OpenSession(
+                module, module.DeviceId == "zero" ? Path.Combine(Path.GetDirectoryName(path)!, "zero.onnx") : path),
+        });
+
+        var results = await EmbedAsync(provider, "red");
+
+        AssertVector(TestModel.Expected("red"), Assert.Single(results));
+        Assert.Equal([EmbeddingDeviceState.Inconsistent, EmbeddingDeviceState.Active], provider.Devices.Select(device => device.State));
+        Assert.Equal(EngineMessageCodes.EmbeddingDeviceImplausible, provider.Devices[0].Error);
+        Assert.Null(provider.Devices[0].MinCosine);
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_first_device_is_enough_by_default()
     {
         await using var provider = Provider(new OnnxEmbeddingOptions { Devices = [ExecutionProviders.Cpu, new BatchDevice()] });
@@ -456,6 +476,23 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
         Assert.Equal(7, OnnxEmbeddingModels.All.Select(model => model.Space.Id).Distinct().Count());
         Assert.Equal(384, OnnxEmbeddingModels.Find("multilingual-e5-small")!.ModelDimensions);
         Assert.Null(OnnxEmbeddingModels.Find("unknown"));
+    }
+
+    /// <summary>The catalog's own Precision must stay the one the real file has, for every built-in model whose folder is given.</summary>
+    [Theory]
+    [InlineData("multilingual-e5-small")]
+    [InlineData("multilingual-e5-small-fp16")]
+    [InlineData("embeddinggemma-300m")]
+    [InlineData("embeddinggemma-300m-fp32")]
+    public async Task The_built_in_precision_is_that_of_the_real_file(string id)
+    {
+        var models = Environment.GetEnvironmentVariable("CONTEXTINDEX_TEST_MODELS_ROOT");
+        Assert.SkipWhen(models is null, "Set CONTEXTINDEX_TEST_MODELS_ROOT to a folder with the built-in models.");
+        var folder = Path.Combine(models, id);
+        Assert.SkipUnless(Directory.Exists(folder), $"{folder} is missing.");
+        var model = OnnxEmbeddingModels.Find(id)!;
+        var reading = await EmbeddingModelReader.ReadAsync(folder, model.Id, model.Revision, cancellationToken: Ct);
+        Assert.Equal(model.Precision, reading.Model!.Precision);
     }
 
     /// <summary>The real model, when a folder with it is given; the check of the whole path with a real tokenizer.</summary>
