@@ -71,6 +71,14 @@ internal sealed record CollectionVersions(CollectionVersion Live)
     public ValueTask WriteAsync(IndexStoreBase store, string collectionId, CancellationToken cancellationToken) =>
         store.SetMetaAsync(MetaKey(collectionId), JsonSerializer.Serialize(this), cancellationToken);
 
+    /// <summary>
+    /// Forgets the versions of a collection, for a host that never rebuilds one side by side and, after deleting it
+    /// (<see cref="IndexStoreBase.DeleteCollectionAsync"/>), wants nothing left behind at all. Do not call this on a host that rebuilds:
+    /// <see cref="LastNumber"/> must never go backward, or a rebuild already in progress elsewhere could reuse a number still in use.
+    /// </summary>
+    public static ValueTask DeleteAsync(IndexStoreBase store, string collectionId, CancellationToken cancellationToken) =>
+        store.SetMetaAsync(MetaKey(collectionId), null, cancellationToken);
+
     /// <summary>With a new, empty version to build.</summary>
     public CollectionVersions StartBuilding(string collectionId)
     {

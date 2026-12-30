@@ -1603,7 +1603,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             if (failed && loaded.Holder.IsPool)
             {
                 // It leaves the pool whatever the option says, and the option decides whether a later load tries it again.
-                if (_options.DeviceLoss == EmbeddingDeviceLoss.UseNextDevice)
+                if (_options.DeviceLoss is EmbeddingDeviceLoss.UseNextDevice or EmbeddingDeviceLoss.UseCpuAtOnce)
                 {
                     loaded.Choice.Lose(device.Module, loaded.Statuses[0], loaded.Reference);
                 }

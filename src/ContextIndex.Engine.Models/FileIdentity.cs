@@ -46,6 +46,30 @@ internal static class FileIdentity
         }
     }
 
+    /// <summary>
+    /// The NTFS update sequence number of the file (its USN journal entry), which advances on every write even when a program resets the
+    /// file's times together with its content; null off Windows, or when the volume keeps no USN journal for it (FAT32, exFAT, a network
+    /// share, or a file system without one), in which case <see cref="Of(SafeFileHandle)"/> decides alone, as before this check existed.
+    /// </summary>
+    public static long? Usn(SafeFileHandle file)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+        try
+        {
+            // USN_RECORD_V2: the Usn field (an 8-byte integer) starts at offset 24. The filesystem always returns the whole record,
+            // including the file name at the end, so the buffer must have room for the longest one (260 UTF-16 characters).
+            var record = new byte[1024];
+            return DeviceIoControl(file, FsctlReadFileUsnData, 0, 0, record, record.Length, out _, 0) ? Long(record, 24) : null;
+        }
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+
     private static string? Windows(SafeFileHandle file)
     {
         // FILE_BASIC_INFO: four times of 8 bytes and the attributes. FILE_ID_INFO: the volume and an id of 16 bytes.
@@ -90,9 +114,18 @@ internal static class FileIdentity
     private static string Text(string id, long size, object written, object changed) =>
         FormattableString.Invariant($"{id}|{size}|{written}|{changed}");
 
+    // FSCTL_READ_FILE_USN_DATA: CTL_CODE(FILE_DEVICE_FILE_SYSTEM, 58, METHOD_NEITHER, FILE_ANY_ACCESS).
+    private const uint FsctlReadFileUsnData = 0x900EB;
+
     [DllImport("kernel32.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int informationClass, [Out] byte[] information, int size);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool DeviceIoControl(
+        SafeFileHandle device, uint controlCode, nint inBuffer, int inBufferSize, [Out] byte[] outBuffer, int outBufferSize,
+        out int bytesReturned, nint overlapped);
 
     [DllImport("libc")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

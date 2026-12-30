@@ -48,13 +48,112 @@ public sealed partial class PostgreSqlIndexStore
         var writer = new DocumentWriter(this, write);
         foreach (var document in documents)
         {
-            await writer.WriteAsync(document, cancellationToken);
+            // Read before the write below deletes the old chunks and their vectors: only for the same document text under another
+            // analyzer fingerprint, so this costs nothing for every other write.
+            var carryable = await FindCarryableVectorsAsync(write.Connection, document, cancellationToken);
+            var id = await writer.WriteAsync(document, cancellationToken);
+            if (carryable.Count > 0)
+            {
+                await CarryVectorsAsync(write.Connection, document, id, carryable, cancellationToken);
+            }
         }
         foreach (var collectionId in documents.Select(d => d.CollectionId).Distinct(StringComparer.Ordinal))
         {
             await write.Facts.BumpGenerationAsync(collectionId, cancellationToken);
         }
         await write.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The vectors of the old chunks of a document whose text (content hash) did not change but whose analyzer fingerprint did, keyed by
+    /// chunk text hash: a new chunk with the same text as one of these keeps its vectors instead of being embedded again. Empty when the
+    /// document is new, its content changed too, or its fingerprint did not change (the existing fast path above keeps everything then).
+    /// </summary>
+    private async Task<Dictionary<string, Queue<List<(string Model, float[] Vector)>>>> FindCarryableVectorsAsync(
+        NpgsqlConnection connection, IndexDocument document, CancellationToken cancellationToken)
+    {
+        var carryable = new Dictionary<string, Queue<List<(string, float[])>>>(StringComparer.Ordinal);
+        long storedId;
+        await using (var find = connection.Command(
+            $"SELECT id, content_hash, analyzer_fingerprint FROM {_t.Documents} WHERE collection_id = $1 AND source_id = $2 AND key_hash = $3",
+            document.CollectionId, document.SourceId, Sql.KeyHash(document.Key)))
+        await using (var reader = await find.ExecuteReaderAsync(cancellationToken))
+        {
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return carryable;
+            }
+            storedId = reader.GetInt64(0);
+            if (reader.GetText(1) != document.ContentHash || reader.GetText(2) == document.AnalyzerFingerprint)
+            {
+                return carryable;
+            }
+        }
+        await using var old = connection.Command(
+            $"SELECT c.id, c.text_hash, m.name, e.embedding::real[] FROM {_t.Chunks} c " +
+            $"LEFT JOIN {_t.Embeddings} e ON e.chunk_id = c.id LEFT JOIN {_t.Models} m ON m.id = e.model_id " +
+            "WHERE c.document_id = $1 ORDER BY c.id", storedId);
+        await using var vectors = await old.ExecuteReaderAsync(cancellationToken);
+        long? chunkId = null;
+        var bundle = new List<(string, float[])>();
+        var textHash = "";
+        while (await vectors.ReadAsync(cancellationToken))
+        {
+            if (vectors.GetInt64(0) != chunkId)
+            {
+                Keep();
+                chunkId = vectors.GetInt64(0);
+                textHash = vectors.GetText(1)!;
+                bundle = [];
+            }
+            if (!vectors.IsDBNull(2))
+            {
+                bundle.Add((vectors.GetText(2)!, vectors.GetFieldValue<float[]>(3)));
+            }
+        }
+        Keep();
+        return carryable;
+
+        void Keep()
+        {
+            if (chunkId is not null)
+            {
+                (carryable.TryGetValue(textHash, out var bundles) ? bundles : carryable[textHash] = []).Enqueue(bundle);
+            }
+        }
+    }
+
+    /// <summary>Writes the vectors <see cref="FindCarryableVectorsAsync"/> found, onto the new chunks with the same text.</summary>
+    private async Task CarryVectorsAsync(
+        NpgsqlConnection connection, IndexDocument document, long documentId,
+        Dictionary<string, Queue<List<(string Model, float[] Vector)>>> carryable, CancellationToken cancellationToken)
+    {
+        await using var ids = connection.Command($"SELECT ordinal, id FROM {_t.Chunks} WHERE document_id = $1", documentId);
+        var chunkIdByOrdinal = (await ReadListAsync(ids, static r => (Ordinal: r.GetInt32(0), Id: r.GetInt64(1)), cancellationToken))
+            .ToDictionary(row => row.Ordinal, row => row.Id);
+        var modelIds = new Dictionary<string, int>(StringComparer.Ordinal);
+        var rows = new List<(long ChunkId, int ModelId, float[] Vector)>();
+        foreach (var chunk in document.Chunks)
+        {
+            if (!carryable.TryGetValue(chunk.TextHash, out var bundles) || !bundles.TryDequeue(out var bundle)
+                || !chunkIdByOrdinal.TryGetValue(chunk.Ordinal, out var newChunkId))
+            {
+                continue;
+            }
+            foreach (var (model, vector) in bundle)
+            {
+                if (!modelIds.TryGetValue(model, out var modelId))
+                {
+                    modelId = await ModelIdAsync(connection, model, cancellationToken);
+                    modelIds[model] = modelId;
+                }
+                rows.Add((newChunkId, modelId, vector));
+            }
+        }
+        if (rows.Count > 0)
+        {
+            await InsertVectorsAsync(connection, document.CollectionId, rows, cancellationToken);
+        }
     }
 
     /// <summary>

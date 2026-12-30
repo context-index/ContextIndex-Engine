@@ -182,6 +182,20 @@ public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
                     && existing.ContentHash == document.ContentHash
                     && existing.AnalyzerFingerprint == document.AnalyzerFingerprint;
                 var id = existing?.Id ?? Storage.NextDocumentId++;
+                // Same text, only the analyzer fingerprint changed: a new chunk with the same text as an old one keeps its vectors,
+                // read here because RemoveChunks below is about to take them from the old chunk.
+                Dictionary<string, Queue<List<(string Model, float[] Vector)>>>? carryable = null;
+                if (existing is not null && !keepChunks && existing.ContentHash == document.ContentHash)
+                {
+                    carryable = new(StringComparer.Ordinal);
+                    foreach (var chunkId in Storage.ChunksByDocument.GetValueOrDefault(existing.Id, []))
+                    {
+                        var bundle = Storage.ModelsByChunk.GetValueOrDefault(chunkId, [])
+                            .Select(model => (model, Storage.Vectors[(chunkId, model)])).ToList();
+                        var hash = Storage.Chunks[chunkId].TextHash;
+                        (carryable.TryGetValue(hash, out var bundles) ? bundles : carryable[hash] = []).Enqueue(bundle);
+                    }
+                }
                 if (existing is not null && !keepChunks)
                 {
                     RemoveChunks(existing.Id);
@@ -208,6 +222,14 @@ public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
                             HeadingPath = chunk.HeadingPath is null ? null : [.. chunk.HeadingPath],
                             Page = chunk.Page,
                         };
+                        if (carryable is not null && carryable.TryGetValue(chunk.TextHash, out var bundles) && bundles.TryDequeue(out var carried))
+                        {
+                            foreach (var (model, vector) in carried)
+                            {
+                                Storage.Vectors[(chunkId, model)] = vector;
+                                (Storage.ModelsByChunk.TryGetValue(chunkId, out var models) ? models : Storage.ModelsByChunk[chunkId] = []).Add(model);
+                            }
+                        }
                     }
                 }
                 Storage.Identities[(document.CollectionId, document.SourceId, document.Key)] = id;

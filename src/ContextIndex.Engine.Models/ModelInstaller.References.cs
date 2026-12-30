@@ -180,6 +180,51 @@ public sealed partial class ModelInstaller
         }
     }
 
+    /// <summary>The USN last seen for each file of a model on this host (<see cref="HostVerification"/>), by its path; empty when there is none.</summary>
+    private async ValueTask<Dictionary<string, long>> ReadHostUsnsAsync(string id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var stream = File.OpenRead(HostVerificationOf(id));
+            return await JsonSerializer.DeserializeAsync(stream, ModelJson.Default.DictionaryStringInt64, cancellationToken)
+                ?? new Dictionary<string, long>(StringComparer.Ordinal);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new Dictionary<string, long>(StringComparer.Ordinal);
+        }
+    }
+
+    private async ValueTask WriteHostUsnsAsync(string id, Dictionary<string, long> usns, CancellationToken cancellationToken)
+    {
+        var path = HostVerificationOf(id);
+        var temporary = path + ".new";
+        try
+        {
+            CreateFolder(HostVerification);
+            await using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                await JsonSerializer.SerializeAsync(stream, usns, ModelJson.Default.DictionaryStringInt64, cancellationToken);
+            }
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The next open compares the identity alone, as without this check.
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Nothing was written, for example because the folder above could not be created either.
+            }
+        }
+    }
+
     private sealed record Location(string Folder, InstalledModel? Record, bool IsReference);
 
     private sealed class Holds(params IDisposable?[] holds) : IDisposable

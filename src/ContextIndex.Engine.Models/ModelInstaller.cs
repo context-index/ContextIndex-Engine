@@ -45,6 +45,12 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
 
     private string Locks => Path.Combine(_root, ".locks");
 
+    // Not part of a model's own record: it never moves with the model folder (a copy, a backup, a different host on shared storage), so a
+    // volume change only costs one extra read, never a wrong "unchanged" (<see cref="ModelInstallerOptions.VerifyContentOnOpen"/> false).
+    private string HostVerification => Path.Combine(_root, ".engine-host-verification");
+
+    private string HostVerificationOf(string id) => Path.Combine(HostVerification, id + ".json");
+
     /// <summary>
     /// Opens the models folder and removes what an interrupted installation left. Partial downloads stay, so that they can be continued
     /// (<see cref="ModelInstallerOptions.PartialDownloadLifetime"/>). Uses no network.
@@ -87,7 +93,7 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
         var inside = Path.GetRelativePath(Path.GetFullPath(modelsFolder), Path.GetFullPath(folder)).Replace('\\', '/');
         var first = inside.Split('/')[0];
         var outside = Path.IsPathRooted(inside) || (first == ".." && !inside.Split('/').All(part => part == ".."));
-        if (!outside && (!first.StartsWith('.') || first is "." or ".." or ".engine-staging" or ".replaced" or ".locks"))
+        if (!outside && (!first.StartsWith('.') || first is "." or ".." or ".engine-staging" or ".replaced" or ".locks" or ".engine-host-verification"))
         {
             throw new ArgumentException("The folder is the models folder, one above it or one the installer uses.", parameter);
         }
@@ -167,6 +173,8 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                     string? corrupt = null;
                     var stamps = new Dictionary<string, string>(StringComparer.Ordinal);
                     var read = false;
+                    Dictionary<string, long>? hostUsns = null;
+                    var usnChanged = false;
                     if (status.State == ModelState.Usable)
                     {
                         (status, corrupt) = await CheckFilesAsync(status, model!, async file =>
@@ -177,6 +185,8 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                                 return await use!.AddAsync(path, file.Sha256, file.SizeBytes, cancellationToken);
                             }
                             var recorded = location.Record!.Verified?.GetValueOrDefault(file.Path);
+                            hostUsns ??= await ReadHostUsnsAsync(modelId, cancellationToken);
+                            var hadUsn = hostUsns.TryGetValue(file.Path, out var recordedUsn);
                             // Taken before the file is read, and after it was opened and can no more be replaced on Windows.
                             return await use!.AddAsync(path, file.Sha256, file.SizeBytes, cancellationToken, handle =>
                             {
@@ -185,7 +195,16 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                                 {
                                     stamps[file.Path] = now;
                                 }
-                                var unchanged = now is not null && now == recorded;
+                                // Without a USN (another file system) or none recorded here yet (the first open on this host since this
+                                // check exists) the identity above decides alone; from the next open on, a changed USN overrules it.
+                                var usn = FileIdentity.Usn(handle);
+                                var usnUnchanged = usn is null || !hadUsn || usn == recordedUsn;
+                                if (usn is not null && usn != recordedUsn)
+                                {
+                                    hostUsns[file.Path] = usn.Value;
+                                    usnChanged = true;
+                                }
+                                var unchanged = now is not null && now == recorded && usnUnchanged;
                                 read |= !unchanged && now is not null;
                                 return unchanged;
                             });
@@ -203,6 +222,10 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                     if (read)
                     {
                         await RememberVerifiedAsync(modelId, location!, stamps, cancellationToken);
+                    }
+                    if (usnChanged)
+                    {
+                        await WriteHostUsnsAsync(modelId, hostUsns!, cancellationToken);
                     }
                     return lease = new ModelFolderLease(
                         folder, model!.Files.Select(file => file.Path).ToHashSet(StringComparer.Ordinal), new Holds(use, outer));

@@ -121,14 +121,20 @@ public sealed class IndexEngine : IAsyncDisposable
     /// sources, so neither <see cref="Collections"/> nor the next <see cref="SyncAsync"/> see it again; set it again with
     /// <see cref="SetCollection"/> to bring it back. A rebuilt collection is deleted under its current stored id
     /// (<see cref="GetStoredCollectionIdAsync"/>); its write counter is not reset, so a collection set again under the same id never
-    /// reuses a stored id of the one just removed. Fails with <see cref="EngineMessageCodes.IndexingElsewhere"/> while a run writes to
-    /// the collection.
+    /// reuses a stored id of the one just removed, unless <paramref name="alsoForgetVersions"/> says so. Fails with
+    /// <see cref="EngineMessageCodes.IndexingElsewhere"/> while a run writes to the collection.
     /// </summary>
     /// <param name="collectionId">A collection of <see cref="SetCollection"/>.</param>
     /// <param name="storeId">Its store, with a <see cref="StoreSet"/>.</param>
+    /// <param name="alsoForgetVersions">
+    /// Also deletes the collection's write counter, so nothing of it is left in the store at all. Only for a host that never rebuilds a
+    /// collection side by side: with one running elsewhere, or started again later under the same id, its own number could be reused and
+    /// show an unfinished index as live.
+    /// </param>
     /// <param name="cancellationToken">Cancels the removal.</param>
     /// <exception cref="ArgumentException">The collection is not set.</exception>
-    public async ValueTask RemoveCollectionAsync(string collectionId, string? storeId = null, CancellationToken cancellationToken = default)
+    public async ValueTask RemoveCollectionAsync(
+        string collectionId, string? storeId = null, bool alsoForgetVersions = false, CancellationToken cancellationToken = default)
     {
         _ = Find(collectionId, storeId);
         await WithStoreAsync<object?>(
@@ -137,6 +143,10 @@ public sealed class IndexEngine : IAsyncDisposable
             {
                 var storedId = await CollectionVersions.ResolveAsync(store, collectionId, token);
                 await store.DeleteCollectionAsync(storedId, token);
+                if (alsoForgetVersions)
+                {
+                    await CollectionVersions.DeleteAsync(store, collectionId, token);
+                }
                 lock (_gate)
                 {
                     _collections.Remove((storeId, collectionId));

@@ -587,11 +587,13 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     /// <summary>
     /// Deletes every document, chunk, vector, fact and graph entry of a collection, together with its checkpoint
-    /// (<see cref="RunCheckpointMetaKey"/>, one per source <c>CollectionSources</c> remembers) and its recorded vector space
-    /// (<see cref="VectorSpaceMetaKeyPrefix"/>). The collection's write counters (<c>CollectionVersions</c>, under
-    /// <c>engine.collection.&lt;id&gt;.versions</c>) are a different key and are left alone: their number must never go backward,
-    /// even across a delete. Probe vectors are not collection-scoped (one vector space's probes may serve several collections) and
-    /// are left alone too.
+    /// (<see cref="RunCheckpointMetaKey"/>, one per source <c>CollectionSources</c> remembers), the sources themselves
+    /// (<see cref="CollectionSourcesMetaKey"/>) and its recorded vector space (<see cref="VectorSpaceMetaKeyPrefix"/>). The collection's
+    /// write counters (<c>CollectionVersions</c>, under <c>engine.collection.&lt;id&gt;.versions</c>) are a different key and are left
+    /// alone: their number must never go backward, even across a delete, for a host that rebuilds collections side by side; a host that
+    /// never does, and wants nothing left behind at all, deletes that key itself (<c>CollectionVersions</c> has no method for it, since
+    /// the invariant only matters to a host that rebuilds). Probe vectors are not collection-scoped (one vector space's probes may serve
+    /// several collections) and are left alone too.
     /// </summary>
     public async ValueTask DeleteCollectionAsync(string collectionId, CancellationToken cancellationToken = default)
     {
@@ -602,7 +604,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         await AdvanceGenerationAsync([collectionId]);
     }
 
-    /// <summary>The checkpoint and vector-space keys <see cref="DeleteCollectionAsync"/> deletes by their exact name.</summary>
+    /// <summary>The checkpoint, sources and vector-space keys <see cref="DeleteCollectionAsync"/> deletes by their exact name.</summary>
     private async ValueTask DeleteCollectionMetaAsync(string collectionId, CancellationToken cancellationToken)
     {
         if (await Guard(() => GetMetaCoreAsync(CollectionSourcesMetaKey(collectionId), cancellationToken)) is { } sourcesJson)
@@ -620,6 +622,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
             {
                 await Guard(() => SetMetaCoreAsync(RunCheckpointMetaKey(collectionId, sourceId), null, cancellationToken));
             }
+            await Guard(() => SetMetaCoreAsync(CollectionSourcesMetaKey(collectionId), null, cancellationToken));
         }
         await Guard(() => SetMetaCoreAsync(VectorSpaceMetaKeyPrefix + collectionId, null, cancellationToken));
     }

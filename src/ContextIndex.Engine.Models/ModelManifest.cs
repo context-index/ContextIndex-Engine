@@ -314,4 +314,5 @@ internal sealed record InstalledModel(ModelManifest Model, bool LicenceAccepted)
 [JsonSerializable(typeof(ModelManifest))]
 [JsonSerializable(typeof(ModelManifest[]))]
 [JsonSerializable(typeof(InstalledModel))]
+[JsonSerializable(typeof(Dictionary<string, long>))]
 internal sealed partial class ModelJson : JsonSerializerContext;

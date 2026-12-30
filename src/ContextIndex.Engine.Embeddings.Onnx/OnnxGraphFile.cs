@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Text;
-using Microsoft.Win32.SafeHandles;
 
 namespace ContextIndex.Engine.Embeddings.Onnx;
 
@@ -74,15 +73,48 @@ internal sealed class OnnxGraphFile
         {
             throw new InvalidDataException("The graph is larger than an ONNX file can be.");
         }
-        var graph = new OnnxGraphFile(new ProtoReader(file, length, cancellationToken));
+        var graph = new OnnxGraphFile(new ProtoReader(new FileByteSource(file, length), cancellationToken));
         graph.ReadModel(length);
-        graph.Finish();
+        graph.Finish(requireGraph: true);
         return graph;
     }
 
-    private void Finish()
+    /// <summary>
+    /// As much as <see cref="Read(string, CancellationToken)"/> finds out from byte ranges of the file alone, for example ranges fetched with
+    /// HTTP range requests before the whole file is downloaded (<see cref="OnnxGraphInspector"/>). A declaration that falls outside the given
+    /// ranges is left out rather than guessed; <see cref="IsComplete"/> says whether every part the graph has was inside them.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The ranges given are no ONNX graph or are damaged.</exception>
+    internal static OnnxGraphFile ReadFromRanges(long length, IReadOnlyList<OnnxByteRange> ranges, CancellationToken cancellationToken)
     {
-        if (!_hasGraph)
+        if (length > MaxFileBytes)
+        {
+            throw new InvalidDataException("The graph is larger than an ONNX file can be.");
+        }
+        var graph = new OnnxGraphFile(new ProtoReader(new RangeByteSource(length, ranges), cancellationToken));
+        try
+        {
+            graph.ReadModel(length);
+            graph.Finish(requireGraph: true);
+            graph.IsComplete = true;
+        }
+        catch (OnnxDataUnavailableException)
+        {
+            graph.Finish(requireGraph: false);
+            graph.IsComplete = false;
+        }
+        return graph;
+    }
+
+    /// <summary>
+    /// True once the whole graph was read; false only after <see cref="ReadFromRanges"/> ran out of bytes it was given. A reading from
+    /// <see cref="Read(string, CancellationToken)"/> is always complete.
+    /// </summary>
+    public bool IsComplete { get; private set; } = true;
+
+    private void Finish(bool requireGraph)
+    {
+        if (requireGraph && !_hasGraph)
         {
             throw new InvalidDataException("The file has no graph.");
         }
@@ -466,7 +498,7 @@ internal sealed class OnnxGraphFile
 }
 
 /// <summary>The fields of a protocol buffer in a file, one after the other, with limits on what a hostile file can cost.</summary>
-internal sealed class ProtoReader(SafeFileHandle file, long length, CancellationToken cancellationToken)
+internal sealed class ProtoReader(IOnnxByteSource source, CancellationToken cancellationToken)
 {
     public const int Varint = 0;
     public const int Bytes = 2;
@@ -583,7 +615,7 @@ internal sealed class ProtoReader(SafeFileHandle file, long length, Cancellation
         {
             cancellationToken.ThrowIfCancellationRequested();
             _bufferStart = Position;
-            _bufferCount = RandomAccess.Read(file, _buffer.AsSpan(0, (int)Math.Min(BufferSize, length - Position)), Position);
+            _bufferCount = source.Read(_buffer.AsSpan(0, (int)Math.Min(BufferSize, source.Length - Position)), Position);
             if (_bufferCount == 0)
             {
                 throw Damaged(); // The file became shorter.

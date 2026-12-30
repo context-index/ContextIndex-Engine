@@ -559,6 +559,9 @@ public sealed partial class SqliteIndexStore
     });
 
     /// <summary>Writes documents and their chunks on one write transaction with prepared commands.</summary>
+    /// <summary>One row of <c>embeddings</c> carried forward from a chunk of the old text to its match in the new one.</summary>
+    private sealed record CarriedVector(string Model, int Dimensions, byte[] Vector);
+
     private sealed class DocumentWriter : IAsyncDisposable
     {
         private readonly SqliteConnection _connection;
@@ -599,16 +602,23 @@ public sealed partial class SqliteIndexStore
 
         /// <summary>
         /// Writes one document. Same content hash and analyzer fingerprint: only the document fields change, chunks and vectors stay.
-        /// Otherwise the chunks are replaced and the old vectors removed. Returns the document id.
+        /// Same content hash with another fingerprint (a chunker or analyzer version bump that read the same text): a chunk whose own text
+        /// is still exactly one an old chunk had keeps that chunk's vectors; only a chunk with new text is left to be embedded again.
+        /// Otherwise every chunk is new and none of the old vectors carries over. Returns the document id.
         /// </summary>
         public async Task<long> WriteAsync(IndexDocument document, IReadOnlyList<DocumentChunk> chunks, CancellationToken cancellationToken)
         {
-            var (id, keepChunks) = await PrepareAsync(document, chunks.Count, cancellationToken);
+            var (id, keepChunks, carryable) = await PrepareAsync(document, chunks.Count, cancellationToken);
             if (!keepChunks)
             {
                 foreach (var chunk in chunks)
                 {
-                    await InsertChunkAsync(id, chunk, cancellationToken);
+                    List<CarriedVector>? carried = null;
+                    if (carryable is not null && carryable.TryGetValue(chunk.TextHash, out var available))
+                    {
+                        available.TryDequeue(out carried);
+                    }
+                    await InsertChunkAsync(id, chunk, carried, cancellationToken);
                 }
             }
             await WriteFactsAsync(id, document, cancellationToken);
@@ -619,7 +629,7 @@ public sealed partial class SqliteIndexStore
         public async Task<EngineMessage?> WriteStreamedAsync(
             IndexDocument document, IAsyncEnumerable<DocumentChunk> chunks, CancellationToken cancellationToken)
         {
-            var (id, _) = await PrepareAsync(document, chunkCount: 0, cancellationToken, forceReplace: true);
+            var (id, _, _) = await PrepareAsync(document, chunkCount: 0, cancellationToken, forceReplace: true);
             int? previous = null;
             var count = 0;
             await foreach (var chunk in chunks.WithCancellation(cancellationToken))
@@ -629,7 +639,7 @@ public sealed partial class SqliteIndexStore
                     return reason;
                 }
                 previous = chunk.Ordinal;
-                await InsertChunkAsync(id, chunk, cancellationToken);
+                await InsertChunkAsync(id, chunk, carried: null, cancellationToken);
                 count++;
             }
             cancellationToken.ThrowIfCancellationRequested();
@@ -657,7 +667,7 @@ public sealed partial class SqliteIndexStore
             }
         }
 
-        private async Task<(long Id, bool KeepChunks)> PrepareAsync(
+        private async Task<(long Id, bool KeepChunks, Dictionary<string, Queue<List<CarriedVector>>>? Carryable)> PrepareAsync(
             IndexDocument document, int chunkCount, CancellationToken cancellationToken, bool forceReplace = false)
         {
             var source = SourceText(document.SourceId);
@@ -666,6 +676,7 @@ public sealed partial class SqliteIndexStore
             _find.Parameters["@k"].Value = document.Key;
             long? existingId = null;
             var sameContent = false;
+            var sameText = false;
             await using (var reader = await _find.ExecuteReaderAsync(cancellationToken))
             {
                 if (await reader.ReadAsync(cancellationToken))
@@ -673,8 +684,8 @@ public sealed partial class SqliteIndexStore
                     var (storedId, storedHash, storedFingerprint) = SqliteFailures.Stored(
                         reader, static reader => (reader.GetInt64(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
                     existingId = storedId;
-                    sameContent = string.Equals(storedHash, document.ContentHash, StringComparison.Ordinal)
-                        && string.Equals(storedFingerprint, document.AnalyzerFingerprint, StringComparison.Ordinal);
+                    sameText = string.Equals(storedHash, document.ContentHash, StringComparison.Ordinal);
+                    sameContent = sameText && string.Equals(storedFingerprint, document.AnalyzerFingerprint, StringComparison.Ordinal);
                 }
             }
             var run = await CurrentRunAsync(document.CollectionId, source);
@@ -706,7 +717,46 @@ public sealed partial class SqliteIndexStore
                     await _connection.ExecuteAsync(
                         "UPDATE documents SET kind = @kind, change_token = @token, title = @title, language = @language, " +
                         "attributes = @attributes, seen_run = MAX(seen_run, @run) WHERE id = @id;", fields, _transaction);
-                    return (id, true);
+                    return (id, true, null);
+                }
+                // Same document text, only the chunker or analyzer version changed: a chunk with text an old chunk also had keeps that
+                // chunk's vectors (of every model), read into memory here because the old chunk and its embeddings are gone once the
+                // deletes below run. Matched one by one, oldest first, so text that repeats in the document does not share one vector.
+                Dictionary<string, Queue<List<CarriedVector>>>? carryable = null;
+                if (sameText && !forceReplace)
+                {
+                    carryable = new Dictionary<string, Queue<List<CarriedVector>>>(StringComparer.Ordinal);
+                    await using var old = Command(
+                        _connection, "SELECT c.id, c.text_hash, e.model, e.dimensions, e.vector FROM chunks c " +
+                        "LEFT JOIN embeddings e ON e.chunk_id = c.id WHERE c.document_id = @id ORDER BY c.id;", _transaction);
+                    old.Parameters.AddWithValue("@id", id);
+                    await using var reader = await old.ExecuteReaderAsync(cancellationToken);
+                    long? chunkId = null;
+                    List<CarriedVector> bundle = [];
+                    string textHash = "";
+                    while (await reader.ReadAsync(cancellationToken))
+                    {
+                        if (reader.GetInt64(0) != chunkId)
+                        {
+                            Keep();
+                            chunkId = reader.GetInt64(0);
+                            textHash = reader.GetString(1);
+                            bundle = [];
+                        }
+                        if (!reader.IsDBNull(2))
+                        {
+                            bundle.Add(new CarriedVector(reader.GetString(2), reader.GetInt32(3), (byte[])reader[4]));
+                        }
+                    }
+                    Keep();
+
+                    void Keep()
+                    {
+                        if (chunkId is not null)
+                        {
+                            (carryable.TryGetValue(textHash, out var bundles) ? bundles : carryable[textHash] = []).Enqueue(bundle);
+                        }
+                    }
                 }
                 const string oldChunks = "SELECT id FROM chunks WHERE document_id = @id";
                 await _connection.ExecuteAsync($"DELETE FROM embeddings WHERE chunk_id IN ({oldChunks});", fields, _transaction);
@@ -719,7 +769,7 @@ public sealed partial class SqliteIndexStore
                     "UPDATE documents SET kind = @kind, content_hash = @hash, change_token = @token, title = @title, " +
                     "language = @language, analyzer_fingerprint = @fingerprint, attributes = @attributes, chunk_count = @count, " +
                     "seen_run = MAX(seen_run, @run) WHERE id = @id;", fields, _transaction);
-                return (id, false);
+                return (id, false, carryable);
             }
             var newId = await _connection.ExecuteScalarAsync<long>(
                 "INSERT INTO documents(collection_id, source_id, doc_key, kind, content_hash, change_token, title, language, " +
@@ -728,7 +778,7 @@ public sealed partial class SqliteIndexStore
                 "SELECT last_insert_rowid();", fields, _transaction);
             // SQLite can give the id of a deleted document again. An engine that does not know facts left those of the old one behind.
             await _facts.DeleteDocumentAsync(newId);
-            return (newId, false);
+            return (newId, false, null);
         }
 
         private async Task<long> CurrentRunAsync(string collectionId, string source)
@@ -743,7 +793,7 @@ public sealed partial class SqliteIndexStore
             return run;
         }
 
-        private async Task InsertChunkAsync(long documentId, DocumentChunk chunk, CancellationToken cancellationToken)
+        private async Task InsertChunkAsync(long documentId, DocumentChunk chunk, List<CarriedVector>? carried, CancellationToken cancellationToken)
         {
             var p = _insertChunk.Parameters;
             p["@d"].Value = documentId;
@@ -756,6 +806,12 @@ public sealed partial class SqliteIndexStore
             p["@hp"].Value = chunk.HeadingPath is { } path ? JsonSerializer.Serialize(path, Json) : DBNull.Value;
             p["@p"].Value = chunk.Page is { } page ? page : DBNull.Value;
             var chunkId = Convert.ToInt64(await _insertChunk.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+            foreach (var carriedVector in carried ?? [])
+            {
+                await _connection.ExecuteAsync(
+                    "INSERT INTO embeddings(chunk_id, model, dimensions, vector) VALUES(@id, @model, @dim, @vector);",
+                    new { id = chunkId, model = carriedVector.Model, dim = carriedVector.Dimensions, vector = carriedVector.Vector }, _transaction);
+            }
             if (_insertFts is null)
             {
                 return;

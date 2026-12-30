@@ -528,6 +528,31 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
     }
 
     [Fact]
+    public async Task Same_text_with_another_fingerprint_keeps_the_vector_of_a_chunk_whose_own_text_is_unchanged()
+    {
+        var store = await OpenStoreAsync();
+        const string sameText = "fixed-content-hash-of-the-same-underlying-text";
+        await WriteAsync(store, Doc("a", ["one", "two"]) with { ContentHash = sameText });
+        await EmbedAllAsync(store);
+        var before = (await store.FindDocumentAsync(CollectionA, SourceA, "a", Ct))!;
+        var oneId = (await ChunksOfAsync(store, before.Id)).Single(c => c.Text == "one").Id;
+        var oneVector = (await store.ReadVectorsAsync(CollectionA, Model, null, 10, Ct)).Items.Single(v => v.ChunkId == oneId).Vector.ToArray();
+
+        // Rechunked by another analyzer version, from the same underlying text: "one" is still exactly one chunk, "two" is not.
+        await WriteAsync(store, Doc("a", ["one", "two, edited"], fingerprint: "analyzer-2") with { ContentHash = sameText });
+
+        var after = (await store.FindDocumentAsync(CollectionA, SourceA, "a", Ct))!;
+        var afterChunks = await ChunksOfAsync(store, after.Id);
+        Assert.Equal(["one", "two, edited"], afterChunks.Select(c => c.Text));
+        // Only the chunk with new text needs a vector; the one with "one" never does, not even once.
+        var pending = await store.GetPendingEmbeddingsPageAsync(CollectionA, Model, null, 10, Ct);
+        Assert.Equal(["two, edited"], pending.Items.Select(p => afterChunks.Single(c => c.Id == p.ChunkId).Text));
+        var newOneId = afterChunks.Single(c => c.Text == "one").Id;
+        var kept = Assert.Single((await store.ReadVectorsAsync(CollectionA, Model, null, 10, Ct)).Items, v => v.ChunkId == newOneId);
+        Assert.Equal(oneVector, kept.Vector.ToArray());
+    }
+
+    [Fact]
     public async Task Invalid_chunk_ordinals_reject_the_document()
     {
         var store = await OpenStoreAsync();
@@ -604,6 +629,7 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
         await store.DeleteCollectionAsync(CollectionA, Ct);
 
         Assert.Null(await store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA), Ct));
+        Assert.Null(await store.GetMetaAsync(IndexStoreBase.CollectionSourcesMetaKey(CollectionA), Ct));
         Assert.Null(await store.GetMetaAsync(IndexStoreBase.VectorSpaceMetaKeyPrefix + CollectionA, Ct));
         Assert.Null(await VectorSpaceGuard.ReadAsync(store, CollectionA, Ct));
         Assert.Equal(counters, await store.GetMetaAsync(countersKey, Ct));

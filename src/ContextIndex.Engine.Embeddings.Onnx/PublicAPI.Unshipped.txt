@@ -641,3 +641,37 @@ static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.ListComputeDevices
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.ApplyVectorPolicyAsync(ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord! stored, ContextIndex.Engine.Embeddings.IDeviceVectorPolicy? policy, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus!>!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Precision.get -> string?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Precision.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange
+ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.Bytes.get -> System.ReadOnlyMemory<byte>
+ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.Bytes.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.Deconstruct(out long Offset, out System.ReadOnlyMemory<byte> Bytes) -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.Equals(ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.Offset.get -> long
+ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.Offset.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.OnnxByteRange() -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.OnnxByteRange(long Offset, System.ReadOnlyMemory<byte> Bytes) -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection!
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Inputs, out System.Collections.Generic.IReadOnlyList<string!>! Outputs, out System.Collections.Generic.IReadOnlyList<string!>! Operators, out bool IsComplete) -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.Equals(ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.Inputs.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.Inputs.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.IsComplete.get -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.IsComplete.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.OnnxGraphInspection(System.Collections.Generic.IReadOnlyList<string!>! Inputs, System.Collections.Generic.IReadOnlyList<string!>! Outputs, System.Collections.Generic.IReadOnlyList<string!>! Operators, bool IsComplete) -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.Operators.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.Operators.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.Outputs.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.Outputs.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspector
+override ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.ToString() -> string!
+static ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.operator !=(ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange left, ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.operator ==(ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange left, ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.operator !=(ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection? left, ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection.operator ==(ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection? left, ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspector.Inspect(long length, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange>! ranges, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> ContextIndex.Engine.Embeddings.Onnx.OnnxGraphInspection!
+~override ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.Equals(object obj) -> bool
+~override ContextIndex.Engine.Embeddings.Onnx.OnnxByteRange.ToString() -> string

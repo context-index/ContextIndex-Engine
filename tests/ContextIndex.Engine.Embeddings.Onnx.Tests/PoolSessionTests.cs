@@ -244,6 +244,7 @@ public sealed class PoolSessionTests : PoolTestBase
     [Theory]
     [InlineData(EmbeddingDeviceLoss.Fail)]
     [InlineData(EmbeddingDeviceLoss.UseNextDevice)]
+    [InlineData(EmbeddingDeviceLoss.UseCpuAtOnce)]
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_lost_device_leaves_the_pool_and_frees_its_session(EmbeddingDeviceLoss loss)
     {

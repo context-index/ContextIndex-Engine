@@ -38,6 +38,26 @@ public sealed class AdoptionAndPartialTests : ModelFixture
     }
 
     [Fact]
+    public async Task A_changed_file_is_still_noticed_by_its_USN_when_the_recorded_identity_was_made_to_match()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The USN journal check only exists on Windows (NTFS).");
+        var installer = await OpenAsync(Options() with { VerifyContentOnOpen = false });
+        await InstallAsync(installer);
+        var file = Path.Combine(Installed, "model.onnx");
+        // The first open after this check exists establishes the USN it has seen for the file on this host.
+        (await installer.OpenModelAsync(Id, Ct))!.Dispose();
+
+        File.WriteAllBytes(file, new byte[Weights.Length]);
+        var path = Path.Combine(Installed, "model.json");
+        var record = JsonNode.Parse(File.ReadAllText(path))!;
+        // The identity alone would call this file unchanged, as the test above shows; only its USN still tells the files apart.
+        record["verified"]!["model.onnx"] = FileIdentity.Of(file);
+        File.WriteAllText(path, record.ToJsonString());
+
+        await Assert.ThrowsAsync<ModelException>(async () => await installer.OpenModelAsync(Id, Ct));
+    }
+
+    [Fact]
     public async Task A_model_without_recorded_identities_is_read_once_and_then_remembered()
     {
         var installer = await OpenAsync(Options() with { VerifyContentOnOpen = false });
