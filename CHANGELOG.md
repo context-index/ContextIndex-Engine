@@ -18,6 +18,9 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   the processor answers it freely, the card is given its exact tokens back and scored by teacher forcing (its own prediction at each
   position, never sampled onward), and `LlamaCppSelfTestResult` carries the measured match rate and both tokens-per-second rates, with
   `IsWrong` and `IsSlower` as a self-evident reading of them; the host decides what to do with the numbers.
+- Chat.LlamaCpp: `LlamaCppNativeLibrary.StartProcessorBuild()` now reports the build for the processor as started on macOS too, where the only
+  build has Metal compiled in and so always says it can offload to a graphics processor. It previously answered `false` there even when it was
+  the one that decided the build of the process.
 - Chat.LlamaCpp: `LlamaCppModelOptions.MaxGpuMemoryBytes` is public, so a model opened directly (without `LlamaCppModelPool`) can also be limited
   to a share of the GPU's memory and have `LlamaCppModelStatus.Warning` say `ChatGpuLimited` when fewer layers than asked for fit.
 - Embeddings.Onnx: the very first device tried, when there is nothing stored, imported or lost to compare it with, is still refused with the
