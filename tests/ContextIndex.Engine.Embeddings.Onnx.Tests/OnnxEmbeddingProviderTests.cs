@@ -458,6 +458,23 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
         Assert.Null(OnnxEmbeddingModels.Find("unknown"));
     }
 
+    /// <summary>The catalog's own Precision must stay the one the real file has, for every built-in model whose folder is given.</summary>
+    [Theory]
+    [InlineData("multilingual-e5-small")]
+    [InlineData("multilingual-e5-small-fp16")]
+    [InlineData("embeddinggemma-300m")]
+    [InlineData("embeddinggemma-300m-fp32")]
+    public async Task The_built_in_precision_is_that_of_the_real_file(string id)
+    {
+        var models = Environment.GetEnvironmentVariable("CONTEXTINDEX_TEST_MODELS_ROOT");
+        Assert.SkipWhen(models is null, "Set CONTEXTINDEX_TEST_MODELS_ROOT to a folder with the built-in models.");
+        var folder = Path.Combine(models, id);
+        Assert.SkipUnless(Directory.Exists(folder), $"{folder} is missing.");
+        var model = OnnxEmbeddingModels.Find(id)!;
+        var reading = await EmbeddingModelReader.ReadAsync(folder, model.Id, model.Revision, cancellationToken: Ct);
+        Assert.Equal(model.Precision, reading.Model!.Precision);
+    }
+
     /// <summary>The real model, when a folder with it is given; the check of the whole path with a real tokenizer.</summary>
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]

@@ -46,6 +46,14 @@ public sealed record OnnxEmbeddingModel
     /// <summary>The name of the model file in the folder of the model.</summary>
     public string ModelFile { get; init; } = "model.onnx";
 
+    /// <summary>
+    /// The numeric precision of the graph's weights (<see cref="OnnxGraphFile.Precision"/>): <c>int8</c> or another block size for a
+    /// quantized graph, otherwise its floating-point type, for example <c>fp32</c> or <c>fp16</c>. Null: not known (a definition from
+    /// before this member existed; <see cref="EmbeddingModelReader"/> sets it when it reads the file). A host that picks a device by the
+    /// precision of the graph can read this instead of opening the file first.
+    /// </summary>
+    public string? Precision { get; init; }
+
     /// <summary>The name of the tokenizer file (Hugging Face <c>tokenizer.json</c>) in the folder of the model.</summary>
     public string TokenizerFile { get; init; } = "tokenizer.json";
 
@@ -137,10 +145,10 @@ public static class OnnxEmbeddingModels
     /// <summary>All models, the small default model first.</summary>
     public static IReadOnlyList<OnnxEmbeddingModel> All { get; } =
     [
-        E5("multilingual-e5-small"),
-        E5("multilingual-e5-small-fp16"),
-        Gemma("embeddinggemma-300m"),
-        Gemma("embeddinggemma-300m-fp32"),
+        E5("multilingual-e5-small", "int8"),
+        E5("multilingual-e5-small-fp16", "float16"),
+        Gemma("embeddinggemma-300m", "int4"),
+        Gemma("embeddinggemma-300m-fp32", "float32"),
         new()
         {
             Id = "qwen3-embedding-0.6b",
@@ -174,7 +182,7 @@ public static class OnnxEmbeddingModels
     /// <summary>The model with this id, or null.</summary>
     public static OnnxEmbeddingModel? Find(string id) => All.FirstOrDefault(model => model.Id == id);
 
-    private static OnnxEmbeddingModel E5(string id) => new()
+    private static OnnxEmbeddingModel E5(string id, string? precision = null) => new()
     {
         Id = id,
         Revision = E5Revision,
@@ -182,9 +190,10 @@ public static class OnnxEmbeddingModels
         Pooling = EmbeddingPooling.Mean,
         QueryPrefix = "query: ",
         PassagePrefix = "passage: ",
+        Precision = precision,
     };
 
-    private static OnnxEmbeddingModel Gemma(string id) => new()
+    private static OnnxEmbeddingModel Gemma(string id, string? precision = null) => new()
     {
         Id = id,
         Revision = GemmaRevision,
@@ -194,6 +203,7 @@ public static class OnnxEmbeddingModels
         QueryPrefix = "task: search result | query: ",
         PassagePrefix = "title: none | text: ",
         ShorterDimensions = [512, 256, 128],
+        Precision = precision,
     };
 }
 

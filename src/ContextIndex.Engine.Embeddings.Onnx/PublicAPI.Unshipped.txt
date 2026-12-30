@@ -639,3 +639,5 @@ static ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.OpenCountedAsync
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingProvider.CheckGpuMemoryAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.GpuMemoryCheck!>!>!
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.ListComputeDevices() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDevice!>!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.ApplyVectorPolicyAsync(ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord! stored, ContextIndex.Engine.Embeddings.IDeviceVectorPolicy? policy, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus!>!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Precision.get -> string?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Precision.init -> void

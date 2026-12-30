@@ -49,7 +49,7 @@ public sealed class EmbeddingModelReaderTests : IDisposable
             new OnnxEmbeddingModel
             {
                 Id = "own", Revision = "r1", ModelDimensions = 4, Pooling = EmbeddingPooling.Mean, MaxInputTokens = 256, QueryPrefix = "query: ",
-                PassagePrefix = "passage: ",
+                PassagePrefix = "passage: ", Precision = "float32",
             },
             reading.Model);
         Assert.All(reading.Findings, finding => Assert.Equal(Read, finding.Level));
@@ -70,7 +70,9 @@ public sealed class EmbeddingModelReaderTests : IDisposable
     {
         _files.DeleteSettings();
         var reading = await _files.ReadAsync();
-        Assert.Equal(new OnnxEmbeddingModel { Id = "own", Revision = "r1", ModelDimensions = 4, Pooling = EmbeddingPooling.Mean }, reading.Model);
+        Assert.Equal(
+            new OnnxEmbeddingModel { Id = "own", Revision = "r1", ModelDimensions = 4, Pooling = EmbeddingPooling.Mean, Precision = "float32" },
+            reading.Model);
         Assert.Equal(
             [
                 (EmbeddingModelAspect.Pooling, "Mean"), (EmbeddingModelAspect.TokenLimit, "512"), (EmbeddingModelAspect.Prefixes, "none"),
@@ -222,7 +224,8 @@ public sealed class EmbeddingModelReaderTests : IDisposable
         Assert.Equal(
             new OnnxEmbeddingModel
             {
-                Id = "own", Revision = "r1", ModelDimensions = 12, Pooling = EmbeddingPooling.LastToken, MaxInputTokens = 64, PassagePrefix = "p", SpaceVariant = "gpu",
+                Id = "own", Revision = "r1", ModelDimensions = 12, Pooling = EmbeddingPooling.LastToken, MaxInputTokens = 64, PassagePrefix = "p",
+                SpaceVariant = "gpu", Precision = "float32",
             },
             model);
         // Said by the application, so nothing is assumed.
@@ -396,9 +399,13 @@ public sealed class EmbeddingModelReaderTests : IDisposable
     public async Task The_precision_is_that_of_most_weights(int type, string expected)
     {
         _files.Graph(OnnxBytes.Weights("large", type, 1000, 1000), OnnxBytes.Weights("small", 16, 10), OnnxBytes.Weights("number", 7));
-        Assert.Equal(expected, Finding(await _files.ReadAsync(), EmbeddingModelAspect.Precision).Value);
+        var reading = await _files.ReadAsync();
+        Assert.Equal(expected, Finding(reading, EmbeddingModelAspect.Precision).Value);
+        Assert.Equal(expected, reading.Model!.Precision);
         _files.Graph(OnnxBytes.Weights("large", type, 1000), OnnxBytes.Node("MatMulNBits", "com.microsoft", [.. OnnxBytes.Text(1, "bits"), .. OnnxBytes.Number(3, 8)]));
-        Assert.Equal("int8", Finding(await _files.ReadAsync(), EmbeddingModelAspect.Precision).Value);
+        var again = await _files.ReadAsync();
+        Assert.Equal("int8", Finding(again, EmbeddingModelAspect.Precision).Value);
+        Assert.Equal("int8", again.Model!.Precision);
     }
 
     [Theory]
