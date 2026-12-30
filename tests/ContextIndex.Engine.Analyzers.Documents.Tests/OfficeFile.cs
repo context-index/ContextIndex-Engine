@@ -68,6 +68,12 @@ internal sealed class OfficeFile
             """)
         .Part("word/document.xml", $"<w:document {W} xmlns:mc=\"mc\"><w:body>{body}</w:body></w:document>");
 
+    /// <summary>A Word file with no styles part: the paragraphs below must use Word's own built-in style ids directly, for example
+    /// <c>Heading1</c> or <c>Title</c>, since there is nothing to translate them through.</summary>
+    public static OfficeFile WordWithoutStyles(string body) => new OfficeFile()
+        .Relationships("_rels/.rels", ("r1", "officeDocument", "word/document.xml"), ("r2", "metadata/core-properties", "docProps/core.xml"))
+        .Part("word/document.xml", $"<w:document {W} xmlns:mc=\"mc\"><w:body>{body}</w:body></w:document>");
+
     public static string Paragraph(string text, string? style = null) =>
         $"<w:p>{(style is null ? "" : $"<w:pPr><w:pStyle w:val=\"{style}\"/></w:pPr>")}<w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r></w:p>";
 
