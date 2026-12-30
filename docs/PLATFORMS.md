@@ -107,8 +107,9 @@ if (LlamaCppGpus.ListInstalled().Count > 0)            // asks the system, loads
 }
 ```
 
-- There is no method that only starts: `LlamaCppGpus.List()` is the start. With only the CPU backend it loads that and returns an empty list.
-  It throws `ChatRuntimeMissing` when no library can be loaded.
+- `LlamaCppGpus.List()` both starts the library and asks it for the cards; `LlamaCppNativeLibrary.StartProcessorBuild()` and `StartGpuBuild(guard)`
+  only start it, without asking. With only the CPU backend any of them loads that and `List()` returns an empty list. They throw
+  `ChatRuntimeMissing` when no library can be loaded.
 - A first model with `GpuLayers = 0` loads without the graphics builds, and nothing in the process gets one afterwards.
 - No test in CI checks that a `List()` which is the first call picks a Vulkan or CUDA build: no build of those is installed there.
 - On macOS `ListInstalled()` is empty, and Metal is part of the processor build: call `List()` there without asking first.
