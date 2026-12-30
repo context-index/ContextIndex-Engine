@@ -339,6 +339,43 @@ public abstract class PagedSourceTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task A_resumed_run_falls_back_to_a_full_listing_when_an_earlier_resume_of_the_same_run_had_a_problem()
+    {
+        var store = CreateStore();
+        if (store.Capabilities.Sweep != CapabilityLevel.Native)
+        {
+            // Only a native sweep has a run to continue across resumes at all; without one only a full listing can ever tell what is gone.
+            return;
+        }
+        _connector.With("a b", "x/1 x/2", "e f");
+        var pipeline = await PipelineAsync(store);
+        Completed(await RunAsync(pipeline));
+
+        // The second page cannot be read this time; the run goes on and commits it with an unread part, but it is itself interrupted
+        // before it reaches the last page.
+        _connector.Shape = (index, page) => index == 1
+            ? new SourcePage([], page.NextCursor) { UnreadParts = [new UnreadSourcePart("x/", Unreadable)] }
+            : page;
+        FailAtPage(2);
+        Assert.Equal(IndexRunState.Failed, (await RunAsync(pipeline, new IndexRunOptions { RemoveMissingAfterResume = true })).Run.State);
+
+        // The source is healthy again on this resume, and nothing is actually missing. This resume does not revisit the page that had
+        // the unread part -- it goes on after it -- so a resume that trusted its own, problem-free view of what it does see would delete
+        // "x/1" and "x/2": neither this resume nor the interrupted one before it ever marked them seen.
+        _connector.Shape = null;
+        _connector.BeforePage = null;
+        _connector.With("a b", "x/1 x/2", "e f");
+        _connector.Clear();
+        var resumed = Completed(await RunAsync(pipeline, new IndexRunOptions { RemoveMissingAfterResume = true }));
+        Assert.True(resumed.ResumedAtCursor);
+        // Unable to trust the continued sweep after an earlier page's unread part, a full listing follows instead of deleting by what
+        // this resume alone did not see.
+        Assert.Equal(["at:2", null, "at:1", "at:2"], _connector.Cursors);
+        Assert.Equal(0, resumed.Documents.Removed);
+        Assert.Equal("a b e f x/1 x/2", await KeysAsync(store));
+    }
+
+    [Fact]
     public async Task A_run_cancelled_inside_a_page_asks_for_that_page_again()
     {
         _connector.With("a b", "c d e");

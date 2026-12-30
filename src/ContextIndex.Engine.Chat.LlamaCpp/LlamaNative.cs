@@ -23,6 +23,7 @@ internal static partial class LlamaNative
     internal static readonly Lock Setup = new();
     private static bool _loaded;
     private static bool _configured;
+    private static bool _loadedProcessorOnly;
 
     // llama.cpp reports why a load failed only in its log, on the thread that asked for the load.
     [ThreadStatic]
@@ -88,6 +89,7 @@ internal static partial class LlamaNative
                     throw LlamaCppNativeLibrary.TooLate();
                 }
                 _ = NativeApi.llama_max_devices();
+                _loadedProcessorOnly = !gpu && LlamaCppNativeLibrary.Library is null;
                 _loaded = true;
             }
             catch (Exception exception) when (exception is not ChatFailureException)
@@ -103,6 +105,19 @@ internal static partial class LlamaNative
         lock (Setup)
         {
             return _loaded;
+        }
+    }
+
+    /// <summary>
+    /// Whether the call to <see cref="EnsureLoaded"/> that decided the build of this process asked for the processor, with no library named by
+    /// <see cref="LlamaCppNativeLibrary.UseLibrary"/>. On macOS that build has Metal compiled in too, like every other: <c>llama_supports_gpu_offload</c>
+    /// cannot tell it apart from one started for graphics processors, so <see cref="LlamaCppNativeLibrary.StartProcessorBuild"/> asks this instead.
+    /// </summary>
+    public static bool LoadedProcessorOnly()
+    {
+        lock (Setup)
+        {
+            return _loaded && _loadedProcessorOnly;
         }
     }
 

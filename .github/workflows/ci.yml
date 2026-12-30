@@ -9,7 +9,7 @@ on:
   push:
     branches: [main, "maintainer/**"]
   pull_request:
-    branches: [main]
+    branches: [main, integration/engine-beta9]
   workflow_dispatch:
 
 permissions:

@@ -402,7 +402,10 @@ public sealed class IndexPipeline
         var checkpoint = await RunCheckpoint.ReadAsync(_store, collectionId, source.Id, cancellationToken);
         var hasCheckpoint = checkpoint is not null;
         var resumes = checkpoint?.Cursor is not null && !run.ListsFromFirstPage
-            && checkpoint == work with { Cursor = checkpoint.Cursor, Documents = checkpoint.Documents, SweepRunId = checkpoint.SweepRunId }
+            && checkpoint == work with
+            {
+                Cursor = checkpoint.Cursor, Documents = checkpoint.Documents, SweepRunId = checkpoint.SweepRunId, HadProblems = checkpoint.HadProblems,
+            }
             // The pages before the cursor are not read again. Somebody may have deleted their documents since.
             && (await _store.GetDocumentStatesAsync(collectionId, source.Id, cancellationToken)).Count >= checkpoint.Documents;
         try
@@ -413,9 +416,11 @@ public sealed class IndexPipeline
             var before = context.Counts;
             var documentsBefore = resumes ? checkpoint!.Documents : 0;
             // What the interrupted run already marked seen in the store's own sweep still counts: the pages before the cursor need not be
-            // listed again just to find out whether they are still offered.
+            // listed again just to find out whether they are still offered. Unless one of them, in this resume or an earlier one, had a
+            // problem or an unread part: nobody has looked at it again since, so the sweep cannot tell whether it still offers what it did
+            // then, the same as when the sweep run is no longer the latest.
             var continuesSweep = resumes && run.RemoveMissingAfterResume && checkpoint!.SweepRunId is { } sweepRunId
-                && _store.Capabilities.Sweep == CapabilityLevel.Native
+                && _store.Capabilities.Sweep == CapabilityLevel.Native && !checkpoint.HadProblems
                 ? sweepRunId
                 : (long?)null;
 
@@ -454,6 +459,9 @@ public sealed class IndexPipeline
                                 Cursor = next,
                                 Documents = documentsBefore + done.Skipped + done.Unchanged + done.RevisionsUpdated + done.Reindexed,
                                 SweepRunId = _store.Capabilities.Sweep == CapabilityLevel.Native ? done.SweepRunId : null,
+                                // Stays true once set, also once the sweep itself is given up on: a later resume must still not trust a
+                                // sweep it might go on to continue from a checkpoint written after this one.
+                                HadProblems = (resumes && checkpoint!.HadProblems) || listing.Problems.Count > 0 || listing.UnreadParts.Count > 0,
                             }).WriteAsync(_store, collectionId, source.Id, token);
                             hasCheckpoint = true;
                         }

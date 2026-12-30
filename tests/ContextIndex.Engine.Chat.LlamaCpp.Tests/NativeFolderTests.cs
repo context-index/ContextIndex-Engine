@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
@@ -87,6 +88,9 @@ public sealed class NativeFolderTests : IDisposable
     [Fact]
     public async Task The_build_for_the_processor_can_be_started_by_name_and_a_build_without_a_card_says_so()
     {
+        Assert.SkipWhen(
+            OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64,
+            "On Apple Silicon every build has Metal, a usable graphics processor: there is no build without a card.");
         CopyPack();
         Assert.Equal(
             [Ok, "processor True", Ok, "card False", Ok, Ok],
