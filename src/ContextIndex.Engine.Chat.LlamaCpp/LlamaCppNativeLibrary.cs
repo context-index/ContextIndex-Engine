@@ -296,9 +296,12 @@ public static class LlamaCppNativeLibrary
 
     /// <summary>
     /// The build for graphics processors this process has loaded; null: none was loaded yet, or the one for the processor. Always null on macOS,
-    /// where the only build has Metal.
+    /// where the only build has Metal. Tell the two apart with <see cref="IsStarted"/>.
     /// </summary>
     public static LlamaCppBuild? LoadedGpuBuild => LlamaNative.LoadedGpuBuild();
+
+    /// <summary>Whether llama.cpp has loaded a build in this process, the processor's or one for graphics processors.</summary>
+    public static bool IsStarted => LlamaNative.HasLoaded();
 
     /// <summary>What the application chose, or null when it did not ask to choose. Called under <see cref="LlamaNative.Setup"/>.</summary>
     internal static IReadOnlyList<LlamaCppBuild>? ChosenGpuBuilds() => _choose is { } choose ? Checked(choose(GpuBuilds())) : null;

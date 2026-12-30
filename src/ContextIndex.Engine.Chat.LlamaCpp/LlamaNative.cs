@@ -16,6 +16,7 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 internal static partial class LlamaNative
 {
     private const string WaitPolicy = "OMP_WAIT_POLICY";
+    private const string VulkanDisableF16 = "GGML_VK_DISABLE_F16";
 
     internal static readonly Lock Setup = new();
     private static bool _loaded;
@@ -42,7 +43,8 @@ internal static partial class LlamaNative
     /// The processor has a limit of its computing time. OpenMP reads only when it is loaded whether its threads sleep or go on running while they wait.
     /// Other systems than Windows would not see a variable that is set here.
     /// </param>
-    public static void EnsureLoaded(bool gpu, bool configure, bool processorRests = false)
+    /// <param name="disableVulkanF16">See <see cref="LlamaCppModelOptions.DisableVulkanF16"/>.</param>
+    public static void EnsureLoaded(bool gpu, bool configure, bool processorRests = false, bool disableVulkanF16 = false)
     {
         lock (Setup)
         {
@@ -61,6 +63,10 @@ internal static partial class LlamaNative
                     if (processorRests && OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable(WaitPolicy) is null)
                     {
                         Environment.SetEnvironmentVariable(WaitPolicy, "PASSIVE");
+                    }
+                    if (gpu && disableVulkanF16 && Environment.GetEnvironmentVariable(VulkanDisableF16) is null)
+                    {
+                        Environment.SetEnvironmentVariable(VulkanDisableF16, "1");
                     }
                     var config = NativeLibraryConfig.All.WithLogCallback(Log).WithCuda(gpu).WithVulkan(gpu).WithAutoFallback(named is null)
                         .WithSearchDirectories(LlamaCppNativeLibrary.Folders);
@@ -86,6 +92,15 @@ internal static partial class LlamaNative
             {
                 throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatRuntimeMissing), exception);
             }
+        }
+    }
+
+    /// <summary>Whether <see cref="EnsureLoaded"/> has loaded llama.cpp in this process, with any build.</summary>
+    public static bool HasLoaded()
+    {
+        lock (Setup)
+        {
+            return _loaded;
         }
     }
 

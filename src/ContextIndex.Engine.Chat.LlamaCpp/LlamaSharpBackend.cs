@@ -86,7 +86,8 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         // Before llama.cpp sees the file: some damage makes it end the process instead of reporting a failure.
         LlamaNative.Run(() => GgufHeader.Check(options.ModelPath), EngineMessageCodes.ChatModelLoadFailed, cancellationToken);
         LlamaNative.EnsureLoaded(
-            options.GpuLayers > 0, options.ConfigureNativeLibrary, options.Budget.GetLimits(WorkKind.Chat).MaxCpuTimePercent is < 100);
+            options.GpuLayers > 0, options.ConfigureNativeLibrary, options.Budget.GetLimits(WorkKind.Chat).MaxCpuTimePercent is < 100,
+            options.DisableVulkanF16);
         var usesGpu = target is { IsGpu: true };
         var device = target is { Gpu: { } gpu }
             ? LlamaNative.Run(() => LlamaCppGpus.DeviceName(gpu.Id, options.ConfigureNativeLibrary), EngineMessageCodes.ChatModelLoadFailed, cancellationToken)
