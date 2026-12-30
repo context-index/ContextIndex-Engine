@@ -502,6 +502,11 @@ internal sealed class OnnxEmbeddingPool : IEmbeddingPool
             _members.Add(new OnnxPoolExecutor(this, model, use));
             _reference ??= reference;
             _wasReported = true;
+            // Settles here, under the same lock, whether this was the last device this round could still bring in: SetOpen would
+            // work it out too, but only once the supervisor loop gets back to it, which races the waiter that _first.TrySetResult
+            // below unblocks (its continuation runs on the thread pool, asynchronously, so it can get there first). A waiter that
+            // reads _isOpening before the loop catches up would see it still true and wrongly think more could still join.
+            _isOpening = _isOpening && HasMoreToTry();
             Signal();
         }
         foreach (var member in standIns)
@@ -510,6 +515,10 @@ internal sealed class OnnxEmbeddingPool : IEmbeddingPool
         }
         _first.TrySetResult();
     }
+
+    /// <summary>A device of <see cref="_uses"/> that is not a member yet and was not refused could still join this round. Call under the lock.</summary>
+    private bool HasMoreToTry() =>
+        Array.Exists(_uses, use => use.Module is not null && !IsRefused(use.Use.DeviceId) && !_members.Exists(member => member.DeviceId == use.Use.DeviceId));
 
     private void Tried(IReadOnlyList<EmbeddingDeviceStatus> statuses)
     {
