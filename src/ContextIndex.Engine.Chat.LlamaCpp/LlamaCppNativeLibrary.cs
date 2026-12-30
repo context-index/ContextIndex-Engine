@@ -264,13 +264,14 @@ public static class LlamaCppNativeLibrary
     /// </summary>
     /// <returns>
     /// Whether the library of this process has no graphics processors. False: it was loaded with them before, or it is one of those above; models
-    /// with <see cref="LlamaCppModelOptions.GpuLayers"/> 0 still run on the processor.
+    /// with <see cref="LlamaCppModelOptions.GpuLayers"/> 0 still run on the processor. True on macOS when this call (or an earlier one) is what
+    /// decided the build, even though the only build there has Metal compiled in too.
     /// </returns>
     /// <exception cref="ChatFailureException"><see cref="EngineMessageCodes.ChatRuntimeMissing"/>.</exception>
     public static bool StartProcessorBuild()
     {
         LlamaNative.EnsureLoaded(gpu: false, configure: true);
-        return !NativeApi.llama_supports_gpu_offload();
+        return !NativeApi.llama_supports_gpu_offload() || (OperatingSystem.IsMacOS() && LlamaNative.LoadedProcessorOnly());
     }
 
     /// <summary>
