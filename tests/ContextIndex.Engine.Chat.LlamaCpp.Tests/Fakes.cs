@@ -24,6 +24,22 @@ internal sealed class FakeBackend : ILlamaBackend
     /// <summary>The answers of the next generations; when it is empty, <see cref="Answer"/>.</summary>
     public Queue<IReadOnlyList<string>> Rounds { get; set; } = new();
 
+    /// <summary>The tokens of the processor's free self-test answer (<see cref="ILlamaSelfTestRun.Next"/>), in order.</summary>
+    public IReadOnlyList<SelfTestToken> SelfTestAnswer { get; set; } =
+        [new(1, "two"), new(2, "four"), new(3, "six"), new(4, "eight"), new(5, "ten")];
+
+    /// <summary>
+    /// What a card's self-test predicts for a forced token, by its 0-based position (<see cref="ILlamaSelfTestRun.Force"/>); default: the
+    /// forced token itself, a full match.
+    /// </summary>
+    public Func<int, SelfTestToken, SelfTestToken?> SelfTestPredict { get; set; } = (_, forced) => forced;
+
+    /// <summary>Runs before every token of a self-test, free or forced.</summary>
+    public Action<LlamaTarget> OnSelfTestToken { get; set; } = _ => { };
+
+    /// <summary>The threads of every self-test run that was started.</summary>
+    public List<int> SelfTestThreads { get; } = [];
+
     public string? ChatTemplate { get; set; }
 
     public int TrainedContextTokens { get; set; }
@@ -215,6 +231,12 @@ internal sealed class FakeBackend : ILlamaBackend
             return new Generation(backend, target, backend.Rounds.Count > 0 ? backend.Rounds.Dequeue() : backend.Answer);
         }
 
+        public ILlamaSelfTestRun StartSelfTest(string prompt, int threads)
+        {
+            backend.SelfTestThreads.Add(threads);
+            return new SelfTestRun(backend, target);
+        }
+
         public void Dispose()
         {
             if (_projector)
@@ -264,6 +286,29 @@ internal sealed class FakeBackend : ILlamaBackend
         public void Constrain(string? grammar) => backend.Constraints.Add(grammar);
 
         public void Dispose() => Interlocked.Decrement(ref backend._liveGenerations);
+    }
+
+    private sealed class SelfTestRun(FakeBackend backend, LlamaTarget target) : ILlamaSelfTestRun
+    {
+        private int _position;
+
+        public SelfTestToken? Next(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            backend.OnSelfTestToken(target);
+            return _position < backend.SelfTestAnswer.Count ? backend.SelfTestAnswer[_position++] : null;
+        }
+
+        public SelfTestToken? Force(SelfTestToken forced, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            backend.OnSelfTestToken(target);
+            return backend.SelfTestPredict(_position++, forced);
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }
 

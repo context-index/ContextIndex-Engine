@@ -10,6 +10,14 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 
 ## Unreleased
 
+- Models: `ModelInstaller.VerifyAsync` reports `ModelVerification.State` (`Valid`, `Invalid` or `Unknown`): a projector file in the folder
+  that nothing pins with a checksum (no manifest, no record) now gives `Unknown` instead of `Valid`, and lists the file in
+  `ModelVerification.UnpinnedFiles`. A catalog model's files are always compared with the catalog's own manifest, never with a record (of
+  another application sharing the folder, or an earlier catalog revision).
+- Chat.LlamaCpp: `LlamaCppChatModel.SelfTestAsync` compares a graphics processor with the processor on a short, fixed prompt at temperature 0:
+  the processor answers it freely, the card is given its exact tokens back and scored by teacher forcing (its own prediction at each
+  position, never sampled onward), and `LlamaCppSelfTestResult` carries the measured match rate and both tokens-per-second rates, with
+  `IsWrong` and `IsSlower` as a self-evident reading of them; the host decides what to do with the numbers.
 - Chat.LlamaCpp: `LlamaCppModelOptions.MaxGpuMemoryBytes` is public, so a model opened directly (without `LlamaCppModelPool`) can also be limited
   to a share of the GPU's memory and have `LlamaCppModelStatus.Warning` say `ChatGpuLimited` when fewer layers than asked for fit.
 - Embeddings.Onnx: the very first device tried, when there is nothing stored, imported or lost to compare it with, is still refused with the

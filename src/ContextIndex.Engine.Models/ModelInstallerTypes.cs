@@ -215,14 +215,42 @@ public sealed record VerifiedModelFile(string Path, string ExpectedSha256, strin
     public bool IsValid => SizeBytes == ExpectedSizeBytes && string.Equals(ActualSha256, ExpectedSha256, StringComparison.OrdinalIgnoreCase);
 }
 
+/// <summary>Whether <see cref="ModelInstaller.VerifyAsync"/> found the model to be trustworthy.</summary>
+public enum ModelVerificationState
+{
+    /// <summary>Every file of the manifest is there with its size and checksum, and nothing else in the folder is unpinned.</summary>
+    Valid,
+
+    /// <summary>A file of the manifest is missing, or its size or checksum does not match.</summary>
+    Invalid,
+
+    /// <summary>
+    /// Every file of the manifest matches, but the folder also has a file that nothing pins (<see cref="ModelVerification.UnpinnedFiles"/>):
+    /// no checksum in the manifest or the record says what it should be, so a host that loads it cannot be told it is the right one.
+    /// </summary>
+    Unknown,
+}
+
 /// <summary>What <see cref="ModelInstaller.VerifyAsync"/> found.</summary>
-/// <param name="Model">The manifest the files were compared with.</param>
+/// <param name="Model">The manifest the files were compared with: the catalog's, when the id is one of its models, never a record's.</param>
 /// <param name="Folder">The folder that was read.</param>
 /// <param name="Files">Every file of the manifest.</param>
 public sealed record ModelVerification(ModelManifest Model, string Folder, IReadOnlyList<VerifiedModelFile> Files)
 {
-    /// <summary>Every file is there with its size and checksum.</summary>
-    public bool IsValid => Files.All(file => file.IsValid);
+    /// <summary>
+    /// Files in the folder that a host loads beside the model but that <see cref="Model"/> does not pin, for example a projector dropped
+    /// in by hand without a manifest of its own; relative with <c>/</c>, as <see cref="VerifiedModelFile.Path"/>. They were not read.
+    /// </summary>
+    public IReadOnlyList<string> UnpinnedFiles { get; init; } = [];
+
+    /// <summary>Whether the model can be used as is, needs a repair, or cannot be judged because of <see cref="UnpinnedFiles"/>.</summary>
+    public ModelVerificationState State =>
+        !Files.All(file => file.IsValid) ? ModelVerificationState.Invalid
+        : UnpinnedFiles.Count > 0 ? ModelVerificationState.Unknown
+        : ModelVerificationState.Valid;
+
+    /// <summary>Every file is there with its size and checksum, and nothing is unpinned.</summary>
+    public bool IsValid => State == ModelVerificationState.Valid;
 }
 
 /// <summary>What a file is (<see cref="ModelInstaller.IdentifyFileAsync"/>).</summary>

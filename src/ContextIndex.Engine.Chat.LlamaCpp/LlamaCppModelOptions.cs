@@ -350,3 +350,31 @@ public sealed record LlamaCppModelStatus(bool IsLoaded, bool UsesGpu, TimeSpan L
     /// </summary>
     public int? MaxCpuTimePercent { get; init; }
 }
+
+/// <summary>
+/// What <see cref="LlamaCppChatModel.SelfTestAsync"/> measured, comparing a graphics processor with the processor. These are the raw
+/// numbers, not a verdict: the derived properties are the self-evident reading of them, but what counts as acceptable for an application is
+/// its own decision.
+/// </summary>
+/// <param name="Gpu">The graphics processor that was tested.</param>
+/// <param name="MatchRate">
+/// The share of positions, from 0 to 1, where the card's own prediction (teacher forcing, read only, never sampled onward) was the token the
+/// processor had chosen there. 0, not undefined, when the processor generated no token at all (<see cref="TokensCompared"/> 0).
+/// </param>
+/// <param name="ProcessorTokensPerSecond">How many tokens a second the processor generated its own answer with.</param>
+/// <param name="GpuTokensPerSecond">How many tokens a second the card scored the processor's tokens with.</param>
+public sealed record LlamaCppSelfTestResult(GpuAdapter Gpu, double MatchRate, double ProcessorTokensPerSecond, double GpuTokensPerSecond)
+{
+    /// <summary>The tokens <see cref="MatchRate"/> was measured over; 0 only when the processor generated no token at all.</summary>
+    public int TokensCompared { get; init; }
+
+    /// <summary>
+    /// True when any of the numbers is not finite (the load or the run came back with nothing to measure) or <see cref="MatchRate"/> is below
+    /// 0.95.
+    /// </summary>
+    public bool IsWrong =>
+        !double.IsFinite(MatchRate) || !double.IsFinite(ProcessorTokensPerSecond) || !double.IsFinite(GpuTokensPerSecond) || MatchRate < 0.95;
+
+    /// <summary>The card generated more slowly than the processor.</summary>
+    public bool IsSlower => GpuTokensPerSecond < ProcessorTokensPerSecond;
+}
