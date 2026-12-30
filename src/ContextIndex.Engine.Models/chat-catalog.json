@@ -110,12 +110,12 @@
     "id": "gemma-3-4b-it-q4km",
     "displayName": "Gemma 3 4B IT (Q4_K_M)",
     "texts": {
-      "en": { "description": "Google's 4B instruction model: reads images as well as text (needs its projector file); good general-purpose choice on CPUs with 16 GB RAM.", "notes": "Does not think before it answers.", "languages": "140 languages (incl. English and German)" },
-      "ar": { "description": "نموذج التعليمات من غوغل بحجم 4B: يقرأ الصور إلى جانب النصوص (يحتاج ملف العارض الخاص به)؛ خيار عام جيد على معالجات بذاكرة 16 غيغابايت.", "notes": "لا يستدل قبل الإجابة.", "languages": "140 لغة (منها الإنجليزية والألمانية)" },
-      "de": { "description": "Googles 4B-Anweisungsmodell: liest Bilder ebenso wie Text (benötigt seine Projektor-Datei); eine gute Allzweckwahl auf Prozessoren mit 16 GB RAM.", "notes": "Denkt vor der Antwort nicht nach.", "languages": "140 Sprachen (u. a. Englisch und Deutsch)" },
-      "tr": { "description": "Google'ın 4B talimat modeli: metnin yanı sıra görselleri de okur (projektör dosyasına ihtiyaç duyar); 16 GB RAM'li işlemcilerde iyi bir genel amaçlı seçim.", "notes": "Yanıt vermeden önce akıl yürütmez.", "languages": "140 dil (İngilizce ve Almanca dahil)" },
-      "fr": { "description": "Modèle d'instructions 4B de Google : lit les images aussi bien que le texte (nécessite son fichier de projection) ; bon choix polyvalent sur processeurs avec 16 Go de RAM.", "notes": "Ne raisonne pas avant de répondre.", "languages": "140 langues (dont l'anglais et l'allemand)" },
-      "it": { "description": "Modello di istruzioni 4B di Google: legge le immagini oltre al testo (richiede il suo file di proiezione); buona scelta generica su CPU con 16 GB di RAM.", "notes": "Non ragiona prima di rispondere.", "languages": "140 lingue (tra cui inglese e tedesco)" }
+      "en": { "description": "Google's 4B instruction model: reads images as well as text (about 3.3 GB with its projector file); good general-purpose choice on CPUs with 16 GB RAM.", "notes": "Does not think before it answers.", "languages": "140 languages (incl. English and German)" },
+      "ar": { "description": "نموذج التعليمات من غوغل بحجم 4B: يقرأ الصور إلى جانب النصوص (نحو 3.3 غيغابايت مع ملف العارض الخاص به)؛ خيار عام جيد على معالجات بذاكرة 16 غيغابايت.", "notes": "لا يستدل قبل الإجابة.", "languages": "140 لغة (منها الإنجليزية والألمانية)" },
+      "de": { "description": "Googles 4B-Anweisungsmodell: liest Bilder ebenso wie Text (etwa 3,3 GB mit seiner Projektor-Datei); eine gute Allzweckwahl auf Prozessoren mit 16 GB RAM.", "notes": "Denkt vor der Antwort nicht nach.", "languages": "140 Sprachen (u. a. Englisch und Deutsch)" },
+      "tr": { "description": "Google'ın 4B talimat modeli: metnin yanı sıra görselleri de okur (projektör dosyasıyla birlikte yaklaşık 3,3 GB); 16 GB RAM'li işlemcilerde iyi bir genel amaçlı seçim.", "notes": "Yanıt vermeden önce akıl yürütmez.", "languages": "140 dil (İngilizce ve Almanca dahil)" },
+      "fr": { "description": "Modèle d'instructions 4B de Google : lit les images aussi bien que le texte (environ 3,3 Go avec son fichier de projection) ; bon choix polyvalent sur processeurs avec 16 Go de RAM.", "notes": "Ne raisonne pas avant de répondre.", "languages": "140 langues (dont l'anglais et l'allemand)" },
+      "it": { "description": "Modello di istruzioni 4B di Google: legge le immagini oltre al testo (circa 3,3 GB con il suo file di proiezione); buona scelta generica su CPU con 16 GB di RAM.", "notes": "Non ragiona prima di rispondere.", "languages": "140 lingue (tra cui inglese e tedesco)" }
     },
     "engineFormat": "gguf-chat-1",
     "licence": { "name": "Gemma Terms of Use", "url": "https://ai.google.dev/gemma/terms", "requiresAcceptance": true },
