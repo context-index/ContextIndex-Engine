@@ -70,6 +70,12 @@ public sealed partial class ModelInstaller
     /// <summary>
     /// Computes the checksum of every file of a model, wherever it is (installed, referenced or a folder without a record), and compares it
     /// with the catalog, or else with the record. It changes nothing.
+    /// <para>
+    /// The folder is the one the installer uses for the id everywhere else: the exact id first, else a name that differs only in capitals.
+    /// Of a model the catalog has, the files are always compared with the catalog's own manifest, never with a record: a record of another
+    /// application sharing the folder, or one left over from an earlier catalog revision, cannot make a model the catalog does not pin as
+    /// such report itself valid. A record is used only for a model the catalog does not have.
+    /// </para>
     /// </summary>
     /// <returns>Null when nothing says which files the model has, or it has no folder.</returns>
     public ValueTask<ModelVerification?> VerifyAsync(string modelId, CancellationToken cancellationToken = default)
@@ -85,6 +91,7 @@ public sealed partial class ModelInstaller
                 }
                 using var use = await UseAsync(modelId, cancellationToken);
                 if (await LocateAsync(modelId, cancellationToken) is not { } location
+                    // Catalog first, always: a record never overrides what the catalog pins for an id it has.
                     || (_options.Catalog.Find(modelId) ?? location.Record?.Model) is not { } model)
                 {
                     return null;
@@ -100,10 +107,27 @@ public sealed partial class ModelInstaller
                         ExpectedSizeBytes = file.SizeBytes,
                     });
                 }
-                return new ModelVerification(model, location.Folder, files);
+                return new ModelVerification(model, location.Folder, files) { UnpinnedFiles = UnpinnedProjectorFiles(location.Folder, model) };
             },
             requiredBytes: 0);
     }
+
+    /// <summary>
+    /// GGUF projector files (named with <c>mmproj</c>, the convention this package also uses to recognize one in a search result) in the
+    /// folder that <paramref name="model"/> does not pin with a checksum of its own: a host that loads one has nothing to check it against.
+    /// </summary>
+    private static IReadOnlyList<string> UnpinnedProjectorFiles(string folder, ModelManifest model)
+    {
+        var pinned = new HashSet<string>(model.Files.Select(file => file.Path), FileNames);
+        return [.. ListFiles(folder)
+            .Where(file => !pinned.Contains(file.Path) && IsProjectorFileName(file.Path))
+            .Select(file => file.Path)
+            .OrderBy(path => path, StringComparer.Ordinal)];
+    }
+
+    private static bool IsProjectorFileName(string path) =>
+        path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
+        && path[(path.LastIndexOf('/') + 1)..].Contains("mmproj", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Computes the checksum of one file, anywhere, and says which file of a catalog model it is, whatever its name: for a file a user copied

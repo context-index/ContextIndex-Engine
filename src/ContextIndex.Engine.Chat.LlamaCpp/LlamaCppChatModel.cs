@@ -29,6 +29,15 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private const string ReasoningStart = "<think>";
     private const string ReasoningEnd = "</think>";
 
+    /// <summary>
+    /// The fixed prompt of <see cref="SelfTestAsync"/>: always the very same text, so that the processor's answer to it is comparable across
+    /// runs and across the graphics processors a host tests one after another.
+    /// </summary>
+    private const string SelfTestPrompt = "List the first five positive even numbers, one per line, with nothing else before or after them.";
+
+    /// <summary>About how many tokens <see cref="SelfTestAsync"/> asks the processor to answer with.</summary>
+    private const int SelfTestTokens = 64;
+
     private readonly LlamaCppModelOptions _options;
     private readonly ILlamaBackend _backend;
     private readonly ILlamaVocabulary _vocabulary;
@@ -833,6 +842,92 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Compares a graphics processor with the processor: a fixed prompt, at temperature 0, is answered freely by the processor
+    /// (<see cref="SelfTestTokens"/> tokens); the card is then given the very tokens the processor chose and, at every position, only its own
+    /// prediction is read (teacher forcing), never sampled onward. The result carries the measured numbers, not a verdict: the host decides
+    /// what counts as wrong or as slower (<see cref="LlamaCppSelfTestResult"/>).
+    /// <para>
+    /// Loads its own weights on the processor and on <paramref name="gpu"/>, independently of weights the model already has loaded for
+    /// answers, and releases them again before it returns; unaffected by <see cref="LoadAsync"/>, <see cref="UnloadAsync(CancellationToken)"/>
+    /// or the resource budget.
+    /// </para>
+    /// </summary>
+    /// <param name="gpu">The graphics processor to test.</param>
+    /// <param name="cancellationToken">Ends the test.</param>
+    /// <exception cref="ChatFailureException">
+    /// The model could not be loaded or answered, on the processor or on the card: one of the codes of
+    /// <see cref="OpenAsync(LlamaCppModelOptions, CancellationToken)"/>.
+    /// </exception>
+    public async Task<LlamaCppSelfTestResult> SelfTestAsync(GpuAdapter gpu, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(gpu);
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposing.Token);
+        var token = linked.Token;
+        var (processorTokens, processorRate, _) = await RunSelfTestAsync(LlamaTarget.Processor, forced: null, cancellationToken, token);
+        var (_, cardRate, matched) = await RunSelfTestAsync(new LlamaTarget(gpu), processorTokens, cancellationToken, token);
+        var matchRate = processorTokens.Count == 0 ? 0.0 : (double)matched / processorTokens.Count;
+        return new LlamaCppSelfTestResult(gpu, matchRate, processorRate, cardRate) { TokensCompared = processorTokens.Count };
+    }
+
+    /// <summary>
+    /// Loads the weights on <paramref name="target"/> and runs one side of a self-test: without <paramref name="forced"/>, generates freely
+    /// (<see cref="SelfTestTokens"/> tokens at most); with it, scores every one of its tokens by teacher forcing. Releases the weights again
+    /// before it returns.
+    /// </summary>
+    /// <returns>Its own tokens (equal to <paramref name="forced"/> when given), how many it generated or scored per second, and, with
+    /// <paramref name="forced"/>, how many of its own predictions matched one of them.</returns>
+    private async Task<(IReadOnlyList<SelfTestToken> Tokens, double TokensPerSecond, int Matched)> RunSelfTestAsync(
+        LlamaTarget target, IReadOnlyList<SelfTestToken>? forced, CancellationToken caller, CancellationToken token)
+    {
+        var weights = await RunAsync(() => _backend.LoadWeights(_options, target, _ => { }, token), caller, token);
+        try
+        {
+            var threads = _options.EffectiveThreads(target.IsGpu);
+            var run = await RunAsync(() => weights.StartSelfTest(SelfTestPrompt, threads), caller, token);
+            try
+            {
+                var tokens = new List<SelfTestToken>(forced?.Count ?? SelfTestTokens);
+                var matched = 0;
+                var started = _options.TimeProvider.GetTimestamp();
+                if (forced is null)
+                {
+                    for (var count = 0; count < SelfTestTokens; count++)
+                    {
+                        if (await RunAsync(() => run.Next(token), caller, token) is not { } next)
+                        {
+                            break;
+                        }
+                        tokens.Add(next);
+                    }
+                }
+                else
+                {
+                    foreach (var next in forced)
+                    {
+                        if (await RunAsync(() => run.Force(next, token), caller, token) is { } predicted && predicted.Id == next.Id)
+                        {
+                            matched++;
+                        }
+                        tokens.Add(next);
+                    }
+                }
+                var elapsed = _options.TimeProvider.GetElapsedTime(started);
+                var rate = tokens.Count == 0 ? 0.0 : tokens.Count / elapsed.TotalSeconds;
+                return (tokens, rate, matched);
+            }
+            finally
+            {
+                run.Dispose();
+            }
+        }
+        finally
+        {
+            weights.Dispose();
         }
     }
 

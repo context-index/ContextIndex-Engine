@@ -84,6 +84,38 @@ internal interface ILlamaWeights : IDisposable
 
     /// <summary>Reserves the memory of a generation. The prompt is read by the first <see cref="ILlamaGeneration.Next"/>.</summary>
     ILlamaGeneration Start(string prompt, GenerationSettings settings);
+
+    /// <summary>
+    /// Starts a self-test run on these weights (<see cref="LlamaCppChatModel.SelfTestAsync"/>): a fixed prompt, read with these weights alone,
+    /// either generated freely (to measure speed) or scored against tokens from another run by teacher forcing (to measure agreement).
+    /// </summary>
+    ILlamaSelfTestRun StartSelfTest(string prompt, int threads);
+}
+
+/// <summary>
+/// One token of a self-test (<see cref="ILlamaSelfTestRun"/>).
+/// </summary>
+/// <param name="Id">Identifies the token only within the same self-test (<see cref="ILlamaSelfTestRun.Force"/> compares two of them); it
+/// means nothing across models, runtimes or ordinary generations.</param>
+/// <param name="Text">The text decoded for display; empty when the token completes no character on its own.</param>
+internal readonly record struct SelfTestToken(int Id, string Text);
+
+/// <summary>
+/// A self-test run (<see cref="ILlamaWeights.StartSelfTest"/>): free generation at temperature 0, or scoring tokens someone else chose by
+/// teacher forcing. Not safe for use from several threads at once.
+/// </summary>
+internal interface ILlamaSelfTestRun : IDisposable
+{
+    /// <summary>Generates the next token at temperature 0 (greedy) and advances the run with it. Null: the answer ended on its own.</summary>
+    SelfTestToken? Next(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The token these weights would generate at the current position, read only and never sampled onward (greedy, as <see cref="Next"/>
+    /// samples); the run then advances as if <paramref name="forced"/> had been generated instead, regardless of what was read. Compare the
+    /// result with <paramref name="forced"/> to score one position of teacher forcing.
+    /// </summary>
+    /// <returns>Null when these weights would have ended the answer at this position; the run still continues with <paramref name="forced"/>.</returns>
+    SelfTestToken? Force(SelfTestToken forced, CancellationToken cancellationToken);
 }
 
 internal interface ILlamaGeneration : IDisposable

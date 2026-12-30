@@ -207,6 +207,16 @@ public sealed class LlamaCppTestRuntime
             return new Generation(runtime, target, runtime.Answer(prompt).GetEnumerator());
         }
 
+        public ILlamaSelfTestRun StartSelfTest(string prompt, int threads)
+        {
+            runtime.Check(target);
+            lock (runtime._lock)
+            {
+                runtime._prompts.Add(prompt);
+            }
+            return new SelfTestRun(runtime, target, [.. runtime.Answer(prompt)]);
+        }
+
         public void Dispose()
         {
         }
@@ -227,5 +237,34 @@ public sealed class LlamaCppTestRuntime
         }
 
         public void Dispose() => answer.Dispose();
+    }
+
+    /// <summary>
+    /// A self-test (<see cref="ILlamaSelfTestRun"/>) of the made-up runtime: every position is the same word <see cref="Answer"/> gives for
+    /// <see cref="ILlamaWeights.Start(string,GenerationSettings)"/>, so a test with the default <see cref="Answer"/> matches itself fully.
+    /// </summary>
+    private sealed class SelfTestRun(LlamaCppTestRuntime runtime, LlamaTarget target, IReadOnlyList<string> answer) : ILlamaSelfTestRun
+    {
+        private int _next;
+
+        public SelfTestToken? Next(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            runtime.Check(target);
+            return _next < answer.Count ? new SelfTestToken(_next, answer[_next++]) : null;
+        }
+
+        public SelfTestToken? Force(SelfTestToken forced, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            runtime.Check(target);
+            var predicted = _next < answer.Count ? new SelfTestToken(_next, answer[_next]) as SelfTestToken? : null;
+            _next++;
+            return predicted;
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }
