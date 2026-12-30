@@ -3275,3 +3275,7 @@ ContextIndex.Engine.Chat.ChatTurn.ReasoningTime.get -> System.TimeSpan?
 ContextIndex.Engine.Chat.ChatTurn.ReasoningTime.init -> void
 ContextIndex.Engine.DocumentHeading.Line.get -> int
 ContextIndex.Engine.DocumentHeading.Line.init -> void
+ContextIndex.Engine.Text.TextHeading.Page.get -> int?
+ContextIndex.Engine.Text.TextHeading.Page.init -> void
+ContextIndex.Engine.Analysis.AnalyzedDocument.PageCount.get -> int?
+ContextIndex.Engine.Analysis.AnalyzedDocument.PageCount.init -> void

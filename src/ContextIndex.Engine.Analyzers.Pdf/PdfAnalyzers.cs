@@ -26,6 +26,13 @@ public sealed record PdfAnalyzerOptions
     /// <summary>Characters of text in one document.</summary>
     public int MaxTextCharacters { get; init; } = 8_000_000;
 
+    /// <summary>
+    /// The fewest visible characters a page needs to not count as a picture without a text layer, together with an image that covers at
+    /// least half of it (<see cref="AnalyzedDocument.PagesWithoutTextLayer"/>): below it, the characters are at most a page number or a
+    /// stamp on the picture. A blank page and a page of vector drawings have no image and are never reported, whatever this is.
+    /// </summary>
+    public int MinTextLettersPerPage { get; init; } = 32;
+
     /// <summary>Memory of one helper process, including the file. At least <see cref="MinMemoryBytes"/>.</summary>
     public long MaxMemoryBytes { get; init; } = 1024L * 1024 * 1024;
 
@@ -74,6 +81,7 @@ public static class PdfAnalyzers
         ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MaxPdfBytes, Array.MaxLength, nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxPages, nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxTextCharacters, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MinTextLettersPerPage, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxMemoryBytes, PdfAnalyzerOptions.MinMemoryBytes, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.MaxReadTime, TimeSpan.Zero, nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxHelpers, nameof(options));

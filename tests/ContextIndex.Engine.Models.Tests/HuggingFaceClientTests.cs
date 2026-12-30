@@ -323,6 +323,37 @@ public sealed class HuggingFaceClientTests : ModelFixture
         Assert.Equal("Bearer " + Token, request.Authorization);
     }
 
+    [Fact]
+    public async Task A_manifest_is_made_from_the_repository_and_one_of_its_files()
+    {
+        var sha = new string('c', 64);
+        AnswerWith($$"""{ "sha": "{{Commit}}", "cardData": { "license": "apache-2.0" } }""", Commit);
+        var file = new HuggingFaceFile("Qwen3-Q4_K_M.gguf", 123, sha);
+
+        var manifest = await Client().CreateManifestAsync("owner/name", Commit, file, Ct);
+
+        Assert.Equal(ModelFormats.GgufChat, manifest.EngineFormat);
+        Assert.Equal(("apache-2.0", false), (manifest.Licence.Name, manifest.Licence.RequiresAcceptance));
+        Assert.Equal(("owner/name", Commit), (manifest.Repository, manifest.Revision));
+        Assert.Equal([new ModelFile(file.Path, sha, file.SizeBytes)], manifest.Files);
+        Assert.True(ManifestRules.IsValidId(manifest.Id));
+        // Another file of the same repository (another quantization) gets another id.
+        Assert.NotEqual(manifest.Id, (await Client().CreateManifestAsync("owner/name", Commit, file with { Path = "Qwen3-Q8_0.gguf" }, Ct)).Id);
+    }
+
+    [Fact]
+    public async Task A_repository_without_a_stated_licence_still_gets_a_manifest_that_needs_acceptance()
+    {
+        AnswerWith($$"""{ "sha": "{{Commit}}" }""", Commit);
+        var manifest = await Client().CreateManifestAsync("owner/name", Commit, new HuggingFaceFile("model.gguf", 1, new string('a', 64)), Ct);
+        Assert.True(manifest.Licence.RequiresAcceptance);
+    }
+
+    [Fact]
+    public async Task A_file_without_a_checksum_cannot_be_pinned_into_a_manifest() =>
+        await Assert.ThrowsAsync<ModelException>(
+            async () => await Client().CreateManifestAsync("owner/name", Commit, new HuggingFaceFile("model.gguf", 1, null), Ct));
+
     [Theory]
     [InlineData("new-owner/new.name", "new-owner/new.name")]
     [InlineData("../name", "owner/name")]

@@ -6,12 +6,43 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Fonts.Standard14Fonts;
+using UglyToad.PdfPig.Outline;
+using UglyToad.PdfPig.Outline.Destinations;
+using UglyToad.PdfPig.Writer;
 
 namespace ContextIndex.Engine.Analyzers.Pdf.Tests;
 
 /// <summary>Makes PDF files in memory, also hostile ones.</summary>
 internal static class PdfFile
 {
+    /// <summary>
+    /// A file of pages, some with text and some blank (an empty one of <paramref name="pageTexts"/>), with bookmarks that point to pages by
+    /// number (1-based), outermost first.
+    /// </summary>
+    public static byte[] Outline(IReadOnlyList<string> pageTexts, params (string Title, int Level, int PageNumber)[] bookmarks)
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        foreach (var text in pageTexts)
+        {
+            var page = builder.AddPage(600, 800);
+            if (!string.IsNullOrEmpty(text))
+            {
+                page.AddText(text, 12, new PdfPoint(50, 700), font);
+            }
+        }
+        builder.Bookmarks = new Bookmarks(
+        [
+            .. bookmarks.Select(bookmark => (BookmarkNode)new DocumentBookmarkNode(
+                bookmark.Title, bookmark.Level,
+                new ExplicitDestination(bookmark.PageNumber, ExplicitDestinationType.FitPage, new ExplicitDestinationCoordinates(null)),
+                [])),
+        ]);
+        return builder.Build();
+    }
+
     private const string Page =
         "<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>/XObject<</X 6 0 R>>>>>>";
 

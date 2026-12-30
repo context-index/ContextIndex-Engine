@@ -68,6 +68,20 @@ public sealed class GpuFallbackTests
     }
 
     [Fact]
+    public async Task A_card_without_the_free_memory_for_the_estimate_is_skipped_before_the_native_load()
+    {
+        _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
+        var required = _backend.Memory.BytesFor(25);
+        _backend.Gpus = [.. _backend.Gpus.Select(gpu => gpu.Id == Card ? gpu with { FreeMemoryBytes = required - 1 } : gpu)];
+
+        await using var model = await _backend.OpenAsync(OnGpu with { GpuFallback = LlamaCppGpuFallback.NextGpu });
+        await model.AskAsync();
+
+        // The card was never asked to load the weights: only the next one, without its own free memory reported, was.
+        Assert.Equal([Second], _backend.Targets);
+    }
+
+    [Fact]
     public async Task A_part_of_the_layers_is_reported_as_such()
     {
         await using var model = await _backend.OpenAsync(OnGpu with { GpuLayers = 10 });

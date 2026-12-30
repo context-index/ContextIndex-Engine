@@ -146,6 +146,31 @@ public sealed class ModelInstallerTests : ModelFixture
     }
 
     [Fact]
+    public async Task A_full_disk_during_the_second_rename_of_a_replacement_keeps_the_previous_version()
+    {
+        await InstallAsync(await OpenAsync());
+        var newer = Model with { Files = [FileOf("data/tokenizer.json", Tokenizer)] };
+        var disk = new TestDisk
+        {
+            BeforeMove = (from, _) =>
+            {
+                if (from.Contains(".engine-staging", StringComparison.Ordinal))
+                {
+                    throw new IOException("full", OperatingSystem.IsWindows() ? unchecked((int)0x80070070) : 28);
+                }
+            },
+        };
+        var options = Options() with { Catalog = new ModelCatalog([newer]) };
+        var installer = await OpenAsync(options, disk);
+
+        await FailsAsync(EngineMessageCodes.ModelDiskFull, () => installer.InstallFromDirectoryAsync(SourceFolder, newer, cancellationToken: Ct));
+
+        Assert.Equal(Weights, File.ReadAllBytes(Path.Combine(Installed, "model.onnx")));
+        Assert.Equal(ModelState.Usable, await StateAsync());
+        AssertNoLeftovers();
+    }
+
+    [Fact]
     public async Task A_failed_activation_brings_the_previous_version_back()
     {
         await InstallAsync(await OpenAsync());

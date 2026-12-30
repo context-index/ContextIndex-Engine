@@ -16,7 +16,9 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 internal static partial class LlamaNative
 {
     private const string WaitPolicy = "OMP_WAIT_POLICY";
-    private const string VulkanDisableF16 = "GGML_VK_DISABLE_F16";
+
+    /// <summary>The native library's own variable of <see cref="LlamaCppModelOptions.DisableVulkanF16"/> and <see cref="LlamaCppNativeLibrary.DisableVulkanF16"/>.</summary>
+    internal const string VulkanDisableF16 = "GGML_VK_DISABLE_F16";
 
     internal static readonly Lock Setup = new();
     private static bool _loaded;

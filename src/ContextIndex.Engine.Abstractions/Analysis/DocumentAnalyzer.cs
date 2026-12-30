@@ -70,6 +70,11 @@ public sealed record AnalyzedDocument(string Text)
     public IReadOnlyList<TextPage> Pages { get; init; } = [];
 
     /// <summary>
+    /// The number of pages or slides, also a blank one <see cref="Pages"/> leaves out; null: not known, or the format has none.
+    /// </summary>
+    public int? PageCount { get; init; }
+
+    /// <summary>
     /// The numbers of the pages that are pictures without a text layer, for example scans: their words are not in <see cref="Text"/>, and a
     /// host needs text recognition (OCR) to find them. Empty: none, or the analyzer does not tell.
     /// </summary>

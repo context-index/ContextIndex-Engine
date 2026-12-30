@@ -107,17 +107,29 @@ public sealed partial class ModelInstaller
 
     /// <summary>
     /// Computes the checksum of one file, anywhere, and says which file of a catalog model it is, whatever its name: for a file a user copied
-    /// by hand.
+    /// by hand. <paramref name="progress"/> reports the share read so far (0 to 1), at most once per percent; called on the thread that reads
+    /// the file: return at once.
     /// </summary>
     /// <exception cref="ModelException">The file cannot be read (<see cref="EngineMessageCodes.ModelFolderAccessFailed"/>).</exception>
-    public ValueTask<ModelFileIdentification> IdentifyFileAsync(string path, CancellationToken cancellationToken = default)
+    public ValueTask<ModelFileIdentification> IdentifyFileAsync(
+        string path, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return GuardAsync(
             async () =>
             {
-                var sha256 = await Sha256OfAsync(path, cancellationToken);
                 var size = new FileInfo(path).Length;
+                var reported = -1.0;
+                var sha256 = await Sha256OfAsync(path, cancellationToken, done =>
+                {
+                    var share = size > 0 ? (double)done / size : 1;
+                    if (progress is not null && share - reported >= 0.01)
+                    {
+                        reported = share;
+                        progress.Report(share);
+                    }
+                });
+                progress?.Report(1);
                 foreach (var model in _options.Catalog.Models)
                 {
                     if (model.Files.FirstOrDefault(file => file.SizeBytes == size && string.Equals(file.Sha256, sha256, StringComparison.OrdinalIgnoreCase))
@@ -131,10 +143,70 @@ public sealed partial class ModelInstaller
             requiredBytes: 0);
     }
 
-    private static async ValueTask<string> Sha256OfAsync(string path, CancellationToken cancellationToken)
+    /// <summary>
+    /// Adopts a model file found outside the models folder, whatever its name, into the installer: <see cref="IdentifyFileAsync(string, System.IProgress{double}?, System.Threading.CancellationToken)"/>
+    /// says which catalog model it is, and it is then installed as <see cref="InstallFromDirectoryAsync"/> would. For a vision model,
+    /// <paramref name="projectorFile"/> is its image projector (<see cref="ModelFileRoles.Projector"/>), identified the same way. Together,
+    /// the two must be every file of the model: one with other files of its own (for example a tokenizer beside the weights) is not adopted
+    /// this way; install it from a folder with all of them instead. Neither file is changed or deleted.
+    /// </summary>
+    /// <returns>
+    /// Null when <paramref name="modelFile"/> is the image projector of a model, not a file of any model of the catalog, or the two together
+    /// are not every file of the model they belong to.
+    /// </returns>
+    /// <exception cref="ModelException">As <see cref="InstallFromDirectoryAsync"/>.</exception>
+    public async ValueTask<ModelInstallResult?> AdoptFileAsync(
+        string modelFile, string? projectorFile = null, IProgress<ModelInstallProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelFile);
+        if (await IdentifyFileAsync(modelFile, cancellationToken: cancellationToken) is not { Model: { } model, File: { } file }
+            || file.Role == ModelFileRoles.Projector)
+        {
+            return null;
+        }
+        var files = new Dictionary<string, string>(StringComparer.Ordinal) { [file.Path] = modelFile };
+        if (projectorFile is not null)
+        {
+            if (await IdentifyFileAsync(projectorFile, cancellationToken: cancellationToken) is not { Model.Id: var id, File: { } projector }
+                || id != model.Id || projector.Path == file.Path)
+            {
+                return null;
+            }
+            files[projector.Path] = projectorFile;
+        }
+        if (files.Count != model.Files.Count)
+        {
+            return null;
+        }
+        var staging = Directory.CreateTempSubdirectory("ci-engine-adopt-");
+        try
+        {
+            foreach (var (path, source) in files)
+            {
+                var target = Path.Combine(staging.FullName, path);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                try
+                {
+                    File.CreateHardLink(target, source);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+                {
+                    // Across drives, or a file system without hard links: a copy does as well, read once more by the install itself.
+                    File.Copy(source, target);
+                }
+            }
+            return await InstallFromDirectoryAsync(staging.FullName, model, progress, cancellationToken);
+        }
+        finally
+        {
+            await ModelDisk.TryDeleteFolderAsync(staging.FullName);
+        }
+    }
+
+    private static async ValueTask<string> Sha256OfAsync(string path, CancellationToken cancellationToken, Action<long>? progress = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        await HashAsync(path, hash, cancellationToken);
+        await HashAsync(path, hash, cancellationToken, progress);
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 

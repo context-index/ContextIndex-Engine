@@ -56,6 +56,17 @@ public sealed class NativeFolderTests : IDisposable
             (await RunAsync("folder=" + Pack, "vk16-env", "open-gpu-no-vk16", "vk16-env")).Take(6));
     }
 
+    /// <summary><see cref="LlamaCppNativeLibrary.DisableVulkanF16"/> sets the same variable for an application that starts llama.cpp itself,
+    /// without <see cref="LlamaCppModelOptions.DisableVulkanF16"/> (Edu Index 9b).</summary>
+    [Fact]
+    public async Task An_application_that_starts_llama_cpp_itself_can_set_the_native_variable_too()
+    {
+        CopyPack();
+        Assert.Equal(
+            [Ok, "vk16-env unset", Ok, Ok, "vk16-env 1", Ok],
+            (await RunAsync("folder=" + Pack, "vk16-env", "disable-vk16", "vk16-env")).Take(6));
+    }
+
     [Fact]
     public async Task The_libraries_of_the_folder_are_used()
     {

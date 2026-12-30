@@ -14,6 +14,7 @@ using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using UglyToad.PdfPig.Exceptions;
+using UglyToad.PdfPig.Outline;
 using UglyToad.PdfPig.Tokens;
 
 namespace ContextIndex.Engine.Analyzers.Pdf;
@@ -92,12 +93,13 @@ public static class PdfHelper
             }
             throw new InvalidOperationException(VelopackStartedFirst);
         }
-        if (args is not [Argument, var pages, var characters])
+        if (args is not [Argument, var pages, var characters, var minLetters])
         {
             return false;
         }
         var maxPages = int.Parse(pages, CultureInfo.InvariantCulture);
         var maxCharacters = int.Parse(characters, CultureInfo.InvariantCulture);
+        var minTextLettersPerPage = int.Parse(minLetters, CultureInfo.InvariantCulture);
         AppDomain.CurrentDomain.FirstChanceException += (_, e) => s_outOfMemory |= e.Exception is OutOfMemoryException;
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
@@ -108,7 +110,7 @@ public static class PdfHelper
         var header = new byte[HeaderBytes];
         foreach (var (request, file) in files.GetConsumingEnumerable())
         {
-            var answer = Answer(file, maxPages, maxCharacters);
+            var answer = Answer(file, maxPages, maxCharacters, minTextLettersPerPage);
             BinaryPrimitives.WriteInt64LittleEndian(header, request);
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(sizeof(long)), answer.Length);
             output.Write(header);
@@ -128,10 +130,10 @@ public static class PdfHelper
         Type.GetType("Velopack.Locators.VelopackLocator, Velopack")?.GetProperty("IsCurrentSet")?.GetValue(null) is true;
 
     /// <summary>When the stack of the reader ends, the process ends; the analyzer refuses the file as DocumentReaderCrashed.</summary>
-    private static byte[] Answer(byte[]? file, int maxPages, int maxCharacters)
+    private static byte[] Answer(byte[]? file, int maxPages, int maxCharacters, int minTextLettersPerPage)
     {
         byte[] answer = [];
-        var reader = new Thread(() => answer = Read(file, maxPages, maxCharacters), ReaderStackBytes) { Name = "PDF reader" };
+        var reader = new Thread(() => answer = Read(file, maxPages, maxCharacters, minTextLettersPerPage), ReaderStackBytes) { Name = "PDF reader" };
         reader.Start();
         reader.Join();
         return answer;
@@ -171,13 +173,13 @@ public static class PdfHelper
         Environment.Exit(2);
     }
 
-    private static byte[] Read(byte[]? file, int maxPages, int maxCharacters)
+    private static byte[] Read(byte[]? file, int maxPages, int maxCharacters, int minTextLettersPerPage)
     {
         s_outOfMemory = false;
         PdfText result;
         try
         {
-            result = file is null ? new PdfText { Failure = PdfFailure.Memory } : ReadText(file, maxPages, maxCharacters);
+            result = file is null ? new PdfText { Failure = PdfFailure.Memory } : ReadText(file, maxPages, maxCharacters, minTextLettersPerPage);
         }
         catch (PdfDocumentEncryptedException)
         {
@@ -192,7 +194,7 @@ public static class PdfHelper
 
     // Not UseActualText: the library gives the text to the first glyph, often a dot or a vowel mark beside the letter, and words fall apart.
     // RightToLeftText reads it from the marked content.
-    private static PdfText ReadText(byte[] file, int maxPages, int maxCharacters)
+    private static PdfText ReadText(byte[] file, int maxPages, int maxCharacters, int minTextLettersPerPage)
     {
         using var document = PdfDocument.Open(file, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true, ClipPaths = false });
         if (PageTreeDepth(document.Structure, MaxPageTreeDepth) > MaxPageTreeDepth)
@@ -226,7 +228,7 @@ public static class PdfHelper
             {
                 pages.Add(new PdfPageText(number, WellFormed(text)));
             }
-            if (LacksTextLayer(page, text))
+            if (LacksTextLayer(page, text, minTextLettersPerPage))
             {
                 withoutTextLayer.Add(number);
             }
@@ -234,24 +236,24 @@ public static class PdfHelper
         return new PdfText
         {
             Title = document.Information?.Title is { } title ? WellFormed(title) : null,
+            PageCount = document.NumberOfPages,
             Pages = pages,
             PagesWithoutTextLayer = withoutTextLayer,
+            Headings = document.TryGetBookmarks(out var bookmarks) ? Headings(bookmarks.Roots) : [],
         };
     }
 
-    /// <summary>A page with fewer visible characters has at most a page number or a stamp on its picture.</summary>
-    private const int FewCharacters = 32;
-
     /// <summary>
-    /// Whether the page is a picture whose words are not text: it shows an image and has no text at all, or only a few characters beside
-    /// an image that covers at least half of it. A blank page and a page of vector drawings have no image and are not reported.
+    /// Whether the page is a picture whose words are not text: it shows an image and has no text at all, or only a few characters
+    /// (<paramref name="minTextLettersPerPage"/>, <see cref="PdfAnalyzerOptions.MinTextLettersPerPage"/>) beside an image that covers at
+    /// least half of it. A blank page and a page of vector drawings have no image and are not reported.
     /// </summary>
-    private static bool LacksTextLayer(Page page, string text)
+    private static bool LacksTextLayer(Page page, string text, int minTextLettersPerPage)
     {
         var characters = 0;
         foreach (var c in text)
         {
-            if (!char.IsWhiteSpace(c) && !char.IsControl(c) && ++characters >= FewCharacters)
+            if (!char.IsWhiteSpace(c) && !char.IsControl(c) && ++characters >= minTextLettersPerPage)
             {
                 return false;
             }
@@ -266,6 +268,50 @@ public static class PdfHelper
             // An image the library cannot read says nothing, and it must not cost the text of the document.
             return false;
         }
+    }
+
+    /// <summary>Levels of bookmarks the helper reads from the outline, as far below the depth at which PdfPig would end the stack of the
+    /// reader as <see cref="MaxFormDepth"/> is.</summary>
+    private const int MaxBookmarkDepth = 100;
+
+    /// <summary>Bookmarks the helper turns into headings; a larger outline is cut off, outermost first.</summary>
+    private const int MaxBookmarks = 10_000;
+
+    private const int MaxHeadingTitleLength = 300;
+
+    /// <summary>
+    /// The outline as headings, outermost first, without recursion: its level (1 at the roots), title and the page it points to. A bookmark
+    /// that points outside this document (<see cref="ExternalBookmarkNode"/>, embedded in another file, or a URI) is left out, its children
+    /// are still read; so is one without a title or whose page is not one of this document.
+    /// </summary>
+    private static List<PdfHeadingInfo> Headings(IReadOnlyList<BookmarkNode> roots)
+    {
+        var headings = new List<PdfHeadingInfo>();
+        var stack = new Stack<(BookmarkNode Node, int Depth)>();
+        for (var index = roots.Count - 1; index >= 0; index--)
+        {
+            stack.Push((roots[index], 0));
+        }
+        while (stack.Count > 0 && headings.Count < MaxBookmarks)
+        {
+            var (node, depth) = stack.Pop();
+            // Not DocumentBookmarkNode by a type test: ExternalBookmarkNode and EmbeddedBookmarkNode derive from it too, with a page of
+            // another file.
+            if (node.GetType() == typeof(DocumentBookmarkNode) && node is DocumentBookmarkNode { PageNumber: > 0 } page
+                && !string.IsNullOrWhiteSpace(node.Title))
+            {
+                var title = node.Title.Length > MaxHeadingTitleLength ? node.Title[..MaxHeadingTitleLength] : node.Title;
+                headings.Add(new PdfHeadingInfo(WellFormed(title), depth + 1, page.PageNumber));
+            }
+            if (depth < MaxBookmarkDepth)
+            {
+                for (var index = node.Children.Count - 1; index >= 0; index--)
+                {
+                    stack.Push((node.Children[index], depth + 1));
+                }
+            }
+        }
+        return headings;
     }
 
     /// <summary>
@@ -345,7 +391,8 @@ internal sealed record PdfText
     /// Reads an answer; null when a part is missing. The helper has read a hostile file, so its answer is checked like other foreign data.
     /// </summary>
     public static PdfText? Parse(Stream answer) =>
-        JsonSerializer.Deserialize<PdfText>(answer, Json) is { Pages: { } pages } text && pages.All(page => page is { Text: not null }) && text.PagesWithoutTextLayer is not null
+        JsonSerializer.Deserialize<PdfText>(answer, Json) is { Pages: { } pages } text && pages.All(page => page is { Text: not null })
+            && text.PagesWithoutTextLayer is not null && text.Headings is not null
             ? text
             : null;
 
@@ -353,7 +400,14 @@ internal sealed record PdfText
 
     public string? Title { get; init; }
 
+    public int PageCount { get; init; }
+
     public IReadOnlyList<PdfPageText> Pages { get; init; } = [];
 
     public IReadOnlyList<int> PagesWithoutTextLayer { get; init; } = [];
+
+    public IReadOnlyList<PdfHeadingInfo> Headings { get; init; } = [];
 }
+
+/// <summary>A heading of the outline (its bookmarks), with the page it points to within this document.</summary>
+internal sealed record PdfHeadingInfo(string Title, int Level, int PageNumber);

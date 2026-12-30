@@ -303,6 +303,21 @@ public static class LlamaCppNativeLibrary
     /// <summary>Whether llama.cpp has loaded a build in this process, the processor's or one for graphics processors.</summary>
     public static bool IsStarted => LlamaNative.HasLoaded();
 
+    /// <summary>
+    /// Sets the native library's own variable for <see cref="LlamaCppModelOptions.DisableVulkanF16"/>, for an application that starts llama.cpp
+    /// itself instead of through this package (for example with <see cref="LlamaCppModelOptions.ConfigureNativeLibrary"/> false, or a native
+    /// library this package never loads): call it before that, so the variable is set before llama.cpp reads it once for the process. Does
+    /// nothing when the variable is already set, by this or by the application. As <see cref="StartProcessorBuild"/> it has an effect only once,
+    /// before anything of this process loaded the library with graphics processors.
+    /// </summary>
+    public static void DisableVulkanF16()
+    {
+        if (Environment.GetEnvironmentVariable(LlamaNative.VulkanDisableF16) is null)
+        {
+            Environment.SetEnvironmentVariable(LlamaNative.VulkanDisableF16, "1");
+        }
+    }
+
     /// <summary>What the application chose, or null when it did not ask to choose. Called under <see cref="LlamaNative.Setup"/>.</summary>
     internal static IReadOnlyList<LlamaCppBuild>? ChosenGpuBuilds() => _choose is { } choose ? Checked(choose(GpuBuilds())) : null;
 
