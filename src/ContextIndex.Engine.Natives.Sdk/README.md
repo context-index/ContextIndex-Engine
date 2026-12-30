@@ -14,7 +14,7 @@ reference it as a library and do nothing). Name it in the project file, beside `
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="0.1.0-preview.7" />
+  <Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="0.1.0-preview.9" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
@@ -22,8 +22,8 @@ reference it as a library and do nothing). Name it in the project file, beside `
     <ContextIndexLlama>Cpu;Vulkan</ContextIndexLlama>  <!-- None (default) or a list of Cpu, Vulkan, Cuda12, Cuda13 -->
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ContextIndex.Engine.Embeddings.Onnx" Version="0.1.0-preview.7" />
-    <PackageReference Include="ContextIndex.Engine.Chat.LlamaCpp" Version="0.1.0-preview.7" />
+    <PackageReference Include="ContextIndex.Engine.Embeddings.Onnx" Version="0.1.0-preview.9" />
+    <PackageReference Include="ContextIndex.Engine.Chat.LlamaCpp" Version="0.1.0-preview.9" />
   </ItemGroup>
 </Project>
 ```

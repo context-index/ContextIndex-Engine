@@ -307,3 +307,5 @@ ContextIndex.Engine.Store.Sqlite.EditionVerification.ManifestSha256.get -> strin
 ContextIndex.Engine.Store.Sqlite.EditionVerification.ManifestSha256.init -> void
 ContextIndex.Engine.Store.Sqlite.EditionVerification.ManifestSizeBytes.get -> long?
 ContextIndex.Engine.Store.Sqlite.EditionVerification.ManifestSizeBytes.init -> void
+ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.AfterFileOpened.get -> System.Func<System.Threading.Tasks.Task!>?
+ContextIndex.Engine.Store.Sqlite.EditionVerifyOptions.AfterFileOpened.init -> void

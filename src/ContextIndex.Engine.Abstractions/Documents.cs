@@ -125,7 +125,14 @@ public sealed record RevisionUpdate(Guid SourceId, string Key, string? ChangeTok
 /// <param name="Level">The depth the format gives the heading: the number of <c>#</c> in Markdown, the level of the Word heading style; 1 is the top.</param>
 /// <param name="Title">The text of the heading.</param>
 /// <param name="ChunkOrdinal">The <see cref="DocumentChunk.Ordinal"/> of the passage in which the heading line begins.</param>
-public sealed record DocumentHeading(int Order, int Level, string Title, int ChunkOrdinal);
+public sealed record DocumentHeading(int Order, int Level, string Title, int ChunkOrdinal)
+{
+    /// <summary>
+    /// 1-based line of the source where the heading begins, as <see cref="DocumentChunk.Lines"/>; 0 when it is not known (a document
+    /// indexed before this field existed, read again only when it changes).
+    /// </summary>
+    public int Line { get; init; }
+}
 
 /// <summary>A document as a store returns it. <see cref="Id"/> is store-internal and changes on every rebuild.</summary>
 public sealed record StoredDocument

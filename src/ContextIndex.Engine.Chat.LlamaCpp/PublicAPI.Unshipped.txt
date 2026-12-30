@@ -363,3 +363,8 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.Limits.get -> ContextIndex.E
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.SetLimitsAsync(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits! limits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.RamBytes.get -> long
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.RamBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DisableVulkanF16.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DisableVulkanF16.init -> void
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.IsStarted.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ThreadsOnProcessor.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ThreadsOnProcessor.init -> void

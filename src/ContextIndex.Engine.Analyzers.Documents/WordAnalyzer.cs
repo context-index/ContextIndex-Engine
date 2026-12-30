@@ -285,8 +285,12 @@ internal sealed class WordAnalyzer(DocumentAnalyzerOptions options) : IDocumentA
                 text.Collect(_cell, value);
                 return;
             }
+            // Without a readable styles part (or a style this document never declared there), Word's own built-in style ids ("Heading1",
+            // "Title") still name the level themselves, the same way their display name would.
             var level = paragraph.HasOutline ? paragraph.Outline
-                : paragraph.Style is { } style && headingStyles.TryGetValue(style, out var styled) ? styled : null;
+                : paragraph.Style is { } style
+                    ? headingStyles.TryGetValue(style, out var styled) ? styled : LevelOfName(style)
+                    : null;
             if (level is { } heading && value.Length <= StructuredTextBuilder.MaxHeadingLength)
             {
                 text.Heading(heading, value);

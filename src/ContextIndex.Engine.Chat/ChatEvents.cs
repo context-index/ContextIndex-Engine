@@ -102,8 +102,8 @@ public sealed record ChatAnswer(Guid TurnId, string Text)
 {
     /// <summary>
     /// What the model reasoned before the answer, all <see cref="ChatReasoningDelta"/> pieces together, with an empty line between those of
-    /// different generations. It is no part of <see cref="Text"/>, and the stored conversation does not keep it. Null: the model did not reason,
-    /// or <see cref="ChatOptions.IncludeReasoning"/> is off.
+    /// different generations. It is no part of <see cref="Text"/>, and is kept in the stored conversation as <see cref="ChatTurn.Reasoning"/>.
+    /// Null: the model did not reason, or <see cref="ChatOptions.IncludeReasoning"/> is off.
     /// </summary>
     public string? Reasoning { get; init; }
 

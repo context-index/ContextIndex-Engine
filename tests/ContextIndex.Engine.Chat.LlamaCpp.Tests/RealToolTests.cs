@@ -101,7 +101,7 @@ public sealed class RealToolTests
         var outputs = new List<(string, bool)>();
         for (var run = 0; run < 4; run++)
         {
-            using var generation = weights.Start(prompt, new GenerationSettings(1024, options.EffectiveThreads, 1.5));
+            using var generation = weights.Start(prompt, new GenerationSettings(1024, options.EffectiveThreads(isGpu: false), 1.5));
             generation.Constrain(ToolGrammar.Create([tool]));
             var output = new StringBuilder();
             var isComplete = false;

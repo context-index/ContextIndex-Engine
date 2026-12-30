@@ -929,3 +929,7 @@ ContextIndex.Engine.Chat.ChatSourceEntry.ContainsSql.get -> bool?
 ContextIndex.Engine.Chat.ChatSourceEntry.ContainsSql.init -> void
 ContextIndex.Engine.Chat.ChatSourceEntry.Id.get -> string?
 ContextIndex.Engine.Chat.ChatSourceEntry.Id.init -> void
+ContextIndex.Engine.Chat.ChatTurn.Reasoning.get -> string? (forwarded, contained in ContextIndex.Engine.Abstractions)
+ContextIndex.Engine.Chat.ChatTurn.Reasoning.init -> void (forwarded, contained in ContextIndex.Engine.Abstractions)
+ContextIndex.Engine.Chat.ChatTurn.ReasoningTime.get -> System.TimeSpan? (forwarded, contained in ContextIndex.Engine.Abstractions)
+ContextIndex.Engine.Chat.ChatTurn.ReasoningTime.init -> void (forwarded, contained in ContextIndex.Engine.Abstractions)

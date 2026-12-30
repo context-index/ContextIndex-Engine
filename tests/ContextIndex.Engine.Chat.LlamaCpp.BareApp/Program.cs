@@ -42,12 +42,23 @@ foreach (var step in args.Skip(1))
                 break;
             case "open":
             case "open-gpu":
-                await using (await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(args[0]) { GpuLayers = parts[0] == "open" ? 0 : 1 }))
+            case "open-gpu-no-vk16":
+                await using (await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptions(args[0])
+                {
+                    GpuLayers = parts[0] == "open" ? 0 : 1,
+                    DisableVulkanF16 = parts[0] == "open-gpu-no-vk16",
+                }))
                 {
                 }
                 break;
+            case "vk16-env":
+                Console.WriteLine("vk16-env " + (Environment.GetEnvironmentVariable("GGML_VK_DISABLE_F16") ?? "unset"));
+                break;
             case "processor-build":
                 Console.WriteLine("processor " + LlamaCppNativeLibrary.StartProcessorBuild());
+                break;
+            case "started":
+                Console.WriteLine("started " + LlamaCppNativeLibrary.IsStarted);
                 break;
             case "gpu-build":
                 Console.WriteLine("card " + LlamaCppNativeLibrary.StartGpuBuild());

@@ -45,6 +45,17 @@ public sealed class NativeFolderTests : IDisposable
         Assert.Equal([Ok, EngineMessageCodes.ChatRuntimeMissing], await RunAsync("no-folder", "open"));
     }
 
+    /// <summary><see cref="LlamaCppModelOptions.DisableVulkanF16"/> sets the native library's own environment variable, once, before the
+    /// first model of this process is loaded.</summary>
+    [Fact]
+    public async Task Disabling_vulkan_f16_sets_the_native_variable_once()
+    {
+        CopyPack();
+        Assert.Equal(
+            [Ok, "vk16-env unset", Ok, Ok, "vk16-env 1", Ok],
+            (await RunAsync("folder=" + Pack, "vk16-env", "open-gpu-no-vk16", "vk16-env")).Take(6));
+    }
+
     [Fact]
     public async Task The_libraries_of_the_folder_are_used()
     {
@@ -70,6 +81,17 @@ public sealed class NativeFolderTests : IDisposable
             [Ok, "processor True", Ok, "card False", Ok, Ok],
             (await RunAsync("folder=" + Pack, "processor-build", "gpu-build", "open")).Take(6));
         Assert.Equal([Ok, "card False", Ok], (await RunAsync("folder=" + Pack, "gpu-build")).Take(3));
+    }
+
+    /// <summary><see cref="LlamaCppNativeLibrary.LoadedGpuBuild"/> alone cannot tell "not started" from "started with the processor build":
+    /// both are null. <see cref="LlamaCppNativeLibrary.IsStarted"/> tells them apart.</summary>
+    [Fact]
+    public async Task Whether_the_library_has_started_is_told_apart_from_which_build_it_loaded()
+    {
+        CopyPack();
+        Assert.Equal(
+            [Ok, "started False", Ok, "processor True", Ok, "started True", Ok, "no build", Ok],
+            (await RunAsync("folder=" + Pack, "started", "processor-build", "started", "build")).Take(9));
     }
 
     [Fact]

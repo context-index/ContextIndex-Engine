@@ -57,7 +57,7 @@ internal sealed class LlamaSharpProjector : IDisposable
                 {
                     var parameters = MtmdContextParams.Default();
                     parameters.UseGpu = usesGpu;
-                    parameters.NThreads = options.EffectiveThreads;
+                    parameters.NThreads = options.EffectiveThreads(usesGpu);
                     parameters.MediaMarker = ImagePrompt.Marker;
                     parameters.PrintTimings = false;
                     return SafeMtmdModelHandle.LoadFromFile(path, (LLamaWeights)WeightsConstructor.Invoke([model]), parameters);
