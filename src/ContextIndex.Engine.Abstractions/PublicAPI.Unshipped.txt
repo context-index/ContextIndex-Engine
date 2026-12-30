@@ -2037,6 +2037,7 @@ const ContextIndex.Engine.EngineMessageCodes.DocumentTooLarge = "DocumentTooLarg
 const ContextIndex.Engine.EngineMessageCodes.DuplicateKeyInBatch = "DuplicateKeyInBatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionTooLarge = "EditionTooLarge" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceImplausible = "EmbeddingDeviceImplausible" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceLost = "EmbeddingDeviceLost" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceShapesTooShort = "EmbeddingDeviceShapesTooShort" -> string!

@@ -233,6 +233,11 @@ public static class EngineMessageCodes
     public const string EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable";
     /// <summary>The device computes other vectors than the ones the index was built with, so it is not used.</summary>
     public const string EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch";
+    /// <summary>
+    /// The device has nothing stored, imported or lost to be compared with, and its own vectors are all zero, or hold a number that is not
+    /// finite; it would otherwise become the reference every later device is measured against, unchecked.
+    /// </summary>
+    public const string EmbeddingDeviceImplausible = "EmbeddingDeviceImplausible";
     /// <summary>The device stopped working after the model was loaded, for example because its driver was reset or the card was removed.</summary>
     public const string EmbeddingDeviceLost = "EmbeddingDeviceLost";
 
@@ -447,6 +452,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.EmbeddingDeviceUnavailable] = "No chosen device can run the embedding model ({Error}).",
         [EngineMessageCodes.GpuAdapterMissing] = "The chosen graphics adapter is not available.",
         [EngineMessageCodes.EmbeddingDeviceMismatch] = "The device {Device} computes other vectors than the ones the index was built with (cosine {Cosine}).",
+        [EngineMessageCodes.EmbeddingDeviceImplausible] =
+            "The device computes vectors that are all zero or not a number, and there is nothing else to compare them with.",
         [EngineMessageCodes.EmbeddingDeviceLost] = "The device that computes the vectors stopped working.",
         [EngineMessageCodes.EmbeddingProbeTextsFailed] = "The tokenizer of the model cannot encode {Failed} of the {Total} test texts for devices.",
         [EngineMessageCodes.EmbeddingSchedulerFailed] = "The scheduler of the embedding devices made a mistake; the run went on without its answer.",
