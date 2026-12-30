@@ -10,6 +10,8 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 
 ## Unreleased
 
+- Chat.LlamaCpp: `LlamaCppModelOptions.MaxGpuMemoryBytes` is public, so a model opened directly (without `LlamaCppModelPool`) can also be limited
+  to a share of the GPU's memory and have `LlamaCppModelStatus.Warning` say `ChatGpuLimited` when fewer layers than asked for fit.
 - Embeddings.Onnx: the very first device tried, when there is nothing stored, imported or lost to compare it with, is still refused with the
   new `EngineMessageCodes.EmbeddingDeviceImplausible` when every one of its probe vectors is all zero or not finite, instead of silently
   becoming the reference every later device is measured against. Documented: `DeviceVectorPolicies.RefuseBelow(0.999)` for a model stored at
