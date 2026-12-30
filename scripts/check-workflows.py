@@ -4,7 +4,10 @@
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 """Workflow policy check (no dependencies):
 - every action is pinned to a full commit SHA with a version comment, and every workflow declares top-level permissions;
-- no workflow runs on self-hosted runners: code from pull requests must never reach a machine that keeps state;
+- no workflow triggered by pull_request or pull_request_target runs on self-hosted runners: code from pull requests must
+  never reach a machine that keeps state. A workflow with no pull_request trigger at all (workflow_dispatch, push to a
+  protected branch's own tag, schedule) may use a specific self-hosted runner label (SELF_HOSTED_ALLOWED_LABELS below),
+  since nothing external can reach it there.
 - no workflow uses workflow_run or pull_request_target, with one exception: cla.yml (the contributor agreement check) may use
   pull_request_target while it has exactly one pinned action step and no checkout, run step or reference to the pull request's head;
 - write permissions are limited to the scopes in WRITE_SCOPES; publish-nuget.yml starts only from version tags or by hand, does nothing
@@ -37,6 +40,12 @@ WRITE_SCOPES = {
     "codeql.yml": {"security-events"},
     "publish-nuget.yml": {"id-token"},
 }
+
+# Runner labels a workflow with NO pull_request/pull_request_target trigger may use. workflow_dispatch and a tag push both
+# need write access to the repository to trigger at all (unlike pull_request, triggerable by anyone who can open a PR, a
+# fork included), so this is safe on a public repository too: the boundary is who can trigger the workflow, not whether
+# the repository is public. Keep this list to runners actually provisioned and named in network-map.md.
+SELF_HOSTED_ALLOWED_LABELS = {"zenbook-temp-linux"}
 
 
 def jobs_of(text):
@@ -174,7 +183,14 @@ for workflow in sorted(root.glob("*.y*ml")):
     plain = ["" if line.lstrip().startswith("#") else line for line in text.splitlines()]
     errors.extend(f"{workflow.name}:{problem}" for problem in [*script_problems(plain), *checkout_problems(plain)])
     if "self-hosted" in code:
-        errors.append(f"{workflow.name}: self-hosted runners are not allowed")
+        has_pr_trigger = re.search(r"\bpull_request\b|\bpull_request_target\b", code) is not None
+        labels_used = set(re.findall(r"runs-on:\s*\[([^\]]*)\]", code))
+        labels_used = {label.strip() for group in labels_used for label in group.split(",")}
+        unknown = (labels_used & {"self-hosted"} and labels_used - SELF_HOSTED_ALLOWED_LABELS - {"self-hosted", "Linux", "X64", "linux", "x64"})
+        if has_pr_trigger:
+            errors.append(f"{workflow.name}: self-hosted runners are not allowed on a workflow with a pull_request trigger")
+        elif unknown:
+            errors.append(f"{workflow.name}: self-hosted runner label(s) {sorted(unknown)} are not in SELF_HOSTED_ALLOWED_LABELS")
     if re.search(r"\bworkflow_run\b", code):
         errors.append(f"{workflow.name}: workflow_run runs untrusted code with privileges and is not allowed")
     if re.search(r"\bpull_request_target\b", code):

@@ -6,6 +6,7 @@
 name: Test self-hosted runner
 on:
   workflow_dispatch:
+permissions: {}
 jobs:
   test:
     runs-on: [self-hosted, zenbook-temp-linux]
