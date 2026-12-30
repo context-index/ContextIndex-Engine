@@ -80,8 +80,12 @@ public sealed record ModelInstallerOptions
     /// <summary>The clock.</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
-    /// <summary>How long an installation waits for applications that use the model; replaced in tests.</summary>
-    internal TimeSpan InUseTimeout { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// How long <see cref="ModelInstaller.RemoveAsync"/> and an installation that replaces a model wait for applications that use it
+    /// before they fail with <see cref="EngineMessageCodes.ModelInUse"/>. Lower it to fail sooner than the default; a cancellation token
+    /// also ends the wait early, with <see cref="OperationCanceledException"/> instead. Default: 30 seconds.
+    /// </summary>
+    public TimeSpan InUseTimeout { get; init; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>What an installation would delete (<see cref="ModelInstallerOptions.ConfirmReplaceAsync"/>).</summary>
