@@ -1,0 +1,10 @@
+name: Test self-hosted runner
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: [self-hosted, zenbook-temp-linux]
+    steps:
+      - run: echo "Hello from $(hostname), running on the self-hosted runner"
+      - run: uname -a
+      - run: nproc
