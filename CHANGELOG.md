@@ -14,6 +14,10 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   new `EngineMessageCodes.EmbeddingDeviceImplausible` when every one of its probe vectors is all zero or not finite, instead of silently
   becoming the reference every later device is measured against. Documented: `DeviceVectorPolicies.RefuseBelow(0.999)` for a model stored at
   a low precision such as int8.
+- Models: six more built-in chat models (`qwen3-1.7b-q8`, `gemma-3-4b-it-q4km` with a projector, `phi-4-mini-instruct-q4km`,
+  `granite-3.3-2b-instruct-q4km`, `qwen3-vl-2b-instruct-q4km` and `qwen3-vl-8b-instruct-q4km` with a projector), each with sampling
+  defaults, facts and texts. Every built-in chat model now also has French and Italian texts, next to English, Arabic, German and
+  Turkish.
 
 ## 0.1.0-preview.9 (2026-12-28)
 
