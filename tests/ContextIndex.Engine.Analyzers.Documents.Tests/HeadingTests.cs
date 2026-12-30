@@ -180,6 +180,15 @@ public sealed class HeadingTests
         Assert.Equal([0, 1, 2], indexed.Headings.Select(h => h.ChunkOrdinal));
         // The blank lines before the first heading go with it.
         Assert.Equal(1, indexed.Chunks[0].Lines!.Value.Start);
+        Assert.Equal([3, 4, 7], indexed.Headings.Select(h => h.Line));
+    }
+
+    [Fact]
+    public async Task A_heading_s_line_is_left_out_without_line_numbers()
+    {
+        var indexed = await IndexAsync("a.md", "# One\ntext\n", EveryHeading with { LineNumbers = false });
+
+        Assert.Equal(0, Assert.Single(indexed.Headings).Line);
     }
 
     [Fact]

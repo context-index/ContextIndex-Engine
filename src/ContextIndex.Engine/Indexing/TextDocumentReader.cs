@@ -268,7 +268,10 @@ internal sealed class TextDocumentReader(
         {
             attributes[PageNumbers.WithoutTextLayerAttribute] = PageNumbers.Write(document.PagesWithoutTextLayer);
         }
-        AddHeadings(attributes, chunker.Headings);
+        var headings = document.HasSourceLines && _chunking.LineNumbers
+            ? chunker.Headings
+            : [.. chunker.Headings.Select(heading => heading with { Line = 0 })];
+        AddHeadings(attributes, headings);
         return new ExtractedDocument(kind, "", isBlank ? [] : [.. Passages(chunks, document.Title, entry)])
         {
             ContentHash = document.HasSourceLines ? chunker.ContentHash : HashOf(document),
@@ -377,7 +380,7 @@ internal sealed class TextDocumentReader(
             }
         }
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
-        AddHeadings(attributes, headings);
+        AddHeadings(attributes, _chunking.LineNumbers ? headings : [.. headings.Select(heading => heading with { Line = 0 })]);
         return new ExtractedDocument(kind, "", isBlank ? [] : [.. Passages(chunks, title, entry)])
         {
             ContentHash = contentHash,

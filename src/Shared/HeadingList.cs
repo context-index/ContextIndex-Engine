@@ -25,7 +25,11 @@ internal static class HeadingList
         var value = new StringBuilder();
         foreach (var heading in headings.Take(MaxHeadings))
         {
-            value.Append(CultureInfo.InvariantCulture, $"{heading.Level} {heading.ChunkOrdinal} {heading.Title}\n");
+            // The ordinal never has a ':': a line (when known) rides along with it, without an ambiguity with a title that starts with digits.
+            var ordinal = heading.Line > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"{heading.ChunkOrdinal}:{heading.Line}")
+                : heading.ChunkOrdinal.ToString(CultureInfo.InvariantCulture);
+            value.Append(CultureInfo.InvariantCulture, $"{heading.Level} {ordinal} {heading.Title}\n");
         }
         return value.ToString();
     }
@@ -42,12 +46,21 @@ internal static class HeadingList
         {
             var parts = line.Split(' ', 3);
             if (parts.Length != 3 || headings.Count >= MaxHeadings
-                || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var level) || level < 1
-                || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var ordinal))
+                || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var level) || level < 1)
             {
                 return [];
             }
-            headings.Add(new DocumentHeading(headings.Count, level, parts[2], ordinal));
+            var ordinalField = parts[1].Split(':', 2);
+            if (!int.TryParse(ordinalField[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ordinal))
+            {
+                return [];
+            }
+            var headingLine = 0;
+            if (ordinalField.Length == 2 && !int.TryParse(ordinalField[1], NumberStyles.None, CultureInfo.InvariantCulture, out headingLine))
+            {
+                return [];
+            }
+            headings.Add(new DocumentHeading(headings.Count, level, parts[2], ordinal) { Line = headingLine });
         }
         return headings;
     }
