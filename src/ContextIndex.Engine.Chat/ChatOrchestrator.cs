@@ -350,7 +350,13 @@ public sealed class ChatOrchestrator
         {
             await _options.Conversations!.AppendAsync(
                 conversation,
-                new ChatTurn(request.Question, finished.Text) { Citations = finished.Citations, FinishedAt = _options.TimeProvider.GetUtcNow() },
+                new ChatTurn(request.Question, finished.Text)
+                {
+                    Citations = finished.Citations,
+                    FinishedAt = _options.TimeProvider.GetUtcNow(),
+                    Reasoning = finished.Reasoning,
+                    ReasoningTime = finished.ReasoningTime,
+                },
                 cancellationToken);
         }
         yield return new ChatTurnCompleted(finished);

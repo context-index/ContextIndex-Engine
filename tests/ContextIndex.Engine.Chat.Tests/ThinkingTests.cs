@@ -70,7 +70,8 @@ public sealed class ThinkingTests
         var options = new ChatOptions { IncludeReasoning = true, TimeProvider = time, Conversations = store };
         var answer = await AnswerAsync(model, options, new ChatTurnRequest("q") { Thinking = true, ConversationId = "c" });
         Assert.Equal(("Yes. Sure.", "One two.", TimeSpan.FromSeconds(2)), (answer.Text, answer.Reasoning, answer.ReasoningTime));
-        Assert.Equal("Yes. Sure.", Assert.Single(await store.LoadAsync("c", 10, Ct)).Answer);
+        var stored = Assert.Single(await store.LoadAsync("c", 10, Ct));
+        Assert.Equal(("Yes. Sure.", "One two.", TimeSpan.FromSeconds(2)), (stored.Answer, stored.Reasoning, stored.ReasoningTime));
 
         var hidden = await AnswerAsync(model, options with { IncludeReasoning = false }, new ChatTurnRequest("q") { Thinking = true });
         Assert.Equal(("Yes. Sure.", null, null), (hidden.Text, hidden.Reasoning, hidden.ReasoningTime));

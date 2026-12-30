@@ -3268,3 +3268,7 @@ ContextIndex.Engine.Runs.RunCounts.Added.get -> long
 ContextIndex.Engine.Runs.RunCounts.Added.init -> void
 ContextIndex.Engine.Runs.RunCounts.Changed.get -> long
 ContextIndex.Engine.Runs.RunCounts.Changed.init -> void
+ContextIndex.Engine.Chat.ChatTurn.Reasoning.get -> string?
+ContextIndex.Engine.Chat.ChatTurn.Reasoning.init -> void
+ContextIndex.Engine.Chat.ChatTurn.ReasoningTime.get -> System.TimeSpan?
+ContextIndex.Engine.Chat.ChatTurn.ReasoningTime.init -> void
