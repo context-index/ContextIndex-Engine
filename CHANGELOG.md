@@ -8,7 +8,11 @@ All packages share one version. An index of an earlier version of a store is upg
 indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine format is listed under "Index rebuild required": the store reports
 `RebuildRequired`.
 
-## Unreleased
+## 0.1.0-preview.10 (2026-12-30)
+
+New public API, no change of existing signatures. No index is built again.
+
+### Changes
 
 - Chat.LlamaCpp: `LlamaCppModelOptions.MaxGpuMemoryBytes` is public, so a model opened directly (without `LlamaCppModelPool`) can also be limited
   to a share of the GPU's memory and have `LlamaCppModelStatus.Warning` say `ChatGpuLimited` when fewer layers than asked for fit.
