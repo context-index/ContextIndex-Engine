@@ -32,6 +32,16 @@ internal sealed record RunCheckpoint(string CollectionId, string Fingerprint, bo
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? SweepRunId { get; init; }
 
+    /// <summary>
+    /// With <see cref="Cursor"/>: true once a page of this run, in this resume or an earlier one, had a problem or an unread part
+    /// (<see cref="Sources.SourcePage.Problems"/>, <see cref="Sources.SourcePage.UnreadParts"/>). It stays true across every later
+    /// resume of the same run, also one whose own pages are free of problems: that resume never revisits the page that had one, so it
+    /// must not trust <see cref="IndexStoreBase.RemoveUnseenAsync"/> for what <see cref="SweepRunId"/> continues either -- the same as
+    /// when the sweep run is no longer the latest, it falls back to a full listing.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HadProblems { get; init; }
+
     /// <summary>The stored checkpoint, also one of another kind of run; null when there is none or it is not readable.</summary>
     public static async ValueTask<RunCheckpoint?> ReadAsync(
         IndexStoreBase store, string collectionId, Guid sourceId, CancellationToken cancellationToken)
