@@ -39,8 +39,8 @@ internal sealed class BusyTimeDevice(TimeProvider time, int maxConcurrent)
 
     private static readonly ConditionalWeakTable<IResourceBudget, ConcurrentDictionary<(WorkKind Kind, string Key, TimeProvider Time), BusyTimeDevice>> ByBudget = [];
 
-    // Its waiting steps go on in the order in which they came.
-    private readonly SemaphoreSlim _turn = new(maxConcurrent, maxConcurrent);
+    // Its waiting steps go on in the order in which they came. The limit can only grow (GrowTo), so the maximum it was ever given room for.
+    private readonly SemaphoreSlim _turn = new(maxConcurrent, int.MaxValue);
 
     // Guards the fields below: with more than one turn admitted at a time, _turn no longer does.
     private readonly Lock _gate = new();
@@ -49,10 +49,32 @@ internal sealed class BusyTimeDevice(TimeProvider time, int maxConcurrent)
     private double _used;
     private long _settled = time.GetTimestamp();
 
+    private int _maxConcurrent = maxConcurrent;
+
     /// <summary>The device as all models with this budget see it, for this kind of work.</summary>
-    public static BusyTimeDevice Of(IResourceBudget budget, WorkKind kind, string key, TimeProvider time, int maxConcurrent) =>
-        ByBudget.GetOrCreateValue(budget).GetOrAdd(
+    public static BusyTimeDevice Of(IResourceBudget budget, WorkKind kind, string key, TimeProvider time, int maxConcurrent)
+    {
+        var device = ByBudget.GetOrCreateValue(budget).GetOrAdd(
             (kind, key, time), static (device, concurrent) => new BusyTimeDevice(device.Time, concurrent), maxConcurrent);
+        device.GrowTo(maxConcurrent);
+        return device;
+    }
+
+    /// <summary>
+    /// A later caller that asks for more turns at once than any caller before it widens the limit for everyone; it is never narrowed
+    /// again, so a caller that asks for fewer never takes turns away from one that asked for more.
+    /// </summary>
+    private void GrowTo(int maxConcurrent)
+    {
+        lock (_gate)
+        {
+            if (maxConcurrent > _maxConcurrent)
+            {
+                _turn.Release(maxConcurrent - _maxConcurrent);
+                _maxConcurrent = maxConcurrent;
+            }
+        }
+    }
 
     public Task EnterAsync(CancellationToken cancellationToken) => _turn.WaitAsync(cancellationToken);
 

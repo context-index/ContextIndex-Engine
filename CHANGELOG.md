@@ -54,6 +54,9 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 - Chat: `ChatPromptBuilder.Build` no longer refuses an empty question when a source stands for a tool's response, so a host can build a
   prompt of tool results alone to continue a turn after its own tool calls; the question label is left out of the message when there is
   no question to label (Edu Index request F11).
+- Chat.LlamaCpp: `BusyTimeDevice` (the GPU and processor time-share gate shared by every model on one budget and device) now widens its
+  limit of turns at once for a later model that asks for more of them on the same device, instead of staying at whatever the first
+  caller asked for; it never narrows again for a caller that asks for fewer (Edu Index request Q6b).
 
 ## 0.1.0-preview.9 (2026-12-28)
 

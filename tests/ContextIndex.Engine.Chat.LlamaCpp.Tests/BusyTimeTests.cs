@@ -143,6 +143,24 @@ public sealed class BusyTimeTests
         await fourth.WaitAsync(TimeSpan.FromSeconds(30), Model.Ct);
     }
 
+    [Fact]
+    public async Task A_later_caller_that_asks_for_more_turns_widens_the_device_for_everyone()
+    {
+        var first = BusyTimeDevice.Of(_budget, WorkKind.Embedding, "grows", _time, maxConcurrent: 1);
+        var wider = BusyTimeDevice.Of(_budget, WorkKind.Embedding, "grows", _time, maxConcurrent: 3);
+        Assert.Same(first, wider);
+        await Task.WhenAll(wider.EnterAsync(Model.Ct), wider.EnterAsync(Model.Ct), wider.EnterAsync(Model.Ct));
+        var fourth = wider.EnterAsync(Model.Ct);
+        await Task.Delay(50, Model.Ct);
+        Assert.False(fourth.IsCompleted);
+
+        // A later ask for fewer turns than were already given never takes any away.
+        var narrower = BusyTimeDevice.Of(_budget, WorkKind.Embedding, "grows", _time, maxConcurrent: 1);
+        Assert.Same(first, narrower);
+        wider.Leave();
+        await fourth.WaitAsync(TimeSpan.FromSeconds(30), Model.Ct);
+    }
+
     /// <summary>
     /// With a frozen clock, every <see cref="BusyTimeDevice.Computed"/> call adds exactly its own duration to the device's used time (the time
     /// before and after it cancel out). Enough concurrent calls make a lost update from a missing lock near-certain to show up as less used time
