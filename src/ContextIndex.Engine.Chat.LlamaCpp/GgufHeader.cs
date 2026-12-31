@@ -56,6 +56,11 @@ internal static class GgufHeader
         return true;
     }
 
+    /// <summary>The chat template of the header that starts at the position of <paramref name="stream"/>; null: there is none.</summary>
+    /// <exception cref="ChatFailureException">The content is no GGUF file.</exception>
+    internal static string? ReadChatTemplate(Stream stream) =>
+        Read(stream).GetValueOrDefault("tokenizer.chat_template") is { Type: Kind.Text, Text: { } template } ? template : null;
+
     /// <summary>Checks the header of an image projector (<c>mmproj</c>) file: a GGUF file of the architecture <c>clip</c>.</summary>
     /// <exception cref="ChatFailureException">With <see cref="EngineMessageCodes.ChatProjectorLoadFailed"/>.</exception>
     public static bool CheckProjector(string path)

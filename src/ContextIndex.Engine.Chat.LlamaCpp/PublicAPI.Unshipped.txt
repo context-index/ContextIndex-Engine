@@ -423,3 +423,18 @@ static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.operator ==(Cont
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.AbortedAt(string! gpuId) -> System.DateTimeOffset?
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DiscreteGpuOnly.get -> bool
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DiscreteGpuOnly.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.SupportsReasoning.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.AlwaysReasons.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.LlamaCppReasoningFacts(bool SupportsReasoning, bool AlwaysReasons) -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts? right) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.Equals(object? obj) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.Deconstruct(out bool SupportsReasoning, out bool AlwaysReasons) -> void
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.Read(string! path) -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.SupportsReasoning.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.AlwaysReasons.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts!

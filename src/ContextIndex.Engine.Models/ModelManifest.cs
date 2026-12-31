@@ -90,6 +90,18 @@ public sealed record ChatModelFacts
     public int? VocabularyTokens { get; init; }
 
     /// <summary>
+    /// The model was trained to reason ("think") before it answers, read from its chat template without opening it. Null: not known. Whether it
+    /// can be turned on and off says <see cref="AlwaysReasons"/>.
+    /// </summary>
+    public bool? SupportsReasoning { get; init; }
+
+    /// <summary>
+    /// A model with <see cref="SupportsReasoning"/> true that was trained to reason before every answer, such as DeepSeek-R1: there is no choice
+    /// to offer. False: its reasoning can be turned on and off, or it has none. Null: not known.
+    /// </summary>
+    public bool? AlwaysReasons { get; init; }
+
+    /// <summary>
     /// The languages the model can answer in, as language tags (BCP 47) such as <c>de</c> or <c>pt-BR</c>, each once. The application passes them to the
     /// options the model is opened with, and builds its choice of reply languages from them. Null: there is no such list, and every language is accepted.
     /// </summary>
