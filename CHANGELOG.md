@@ -1,6 +1,6 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Changelog
 
@@ -91,6 +91,22 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   removed; `purgeVersions: true` deletes that counter too, together with any version it still names (a rebuild in progress, a kept
   previous version, anything a confirm or revert did not yet clean up), for a collection id being retired for good. A store cannot do
   this safely on its own, so `IndexStoreBase.DeleteCollectionAsync` has no such option.
+- Models: `ChatModelFacts.SupportsReasoning` and `.AlwaysReasons` say whether a model reasons before it answers and whether that can be
+  turned off, filled in for every built-in catalog model from its known chat template; `ChatModelInfo.AlwaysReasons` already said this of
+  an opened model, but not before. Chat.LlamaCpp: `LlamaCppReasoningFacts.Read(path)` answers the same for a GGUF file on disk, from its
+  chat template alone, without loading the native runtime or the vocabulary (Edu Index request R5).
+- Chat.LlamaCpp: `PartialGgufFacts.Read(head, length)` reads a GGUF file's architecture, context window, layers, attention heads, head
+  size, embedding length and vocabulary from its first bytes alone, such as a byte-range request before the file is downloaded; the
+  tensors, which can lie anywhere after the header, are never read. `LlamaCppArchitectures.KnownSupported` and
+  `.IsKnownSupported(architecture)` name the GGUF architectures known to load with the pinned llama.cpp build, to warn before a long
+  download of one that is not (Edu Index request R7, R3).
+- Embeddings.Onnx: `EmbeddingModelReader` now also recognizes the prompt names `search_query` and `search_document` (nomic's own
+  convention) of a model's `config_sentence_transformers.json`, next to the Sentence Transformers names it already read; a model from that
+  family installed without an explicit `QueryPrefix`/`PassagePrefix` now gets its real prefixes instead of none (Edu Index request R11m).
+- Store.Sqlite, Store.PostgreSql: `SqliteFailuresTests` and `PostgreSqlFailuresTests` exercise `SqliteFailures.Translate` and
+  `PostgreSqlFailures.Translate` directly against a constructed `SqliteException`/`PostgresException` of a given error code, so the
+  mapping to `StoreFull` (a full disk), `StoreBusy`, `StoreDamaged` and `StoreAccessFailed` is now checked without a real full disk or a
+  real server (Edu Index request R11h).
 
 ## 0.1.0-preview.9 (2026-12-28)
 
