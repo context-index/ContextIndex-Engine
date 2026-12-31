@@ -1642,7 +1642,7 @@ ContextIndex.Engine.Storage.ImportResult.Vectors.init -> void
 ContextIndex.Engine.Storage.IndexStoreBase
 ContextIndex.Engine.Storage.IndexStoreBase.BeginReadSnapshotAsync(string! collectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.ReadSnapshot!>
 ContextIndex.Engine.Storage.IndexStoreBase.BeginRunAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
-ContextIndex.Engine.Storage.IndexStoreBase.DeleteCollectionAsync(string! collectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Storage.IndexStoreBase.DeleteCollectionAsync(string! collectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), bool purgeVersions = false) -> System.Threading.Tasks.ValueTask
 ContextIndex.Engine.Storage.IndexStoreBase.DeleteDocumentsAsync(string! collectionId, System.Guid sourceId, System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 ContextIndex.Engine.Storage.IndexStoreBase.DeleteSourceAsync(string! collectionId, System.Guid sourceId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 ContextIndex.Engine.Storage.IndexStoreBase.DisposeAsync() -> System.Threading.Tasks.ValueTask
@@ -2766,6 +2766,7 @@ static ContextIndex.Engine.Storage.ImportResult.operator !=(ContextIndex.Engine.
 static ContextIndex.Engine.Storage.ImportResult.operator ==(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
 static ContextIndex.Engine.Storage.IndexStoreBase.CollectSections(System.Collections.Generic.IEnumerable<(int Ordinal, System.Collections.Generic.IReadOnlyList<string!>? HeadingPath, ContextIndex.Engine.LineRange? Lines)>! chunks) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentSection!>!
 static ContextIndex.Engine.Storage.IndexStoreBase.CollectionSourcesMetaKey(string! collectionId) -> string!
+static ContextIndex.Engine.Storage.IndexStoreBase.CollectionVersionsMetaKey(string! collectionId) -> string!
 static ContextIndex.Engine.Storage.IndexStoreBase.FoldedName(ContextIndex.Engine.Facts.DocumentFact! fact) -> string?
 static ContextIndex.Engine.Storage.IndexStoreBase.FoldedName(ContextIndex.Engine.Facts.FactQuery! query) -> string?
 static ContextIndex.Engine.Storage.IndexStoreBase.NewInstanceId() -> string!

@@ -113,6 +113,7 @@ ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Construction_an
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Current_storage_opens_with_NoUpgrades_and_keeps_its_content() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Delete_source_removes_only_that_source() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Deleting_a_collection_clears_its_checkpoint_and_vector_space_but_keeps_its_write_counters_and_the_other_collections() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Deleting_a_collection_with_purgeVersions_also_clears_its_write_counters() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Document_lists_page_without_gaps_and_filter_by_source_kind_and_language() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Documents_without_lines_headings_pages_or_paths_work() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Duplicate_keys_in_one_write_are_rejected() -> System.Threading.Tasks.Task!

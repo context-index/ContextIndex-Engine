@@ -34,7 +34,7 @@ internal sealed record CollectionVersions(CollectionVersion Live)
     /// <summary>The number of the last version that was started; a number is never used twice.</summary>
     public long LastNumber { get; init; }
 
-    private static string MetaKey(string collectionId) => $"engine.collection.{collectionId}.versions";
+    private static string MetaKey(string collectionId) => IndexStoreBase.CollectionVersionsMetaKey(collectionId);
 
     /// <summary>The recorded versions, or null. A value that is not readable fails: guessing could show an unfinished index.</summary>
     public static async ValueTask<CollectionVersions?> ReadAsync(
@@ -121,6 +121,28 @@ internal sealed record CollectionVersions(CollectionVersion Live)
             await versions.WriteAsync(store, collectionId, cancellationToken);
         }
         return versions;
+    }
+
+    /// <summary>
+    /// Deletes every version this record still names (an unfinished rebuild, a kept previous version, anything
+    /// <see cref="RemoveObsoleteAsync"/> did not yet clean up) and then the record itself, so the write counter resets. Call only
+    /// after the live version's own content is already gone (<see cref="IndexStoreBase.DeleteCollectionAsync"/>): normal removal
+    /// never does this, because a collection recreated under the same id must not reuse a stored id of one just removed.
+    /// </summary>
+    public static async ValueTask PurgeAsync(IndexStoreBase store, string collectionId, CancellationToken cancellationToken)
+    {
+        if (await ReadAsync(store, collectionId, cancellationToken) is { } versions)
+        {
+            var storedIds = new[] { versions.Building?.StoredId, versions.Previous?.StoredId }.Concat(versions.Obsolete)
+                .Where(storedId => storedId is not null).Distinct(StringComparer.Ordinal);
+            foreach (var storedId in storedIds)
+            {
+                await store.DeleteCollectionAsync(storedId!, cancellationToken);
+                await Indexing.CollectionSources.ClearAsync(store, storedId!, cancellationToken);
+                await Embeddings.VectorSpaceGuard.ClearAsync(store, storedId!, cancellationToken);
+            }
+        }
+        await store.SetMetaAsync(MetaKey(collectionId), null, cancellationToken);
     }
 }
 
