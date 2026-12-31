@@ -198,7 +198,12 @@ public sealed record OnnxEmbeddingOptions
 /// <item>The model is loaded by the first call (or <see cref="LoadAsync"/>) and leaves the memory when it is idle.</item>
 /// <item>The processor gets one text per inference: the vector of a text never depends on the other texts of the call. Devices with
 /// batches are checked for that when they are loaded; one that fails the check gets single texts too.</item>
-/// <item>When a batch fails, its texts are tried one by one, so only the text that causes the failure gets an error.</item>
+/// <item>When a batch fails, its texts are tried one by one, so only the text that causes the failure gets an error. The short probe text
+/// that confirms a lost device (below) runs at most once per batch, for the first text that fails alone: once the device is marked
+/// <see cref="EmbeddingDeviceState.Lost"/>, a later text of the same batch skips it. With <see cref="EmbeddingDeviceLoss.UseNextDevice"/> or
+/// <see cref="EmbeddingDeviceLoss.UseCpuAtOnce"/> the device is also removed at that point, so the rest of the batch is given back to run
+/// elsewhere, unread; with <see cref="EmbeddingDeviceLoss.Fail"/> the device stays attached and each of the batch's own texts still gets
+/// its own, real attempt, by design: the call only stops picking up a <i>new</i> batch once it is told to abort.</item>
 /// <item>When a GPU stops working during a call, <see cref="Devices"/> says <see cref="EmbeddingDeviceState.Lost"/>. Its texts get errors and the
 /// application decides (<see cref="ChangeDevices"/>), or the next device takes over (<see cref="OnnxEmbeddingOptions.DeviceLoss"/>).</item>
 /// <item>With a scheduler (<c>CollectionEmbedderOptions.Scheduler</c>) an index run spreads its passages over several devices
@@ -1603,9 +1608,14 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             if (failed && loaded.Holder.IsPool)
             {
                 // It leaves the pool whatever the option says, and the option decides whether a later load tries it again.
-                if (_options.DeviceLoss == EmbeddingDeviceLoss.UseNextDevice)
+                if (_options.DeviceLoss is EmbeddingDeviceLoss.UseNextDevice or EmbeddingDeviceLoss.UseCpuAtOnce)
                 {
                     loaded.Choice.Lose(device.Module, loaded.Statuses[0], loaded.Reference);
+                    if (_options.DeviceLoss == EmbeddingDeviceLoss.UseCpuAtOnce)
+                    {
+                        // Every other device but the processor is left out of the next loads too, the same as for a provider that is not a pool.
+                        LoseOtherDevices(loaded, device);
+                    }
                 }
                 loaded.Remove(device);
                 detached = LoseShared(loaded);

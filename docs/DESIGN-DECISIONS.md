@@ -266,6 +266,18 @@ Decided while it was built, each time with the safest default.
 | TS1 | Revisit [TV1](#2026-12-27-which-tokenizer-files-are-affected) now that an application asked for the ids in the id | An opt-in member, `OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace` (default false), not a new, always-on part of the id. TV1's objection still holds for an application that does not ask: a new part would give every stored model, also the unaffected ones, a new space. Opting in accepts that cost on purpose, for an application that would rather fail loudly on a mismatched choice than rely on `IdsDifferFromPreview4` and its own bookkeeping. |
 | TS2 | What opting in changes for a definition that already used `Preview4` | Its `Space` changes: the stored vectors become pending under the new id, the same as any other change to the model. An application opts in once it is ready for that, not by accident. |
 
+## 2026-12-31: Q1b, Q9, Q10 — device-loss confirmation and recovery, reviewed together
+
+Edu Index requests Q1b, Q9 and Q10 all touch `OnnxEmbeddingProvider.CheckHealthAsync` and the one-text-at-a-time retry after a batch fails, so
+they were reviewed as one design instead of three independent changes.
+
+| # | Question | Decision |
+|---|---|---|
+| QD1 | Q1b: skip the short probe text for `Fail` and `UseCpuAtOnce`, so any first error alone is a loss | **Declined.** The probe is what tells a lost device from a text that genuinely needs more memory than it has (`docs/PACKAGES.md`, "A call that hangs in a driver..."). Skipping it for these two options would fail the whole call, or evacuate every GPU, for a device that was never lost. `UseNextDevice` already needs the probe for the same reason; there is no good reason to treat the other two options differently. |
+| QD2 | Q1b: new sessions right after `Fail`, instead of at the next call | **Declined**, and documented more plainly why (`docs/PACKAGES.md`). `Fail` already ends the call and gives the failed passages back as pending; nothing needs the device again before the application decides what to do with the loss. Opening a session nobody asked for yet would often be wasted. The next call already opens it normally, from the first device onward. |
+| QD3 | Q9: a pool (`OpenPoolAsync`) never calls `DeviceChoice.Lose` for `UseCpuAtOnce`, unlike a provider that is not a pool | **A real bug, fixed.** `CheckHealthAsync`'s pool branch now calls `Lose` and `LoseOtherDevices` for `UseCpuAtOnce` too, the same as the non-pool branch a few lines below it. Before the fix, `EmbeddingPoolDevice.Problem` stayed null for a lost device under this option, and the next pool opened kept retrying it (`LoadModelAsync`'s trim of `chosen.Lost` never saw it). |
+| QD4 | Q10: after a loss, the texts of the failed batch are still tried one by one — is that N retries? | **Not a bug, confirmed by tracing the code, not just by the earlier review that said so.** The short probe runs at most once per failed batch: once a device is marked `Lost`, a later text of the same batch skips it (`failed == device.Health.Lost` in `CheckHealthAsync`). With `UseNextDevice` or `UseCpuAtOnce` the device is also marked `Removed` at that point, so the rest of the batch is given back unread, with no more inferences on it. With `Fail` the device stays attached on purpose (`QD2`), so each of the batch's own texts still gets its own real attempt and its own exact error, which is more useful than one shared `EmbeddingDeviceLost` for texts already in flight; only a *new* batch is never started after the call is told to abort. Clarified in the XML doc of `OnnxEmbeddingProvider` instead of changed in code. |
+
 ## 2026-12-24: live progress of a run
 
 | # | Question | Decision |

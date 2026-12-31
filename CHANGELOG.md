@@ -54,6 +54,9 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 - Embeddings.Onnx: `OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace` (default false) opts in to naming `TokenizerIds` in `Space`, so
   `EmbeddingTokenizerIds.Reference` and `.Preview4` never share a space; an application that does not opt in keeps today's space for
   either choice, so no stored index changes space under it (Edu Index request F6).
+- Fixed (`ContextIndex.Engine.Embeddings.Onnx`): a pool (`OpenPoolAsync`) that lost a device under `EmbeddingDeviceLoss.UseCpuAtOnce` kept
+  retrying it on the next pool opened, and `EmbeddingPoolDevice.Problem` said nothing about it; both now match a provider that is not a pool
+  (Edu Index request Q9).
 
 ## 0.1.0-preview.9 (2026-12-28)
 

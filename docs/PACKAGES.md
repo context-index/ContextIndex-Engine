@@ -882,6 +882,18 @@ This was tested with stand-ins for GPUs, not yet with the loss of a real one.
 
 A call that hangs in a driver is not recognised, and a text that needs more memory than the GPU has fails alone, without the device being lost.
 
+**Why the probe text is not skipped, even for `Fail` or `UseCpuAtOnce`.** A text that fails alone is not, by itself, told apart from a text
+that genuinely needs more memory than the device has; the short probe text is what tells the two apart. Skipping it for `Fail` or
+`UseCpuAtOnce` would make an oversized text alone enough to fail the whole call (`Fail`) or evacuate every GPU to the processor
+(`UseCpuAtOnce`), for a device that was never actually lost. The one extra inference this costs is bounded (at most once per failed batch,
+"when a batch fails" above), so there is nothing to gain by skipping it for these two options that would not also weaken `UseNextDevice`.
+
+**Why a lost device does not get new sessions of its own right after `Fail`.** `Fail` already lets the call end and gives the failed
+passages back as pending; nothing in the call needs the device again. A session opened again immediately, before the application has even
+decided what to do with the loss (`ChangeDevices`, or leaving the GPU out and trying again later), would often be thrown away unused. The
+next call that actually needs the device opens it the normal way, the same as after `Unload` or an idle timeout: from the first device of
+the list onward, trying the next one only when the previous one fails to open.
+
 **Memory.** The model is loaded by the first call and unloaded after `UnloadAfter` (10 minutes) without use. `MemoryBudgetBytes` limits the
 working memory of the inferences that run at the same time. It works with an estimate, not with measured memory, and does not include the
 weights of the model.
