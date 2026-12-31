@@ -226,11 +226,14 @@ public sealed class DeviceLossTests : StoreTestBase<InMemoryStoreFactory>, IAsyn
         var results = await PassagesAsync(provider, texts);
 
         // Gpu never delivers a vector. Cpu may still finish some texts it had already started before the call ended, with no error and no
-        // other DeviceId; every other result is an error, named by the device that ended the call (gpu:0), whether it is gpu's own failed
-        // text or one cpu had not started yet when the call ended.
+        // other DeviceId; every other result is an error, named by the device that ended the call (gpu:0): gpu's own failed text, or one
+        // cpu had not started yet when the call ended. With only two devices and Parallelism 1, cpu may race through every remaining text
+        // before gpu's own loss is found and the call ends; that is not a bug, so no text is required to end up the second way.
         Assert.All(results, result => Assert.Equal(result.DeviceId == "cpu", result.Error is null));
         Assert.Contains(results, result => result.Error?.Code == EngineMessageCodes.EmbeddingTextFailed);
-        Assert.Contains(results, result => result.Error?.Code == EngineMessageCodes.EmbeddingDeviceLost);
+        Assert.All(
+            results.Where(result => result.Error is not null && result.Error.Code != EngineMessageCodes.EmbeddingTextFailed),
+            result => Assert.Equal(EngineMessageCodes.EmbeddingDeviceLost, result.Error!.Code));
         Assert.Equal(2, provider.Devices.Count);
         AssertStatus(provider.Devices[0], EmbeddingDeviceState.Active, "cpu");
         AssertStatus(provider.Devices[1], EmbeddingDeviceState.Lost, "gpu:0");
