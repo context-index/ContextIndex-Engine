@@ -438,3 +438,33 @@ static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.Read(string! pat
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.SupportsReasoning.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.AlwaysReasons.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts!
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Architecture.get -> string!
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Architecture.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.ContextTokens.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.ContextTokens.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Layers.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Layers.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.KeyValueHeads.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.KeyValueHeads.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.HeadSize.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.HeadSize.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.AttentionHeads.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.AttentionHeads.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.EmbeddingLength.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.EmbeddingLength.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.VocabularyTokens.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.VocabularyTokens.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.PartialGgufFacts(string! Architecture, int? ContextTokens, int? Layers, int? KeyValueHeads, int? HeadSize, int? AttentionHeads, int? EmbeddingLength, int? VocabularyTokens) -> void
+override ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.operator !=(ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts? left, ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.operator ==(ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts? left, ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts? right) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Equals(object? obj) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Equals(ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts!
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Deconstruct(out string! Architecture, out int? ContextTokens, out int? Layers, out int? KeyValueHeads, out int? HeadSize, out int? AttentionHeads, out int? EmbeddingLength, out int? VocabularyTokens) -> void
+static ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Read(System.ReadOnlyMemory<byte> head, long length) -> ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppArchitectures
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppArchitectures.IsKnownSupported(string? architecture) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppArchitectures.KnownSupported.get -> System.Collections.Generic.IReadOnlySet<string!>!
