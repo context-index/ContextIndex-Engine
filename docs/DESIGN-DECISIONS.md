@@ -278,6 +278,15 @@ they were reviewed as one design instead of three independent changes.
 | QD3 | Q9: a pool (`OpenPoolAsync`) never calls `DeviceChoice.Lose` for `UseCpuAtOnce`, unlike a provider that is not a pool | **A real bug, fixed.** `CheckHealthAsync`'s pool branch now calls `Lose` and `LoseOtherDevices` for `UseCpuAtOnce` too, the same as the non-pool branch a few lines below it. Before the fix, `EmbeddingPoolDevice.Problem` stayed null for a lost device under this option, and the next pool opened kept retrying it (`LoadModelAsync`'s trim of `chosen.Lost` never saw it). |
 | QD4 | Q10: after a loss, the texts of the failed batch are still tried one by one — is that N retries? | **Not a bug, confirmed by tracing the code, not just by the earlier review that said so.** The short probe runs at most once per failed batch: once a device is marked `Lost`, a later text of the same batch skips it (`failed == device.Health.Lost` in `CheckHealthAsync`). With `UseNextDevice` or `UseCpuAtOnce` the device is also marked `Removed` at that point, so the rest of the batch is given back unread, with no more inferences on it. With `Fail` the device stays attached on purpose (`QD2`), so each of the batch's own texts still gets its own real attempt and its own exact error, which is more useful than one shared `EmbeddingDeviceLost` for texts already in flight; only a *new* batch is never started after the call is told to abort. Clarified in the XML doc of `OnnxEmbeddingProvider` instead of changed in code. |
 
+## 2026-12-31: Q2b — a sanitized message instead of none at all
+
+| # | Question | Decision |
+|---|---|---|
+| QS1 | Persist the raw ONNX Runtime message after all, as literally asked, or keep refusing it | Neither. `EmbeddingDeviceStatus.SanitizedMessage`: the message with a local path, a UNC share, a reported host name and a GUID removed by `EmbeddingErrorSanitizer`, next to the untouched, stable `Error` code. More than today's flat refusal, without the raw text's paths and machine names. |
+| QS2 | A regex over known path shapes, or an allowlist of ONNX Runtime's own message templates | The regex. A template allowlist would need to be kept in step with ONNX Runtime, driver and operating system messages across every version this engine supports; a regex over Windows paths, UNC shares, POSIX paths, `hostname=` and GUIDs degrades to redacting a little too much instead of going stale and leaking a path it no longer recognises. |
+| QS3 | What a message the patterns do not fully clean still has | Dropped: the whole message becomes null rather than a partly-redacted one. Something is always better than a stale pattern silently leaking a path, so this case fails closed. |
+| QS4 | Which message to use for a lost device: the one of the text that triggered the check, or of the probe that confirmed it | The probe's: it is unambiguous evidence of a lost device, where the original text could have merely been too large for the device's memory (`QD1`). |
+
 ## 2026-12-24: live progress of a run
 
 | # | Question | Decision |

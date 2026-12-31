@@ -82,6 +82,14 @@ public sealed record EmbeddingDeviceStatus(string DeviceId, EmbeddingDeviceState
     /// </summary>
     public string? Error { get; init; }
 
+    /// <summary>
+    /// The message of the failure with a local path, a UNC share, a host name and an id removed, for more to go on than <see cref="Error"/>
+    /// alone; null when there is nothing safe left after removing them, when the device did not itself fail (for example, another device left
+    /// out together with the one that did, without having failed on its own), or in a profile from before this member existed. Never a path,
+    /// a share, a host name or an id: those are always removed, not reported as found.
+    /// </summary>
+    public string? SanitizedMessage { get; init; }
+
     /// <summary>The smallest cosine similarity with the first active device over the test texts; null for that device itself.</summary>
     public double? MinCosine { get; init; }
 

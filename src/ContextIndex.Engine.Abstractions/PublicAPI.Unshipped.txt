@@ -3279,3 +3279,5 @@ ContextIndex.Engine.Text.TextHeading.Page.get -> int?
 ContextIndex.Engine.Text.TextHeading.Page.init -> void
 ContextIndex.Engine.Analysis.AnalyzedDocument.PageCount.get -> int?
 ContextIndex.Engine.Analysis.AnalyzedDocument.PageCount.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.SanitizedMessage.get -> string?
+ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.SanitizedMessage.init -> void

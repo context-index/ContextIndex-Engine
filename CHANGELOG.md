@@ -57,6 +57,9 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 - Fixed (`ContextIndex.Engine.Embeddings.Onnx`): a pool (`OpenPoolAsync`) that lost a device under `EmbeddingDeviceLoss.UseCpuAtOnce` kept
   retrying it on the next pool opened, and `EmbeddingPoolDevice.Problem` said nothing about it; both now match a provider that is not a pool
   (Edu Index request Q9).
+- `EmbeddingDeviceStatus.SanitizedMessage` is the message of a device failure with a local path, a UNC share, a reported host name and an id
+  removed, for more to go on than `Error` alone; it flows into `HardwareProfile.Devices` and `OnnxEmbeddingProvider.Devices` too, since both
+  hold `EmbeddingDeviceStatus`. Still never a path (Edu Index request Q2b).
 
 ## 0.1.0-preview.9 (2026-12-28)
 

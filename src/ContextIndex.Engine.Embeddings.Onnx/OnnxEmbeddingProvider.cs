@@ -1130,6 +1130,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         new(module.DeviceId, EmbeddingDeviceState.Failed)
         {
             Error = exception is EmbeddingException engineError ? engineError.ErrorCode : exception.GetType().Name,
+            SanitizedMessage = EmbeddingErrorSanitizer.Sanitize(exception.Message),
         };
 
     internal static EngineMessage Mismatch(EmbeddingDeviceStatus status) => EngineMessage.Create(
@@ -1471,7 +1472,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             }
             return;
         }
-        await CheckHealthAsync(loaded, device, failed: failure is not null, call, cancellationToken);
+        await CheckHealthAsync(loaded, device, failed: failure is not null, failure, call, cancellationToken);
         if (failure is not null && device.Health.Removed)
         {
             work.GiveBack(texts);
@@ -1564,9 +1565,12 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     /// <summary>
     /// Finds out whether a device was lost. ONNX Runtime reports a removed device, a reset driver and an unsuitable text alike, so after a text
     /// that failed alone the shortest probe text runs on the same session: when that fails too, it is the device. The processor cannot be lost.
-    /// A lost device that computes again is active again, unless the next device takes over: then it gets no more texts.
+    /// A lost device that computes again is active again, unless the next device takes over: then it gets no more texts. The exception of the
+    /// text that triggered this (<paramref name="failureException"/>) becomes <see cref="EmbeddingDeviceStatus.SanitizedMessage"/>, replaced
+    /// with that of the probe text itself once it has run, since that one is unambiguous evidence of a lost device.
     /// </summary>
-    private async Task CheckHealthAsync(LoadedModel loaded, PooledDevice device, bool failed, CallBudget call, CancellationToken cancellationToken)
+    private async Task CheckHealthAsync(
+        LoadedModel loaded, PooledDevice device, bool failed, Exception? failureException, CallBudget call, CancellationToken cancellationToken)
     {
         if (failed == device.Health.Lost || device.Health.Removed || DeviceChoice.IsProcessor(device.Module))
         {
@@ -1575,10 +1579,13 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         if (failed)
         {
             int[] probe = loaded.ShortestProbe;
-            if ((await InferAsync(device, [probe], probe.Length, call, cancellationToken)).Failure is null)
+            var probed = await InferAsync(device, [probe], probe.Length, call, cancellationToken);
+            if (probed.Failure is null)
             {
                 return;
             }
+            // The probe text alone is unambiguous evidence of a lost device: prefer its message over the one of the text that triggered this.
+            failureException = probed.Failure;
         }
         var detached = false;
         lock (_gate)
@@ -1591,10 +1598,13 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             var (before, after, error) = failed
                 ? (EmbeddingDeviceState.Active, EmbeddingDeviceState.Lost, EngineMessageCodes.EmbeddingDeviceLost)
                 : (EmbeddingDeviceState.Lost, EmbeddingDeviceState.Active, (string?)null);
+            var sanitized = failed ? EmbeddingErrorSanitizer.Sanitize(failureException?.Message) : null;
             // A later load has written what became of its own devices.
             var shown = ReferenceEquals(loaded.Statuses, _devices);
             loaded.Statuses = Array.AsReadOnly(loaded.Statuses.Select(status =>
-                status.DeviceId == device.Module.DeviceId && status.State == before ? status with { State = after, Error = error } : status).ToArray());
+                status.DeviceId == device.Module.DeviceId && status.State == before
+                    ? status with { State = after, Error = error, SanitizedMessage = sanitized }
+                    : status).ToArray());
             if (shown)
             {
                 Volatile.Write(ref _devices, loaded.Statuses);
