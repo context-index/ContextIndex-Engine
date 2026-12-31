@@ -50,6 +50,17 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 - Chat.LlamaCpp: `LlamaCppGpuGuard.AbortCode` is public, and a start whose process ended before it said whether it succeeded now records
   the new `EngineMessageCodes.ChatGpuProcessEnded`, distinct from `ChatModelLoadFailed`, which still covers a damaged or unreadable file
   (Edu Index request 8b).
+- Chat.LlamaCpp: `LlamaCppGpuGuard.AbortedAt` reports when a remembered start last did not end well, for display or diagnostics; it changes
+  nothing about how long the card stays passed over, which is still only `Forget`, `ForgetAll` or a later start that ends well
+  (Edu Index request 8d).
+- Chat.LlamaCpp: the new `LlamaCppModelOptions.DiscreteGpuOnly` (default `false`) keeps automatic selection (neither `GpuId` nor
+  `GpuIndex` set) to discrete graphics processors, never an integrated one; an explicit choice is unaffected and still wins even when it
+  names an integrated card. With it, an automatically chosen card that fails falls back to the processor directly: `GpuFallback.NextGpu`
+  never tries another card, integrated or not (Edu Index request 8c).
+- Chat.LlamaCpp: a candidate graphics processor's free memory is now kept within what is free of the computer's own memory now when the
+  card is integrated, before a model without a `LlamaCppModelPool` is loaded on it: an integrated card shares the computer's memory, and a
+  driver that reports its whole shared memory as free does not know what the rest of the computer is using. A discrete card's own report is
+  unaffected (Edu Index request 15c).
 - Analyzers.Pdf: `PdfAnalyzerOptions.MinTextLettersPerPage` (default 32, as before) is now a setting instead of a fixed number;
   `AnalyzedDocument.PageCount` is the true number of pages, also counting a blank one the text leaves out; a PDF's own outline (its
   bookmarks) is now read into `AnalyzedDocument.Headings` too, each with the exact page of `TextHeading.Page` from the outline itself,
