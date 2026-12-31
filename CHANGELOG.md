@@ -67,6 +67,10 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   file (which can be gigabytes) is downloaded: weights between them, however large, are never fetched or read, only skipped over by their
   declared length. `PartialOnnxGraph.Complete` says whether the whole graph was actually reached, not just guessed at from what was given
   (Edu Index request F3).
+- `ExecutionProviders.VulkanOrMetalAdapters()` lists the GPUs usable with Vulkan (Linux) or Metal (macOS), found with the loader or
+  framework of the system itself, without loading llama.cpp or ONNX Runtime's own native library for either; `ListComputeDevices()` now
+  includes them too. Windows already has this without a library through `DirectMlAdapters`, so both are always empty there
+  (Edu Index request F7).
 
 ## 0.1.0-preview.9 (2026-12-28)
 

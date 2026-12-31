@@ -1273,6 +1273,10 @@ column of the second table says so. With `GpuFallback = NextGpu` a chat model ma
 `List()`, so an application can show a stored choice, or find the card for an id of its own by vendor, device and PCI address, at its start. It
 says what is built in, not what llama.cpp can use. On Linux it has neither names nor memory sizes, and on macOS it is empty.
 
+`ExecutionProviders.VulkanOrMetalAdapters()` is the complementary check: without loading llama.cpp or ONNX Runtime's own library for either, it finds whether
+Vulkan (Linux, through the system's own loader) or Metal (macOS, through its framework) can actually use a card, with its name and memory where
+the API reports them. Always empty on Windows, where `DirectMlAdapters` already does this without a library.
+
 | What happens | The id |
 |---|---|
 | restart, driver update, another name from the driver, another order, another card switched off | stays |
@@ -1326,7 +1330,7 @@ in `Abstractions` has them; each package that computes lists its own devices:
 
 | List | Devices | Notes |
 |---|---|---|
-| `ExecutionProviders.ListComputeDevices()` (ONNX embeddings) | the processor; on Windows the adapters of DirectML | loads no library. CUDA, WebGPU and provider libraries are not listed: the application knows them from what it ships |
+| `ExecutionProviders.ListComputeDevices()` (ONNX embeddings) | the processor; on Windows the adapters of DirectML; on Linux or macOS those of `VulkanOrMetalAdapters` | loads no library. CUDA, WebGPU and provider libraries are not listed: the application knows them from what it ships |
 | `LlamaCppGpus.ListComputeDevices()` (local chat models) | the processor and the GPUs of the shipped llama.cpp backend (`vulkan`, `cuda`, `metal`) | loads the native library, as `LlamaCppGpus.List` does |
 
 `ComputePlacements.Merge` makes one list: a card appears once, with the backends of both.
