@@ -13,6 +13,7 @@ using ContextIndex.Engine.Runs;
 using ContextIndex.Engine.Searching;
 using ContextIndex.Engine.Sources;
 using ContextIndex.Engine.Testing;
+using ContextIndex.Engine.Text;
 
 namespace ContextIndex.Engine.Analyzers.Pdf.Tests;
 
@@ -71,6 +72,47 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
         Assert.Contains("Page 3", document.Text, StringComparison.Ordinal);
         Assert.Equal([2, 3, 5, 7, 8], document.Pages.Select(page => page.Number));
         Assert.Empty((await AnalyzeAsync(PdfFile.Pages("First page", "", "Third page"))).PagesWithoutTextLayer);
+    }
+
+    [Fact]
+    public async Task MinTextLettersPerPage_decides_how_many_visible_characters_still_count_as_a_scan()
+    {
+        var scan = PdfFile.Scans((600, 800, new string('x', 40)));
+        Assert.Empty((await AnalyzeAsync(scan)).PagesWithoutTextLayer);
+        Assert.Equal([1], (await AnalyzeAsync(scan, new PdfAnalyzerOptions { MinTextLettersPerPage = 50 })).PagesWithoutTextLayer);
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfAnalyzers.Create(new PdfAnalyzerOptions { MinTextLettersPerPage = -1 }));
+    }
+
+    [Fact]
+    public async Task The_page_count_is_reported_even_for_blank_pages_the_text_leaves_out()
+    {
+        var document = await AnalyzeAsync(PdfFile.Pages("First page", "", "Third page"));
+        Assert.Equal(3, document.PageCount);
+        Assert.Equal([1, 3], document.Pages.Select(page => page.Number));
+    }
+
+    [Fact]
+    public async Task A_heading_of_the_outline_carries_its_own_page_even_when_it_points_to_a_blank_one()
+    {
+        var bytes = PdfFile.Outline(
+            ["First page", "", "Third page"],
+            ("Intro", 1, 1),
+            ("Blank page", 1, 2),
+            ("Chapter", 1, 3));
+
+        var document = await AnalyzeAsync(bytes);
+
+        Assert.Equal(3, document.PageCount);
+        var headings = document.Headings.OrderBy(heading => heading.Page).ToList();
+        Assert.Equal(["Intro", "Blank page", "Chapter"], headings.Select(heading => heading.Title));
+        Assert.Equal([1, 1, 1], headings.Select(heading => heading.Level));
+        Assert.Equal([1, 2, 3], headings.Select(heading => heading.Page));
+        // The blank page has no line of its own: the heading falls back to the next page that has one.
+        var onPage1 = Assert.Single(document.Pages, page => page.Number == 1);
+        var onPage3 = Assert.Single(document.Pages, page => page.Number == 3);
+        Assert.Equal(onPage1.Line, headings.Single(heading => heading.Page == 1).Line);
+        Assert.Equal(onPage3.Line, headings.Single(heading => heading.Page == 2).Line);
+        Assert.Equal(onPage3.Line, headings.Single(heading => heading.Page == 3).Line);
     }
 
     [Fact]
@@ -235,7 +277,7 @@ public sealed class PdfAnalyzerTests(ITestOutputHelper output)
     public async Task A_helper_ends_when_the_app_is_gone()
     {
         var command = PdfHelperCommand.DotnetHost();
-        using var process = Process.Start(new ProcessStartInfo(command.FileName, [.. command.Arguments, PdfHelper.Argument, "100", "1000"])
+        using var process = Process.Start(new ProcessStartInfo(command.FileName, [.. command.Arguments, PdfHelper.Argument, "100", "1000", "32"])
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,

@@ -89,9 +89,33 @@ public sealed class AdoptionAndPartialTests : ModelFixture
         Assert.Null(verification.Files[1].ActualSha256);
         var copy = Path.Combine(Root, "renamed.bin");
         File.WriteAllBytes(copy, Weights);
-        var identified = await installer.IdentifyFileAsync(copy, Ct);
+        var identified = await installer.IdentifyFileAsync(copy, cancellationToken: Ct);
         Assert.Equal((Id, "model.onnx", Model.Files[0].Sha256), (identified.Model?.Id, identified.File?.Path, identified.Sha256));
-        Assert.Null((await installer.IdentifyFileAsync(Path.Combine(Installed, "model.onnx"), Ct)).Model);
+        Assert.Null((await installer.IdentifyFileAsync(Path.Combine(Installed, "model.onnx"), cancellationToken: Ct)).Model);
+    }
+
+    [Fact]
+    public async Task Loose_files_found_outside_the_models_folder_are_adopted_by_their_content_without_being_touched()
+    {
+        var installer = await OpenAsync();
+        var modelCopy = Path.Combine(Root, "found.onnx");
+        var secondCopy = Path.Combine(Root, "found.json");
+        File.WriteAllBytes(modelCopy, Weights);
+        File.Copy(Path.Combine(SourceFolder, "data", "tokenizer.json"), secondCopy);
+
+        // The model has another file of its own (the tokenizer): adopting the weights alone is not enough.
+        Assert.Null(await installer.AdoptFileAsync(modelCopy, cancellationToken: Ct));
+        var unknown = Path.Combine(Root, "unknown.bin");
+        File.WriteAllBytes(unknown, [1, 2, 3]);
+        Assert.Null(await installer.AdoptFileAsync(unknown, cancellationToken: Ct));
+
+        var result = await installer.AdoptFileAsync(modelCopy, secondCopy, cancellationToken: Ct);
+
+        Assert.Equal(Id, result?.Model.Id);
+        Assert.Equal(ModelState.Usable, (await installer.GetStatusAsync(Id, verifyContent: true, Ct)).State);
+        Assert.Equal(Weights, File.ReadAllBytes(Path.Combine(Installed, "model.onnx")));
+        Assert.True(File.Exists(modelCopy));
+        Assert.True(File.Exists(secondCopy));
     }
 
     [Fact]

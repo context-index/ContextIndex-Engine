@@ -147,8 +147,9 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// Turns off 16-bit floating-point numbers of the Vulkan backend (the native library's own <c>GGML_VK_DISABLE_F16</c>), for a card
     /// whose compute in 16 bits is wrong or far slower than in 32 bits (<c>docs/GPU-VULKAN-ORDER.md</c>). As <see cref="ConfigureNativeLibrary"/>
     /// it has an effect only before anything else loaded the native library for this process: the first model that asks for a graphics
-    /// processor decides, also for a later one that leaves this false. With <see cref="ConfigureNativeLibrary"/> false, set the variable
-    /// yourself before the application starts instead: this setting then has no effect.
+    /// processor decides, also for a later one that leaves this false. With <see cref="ConfigureNativeLibrary"/> false, or an application that
+    /// starts llama.cpp itself instead of through this package, call <see cref="LlamaCppNativeLibrary.DisableVulkanF16"/> yourself before that:
+    /// this setting then has no effect.
     /// </summary>
     public bool DisableVulkanF16 { get; init; }
 

@@ -170,6 +170,55 @@ public sealed partial class HuggingFaceClient : IModelSource
     }
 
     /// <summary>
+    /// Builds the manifest of a chat model from one file of a Hugging Face repository: a GGUF file of <see cref="ListFilesAsync"/>, stored with
+    /// Git LFS (only such a file has the checksum a manifest is pinned by). The id is made from the repository and the file: the same for
+    /// another commit of the same file, but not for another file of the same repository, such as another quantization. A repository without a
+    /// stated licence gets one that needs <see cref="ModelInstallerOptions.AcceptLicenceAsync"/>, instead of failing.
+    /// </summary>
+    /// <param name="repository">The repository, <c>owner/name</c>.</param>
+    /// <param name="commit">The commit the file comes from, 40 hexadecimal digits (<see cref="HuggingFaceFileList.Revision"/>).</param>
+    /// <param name="file">The file, as <see cref="ListFilesAsync"/>.</param>
+    /// <param name="cancellationToken">Cancels the request for the licence.</param>
+    /// <exception cref="ModelException">
+    /// <paramref name="file"/> has no checksum, or the repository does not exist or the server does not answer (<see cref="GetRepositoryAsync"/>).
+    /// </exception>
+    public async Task<ModelManifest> CreateManifestAsync(
+        string repository, string commit, HuggingFaceFile file, CancellationToken cancellationToken = default)
+    {
+        CheckRepository(repository, commit);
+        ArgumentNullException.ThrowIfNull(file);
+        if (!ManifestRules.IsCommit(commit))
+        {
+            throw new ArgumentException("A commit is 40 hexadecimal digits.", nameof(commit));
+        }
+        if (file.Sha256 is not { } sha256)
+        {
+            throw ModelException.InvalidManifest(
+                $"'{file.Path}' has no checksum: only a file Hugging Face stores with Git LFS can be pinned");
+        }
+        var repositoryInfo = await GetRepositoryAsync(repository, commit, cancellationToken);
+        return new ModelManifest
+        {
+            Id = SafeId(repository, file.Path),
+            DisplayName = repository,
+            EngineFormat = ModelFormats.GgufChat,
+            Licence = repositoryInfo.Licence is { } licence ? new ModelLicence(licence) : new ModelLicence("unknown") { RequiresAcceptance = true },
+            Repository = repository,
+            Revision = commit,
+            Files = [new ModelFile(file.Path, sha256, file.SizeBytes)],
+        };
+    }
+
+    /// <summary>A valid id from a repository and one of its files: lower case, unsafe characters become <c>-</c>, at most 100 characters.</summary>
+    private static string SafeId(string repository, string path)
+    {
+        var source = (repository + "-" + Path.GetFileNameWithoutExtension(path)).ToLowerInvariant();
+        var id = new string([.. source.Select(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '.' or '_' or '-' ? c : '-')]).Trim('-');
+        id = id.Length > 0 && char.IsAsciiLetterOrDigit(id[0]) ? id : "m-" + id;
+        return id.Length <= 100 ? id : id[..100].TrimEnd('-');
+    }
+
+    /// <summary>
     /// Reads a small file into the memory, for example <c>config.json</c>, to find out before a download whether a model can work. There is no
     /// checksum to compare it with: treat the content as untrusted. Models are installed with <see cref="ModelInstaller"/>.
     /// </summary>

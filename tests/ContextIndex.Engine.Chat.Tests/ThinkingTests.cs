@@ -44,7 +44,9 @@ public sealed class ThinkingTests
         {
             var model = Reasoner(always, supports);
             await AnswerAsync(model, new ChatOptions(), new ChatTurnRequest("q") { Thinking = thinking });
-            Assert.Null(Assert.Single(model.Requests).Thinking);
+            var request = Assert.Single(model.Requests);
+            Assert.Null(request.Thinking);
+            Assert.Equal(always ? 1024 + 2048 : 1024, request.MaxOutputTokens);
         }
     }
 

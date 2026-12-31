@@ -54,6 +54,9 @@ foreach (var step in args.Skip(1))
             case "vk16-env":
                 Console.WriteLine("vk16-env " + (Environment.GetEnvironmentVariable("GGML_VK_DISABLE_F16") ?? "unset"));
                 break;
+            case "disable-vk16":
+                LlamaCppNativeLibrary.DisableVulkanF16();
+                break;
             case "processor-build":
                 Console.WriteLine("processor " + LlamaCppNativeLibrary.StartProcessorBuild());
                 break;

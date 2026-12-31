@@ -1087,6 +1087,12 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     weights = await RunAsync(
                         () =>
                         {
+                            // Without a pool to ask for room, a card whose own free memory (read again now) plainly does not
+                            // hold the estimate fails here, instead of after the native allocation itself fails.
+                            if (_residency is null && target.Gpu is { FreeMemoryBytes: { } free } && EstimateFor(target) is { } required && required > free)
+                            {
+                                throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
+                            }
                             reservation ??= Reserve(target, null);
                             // Before the native code: it can end the process.
                             start = target.Gpu is { } gpu ? _options.GpuGuard?.Begin(gpu.Id) : null;

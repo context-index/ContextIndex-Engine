@@ -181,8 +181,8 @@ public sealed class ChatOrchestrator
     /// <summary>Whether this turn reasons; null: the model has no choice, or nobody chose.</summary>
     private bool? ThinkingOf(ChatTurnRequest request) => _model.Info.CanSwitchReasoning ? request.Thinking ?? _options.Thinking : null;
 
-    /// <summary>The limits of this turn: reasoning that was turned on gets tokens of its own.</summary>
-    private ChatLimits LimitsOf(ChatTurnRequest request) => ThinkingOf(request) == true
+    /// <summary>The limits of this turn: reasoning that was turned on, or that the model always does, gets tokens of its own.</summary>
+    private ChatLimits LimitsOf(ChatTurnRequest request) => ThinkingOf(request) == true || _model.Info.AlwaysReasons
         ? _options.Limits with
         {
             MaxOutputTokens = _options.Limits.MaxOutputTokens + Math.Min(_options.Limits.MaxReasoningTokens, _model.Info.ContextTokens / 4),

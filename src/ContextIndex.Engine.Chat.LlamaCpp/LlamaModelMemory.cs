@@ -15,7 +15,7 @@ namespace ContextIndex.Engine.Chat.LlamaCpp;
 /// <param name="OutputBytes">The weights of the output, which counts as one more layer.</param>
 /// <param name="ContextBytesPerLayer">The memory of all contexts for one layer (keys and values).</param>
 /// <param name="FixedBytes">What is needed as soon as one layer is there: the driver, the buffers to compute in, and the image projector.</param>
-internal sealed record LlamaModelMemory(IReadOnlyList<long> LayerBytes, long OutputBytes, long ContextBytesPerLayer, long FixedBytes)
+public sealed record LlamaModelMemory(IReadOnlyList<long> LayerBytes, long OutputBytes, long ContextBytesPerLayer, long FixedBytes)
 {
     /// <summary>The prompt is read in parts of this size (<see cref="LlamaSharpBackend"/>).</summary>
     internal const int BatchTokens = ChatMemoryEstimate.BatchTokens;

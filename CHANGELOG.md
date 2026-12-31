@@ -31,6 +31,26 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   `granite-3.3-2b-instruct-q4km`, `qwen3-vl-2b-instruct-q4km` and `qwen3-vl-8b-instruct-q4km` with a projector), each with sampling
   defaults, facts and texts. Every built-in chat model now also has French and Italian texts, next to English, Arabic, German and
   Turkish.
+- Chat.LlamaCpp: `LlamaModelMemory` (its `Layers`, `LayersWithin(bytes)`, `BytesFor`, `FileBytesOnGpu` and static `Read(options,
+  contextTokens)`) is public, so an application can ask how many layers of a file (catalog model or not) fit on a card without opening it
+  (Edu Index request 15b).
+- Chat.LlamaCpp: without a `LlamaCppModelPool`, a card whose own free memory (read again at every load) plainly does not hold the
+  estimate now fails with `ChatModelOutOfMemory` before the native context is created, instead of only after a failed allocation; with
+  `LlamaCppGpuFallback.NextGpu` the next device is tried as before.
+- Chat: `ChatLimits.MaxReasoningTokens` now also widens `ChatOptions.Limits.MaxOutputTokens` for a model with `ChatModelInfo.AlwaysReasons`;
+  until now only a turn that explicitly turned reasoning on got the extra tokens, so a model with no choice never did.
+- Models: `ModelInstaller.IdentifyFileAsync` can report its progress (`IProgress<double>`), and the new `AdoptFileAsync(modelFile,
+  projectorFile)` installs a model from loose files found outside the models folder (for example downloaded by the host itself), once
+  the two together are every file the model has (Edu Index request B12).
+- Models: `HuggingFaceClient.CreateManifestAsync` builds the manifest of a chat model from one file of a Hugging Face repository (its id
+  made from the repository and the file), handling a repository with no stated licence instead of failing (Edu Index request about
+  Hugging Face models).
+- Chat.LlamaCpp: `LlamaCppNativeLibrary.DisableVulkanF16()` sets the same native variable as `LlamaCppModelOptions.DisableVulkanF16`, for
+  an application that starts llama.cpp itself instead of through this package (Edu Index request 9b).
+- Analyzers.Pdf: `PdfAnalyzerOptions.MinTextLettersPerPage` (default 32, as before) is now a setting instead of a fixed number;
+  `AnalyzedDocument.PageCount` is the true number of pages, also counting a blank one the text leaves out; a PDF's own outline (its
+  bookmarks) is now read into `AnalyzedDocument.Headings` too, each with the exact page of `TextHeading.Page` from the outline itself,
+  even when it points to a page with no text of its own nearby.
 
 ## 0.1.0-preview.9 (2026-12-28)
 

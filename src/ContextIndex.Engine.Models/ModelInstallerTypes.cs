@@ -253,7 +253,7 @@ public sealed record ModelVerification(ModelManifest Model, string Folder, IRead
     public bool IsValid => State == ModelVerificationState.Valid;
 }
 
-/// <summary>What a file is (<see cref="ModelInstaller.IdentifyFileAsync"/>).</summary>
+/// <summary>What a file is (<see cref="ModelInstaller.IdentifyFileAsync(string, System.IProgress{double}?, System.Threading.CancellationToken)"/>).</summary>
 /// <param name="Sha256">Its checksum, in lower case.</param>
 /// <param name="SizeBytes">Its size.</param>
 public sealed record ModelFileIdentification(string Sha256, long SizeBytes)

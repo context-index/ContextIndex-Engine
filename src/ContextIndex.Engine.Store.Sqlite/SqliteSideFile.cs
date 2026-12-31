@@ -29,7 +29,10 @@ internal sealed class SqliteSideFile
         DatabasePath = databasePath;
         _createTables = createTables;
         _migrate = migrate;
-        _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = true, DefaultTimeout = 5 }.ToString();
+        _connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = databasePath, Pooling = true, DefaultTimeout = (int)EditionSeal.LockWait.TotalSeconds,
+        }.ToString();
     }
 
     public string DatabasePath { get; }

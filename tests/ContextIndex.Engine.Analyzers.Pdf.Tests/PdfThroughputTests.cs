@@ -157,7 +157,7 @@ public sealed class PdfThroughputTests(ITestOutputHelper output)
         for (var round = 1; round <= 5; round++)
         {
             var command = PdfHelperCommand.DotnetHost();
-            var start = new ProcessStartInfo(command.FileName, [.. command.Arguments, PdfHelper.Argument, "10000", "8000000"])
+            var start = new ProcessStartInfo(command.FileName, [.. command.Arguments, PdfHelper.Argument, "10000", "8000000", "32"])
             {
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,

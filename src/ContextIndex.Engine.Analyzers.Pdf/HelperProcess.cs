@@ -218,6 +218,7 @@ internal sealed class HelperProcess : IAsyncDisposable
         [
             .. command.Arguments, PdfHelper.Argument,
             options.MaxPages.ToString(CultureInfo.InvariantCulture), options.MaxTextCharacters.ToString(CultureInfo.InvariantCulture),
+            options.MinTextLettersPerPage.ToString(CultureInfo.InvariantCulture),
         ])
         {
             UseShellExecute = false,
