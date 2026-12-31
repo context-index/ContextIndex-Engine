@@ -136,7 +136,7 @@ public sealed partial class ModelInstaller
     /// </summary>
     /// <exception cref="ModelException">The file cannot be read (<see cref="EngineMessageCodes.ModelFolderAccessFailed"/>).</exception>
     public ValueTask<ModelFileIdentification> IdentifyFileAsync(
-        string path, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+        string path, CancellationToken cancellationToken = default, IProgress<double>? progress = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return GuardAsync(
@@ -168,7 +168,7 @@ public sealed partial class ModelInstaller
     }
 
     /// <summary>
-    /// Adopts a model file found outside the models folder, whatever its name, into the installer: <see cref="IdentifyFileAsync(string, System.IProgress{double}?, System.Threading.CancellationToken)"/>
+    /// Adopts a model file found outside the models folder, whatever its name, into the installer: <see cref="IdentifyFileAsync(string, System.Threading.CancellationToken, System.IProgress{double}?)"/>
     /// says which catalog model it is, and it is then installed as <see cref="InstallFromDirectoryAsync"/> would. For a vision model,
     /// <paramref name="projectorFile"/> is its image projector (<see cref="ModelFileRoles.Projector"/>), identified the same way. Together,
     /// the two must be every file of the model: one with other files of its own (for example a tokenizer beside the weights) is not adopted
