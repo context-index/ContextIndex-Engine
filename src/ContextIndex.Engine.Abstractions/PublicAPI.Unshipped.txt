@@ -2000,6 +2000,7 @@ const ContextIndex.Engine.EngineMessageCodes.ChangeTokenInvalid = "ChangeTokenIn
 const ContextIndex.Engine.EngineMessageCodes.ChangeTokenTooLong = "ChangeTokenTooLong" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatGpuUnavailable = "ChatGpuUnavailable" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatGpuFailed = "ChatGpuFailed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.ChatGpuProcessEnded = "ChatGpuProcessEnded" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatImageInvalid = "ChatImageInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatImageTooLarge = "ChatImageTooLarge" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatImageUnsupported = "ChatImageUnsupported" -> string!

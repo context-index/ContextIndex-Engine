@@ -310,6 +310,12 @@ public static class EngineMessageCodes
     public const string ChatGpuUnavailable = "ChatGpuUnavailable";
     /// <summary>A graphics processor of the chat model failed while loading or computing; the model runs on another device.</summary>
     public const string ChatGpuFailed = "ChatGpuFailed";
+    /// <summary>
+    /// The process ended while a model started on a graphics processor, before it said whether the start succeeded; distinct from
+    /// <see cref="ChatModelLoadFailed"/> so that a support text can tell the two apart (<see cref="ChatModelLoadFailed"/> also covers a
+    /// damaged or unreadable file).
+    /// </summary>
+    public const string ChatGpuProcessEnded = "ChatGpuProcessEnded";
     /// <summary>The resource budget keeps layers of the chat model, or all of them, off the graphics processor.</summary>
     public const string ChatGpuLimited = "ChatGpuLimited";
     /// <summary>The chat model asked for more tool calls than allowed; they did not run.</summary>
@@ -487,6 +493,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatTemplateUnsupported] = "The chat model has no chat template that its runtime knows.",
         [EngineMessageCodes.ChatGpuUnavailable] = "No graphics processor is available to the chat model; it runs on the processor.",
         [EngineMessageCodes.ChatGpuFailed] = "A graphics processor of the chat model failed ({Error}); the model runs on another device.",
+        [EngineMessageCodes.ChatGpuProcessEnded] = "The process ended while the chat model started on a graphics processor.",
         [EngineMessageCodes.ChatGpuLimited] = "The resource budget leaves the chat model too little memory of the graphics processor; the rest of it, or all of it, runs on the processor.",
         [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",
         [EngineMessageCodes.ChatToolAuditFailed] = "The audit of a tool call failed ({Error}).",

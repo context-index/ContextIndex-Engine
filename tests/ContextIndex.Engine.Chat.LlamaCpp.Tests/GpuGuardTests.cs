@@ -97,7 +97,8 @@ public sealed class GpuGuardTests : IDisposable
         }
         File.WriteAllText(mark, "r");
         Assert.True(Guard.IsAborted(Card));
-        Assert.Equal(EngineMessageCodes.ChatModelLoadFailed, Guard.AbortCode(Card));
+        // Distinct from a damaged file (ChatModelLoadFailed): the process ended during the start itself.
+        Assert.Equal(EngineMessageCodes.ChatGpuProcessEnded, Guard.AbortCode(Card));
         Assert.Equal(Second, await NextStartAsync(LlamaCppGpuFallback.NextGpu));
         // A file that is being made, and one of a start that ended well, say nothing.
         Guard.ForgetAll();
