@@ -2017,6 +2017,18 @@ else is read and compared again and then recorded, so a replaced file and a file
 was set back. This is no protection against an attacker: who can write into the folder can also change the record, or set the change time of
 NTFS with system calls. Leave it `true` when somebody untrusted can write there.
 
+With `ModelInstallerOptions.TrustChangeJournal = true` and `VerifyContentOnOpen` left `true`, only the change journal of NTFS can spare the
+reading: a file is trusted when the number of its last change (USN) and all of the values above are the ones recorded when its checksum was last
+compared. Every other file is read and compared as without the option: one seen for the first time or changed since, every file on a drive
+without NTFS or without a journal, and every file on Linux and macOS. No administrator is needed. The numbers are recorded in `model.json`
+(`verifiedUsns`), so the limits of the paragraph above hold here too. `VerifyAsync` and `GetStatusAsync` with `verifyContent` always read the files.
+
+| `VerifyContentOnOpen` | `TrustChangeJournal` | A file is not read when |
+|---|---|---|
+| `true` (default) | `false` (default) | never |
+| `true` | `true` | its identity and its USN are the recorded ones |
+| `false` | any | its identity is the recorded one, and its USN too where both are known |
+
 **Models that are there already.** `ListModelsAsync` lists models with a record. `ListUnrecordedModelsAsync` lists the other folders with GGUF or
 ONNX files, for example copied by hand; a folder it cannot read at that moment is left out. `VerifyAsync` returns the SHA-256 of every file of a model and compares it with the catalog or the
 record; `IdentifyFileAsync` says which catalog file a loose file is. `InstallAsync` takes over a complete folder in place without transferring it.
