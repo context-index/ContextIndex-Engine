@@ -295,6 +295,14 @@ they were reviewed as one design instead of three independent changes.
 | QT2 | Where to enter the gate: around the device's own inference, or before the device is even rented | Before renting a device, the same place `call.Pauses` already waits for `Budget`: a device should not sit idle while a worker waits for a process-wide slot that has nothing to do with that device. |
 | QT3 | Default | Null, not limited, the same as `MaxProcessThreads`: an application that does not ask for the cap sees no change in behaviour. |
 
+## 2026-12-31: F3 — reading a graph before it is downloaded
+
+| # | Question | Decision |
+|---|---|---|
+| FP1 | A new parser for a partial file, or the existing `OnnxGraphFile`/`ProtoReader` over a different byte source | The existing one. It already never reads a weight's own bytes, only skips over them by the length it declares, so the walking logic needed no change at all: only `ProtoReader`'s own buffer refill became a pluggable `Func<long, Span<byte>, int>` instead of always `RandomAccess.Read` of a real file. |
+| FP2 | What a position between `head` and `tail` does | Throws from the fill function, caught once at the top of `OnnxGraphFile.ReadPartial`: whatever `Inputs`/`Outputs` were already collected are kept, `complete` becomes false. Never guessed at, and never confused with a truly damaged file: a tag or a number that is wrong within bytes actually given still throws `InvalidDataException`, same as reading a whole file. |
+| FP3 | What a partial read reports besides inputs and outputs | Nothing. Operators, weight files and the precision depend on parts `head` and `tail` do not reliably cover (the same reasoning that kept the token-id version out of `VectorSpace.Id` by default, [TS1](#2026-12-31-naming-the-token-ids-in-vectorspaceid-after-all)): reporting them from a partial read would look more authoritative than it is. |
+
 ## 2026-12-24: live progress of a run
 
 | # | Question | Decision |

@@ -63,6 +63,10 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 - `OnnxEmbeddingOptions.MaxPassageInferenceThreads` caps inference threads across every call and model that shares `Budget`, for passages
   only: a query is never limited by it, however many run at once. Null, the default: not limited, the same as `MaxProcessThreads` already is
   for the tokenizer (Edu Index request Q7b).
+- `PartialOnnxGraph.Read(head, tail, length)` reads a graph's declared inputs and outputs from its first and last bytes alone, before the
+  file (which can be gigabytes) is downloaded: weights between them, however large, are never fetched or read, only skipped over by their
+  declared length. `PartialOnnxGraph.Complete` says whether the whole graph was actually reached, not just guessed at from what was given
+  (Edu Index request F3).
 
 ## 0.1.0-preview.9 (2026-12-28)
 

@@ -1572,6 +1572,13 @@ set `QueryPrefix` and `PassagePrefix`. A value in the options always wins over t
 except the graph and its weights, which repositories often keep in `onnx/`: put them beside `tokenizer.json`. A graph with its weights in other files is small, so an
 application can fetch it with the settings first, read it, and then download what `WeightFiles` lists. The reader does not check that these files exist.
 
+**Before any download.** A graph with its weights inline in one file is not small, so fetching it first to decide whether it is worth downloading at all costs the
+download it is meant to avoid. `PartialOnnxGraph.Read(head, tail, length)` reads only the declared inputs and outputs, from the first and last bytes of the file
+(a couple of byte-range requests, not the whole file): the weights between them, however large, are never fetched or read, only skipped over by the length they
+declare. `PartialOnnxGraph.Complete` says whether the whole graph was actually reached this way; false does not mean `Inputs` or `Outputs` are wrong, only that a
+declaration between `head` and `tail` could still add to either. This is not `EmbeddingModelReader`: it says nothing about pooling, prefixes or the vector space,
+only what the graph itself declares, for an application that wants to show or filter models before downloading them.
+
 **Store the definition.** It decides about `VectorSpace.Id`. A later version of the reader may read a file better, and that must not turn an index into one of
 another space. Keep `ToJson()` as long as the index. `Parse` takes only what `ToJson` has written: an unknown or missing value is an error
 (`EmbeddingModelInvalid`, reason `definition`), never a default.
