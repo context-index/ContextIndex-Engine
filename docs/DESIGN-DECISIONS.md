@@ -259,6 +259,13 @@ Decided while it was built, each time with the safest default.
 | TV2 | Compare the encodings of a set of texts, or read the structure of the file | The structure: the rules that changed are known, so the answer does not depend on a set of texts and loads no vocabulary. A test compares it with the encodings of the released tokenizer for generated files. |
 | TV3 | A file for which it cannot be sure | True (it can differ): a file with a normalizer and an added token with `normalized`. A wrong true embeds again for nothing; a wrong false keeps wrong vectors. |
 
+## 2026-12-31: naming the token ids in `VectorSpace.Id` after all
+
+| # | Question | Decision |
+|---|---|---|
+| TS1 | Revisit [TV1](#2026-12-27-which-tokenizer-files-are-affected) now that an application asked for the ids in the id | An opt-in member, `OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace` (default false), not a new, always-on part of the id. TV1's objection still holds for an application that does not ask: a new part would give every stored model, also the unaffected ones, a new space. Opting in accepts that cost on purpose, for an application that would rather fail loudly on a mismatched choice than rely on `IdsDifferFromPreview4` and its own bookkeeping. |
+| TS2 | What opting in changes for a definition that already used `Preview4` | Its `Space` changes: the stored vectors become pending under the new id, the same as any other change to the model. An application opts in once it is ready for that, not by accident. |
+
 ## 2026-12-24: live progress of a run
 
 | # | Question | Decision |

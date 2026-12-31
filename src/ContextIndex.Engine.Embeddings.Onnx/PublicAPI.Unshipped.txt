@@ -641,3 +641,5 @@ static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.ListComputeDevices
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.ApplyVectorPolicyAsync(ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord! stored, ContextIndex.Engine.Embeddings.IDeviceVectorPolicy? policy, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus!>!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Precision.get -> string?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Precision.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace.get -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace.init -> void

@@ -822,8 +822,11 @@ the two choices can give other ids for it. An application with models outside it
 true does it embed again or set `Preview4`. The answer is about the file: for a file with true, some texts get other ids (for the BPE rules above
 nearly all of them), for a file with false none does. A file the old version refused, and a WordPiece file, give false. One case is called true
 without being sure: a file with a normalizer and an added token with `normalized`, where the old version normalized the pieces between the tokens
-one by one. The answer is not part of `VectorSpace.Id` (it would change the id of every model, also of the unaffected ones), and a missing, damaged
-or unsupported file fails as `EmbeddingTokenizer.Load` does.
+one by one. By default the answer is not part of `VectorSpace.Id` (it would change the id of every model, also of the unaffected ones), and a
+missing, damaged or unsupported file fails as `EmbeddingTokenizer.Load` does. An application that would rather have a mismatched `TokenizerIds`
+choice fail as a stored-vector mismatch than rely on its own bookkeeping sets `OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace = true`: then
+`Reference` and `Preview4` never share a space. Opting in changes the space of a definition that already used `Preview4`, the same as any other
+change to the model (`docs/DESIGN-DECISIONS.md`, "naming the token ids in `VectorSpace.Id` after all").
 
 **Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
 its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still

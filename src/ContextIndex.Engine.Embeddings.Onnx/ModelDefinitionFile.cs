@@ -45,6 +45,8 @@ internal sealed record ModelDefinitionFile
     public required string? SpaceVariant { get; init; }
     // Not required: a definition written before this member existed has none, and that is Precision null, not an error.
     public string? Precision { get; init; }
+    // Not required: a definition written before this member existed has none, and that is false, the same space as before it existed.
+    public bool DistinguishTokenizerIdsInSpace { get; init; }
 
     public static string Write(OnnxEmbeddingModel model)
     {
@@ -57,6 +59,7 @@ internal sealed record ModelDefinitionFile
                 PassagePrefix = model.PassagePrefix, ShorterDimensions = [.. model.ShorterDimensions], CutDimensions = model.CutDimensions,
                 ModelFile = model.ModelFile, TokenizerFile = model.TokenizerFile, TokenizerIds = Name(model.TokenizerIds),
                 WeightFiles = [.. model.WeightFiles], SpaceVariant = model.SpaceVariant, Precision = model.Precision,
+                DistinguishTokenizerIdsInSpace = model.DistinguishTokenizerIdsInSpace,
             },
             Json);
     }
@@ -80,6 +83,7 @@ internal sealed record ModelDefinitionFile
                 ModelFile = file.ModelFile, TokenizerFile = file.TokenizerFile, TokenizerIds = Value<EmbeddingTokenizerIds>(file.TokenizerIds),
                 WeightFiles = file.WeightFiles.Length == 0 ? [] : file.WeightFiles,
                 SpaceVariant = file.SpaceVariant, Precision = file.Precision,
+                DistinguishTokenizerIdsInSpace = file.DistinguishTokenizerIdsInSpace,
             };
             model.Validate();
             return model;
