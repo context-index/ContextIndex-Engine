@@ -76,6 +76,15 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     internal int? ChosenGpuIndex => _gpuIndex;
 
     /// <summary>
+    /// Automatic selection (neither <see cref="GpuId"/> nor <see cref="GpuIndex"/> set, also in <see cref="ResourceLimits.GpuId"/>) considers
+    /// only discrete graphics processors, never an integrated one. A card that was asked for by <see cref="GpuId"/> or <see cref="GpuIndex"/>
+    /// is still used even when it is integrated: this has no effect on it. When the automatic choice fails and <see cref="GpuFallback"/> is
+    /// <see cref="LlamaCppGpuFallback.NextGpu"/>, the model falls back to the processor directly, never to another card, integrated or not.
+    /// Default <c>false</c>: an integrated one is used automatically too, last among the cards.
+    /// </summary>
+    public bool DiscreteGpuOnly { get; init; }
+
+    /// <summary>
     /// The graphics processor to use, by its <see cref="GpuAdapter.Id"/> from <see cref="LlamaCppGpus.List(bool)"/>, instead of
     /// <see cref="GpuIndex"/>. It is looked for at every load of the model. When it is not there, the model runs on the processor, on another
     /// graphics processor only with <see cref="LlamaCppGpuFallback.NextGpu"/>, and <see cref="LlamaCppModelStatus.Warning"/> says so. Without

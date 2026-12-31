@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Security.Cryptography;
+using ContextIndex.Engine.Resources;
 using ContextIndex.Engine.Testing;
 using Microsoft.ML.OnnxRuntime;
 
@@ -200,6 +201,44 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
         AssertVector(TestModel.Expected("red"), (await EmbedAsync(provider, "red"))[0]);
         Assert.Equal([EmbeddingDeviceState.Failed, EmbeddingDeviceState.Active], provider.Devices.Select(device => device.State));
         Assert.Equal(nameof(OnnxRuntimeExceptionProbe), provider.Devices[0].Error);
+    }
+
+    /// <summary>Q2b: the raw message is never persisted, but a sanitized one, with more to go on than <see cref="EmbeddingDeviceStatus.Error"/>
+    /// alone.</summary>
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_failed_device_reports_a_sanitized_message_instead_of_the_raw_one()
+    {
+        const string path = @"C:\Users\someone\AppData\Local\onnxruntime_providers_cuda.dll";
+        await using var provider = Provider(new OnnxEmbeddingOptions
+        {
+            Devices = [new BatchDevice("gpu:0", _ => throw new OnnxRuntimeExceptionProbe($"""LoadLibrary failed for "{path}".""")), ExecutionProviders.Cpu],
+        });
+        AssertVector(TestModel.Expected("red"), (await EmbedAsync(provider, "red"))[0]);
+        var sanitized = provider.Devices[0].SanitizedMessage;
+        Assert.DoesNotContain(path, sanitized ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain("someone", sanitized ?? "", StringComparison.Ordinal);
+        Assert.Contains("LoadLibrary failed", sanitized, StringComparison.Ordinal);
+    }
+
+    /// <summary>Q7b: a process-wide cap on inference threads, for passages only, never for a query.</summary>
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task MaxPassageInferenceThreads_limits_passages_only_across_the_process()
+    {
+        var budget = new ResourceBudget();
+        await using var provider = Provider(new OnnxEmbeddingOptions { Budget = budget, MaxPassageInferenceThreads = 1 });
+        // Held the way a passage call of a different model on the same budget would hold it.
+        var held = ThreadGate.Of(budget, "embedding-passages", 1).Enter(Ct);
+
+        AssertVector(TestModel.Expected("red"), (await provider.EmbedAsync(["red"], EmbeddingPurpose.Query, Ct))[0]);
+
+        var passage = provider.EmbedAsync(["red"], EmbeddingPurpose.Passage, Ct);
+        await Task.Delay(20, Ct);
+        Assert.False(passage.IsCompleted);
+
+        held.Dispose();
+        AssertVector(TestModel.Expected("red"), (await passage)[0]);
     }
 
     [Fact]

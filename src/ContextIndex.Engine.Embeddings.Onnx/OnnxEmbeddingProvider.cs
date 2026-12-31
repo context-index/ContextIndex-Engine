@@ -82,6 +82,14 @@ public sealed record OnnxEmbeddingOptions
     public int? MaxProcessThreads { get; init; }
 
     /// <summary>
+    /// Inference threads across every call and model that shares <see cref="Budget"/>, for passages only: bulk, background indexing work has
+    /// no bound of its own otherwise, and could starve a query somebody is waiting for, which is never limited by this, however many of them
+    /// run at once. On top of <see cref="Parallelism"/> and the slots of a device within one call, the same as <see cref="MaxProcessThreads"/>
+    /// is on top of them for the tokenizer. Null, the default: not limited.
+    /// </summary>
+    public int? MaxPassageInferenceThreads { get; init; }
+
+    /// <summary>
     /// Inferences at the same time on a device with batches. On a device that allows one at a time per session (DirectML,
     /// <see cref="IExecutionProviderModule.AllowsConcurrentRuns"/>) each of them gets a session of its own, and with it a copy of the weights in
     /// the memory of the device. When the memory has no room for all of them, the sessions that could be opened work.
@@ -198,7 +206,12 @@ public sealed record OnnxEmbeddingOptions
 /// <item>The model is loaded by the first call (or <see cref="LoadAsync"/>) and leaves the memory when it is idle.</item>
 /// <item>The processor gets one text per inference: the vector of a text never depends on the other texts of the call. Devices with
 /// batches are checked for that when they are loaded; one that fails the check gets single texts too.</item>
-/// <item>When a batch fails, its texts are tried one by one, so only the text that causes the failure gets an error.</item>
+/// <item>When a batch fails, its texts are tried one by one, so only the text that causes the failure gets an error. The short probe text
+/// that confirms a lost device (below) runs at most once per batch, for the first text that fails alone: once the device is marked
+/// <see cref="EmbeddingDeviceState.Lost"/>, a later text of the same batch skips it. With <see cref="EmbeddingDeviceLoss.UseNextDevice"/> or
+/// <see cref="EmbeddingDeviceLoss.UseCpuAtOnce"/> the device is also removed at that point, so the rest of the batch is given back to run
+/// elsewhere, unread; with <see cref="EmbeddingDeviceLoss.Fail"/> the device stays attached and each of the batch's own texts still gets
+/// its own, real attempt, by design: the call only stops picking up a <i>new</i> batch once it is told to abort.</item>
 /// <item>When a GPU stops working during a call, <see cref="Devices"/> says <see cref="EmbeddingDeviceState.Lost"/>. Its texts get errors and the
 /// application decides (<see cref="ChangeDevices"/>), or the next device takes over (<see cref="OnnxEmbeddingOptions.DeviceLoss"/>).</item>
 /// <item>With a scheduler (<c>CollectionEmbedderOptions.Scheduler</c>) an index run spreads its passages over several devices
@@ -221,6 +234,12 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
 
     /// <summary>The key of the shared gate of <see cref="OnnxEmbeddingOptions.MaxProcessThreads"/>, one for every model on the same budget.</summary>
     private const string ProcessThreadsKey = "embedding";
+
+    /// <summary>
+    /// The key of the shared gate of <see cref="OnnxEmbeddingOptions.MaxPassageInferenceThreads"/>, one for every model on the same budget. A
+    /// different key than <see cref="ProcessThreadsKey"/>: that one gates the tokenizer, this one the inference itself, and only for passages.
+    /// </summary>
+    private const string PassageInferenceThreadsKey = "embedding-passages";
 
     private readonly OnnxEmbeddingModel _model;
     private readonly IEmbeddingModelSource _source;
@@ -248,6 +267,10 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         if (_options.MaxProcessThreads is { } maxProcessThreads)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(maxProcessThreads, 1, nameof(options));
+        }
+        if (_options.MaxPassageInferenceThreads is { } maxPassageInferenceThreads)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxPassageInferenceThreads, 1, nameof(options));
         }
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.BatchesPerDevice, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MaxBatchTokens, 1, nameof(options));
@@ -1125,6 +1148,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         new(module.DeviceId, EmbeddingDeviceState.Failed)
         {
             Error = exception is EmbeddingException engineError ? engineError.ErrorCode : exception.GetType().Name,
+            SanitizedMessage = EmbeddingErrorSanitizer.Sanitize(exception.Message),
         };
 
     internal static EngineMessage Mismatch(EmbeddingDeviceStatus status) => EngineMessage.Create(
@@ -1387,6 +1411,9 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     private async Task WorkAsync(
         LoadedModel loaded, WorkList work, int[]?[] encoded, EmbeddingResult[] results, CallBudget call, CancellationTokenSource stop)
     {
+        // Passages only (call.Pauses): never for a query, however many run at once.
+        var passageGate = call.Pauses && _options.MaxPassageInferenceThreads is { } max
+            ? ThreadGate.Of(_options.Budget, PassageInferenceThreadsKey, max) : null;
         try
         {
             while (work.HasMore && call.Abort is not { Triggered: true })
@@ -1400,6 +1427,8 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                     }
                     await pause;
                 }
+                // Before renting a device, not after: a device should not sit idle while this worker waits for a process-wide slot.
+                using var passageSlot = passageGate?.Enter(stop.Token);
                 if (await loaded.RentAsync(stop.Token) is not { } device)
                 {
                     // Every device was lost. What is left goes to the next one, after this call has left these.
@@ -1466,7 +1495,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             }
             return;
         }
-        await CheckHealthAsync(loaded, device, failed: failure is not null, call, cancellationToken);
+        await CheckHealthAsync(loaded, device, failed: failure is not null, failure, call, cancellationToken);
         if (failure is not null && device.Health.Removed)
         {
             work.GiveBack(texts);
@@ -1559,9 +1588,12 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     /// <summary>
     /// Finds out whether a device was lost. ONNX Runtime reports a removed device, a reset driver and an unsuitable text alike, so after a text
     /// that failed alone the shortest probe text runs on the same session: when that fails too, it is the device. The processor cannot be lost.
-    /// A lost device that computes again is active again, unless the next device takes over: then it gets no more texts.
+    /// A lost device that computes again is active again, unless the next device takes over: then it gets no more texts. The exception of the
+    /// text that triggered this (<paramref name="failureException"/>) becomes <see cref="EmbeddingDeviceStatus.SanitizedMessage"/>, replaced
+    /// with that of the probe text itself once it has run, since that one is unambiguous evidence of a lost device.
     /// </summary>
-    private async Task CheckHealthAsync(LoadedModel loaded, PooledDevice device, bool failed, CallBudget call, CancellationToken cancellationToken)
+    private async Task CheckHealthAsync(
+        LoadedModel loaded, PooledDevice device, bool failed, Exception? failureException, CallBudget call, CancellationToken cancellationToken)
     {
         if (failed == device.Health.Lost || device.Health.Removed || DeviceChoice.IsProcessor(device.Module))
         {
@@ -1570,10 +1602,13 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         if (failed)
         {
             int[] probe = loaded.ShortestProbe;
-            if ((await InferAsync(device, [probe], probe.Length, call, cancellationToken)).Failure is null)
+            var probed = await InferAsync(device, [probe], probe.Length, call, cancellationToken);
+            if (probed.Failure is null)
             {
                 return;
             }
+            // The probe text alone is unambiguous evidence of a lost device: prefer its message over the one of the text that triggered this.
+            failureException = probed.Failure;
         }
         var detached = false;
         lock (_gate)
@@ -1586,10 +1621,13 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             var (before, after, error) = failed
                 ? (EmbeddingDeviceState.Active, EmbeddingDeviceState.Lost, EngineMessageCodes.EmbeddingDeviceLost)
                 : (EmbeddingDeviceState.Lost, EmbeddingDeviceState.Active, (string?)null);
+            var sanitized = failed ? EmbeddingErrorSanitizer.Sanitize(failureException?.Message) : null;
             // A later load has written what became of its own devices.
             var shown = ReferenceEquals(loaded.Statuses, _devices);
             loaded.Statuses = Array.AsReadOnly(loaded.Statuses.Select(status =>
-                status.DeviceId == device.Module.DeviceId && status.State == before ? status with { State = after, Error = error } : status).ToArray());
+                status.DeviceId == device.Module.DeviceId && status.State == before
+                    ? status with { State = after, Error = error, SanitizedMessage = sanitized }
+                    : status).ToArray());
             if (shown)
             {
                 Volatile.Write(ref _devices, loaded.Statuses);
@@ -1603,9 +1641,14 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             if (failed && loaded.Holder.IsPool)
             {
                 // It leaves the pool whatever the option says, and the option decides whether a later load tries it again.
-                if (_options.DeviceLoss == EmbeddingDeviceLoss.UseNextDevice)
+                if (_options.DeviceLoss is EmbeddingDeviceLoss.UseNextDevice or EmbeddingDeviceLoss.UseCpuAtOnce)
                 {
                     loaded.Choice.Lose(device.Module, loaded.Statuses[0], loaded.Reference);
+                    if (_options.DeviceLoss == EmbeddingDeviceLoss.UseCpuAtOnce)
+                    {
+                        // Every other device but the processor is left out of the next loads too, the same as for a provider that is not a pool.
+                        LoseOtherDevices(loaded, device);
+                    }
                 }
                 loaded.Remove(device);
                 detached = LoseShared(loaded);

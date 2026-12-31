@@ -596,8 +596,9 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
         await VectorSpaceGuard.RecordAsync(store, CollectionA, space, Ct);
         await VectorSpaceGuard.RecordAsync(store, CollectionB, space, Ct);
         // A collection's write counters (CollectionVersions) live under the same "engine.collection.<id>." prefix, with a number that
-        // must never go backward, and must survive the delete.
-        var countersKey = $"engine.collection.{CollectionA}.versions";
+        // must never go backward, and must always survive a store-level delete: only the engine may purge it (RemoveCollectionAsync's
+        // purgeVersions), since it alone understands which other stored ids the record may still name.
+        var countersKey = IndexStoreBase.CollectionVersionsMetaKey(CollectionA);
         var counters = $$"""{"Live":{"StoredId":"{{CollectionA}}","Format":null},"Obsolete":[],"LastNumber":3}""";
         await store.SetMetaAsync(countersKey, counters, Ct);
 

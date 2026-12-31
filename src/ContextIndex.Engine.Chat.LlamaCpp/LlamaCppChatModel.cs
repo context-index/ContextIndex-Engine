@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Hardware;
 using ContextIndex.Engine.Resources;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
@@ -970,6 +971,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private long? EstimateFor(LlamaTarget target, LlamaModelMemory? memory) =>
         memory?.BytesFor(Math.Min(target.MaxLayers ?? _options.GpuLayers, memory.Layers));
 
+    /// <summary>
+    /// What a graphics processor reports as free, kept within what is free of the computer's own memory now when the card is integrated: it has
+    /// no memory of its own and a driver that reports its whole shared memory as free does not know what the rest of the computer is using.
+    /// </summary>
+    private static long UsableFreeMemory(GpuAdapter gpu, long reported) =>
+        gpu.Kind == GpuKind.Integrated && SystemMemory.FreeBytes() is { } systemFree ? Math.Min(reported, systemFree) : reported;
+
     /// <summary>The devices the first try of a plan can go to: the pool chooses when the application asked for none in particular.</summary>
     private IReadOnlyList<LlamaTarget> Choices(GpuPlan plan) => _residency is not null && plan.Choices.Count > 0 ? plan.Choices : [plan.Targets[0]];
 
@@ -1120,9 +1128,11 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     weights = await RunAsync(
                         () =>
                         {
-                            // Without a pool to ask for room, a card whose own free memory (read again now) plainly does not
-                            // hold the estimate fails here, instead of after the native allocation itself fails.
-                            if (_residency is null && target.Gpu is { FreeMemoryBytes: { } free } && EstimateFor(target) is { } required && required > free)
+                            // Without a pool to ask for room, a card whose own free memory (read again now, and for an integrated one kept
+                            // within what is free of the computer besides) plainly does not hold the estimate fails here, instead of after
+                            // the native allocation itself fails.
+                            if (_residency is null && target.Gpu is { FreeMemoryBytes: { } free } && EstimateFor(target) is { } required
+                                && required > UsableFreeMemory(target.Gpu, free))
                             {
                                 throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
                             }

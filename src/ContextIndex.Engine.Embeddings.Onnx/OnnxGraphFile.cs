@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Text;
-using Microsoft.Win32.SafeHandles;
 
 namespace ContextIndex.Engine.Embeddings.Onnx;
 
@@ -74,11 +73,84 @@ internal sealed class OnnxGraphFile
         {
             throw new InvalidDataException("The graph is larger than an ONNX file can be.");
         }
-        var graph = new OnnxGraphFile(new ProtoReader(file, length, cancellationToken));
+        var graph = new OnnxGraphFile(new ProtoReader((position, destination) => RandomAccess.Read(file, destination, position), length, cancellationToken));
         graph.ReadModel(length);
         graph.Finish();
         return graph;
     }
+
+    /// <summary>
+    /// The inputs and outputs of a graph read from its first and last bytes alone, everything between them treated as missing: a field whose
+    /// value falls there is left out, not guessed at. Not a general reader: operators, weight files and the precision are not read this way,
+    /// because they depend on parts <paramref name="head"/> and <paramref name="tail"/> do not reliably cover.
+    /// </summary>
+    /// <param name="head">The first bytes of the file.</param>
+    /// <param name="tail">The last bytes of the file; empty when none were read.</param>
+    /// <param name="length">The whole file's length, so that <paramref name="tail"/> is placed correctly within it.</param>
+    /// <param name="complete">
+    /// Whether every field up to the end of the graph was actually read, not just skipped over by its length: false does not mean
+    /// <see cref="Inputs"/> or <see cref="Outputs"/> are wrong, only that a field between <paramref name="head"/> and <paramref name="tail"/>
+    /// could add to them.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <exception cref="ArgumentException"><paramref name="head"/> or <paramref name="tail"/> is longer than <paramref name="length"/>.</exception>
+    /// <exception cref="InvalidDataException">
+    /// What was read is not a valid start of an ONNX file, or <paramref name="complete"/> would be true with no graph at all.
+    /// </exception>
+    internal static OnnxGraphFile ReadPartial(ReadOnlyMemory<byte> head, ReadOnlyMemory<byte> tail, long length, out bool complete, CancellationToken cancellationToken)
+    {
+        if (length is <= 0 or > MaxFileBytes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(length));
+        }
+        if (head.Length > length)
+        {
+            throw new ArgumentException("The head is longer than the file.", nameof(head));
+        }
+        if (tail.Length > length)
+        {
+            throw new ArgumentException("The tail is longer than the file.", nameof(tail));
+        }
+        var graph = new OnnxGraphFile(new ProtoReader(PartialFill(head, tail, length), length, cancellationToken));
+        var read = true;
+        try
+        {
+            graph.ReadModel(length);
+        }
+        catch (GapException)
+        {
+            read = false;
+        }
+        graph.FinishPartial(read);
+        complete = read;
+        return graph;
+    }
+
+    // Serves bytes from head or tail by position; a position between them, never fetched, is reported as a gap instead of guessed at.
+    private static Func<long, Span<byte>, int> PartialFill(ReadOnlyMemory<byte> head, ReadOnlyMemory<byte> tail, long length)
+    {
+        var tailStart = length - tail.Length;
+        return (position, destination) =>
+        {
+            if (position < head.Length)
+            {
+                var count = (int)Math.Min(destination.Length, head.Length - position);
+                head.Span.Slice((int)position, count).CopyTo(destination);
+                return count;
+            }
+            if (position >= tailStart)
+            {
+                var offset = (int)(position - tailStart);
+                var count = (int)Math.Min(destination.Length, tail.Length - offset);
+                tail.Span.Slice(offset, count).CopyTo(destination);
+                return count;
+            }
+            throw new GapException();
+        };
+    }
+
+    /// <summary>Thrown by the fill of <see cref="PartialFill"/> for a position between the head and the tail, never by a real read.</summary>
+    private sealed class GapException : Exception;
 
     private void Finish()
     {
@@ -93,6 +165,16 @@ internal sealed class OnnxGraphFile
                 .Select(used => $"{used.Domain}::{used.Name}").Order(StringComparer.Ordinal),
         ];
         Precision = _blockBits is { } bits ? $"int{bits}" : _elements.Count == 0 ? null : TypeName(_elements.MaxBy(entry => entry.Value).Key);
+    }
+
+    // Operators, weight files and the precision are not reported from a partial read: they depend on parts head and tail do not reliably cover.
+    private void FinishPartial(bool complete)
+    {
+        if (complete && !_hasGraph)
+        {
+            throw new InvalidDataException("The file has no graph.");
+        }
+        Inputs = [.. _inputs.Where(input => !_weightNames.Contains(input.Name))];
     }
 
     private static string? TypeName(int elementType) => elementType switch
@@ -465,8 +547,12 @@ internal sealed class OnnxGraphFile
     }
 }
 
-/// <summary>The fields of a protocol buffer in a file, one after the other, with limits on what a hostile file can cost.</summary>
-internal sealed class ProtoReader(SafeFileHandle file, long length, CancellationToken cancellationToken)
+/// <summary>
+/// The fields of a protocol buffer, one after the other, with limits on what a hostile source can cost. <paramref name="fill"/> gives the
+/// bytes at a position, into a span no longer than asked for; a source with fewer than that (the end of the file, or a gap the caller does
+/// not have) returns less, never more.
+/// </summary>
+internal sealed class ProtoReader(Func<long, Span<byte>, int> fill, long length, CancellationToken cancellationToken)
 {
     public const int Varint = 0;
     public const int Bytes = 2;
@@ -583,7 +669,7 @@ internal sealed class ProtoReader(SafeFileHandle file, long length, Cancellation
         {
             cancellationToken.ThrowIfCancellationRequested();
             _bufferStart = Position;
-            _bufferCount = RandomAccess.Read(file, _buffer.AsSpan(0, (int)Math.Min(BufferSize, length - Position)), Position);
+            _bufferCount = fill(Position, _buffer.AsSpan(0, (int)Math.Min(BufferSize, length - Position)));
             if (_bufferCount == 0)
             {
                 throw Damaged(); // The file became shorter.
