@@ -43,10 +43,13 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   projectorFile)` installs a model from loose files found outside the models folder (for example downloaded by the host itself), once
   the two together are every file the model has (Edu Index request B12).
 - Models: `HuggingFaceClient.CreateManifestAsync` builds the manifest of a chat model from one file of a Hugging Face repository (its id
-  made from the repository and the file), handling a repository with no stated licence instead of failing (Edu Index request about
-  Hugging Face models).
+  made from the repository, the file and the commit, so a later commit of the same file gets its own id and can be installed while the
+  old one is still there), handling a repository with no stated licence instead of failing (Edu Index request 3).
 - Chat.LlamaCpp: `LlamaCppNativeLibrary.DisableVulkanF16()` sets the same native variable as `LlamaCppModelOptions.DisableVulkanF16`, for
   an application that starts llama.cpp itself instead of through this package (Edu Index request 9b).
+- Chat.LlamaCpp: `LlamaCppGpuGuard.AbortCode` is public, and a start whose process ended before it said whether it succeeded now records
+  the new `EngineMessageCodes.ChatGpuProcessEnded`, distinct from `ChatModelLoadFailed`, which still covers a damaged or unreadable file
+  (Edu Index request 8b).
 - Analyzers.Pdf: `PdfAnalyzerOptions.MinTextLettersPerPage` (default 32, as before) is now a setting instead of a fixed number;
   `AnalyzedDocument.PageCount` is the true number of pages, also counting a blank one the text leaves out; a PDF's own outline (its
   bookmarks) is now read into `AnalyzedDocument.Headings` too, each with the exact page of `TextHeading.Page` from the outline itself,
@@ -71,6 +74,12 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   framework of the system itself, without loading llama.cpp or ONNX Runtime's own native library for either; `ListComputeDevices()` now
   includes them too. Windows already has this without a library through `DirectMlAdapters`, so both are always empty there
   (Edu Index request F7).
+- `IndexEngine.RemoveCollectionAsync` takes a new `purgeVersions` parameter (default `false`, so every existing call keeps its old
+  behaviour), with the write lease held for the whole removal so a rebuild step can never race it. The write counter a collection keeps
+  for its rebuilds normally survives a delete, so a collection set again under the same id never reuses a stored id of the one just
+  removed; `purgeVersions: true` deletes that counter too, together with any version it still names (a rebuild in progress, a kept
+  previous version, anything a confirm or revert did not yet clean up), for a collection id being retired for good. A store cannot do
+  this safely on its own, so `IndexStoreBase.DeleteCollectionAsync` has no such option.
 
 ## 0.1.0-preview.9 (2026-12-28)
 

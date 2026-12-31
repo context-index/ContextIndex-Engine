@@ -183,8 +183,9 @@ public sealed record StoredDocument
     /// <summary>
     /// Every heading of the document, in document order, however the text was cut into passages: for the
     /// headings of Markdown (<c>#</c>; underlined ones with the Markdown analyzer), of Word documents (heading styles and outline levels) and
-    /// of every other analyzer whose text is not the source text, such as HTML. Declarations in source code are no headings here
-    /// (<c>GetSectionsAsync</c> lists them); PDF documents have none. At most 20,000 per document, titles up to 300 characters.
+    /// of PDF documents (bookmarks that point into the document), and of every other analyzer whose text is not the source text, such as
+    /// HTML. Declarations in source code are no headings here (<c>GetSectionsAsync</c> lists them). At most 20,000 per document, titles up
+    /// to 300 characters.
     /// Empty also for a document that was indexed before the engine recorded headings: it gets them when it is read again, for example by a
     /// rebuild. Read from <see cref="Attributes"/>.
     /// </summary>

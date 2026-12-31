@@ -118,8 +118,13 @@ public sealed class LlamaCppGpuGuard
         }
     }
 
-    /// <summary>The error code of the start that did not end well; null: there is none.</summary>
-    internal string? AbortCode(string gpuId)
+    /// <summary>
+    /// The error code of the start that did not end well; null: there is none. <see cref="EngineMessageCodes.ChatGpuProcessEnded"/> says the
+    /// process ended during the start itself, distinct from <see cref="EngineMessageCodes.ChatModelLoadFailed"/>, which also covers a damaged
+    /// or unreadable file: a support text can tell the two apart.
+    /// </summary>
+    /// <param name="gpuId">The <see cref="GpuAdapter.Id"/>.</param>
+    public string? AbortCode(string gpuId)
     {
         var name = NameOf(gpuId);
         lock (Files)
@@ -213,7 +218,7 @@ public sealed class LlamaCppGpuGuard
             }
             if (state == Running)
             {
-                Record(name, EngineMessageCodes.ChatModelLoadFailed);
+                Record(name, EngineMessageCodes.ChatGpuProcessEnded);
             }
             File.Delete(mark);
         }
@@ -228,6 +233,7 @@ public sealed class LlamaCppGpuGuard
     {
         EngineMessageCodes.ChatModelOutOfMemory => EngineMessageCodes.ChatModelOutOfMemory,
         EngineMessageCodes.ChatModelFailed => EngineMessageCodes.ChatModelFailed,
+        EngineMessageCodes.ChatGpuProcessEnded => EngineMessageCodes.ChatGpuProcessEnded,
         _ => EngineMessageCodes.ChatModelLoadFailed,
     };
 

@@ -262,6 +262,7 @@ override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.ToString() -> strin
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? right) -> bool
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.AbortCode(string! gpuId) -> string?
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.Begin(string! gpuId) -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.Forget(string! gpuId) -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.ForgetAll() -> void
