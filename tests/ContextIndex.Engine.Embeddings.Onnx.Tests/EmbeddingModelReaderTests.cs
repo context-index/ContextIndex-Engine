@@ -185,6 +185,7 @@ public sealed class EmbeddingModelReaderTests : IDisposable
     [InlineData("""{ "prompts": { "query": "q: ", "document": "d: " } }""", "q: ", "d: ", Read)]
     [InlineData("""{ "prompts": { "query": "q: " } }""", "q: ", "", Read)]
     [InlineData("""{ "prompts": { "all": "a: ", "corpus": "c: " }, "default_prompt_name": "all" }""", "a: ", "c: ", Read)]
+    [InlineData("""{ "prompts": { "search_query": "search_query: ", "search_document": "search_document: " } }""", "search_query: ", "search_document: ", Read)]
     [InlineData("""{ "prompts": { "query": "", "document": "" } }""", "", "", Assumed)]
     [InlineData("""{ "prompts": { "query": 7 }, "default_prompt_name": "gone" }""", "", "", Assumed)]
     [InlineData("""{ "prompts": null }""", "", "", Assumed)]

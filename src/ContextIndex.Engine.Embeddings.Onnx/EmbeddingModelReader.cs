@@ -366,10 +366,12 @@ internal sealed class ModelFacts(string folder, OnnxEmbeddingModel draft, Embedd
     {
         var file = ReadJson("config_sentence_transformers.json");
         var prompts = file is { } root && root.TryGetProperty("prompts", out var found) && found.ValueKind == JsonValueKind.Object ? found : (JsonElement?)null;
-        // The names Sentence Transformers looks for, then the prompt it uses for every text.
+        // The names Sentence Transformers looks for, then those of other families (nomic: "search_query"/"search_document"), then the prompt
+        // it uses for every text.
         var usual = Text(file, "default_prompt_name") is { } name ? Text(prompts, name) : null;
-        var query = options.QueryPrefix ?? Text(prompts, "query") ?? usual ?? "";
-        var passage = options.PassagePrefix ?? Text(prompts, "document") ?? Text(prompts, "passage") ?? Text(prompts, "corpus") ?? usual ?? "";
+        var query = options.QueryPrefix ?? Text(prompts, "query") ?? Text(prompts, "search_query") ?? usual ?? "";
+        var passage = options.PassagePrefix ?? Text(prompts, "document") ?? Text(prompts, "passage") ?? Text(prompts, "corpus")
+            ?? Text(prompts, "search_document") ?? usual ?? "";
         if (Math.Max(query.Length, passage.Length) > MaxPrefixLength)
         {
             Add(EmbeddingModelAspect.Prefixes, EmbeddingFindingLevel.Blocked, "too long");
