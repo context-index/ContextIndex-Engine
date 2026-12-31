@@ -261,6 +261,7 @@ public sealed class IndexRunReporter
                 _counts = counts.Skipped >= _counts.Skipped && counts.Unchanged >= _counts.Unchanged && counts.Reindexed >= _counts.Reindexed
                     && counts.Added >= _counts.Added && counts.Changed >= _counts.Changed
                     && counts.Removed >= _counts.Removed && counts.Rejected >= _counts.Rejected
+                    && counts.PassagesWritten >= _counts.PassagesWritten
                     ? counts
                     : new RunCounts
                     {
@@ -271,6 +272,7 @@ public sealed class IndexRunReporter
                         Changed = Math.Max(_counts.Changed, counts.Changed),
                         Removed = Math.Max(_counts.Removed, counts.Removed),
                         Rejected = Math.Max(_counts.Rejected, counts.Rejected),
+                        PassagesWritten = Math.Max(_counts.PassagesWritten, counts.PassagesWritten),
                     };
                 _snapshot = null;
             }

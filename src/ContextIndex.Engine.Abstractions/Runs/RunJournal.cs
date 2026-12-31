@@ -52,6 +52,9 @@ public sealed record RunCounts
 
     /// <summary>Documents that could not be indexed; a run with rejected documents still completes.</summary>
     public long Rejected { get; init; }
+
+    /// <summary>Passages written for the documents of <see cref="Reindexed"/>; a renewal that only writes facts and the token writes none.</summary>
+    public long PassagesWritten { get; init; }
 }
 
 /// <summary>The busy time and count of one stage of a run (<see cref="StageMeasured"/>).</summary>

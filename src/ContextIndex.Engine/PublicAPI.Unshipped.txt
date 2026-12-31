@@ -1248,3 +1248,5 @@ ContextIndex.Engine.Indexing.SyncResult.Added.init -> void
 ContextIndex.Engine.Indexing.SyncResult.Changed.get -> int
 ContextIndex.Engine.Indexing.SyncResult.Changed.init -> void
 ContextIndex.Engine.IndexEngine.RemoveCollectionAsync(string! collectionId, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Indexing.SyncResult.PassagesWritten.get -> int
+ContextIndex.Engine.Indexing.SyncResult.PassagesWritten.init -> void

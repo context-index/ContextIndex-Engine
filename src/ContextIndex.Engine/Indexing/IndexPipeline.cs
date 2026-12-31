@@ -584,5 +584,6 @@ public sealed class IndexPipeline
         Changed = counts.Changed + result.Changed,
         Removed = counts.Removed + result.Removed,
         Rejected = counts.Rejected + result.Rejected.Count,
+        PassagesWritten = counts.PassagesWritten + result.PassagesWritten,
     };
 }

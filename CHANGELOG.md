@@ -61,6 +61,9 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   when its repository has no projector (`mmproj`) file of its own (Edu Index request F2).
 - Chat.LlamaCpp: `GgufModelShape.Read(path)` reads a GGUF file's architecture, layers, attention heads and trained context window from its
   header alone, without opening it as a model (Edu Index request F8).
+- `RunCounts.PassagesWritten` counts the passages written for the documents of `Reindexed`, so a host no longer needs its own wrapper of
+  the store to count them; a renewal that only writes facts and the token (the passages and their vectors stay) writes none (Edu Index
+  request R3).
 
 ## 0.1.0-preview.9 (2026-12-28)
 

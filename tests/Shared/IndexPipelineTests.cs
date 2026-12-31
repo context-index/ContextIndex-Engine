@@ -679,7 +679,7 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
         Assert.Equal(expected, measured.Select(stage => (stage.Stage, stage.Count, stage.Unit)));
         Assert.All(measured, stage => Assert.Equal(result.Run.Id, stage.RunId));
         var stored = (await _journal.GetAsync(result.Run.Id, Ct))!;
-        Assert.Equal(new RunCounts { Reindexed = 3, Added = 3 }, stored.Counts);
+        Assert.Equal(new RunCounts { Reindexed = 3, Added = 3, PassagesWritten = chunks }, stored.Counts);
         Assert.Equal(SourceA, stored.SourceId);
         (int, int, long)[] steps = [(2, 3, 2), (3, 3, 3)];
         Assert.Equal(steps, progress.Steps.Select(step => (step.Processed, step.Total, step.Counts.Reindexed)));
@@ -801,7 +801,7 @@ public abstract class IndexPipelineTests<TFactory> : StoreTestBase<TFactory>
         Assert.Equal([new SourceFailure(SourceA, failure), new SourceFailure(SourceB, second.ScanFailure)], result.FailedSources);
         Assert.Equal(idC, Assert.Single(result.Sources).SourceId);
         Assert.Equal([new RemovedSource(idD, 1)], result.RemovedSources);
-        Assert.Equal(new RunCounts { Reindexed = 1, Changed = 1, Removed = 1 }, result.Run.Counts);
+        Assert.Equal(new RunCounts { Reindexed = 1, Changed = 1, Removed = 1, PassagesWritten = 1 }, result.Run.Counts);
         var left = await ListAllAsync(open.Store, new DocumentListQuery(CollectionA));
         Assert.Equal("a b c", string.Join(' ', left.Select(document => document.Key).Order(StringComparer.Ordinal)));
 
