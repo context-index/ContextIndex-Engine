@@ -59,6 +59,8 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   caller asked for; it never narrows again for a caller that asks for fewer (Edu Index request Q6b).
 - Models: `HuggingFaceModelHit.HasVision` is true when `config.json` names a vision configuration, so a vision model is recognised even
   when its repository has no projector (`mmproj`) file of its own (Edu Index request F2).
+- Chat.LlamaCpp: `GgufModelShape.Read(path)` reads a GGUF file's architecture, layers, attention heads and trained context window from its
+  header alone, without opening it as a model (Edu Index request F8).
 
 ## 0.1.0-preview.9 (2026-12-28)
 
