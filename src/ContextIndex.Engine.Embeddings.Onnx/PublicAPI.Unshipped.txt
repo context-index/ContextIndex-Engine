@@ -641,3 +641,41 @@ static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.ListComputeDevices
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingSession.ApplyVectorPolicyAsync(ContextIndex.Engine.Embeddings.Onnx.EmbeddingProbeRecord! stored, ContextIndex.Engine.Embeddings.IDeviceVectorPolicy? policy, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus!>!
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Precision.get -> string?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Precision.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace.get -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxPassageInferenceThreads.get -> int?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxPassageInferenceThreads.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue!
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.Deconstruct(out string! Name, out int ElementType, out long?[]? Shape) -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.ElementType.get -> int
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.ElementType.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.Equals(ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.Name.get -> string!
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.Name.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.OnnxGraphValue(string! Name, int ElementType, long?[]? Shape) -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.Shape.get -> long?[]?
+ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.Shape.init -> void
+ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph
+ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.<Clone>$() -> ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph!
+ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.Complete.get -> bool
+ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.Complete.init -> void
+ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue!>! Inputs, out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue!>! Outputs, out bool Complete) -> void
+ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.Equals(ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph? other) -> bool
+ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.Inputs.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue!>!
+ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.Inputs.init -> void
+ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.Outputs.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue!>!
+ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.Outputs.init -> void
+ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.PartialOnnxGraph(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue!>! Inputs, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue!>! Outputs, bool Complete) -> void
+override ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.ToString() -> string!
+override ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.Equals(object? obj) -> bool
+override ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.GetHashCode() -> int
+override ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.ToString() -> string!
+static ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.operator !=(ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue? left, ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue.operator ==(ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue? left, ContextIndex.Engine.Embeddings.Onnx.OnnxGraphValue? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.Read(System.ReadOnlyMemory<byte> head, System.ReadOnlyMemory<byte> tail, long length, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph!
+static ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.operator !=(ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph? left, ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.operator ==(ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph? left, ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph? right) -> bool
+static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.VulkanOrMetalAdapters() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!

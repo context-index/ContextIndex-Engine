@@ -342,6 +342,21 @@ public sealed class HuggingFaceClientTests : ModelFixture
     }
 
     [Fact]
+    public async Task A_later_commit_of_the_same_file_gets_another_id()
+    {
+        var sha = new string('c', 64);
+        var otherCommit = new string('9', 40);
+        var file = new HuggingFaceFile("Qwen3-Q4_K_M.gguf", 123, sha);
+        AnswerWith($$"""{ "sha": "{{Commit}}", "cardData": { "license": "apache-2.0" } }""", Commit);
+        var manifest = await Client().CreateManifestAsync("owner/name", Commit, file, Ct);
+        AnswerWith($$"""{ "sha": "{{otherCommit}}", "cardData": { "license": "apache-2.0" } }""", otherCommit);
+        var laterManifest = await Client().CreateManifestAsync("owner/name", otherCommit, file, Ct);
+
+        Assert.NotEqual(manifest.Id, laterManifest.Id);
+        Assert.True(ManifestRules.IsValidId(laterManifest.Id));
+    }
+
+    [Fact]
     public async Task A_repository_without_a_stated_licence_still_gets_a_manifest_that_needs_acceptance()
     {
         AnswerWith($$"""{ "sha": "{{Commit}}" }""", Commit);

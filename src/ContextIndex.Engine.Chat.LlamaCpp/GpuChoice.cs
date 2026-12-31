@@ -78,13 +78,17 @@ internal static class GpuChoice
             return new GpuPlan([LlamaTarget.Processor], null);
         }
         var isShort = false;
-        var chosen = Chosen(limits.GpuId ?? options.GpuId, limits.GpuId is null ? options.ChosenGpuIndex : null, gpus, Within);
+        // Automatic selection only: never asked for a certain card, so DiscreteGpuOnly can change what "the best one" means.
+        var isFree = limits.GpuId is null && options.GpuId is null && options.ChosenGpuIndex is null;
+        var discreteOnly = isFree && options.DiscreteGpuOnly;
+        var chosen = Chosen(limits.GpuId ?? options.GpuId, limits.GpuId is null ? options.ChosenGpuIndex : null, gpus, Within, discreteOnly);
         var targets = new List<LlamaTarget>();
         if (chosen.Usable is { } usable)
         {
             targets.Add(usable);
         }
-        if (options.GpuFallback == LlamaCppGpuFallback.NextGpu)
+        // Discrete only, chosen automatically: never another card, so that a failed one falls back to the processor directly.
+        if (options.GpuFallback == LlamaCppGpuFallback.NextGpu && !discreteOnly)
         {
             targets.AddRange(BestFirst(gpus ?? []).Where(gpu => gpu.Id != (chosen.Usable ?? chosen.Found)?.Gpu?.Id)
                 .Select(gpu => Within(new LlamaTarget(gpu))).OfType<LlamaTarget>());
@@ -95,7 +99,6 @@ internal static class GpuChoice
         {
             targets.Add(LlamaTarget.Processor);
         }
-        var isFree = limits.GpuId is null && options.GpuId is null && options.ChosenGpuIndex is null;
         return new GpuPlan(
             targets,
             chosen.Found is null ? (limits.GpuId ?? options.GpuId) is null ? EngineMessageCodes.ChatGpuUnavailable : EngineMessageCodes.GpuAdapterMissing
@@ -103,7 +106,8 @@ internal static class GpuChoice
                 : null)
         {
             Choices = isFree
-                ? [.. BestFirst(gpus ?? []).Select(gpu => Within(new LlamaTarget(gpu))).OfType<LlamaTarget>().Where(target => !failed.Contains(target.Key))]
+                ? [.. BestFirst(discreteOnly ? (gpus ?? []).Where(gpu => gpu.Kind != GpuKind.Integrated) : gpus ?? [])
+                      .Select(gpu => Within(new LlamaTarget(gpu))).OfType<LlamaTarget>().Where(target => !failed.Contains(target.Key))]
                 : [],
         };
 
@@ -136,9 +140,14 @@ internal static class GpuChoice
     public static bool NeedsMemory(LlamaCppModelOptions options, ResourceLimits limits) =>
         limits.AllowGpu && (options.MaxGpuMemoryBytes is not null || limits.MaxGpuMemoryPercent is > 0 and < 100 || limits.GpuLimits.Any(limit => limit.MaxMemoryPercent is > 0 and < 100));
 
+    /// <param name="id">The id of the card that was asked for; null: none.</param>
+    /// <param name="index">The place of the card that was asked for; null: none, or <paramref name="id"/> is set.</param>
+    /// <param name="gpus">See <see cref="ILlamaBackend.Gpus"/>.</param>
+    /// <param name="within">The device with the layers its limit leaves; null when that is none.</param>
+    /// <param name="discreteOnly">Only for the branch where nobody asked for a certain card: leaves out an integrated one.</param>
     /// <returns>The device that was asked for, null when it is missing, and what the limits leave of it, null for nothing.</returns>
     private static (LlamaTarget? Found, LlamaTarget? Usable) Chosen(
-        string? id, int? index, IReadOnlyList<GpuAdapter>? gpus, Func<LlamaTarget, LlamaTarget?> within)
+        string? id, int? index, IReadOnlyList<GpuAdapter>? gpus, Func<LlamaTarget, LlamaTarget?> within, bool discreteOnly)
     {
         if (id is not null)
         {
@@ -158,9 +167,9 @@ internal static class GpuChoice
         {
             return Of(new LlamaTarget(null, 0));
         }
-        // Nobody asked for a certain one: the best of those the limits leave something of.
-        LlamaTarget[] all = [.. BestFirst(gpus).Select(gpu => new LlamaTarget(gpu))];
-        return (all[0], all.Select(within).FirstOrDefault(target => target is not null));
+        // Nobody asked for a certain one: the best of those the limits leave something of; with DiscreteGpuOnly, only discrete ones.
+        LlamaTarget[] all = [.. BestFirst(discreteOnly ? gpus.Where(gpu => gpu.Kind != GpuKind.Integrated) : gpus).Select(gpu => new LlamaTarget(gpu))];
+        return all.Length == 0 ? (null, null) : (all[0], all.Select(within).FirstOrDefault(target => target is not null));
 
         (LlamaTarget? Found, LlamaTarget? Usable) Of(LlamaTarget? target) => (target, target is null ? null : within(target));
     }

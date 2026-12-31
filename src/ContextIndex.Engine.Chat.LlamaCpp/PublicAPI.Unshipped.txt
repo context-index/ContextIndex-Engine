@@ -262,6 +262,7 @@ override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.ToString() -> strin
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? right) -> bool
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.AbortCode(string! gpuId) -> string?
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.Begin(string! gpuId) -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.Forget(string! gpuId) -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.ForgetAll() -> void
@@ -438,3 +439,6 @@ override ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.GetHashCode() -> int
 override ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.ToString() -> string!
 static ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.operator !=(ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? left, ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.operator ==(ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? left, ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.AbortedAt(string! gpuId) -> System.DateTimeOffset?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DiscreteGpuOnly.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DiscreteGpuOnly.init -> void

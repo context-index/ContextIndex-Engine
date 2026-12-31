@@ -40,6 +40,9 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// <summary>Meta key of the checkpoint <c>RunCheckpoint</c> keeps for one source of a collection.</summary>
     public static string RunCheckpointMetaKey(string collectionId, Guid sourceId) => $"engine.run.{collectionId}.{sourceId:D}.checkpoint";
 
+    /// <summary>Meta key of the write counter and rebuild state <c>CollectionVersions</c> keeps for a collection.</summary>
+    public static string CollectionVersionsMetaKey(string collectionId) => $"engine.collection.{collectionId}.versions";
+
     /// <summary>Largest limit of a list or page request.</summary>
     public const int MaxListLimit = 10_000;
     /// <summary>Largest limit of a search.</summary>
@@ -589,9 +592,12 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// Deletes every document, chunk, vector, fact and graph entry of a collection, together with its checkpoint
     /// (<see cref="RunCheckpointMetaKey"/>, one per source <c>CollectionSources</c> remembers) and its recorded vector space
     /// (<see cref="VectorSpaceMetaKeyPrefix"/>). The collection's write counters (<c>CollectionVersions</c>, under
-    /// <c>engine.collection.&lt;id&gt;.versions</c>) are a different key and are left alone: their number must never go backward,
-    /// even across a delete. Probe vectors are not collection-scoped (one vector space's probes may serve several collections) and
-    /// are left alone too.
+    /// <see cref="CollectionVersionsMetaKey"/>) are a different key and are always left alone here: their number must never go
+    /// backward, so a collection set again under the same id never reuses a stored id of the one just removed. A store cannot
+    /// purge them safely on its own: that record may name other stored ids (a build in progress, a kept previous version) whose
+    /// own content would otherwise be left behind, unreachable; only the engine, which understands the record, may delete it
+    /// (<c>IndexEngine.RemoveCollectionAsync</c>'s <c>purgeVersions</c>). Probe vectors are not collection-scoped (one vector
+    /// space's probes may serve several collections) and are left alone too.
     /// </summary>
     public async ValueTask DeleteCollectionAsync(string collectionId, CancellationToken cancellationToken = default)
     {

@@ -121,11 +121,25 @@ public static class ExecutionProviders
     public static IReadOnlyList<GpuAdapter> DirectMlAdapters() => [.. DxgiAdapters.List().Select(gpu => gpu.Adapter)];
 
     /// <summary>
-    /// The devices this package can name without loading a library: the processor, and on Windows the GPUs of <see cref="DirectMlAdapters"/>.
-    /// Devices of CUDA, WebGPU and provider libraries are not listed; the application knows them from what it ships. For one list with the devices
-    /// of other packages see <see cref="ComputePlacements.Merge"/>.
+    /// The GPUs usable with Vulkan, found with the Vulkan loader of the system, or on macOS those usable with Metal, found with its
+    /// framework. Neither loads llama.cpp or ONNX Runtime's own library for either. Windows already has
+    /// <see cref="DirectMlAdapters"/> for this without a library, so this is always empty there; empty on Linux or macOS too without a
+    /// usable loader or device.
     /// </summary>
-    public static IReadOnlyList<ComputeDevice> ListComputeDevices() => ListComputeDevices(DxgiAdapters.List);
+    public static IReadOnlyList<GpuAdapter> VulkanOrMetalAdapters() =>
+        [.. VulkanOrMetalDetected().Select(gpu => gpu.Adapter)];
+
+    private static IReadOnlyList<DetectedGpu> VulkanOrMetalDetected() =>
+        OperatingSystem.IsMacOS() ? MetalAdapters.List() : OperatingSystem.IsWindows() ? [] : VulkanAdapters.List();
+
+    /// <summary>
+    /// The devices this package can name without loading a library: the processor, the GPUs of <see cref="DirectMlAdapters"/> on Windows, and
+    /// those of <see cref="VulkanOrMetalAdapters"/> on Linux or macOS. Devices of CUDA, WebGPU and provider libraries are not listed; the
+    /// application knows them from what it ships. For one list with the devices of other packages see <see cref="ComputePlacements.Merge"/>.
+    /// </summary>
+    public static IReadOnlyList<ComputeDevice> ListComputeDevices() => ComputePlacements.Merge(
+        ListComputeDevices(DxgiAdapters.List),
+        [.. VulkanOrMetalDetected().Select(gpu => new ComputeDevice(gpu.Adapter, [OperatingSystem.IsMacOS() ? ComputeBackends.Metal : ComputeBackends.Vulkan]))]);
 
     internal static IReadOnlyList<ComputeDevice> ListComputeDevices(Func<IReadOnlyList<DetectedGpu>> list) =>
         ComputePlacements.Merge([.. list().Select(gpu => new ComputeDevice(gpu.Adapter, [ComputeBackends.DirectMl]))]);
