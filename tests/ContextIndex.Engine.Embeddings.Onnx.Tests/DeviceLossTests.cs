@@ -157,6 +157,8 @@ public sealed class DeviceLossTests : StoreTestBase<InMemoryStoreFactory>, IAsyn
         _gpu.Broken = true;
         AssertFailed((await PassagesAsync(provider, "red"))[0]);
         AssertDevice(provider, EmbeddingDeviceState.Lost);
+        // Q2b: more to go on than EmbeddingDeviceLost alone, without a path.
+        Assert.NotNull(provider.Devices[0].SanitizedMessage);
 
         _gpu.Broken = false;
         // A text that fails says nothing new about a lost device; one that works does.
@@ -164,6 +166,7 @@ public sealed class DeviceLossTests : StoreTestBase<InMemoryStoreFactory>, IAsyn
         AssertDevice(provider, EmbeddingDeviceState.Lost);
         AssertComputed("red", (await PassagesAsync(provider, "red"))[0]);
         AssertDevice(provider, EmbeddingDeviceState.Active);
+        Assert.Null(provider.Devices[0].SanitizedMessage);
         Assert.Equal(1, _gpu.Opened);
 
         _gpu.Broken = true;

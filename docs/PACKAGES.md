@@ -822,8 +822,11 @@ the two choices can give other ids for it. An application with models outside it
 true does it embed again or set `Preview4`. The answer is about the file: for a file with true, some texts get other ids (for the BPE rules above
 nearly all of them), for a file with false none does. A file the old version refused, and a WordPiece file, give false. One case is called true
 without being sure: a file with a normalizer and an added token with `normalized`, where the old version normalized the pieces between the tokens
-one by one. The answer is not part of `VectorSpace.Id` (it would change the id of every model, also of the unaffected ones), and a missing, damaged
-or unsupported file fails as `EmbeddingTokenizer.Load` does.
+one by one. By default the answer is not part of `VectorSpace.Id` (it would change the id of every model, also of the unaffected ones), and a
+missing, damaged or unsupported file fails as `EmbeddingTokenizer.Load` does. An application that would rather have a mismatched `TokenizerIds`
+choice fail as a stored-vector mismatch than rely on its own bookkeeping sets `OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace = true`: then
+`Reference` and `Preview4` never share a space. Opting in changes the space of a definition that already used `Preview4`, the same as any other
+change to the model (`docs/DESIGN-DECISIONS.md`, "naming the token ids in `VectorSpace.Id` after all").
 
 **Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
 its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still
@@ -878,6 +881,18 @@ With `DeviceLoss = EmbeddingDeviceLoss.UseCpuAtOnce` the processor takes over at
 This was tested with stand-ins for GPUs, not yet with the loss of a real one.
 
 A call that hangs in a driver is not recognised, and a text that needs more memory than the GPU has fails alone, without the device being lost.
+
+**Why the probe text is not skipped, even for `Fail` or `UseCpuAtOnce`.** A text that fails alone is not, by itself, told apart from a text
+that genuinely needs more memory than the device has; the short probe text is what tells the two apart. Skipping it for `Fail` or
+`UseCpuAtOnce` would make an oversized text alone enough to fail the whole call (`Fail`) or evacuate every GPU to the processor
+(`UseCpuAtOnce`), for a device that was never actually lost. The one extra inference this costs is bounded (at most once per failed batch,
+"when a batch fails" above), so there is nothing to gain by skipping it for these two options that would not also weaken `UseNextDevice`.
+
+**Why a lost device does not get new sessions of its own right after `Fail`.** `Fail` already lets the call end and gives the failed
+passages back as pending; nothing in the call needs the device again. A session opened again immediately, before the application has even
+decided what to do with the loss (`ChangeDevices`, or leaving the GPU out and trying again later), would often be thrown away unused. The
+next call that actually needs the device opens it the normal way, the same as after `Unload` or an idle timeout: from the first device of
+the list onward, trying the next one only when the previous one fails to open.
 
 **Memory.** The model is loaded by the first call and unloaded after `UnloadAfter` (10 minutes) without use. `MemoryBudgetBytes` limits the
 working memory of the inferences that run at the same time. It works with an estimate, not with measured memory, and does not include the
@@ -1258,6 +1273,10 @@ column of the second table says so. With `GpuFallback = NextGpu` a chat model ma
 `List()`, so an application can show a stored choice, or find the card for an id of its own by vendor, device and PCI address, at its start. It
 says what is built in, not what llama.cpp can use. On Linux it has neither names nor memory sizes, and on macOS it is empty.
 
+`ExecutionProviders.VulkanOrMetalAdapters()` is the complementary check: without loading llama.cpp or ONNX Runtime's own library for either, it finds whether
+Vulkan (Linux, through the system's own loader) or Metal (macOS, through its framework) can actually use a card, with its name and memory where
+the API reports them. Always empty on Windows, where `DirectMlAdapters` already does this without a library.
+
 | What happens | The id |
 |---|---|
 | restart, driver update, another name from the driver, another order, another card switched off | stays |
@@ -1311,7 +1330,7 @@ in `Abstractions` has them; each package that computes lists its own devices:
 
 | List | Devices | Notes |
 |---|---|---|
-| `ExecutionProviders.ListComputeDevices()` (ONNX embeddings) | the processor; on Windows the adapters of DirectML | loads no library. CUDA, WebGPU and provider libraries are not listed: the application knows them from what it ships |
+| `ExecutionProviders.ListComputeDevices()` (ONNX embeddings) | the processor; on Windows the adapters of DirectML; on Linux or macOS those of `VulkanOrMetalAdapters` | loads no library. CUDA, WebGPU and provider libraries are not listed: the application knows them from what it ships |
 | `LlamaCppGpus.ListComputeDevices()` (local chat models) | the processor and the GPUs of the shipped llama.cpp backend (`vulkan`, `cuda`, `metal`) | loads the native library, as `LlamaCppGpus.List` does |
 
 `ComputePlacements.Merge` makes one list: a card appears once, with the backends of both.
@@ -1556,6 +1575,13 @@ set `QueryPrefix` and `PassagePrefix`. A value in the options always wins over t
 `tokenizer_config.json` and the `config.json` of the pooling (`1_Pooling/`) are read where they exist. All lie in the folder as in the repository,
 except the graph and its weights, which repositories often keep in `onnx/`: put them beside `tokenizer.json`. A graph with its weights in other files is small, so an
 application can fetch it with the settings first, read it, and then download what `WeightFiles` lists. The reader does not check that these files exist.
+
+**Before any download.** A graph with its weights inline in one file is not small, so fetching it first to decide whether it is worth downloading at all costs the
+download it is meant to avoid. `PartialOnnxGraph.Read(head, tail, length)` reads only the declared inputs and outputs, from the first and last bytes of the file
+(a couple of byte-range requests, not the whole file): the weights between them, however large, are never fetched or read, only skipped over by the length they
+declare. `PartialOnnxGraph.Complete` says whether the whole graph was actually reached this way; false does not mean `Inputs` or `Outputs` are wrong, only that a
+declaration between `head` and `tail` could still add to either. This is not `EmbeddingModelReader`: it says nothing about pooling, prefixes or the vector space,
+only what the graph itself declares, for an application that wants to show or filter models before downloading them.
 
 **Store the definition.** It decides about `VectorSpace.Id`. A later version of the reader may read a file better, and that must not turn an index into one of
 another space. Keep `ToJson()` as long as the index. `Parse` takes only what `ToJson` has written: an unknown or missing value is an error

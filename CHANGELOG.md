@@ -65,6 +65,26 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   `AnalyzedDocument.PageCount` is the true number of pages, also counting a blank one the text leaves out; a PDF's own outline (its
   bookmarks) is now read into `AnalyzedDocument.Headings` too, each with the exact page of `TextHeading.Page` from the outline itself,
   even when it points to a page with no text of its own nearby.
+- Embeddings.Onnx: `OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace` (default false) opts in to naming `TokenizerIds` in `Space`, so
+  `EmbeddingTokenizerIds.Reference` and `.Preview4` never share a space; an application that does not opt in keeps today's space for
+  either choice, so no stored index changes space under it (Edu Index request F6).
+- Fixed (`ContextIndex.Engine.Embeddings.Onnx`): a pool (`OpenPoolAsync`) that lost a device under `EmbeddingDeviceLoss.UseCpuAtOnce` kept
+  retrying it on the next pool opened, and `EmbeddingPoolDevice.Problem` said nothing about it; both now match a provider that is not a pool
+  (Edu Index request Q9).
+- `EmbeddingDeviceStatus.SanitizedMessage` is the message of a device failure with a local path, a UNC share, a reported host name and an id
+  removed, for more to go on than `Error` alone; it flows into `HardwareProfile.Devices` and `OnnxEmbeddingProvider.Devices` too, since both
+  hold `EmbeddingDeviceStatus`. Still never a path (Edu Index request Q2b).
+- `OnnxEmbeddingOptions.MaxPassageInferenceThreads` caps inference threads across every call and model that shares `Budget`, for passages
+  only: a query is never limited by it, however many run at once. Null, the default: not limited, the same as `MaxProcessThreads` already is
+  for the tokenizer (Edu Index request Q7b).
+- `PartialOnnxGraph.Read(head, tail, length)` reads a graph's declared inputs and outputs from its first and last bytes alone, before the
+  file (which can be gigabytes) is downloaded: weights between them, however large, are never fetched or read, only skipped over by their
+  declared length. `PartialOnnxGraph.Complete` says whether the whole graph was actually reached, not just guessed at from what was given
+  (Edu Index request F3).
+- `ExecutionProviders.VulkanOrMetalAdapters()` lists the GPUs usable with Vulkan (Linux) or Metal (macOS), found with the loader or
+  framework of the system itself, without loading llama.cpp or ONNX Runtime's own native library for either; `ListComputeDevices()` now
+  includes them too. Windows already has this without a library through `DirectMlAdapters`, so both are always empty there
+  (Edu Index request F7).
 - `IndexEngine.RemoveCollectionAsync` takes a new `purgeVersions` parameter (default `false`, so every existing call keeps its old
   behaviour), with the write lease held for the whole removal so a rebuild step can never race it. The write counter a collection keeps
   for its rebuilds normally survives a delete, so a collection set again under the same id never reuses a stored id of the one just

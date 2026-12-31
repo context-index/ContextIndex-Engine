@@ -117,6 +117,17 @@ public sealed class GpuAdapterTests
         Assert.Equal(["directml", "directml", "cpu"], listed.SelectMany(device => device.Backends));
     }
 
+    /// <summary>F7: Windows already has this without a library, through DirectML.</summary>
+    [Fact]
+    public void Vulkan_and_Metal_adapters_are_not_listed_on_Windows()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        Assert.Empty(ExecutionProviders.VulkanOrMetalAdapters());
+    }
+
     /// <summary>A software adapter is not listed but has a place in DXGI, so the places of the others have a gap.</summary>
     [Fact]
     public void A_place_has_the_dxgi_index_that_the_device_of_its_id_opens()

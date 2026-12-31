@@ -259,6 +259,59 @@ Decided while it was built, each time with the safest default.
 | TV2 | Compare the encodings of a set of texts, or read the structure of the file | The structure: the rules that changed are known, so the answer does not depend on a set of texts and loads no vocabulary. A test compares it with the encodings of the released tokenizer for generated files. |
 | TV3 | A file for which it cannot be sure | True (it can differ): a file with a normalizer and an added token with `normalized`. A wrong true embeds again for nothing; a wrong false keeps wrong vectors. |
 
+## 2026-12-31: naming the token ids in `VectorSpace.Id` after all
+
+| # | Question | Decision |
+|---|---|---|
+| TS1 | Revisit [TV1](#2026-12-27-which-tokenizer-files-are-affected) now that an application asked for the ids in the id | An opt-in member, `OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace` (default false), not a new, always-on part of the id. TV1's objection still holds for an application that does not ask: a new part would give every stored model, also the unaffected ones, a new space. Opting in accepts that cost on purpose, for an application that would rather fail loudly on a mismatched choice than rely on `IdsDifferFromPreview4` and its own bookkeeping. |
+| TS2 | What opting in changes for a definition that already used `Preview4` | Its `Space` changes: the stored vectors become pending under the new id, the same as any other change to the model. An application opts in once it is ready for that, not by accident. |
+
+## 2026-12-31: Q1b, Q9, Q10 — device-loss confirmation and recovery, reviewed together
+
+Edu Index requests Q1b, Q9 and Q10 all touch `OnnxEmbeddingProvider.CheckHealthAsync` and the one-text-at-a-time retry after a batch fails, so
+they were reviewed as one design instead of three independent changes.
+
+| # | Question | Decision |
+|---|---|---|
+| QD1 | Q1b: skip the short probe text for `Fail` and `UseCpuAtOnce`, so any first error alone is a loss | **Declined.** The probe is what tells a lost device from a text that genuinely needs more memory than it has (`docs/PACKAGES.md`, "A call that hangs in a driver..."). Skipping it for these two options would fail the whole call, or evacuate every GPU, for a device that was never lost. `UseNextDevice` already needs the probe for the same reason; there is no good reason to treat the other two options differently. |
+| QD2 | Q1b: new sessions right after `Fail`, instead of at the next call | **Declined**, and documented more plainly why (`docs/PACKAGES.md`). `Fail` already ends the call and gives the failed passages back as pending; nothing needs the device again before the application decides what to do with the loss. Opening a session nobody asked for yet would often be wasted. The next call already opens it normally, from the first device onward. |
+| QD3 | Q9: a pool (`OpenPoolAsync`) never calls `DeviceChoice.Lose` for `UseCpuAtOnce`, unlike a provider that is not a pool | **A real bug, fixed.** `CheckHealthAsync`'s pool branch now calls `Lose` and `LoseOtherDevices` for `UseCpuAtOnce` too, the same as the non-pool branch a few lines below it. Before the fix, `EmbeddingPoolDevice.Problem` stayed null for a lost device under this option, and the next pool opened kept retrying it (`LoadModelAsync`'s trim of `chosen.Lost` never saw it). |
+| QD4 | Q10: after a loss, the texts of the failed batch are still tried one by one — is that N retries? | **Not a bug, confirmed by tracing the code, not just by the earlier review that said so.** The short probe runs at most once per failed batch: once a device is marked `Lost`, a later text of the same batch skips it (`failed == device.Health.Lost` in `CheckHealthAsync`). With `UseNextDevice` or `UseCpuAtOnce` the device is also marked `Removed` at that point, so the rest of the batch is given back unread, with no more inferences on it. With `Fail` the device stays attached on purpose (`QD2`), so each of the batch's own texts still gets its own real attempt and its own exact error, which is more useful than one shared `EmbeddingDeviceLost` for texts already in flight; only a *new* batch is never started after the call is told to abort. Clarified in the XML doc of `OnnxEmbeddingProvider` instead of changed in code. |
+
+## 2026-12-31: Q2b — a sanitized message instead of none at all
+
+| # | Question | Decision |
+|---|---|---|
+| QS1 | Persist the raw ONNX Runtime message after all, as literally asked, or keep refusing it | Neither. `EmbeddingDeviceStatus.SanitizedMessage`: the message with a local path, a UNC share, a reported host name and a GUID removed by `EmbeddingErrorSanitizer`, next to the untouched, stable `Error` code. More than today's flat refusal, without the raw text's paths and machine names. |
+| QS2 | A regex over known path shapes, or an allowlist of ONNX Runtime's own message templates | The regex. A template allowlist would need to be kept in step with ONNX Runtime, driver and operating system messages across every version this engine supports; a regex over Windows paths, UNC shares, POSIX paths, `hostname=` and GUIDs degrades to redacting a little too much instead of going stale and leaking a path it no longer recognises. |
+| QS3 | What a message the patterns do not fully clean still has | Dropped: the whole message becomes null rather than a partly-redacted one. Something is always better than a stale pattern silently leaking a path, so this case fails closed. |
+| QS4 | Which message to use for a lost device: the one of the text that triggered the check, or of the probe that confirmed it | The probe's: it is unambiguous evidence of a lost device, where the original text could have merely been too large for the device's memory (`QD1`). |
+
+## 2026-12-31: Q7b — a passages-only thread cap, reusing `ThreadGate`
+
+| # | Question | Decision |
+|---|---|---|
+| QT1 | A new gate, or the one `MaxProcessThreads` already shares across models and calls | The same `ThreadGate`, a different key: `MaxProcessThreads` gates the tokenizer, `MaxPassageInferenceThreads` the inference itself, and only for passages, never a query. |
+| QT2 | Where to enter the gate: around the device's own inference, or before the device is even rented | Before renting a device, the same place `call.Pauses` already waits for `Budget`: a device should not sit idle while a worker waits for a process-wide slot that has nothing to do with that device. |
+| QT3 | Default | Null, not limited, the same as `MaxProcessThreads`: an application that does not ask for the cap sees no change in behaviour. |
+
+## 2026-12-31: F3 — reading a graph before it is downloaded
+
+| # | Question | Decision |
+|---|---|---|
+| FP1 | A new parser for a partial file, or the existing `OnnxGraphFile`/`ProtoReader` over a different byte source | The existing one. It already never reads a weight's own bytes, only skips over them by the length it declares, so the walking logic needed no change at all: only `ProtoReader`'s own buffer refill became a pluggable `Func<long, Span<byte>, int>` instead of always `RandomAccess.Read` of a real file. |
+| FP2 | What a position between `head` and `tail` does | Throws from the fill function, caught once at the top of `OnnxGraphFile.ReadPartial`: whatever `Inputs`/`Outputs` were already collected are kept, `complete` becomes false. Never guessed at, and never confused with a truly damaged file: a tag or a number that is wrong within bytes actually given still throws `InvalidDataException`, same as reading a whole file. |
+| FP3 | What a partial read reports besides inputs and outputs | Nothing. Operators, weight files and the precision depend on parts `head` and `tail` do not reliably cover (the same reasoning that kept the token-id version out of `VectorSpace.Id` by default, [TS1](#2026-12-31-naming-the-token-ids-in-vectorspaceid-after-all)): reporting them from a partial read would look more authoritative than it is. |
+
+## 2026-12-31: F7 — Vulkan and Metal adapters without a native backend
+
+| # | Question | Decision |
+|---|---|---|
+| FV1 | Where the new probes live, given that `LlamaCppGpus.ListInstalled` (Chat.LlamaCpp) is the file the request names | `src/Shared/Hardware/` (already shared with `DxgiAdapters`), as two new, self-contained, internal files (`VulkanAdapters.cs`, `MetalAdapters.cs`): zero edits to any existing file of Chat.LlamaCpp, which another branch was touching for F12 at the same time. The public surface is a new method of `ExecutionProviders` (Embeddings.Onnx), which already has the identical `DirectMlAdapters`/`ListComputeDevices` shape for DXGI. `LlamaCppGpus.ListInstalled` keeping its own shape (empty on macOS, no Vulkan check) is left as a later, independent change for whoever owns that file; it was not touched here. |
+| FV2 | How Vulkan is probed without a native llama.cpp or ONNX Runtime load | A throwaway `VkInstance` (no extensions, no validation layers) through the system's own Vulkan loader (`vulkan-1.dll` / `libvulkan.so.1`), just to call `vkEnumeratePhysicalDevices`, `vkGetPhysicalDeviceProperties` and `vkGetPhysicalDeviceMemoryProperties`; no `VkDevice`, window or queue. That a card is enumerable at all **is** the proof Vulkan can use it. Verified against the real GPUs of the machine these commits were written on (an NVIDIA discrete and an AMD integrated one), not only compiled. |
+| FV3 | How Metal is probed, and how sure that part is | `MTLCopyAllDevices()` plus a handful of Objective-C messages (`-count`, `-objectAtIndex:`, `-name`, `-recommendedMaxWorkingSetSize`) sent through `libobjc.A.dylib`, avoiding every selector that would need `objc_msgSend_stret`/`_fpret` instead of the plain one. **Not verified on real macOS hardware**: this environment has none. Compiled and reasoned through carefully, following the same pattern used by other cross-platform .NET libraries for Objective-C interop, but it is the one part of F7 that still needs a real run on a Mac before anyone relies on it. |
+| FV4 | Why Windows reports nothing new here | `ExecutionProviders.DirectMlAdapters`/`ListComputeDevices` already list Windows GPUs without loading a library. Vulkan-probed ids would not match DXGI's (no PCI address or subsystem id from core Vulkan 1.0 without extra extensions), so adding it on Windows too would show the same card twice under two ids instead of merging into one `ComputeDevice`; not worth the extra native surface for a platform DXGI already covers. |
+
 ## 2026-12-24: live progress of a run
 
 | # | Question | Decision |

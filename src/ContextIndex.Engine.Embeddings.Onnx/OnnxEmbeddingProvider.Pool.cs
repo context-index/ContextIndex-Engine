@@ -24,8 +24,9 @@ public sealed partial class OnnxEmbeddingProvider
 
     /// <summary>
     /// The devices of <see cref="OnnxEmbeddingOptions.Devices"/> or <see cref="ChangeDevices"/>, in their order. Opens none and reads no model file. A
-    /// device has a <see cref="EmbeddingPoolDevice.Problem"/> when it was lost and is not tried again (<see cref="EmbeddingDeviceLoss.UseNextDevice"/>),
-    /// or when its fixed shapes are too short for the model. One that the <see cref="OnnxEmbeddingOptions.Budget"/> forbids now has none: a pool
+    /// device has a <see cref="EmbeddingPoolDevice.Problem"/> when it was lost and is not tried again (<see cref="EmbeddingDeviceLoss.UseNextDevice"/>
+    /// or <see cref="EmbeddingDeviceLoss.UseCpuAtOnce"/>), or when its fixed shapes are too short for the model. One that the
+    /// <see cref="OnnxEmbeddingOptions.Budget"/> forbids now has none: a pool
     /// opens it when it is allowed. The speed is that of <see cref="OnnxEmbeddingOptions.SpeedSamples"/>, for the number of parallel inferences the
     /// device has now, or else the newest one.
     /// </summary>

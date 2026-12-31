@@ -638,6 +638,17 @@ public sealed class DeviceFallbackTests : StoreTestBase<InMemoryStoreFactory>, I
         await using var provider = new OnnxEmbeddingProvider(TestModel.Definition, _files.Source, new OnnxEmbeddingOptions { MaxProcessThreads = 1 });
     }
 
+    /// <summary>Q7b.</summary>
+    [Fact]
+    public async Task MaxPassageInferenceThreads_is_not_limited_by_default_and_must_be_at_least_one()
+    {
+        Assert.Null(new OnnxEmbeddingOptions().MaxPassageInferenceThreads);
+        Assert.Throws<ArgumentOutOfRangeException>("options", () => new OnnxEmbeddingProvider(
+            TestModel.Definition, _files.Source, new OnnxEmbeddingOptions { MaxPassageInferenceThreads = 0 }));
+        await using var provider = new OnnxEmbeddingProvider(
+            TestModel.Definition, _files.Source, new OnnxEmbeddingOptions { MaxPassageInferenceThreads = 1 });
+    }
+
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task With_Fail_the_whole_call_ends_at_the_first_device_error()
