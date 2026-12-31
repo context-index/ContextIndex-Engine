@@ -396,3 +396,26 @@ static ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.Read(ContextIndex.Engi
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.DisableVulkanF16() -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.SelfTestAsync(ContextIndex.Engine.GpuAdapter! gpu, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.Deconstruct(out ContextIndex.Engine.GpuAdapter! Gpu, out double MatchRate, out double ProcessorTokensPerSecond, out double GpuTokensPerSecond) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.Gpu.get -> ContextIndex.Engine.GpuAdapter!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.Gpu.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.GpuTokensPerSecond.get -> double
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.GpuTokensPerSecond.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.IsSlower.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.IsWrong.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.LlamaCppSelfTestResult(ContextIndex.Engine.GpuAdapter! Gpu, double MatchRate, double ProcessorTokensPerSecond, double GpuTokensPerSecond) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.MatchRate.get -> double
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.MatchRate.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.ProcessorTokensPerSecond.get -> double
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.ProcessorTokensPerSecond.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.TokensCompared.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.TokensCompared.init -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? right) -> bool

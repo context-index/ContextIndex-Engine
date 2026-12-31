@@ -510,6 +510,13 @@ ContextIndex.Engine.Models.ModelVerification.IsValid.get -> bool
 ContextIndex.Engine.Models.ModelVerification.Model.get -> ContextIndex.Engine.Models.ModelManifest!
 ContextIndex.Engine.Models.ModelVerification.Model.init -> void
 ContextIndex.Engine.Models.ModelVerification.ModelVerification(ContextIndex.Engine.Models.ModelManifest! Model, string! Folder, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.VerifiedModelFile!>! Files) -> void
+ContextIndex.Engine.Models.ModelVerification.State.get -> ContextIndex.Engine.Models.ModelVerificationState
+ContextIndex.Engine.Models.ModelVerification.UnpinnedFiles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.ModelVerification.UnpinnedFiles.init -> void
+ContextIndex.Engine.Models.ModelVerificationState
+ContextIndex.Engine.Models.ModelVerificationState.Invalid = 1 -> ContextIndex.Engine.Models.ModelVerificationState
+ContextIndex.Engine.Models.ModelVerificationState.Unknown = 2 -> ContextIndex.Engine.Models.ModelVerificationState
+ContextIndex.Engine.Models.ModelVerificationState.Valid = 0 -> ContextIndex.Engine.Models.ModelVerificationState
 ContextIndex.Engine.Models.PartialImportResult
 ContextIndex.Engine.Models.PartialImportResult.Imported = 0 -> ContextIndex.Engine.Models.PartialImportResult
 ContextIndex.Engine.Models.PartialImportResult.KeptExisting = 1 -> ContextIndex.Engine.Models.PartialImportResult

@@ -10,6 +10,14 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 
 ## Unreleased
 
+- Models: `ModelInstaller.VerifyAsync` reports `ModelVerification.State` (`Valid`, `Invalid` or `Unknown`): a projector file in the folder
+  that nothing pins with a checksum (no manifest, no record) now gives `Unknown` instead of `Valid`, and lists the file in
+  `ModelVerification.UnpinnedFiles`. A catalog model's files are always compared with the catalog's own manifest, never with a record (of
+  another application sharing the folder, or an earlier catalog revision).
+- Chat.LlamaCpp: `LlamaCppChatModel.SelfTestAsync` compares a graphics processor with the processor on a short, fixed prompt at temperature 0:
+  the processor answers it freely, the card is given its exact tokens back and scored by teacher forcing (its own prediction at each
+  position, never sampled onward), and `LlamaCppSelfTestResult` carries the measured match rate and both tokens-per-second rates, with
+  `IsWrong` and `IsSlower` as a self-evident reading of them; the host decides what to do with the numbers.
 - Chat.LlamaCpp: `LlamaCppNativeLibrary.StartProcessorBuild()` now reports the build for the processor as started on macOS too, where the only
   build has Metal compiled in and so always says it can offload to a graphics processor. It previously answered `false` there even when it was
   the one that decided the build of the process.

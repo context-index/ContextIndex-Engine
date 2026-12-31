@@ -39,7 +39,12 @@ public sealed class ValueProtectionOptionsTests : StoreTestBase<FullyProtectedSt
         var store = await OpenStoreAsync();
         await WriteAsync(store, Doc("a", ["one", "two", "three"]));
         // Also what a store may refuse: the numbers it gets are always finite.
-        float[][] vectors = [[1f, -2.5f, float.Epsilon], [float.NaN, float.PositiveInfinity, -0f], [.. Enumerable.Range(0, 1_024).Select(i => i / 7f)]];
+        // None of these is an exact integer: the packed cipher text below is always an integer (0 to 2^24-1), so an integer-valued
+        // plaintext entry could coincidentally recur in it (observed once on CI: 546 / 7f == 78f landed on a random packed byte).
+        float[][] vectors =
+        [
+            [1.25f, -2.5f, float.Epsilon], [float.NaN, float.PositiveInfinity, -0f], [.. Enumerable.Range(0, 1_024).Select(i => i / 7f + 0.5f)]
+        ];
         await KnownVectors.EmbedAsync(store, CollectionA, Model, vectors);
 
         await using var plain = await OpenPlainAsync();

@@ -118,6 +118,37 @@ public sealed class AdoptionAndPartialTests : ModelFixture
         Assert.True(File.Exists(secondCopy));
     }
 
+    [Fact]
+    public async Task An_unpinned_projector_file_in_the_folder_makes_verification_unknown_not_valid()
+    {
+        var installer = await OpenAsync();
+        await InstallAsync(installer);
+        File.WriteAllBytes(Path.Combine(Installed, "mmproj-model-f16.gguf"), Gguf("clip"));
+
+        var verification = await installer.VerifyAsync(Id, Ct);
+
+        Assert.Equal(["mmproj-model-f16.gguf"], verification!.UnpinnedFiles);
+        Assert.Equal(ModelVerificationState.Unknown, verification.State);
+        Assert.False(verification.IsValid);
+    }
+
+    [Fact]
+    public async Task A_catalog_models_folder_is_judged_by_the_catalog_manifest_never_by_a_stale_record()
+    {
+        var installer = await OpenAsync();
+        await InstallAsync(installer);
+        var path = Path.Combine(Installed, "model.json");
+        var record = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        // As another application sharing the folder, or an earlier catalog revision, could have left behind.
+        record["model"]!["files"]![0]!["sha256"] = new string('0', 64);
+        File.WriteAllText(path, record.ToJsonString());
+
+        var verification = await installer.VerifyAsync(Id, Ct);
+
+        Assert.Equal(Model.Files.Select(file => file.Sha256), verification!.Files.Select(file => file.ExpectedSha256));
+        Assert.True(verification.IsValid);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
