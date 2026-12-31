@@ -82,6 +82,14 @@ public sealed record OnnxEmbeddingOptions
     public int? MaxProcessThreads { get; init; }
 
     /// <summary>
+    /// Inference threads across every call and model that shares <see cref="Budget"/>, for passages only: bulk, background indexing work has
+    /// no bound of its own otherwise, and could starve a query somebody is waiting for, which is never limited by this, however many of them
+    /// run at once. On top of <see cref="Parallelism"/> and the slots of a device within one call, the same as <see cref="MaxProcessThreads"/>
+    /// is on top of them for the tokenizer. Null, the default: not limited.
+    /// </summary>
+    public int? MaxPassageInferenceThreads { get; init; }
+
+    /// <summary>
     /// Inferences at the same time on a device with batches. On a device that allows one at a time per session (DirectML,
     /// <see cref="IExecutionProviderModule.AllowsConcurrentRuns"/>) each of them gets a session of its own, and with it a copy of the weights in
     /// the memory of the device. When the memory has no room for all of them, the sessions that could be opened work.
@@ -227,6 +235,12 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     /// <summary>The key of the shared gate of <see cref="OnnxEmbeddingOptions.MaxProcessThreads"/>, one for every model on the same budget.</summary>
     private const string ProcessThreadsKey = "embedding";
 
+    /// <summary>
+    /// The key of the shared gate of <see cref="OnnxEmbeddingOptions.MaxPassageInferenceThreads"/>, one for every model on the same budget. A
+    /// different key than <see cref="ProcessThreadsKey"/>: that one gates the tokenizer, this one the inference itself, and only for passages.
+    /// </summary>
+    private const string PassageInferenceThreadsKey = "embedding-passages";
+
     private readonly OnnxEmbeddingModel _model;
     private readonly IEmbeddingModelSource _source;
     private readonly OnnxEmbeddingOptions _options;
@@ -253,6 +267,10 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         if (_options.MaxProcessThreads is { } maxProcessThreads)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(maxProcessThreads, 1, nameof(options));
+        }
+        if (_options.MaxPassageInferenceThreads is { } maxPassageInferenceThreads)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxPassageInferenceThreads, 1, nameof(options));
         }
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.BatchesPerDevice, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MaxBatchTokens, 1, nameof(options));
@@ -1393,6 +1411,9 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
     private async Task WorkAsync(
         LoadedModel loaded, WorkList work, int[]?[] encoded, EmbeddingResult[] results, CallBudget call, CancellationTokenSource stop)
     {
+        // Passages only (call.Pauses): never for a query, however many run at once.
+        var passageGate = call.Pauses && _options.MaxPassageInferenceThreads is { } max
+            ? ThreadGate.Of(_options.Budget, PassageInferenceThreadsKey, max) : null;
         try
         {
             while (work.HasMore && call.Abort is not { Triggered: true })
@@ -1406,6 +1427,8 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                     }
                     await pause;
                 }
+                // Before renting a device, not after: a device should not sit idle while this worker waits for a process-wide slot.
+                using var passageSlot = passageGate?.Enter(stop.Token);
                 if (await loaded.RentAsync(stop.Token) is not { } device)
                 {
                     // Every device was lost. What is left goes to the next one, after this call has left these.

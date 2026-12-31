@@ -287,6 +287,14 @@ they were reviewed as one design instead of three independent changes.
 | QS3 | What a message the patterns do not fully clean still has | Dropped: the whole message becomes null rather than a partly-redacted one. Something is always better than a stale pattern silently leaking a path, so this case fails closed. |
 | QS4 | Which message to use for a lost device: the one of the text that triggered the check, or of the probe that confirmed it | The probe's: it is unambiguous evidence of a lost device, where the original text could have merely been too large for the device's memory (`QD1`). |
 
+## 2026-12-31: Q7b — a passages-only thread cap, reusing `ThreadGate`
+
+| # | Question | Decision |
+|---|---|---|
+| QT1 | A new gate, or the one `MaxProcessThreads` already shares across models and calls | The same `ThreadGate`, a different key: `MaxProcessThreads` gates the tokenizer, `MaxPassageInferenceThreads` the inference itself, and only for passages, never a query. |
+| QT2 | Where to enter the gate: around the device's own inference, or before the device is even rented | Before renting a device, the same place `call.Pauses` already waits for `Budget`: a device should not sit idle while a worker waits for a process-wide slot that has nothing to do with that device. |
+| QT3 | Default | Null, not limited, the same as `MaxProcessThreads`: an application that does not ask for the cap sees no change in behaviour. |
+
 ## 2026-12-24: live progress of a run
 
 | # | Question | Decision |

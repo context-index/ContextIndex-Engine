@@ -643,3 +643,5 @@ ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Precision.get -> string?
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.Precision.init -> void
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace.get -> bool
 ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace.init -> void
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxPassageInferenceThreads.get -> int?
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.MaxPassageInferenceThreads.init -> void

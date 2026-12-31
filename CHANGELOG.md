@@ -60,6 +60,9 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 - `EmbeddingDeviceStatus.SanitizedMessage` is the message of a device failure with a local path, a UNC share, a reported host name and an id
   removed, for more to go on than `Error` alone; it flows into `HardwareProfile.Devices` and `OnnxEmbeddingProvider.Devices` too, since both
   hold `EmbeddingDeviceStatus`. Still never a path (Edu Index request Q2b).
+- `OnnxEmbeddingOptions.MaxPassageInferenceThreads` caps inference threads across every call and model that shares `Budget`, for passages
+  only: a query is never limited by it, however many run at once. Null, the default: not limited, the same as `MaxProcessThreads` already is
+  for the tokenizer (Edu Index request Q7b).
 
 ## 0.1.0-preview.9 (2026-12-28)
 
