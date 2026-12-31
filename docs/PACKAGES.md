@@ -2665,7 +2665,9 @@ unloads idle models that are not kept until the new limits hold.
 
 **Checking the file.** The pool loads the weights again by itself after an idle unload. `LlamaCppModelOptions.BeforeLoad` is awaited before every
 load, the first one and every later one, also for a model without a pool; when it throws, nothing is loaded and the exception reaches the caller.
-Opening the model reads the vocabulary and does not call it, and an image projector is read by the first image of a load.
+Opening the model reads the vocabulary and does not call it. The image projector is a load of its own: `BeforeLoad` is awaited again before the
+first image after a load of the weights loads it. When it throws there, the answer with the image fails, the weights stay loaded for text, and the
+next image asks again.
 
 ## Chat models on a server
 

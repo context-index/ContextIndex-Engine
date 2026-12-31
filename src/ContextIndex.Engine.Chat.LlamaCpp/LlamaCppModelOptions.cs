@@ -174,7 +174,10 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// after a failure, after a <see cref="LlamaCppModelPool"/> has found room, and for every replica by itself.
     /// <list type="bullet">
     /// <item>The model waits for it: do not call the model from it, and end when the token is cancelled.</item>
-    /// <item>Opening the model reads its vocabulary and does not call it. The image projector is read later, by the first image of a load.</item>
+    /// <item>The image projector (<see cref="ProjectorPath"/>) is a load of its own, for the first image after a load of the weights: it is
+    /// awaited again before that. When it throws then, the answer with the image fails, the weights stay loaded for text, and the next image
+    /// asks again. Answers to text do not wait for it.</item>
+    /// <item>Opening the model reads its vocabulary and does not call it.</item>
     /// </list>
     /// Null: nothing.
     /// </summary>
