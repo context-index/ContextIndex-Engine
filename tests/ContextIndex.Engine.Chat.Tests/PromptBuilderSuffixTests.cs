@@ -148,6 +148,17 @@ public sealed partial class PromptBuilderSuffixTests
     }
 
     [Fact]
+    public void A_tool_response_alone_needs_no_question()
+    {
+        var input = new ChatPromptInput("") { Sources = [new ChatSourceEntry(Calls, "{\"count\": 3}")] };
+
+        Assert.Equal("Result:\n\n<tool_response>\n{\"count\": 3}\n</tool_response>", User(Build(input, ChatPromptProfile.Blank)));
+
+        Assert.Throws<ArgumentException>(() => Build(new ChatPromptInput(" ")));
+        Assert.Throws<ArgumentException>(() => Build(new ChatPromptInput(" ") { Sources = [new ChatSourceEntry(Rows, "3 rows")] }));
+    }
+
+    [Fact]
     public async Task An_answer_cannot_cite_a_tool_response()
     {
         var model = new ScriptedChatModel(_ => [new ChatModelText("Three [T1], see [R1].")]);

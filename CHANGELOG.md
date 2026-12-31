@@ -51,6 +51,9 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   `AnalyzedDocument.PageCount` is the true number of pages, also counting a blank one the text leaves out; a PDF's own outline (its
   bookmarks) is now read into `AnalyzedDocument.Headings` too, each with the exact page of `TextHeading.Page` from the outline itself,
   even when it points to a page with no text of its own nearby.
+- Chat: `ChatPromptBuilder.Build` no longer refuses an empty question when a source stands for a tool's response, so a host can build a
+  prompt of tool results alone to continue a turn after its own tool calls; the question label is left out of the message when there is
+  no question to label (Edu Index request F11).
 
 ## 0.1.0-preview.9 (2026-12-28)
 
