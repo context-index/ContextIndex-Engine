@@ -171,8 +171,9 @@ public sealed partial class HuggingFaceClient : IModelSource
 
     /// <summary>
     /// Builds the manifest of a chat model from one file of a Hugging Face repository: a GGUF file of <see cref="ListFilesAsync"/>, stored with
-    /// Git LFS (only such a file has the checksum a manifest is pinned by). The id is made from the repository and the file: the same for
-    /// another commit of the same file, but not for another file of the same repository, such as another quantization. A repository without a
+    /// Git LFS (only such a file has the checksum a manifest is pinned by). The id is made from the repository, the file and the commit: a
+    /// later commit of the same file gets another id, so that the new revision can be installed under its own id while the old one is still
+    /// there, and not for another file of the same repository, such as another quantization. A repository without a
     /// stated licence gets one that needs <see cref="ModelInstallerOptions.AcceptLicenceAsync"/>, instead of failing.
     /// </summary>
     /// <param name="repository">The repository, <c>owner/name</c>.</param>
@@ -199,7 +200,7 @@ public sealed partial class HuggingFaceClient : IModelSource
         var repositoryInfo = await GetRepositoryAsync(repository, commit, cancellationToken);
         return new ModelManifest
         {
-            Id = SafeId(repository, file.Path),
+            Id = SafeId(repository, commit, file.Path),
             DisplayName = repository,
             EngineFormat = ModelFormats.GgufChat,
             Licence = repositoryInfo.Licence is { } licence ? new ModelLicence(licence) : new ModelLicence("unknown") { RequiresAcceptance = true },
@@ -209,13 +210,17 @@ public sealed partial class HuggingFaceClient : IModelSource
         };
     }
 
-    /// <summary>A valid id from a repository and one of its files: lower case, unsafe characters become <c>-</c>, at most 100 characters.</summary>
-    private static string SafeId(string repository, string path)
+    /// <summary>
+    /// A valid id from a repository, a commit and one of its files: lower case, unsafe characters become <c>-</c>, at most 100 characters. The
+    /// first 8 hexadecimal digits of the commit are appended, so that another commit of the same file gets another id.
+    /// </summary>
+    private static string SafeId(string repository, string commit, string path)
     {
         var source = (repository + "-" + Path.GetFileNameWithoutExtension(path)).ToLowerInvariant();
         var id = new string([.. source.Select(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '.' or '_' or '-' ? c : '-')]).Trim('-');
         id = id.Length > 0 && char.IsAsciiLetterOrDigit(id[0]) ? id : "m-" + id;
-        return id.Length <= 100 ? id : id[..100].TrimEnd('-');
+        var suffix = "-" + commit[..8].ToLowerInvariant();
+        return (id.Length + suffix.Length <= 100 ? id : id[..(100 - suffix.Length)].TrimEnd('-')) + suffix;
     }
 
     /// <summary>
