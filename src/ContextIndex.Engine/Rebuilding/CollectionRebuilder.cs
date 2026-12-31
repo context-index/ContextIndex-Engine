@@ -124,6 +124,26 @@ internal sealed class CollectionRebuilder(
         return new RebuildResult(run) { IsSwapped = swapped, Embeddings = embedded, PendingFactSets = pendingFacts, CleanupException = cleanupException };
     }
 
+    /// <summary>
+    /// Deletes a collection's content under its current stored id, with the write lease held from before the stored id is resolved
+    /// until after the delete (and the purge, when asked for): a rebuild step that starts concurrently either acquires the lease
+    /// first and finishes, or waits and sees the collection already gone, never a resolve or a purge racing a swap.
+    /// </summary>
+    /// <param name="collectionId">The collection.</param>
+    /// <param name="purgeVersions">True: also deletes the version-tracking record, and every version it still names, with
+    /// <see cref="CollectionVersions.PurgeAsync"/>.</param>
+    /// <param name="cancellationToken">Cancels the delete.</param>
+    public async ValueTask RemoveAsync(string collectionId, bool purgeVersions, CancellationToken cancellationToken)
+    {
+        await using var lease = await _pipeline.AcquireAsync(collectionId, cancellationToken);
+        var storedId = await CollectionVersions.ResolveAsync(store, collectionId, cancellationToken);
+        await store.DeleteCollectionAsync(storedId, cancellationToken);
+        if (purgeVersions)
+        {
+            await CollectionVersions.PurgeAsync(store, collectionId, cancellationToken);
+        }
+    }
+
     /// <summary>Deletes the version a rebuild replaced and kept. Returns false when there is none.</summary>
     public async ValueTask<bool> ConfirmAsync(string collectionId, CancellationToken cancellationToken)
     {

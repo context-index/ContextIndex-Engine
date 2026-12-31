@@ -54,6 +54,12 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   `AnalyzedDocument.PageCount` is the true number of pages, also counting a blank one the text leaves out; a PDF's own outline (its
   bookmarks) is now read into `AnalyzedDocument.Headings` too, each with the exact page of `TextHeading.Page` from the outline itself,
   even when it points to a page with no text of its own nearby.
+- `IndexEngine.RemoveCollectionAsync` takes a new `purgeVersions` parameter (default `false`, so every existing call keeps its old
+  behaviour), with the write lease held for the whole removal so a rebuild step can never race it. The write counter a collection keeps
+  for its rebuilds normally survives a delete, so a collection set again under the same id never reuses a stored id of the one just
+  removed; `purgeVersions: true` deletes that counter too, together with any version it still names (a rebuild in progress, a kept
+  previous version, anything a confirm or revert did not yet clean up), for a collection id being retired for good. A store cannot do
+  this safely on its own, so `IndexStoreBase.DeleteCollectionAsync` has no such option.
 
 ## 0.1.0-preview.9 (2026-12-28)
 

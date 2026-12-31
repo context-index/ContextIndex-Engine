@@ -2767,6 +2767,7 @@ static ContextIndex.Engine.Storage.ImportResult.operator !=(ContextIndex.Engine.
 static ContextIndex.Engine.Storage.ImportResult.operator ==(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
 static ContextIndex.Engine.Storage.IndexStoreBase.CollectSections(System.Collections.Generic.IEnumerable<(int Ordinal, System.Collections.Generic.IReadOnlyList<string!>? HeadingPath, ContextIndex.Engine.LineRange? Lines)>! chunks) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentSection!>!
 static ContextIndex.Engine.Storage.IndexStoreBase.CollectionSourcesMetaKey(string! collectionId) -> string!
+static ContextIndex.Engine.Storage.IndexStoreBase.CollectionVersionsMetaKey(string! collectionId) -> string!
 static ContextIndex.Engine.Storage.IndexStoreBase.FoldedName(ContextIndex.Engine.Facts.DocumentFact! fact) -> string?
 static ContextIndex.Engine.Storage.IndexStoreBase.FoldedName(ContextIndex.Engine.Facts.FactQuery! query) -> string?
 static ContextIndex.Engine.Storage.IndexStoreBase.NewInstanceId() -> string!
