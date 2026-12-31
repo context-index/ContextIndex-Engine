@@ -2463,6 +2463,12 @@ graphics processor, later ones get none from Vulkan or CUDA either.
 
 - Without a choice the first **discrete** one is used, and an integrated one only when there is no other. `GpuIndex` counts in the current order of
   llama.cpp; to store a choice, use `GpuId` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)).
+- `DiscreteGpuOnly` (default `false`) keeps that automatic choice to discrete cards, never an integrated one; `GpuId` or `GpuIndex` still wins
+  even when it names an integrated card, so this has no effect on an explicit choice. With it, a card the automatic choice took that then fails
+  falls back to the processor directly: `GpuFallback = NextGpu` never tries another card, integrated or not.
+- An integrated card shares the memory of the computer: before a model without a `LlamaCppModelPool` is loaded on it, its own report of what is
+  free (`GpuAdapter.FreeMemoryBytes`) is kept within what is free of the computer's own memory now, so a load does not starve the rest of the
+  computer. A discrete card's own report is used as it is.
 - `Status` says what the loaded model really uses: `Gpu` (the adapter, with `Kind` discrete or integrated), `GpuLayers` of `ModelLayers` (counted as
   llama.cpp does, the output is one more layer), and `GpuMemoryBytes`, what the weights take of its memory as llama.cpp reports it. Each running
   answer needs memory for its context besides. `GpuMemoryBytes` is null with `ConfigureNativeLibrary = false`: it is read from the native log.
@@ -2510,7 +2516,8 @@ var card = LlamaCppGpus.Choose(estimatedBytes, guard);                // passes 
 - Without `GpuId` or `GpuIndex` the model takes the best of the other cards, as `Choose` does. A remembered card that was asked for is passed
   over also with `GpuFallback = None`; the model then runs on the processor, or on another card with `NextGpu`. `Status.Warning` has
   `ChatGpuFailed`.
-- `Forget(gpuId)` or `ForgetAll()` let the person try again. `UnloadAsync` does not.
+- `Forget(gpuId)` or `ForgetAll()` let the person try again. `UnloadAsync` does not. `AbortedAt(gpuId)` reports when the remembered start last
+  did not end well, for display or diagnostics only; it changes nothing about how long the card stays passed over.
 - Give every part of the application the same folder; several processes can share it. For work of its own the application marks the start itself:
   `using var start = guard.Begin(card.Gpu.Id);`, then `start.Succeeded()` or `start.Aborted()`.
 

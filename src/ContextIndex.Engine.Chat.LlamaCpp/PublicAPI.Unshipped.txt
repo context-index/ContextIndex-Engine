@@ -420,3 +420,6 @@ override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.GetHashCode() 
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.ToString() -> string!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.AbortedAt(string! gpuId) -> System.DateTimeOffset?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DiscreteGpuOnly.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DiscreteGpuOnly.init -> void

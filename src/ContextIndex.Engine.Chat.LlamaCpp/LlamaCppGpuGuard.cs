@@ -54,6 +54,32 @@ public sealed class LlamaCppGpuGuard
     public bool IsAborted(string gpuId) => AbortCode(gpuId) is not null;
 
     /// <summary>
+    /// When the start that did not end well was recorded, for display or diagnostics only: this changes nothing about how long the card stays
+    /// passed over, which is <see cref="Forget"/>, <see cref="ForgetAll"/> or a later start on it that ends well, never a time by itself.
+    /// </summary>
+    /// <param name="gpuId">The <see cref="GpuAdapter.Id"/>.</param>
+    /// <returns>Null: there is none.</returns>
+    public DateTimeOffset? AbortedAt(string gpuId)
+    {
+        if (AbortCode(gpuId) is null)
+        {
+            return null;
+        }
+        lock (Files)
+        {
+            try
+            {
+                var file = Path.Combine(_folder, NameOf(gpuId) + AbortedEnding);
+                return File.Exists(file) ? File.GetLastWriteTimeUtc(file) : null;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
     /// Marks the start of work on a graphics processor, for work the application runs itself, for example with
     /// <see cref="LlamaCppGpus.DeviceName(string, bool)"/>; <see cref="LlamaCppChatModel"/> does it for its own loads. Say how it ended with
     /// <see cref="LlamaCppGpuStart.Succeeded"/> or <see cref="LlamaCppGpuStart.Aborted"/>.
