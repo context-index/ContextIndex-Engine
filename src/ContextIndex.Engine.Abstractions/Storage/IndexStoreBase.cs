@@ -592,29 +592,19 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// Deletes every document, chunk, vector, fact and graph entry of a collection, together with its checkpoint
     /// (<see cref="RunCheckpointMetaKey"/>, one per source <c>CollectionSources</c> remembers) and its recorded vector space
     /// (<see cref="VectorSpaceMetaKeyPrefix"/>). The collection's write counters (<c>CollectionVersions</c>, under
-    /// <see cref="CollectionVersionsMetaKey"/>) are a different key and are left alone by default: their number must never go
-    /// backward, even across a delete, so a collection set again under the same id never reuses a stored id of the one just
-    /// removed. Probe vectors are not collection-scoped (one vector space's probes may serve several collections) and are left
-    /// alone too.
+    /// <see cref="CollectionVersionsMetaKey"/>) are a different key and are always left alone here: their number must never go
+    /// backward, so a collection set again under the same id never reuses a stored id of the one just removed. A store cannot
+    /// purge them safely on its own: that record may name other stored ids (a build in progress, a kept previous version) whose
+    /// own content would otherwise be left behind, unreachable; only the engine, which understands the record, may delete it
+    /// (<c>IndexEngine.RemoveCollectionAsync</c>'s <c>purgeVersions</c>). Probe vectors are not collection-scoped (one vector
+    /// space's probes may serve several collections) and are left alone too.
     /// </summary>
-    /// <param name="collectionId">The collection to delete.</param>
-    /// <param name="cancellationToken">Cancels the delete.</param>
-    /// <param name="purgeVersions">
-    /// True: also deletes <see cref="CollectionVersionsMetaKey"/>, so the write counter resets and a future collection of the same
-    /// id may reuse a stored id this one used. Only for a collection id being retired for good: the engine relies on the counter
-    /// never going back while an id stays in use.
-    /// </param>
-    public async ValueTask DeleteCollectionAsync(
-        string collectionId, CancellationToken cancellationToken = default, bool purgeVersions = false)
+    public async ValueTask DeleteCollectionAsync(string collectionId, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
         EnsureWritable(cancellationToken);
         await Guard(() => DeleteCollectionCoreAsync(collectionId, cancellationToken));
         await DeleteCollectionMetaAsync(collectionId, cancellationToken);
-        if (purgeVersions)
-        {
-            await Guard(() => SetMetaCoreAsync(CollectionVersionsMetaKey(collectionId), null, cancellationToken));
-        }
         await AdvanceGenerationAsync([collectionId]);
     }
 

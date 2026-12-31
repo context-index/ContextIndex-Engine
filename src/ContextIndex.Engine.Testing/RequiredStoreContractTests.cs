@@ -596,7 +596,8 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
         await VectorSpaceGuard.RecordAsync(store, CollectionA, space, Ct);
         await VectorSpaceGuard.RecordAsync(store, CollectionB, space, Ct);
         // A collection's write counters (CollectionVersions) live under the same "engine.collection.<id>." prefix, with a number that
-        // must never go backward, and must survive the delete unless the caller opts into purgeVersions.
+        // must never go backward, and must always survive a store-level delete: only the engine may purge it (RemoveCollectionAsync's
+        // purgeVersions), since it alone understands which other stored ids the record may still name.
         var countersKey = IndexStoreBase.CollectionVersionsMetaKey(CollectionA);
         var counters = $$"""{"Live":{"StoredId":"{{CollectionA}}","Format":null},"Obsolete":[],"LastNumber":3}""";
         await store.SetMetaAsync(countersKey, counters, Ct);
@@ -611,23 +612,6 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
         // Collection B shares the source id and the vector space; deleting A must not touch B's.
         Assert.Equal("checkpoint-b", await store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionB, SourceA), Ct));
         Assert.Equal(space.Id, await VectorSpaceGuard.ReadAsync(store, CollectionB, Ct));
-    }
-
-    [Fact]
-    public async Task Deleting_a_collection_with_purgeVersions_also_clears_its_write_counters()
-    {
-        var store = await OpenStoreAsync();
-        await WriteAsync(store, Doc("a", ["apple"], collectionId: CollectionA, sourceId: SourceA));
-        var countersKeyA = IndexStoreBase.CollectionVersionsMetaKey(CollectionA);
-        var countersKeyB = IndexStoreBase.CollectionVersionsMetaKey(CollectionB);
-        await store.SetMetaAsync(countersKeyA, "a-counters", Ct);
-        await store.SetMetaAsync(countersKeyB, "b-counters", Ct);
-
-        await store.DeleteCollectionAsync(CollectionA, Ct, purgeVersions: true);
-
-        Assert.Null(await store.GetMetaAsync(countersKeyA, Ct));
-        // A collection not being deleted keeps its own counters even when another's are purged.
-        Assert.Equal("b-counters", await store.GetMetaAsync(countersKeyB, Ct));
     }
 
     [Fact]

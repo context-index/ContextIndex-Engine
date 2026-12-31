@@ -139,14 +139,9 @@ public sealed class IndexEngine : IAsyncDisposable
         _ = Find(collectionId, storeId);
         await WithStoreAsync<object?>(
             storeId,
-            async (store, _, token) =>
+            async (store, opened, token) =>
             {
-                var storedId = await CollectionVersions.ResolveAsync(store, collectionId, token);
-                await store.DeleteCollectionAsync(storedId, token);
-                if (purgeVersions)
-                {
-                    await CollectionVersions.PurgeAsync(store, collectionId, token);
-                }
+                await Rebuilder(store, opened).RemoveAsync(collectionId, purgeVersions, token);
                 lock (_gate)
                 {
                     _collections.Remove((storeId, collectionId));
