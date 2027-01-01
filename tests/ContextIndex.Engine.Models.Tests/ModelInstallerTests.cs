@@ -1,7 +1,9 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using Microsoft.Win32.SafeHandles;
 
 namespace ContextIndex.Engine.Models.Tests;
 
@@ -414,6 +416,11 @@ internal sealed class TestDisk : ModelDisk
     public int FailWritesAfter { get; init; } = int.MaxValue;
 
     public Action<string, string>? BeforeMove { get; init; }
+
+    /// <summary>The number of the last change of every file in the change journal; null: there is none.</summary>
+    public long? Usn { get; set; }
+
+    public override long? GetUsn(SafeFileHandle file) => Usn;
 
     public override long? GetFreeBytes(string folder) => FreeBytes;
 

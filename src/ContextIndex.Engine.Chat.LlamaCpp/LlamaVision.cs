@@ -1,21 +1,36 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
 
 /// <summary>
-/// Loaded weights that can read images through the projector of <see cref="LlamaCppModelOptions.ProjectorPath"/>. The projector is loaded by
+/// Loaded weights that can read images through the projector of <see cref="LlamaCppModelOptions.ProjectorPath"/>. The projector is loaded for
 /// the first image and released with the weights. Failures arrive as <see cref="ChatFailureException"/>; none of them is a failure of the
 /// weights or of their device, so the weights stay usable for text.
 /// </summary>
 internal interface ILlamaVisionWeights
 {
-    /// <summary>Reads the images and the prompt, whose text has one <see cref="ImagePrompt.Marker"/> per image, in their order.</summary>
+    /// <summary>Whether <see cref="LoadProjector"/> has succeeded. Can be read on any thread.</summary>
+    bool HasProjector { get; }
+
+    /// <summary>
+    /// Loads the projector. A step of its own, so that the caller can await <see cref="LlamaCppModelOptions.BeforeLoad"/> before it. The caller
+    /// makes one call at a time, and none once <see cref="HasProjector"/> is true; after a failure it can be called again.
+    /// </summary>
     /// <exception cref="ChatFailureException">
     /// With <see cref="EngineMessageCodes.ChatProjectorNotFound"/>, <see cref="EngineMessageCodes.ChatProjectorLoadFailed"/>,
-    /// <see cref="EngineMessageCodes.ChatImageUnsupported"/>, <see cref="EngineMessageCodes.ChatImageInvalid"/> or
+    /// <see cref="EngineMessageCodes.ChatImageUnsupported"/>, <see cref="EngineMessageCodes.ChatRuntimeMissing"/> or
+    /// <see cref="EngineMessageCodes.ChatModelOutOfMemory"/>.
+    /// </exception>
+    void LoadProjector(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads the images and the prompt, whose text has one <see cref="ImagePrompt.Marker"/> per image, in their order. The projector is loaded.
+    /// </summary>
+    /// <exception cref="ChatFailureException">
+    /// With <see cref="EngineMessageCodes.ChatImageUnsupported"/>, <see cref="EngineMessageCodes.ChatImageInvalid"/> or
     /// <see cref="EngineMessageCodes.ChatModelOutOfMemory"/>.
     /// </exception>
     ILlamaImagePrompt Prepare(string prompt, IReadOnlyList<ChatImage> images, CancellationToken cancellationToken);

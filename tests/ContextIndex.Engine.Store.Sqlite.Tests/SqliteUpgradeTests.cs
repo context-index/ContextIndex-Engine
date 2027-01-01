@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
@@ -235,6 +235,45 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
         await CheckUpgradesAsync(path, version, rows, words);
     }
 
+    /// <summary>
+    /// A process killed, or cancelled, after a shrink's conversion is committed but before the VACUUM that reclaims its freed pages leaves
+    /// the file exactly that way: converted, and still bloated. The marker written inside that same commit is what the next writable open
+    /// finds, so it still reports the upgrade and finishes the VACUUM, instead of the freed pages staying unreclaimed forever (R11e):
+    /// "preview1" exercises the layout compaction of <c>TryCompactAsync</c>, "v1" the schema upgrade of <c>ConvertVersion1Async</c>, whose own
+    /// VACUUM runs through the same recovery because <c>TryCompactAsync</c> always follows it on a writable open.
+    /// </summary>
+    [Theory]
+    [InlineData("preview1", 2)]
+    [InlineData("v1", 1)]
+    public async Task A_kill_between_the_commit_and_the_VACUUM_still_shrinks_on_the_next_open(string fixture, int version)
+    {
+        var path = Copy(fixture);
+        await GrowAsync(path);
+        var rows = await RowsAsync(path);
+        var words = await KeywordIndexAsync(path);
+
+        await using (var store = new SqliteIndexStore(path) { BeforeShrinkVacuum = () => throw new OperationCanceledException("interrupted") })
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await store.OpenAsync(cancellationToken: Ct));
+        }
+
+        // The conversion committed; only the VACUUM is missing, so the freed pages are still there.
+        Assert.True(await FreelistCountAsync(path) > 50);
+
+        await using var again = new SqliteIndexStore(path);
+        var info = await again.OpenAsync(cancellationToken: Ct);
+
+        Assert.Equal(version, info.UpgradedFromSchemaVersion);
+        Assert.False(info.WasReset);
+        static bool Kept(string row) => !row.StartsWith("sqlite_sequence:", StringComparison.Ordinal)
+            && !row.StartsWith("store_props: instance_id|", StringComparison.Ordinal)
+            && !row.StartsWith("store_props: shrink_pending|", StringComparison.Ordinal);
+        Assert.Equal(rows.Where(Kept), (await RowsAsync(path)).Where(Kept));
+        Assert.Equal(words, await KeywordIndexAsync(path));
+        Assert.True(await FreelistCountAsync(path) <= 1);
+        await CheckIntegrityAsync(path, words.Count > 0);
+    }
+
     [Theory]
     [InlineData("v1", 1)]
     [InlineData("preview6", 2)]
@@ -404,6 +443,9 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
         }
         return rows;
     }
+
+    /// <summary>The pages a <c>VACUUM</c> of the file would reclaim: near 0 once one has actually run.</summary>
+    private static async Task<long> FreelistCountAsync(string path) => long.Parse(Assert.Single(await QueryAsync(path, "PRAGMA freelist_count")));
 
     /// <summary>Every word of the keyword index in the file, with its passage and position.</summary>
     private static async Task<List<string>> KeywordIndexAsync(string path)

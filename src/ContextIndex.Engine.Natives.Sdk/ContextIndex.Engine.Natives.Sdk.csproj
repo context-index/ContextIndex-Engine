@@ -1,6 +1,6 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- An MSBuild SDK package: no code, no dependency. An application names it in its project file (<Sdk Name="..." Version="..." />) and
@@ -27,5 +27,16 @@
     <None Include="Sdk/Sdk.props" Pack="true" PackagePath="Sdk/" />
     <None Include="Sdk/Sdk.targets" Pack="true" PackagePath="Sdk/" />
     <None Include="../../build/ContextIndex.Engine.Natives.props" Pack="true" PackagePath="Sdk/" Visible="false" />
+    <!-- The README (src/Directory.Build.props) has its package version as the literal placeholder {{PackageVersion}}, not a real
+         version, so it cannot go stale: the target below fills it in with the real one, only in the packed copy. -->
+    <None Remove="README.md" />
+    <None Include="$(IntermediateOutputPath)README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
+
+  <Target Name="FillNativesSdkReadmeVersion" BeforeTargets="_GetPackageFiles;GenerateNuspec">
+    <WriteLinesToFile
+      File="$(IntermediateOutputPath)README.md"
+      Lines="$([System.IO.File]::ReadAllText('README.md').Replace('{{PackageVersion}}', '$(PackageVersion)'))"
+      Overwrite="true" />
+  </Target>
 </Project>

@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Diagnostics;
@@ -239,8 +239,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
     private sealed class Weights(SafeLlamaModelHandle model, bool usesGpu, long? gpuBytes, LlamaCppModelOptions options)
         : ILlamaWeights, ILlamaVisionWeights
     {
-        private readonly Lock _projectorLock = new();
-        private LlamaSharpProjector? _projector;
+        private volatile LlamaSharpProjector? _projector;
 
         public int GpuLayers => usesGpu ? Math.Min(options.GpuLayers, Layers) : 0;
 
@@ -252,16 +251,14 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
 
         public ILlamaSelfTestRun StartSelfTest(string prompt, int threads) => new SelfTestRun(model, usesGpu, prompt, threads);
 
-        /// <summary>The projector is loaded by the first image and kept with the weights; a failed load is tried again by the next image.</summary>
-        public ILlamaImagePrompt Prepare(string prompt, IReadOnlyList<ChatImage> images, CancellationToken cancellationToken)
-        {
-            LlamaSharpProjector projector;
-            lock (_projectorLock)
-            {
-                projector = _projector ??= LlamaSharpProjector.Load(model, options, usesGpu, cancellationToken);
-            }
-            return projector.Prepare(prompt, images, cancellationToken);
-        }
+        public bool HasProjector => _projector is not null;
+
+        /// <summary>The projector is kept with the weights.</summary>
+        public void LoadProjector(CancellationToken cancellationToken) =>
+            _projector = LlamaSharpProjector.Load(model, options, usesGpu, cancellationToken);
+
+        public ILlamaImagePrompt Prepare(string prompt, IReadOnlyList<ChatImage> images, CancellationToken cancellationToken) =>
+            (_projector ?? throw new InvalidOperationException("The projector is not loaded.")).Prepare(prompt, images, cancellationToken);
 
         public ILlamaGeneration Start(ILlamaImagePrompt prompt, GenerationSettings settings) =>
             new Generation(model, usesGpu, string.Empty, settings) { Images = (LlamaSharpImagePrompt)prompt };

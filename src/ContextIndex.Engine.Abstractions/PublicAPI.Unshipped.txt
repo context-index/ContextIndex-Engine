@@ -3182,6 +3182,7 @@ ContextIndex.Engine.Resources.GpuMemoryUsage.AvailableBytes.get -> long?
 ContextIndex.Engine.Resources.GpuMemoryBudget.GetUsage(ContextIndex.Engine.GpuAdapter! gpu) -> ContextIndex.Engine.Resources.GpuMemoryUsage!
 ContextIndex.Engine.Resources.GpuMemoryBudget.Check(ContextIndex.Engine.GpuAdapter! gpu, long requiredBytes) -> ContextIndex.Engine.Resources.GpuMemoryCheck!
 ContextIndex.Engine.Resources.GpuMemoryBudget.Reserve(ContextIndex.Engine.GpuAdapter! gpu, ContextIndex.Engine.Events.ModelKind kind, string! model, long estimatedBytes) -> ContextIndex.Engine.Resources.GpuMemoryReservation!
+const ContextIndex.Engine.Resources.ComputeBackends.CoreMl = "coreml" -> string!
 const ContextIndex.Engine.Resources.ComputeBackends.Cpu = "cpu" -> string!
 const ContextIndex.Engine.Resources.ComputeBackends.Cuda = "cuda" -> string!
 const ContextIndex.Engine.Resources.ComputeBackends.DirectMl = "directml" -> string!

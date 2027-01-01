@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Security.Cryptography;
@@ -137,7 +137,8 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
     /// <item>An installation that would replace the model, and <see cref="RemoveAsync"/>, wait for a while and then fail with
     /// <see cref="EngineMessageCodes.ModelInUse"/>. Do not call them from code that holds the lease of the same model.</item>
     /// </list>
-    /// With <see cref="ModelInstallerOptions.VerifyContentOnOpen"/> false, files that are still the ones that were verified are not read.
+    /// With <see cref="ModelInstallerOptions.VerifyContentOnOpen"/> false, or with <see cref="ModelInstallerOptions.TrustChangeJournal"/>, files
+    /// that are still the ones that were verified are not read.
     /// </summary>
     /// <returns>Null when the model is not installed or cannot be used (<see cref="GetStatusAsync"/> says why).</returns>
     /// <exception cref="ModelException">
@@ -165,29 +166,34 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                     }
                     var status = Inspect(modelId, location, out var model);
                     string? corrupt = null;
-                    var stamps = new Dictionary<string, string>(StringComparer.Ordinal);
-                    var read = false;
+                    var stamps = new Dictionary<string, FileStamp>(StringComparer.Ordinal);
+                    var outdated = false;
                     if (status.State == ModelState.Usable)
                     {
                         (status, corrupt) = await CheckFilesAsync(status, model!, async file =>
                         {
                             var path = Path.Combine(location!.Folder, file.Path);
-                            if (_options.VerifyContentOnOpen)
+                            if (_options.VerifyContentOnOpen && !_options.TrustChangeJournal)
                             {
                                 return await use!.AddAsync(path, file.Sha256, file.SizeBytes, cancellationToken);
                             }
-                            var recorded = location.Record!.Verified?.GetValueOrDefault(file.Path);
+                            var recorded = location.Record!.StampOf(file.Path);
                             // Taken before the file is read, and after it was opened and can no more be replaced on Windows.
                             return await use!.AddAsync(path, file.Sha256, file.SizeBytes, cancellationToken, handle =>
                             {
-                                var now = FileIdentity.Of(handle);
-                                if (now is not null)
+                                if (StampOf(handle) is not { } now)
                                 {
-                                    stamps[file.Path] = now;
+                                    return false;
                                 }
-                                var unchanged = now is not null && now == recorded;
-                                read |= !unchanged && now is not null;
-                                return unchanged;
+                                if (IsUnchanged(now, recorded))
+                                {
+                                    // As it was when the content was compared: a number that came later vouches for nothing.
+                                    stamps[file.Path] = recorded!;
+                                    return true;
+                                }
+                                stamps[file.Path] = now;
+                                outdated |= now != recorded;
+                                return false;
                             });
                         });
                     }
@@ -200,7 +206,7 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
                     {
                         return null;
                     }
-                    if (read)
+                    if (outdated)
                     {
                         await RememberVerifiedAsync(modelId, location!, stamps, cancellationToken);
                     }
@@ -218,6 +224,17 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
             },
             requiredBytes: 0);
     }
+
+    /// <summary>
+    /// Whether a file is still the one that was verified, so that it need not be read. The change journal never replaces the identity: without
+    /// both, a change could be missed that was made while there was no journal, or by another system.
+    /// </summary>
+    private bool IsUnchanged(FileStamp now, FileStamp? recorded) =>
+        recorded is not null && now.Identity == recorded.Identity
+        && (_options.VerifyContentOnOpen
+            // Only the journal can say it: without a number, now or then, the content is compared.
+            ? now.Usn is not null && now.Usn == recorded.Usn
+            : now.Usn is null || recorded.Usn is null || now.Usn == recorded.Usn);
 
     /// <summary>
     /// The models in the folder that have a readable record, sorted by id; also those of other applications and those that are not in the
@@ -502,7 +519,7 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
 
         var before = ListFiles(target);
         var record = await ReadRecordAsync(model.Id, cancellationToken);
-        var stamps = new Dictionary<string, string>(StringComparer.Ordinal);
+        var stamps = new Dictionary<string, FileStamp>(StringComparer.Ordinal);
         var intact = await FindIntactFilesAsync(run, target, stamps, cancellationToken);
         var accepted = IsAccepted(model, record);
         // With a record of other files, the folder is replaced, so that the files of the previous version do not stay.
@@ -542,12 +559,12 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
             {
                 InstalledBy = repaired is not null ? repaired.InstalledBy : complete ? null : _options.Application,
                 Found = repaired?.Found ?? complete,
-                // Of files that stay, taken before they were read; of the others, in the folder only this installation writes to.
-                Verified = complete ? stamps : model.Files
-                    .Select(file => (file.Path, Stamp: FileIdentity.Of(Path.Combine(staging, file.Path))))
-                    .Where(file => file.Stamp is not null)
-                    .ToDictionary(file => file.Path, file => file.Stamp!, StringComparer.Ordinal),
-            };
+            }
+            // Of files that stay, taken before they were read; of the others, in the folder only this installation writes to.
+            .WithStamps(complete ? stamps : model.Files
+                .Select(file => (file.Path, Stamp: StampOf(Path.Combine(staging, file.Path))))
+                .Where(file => file.Stamp is not null)
+                .ToDictionary(file => file.Path, file => file.Stamp!, StringComparer.Ordinal));
             await WriteRecordAsync(recordFile, installed, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (complete)
@@ -617,8 +634,8 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
 
     private static ModelException HasOtherFiles() => new(new EngineMessage(EngineMessageCodes.ModelFolderHasOtherFiles));
 
-    private static async ValueTask<HashSet<ModelFile>> FindIntactFilesAsync(
-        InstallRun run, string target, Dictionary<string, string> stamps, CancellationToken cancellationToken)
+    private async ValueTask<HashSet<ModelFile>> FindIntactFilesAsync(
+        InstallRun run, string target, Dictionary<string, FileStamp> stamps, CancellationToken cancellationToken)
     {
         var intact = new HashSet<ModelFile>();
         if (!Directory.Exists(target))
@@ -629,7 +646,7 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
         foreach (var file in run.Model.Files)
         {
             var before = done;
-            if (FileIdentity.Of(Path.Combine(target, file.Path)) is { } stamp)
+            if (StampOf(Path.Combine(target, file.Path)) is { } stamp)
             {
                 stamps[file.Path] = stamp;
             }

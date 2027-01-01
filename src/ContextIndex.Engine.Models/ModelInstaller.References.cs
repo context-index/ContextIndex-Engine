@@ -1,10 +1,11 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
 
 namespace ContextIndex.Engine.Models;
 
@@ -67,7 +68,7 @@ public sealed partial class ModelInstaller
                 using var recording = await LockReferenceAsync(model.Id, cancellationToken);
                 if (!model.Licence.RequiresAcceptance || (_options.AcceptLicenceAsync is { } accept && await accept(model, cancellationToken)))
                 {
-                    var stamps = new Dictionary<string, string>(StringComparer.Ordinal);
+                    var stamps = new Dictionary<string, FileStamp>(StringComparer.Ordinal);
                     long done = 0;
                     foreach (var file in model.Files)
                     {
@@ -77,7 +78,7 @@ public sealed partial class ModelInstaller
                             throw ModelException.OfFile(EngineMessageCodes.ModelFileMissing, file);
                         }
                         // Before reading: a change from now on gives the file another identity.
-                        if (FileIdentity.Of(path) is { } stamp)
+                        if (StampOf(path) is { } stamp)
                         {
                             stamps[file.Path] = stamp;
                         }
@@ -93,8 +94,7 @@ public sealed partial class ModelInstaller
                         InstalledBy = _options.Application,
                         Found = true,
                         Folder = full,
-                        Verified = stamps,
-                    };
+                    }.WithStamps(stamps);
                     await ReplaceRecordAsync(ReferenceOf(model.Id), record, cancellationToken);
                     run.Report(ModelInstallStep.Finished, model.TotalBytes);
                     return new ModelInstallResult(model, full, AlreadyInstalled: false);
@@ -155,10 +155,10 @@ public sealed partial class ModelInstaller
     }
 
     /// <summary>
-    /// Records the identities of files that were read again, so that they are not read at the next load. Only when no installation of the
+    /// Records the stamps of files that were read again, so that they are not read at the next load. Only when no installation of the
     /// model runs; a folder that cannot be written is read every time.
     /// </summary>
-    private async ValueTask RememberVerifiedAsync(string id, Location location, Dictionary<string, string> stamps, CancellationToken cancellationToken)
+    private async ValueTask RememberVerifiedAsync(string id, Location location, Dictionary<string, FileStamp> stamps, CancellationToken cancellationToken)
     {
         try
         {
@@ -172,13 +172,17 @@ public sealed partial class ModelInstaller
                 return;
             }
             var path = location.IsReference ? ReferenceOf(id) : Path.Combine(location.Folder, ManifestRules.RecordFileName);
-            await ReplaceRecordAsync(path, record with { Verified = stamps }, cancellationToken);
+            await ReplaceRecordAsync(path, record.WithStamps(stamps), cancellationToken);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ModelException)
         {
             // The files are read again next time.
         }
     }
+
+    private FileStamp? StampOf(string path) => FileIdentity.Of(path, StampOf);
+
+    private FileStamp? StampOf(SafeFileHandle file) => FileIdentity.Of(file) is { } identity ? new FileStamp(identity, _disk.GetUsn(file)) : null;
 
     private sealed record Location(string Folder, InstalledModel? Record, bool IsReference);
 

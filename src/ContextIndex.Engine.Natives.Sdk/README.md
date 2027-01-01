@@ -1,6 +1,6 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # ContextIndex.Engine.Natives.Sdk
 
@@ -14,7 +14,7 @@ reference it as a library and do nothing). Name it in the project file, beside `
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="0.1.0-preview.9" />
+  <Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="{{PackageVersion}}" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
@@ -22,11 +22,13 @@ reference it as a library and do nothing). Name it in the project file, beside `
     <ContextIndexLlama>Cpu;Vulkan</ContextIndexLlama>  <!-- None (default) or a list of Cpu, Vulkan, Cuda12, Cuda13 -->
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ContextIndex.Engine.Embeddings.Onnx" Version="0.1.0-preview.9" />
-    <PackageReference Include="ContextIndex.Engine.Chat.LlamaCpp" Version="0.1.0-preview.9" />
+    <PackageReference Include="ContextIndex.Engine.Embeddings.Onnx" Version="{{PackageVersion}}" />
+    <PackageReference Include="ContextIndex.Engine.Chat.LlamaCpp" Version="{{PackageVersion}}" />
   </ItemGroup>
 </Project>
 ```
+
+(The `Version` above is this package's own version, filled in automatically when it is packed, so it never goes stale.)
 
 Use the same version as the engine packages. An application with central package management lists no version for the native packages. Publish
 with a platform: `dotnet publish -r win-x64`. The packages come from nuget.org; MSBuild looks for the SDK in the sources of your `nuget.config`.

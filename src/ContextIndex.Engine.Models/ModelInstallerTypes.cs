@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
@@ -73,9 +73,20 @@ public sealed record ModelInstallerOptions
     /// else is read and compared again, also a file on a system that does not tell these values. So a replaced file and a file written in
     /// place are noticed, also when its time of writing was set back. This is no protection against somebody who attacks: who can write into
     /// the folder can also change the record, or set the change time of NTFS with system calls. Leave it true when somebody untrusted can
-    /// write there. Default: true.
+    /// write there. Where NTFS has a change journal, the number of the last change of the file must be the recorded one too. Default: true.
     /// </summary>
     public bool VerifyContentOnOpen { get; init; } = true;
+
+    /// <summary>
+    /// True: on Windows, <see cref="ModelInstaller.OpenModelAsync"/> trusts a file without reading it when the change journal of NTFS says that
+    /// it was not changed since its checksum was last compared: the number of its last change (USN) is the recorded one, and so is all that
+    /// <see cref="VerifyContentOnOpen"/> names. Every other file is read and compared, and then recorded: one seen for the first time or changed
+    /// since, every file on a drive without NTFS or without a journal, and every file on Linux and macOS.
+    /// <see cref="ModelInstaller.VerifyAsync"/> and <see cref="ModelInstaller.GetStatusAsync"/> with <c>verifyContent</c> always read the files.
+    /// The recorded numbers are in <c>model.json</c>, so this too is no protection against somebody who can write into the folder. Without
+    /// effect when <see cref="VerifyContentOnOpen"/> is false. Default: false.
+    /// </summary>
+    public bool TrustChangeJournal { get; init; }
 
     /// <summary>The clock.</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;

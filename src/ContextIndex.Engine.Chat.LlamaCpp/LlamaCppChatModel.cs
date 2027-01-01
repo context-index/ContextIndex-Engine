@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Buffers;
@@ -550,7 +550,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         try
         {
             // The images are counted once the projector has read them; a failure leaves the weights loaded and usable for text.
-            using var imagePrompt = images.Count == 0 ? null : await RunAsync(() => Vision(weights).Prepare(prompt, images, token), cancellationToken, token);
+            using var imagePrompt = images.Count == 0 ? null : await PrepareAsync(loaded, prompt, images, cancellationToken, token);
             if (imagePrompt is not null)
             {
                 promptTokens = imagePrompt.Tokens;
@@ -741,6 +741,39 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Reads the images of a prompt. The first image of loaded weights loads the projector, after the application was asked
+    /// (<see cref="LlamaCppModelOptions.BeforeLoad"/>), as before the weights themselves. When the application refuses it or the load fails, the
+    /// weights stay loaded for text, and the next image tries again. The caller is a user of the weights, so they are not released meanwhile.
+    /// </summary>
+    private async Task<ILlamaImagePrompt> PrepareAsync(
+        LoadedModel loaded, string prompt, IReadOnlyList<ChatImage> images, CancellationToken caller, CancellationToken token)
+    {
+        var vision = Vision(loaded.Weights);
+        if (!vision.HasProjector)
+        {
+            // Not under _gate: answers to text go on while the application checks the file.
+            await UnlessDisposedAsync(loaded.ProjectorGate.WaitAsync(token), caller);
+            try
+            {
+                // Another answer may have loaded it meanwhile.
+                if (!vision.HasProjector)
+                {
+                    if (_options.BeforeLoad is { } beforeLoad)
+                    {
+                        await UnlessDisposedAsync(beforeLoad(token).AsTask(), caller);
+                    }
+                    await RunAsync(() => { vision.LoadProjector(token); return true; }, caller, token);
+                }
+            }
+            finally
+            {
+                loaded.ProjectorGate.Release();
+            }
+        }
+        return await RunAsync(() => vision.Prepare(prompt, images, token), caller, token);
     }
 
     private static ILlamaVisionWeights Vision(ILlamaWeights weights) =>
@@ -1315,6 +1348,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         private LlamaCppGpuStart? _start = start;
 
         public ILlamaWeights Weights => weights;
+
+        /// <summary>Held while the projector of the weights is loaded: one load for all answers that need it.</summary>
+        public SemaphoreSlim ProjectorGate { get; } = new(1, 1);
 
         /// <summary>Says once how the start on the card of the weights ended.</summary>
         public void EndStart(Action<LlamaCppGpuStart> end)
