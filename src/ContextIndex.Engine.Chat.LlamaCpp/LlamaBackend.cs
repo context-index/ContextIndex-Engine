@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
@@ -43,6 +43,15 @@ internal interface ILlamaBackend
     /// <param name="options">The options of the model.</param>
     /// <param name="contextTokens">The context window of an answer.</param>
     LlamaModelMemory? Memory(LlamaCppModelOptions options, int contextTokens);
+
+    /// <summary>
+    /// True for a backend that never touches real memory, graphics processor or computer (the test runtime of an application): its own
+    /// <see cref="Memory"/> is a number the test chose, not a real model's, so comparing it against the real free memory of the computer
+    /// (<see cref="ContextIndex.Engine.Hardware.SystemMemory"/>) would fail a load for a reason that has nothing to do with it - the real free
+    /// memory of a busy machine, not a real need for that memory. A backend under test for the check itself (a graphics processor's own
+    /// reported free memory, the one case that is not real either way) keeps the default, false.
+    /// </summary>
+    bool IsMadeUp => false;
 
     /// <param name="options">The options of the model, with the layers for this load.</param>
     /// <param name="target">Where the weights go. The backend uses no other device.</param>

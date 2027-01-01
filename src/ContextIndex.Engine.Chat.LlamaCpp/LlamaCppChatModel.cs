@@ -1142,8 +1142,11 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                             }
                             // A target without a graphics processor runs every layer, and the context of every parallel answer, on the
                             // computer itself: the same check, against its free memory, for the whole model instead of only its GPU layers.
-                            if (_residency is null && target.Gpu is null && FullEstimate() is { } whole && SystemMemory.FreeBytes() is { } systemFree
-                                && whole > systemFree)
+                            // Skipped for a made-up backend (the test runtime of an application): its estimate is a number the test chose,
+                            // not a real model's, so holding it against the real free memory of the machine running the tests would fail a
+                            // load for a reason that has nothing to do with it.
+                            if (_residency is null && target.Gpu is null && !_backend.IsMadeUp && FullEstimate() is { } whole
+                                && SystemMemory.FreeBytes() is { } systemFree && whole > systemFree)
                             {
                                 throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
                             }

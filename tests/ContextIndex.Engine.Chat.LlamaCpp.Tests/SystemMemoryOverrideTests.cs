@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Hardware;
+using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
 
@@ -40,5 +41,27 @@ public sealed class SystemMemoryOverrideTests
 
         await Task.WhenAll(withOverride, withoutOverride);
         Assert.NotEqual(1, await withoutOverride);
+    }
+
+    /// <summary>
+    /// The out-of-memory check the test runtime's own load used to trip was never about a leaked override: the test runtime's estimate of a
+    /// model's size is real (it is not zero), and on a crowded CI runner the computer's own real free memory can genuinely dip below it for a
+    /// moment, even with no override anywhere. A real, absurdly low override proves the same thing, deterministically: the test runtime's own
+    /// load (a CPU-only target, no graphics processor, no pool) must not hold its made-up estimate against the computer's real free memory at
+    /// all, leaked or not.
+    /// </summary>
+    [Fact]
+    public async Task A_made_up_backends_load_ignores_the_computers_real_free_memory()
+    {
+        SystemMemory.Override = 1;
+        try
+        {
+            await using var model = await new LlamaCppTestRuntime().OpenAsync(new LlamaCppModelOptions("none.gguf"));
+            await model.AskAsync();
+        }
+        finally
+        {
+            SystemMemory.Override = null;
+        }
     }
 }

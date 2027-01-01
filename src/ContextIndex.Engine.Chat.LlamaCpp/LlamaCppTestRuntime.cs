@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Resources;
@@ -145,6 +145,8 @@ public sealed class LlamaCppTestRuntime
 
     private sealed class Backend(LlamaCppTestRuntime runtime) : ILlamaBackend
     {
+        public bool IsMadeUp => true;
+
         public ILlamaVocabulary OpenVocabulary(LlamaCppModelOptions options) => new Vocabulary(runtime);
 
         public IReadOnlyList<GpuAdapter>? Gpus(LlamaCppModelOptions options) => runtime.Gpus;
