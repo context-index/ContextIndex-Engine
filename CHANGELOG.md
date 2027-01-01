@@ -10,6 +10,13 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 
 ## Unreleased
 
+- Models: `ModelInstallerOptions.TrustChangeJournal` (default `false`): on Windows, `OpenModelAsync` does not read a file again whose last change in
+  the change journal of NTFS (USN) is still the one recorded when its checksum was last compared. Without such a number (first time seen, no NTFS,
+  no journal, Linux, macOS) the content is compared as before. With `VerifyContentOnOpen = false`, a file whose USN changed is now read again even
+  when its times were set back. `model.json` has a new optional value `verifiedUsns`; earlier versions ignore it.
+- Chat.LlamaCpp: `LlamaCppModelOptions.BeforeLoad` is now also awaited before the image projector is loaded, by the first image after a load
+  of the weights; until now the projector was loaded without asking. An application that counts the calls sees one more for such a load. When it
+  throws there, only the answer with the image fails: the weights stay loaded for text, and the next image asks again.
 - Models: `ModelInstaller.VerifyAsync` reports `ModelVerification.State` (`Valid`, `Invalid` or `Unknown`): a projector file in the folder
   that nothing pins with a checksum (no manifest, no record) now gives `Unknown` instead of `Valid`, and lists the file in
   `ModelVerification.UnpinnedFiles`. A catalog model's files are always compared with the catalog's own manifest, never with a record (of

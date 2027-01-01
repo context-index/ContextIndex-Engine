@@ -3,6 +3,8 @@
 // SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using Microsoft.Win32.SafeHandles;
+
 namespace ContextIndex.Engine.Models;
 
 /// <summary>The file operations of the installer that tests replace (full disk, a process that dies between two steps).</summary>
@@ -29,6 +31,9 @@ internal class ModelDisk
             return null;
         }
     }
+
+    /// <summary>The number of the last change of an open file in the change journal of NTFS; null when there is none.</summary>
+    public virtual long? GetUsn(SafeFileHandle file) => ChangeJournal.UsnOf(file);
 
     /// <summary>Opens a file for writing at its end.</summary>
     public virtual Stream Append(string path) =>
