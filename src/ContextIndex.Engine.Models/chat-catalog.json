@@ -15,6 +15,7 @@
     "repository": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
     "revision": "9217f5db79a29953eb74d5343926648285ec7e67",
     "chat": { "contextTokens": 32768, "layers": 24, "keyValueHeads": 2, "headSize": 64, "attentionHeads": 14, "embeddingLength": 896, "vocabularyTokens": 151936,
+      "supportsReasoning": false, "alwaysReasons": false,
       "sampling": { "temperature": 0.5, "topP": 0.8, "topK": 20, "minP": 0.05, "repeatPenalty": 1.1 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "qwen2.5-0.5b-instruct-q4_k_m.gguf", "sizeBytes": 491400032, "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db" }
@@ -36,6 +37,7 @@
     "repository": "Qwen/Qwen3-VL-2B-Instruct-GGUF",
     "revision": "52d6c8ffea26cc873ac5ad116f8631268d7eb503",
     "chat": { "contextTokens": 262144, "layers": 28, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 16, "embeddingLength": 2048, "vocabularyTokens": 151936,
+      "supportsReasoning": false, "alwaysReasons": false,
       "sampling": { "temperature": 0.7, "topP": 0.8, "topK": 20, "minP": 0, "repeatPenalty": 1.05 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "Qwen3VL-2B-Instruct-Q4_K_M.gguf", "sizeBytes": 1107409952, "sha256": "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae" },
@@ -58,6 +60,7 @@
     "repository": "ibm-granite/granite-3.3-2b-instruct-GGUF",
     "revision": "7cdf86ccd1f1bb3491c9b7017b033f2e51367397",
     "chat": { "contextTokens": 131072, "layers": 40, "keyValueHeads": 8, "headSize": 64, "attentionHeads": 32, "embeddingLength": 2048, "vocabularyTokens": 49159,
+      "supportsReasoning": false, "alwaysReasons": false,
       "sampling": { "temperature": 0.6, "topP": 0.9, "topK": 40, "minP": 0.05, "repeatPenalty": 1.1 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "granite-3.3-2b-instruct-Q4_K_M.gguf", "sizeBytes": 1545303328, "sha256": "ac71e9e32c0bea919b409c5918f69ca74339854b0319c5065e4e9fb6d95c4852" }
@@ -79,6 +82,7 @@
     "repository": "Qwen/Qwen3-1.7B-GGUF",
     "revision": "90862c4b9d2787eaed51d12237eafdfe7c5f6077",
     "chat": { "contextTokens": 40960, "layers": 28, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 16, "embeddingLength": 2048, "vocabularyTokens": 151936,
+      "supportsReasoning": true, "alwaysReasons": false,
       "sampling": { "temperature": 0.7, "topP": 0.8, "topK": 20, "minP": 0, "repeatPenalty": 1.05 },
       "thinkingSampling": { "temperature": 0.6, "topP": 0.95, "topK": 20, "minP": 0 } },
     "files": [
@@ -101,6 +105,7 @@
     "repository": "ibm-granite/granite-4.0-micro-GGUF",
     "revision": "55cded3dcb8ab9f0fdd5373f4e960ffb7fda1c61",
     "chat": { "contextTokens": 131072, "layers": 40, "keyValueHeads": 8, "headSize": 64, "attentionHeads": 40, "embeddingLength": 2560, "vocabularyTokens": 100352,
+      "supportsReasoning": false, "alwaysReasons": false,
       "sampling": { "temperature": 0.6, "topP": 0.9, "topK": 40, "minP": 0.05, "repeatPenalty": 1.1 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "granite-4.0-micro-Q4_K_M.gguf", "sizeBytes": 2099502528, "sha256": "97c417dcc0534b0737c74016fb2af083cb17c3b51eaac621192d23961b7024eb" }
@@ -122,6 +127,7 @@
     "repository": "ggml-org/gemma-3-4b-it-GGUF",
     "revision": "d0976223747697cb51e056d85c532013931fe52e",
     "chat": { "contextTokens": 131072, "layers": 34, "keyValueHeads": 4, "headSize": 256, "attentionHeads": 8, "embeddingLength": 2560, "vocabularyTokens": 262208,
+      "supportsReasoning": false, "alwaysReasons": false,
       "sampling": { "temperature": 1.0, "topP": 0.95, "topK": 64, "minP": 0 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "gemma-3-4b-it-Q4_K_M.gguf", "sizeBytes": 2489757856, "sha256": "882e8d2db44dc554fb0ea5077cb7e4bc49e7342a1f0da57901c0802ea21a0863" },
@@ -144,6 +150,7 @@
     "repository": "unsloth/Phi-4-mini-instruct-GGUF",
     "revision": "78eb92a46fc37e6b524df991ed9aca9bc6aa7b80",
     "chat": { "contextTokens": 131072, "layers": 32, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 24, "embeddingLength": 3072, "vocabularyTokens": 200064,
+      "supportsReasoning": false, "alwaysReasons": false,
       "sampling": { "temperature": 0.7, "topP": 0.9, "topK": 40, "minP": 0.05, "repeatPenalty": 1.1 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "Phi-4-mini-instruct-Q4_K_M.gguf", "sizeBytes": 2491874272, "sha256": "88c00229914083cd112853aab84ed51b87bdf6b9ce42f532d8c85c7c63b1730a" }
@@ -166,6 +173,7 @@
     "repository": "Qwen/Qwen3-4B-GGUF",
     "revision": "bc640142c66e1fdd12af0bd68f40445458f3869b",
     "chat": { "contextTokens": 40960, "layers": 36, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 32, "embeddingLength": 2560, "vocabularyTokens": 151936,
+      "supportsReasoning": true, "alwaysReasons": false,
       "sampling": { "temperature": 0.7, "topP": 0.8, "topK": 20, "minP": 0, "repeatPenalty": 1.05 },
       "thinkingSampling": { "temperature": 0.6, "topP": 0.95, "topK": 20, "minP": 0 } },
     "files": [
@@ -188,6 +196,7 @@
     "repository": "Qwen/Qwen3-8B-GGUF",
     "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
     "chat": { "contextTokens": 40960, "layers": 36, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 32, "embeddingLength": 4096, "vocabularyTokens": 151936,
+      "supportsReasoning": true, "alwaysReasons": false,
       "sampling": { "temperature": 0.7, "topP": 0.8, "topK": 20, "minP": 0, "repeatPenalty": 1.05 },
       "thinkingSampling": { "temperature": 0.6, "topP": 0.95, "topK": 20, "minP": 0 } },
     "files": [
@@ -210,6 +219,7 @@
     "repository": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
     "revision": "f982a07559d4a2f6c8744d840bf6fccab30eea96",
     "chat": { "contextTokens": 262144, "layers": 36, "keyValueHeads": 8, "headSize": 128, "attentionHeads": 32, "embeddingLength": 4096, "vocabularyTokens": 151936,
+      "supportsReasoning": false, "alwaysReasons": false,
       "sampling": { "temperature": 0.7, "topP": 0.8, "topK": 20, "minP": 0, "repeatPenalty": 1.05 } },
     "files": [
       { "path": "model.gguf", "role": "model", "remotePath": "Qwen3VL-8B-Instruct-Q4_K_M.gguf", "sizeBytes": 5027784800, "sha256": "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2" },

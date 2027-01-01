@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Net;
@@ -412,6 +412,66 @@ public sealed class HuggingFaceClientTests : ModelFixture
     }
 
     [Fact]
+    public async Task The_head_of_a_large_file_is_read_with_a_byte_range()
+    {
+        var content = Encoding.UTF8.GetBytes(new string('x', 1_000));
+        _server.Files[$"/owner/name/resolve/{Commit}/model.gguf"] = content;
+
+        var head = await Client().ReadFileHeadAsync("owner/name", Commit, "model.gguf", 10, Ct);
+
+        Assert.Equal(content[..10], head.Head);
+        Assert.Equal(content.Length, head.Length);
+        Assert.Equal(0, _server.Requests.Single().RangeStart);
+    }
+
+    [Fact]
+    public async Task A_file_no_larger_than_the_limit_is_read_whole()
+    {
+        var content = Encoding.UTF8.GetBytes("small file");
+        _server.Files[$"/owner/name/resolve/{Commit}/model.gguf"] = content;
+
+        var head = await Client().ReadFileHeadAsync("owner/name", Commit, "model.gguf", content.Length, Ct);
+
+        Assert.Equal(content, head.Head);
+        Assert.Equal(content.Length, head.Length);
+
+        var moreThanTheFile = await Client().ReadFileHeadAsync("owner/name", Commit, "model.gguf", content.Length + 50, Ct);
+        Assert.Equal(content, moreThanTheFile.Head);
+        Assert.Equal(content.Length, moreThanTheFile.Length);
+    }
+
+    [Fact]
+    public async Task A_server_that_ignores_the_range_still_gives_the_real_length()
+    {
+        var content = Encoding.UTF8.GetBytes(new string('y', 1_000));
+        _server.Files[$"/owner/name/resolve/{Commit}/model.gguf"] = content;
+        _server.AnswerToRange = HttpStatusCode.OK;
+
+        var head = await Client().ReadFileHeadAsync("owner/name", Commit, "model.gguf", 10, Ct);
+
+        // The whole file arrived; only what was asked for is kept, and its real length is known from what was sent.
+        Assert.Equal(content[..10], head.Head);
+        Assert.Equal(content.Length, head.Length);
+    }
+
+    [Fact]
+    public async Task A_missing_file_s_head_has_a_code()
+    {
+        var missing = await RefusedAsync(EngineMessageCodes.ModelFileMissing, () => Client().ReadFileHeadAsync("owner/name", Commit, "model.gguf", 10, Ct));
+        Assert.Equal("model.gguf", missing.EngineMessage.Args["File"]);
+    }
+
+    [Fact]
+    public async Task Arguments_of_the_head_are_checked_like_those_of_a_whole_file()
+    {
+        var client = Client();
+        await Assert.ThrowsAsync<ArgumentException>("repository", () => client.ReadFileHeadAsync("name", Commit, "model.gguf", 10, Ct));
+        await Assert.ThrowsAsync<ArgumentException>("path", () => client.ReadFileHeadAsync("owner/name", Commit, "../model.gguf", 10, Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>("maxBytes", () => client.ReadFileHeadAsync("owner/name", Commit, "model.gguf", 0, Ct));
+        Assert.Empty(_server.Requests);
+    }
+
+    [Fact]
     public async Task A_small_file_follows_the_rules_of_a_download()
     {
         _server.Files[$"/owner/name/resolve/{Commit}/config.json"] = [1, 2, 3];
@@ -493,7 +553,8 @@ public sealed class HuggingFaceClientTests : ModelFixture
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var uri = request.RequestUri!;
-            var start = request.Headers.Range?.Ranges.Single().From;
+            var range = request.Headers.Range?.Ranges.SingleOrDefault();
+            var start = range?.From;
             Requests.Add(new Request(uri, request.Headers.Authorization?.ToString(), start));
             var response = new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request };
             var path = uri.PathAndQuery;
@@ -523,14 +584,16 @@ public sealed class HuggingFaceClientTests : ModelFixture
             else
             {
                 var from = start is not null && AnswerToRange == HttpStatusCode.PartialContent ? (int)start : 0;
-                var rest = content[from..];
+                var to = range is not null && AnswerToRange == HttpStatusCode.PartialContent
+                    ? (int)Math.Min(range.To ?? content.Length - 1, content.Length - 1) : content.Length - 1;
+                var rest = content[from..(to + 1)];
                 response.Content = CutAfter is { } cut && cut < rest.Length
                     ? new StreamContent(new CutStream(rest[..cut], CutThrows, CutHangs))
                     : new ByteArrayContent(rest);
-                if (from > 0)
+                if (from > 0 || to < content.Length - 1)
                 {
                     response.StatusCode = HttpStatusCode.PartialContent;
-                    response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, content.Length - 1, content.Length);
+                    response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, to, content.Length);
                 }
                 if (NextPage is { } next && path.EndsWith("?recursive=true", StringComparison.Ordinal))
                 {

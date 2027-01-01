@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Text.Json;
@@ -88,6 +88,18 @@ public sealed record ChatModelFacts
 
     /// <summary>The tokens of the vocabulary.</summary>
     public int? VocabularyTokens { get; init; }
+
+    /// <summary>
+    /// The model was trained to reason ("think") before it answers, read from its chat template without opening it. Null: not known. Whether it
+    /// can be turned on and off says <see cref="AlwaysReasons"/>.
+    /// </summary>
+    public bool? SupportsReasoning { get; init; }
+
+    /// <summary>
+    /// A model with <see cref="SupportsReasoning"/> true that was trained to reason before every answer, such as DeepSeek-R1: there is no choice
+    /// to offer. False: its reasoning can be turned on and off, or it has none. Null: not known.
+    /// </summary>
+    public bool? AlwaysReasons { get; init; }
 
     /// <summary>
     /// The languages the model can answer in, as language tags (BCP 47) such as <c>de</c> or <c>pt-BR</c>, each once. The application passes them to the
@@ -341,4 +353,6 @@ internal sealed record FileStamp(string Identity, long? Usn);
 [JsonSerializable(typeof(ModelManifest))]
 [JsonSerializable(typeof(ModelManifest[]))]
 [JsonSerializable(typeof(InstalledModel))]
+[JsonSerializable(typeof(SignedModelManifest))]
+[JsonSerializable(typeof(ModelManifestSeal))]
 internal sealed partial class ModelJson : JsonSerializerContext;

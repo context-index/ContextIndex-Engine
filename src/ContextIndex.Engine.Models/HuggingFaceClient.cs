@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Net;
@@ -47,6 +47,11 @@ public sealed record HuggingFaceOptions
 /// <param name="SizeBytes">The size.</param>
 /// <param name="Sha256">The SHA-256 of the content; null for small files, for which Hugging Face states none.</param>
 public sealed record HuggingFaceFile(string Path, long SizeBytes, string? Sha256);
+
+/// <summary>The first bytes of a file, from <see cref="HuggingFaceClient.ReadFileHeadAsync"/>.</summary>
+/// <param name="Head">The bytes read, at most the count that was asked for.</param>
+/// <param name="Length">The whole file's length: larger than <see cref="Head"/> when there was more to read.</param>
+public sealed record HuggingFaceFileHead(byte[] Head, long Length);
 
 /// <summary>The files of a repository at one commit.</summary>
 /// <param name="Repository">The repository, <c>owner/name</c>.</param>
@@ -252,6 +257,63 @@ public sealed partial class HuggingFaceClient : IModelSource
         return content;
     }
 
+    /// <summary>
+    /// Reads the first bytes of a file, by a byte-range request: for facts a file's own header states near its start, before the rest
+    /// (which can be gigabytes) is downloaded. For example, once an application also depends on the package of the engine format, a GGUF
+    /// chat model's architecture, context window and layers with <c>ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Read(head,
+    /// length)</c>, passing it <see cref="HuggingFaceFileHead.Head"/> and <see cref="HuggingFaceFileHead.Length"/>.
+    /// </summary>
+    /// <param name="repository">The repository, <c>owner/name</c>.</param>
+    /// <param name="revision">A commit, a branch or a tag.</param>
+    /// <param name="path">The path in the repository, with <c>/</c> between its parts.</param>
+    /// <param name="maxBytes">The most bytes to read, at least 1; a smaller file gives fewer.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <exception cref="ModelException">
+    /// The file does not exist (<see cref="EngineMessageCodes.ModelFileMissing"/>), needs an account
+    /// (<see cref="EngineMessageCodes.ModelDownloadDenied"/>), or the server does not answer (<see cref="EngineMessageCodes.ModelDownloadFailed"/>).
+    /// </exception>
+    public async Task<HuggingFaceFileHead> ReadFileHeadAsync(
+        string repository, string revision, string path, int maxBytes, CancellationToken cancellationToken = default)
+    {
+        CheckRepository(repository, revision);
+        if (!ManifestRules.IsValidPath(path))
+        {
+            throw new ArgumentException("A path is relative, has / between its parts and only names every platform allows.", nameof(path));
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBytes, 1);
+        using var time = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        time.CancelAfter(_options.ListTimeout);
+        try
+        {
+            using var response = await SendAsync(FileAddress(repository, revision, path), 0, (long)maxBytes, time.Token);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                throw new ModelException(EngineMessage.Create(EngineMessageCodes.ModelFileMissing, ("File", path)));
+            }
+            EnsureSuccess(response);
+            var length = response.StatusCode == HttpStatusCode.PartialContent ? response.Content.Headers.ContentRange?.Length : null;
+            using var content = new MemoryStream();
+            await using var stream = await response.Content.ReadAsStreamAsync(time.Token);
+            var buffer = new byte[64 * 1024];
+            int read;
+            while (content.Length < maxBytes
+                && (read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, maxBytes - content.Length)), time.Token)) > 0)
+            {
+                content.Write(buffer, 0, read);
+            }
+            var bytes = content.ToArray();
+            return new HuggingFaceFileHead(bytes, length ?? response.Content.Headers.ContentLength ?? bytes.Length);
+        }
+        catch (IOException exception)
+        {
+            throw Failed("connection lost", exception);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw Failed("no answer in time", exception);
+        }
+    }
+
     /// <summary>Opens a file of a pinned model for downloading, from <paramref name="offset"/> on if the server can do that.</summary>
     /// <exception cref="ModelException">The server does not have the file, refuses it or does not answer.</exception>
     public async ValueTask<ModelContent> OpenAsync(ModelManifest model, ModelFile file, long offset, CancellationToken cancellationToken)
@@ -389,7 +451,11 @@ public sealed partial class HuggingFaceClient : IModelSource
     }
 
     /// <summary>Sends a GET request and follows redirects to allowed addresses. The token goes to the base address only.</summary>
-    private async ValueTask<HttpResponseMessage> SendAsync(Uri first, long offset, CancellationToken cancellationToken)
+    private ValueTask<HttpResponseMessage> SendAsync(Uri first, long offset, CancellationToken cancellationToken) =>
+        SendAsync(first, offset, null, cancellationToken);
+
+    /// <summary>As the other overload, with a byte range that also has an end (<paramref name="maxBytes"/> from <paramref name="offset"/>).</summary>
+    private async ValueTask<HttpResponseMessage> SendAsync(Uri first, long offset, long? maxBytes, CancellationToken cancellationToken)
     {
         var address = first;
         for (var redirects = 0; redirects <= MaxRedirects; redirects++)
@@ -399,9 +465,9 @@ public sealed partial class HuggingFaceClient : IModelSource
             request.Headers.UserAgent.ParseAdd("ContextIndex-Engine");
             // A compressed answer would have other lengths and ranges than the file.
             request.Headers.AcceptEncoding.ParseAdd("identity");
-            if (offset > 0)
+            if (offset > 0 || maxBytes is not null)
             {
-                request.Headers.Range = new RangeHeaderValue(offset, null);
+                request.Headers.Range = new RangeHeaderValue(offset, maxBytes is { } max ? offset + max - 1 : null);
             }
             if (IsBase(address) && MayReceiveToken && _options.GetAccessTokenAsync is { } getToken
                 && await getToken(cancellationToken) is { Length: > 0 } token)
