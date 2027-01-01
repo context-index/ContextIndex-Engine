@@ -1,7 +1,9 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using ContextIndex.Engine.Hardware;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
 
@@ -39,10 +41,57 @@ public sealed class CardFitTests : IDisposable
     [Fact]
     public void An_integrated_card_holds_its_own_part_and_its_shared_part_together()
     {
-        // More than the shared part alone, and more than the discrete card has.
-        var choice = Assert.IsType<LlamaCppGpuChoice>(Choose(18 * GiB));
-        Assert.Equal(("Chip", "Vulkan0", 12 * GiB), (choice.Gpu.Name, choice.DeviceName, choice.FreeMemoryBytes));
-        Assert.Null(Choose((18 * GiB) + 1));
+        try
+        {
+            // Enough that it does not itself cap what the integrated card's free memory below is asserted to be.
+            SystemMemory.Override = 64 * GiB;
+            // More than the shared part alone, and more than the discrete card has.
+            var choice = Assert.IsType<LlamaCppGpuChoice>(Choose(18 * GiB));
+            Assert.Equal(("Chip", "Vulkan0", 12 * GiB), (choice.Gpu.Name, choice.DeviceName, choice.FreeMemoryBytes));
+            Assert.Null(Choose((18 * GiB) + 1));
+        }
+        finally
+        {
+            SystemMemory.Override = null;
+        }
+    }
+
+    /// <summary>
+    /// A consumer that asks <see cref="LlamaCppGpus.Choose"/> what is free, to decide before a load of its own, sees the same cap an actual
+    /// load would hit (<see cref="LlamaCppGpus.UsableFreeMemory"/>): an integrated card's free memory is already kept within what is free of
+    /// the computer, not only inside the model-load path.
+    /// </summary>
+    [Fact]
+    public void An_integrated_cards_free_memory_in_the_choice_is_kept_within_the_computers_own()
+    {
+        try
+        {
+            SystemMemory.Override = 5 * GiB;
+            var choice = Assert.IsType<LlamaCppGpuChoice>(Choose(18 * GiB));
+            Assert.Equal(("Chip", 5 * GiB), (choice.Gpu.Name, choice.FreeMemoryBytes));
+            // The raw, uncapped value llama.cpp reported stays on the adapter itself.
+            Assert.Equal(12 * GiB, choice.Gpu.FreeMemoryBytes);
+        }
+        finally
+        {
+            SystemMemory.Override = null;
+        }
+    }
+
+    /// <summary>A discrete card has memory of its own: the choice is not capped by what is free of the computer.</summary>
+    [Fact]
+    public void A_discrete_cards_free_memory_in_the_choice_is_not_capped_by_the_computers_memory()
+    {
+        try
+        {
+            SystemMemory.Override = 1;
+            var choice = Assert.IsType<LlamaCppGpuChoice>(Choose(4 * GiB));
+            Assert.Equal(("Card", 7 * GiB), (choice.Gpu.Name, choice.FreeMemoryBytes));
+        }
+        finally
+        {
+            SystemMemory.Override = null;
+        }
     }
 
     [Fact]

@@ -5,6 +5,7 @@
 
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace ContextIndex.Engine.Models.Tests;
@@ -340,6 +341,53 @@ public sealed class HuggingFaceClientTests : ModelFixture
         // Another file of the same repository (another quantization) gets another id.
         Assert.NotEqual(manifest.Id, (await Client().CreateManifestAsync("owner/name", Commit, file with { Path = "Qwen3-Q8_0.gguf" }, Ct)).Id);
     }
+
+    /// <summary>
+    /// Two different files of the same repository and commit whose unsafe characters sanitize to the same text still get different ids
+    /// (Edu Index request B13): the sanitized name alone used to collapse "a!b.gguf" and "a-b.gguf" into the same id.
+    /// </summary>
+    [Fact]
+    public async Task Two_files_whose_sanitized_name_is_the_same_still_get_different_ids()
+    {
+        var sha = new string('c', 64);
+        AnswerWith($$"""{ "sha": "{{Commit}}", "cardData": { "license": "apache-2.0" } }""", Commit);
+        var first = await Client().CreateManifestAsync("owner/name", Commit, new HuggingFaceFile("a!b.gguf", 1, sha), Ct);
+        AnswerWith($$"""{ "sha": "{{Commit}}", "cardData": { "license": "apache-2.0" } }""", Commit);
+        var second = await Client().CreateManifestAsync("owner/name", Commit, new HuggingFaceFile("a-b.gguf", 1, sha), Ct);
+
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.True(ManifestRules.IsValidId(first.Id) && ManifestRules.IsValidId(second.Id));
+    }
+
+    /// <summary>
+    /// An embedding model's manifest (Edu Index request B8) pins its ONNX weights the same way as a chat model pins its GGUF file, but hashes
+    /// the small files beside them itself: Hugging Face reports no checksum for a file it does not store with Git LFS.
+    /// </summary>
+    [Fact]
+    public async Task An_onnx_embedding_manifest_hashes_its_small_files_itself()
+    {
+        AnswerWith($$"""{ "sha": "{{Commit}}", "cardData": { "license": "apache-2.0" } }""", Commit);
+        var weights = new HuggingFaceFile("onnx/model.onnx", 400_000, new string('c', 64));
+        var tokenizer = "{\"version\":\"1.0\"}"u8.ToArray();
+        _server.Files[$"/owner/name/resolve/{Commit}/data/tokenizer.json"] = tokenizer;
+
+        var manifest = await Client().CreateManifestAsync("owner/name", Commit, weights, ["data/tokenizer.json"], 1024 * 1024, Ct);
+
+        Assert.Equal(ModelFormats.OnnxEmbedding, manifest.EngineFormat);
+        Assert.Equal(("apache-2.0", false), (manifest.Licence.Name, manifest.Licence.RequiresAcceptance));
+        Assert.Equal(("owner/name", Commit), (manifest.Repository, manifest.Revision));
+        Assert.Equal(2, manifest.Files.Count);
+        var model = manifest.FileOf(ModelFileRoles.Model);
+        Assert.Equal((weights.Path, weights.Sha256, weights.SizeBytes), (model?.Path, model?.Sha256, model?.SizeBytes));
+        var small = Assert.Single(manifest.Files, file => file.Role != ModelFileRoles.Model);
+        Assert.Equal(("data/tokenizer.json", Convert.ToHexString(SHA256.HashData(tokenizer)), tokenizer.LongLength), (small.Path, small.Sha256, small.SizeBytes));
+        Assert.True(ManifestRules.IsValidId(manifest.Id));
+    }
+
+    [Fact]
+    public async Task An_onnx_embedding_manifest_needs_at_least_one_small_file() =>
+        await Assert.ThrowsAsync<ArgumentException>(async () => await Client().CreateManifestAsync(
+            "owner/name", Commit, new HuggingFaceFile("model.onnx", 1, new string('c', 64)), [], 1024 * 1024, Ct));
 
     [Fact]
     public async Task A_later_commit_of_the_same_file_gets_another_id()
