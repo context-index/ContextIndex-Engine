@@ -33,10 +33,18 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.General);
 
-    /// <summary>One gate per open file, so concurrent opens of the same file serialize their version check and shrink recovery.</summary>
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> UpgradeGates = new(StringComparer.Ordinal);
+    /// <summary>
+    /// One gate per open file, so concurrent opens of the same file serialize their version check and shrink recovery. Keyed on the
+    /// resolved path (case-insensitively on Windows and macOS, as <see cref="ContextIndex.Engine.Files.RealPath"/> compares there too), not
+    /// the raw one a caller passed: two opens of the same file under different spellings (relative vs absolute, "." segments, letter case)
+    /// must still share the one gate, or each gets a semaphore of its own and races exactly as before R11e.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> UpgradeGates = new(
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
-    private static SemaphoreSlim UpgradeGate(string path) => UpgradeGates.GetOrAdd(path, static _ => new SemaphoreSlim(1, 1));
+    private static SemaphoreSlim UpgradeGate(string path) =>
+        // Empty: an edition read from a stream, which has no file to resolve; every such store already shared the one gate before this.
+        UpgradeGates.GetOrAdd(path.Length == 0 ? path : Path.GetFullPath(path), static _ => new SemaphoreSlim(1, 1));
 
     private readonly string _path;
     private readonly ConcurrentDictionary<(string Collection, string Model), InMemoryVectorIndex> _vectorIndexes = new();

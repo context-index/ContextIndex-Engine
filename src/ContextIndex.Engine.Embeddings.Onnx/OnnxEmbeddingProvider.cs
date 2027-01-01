@@ -110,6 +110,16 @@ public sealed record OnnxEmbeddingOptions
     /// <summary>The model leaves the memory when it was not used for this long; the next call loads it again. Null: it stays.</summary>
     public TimeSpan? UnloadAfter { get; init; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>
+    /// Lets a device's vectors stay all zero instead of being refused: at the load, as implausible
+    /// (<see cref="EngineMessageCodes.EmbeddingDeviceImplausible"/>, only checked for a device nothing else is compared with, the usual case for
+    /// the first device of a fresh load); and for every text afterwards, which otherwise gets <see cref="EngineMessageCodes.EmbeddingTextFailed"/>.
+    /// For a deliberate test or stub device that computes no real vectors on purpose. A real device whose graph silently fails and returns only
+    /// zeros is refusing to work, which this would hide: never set it for one. A vector that is not finite (not a number, or infinite) is
+    /// always refused, whatever this says: that is never a deliberate zero vector. Default: false.
+    /// </summary>
+    public bool AllowZeroVectors { get; init; }
+
     /// <summary>Receives the speed of every call with at least 8 passages. A failing store never fails a call.</summary>
     public ISpeedSampleStore? SpeedSamples { get; init; }
 
@@ -544,7 +554,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         // The end of a run waits for a device that is still being opened, so there the opening itself is stopped too.
         var stop = holder.IsPool ? cancellationToken : CancellationToken.None;
         var session = ModelSession.Open(
-            (device, opened) => Open(device, opened, stop), module, shapes, graph, _model, padId, cancellationToken);
+            (device, opened) => Open(device, opened, stop), module, shapes, graph, _model, padId, cancellationToken, _options.AllowZeroVectors);
         CountMemory(session, module, shapes, weights);
         return (chosen.Sessions.Add(holder, module, session), false);
     }

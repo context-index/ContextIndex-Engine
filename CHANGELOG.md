@@ -10,6 +10,15 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 
 ## Unreleased
 
+- Embeddings.Onnx: `OnnxEmbeddingOptions.AllowZeroVectors` (default `false`) lets a deliberate test or stub device return all-zero vectors
+  without `EngineMessageCodes.EmbeddingDeviceImplausible` at the load and without `EmbeddingTextFailed` for every text afterwards; a real
+  device's all-zero vectors are still refused by default, and a value that is not finite is always refused, whatever this says (Query
+  Studio T1 follow-up).
+- Store.Sqlite: the per-file gate that serializes a file's version check and shrink recovery (R11e, PR#106) now resolves the path before
+  using it as its key, instead of the raw string a caller passed: two `SqliteIndexStore`s opening the same file under different spellings
+  (a relative path, a path with a `.` segment, a different letter case on Windows or macOS) used to get a semaphore each and could both
+  report the same shrink as `UpgradedFromSchemaVersion`, the exact race R11e closed for two opens of the one path string (Query Studio T2
+  follow-up).
 - Chat.LlamaCpp: `LlamaCppGpus.Choose`'s `LlamaCppGpuChoice.FreeMemoryBytes` is now also kept within what is free of the computer's own
   memory when the card is integrated, the same cap `LlamaCppChatModel`'s own load already applied: a host that calls `Choose` itself to
   decide what to show before a load now sees the same capped number, not the card's raw, uncapped report. `GpuAdapter.FreeMemoryBytes`
