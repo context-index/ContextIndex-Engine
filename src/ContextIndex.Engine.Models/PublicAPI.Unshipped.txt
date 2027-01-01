@@ -375,6 +375,8 @@ ContextIndex.Engine.Models.ModelInstaller.DiscardPartialDownloadAsync(string! mo
 ContextIndex.Engine.Models.ModelInstaller.ListModelsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.InstalledModelEntry!>!>
 ContextIndex.Engine.Models.ModelInstaller.ListPartialDownloadsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.PartialModelDownload!>!>
 ContextIndex.Engine.Models.ModelInstaller.RemoveAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Models.ModelInstallerOptions.TrustChangeJournal.get -> bool
+ContextIndex.Engine.Models.ModelInstallerOptions.TrustChangeJournal.init -> void
 ContextIndex.Engine.Models.ModelInstallerOptions.VerifyContentOnOpen.get -> bool
 ContextIndex.Engine.Models.ModelInstallerOptions.VerifyContentOnOpen.init -> void
 ContextIndex.Engine.Models.PartialModelDownload

@@ -28,10 +28,13 @@ public sealed class AdoptionAndPartialTests : ModelFixture
         File.SetLastWriteTimeUtc(file, written);
         await Assert.ThrowsAsync<ModelException>(async () => await installer.OpenModelAsync(Id, Ct));
 
-        // Recorded as verified with the identity it has now, the wrong content opens: the file is not read.
+        // Recorded as verified with the identity it has now, the wrong content opens: the file is not read. Its number in the change
+        // journal, taken for the file as it was before, no longer applies to the identity now recorded for it; without one, the
+        // identity alone is trusted, as it would be from an earlier version that never recorded one.
         var path = Path.Combine(Installed, "model.json");
         var record = JsonNode.Parse(File.ReadAllText(path))!;
         record["verified"]!["model.onnx"] = FileIdentity.Of(file);
+        (record["verifiedUsns"] as JsonObject)?.Remove("model.onnx");
         File.WriteAllText(path, record.ToJsonString());
         using var lease = await installer.OpenModelAsync(Id, Ct);
         Assert.NotNull(lease);

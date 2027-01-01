@@ -85,7 +85,8 @@ var second = await pool.AddAsync(new LlamaCppPooledModelOptions(options with { M
 A model can be marked `Keep` (the pool never unloads it for another one) or `WaitForRoom = false` (it fails at once instead of waiting for room);
 `GpuShortage = LlamaCppGpuShortage.FewerLayers` makes a load take fewer GPU layers instead of unloading others. `LlamaCppPoolLimits` caps the number
 of models and the memory of the computer and can change while the pool runs (`SetLimitsAsync`), `ReplicaInfos` and the `Evicted` event show what each
-replica holds and what was unloaded. `LlamaCppModelOptions.BeforeLoad` lets you check the file before every load, also after an idle unload.
+replica holds and what was unloaded. `LlamaCppModelOptions.BeforeLoad` lets you check the file before every load, also after an idle unload, and
+before the image projector is loaded.
 `LlamaCppTestRuntime.CreatePool` gives a pool for the tests of your application, without a model file or a graphics processor.
 
 Models whose chat template writes tool calls as JSON between `<tool_call>` marks (Qwen 2.5, Qwen 3, Granite 4.0) can ask for the tools of your

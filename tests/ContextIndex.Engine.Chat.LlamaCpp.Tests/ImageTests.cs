@@ -78,6 +78,117 @@ public sealed class ImageTests
     }
 
     [Fact]
+    public async Task The_application_is_asked_before_the_projector_is_loaded_as_before_the_weights()
+    {
+        var backend = new FakeBackend();
+        var loadsBefore = new List<(int Weights, int Projectors)>();
+        await using var model = await backend.OpenAsync(Vision with
+        {
+            BeforeLoad = async _ =>
+            {
+                // The load waits for the end of the check, not only for its beginning.
+                await Task.Yield();
+                loadsBefore.Add((backend.Loads, backend.ProjectorLoads));
+            },
+        });
+
+        await model.AskAsync();
+        Assert.Equal([(0, 0)], loadsBefore);
+        await model.AskAsync(Ask("What is this?", Image()));
+        await model.AskAsync(Ask("And this?", Image()));
+        Assert.Equal([(0, 0), (1, 0)], loadsBefore);
+
+        Assert.True(await model.UnloadAsync(Model.Ct));
+        await model.AskAsync(Ask("Again?", Image()));
+        Assert.Equal([(0, 0), (1, 0), (1, 1), (2, 1)], loadsBefore);
+        Assert.Equal((2, 2), (backend.Loads, backend.ProjectorLoads));
+    }
+
+    [Fact]
+    public async Task A_refused_projector_is_not_loaded_and_the_weights_stay_usable_for_text()
+    {
+        var backend = new FakeBackend { HasGpu = true };
+        var refuse = false;
+        await using var model = await backend.OpenAsync(Vision with
+        {
+            GpuLayers = LlamaCppModelOptions.AllGpuLayers,
+            // A failure that would be one of the device if it came from the runtime.
+            BeforeLoad = _ => refuse ? throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelLoadFailed)) : ValueTask.CompletedTask,
+        });
+        await model.LoadAsync(Model.Ct);
+        refuse = true;
+
+        var failure = await Assert.ThrowsAsync<ChatFailureException>(() => model.AskAsync(Ask("What is this?", Image())));
+
+        Assert.Equal(EngineMessageCodes.ChatModelLoadFailed, failure.ErrorCode);
+        Assert.Equal((1, 0), (backend.Loads, backend.ProjectorLoads));
+        Assert.Equal((true, true, null), (model.Status.IsLoaded, model.Status.UsesGpu, model.Status.Warning));
+        Assert.Equal("Hello world", (await model.AskAsync()).Text);
+        refuse = false;
+        Assert.Equal("Hello world", (await model.AskAsync(Ask("What is this?", Image()))).Text);
+        Assert.Equal((1, 1), (backend.Loads, backend.ProjectorLoads));
+    }
+
+    [Fact]
+    public async Task Answers_with_images_at_the_same_time_share_one_check_and_one_load_and_text_goes_on_meanwhile()
+    {
+        var backend = new FakeBackend();
+        var asked = 0;
+        var checking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var begun = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var model = await backend.OpenAsync(Vision with
+        {
+            MaxParallelGenerations = 4,
+            BeforeLoad = _ =>
+            {
+                if (Interlocked.Increment(ref asked) == 1)
+                {
+                    return ValueTask.CompletedTask;
+                }
+                begun.TrySetResult();
+                return new ValueTask(checking.Task);
+            },
+        });
+        await model.LoadAsync(Model.Ct);
+
+        var answers = Enumerable.Range(0, 3).Select(_ => model.AskAsync(Ask("What is this?", Image()))).ToArray();
+        await begun.Task.WaitAsync(TimeSpan.FromSeconds(30), Model.Ct);
+        Assert.Equal("Hello world", (await model.AskAsync().WaitAsync(TimeSpan.FromSeconds(30), Model.Ct)).Text);
+        Assert.Equal(0, backend.ProjectorLoads);
+        Assert.All(answers, answer => Assert.False(answer.IsCompleted));
+
+        checking.SetResult();
+        await Task.WhenAll(answers).WaitAsync(TimeSpan.FromSeconds(30), Model.Ct);
+        Assert.Equal((2, 1), (asked, backend.ProjectorLoads));
+    }
+
+    [Fact]
+    public async Task Disposing_the_model_ends_the_check_before_the_projector()
+    {
+        var backend = new FakeBackend();
+        var begun = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var model = await backend.OpenAsync(Vision with
+        {
+            BeforeLoad = token =>
+            {
+                if (backend.Loads == 0)
+                {
+                    return ValueTask.CompletedTask;
+                }
+                begun.TrySetResult();
+                return new ValueTask(Task.Delay(Timeout.Infinite, token));
+            },
+        });
+        var answer = model.AskAsync(Ask("What is this?", Image()));
+        await begun.Task.WaitAsync(TimeSpan.FromSeconds(30), Model.Ct);
+
+        await model.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30), Model.Ct);
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => answer);
+        Assert.Equal((0, 0), (backend.ProjectorLoads, backend.LiveWeights));
+    }
+
+    [Fact]
     public async Task A_prompt_without_images_is_the_same_with_a_projector()
     {
         var plain = new FakeBackend();
