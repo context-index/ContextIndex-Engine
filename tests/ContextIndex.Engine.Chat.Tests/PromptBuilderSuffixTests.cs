@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Text.RegularExpressions;
@@ -145,6 +145,17 @@ public sealed partial class PromptBuilderSuffixTests
         var entry = new ChatSourceEntry(Calls, "3") { Attributes = [new("name", "count")] };
 
         Assert.Throws<ArgumentException>(() => Build(new ChatPromptInput("?") { Sources = [entry] }));
+    }
+
+    [Fact]
+    public void A_tool_response_alone_needs_no_question()
+    {
+        var input = new ChatPromptInput("") { Sources = [new ChatSourceEntry(Calls, "{\"count\": 3}")] };
+
+        Assert.Equal("Result:\n\n<tool_response>\n{\"count\": 3}\n</tool_response>", User(Build(input, ChatPromptProfile.Blank)));
+
+        Assert.Throws<ArgumentException>(() => Build(new ChatPromptInput(" ")));
+        Assert.Throws<ArgumentException>(() => Build(new ChatPromptInput(" ") { Sources = [new ChatSourceEntry(Rows, "3 rows")] }));
     }
 
     [Fact]

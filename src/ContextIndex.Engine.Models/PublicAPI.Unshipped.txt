@@ -647,6 +647,8 @@ ContextIndex.Engine.Models.ChatModelMemory.UsesAssumedValues.init -> void
 ContextIndex.Engine.Models.ModelInstallerOptions.InUseTimeout.get -> System.TimeSpan
 ContextIndex.Engine.Models.ModelInstallerOptions.InUseTimeout.init -> void
 ContextIndex.Engine.Models.HuggingFaceClient.CreateManifestAsync(string! repository, string! commit, ContextIndex.Engine.Models.HuggingFaceFile! file, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Models.ModelManifest!>!
+ContextIndex.Engine.Models.HuggingFaceModelHit.HasVision.get -> bool
+ContextIndex.Engine.Models.HuggingFaceModelHit.HasVision.init -> void
 ContextIndex.Engine.Models.ChatModelFacts.SupportsReasoning.get -> bool?
 ContextIndex.Engine.Models.ChatModelFacts.SupportsReasoning.init -> void
 ContextIndex.Engine.Models.ChatModelFacts.AlwaysReasons.get -> bool?

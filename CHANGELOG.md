@@ -72,6 +72,19 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   `AnalyzedDocument.PageCount` is the true number of pages, also counting a blank one the text leaves out; a PDF's own outline (its
   bookmarks) is now read into `AnalyzedDocument.Headings` too, each with the exact page of `TextHeading.Page` from the outline itself,
   even when it points to a page with no text of its own nearby.
+- Chat: `ChatPromptBuilder.Build` no longer refuses an empty question when a source stands for a tool's response, so a host can build a
+  prompt of tool results alone to continue a turn after its own tool calls; the question label is left out of the message when there is
+  no question to label (Edu Index request F11).
+- Chat.LlamaCpp: `BusyTimeDevice` (the GPU and processor time-share gate shared by every model on one budget and device) now widens its
+  limit of turns at once for a later model that asks for more of them on the same device, instead of staying at whatever the first
+  caller asked for; it never narrows again for a caller that asks for fewer (Edu Index request Q6b).
+- Models: `HuggingFaceModelHit.HasVision` is true when `config.json` names a vision configuration, so a vision model is recognised even
+  when its repository has no projector (`mmproj`) file of its own (Edu Index request F2).
+- Chat.LlamaCpp: `GgufModelShape.Read(path)` reads a GGUF file's architecture, layers, attention heads and trained context window from its
+  header alone, without opening it as a model (Edu Index request F8).
+- `RunCounts.PassagesWritten` counts the passages written for the documents of `Reindexed`, so a host no longer needs its own wrapper of
+  the store to count them; a renewal that only writes facts and the token (the passages and their vectors stay) writes none (Edu Index
+  request R3).
 - Embeddings.Onnx: `OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace` (default false) opts in to naming `TokenizerIds` in `Space`, so
   `EmbeddingTokenizerIds.Reference` and `.Preview4` never share a space; an application that does not opt in keeps today's space for
   either choice, so no stored index changes space under it (Edu Index request F6).

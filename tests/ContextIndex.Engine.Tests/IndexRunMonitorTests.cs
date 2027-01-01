@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Collections.Concurrent;
@@ -30,10 +30,10 @@ public sealed class IndexRunMonitorTests : StoreTestBase<InMemoryStoreFactory>
     public void A_count_lower_than_one_reported_before_is_not_shown()
     {
         var reporter = _monitor.Start(Guid.NewGuid(), "c");
-        reporter.SetCounts(new RunCounts { Reindexed = 5, Unchanged = 2 });
-        reporter.SetCounts(new RunCounts { Reindexed = 3, Unchanged = 4, Skipped = 1 });
+        reporter.SetCounts(new RunCounts { Reindexed = 5, Unchanged = 2, PassagesWritten = 9 });
+        reporter.SetCounts(new RunCounts { Reindexed = 3, Unchanged = 4, Skipped = 1, PassagesWritten = 6 });
 
-        Assert.Equal(new RunCounts { Reindexed = 5, Unchanged = 4, Skipped = 1 }, _monitor.GetSnapshot().Counts);
+        Assert.Equal(new RunCounts { Reindexed = 5, Unchanged = 4, Skipped = 1, PassagesWritten = 9 }, _monitor.GetSnapshot().Counts);
     }
 
     /// <summary>A provider whose calls the test looks into. It names its device.</summary>

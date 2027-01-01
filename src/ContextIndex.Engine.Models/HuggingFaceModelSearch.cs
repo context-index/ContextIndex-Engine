@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
@@ -87,6 +87,12 @@ public sealed record HuggingFaceModelHit
 
     /// <summary>The architecture the GGUF metadata or <c>config.json</c> names, for example <c>qwen3</c> or <c>bert</c>.</summary>
     public string? Architecture { get; init; }
+
+    /// <summary>
+    /// True: <c>config.json</c> names a vision configuration, so the model reads images even when the repository has no projector
+    /// (<c>mmproj</c>) file of its own, for example because the projector is a separate repository or not yet uploaded.
+    /// </summary>
+    public bool HasVision { get; init; }
 
     /// <summary>The context window the GGUF metadata states, in tokens.</summary>
     public long? ContextTokens { get; init; }
@@ -239,6 +245,7 @@ public sealed partial class HuggingFaceClient
             Precisions = precisions,
             Files = files,
             Architecture = Text(gguf, "architecture") ?? Text(Member(model, "config"), "model_type"),
+            HasVision = Member(Member(model, "config"), "vision_config").ValueKind == JsonValueKind.Object,
             ContextTokens = Count(gguf, "context_length"),
             RequiresAccess = NeedsAccess(model),
             PipelineTag = Text(model, "pipeline_tag"),

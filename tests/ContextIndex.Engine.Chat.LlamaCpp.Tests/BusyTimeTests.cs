@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Resources;
@@ -140,6 +140,24 @@ public sealed class BusyTimeTests
         await Task.Delay(50, Model.Ct);
         Assert.False(fourth.IsCompleted);
         device.Leave();
+        await fourth.WaitAsync(TimeSpan.FromSeconds(30), Model.Ct);
+    }
+
+    [Fact]
+    public async Task A_later_caller_that_asks_for_more_turns_widens_the_device_for_everyone()
+    {
+        var first = BusyTimeDevice.Of(_budget, WorkKind.Embedding, "grows", _time, maxConcurrent: 1);
+        var wider = BusyTimeDevice.Of(_budget, WorkKind.Embedding, "grows", _time, maxConcurrent: 3);
+        Assert.Same(first, wider);
+        await Task.WhenAll(wider.EnterAsync(Model.Ct), wider.EnterAsync(Model.Ct), wider.EnterAsync(Model.Ct));
+        var fourth = wider.EnterAsync(Model.Ct);
+        await Task.Delay(50, Model.Ct);
+        Assert.False(fourth.IsCompleted);
+
+        // A later ask for fewer turns than were already given never takes any away.
+        var narrower = BusyTimeDevice.Of(_budget, WorkKind.Embedding, "grows", _time, maxConcurrent: 1);
+        Assert.Same(first, narrower);
+        wider.Leave();
         await fourth.WaitAsync(TimeSpan.FromSeconds(30), Model.Ct);
     }
 

@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
@@ -155,6 +155,9 @@ public sealed record SyncResult(
 
     /// <summary>Of <see cref="Reindexed"/>: documents that replaced an earlier version.</summary>
     public int Changed { get; init; }
+
+    /// <summary>Passages written for the documents of <see cref="Reindexed"/>; a renewal that only writes facts and the token writes none.</summary>
+    public int PassagesWritten { get; init; }
 }
 
 /// <summary>
@@ -240,6 +243,7 @@ public static class SourceSynchronizer
         var rejected = new List<DocumentRejection>();
         var unread = new List<string>();
         int skipped = 0, resumed = 0, extracted = 0, unchanged = 0, revisionsUpdated = 0, reindexed = 0, added = 0, changed = 0, processed = 0, pending = 0;
+        var passagesWritten = 0;
         long batchCharacters = 0;
         string? lastKey = null;
 
@@ -247,7 +251,7 @@ public static class SourceSynchronizer
             new(skipped, extracted, unchanged, revisionsUpdated, reindexed, removed, rejected)
             {
                 Resumed = resumed, Unread = unread, FactSets = factSets, FactProblems = factProblems,
-                SweepRunId = run?.RunId, Added = added, Changed = changed,
+                SweepRunId = run?.RunId, Added = added, Changed = changed, PassagesWritten = passagesWritten,
             };
 
         void Keep(string key)
@@ -266,10 +270,10 @@ public static class SourceSynchronizer
             factSets += written.Where(document => !keys.Contains(document.Key)).Sum(document => document.FactSets?.Count ?? 0);
         }
 
-        void CountReindexed(IEnumerable<(IndexDocument Document, bool IsNew)> written, IReadOnlyList<DocumentRejection> refused)
+        void CountReindexed(IEnumerable<(IndexDocument Document, bool IsNew, int Passages)> written, IReadOnlyList<DocumentRejection> refused)
         {
             var keys = refused.Select(rejection => rejection.Key).ToHashSet(StringComparer.Ordinal);
-            foreach (var (document, isNew) in written.Where(item => !keys.Contains(item.Document.Key)))
+            foreach (var (document, isNew, passages) in written.Where(item => !keys.Contains(item.Document.Key)))
             {
                 if (isNew)
                 {
@@ -279,6 +283,7 @@ public static class SourceSynchronizer
                 {
                     changed++;
                 }
+                passagesWritten += passages;
             }
         }
 
@@ -301,7 +306,7 @@ public static class SourceSynchronizer
                     reindexed += result.Written;
                     rejected.AddRange(result.Rejected);
                     CountFacts(documents.Select(item => item.Document), result.Rejected);
-                    CountReindexed(documents, result.Rejected);
+                    CountReindexed(documents.Select(item => (item.Document, item.IsNew, item.Document.Chunks.Count)), result.Rejected);
                     documents.Clear();
                 }
                 if (renewals.Count > 0)
@@ -351,9 +356,10 @@ public static class SourceSynchronizer
             await FlushAsync();
             using var write = options.Run?.Measure(EngineStage.Write);
             UpsertResult result;
+            var passages = 0;
             if (store.Capabilities.IsCallable(StoreFeature.StreamedWrite))
             {
-                result = await store.UpsertStreamedDocumentAsync(document, chunks(cancellationToken), cancellationToken);
+                result = await store.UpsertStreamedDocumentAsync(document, Counted(), cancellationToken);
             }
             else
             {
@@ -362,6 +368,7 @@ public static class SourceSynchronizer
                 {
                     collected.Add(chunk);
                 }
+                passages = collected.Count;
                 result = await store.UpsertDocumentsAsync([document with { Chunks = collected }], cancellationToken);
             }
             if (write is not null)
@@ -371,7 +378,16 @@ public static class SourceSynchronizer
             reindexed += result.Written;
             rejected.AddRange(result.Rejected);
             CountFacts([document], result.Rejected);
-            CountReindexed([(document, isNew)], result.Rejected);
+            CountReindexed([(document, isNew, passages)], result.Rejected);
+
+            async IAsyncEnumerable<DocumentChunk> Counted()
+            {
+                await foreach (var chunk in chunks(cancellationToken).WithCancellation(cancellationToken))
+                {
+                    passages++;
+                    yield return chunk;
+                }
+            }
         }
 
         async ValueTask ProcessAsync(SourceItem item)

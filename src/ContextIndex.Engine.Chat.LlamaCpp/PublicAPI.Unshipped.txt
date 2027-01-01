@@ -420,6 +420,25 @@ override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.GetHashCode() 
 override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.ToString() -> string!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape!
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Architecture.get -> string!
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Architecture.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.ContextTokens.get -> long?
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.ContextTokens.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Deconstruct(out string! Architecture, out long? Layers, out long? Heads, out long? ContextTokens) -> void
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Equals(ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.GgufModelShape(string! Architecture, long? Layers, long? Heads, long? ContextTokens) -> void
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Heads.get -> long?
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Heads.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Layers.get -> long?
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Layers.init -> void
+static ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Read(string! path) -> ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape!
+override ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.operator !=(ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? left, ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.operator ==(ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? left, ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? right) -> bool
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.AbortedAt(string! gpuId) -> System.DateTimeOffset?
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DiscreteGpuOnly.get -> bool
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DiscreteGpuOnly.init -> void
