@@ -60,7 +60,10 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   (Edu Index request 15b).
 - Chat.LlamaCpp: without a `LlamaCppModelPool`, a card whose own free memory (read again at every load) plainly does not hold the
   estimate now fails with `ChatModelOutOfMemory` before the native context is created, instead of only after a failed allocation; with
-  `LlamaCppGpuFallback.NextGpu` the next device is tried as before.
+  `LlamaCppGpuFallback.NextGpu` the next device is tried as before. A target without a graphics processor (running every layer on the
+  computer's own processor, whatever led to it: no card, `GpuLayers = 0`, or a fallback from one that did not fit) is now checked the
+  same way, against the computer's own free memory, for the whole model and its context window at `ContextTokens`: falling back to
+  the processor no longer silently assumes it always has room (Edu Index request 14).
 - Chat: `ChatLimits.MaxReasoningTokens` now also widens `ChatOptions.Limits.MaxOutputTokens` for a model with `ChatModelInfo.AlwaysReasons`;
   until now only a turn that explicitly turned reasoning on got the extra tokens, so a model with no choice never did.
 - Models: `ModelInstaller.IdentifyFileAsync` can report its progress (`IProgress<double>`), and the new `AdoptFileAsync(modelFile,
@@ -167,6 +170,27 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   `PostgreSqlFailures.Translate` directly against a constructed `SqliteException`/`PostgresException` of a given error code, so the
   mapping to `StoreFull` (a full disk), `StoreBusy`, `StoreDamaged` and `StoreAccessFailed` is now checked without a real full disk or a
   real server (Edu Index request R11h).
+- `SearchQuery.KeyPrefix` and `SearchFilter.KeyPrefix` have a new `KeyPrefixRecursive` (default `true`, unchanged behaviour): `false`
+  matches only a key whose remainder after the prefix has no further `/` (a direct child of the prefix, not a grandchild), across
+  every store that implements prefix matching (SQLite, in its file and its in-memory keyword index, PostgreSQL, the in-memory test
+  store and the base class's own fallback); `IndexStoreBase.FindDocumentIdsAsync`, which the in-memory vector index uses to narrow a
+  search, takes the same flag. `DocumentKey.MatchesPrefix(key, prefix, recursive)` is the shared check (Edu Index request R11a).
+- `ContextIndex.Engine.Testing`: `FailureInjectingIndexStore` wraps a real, open store; its next write throws a given exception
+  (for example a `Microsoft.Data.Sqlite.SqliteException`/`Npgsql.PostgresException` with the driver's own "disk full" error code)
+  before it reaches the inner store, which still turns it into the same `StoreFailureException` a real failure would, through its own
+  `TranslateFailure`. An application can now exercise its own handling of a full disk, or any other translated failure, against a
+  real `SqliteIndexStore` or `PostgreSqlIndexStore` in its own tests, without filling a real disk (Edu Index request R11h).
+- Embeddings.Onnx: `EmbeddingModelReader` now also recognizes the prompt names `s2p_query` (Stella, for example
+  `dunzhang/stella_en_1.5B_v5`: a sentence-to-passage retrieval query, with no passage prompt of its own) and `retrieval.query`/
+  `retrieval.passage` (Jina Embeddings v3, one of several task prompts it keeps) of a model's `config_sentence_transformers.json`,
+  next to the names already read. Checked against the real files of several other common families (BGE/`bge-*`, `bge-m3`, GTE,
+  `multilingual-e5-large(-instruct)`, `mxbai-embed-large-v1`, `jina-embeddings-v2/v4`): none of them needed a further change, either
+  because they already use a recognized name, need no prefix, or document theirs only as plain text with no machine-readable
+  convention to read (Edu Index request R11m).
+- Disk-space cost of an automatic store schema upgrade (`docs/design/STORE-MIGRATION-POLICY.md`, already linked from
+  `docs/PACKAGES.md`) is now also packed into the `ContextIndex.Engine.Store.Sqlite` and `ContextIndex.Engine.Store.PostgreSql`
+  NuGet packages themselves, at `docs/STORE-MIGRATION-POLICY.md`, and mentioned in each package's own README, so an application can
+  read it from an installed package, not only from the repository (Edu Index request R11f).
 
 ## 0.1.0-preview.9 (2026-12-28)
 

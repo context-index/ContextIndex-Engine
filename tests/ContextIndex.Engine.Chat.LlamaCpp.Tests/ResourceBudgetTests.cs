@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
@@ -180,7 +180,9 @@ public sealed class ResourceBudgetTests
         await model.AskAsync();
         Limit(new ResourceLimits { GpuId = Card, MaxGpuMemoryPercent = 50 });
         await model.AskAsync();
-        Assert.Equal((1, 0, null), (_backend.Loads, _backend.MemoryCalls, model.Status.Warning));
+        // The memory is asked once, at the one load: to check the whole model fits the computer's own memory, not for a graphics
+        // processor's limits.
+        Assert.Equal((1, 1, null), (_backend.Loads, _backend.MemoryCalls, model.Status.Warning));
     }
 
     [Fact]

@@ -971,6 +971,11 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private long? EstimateFor(LlamaTarget target, LlamaModelMemory? memory) =>
         memory?.BytesFor(Math.Min(target.MaxLayers ?? _options.GpuLayers, memory.Layers));
 
+    /// <summary>What the whole model and its context would take of the memory of the computer, running on its processor; null: the file
+    /// does not say.</summary>
+    private long? FullEstimate() => _backend.Memory(_options, Info.ContextTokens) is { } memory ? memory.BytesFor(memory.Layers) : null;
+
+
     /// <summary>The devices the first try of a plan can go to: the pool chooses when the application asked for none in particular.</summary>
     private IReadOnlyList<LlamaTarget> Choices(GpuPlan plan) => _residency is not null && plan.Choices.Count > 0 ? plan.Choices : [plan.Targets[0]];
 
@@ -1126,6 +1131,16 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                             // the native allocation itself fails.
                             if (_residency is null && target.Gpu is { FreeMemoryBytes: { } free } && EstimateFor(target) is { } required
                                 && required > LlamaCppGpus.UsableFreeMemory(target.Gpu, free))
+                            {
+                                throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
+                            }
+                            // A target without a graphics processor runs every layer, and the context of every parallel answer, on the
+                            // computer itself: the same check, against its free memory, for the whole model instead of only its GPU layers.
+                            // Skipped for a made-up backend (the test runtime of an application): its estimate is a number the test chose,
+                            // not a real model's, so holding it against the real free memory of the machine running the tests would fail a
+                            // load for a reason that has nothing to do with it.
+                            if (_residency is null && target.Gpu is null && !_backend.IsMadeUp && FullEstimate() is { } whole
+                                && SystemMemory.FreeBytes() is { } systemFree && whole > systemFree)
                             {
                                 throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
                             }

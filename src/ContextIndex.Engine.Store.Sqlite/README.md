@@ -1,6 +1,6 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # ContextIndex.Engine.Store.Sqlite
 
@@ -68,6 +68,10 @@ if (edition.Verification.IsValid)
 - The .NET 11 SDK or runtime and `ContextIndex.Engine`, which brings the engine around the store.
 - A path for the database file, in a folder the application may write to. No server.
 - SQLite itself comes with the package (31 native files, one set per platform, from `Microsoft.Data.Sqlite`); a published application contains only the files of its own platform.
+
+An older index is upgraded in place automatically on open, without loss, but needs extra free disk space while it runs; measured figures
+are in `docs/STORE-MIGRATION-POLICY.md` of this package (also at
+[Store schema changes](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/design/STORE-MIGRATION-POLICY.md)).
 
 ## Related packages
 

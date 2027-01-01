@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
@@ -251,7 +251,8 @@ internal sealed class MemoryKeywordIndex(Func<string, string?, string> readText)
             "WHERE c.id IN (SELECT value FROM json_each(@ids))" +
             (filter.Kinds is null ? "" : " AND d.kind IN (SELECT value FROM json_each(@kinds))") +
             (filter.Languages is null ? "" : " AND d.language IN (SELECT value FROM json_each(@languages))") +
-            (filter.KeyPrefix is null ? "" : " AND substr(d.doc_key, 1, length(@keyPrefix)) = @keyPrefix") + ";", transaction);
+            (filter.KeyPrefix is null ? "" : " AND substr(d.doc_key, 1, length(@keyPrefix)) = @keyPrefix" +
+                (filter.KeyPrefixRecursive ? "" : " AND instr(substr(d.doc_key, length(@keyPrefix) + 1), '/') = 0")) + ";", transaction);
         command.Parameters.AddWithValue("@keyPrefix", filter.KeyPrefix ?? "");
         command.Parameters.AddWithValue("@ids", JsonSerializer.Serialize(chunkIds, Json));
         command.Parameters.AddWithValue("@kinds", JsonSerializer.Serialize(filter.Kinds ?? [], Json));

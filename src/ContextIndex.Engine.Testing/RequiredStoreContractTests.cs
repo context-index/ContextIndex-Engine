@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Text.Json;
@@ -745,7 +745,8 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
             // A protected key begins with nothing of its plain text: refused, never answered with a part.
             var filter = new SearchFilter([CollectionA]) { KeyPrefix = "books/" };
             await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(async () => await store.KeywordSearchAsync(query with { Filter = filter }, Ct));
-            await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(async () => await store.FindDocumentIdsAsync(CollectionA, "books/", Ct));
+            await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(
+                async () => await store.FindDocumentIdsAsync(CollectionA, "books/", cancellationToken: Ct));
             return;
         }
 
@@ -766,7 +767,7 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
             var hits = await store.KeywordSearchAsync(query with { Filter = filter }, Ct);
             Assert.Equal(keys, hits.Select(hit => hit.DocumentKey).Order(StringComparer.Ordinal));
             var vectorHits = await VectorSearchAsync(store, Vector(1), filter);
-            var ids = await store.FindDocumentIdsAsync(CollectionA, prefix, Ct);
+            var ids = await store.FindDocumentIdsAsync(CollectionA, prefix, cancellationToken: Ct);
             Assert.Equal(keys.Length, ids.Count);
             Assert.Equal(ids.Order(), vectorHits.Select(hit => hit.DocumentId).Order());
         }
@@ -776,6 +777,42 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
         Assert.Single(await VectorSearchAsync(store, Vector(1), both));
         await Assert.ThrowsAsync<EngineValidationException>(
             async () => await store.KeywordSearchAsync(query with { Filter = new SearchFilter([CollectionA]) { KeyPrefix = "" } }, Ct));
+    }
+
+    /// <summary>
+    /// With <see cref="SearchFilter.KeyPrefixRecursive"/> false, only a direct child of the prefix matches: a key with a further
+    /// <c>/</c> after the prefix (a grandchild) is excluded, whatever the store.
+    /// </summary>
+    [Fact]
+    public async Task A_non_recursive_key_prefix_matches_only_direct_children()
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store,
+            Doc("folder/1", ["apple"]),
+            Doc("folder/2", ["apple"]),
+            Doc("folder/sub/3", ["apple"]),
+            Doc("folder/sub/deeper/4", ["apple"]),
+            Doc("folder", ["apple"]));
+        await EmbedAllAsync(store);
+        if (!store.Capabilities.IsCallable(StoreFeature.KeyPrefixSearch))
+        {
+            return;
+        }
+        var query = new KeywordQuery("apple", ["apple"], new SearchFilter([CollectionA])) { Limit = 10 };
+        var filter = new SearchFilter([CollectionA]) { KeyPrefix = "folder/", KeyPrefixRecursive = false };
+        var hits = await store.KeywordSearchAsync(query with { Filter = filter }, Ct);
+        Assert.Equal(["folder/1", "folder/2"], hits.Select(hit => hit.DocumentKey).Order(StringComparer.Ordinal));
+        var vectorHits = await VectorSearchAsync(store, Vector(1), filter);
+        var ids = await store.FindDocumentIdsAsync(CollectionA, "folder/", recursive: false, Ct);
+        Assert.Equal(2, ids.Count);
+        Assert.Equal(ids.Order(), vectorHits.Select(hit => hit.DocumentId).Order());
+
+        // Recursive (the default) still finds every descendant.
+        var recursiveFilter = new SearchFilter([CollectionA]) { KeyPrefix = "folder/" };
+        var recursiveHits = await store.KeywordSearchAsync(query with { Filter = recursiveFilter }, Ct);
+        Assert.Equal(
+            ["folder/1", "folder/2", "folder/sub/3", "folder/sub/deeper/4"],
+            recursiveHits.Select(hit => hit.DocumentKey).Order(StringComparer.Ordinal));
     }
 
     [Fact]
