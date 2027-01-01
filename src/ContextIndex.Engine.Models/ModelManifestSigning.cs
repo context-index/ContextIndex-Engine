@@ -324,11 +324,20 @@ public static class ModelManifestSigner
 public static class ModelManifestVerifier
 {
     /// <summary>
+    /// The leeway for clock differences between whoever signed the manifest and whoever checks it: a manifest whose
+    /// <see cref="SignedModelManifest.CreatedAt"/> lies further in the future than this, relative to <c>now</c>, cannot be genuine.
+    /// </summary>
+    private static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(5);
+
+    /// <summary>
     /// Checks the bytes of a signed file (<see cref="ModelManifestSigner.SignAsync"/>) against <paramref name="trustedKeys"/>.
     /// </summary>
     /// <param name="signedBytes">The bytes of the signed file.</param>
     /// <param name="trustedKeys">The keys the host accepts, never read from the file itself.</param>
-    /// <param name="now">The moment to check <see cref="TrustedModelKey.SignedFrom"/> and <see cref="TrustedModelKey.SignedUntil"/> against.</param>
+    /// <param name="now">
+    /// The real moment of the check. A manifest timestamped later than this (beyond a small clock-skew allowance) is never valid,
+    /// whatever window its key was trusted for; nor is a key whose <see cref="TrustedModelKey.SignedFrom"/> still lies ahead of it.
+    /// </param>
     public static ModelManifestVerification Verify(ReadOnlySpan<byte> signedBytes, IReadOnlyList<TrustedModelKey> trustedKeys, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(trustedKeys);
@@ -349,6 +358,7 @@ public static class ModelManifestVerifier
         {
             return new ModelManifestVerification { Status = ModelManifestStatus.UnknownKey, Manifest = signed.Manifest };
         }
+        // Every entry here shares the same key (by KeyId), so any one of them verifies the signature.
         if (!trusted[0].Key.Verify(ModelManifestSigningFormat.SignedBytes(seal.Manifest), seal.Signature))
         {
             return new ModelManifestVerification { Status = ModelManifestStatus.SignatureInvalid, Manifest = signed.Manifest };
@@ -357,11 +367,21 @@ public static class ModelManifestVerifier
         {
             return new ModelManifestVerification { Status = ModelManifestStatus.KeyRevoked, Manifest = signed.Manifest };
         }
-        if (trusted.All(entry => (entry.SignedFrom is { } from && signed.CreatedAt < from) || (entry.SignedUntil is { } until && signed.CreatedAt > until)))
+        if (signed.CreatedAt > now + ClockSkew)
+        {
+            // A forged future CreatedAt must not be usable to slip inside a key's signing window.
+            return new ModelManifestVerification { Status = ModelManifestStatus.Expired, Manifest = signed.Manifest };
+        }
+        // The entry whose own window actually covers this manifest, not merely the first entry for this key: several entries can
+        // name the same key (a renamed publisher, a transferred key, overlapping windows), each with its own publisher to show.
+        var key = trusted.FirstOrDefault(entry =>
+            (entry.SignedFrom is not { } from || (signed.CreatedAt >= from && from <= now))
+            && (entry.SignedUntil is null || signed.CreatedAt <= entry.SignedUntil));
+        if (key is null)
         {
             return new ModelManifestVerification { Status = ModelManifestStatus.Expired, Manifest = signed.Manifest };
         }
-        return new ModelManifestVerification { Status = ModelManifestStatus.Valid, Publisher = trusted[0].Publisher, Manifest = signed.Manifest };
+        return new ModelManifestVerification { Status = ModelManifestStatus.Valid, Publisher = key.Publisher, Manifest = signed.Manifest };
     }
 }
 

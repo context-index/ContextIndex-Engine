@@ -19,6 +19,23 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   (a relative path, a path with a `.` segment, a different letter case on Windows or macOS) used to get a semaphore each and could both
   report the same shrink as `UpgradedFromSchemaVersion`, the exact race R11e closed for two opens of the one path string (Query Studio T2
   follow-up).
+- Chat.LlamaCpp: `LlamaCppGpus.Choose`'s `LlamaCppGpuChoice.FreeMemoryBytes` is now also kept within what is free of the computer's own
+  memory when the card is integrated, the same cap `LlamaCppChatModel`'s own load already applied: a host that calls `Choose` itself to
+  decide what to show before a load now sees the same capped number, not the card's raw, uncapped report. `GpuAdapter.FreeMemoryBytes`
+  itself is unaffected: it already reflects the driver's live value, read again at every listing (Edu Index request B3).
+- Models: `HuggingFaceClient.CreateManifestAsync` has an overload that builds the manifest of an embedding model from an ONNX weight file
+  of a Hugging Face repository (`ModelFormats.OnnxEmbedding`), pinning it the same way as the existing overload pins a chat model's GGUF
+  file; the small files beside the weights that the model also needs, such as `tokenizer.json`, have no checksum from Hugging Face
+  (it does not store small files with Git LFS), so they are read whole and hashed by the engine itself (Edu Index request B8).
+- Models: `ModelInstaller.ListModelsAsync(reportUnreadable: true, cancellationToken)` also returns `ModelListing.UnreadableIds`: the id of
+  a model whose record could not be read just now, for example while another program has it open or is writing it, instead of silently
+  leaving it out as the existing overload still does. Neither overload lists a folder with model files and no readable record at all, for
+  example one copied there by hand: `ListUnrecordedModelsAsync` already covers those, since nothing here pins their content (Edu Index
+  request B10).
+- Models: `HuggingFaceClient.CreateManifestAsync`'s id now also includes 16 hexadecimal digits of a hash of the whole repository, commit
+  and path, never cut to fit the 100-character limit: two different files of the same repository and commit whose unsafe characters
+  sanitize to the same text (for example `a!b.gguf` and `a-b.gguf`) used to collide into the same id, and so could a sanitized name long
+  enough to be cut (Edu Index request B13).
 - Models: `ModelInstallerOptions.TrustChangeJournal` (default `false`): on Windows, `OpenModelAsync` does not read a file again whose last change in
   the change journal of NTFS (USN) is still the one recorded when its checksum was last compared. Without such a number (first time seen, no NTFS,
   no journal, Linux, macOS) the content is compared as before. With `VerifyContentOnOpen = false`, a file whose USN changed is now read again even

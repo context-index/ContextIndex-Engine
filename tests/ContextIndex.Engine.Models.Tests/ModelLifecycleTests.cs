@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Models.Tests;
@@ -26,6 +26,26 @@ public sealed class ModelLifecycleTests : ModelFixture
         Assert.False(Directory.Exists(Installed));
         Assert.Empty(await installer.ListModelsAsync(Ct));
         AssertNoLeftovers();
+    }
+
+    /// <summary>
+    /// A record that cannot be read just now is named by the overload that reports it (Edu Index request B10), instead of silently being
+    /// left out as the other overload does.
+    /// </summary>
+    [Fact]
+    public async Task A_record_in_use_is_named_in_the_unreadable_ids()
+    {
+        var installer = await OpenAsync();
+        await InstallAsync(installer);
+        using (new FileStream(Path.Combine(Installed, "model.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var listing = await installer.ListModelsAsync(true, Ct);
+            Assert.Empty(listing.Models);
+            Assert.Equal([Id], listing.UnreadableIds);
+        }
+        var clean = await installer.ListModelsAsync(true, Ct);
+        Assert.Single(clean.Models);
+        Assert.Empty(clean.UnreadableIds);
     }
 
     [Fact]

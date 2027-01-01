@@ -995,7 +995,8 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
                 }
                 if (pool is not null)
                 {
-                    await HandOverAsync();
+                    // i is the last this round will ever try when it is lastToTry: every later index is already known lost and is only skipped.
+                    await HandOverAsync(isLastAttempt: i == lastToTry);
                 }
                 else if (_options.DeviceUse == EmbeddingDeviceUse.First)
                 {
@@ -1008,7 +1009,9 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             }
             if (pool is not null && devices.Count > 0)
             {
-                await HandOverAsync();
+                // Reached only when nothing joined inline above: the device here, from the main pass or from ReopenDeviatingAsync, is the only
+                // and therefore the last one this round brings in.
+                await HandOverAsync(isLastAttempt: true);
             }
             // Nothing of a load for replaced devices is shown or stored, above all not its probe vectors.
             chosen.Replaced.ThrowIfCancellationRequested();
@@ -1074,7 +1077,7 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
         }
 
         // Gives the device that was added last to the pool, which owns it from then on.
-        async ValueTask HandOverAsync()
+        async ValueTask HandOverAsync(bool isLastAttempt)
         {
             chosen.Replaced.ThrowIfCancellationRequested();
             if (pool.Joined == 0 && pool.Reference is null)
@@ -1086,7 +1089,13 @@ public sealed partial class OnnxEmbeddingProvider : IEmbeddingProvider, IEmbeddi
             var device = devices[^1];
             devices.Clear();
             pool.Tried(statuses);
-            pool.Join(Model([device], [statuses.Last(status => status.DeviceId == device.Module.DeviceId)]), reference);
+            var model = Model([device], [statuses.Last(status => status.DeviceId == device.Module.DeviceId)]);
+            if (isLastAttempt)
+            {
+                // Reports the load, if this is its first one, before Join below can let a waiter see the round as settled.
+                pool.ReportBeforeJoin(model);
+            }
+            pool.Join(model, reference);
         }
 
         // Puts a device to work. The last step for a device: nothing after it may fail.

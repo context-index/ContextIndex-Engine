@@ -139,7 +139,7 @@ public sealed record ModelStatus(string ModelId, ModelState State)
     internal bool NeedsLicence { get; init; }
 }
 
-/// <summary>A model in the models folder (<see cref="ModelInstaller.ListModelsAsync"/>).</summary>
+/// <summary>A model in the models folder (<see cref="ModelInstaller.ListModelsAsync(CancellationToken)"/>).</summary>
 /// <param name="Model">What its record says it is.</param>
 /// <param name="Folder">The folder with its files.</param>
 public sealed record InstalledModelEntry(ModelManifest Model, string Folder)
@@ -153,6 +153,14 @@ public sealed record InstalledModelEntry(ModelManifest Model, string Folder)
     /// <summary>The files lie outside of the control of the installer (<see cref="ModelInstaller.AdoptInPlaceAsync"/>); it never changes them.</summary>
     public bool IsReference { get; init; }
 }
+
+/// <summary>What <see cref="ModelInstaller.ListModelsAsync(bool, CancellationToken)"/> found.</summary>
+/// <param name="Models">As <see cref="ModelInstaller.ListModelsAsync(CancellationToken)"/>.</param>
+/// <param name="UnreadableIds">
+/// The id of a model whose record exists but could not be read just now, for example because another program has it open or is writing it
+/// right then, sorted; empty when every record could be read. It does not mean the record is damaged: ask again later.
+/// </param>
+public sealed record ModelListing(IReadOnlyList<InstalledModelEntry> Models, IReadOnlyList<string> UnreadableIds);
 
 /// <summary>A download that did not finish (<see cref="ModelInstaller.ListPartialDownloadsAsync"/>).</summary>
 /// <param name="ModelId">The model.</param>
