@@ -90,6 +90,18 @@ public sealed record ChatModelFacts
     public int? VocabularyTokens { get; init; }
 
     /// <summary>
+    /// The model was trained to reason ("think") before it answers, read from its chat template without opening it. Null: not known. Whether it
+    /// can be turned on and off says <see cref="AlwaysReasons"/>.
+    /// </summary>
+    public bool? SupportsReasoning { get; init; }
+
+    /// <summary>
+    /// A model with <see cref="SupportsReasoning"/> true that was trained to reason before every answer, such as DeepSeek-R1: there is no choice
+    /// to offer. False: its reasoning can be turned on and off, or it has none. Null: not known.
+    /// </summary>
+    public bool? AlwaysReasons { get; init; }
+
+    /// <summary>
     /// The languages the model can answer in, as language tags (BCP 47) such as <c>de</c> or <c>pt-BR</c>, each once. The application passes them to the
     /// options the model is opened with, and builds its choice of reply languages from them. Null: there is no such list, and every language is accepted.
     /// </summary>
@@ -301,9 +313,36 @@ internal sealed record InstalledModel(ModelManifest Model, bool LicenceAccepted)
     /// <summary>The identity of each file when its checksum was last compared (<see cref="FileIdentity"/>), by its path.</summary>
     public IReadOnlyDictionary<string, string>? Verified { get; init; }
 
+    /// <summary>
+    /// The number of the last change of each file in the change journal of NTFS (<see cref="ChangeJournal"/>), taken with its identity in
+    /// <see cref="Verified"/>; only files that have one. Apart from the identity, so that an earlier version still knows the files again.
+    /// </summary>
+    public IReadOnlyDictionary<string, long>? VerifiedUsns { get; init; }
+
     /// <summary>Only in the record of a referenced model: where its files lie.</summary>
     public string? Folder { get; init; }
+
+    /// <summary>What was recorded of a file when its checksum was last compared; null: nothing.</summary>
+    public FileStamp? StampOf(string path) =>
+        Verified?.GetValueOrDefault(path) is { } identity
+            ? new FileStamp(identity, VerifiedUsns is { } usns && usns.TryGetValue(path, out var usn) ? usn : null) : null;
+
+    /// <summary>The record with these stamps in place of all earlier ones.</summary>
+    public InstalledModel WithStamps(IReadOnlyDictionary<string, FileStamp> stamps)
+    {
+        var usns = stamps.Where(file => file.Value.Usn is not null).ToDictionary(file => file.Key, file => file.Value.Usn!.Value, StringComparer.Ordinal);
+        return this with
+        {
+            Verified = stamps.ToDictionary(file => file.Key, file => file.Value.Identity, StringComparer.Ordinal),
+            VerifiedUsns = usns.Count > 0 ? usns : null,
+        };
+    }
 }
+
+/// <summary>What the system says about a file at one moment: if it says the same later, the file was not changed.</summary>
+/// <param name="Identity">See <see cref="FileIdentity"/>.</param>
+/// <param name="Usn">See <see cref="ChangeJournal"/>; null: the file has none.</param>
+internal sealed record FileStamp(string Identity, long? Usn);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -314,4 +353,6 @@ internal sealed record InstalledModel(ModelManifest Model, bool LicenceAccepted)
 [JsonSerializable(typeof(ModelManifest))]
 [JsonSerializable(typeof(ModelManifest[]))]
 [JsonSerializable(typeof(InstalledModel))]
+[JsonSerializable(typeof(SignedModelManifest))]
+[JsonSerializable(typeof(ModelManifestSeal))]
 internal sealed partial class ModelJson : JsonSerializerContext;

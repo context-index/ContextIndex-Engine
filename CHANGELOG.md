@@ -10,6 +10,13 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 
 ## Unreleased
 
+- Models: `ModelInstallerOptions.TrustChangeJournal` (default `false`): on Windows, `OpenModelAsync` does not read a file again whose last change in
+  the change journal of NTFS (USN) is still the one recorded when its checksum was last compared. Without such a number (first time seen, no NTFS,
+  no journal, Linux, macOS) the content is compared as before. With `VerifyContentOnOpen = false`, a file whose USN changed is now read again even
+  when its times were set back. `model.json` has a new optional value `verifiedUsns`; earlier versions ignore it.
+- Chat.LlamaCpp: `LlamaCppModelOptions.BeforeLoad` is now also awaited before the image projector is loaded, by the first image after a load
+  of the weights; until now the projector was loaded without asking. An application that counts the calls sees one more for such a load. When it
+  throws there, only the answer with the image fails: the weights stay loaded for text, and the next image asks again.
 - Models: `ModelInstaller.VerifyAsync` reports `ModelVerification.State` (`Valid`, `Invalid` or `Unknown`): a projector file in the folder
   that nothing pins with a checksum (no manifest, no record) now gives `Unknown` instead of `Valid`, and lists the file in
   `ModelVerification.UnpinnedFiles`. A catalog model's files are always compared with the catalog's own manifest, never with a record (of
@@ -103,6 +110,33 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   the CoreML execution provider ships inside `Microsoft.ML.OnnxRuntime` itself and needs no library or native load of its own to know
   about. WebGPU stays out of the list, as documented: it is always given by the application itself, by a library path this engine never
   guesses (Edu Index request R15f).
+- Models: `ChatModelFacts.SupportsReasoning` and `.AlwaysReasons` say whether a model reasons before it answers and whether that can be
+  turned off, filled in for every built-in catalog model from its known chat template; `ChatModelInfo.AlwaysReasons` already said this of
+  an opened model, but not before. Chat.LlamaCpp: `LlamaCppReasoningFacts.Read(path)` answers the same for a GGUF file on disk, from its
+  chat template alone, without loading the native runtime or the vocabulary (Edu Index request R5).
+- Chat.LlamaCpp: `PartialGgufFacts.Read(head, length)` reads a GGUF file's architecture, context window, layers, attention heads, head
+  size, embedding length and vocabulary from its first bytes alone, such as a byte-range request before the file is downloaded; the
+  tensors, which can lie anywhere after the header, are never read. `LlamaCppArchitectures.KnownSupported` and
+  `.IsKnownSupported(architecture)` name the GGUF architectures known to load with the pinned llama.cpp build, to warn before a long
+  download of one that is not (Edu Index request R7, R3).
+- Models: `HuggingFaceClient.ReadFileHeadAsync(repository, revision, path, maxBytes)` reads the first bytes of a file with a byte-range
+  request, and the whole file's length with it; an application that also depends on `ContextIndex.Engine.Chat.LlamaCpp` passes its
+  `Head` and `Length` straight to `PartialGgufFacts.Read` for a GGUF chat model's architecture, before the file is downloaded. A server
+  that ignores the range still gives the real length, from what it sent (Edu Index request R7).
+- Models: a model manifest can now be signed and checked, the same way as a sealed index edition: `IModelSigner`/`EcdsaModelSigner`/
+  `ModelPublicKey` (a private key the engine never sees, ECDSA P-256 over SHA-256, exactly as `ContextIndex.Engine.Store.Sqlite`'s
+  edition signing), `ModelManifestSigner.SignAsync` makes the signed bytes, `ModelManifestVerifier.Verify` checks them against a trust
+  list the host keeps itself (`TrustedModelKey`, never read from the file) and reports `ModelManifestStatus` (`Valid`, `UnknownKey`,
+  `KeyRevoked`, `Expired`, `SignatureInvalid`, `ContentChanged`, `FormatMismatch`, `Unsigned`). `SignedModelManifest.Format` is the
+  version of the signed structure itself, so it can change later without breaking an older reader's check of an older file (Edu Index
+  request R12a).
+- Embeddings.Onnx: `EmbeddingModelReader` now also recognizes the prompt names `search_query` and `search_document` (nomic's own
+  convention) of a model's `config_sentence_transformers.json`, next to the Sentence Transformers names it already read; a model from that
+  family installed without an explicit `QueryPrefix`/`PassagePrefix` now gets its real prefixes instead of none (Edu Index request R11m).
+- Store.Sqlite, Store.PostgreSql: `SqliteFailuresTests` and `PostgreSqlFailuresTests` exercise `SqliteFailures.Translate` and
+  `PostgreSqlFailures.Translate` directly against a constructed `SqliteException`/`PostgresException` of a given error code, so the
+  mapping to `StoreFull` (a full disk), `StoreBusy`, `StoreDamaged` and `StoreAccessFailed` is now checked without a real full disk or a
+  real server (Edu Index request R11h).
 
 ## 0.1.0-preview.9 (2026-12-28)
 

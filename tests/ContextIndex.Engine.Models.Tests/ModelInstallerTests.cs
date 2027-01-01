@@ -3,6 +3,8 @@
 // SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using Microsoft.Win32.SafeHandles;
+
 namespace ContextIndex.Engine.Models.Tests;
 
 /// <summary>Installing from a folder: states, repair, interruption, locks, licence, disk and events.</summary>
@@ -414,6 +416,11 @@ internal sealed class TestDisk : ModelDisk
     public int FailWritesAfter { get; init; } = int.MaxValue;
 
     public Action<string, string>? BeforeMove { get; init; }
+
+    /// <summary>The number of the last change of every file in the change journal; null: there is none.</summary>
+    public long? Usn { get; set; }
+
+    public override long? GetUsn(SafeFileHandle file) => Usn;
 
     public override long? GetFreeBytes(string folder) => FreeBytes;
 

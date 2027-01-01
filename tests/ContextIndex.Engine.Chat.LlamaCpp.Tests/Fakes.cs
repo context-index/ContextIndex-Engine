@@ -182,7 +182,7 @@ internal sealed class FakeBackend : ILlamaBackend
 
     private sealed class Weights(FakeBackend backend, LlamaTarget target, int gpuLayers) : ILlamaWeights, ILlamaVisionWeights
     {
-        private bool _projector;
+        private volatile bool _projector;
 
         public int GpuLayers => gpuLayers;
 
@@ -190,20 +190,25 @@ internal sealed class FakeBackend : ILlamaBackend
 
         public long? GpuMemoryBytes => gpuLayers > 0 ? gpuLayers * 100L : null;
 
+        public bool HasProjector => _projector;
+
+        public void LoadProjector(CancellationToken cancellationToken)
+        {
+            Assert.False(_projector);
+            Interlocked.Increment(ref backend._projectorLoads);
+            backend.OnProjectorLoad();
+            _projector = true;
+            Interlocked.Increment(ref backend._liveProjectors);
+        }
+
         public ILlamaImagePrompt Prepare(string prompt, IReadOnlyList<ChatImage> images, CancellationToken cancellationToken)
         {
-            lock (this)
-            {
-                if (!_projector)
-                {
-                    Interlocked.Increment(ref backend._projectorLoads);
-                    backend.OnProjectorLoad();
-                    _projector = true;
-                    Interlocked.Increment(ref backend._liveProjectors);
-                }
-            }
+            Assert.True(_projector);
             backend.OnPrepare(images);
-            backend.PreparedImages.Add(images);
+            lock (backend.PreparedImages)
+            {
+                backend.PreparedImages.Add(images);
+            }
             var words = prompt.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length + 1;
             return new ImagePromptOf(prompt, words + (images.Count * backend.TokensPerImage));
         }
@@ -226,7 +231,10 @@ internal sealed class FakeBackend : ILlamaBackend
                 throw;
             }
             backend.OnStartOn(target);
-            backend.Prompts.Add(prompt);
+            lock (backend.Prompts)
+            {
+                backend.Prompts.Add(prompt);
+            }
             backend.Settings = settings;
             return new Generation(backend, target, backend.Rounds.Count > 0 ? backend.Rounds.Dequeue() : backend.Answer);
         }
