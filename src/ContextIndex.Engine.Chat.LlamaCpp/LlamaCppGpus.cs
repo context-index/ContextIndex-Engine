@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
@@ -32,7 +32,10 @@ internal sealed record LlamaDevice(string Name, string Description, LlamaDeviceK
 /// <param name="DeviceName">
 /// The name of its device in llama.cpp (<c>Vulkan0</c>), for work the application runs itself. It stands for the current place: never store it.
 /// </param>
-/// <param name="FreeMemoryBytes">What of its memory was free, as <see cref="GpuAdapter.FreeMemoryBytes"/>; null: not known.</param>
+/// <param name="FreeMemoryBytes">
+/// What of its memory was free, as <see cref="GpuAdapter.FreeMemoryBytes"/>, already kept within what is free of the computer's own memory
+/// when the card is integrated (<see cref="LlamaCppGpus.UsableFreeMemory"/>); null: not known.
+/// </param>
 public sealed record LlamaCppGpuChoice(GpuAdapter Gpu, string DeviceName, long? FreeMemoryBytes);
 
 /// <summary>The graphics processors llama.cpp can use on this machine.</summary>
@@ -125,8 +128,17 @@ public static class LlamaCppGpus
         var taken = GpuChoice.BestFirst(found.Select(gpu => gpu.Adapter))
             .FirstOrDefault(gpu => ChatMemoryRules.MemoryOf(gpu) >= estimatedBytes && guard?.IsAborted(gpu.Id) != true);
         return taken is null ? null
-            : new LlamaCppGpuChoice(taken, devices[found.First(gpu => gpu.Adapter.Id == taken.Id).Index].Name, taken.FreeMemoryBytes);
+            : new LlamaCppGpuChoice(
+                taken, devices[found.First(gpu => gpu.Adapter.Id == taken.Id).Index].Name,
+                taken.FreeMemoryBytes is { } free ? UsableFreeMemory(taken, free) : null);
     }
+
+    /// <summary>
+    /// What a graphics processor reports as free, kept within what is free of the computer's own memory now when the card is integrated: it has
+    /// no memory of its own and a driver that reports its whole shared memory as free does not know what the rest of the computer is using.
+    /// </summary>
+    internal static long UsableFreeMemory(GpuAdapter gpu, long reported) =>
+        gpu.Kind == GpuKind.Integrated && SystemMemory.FreeBytes() is { } systemFree ? Math.Min(reported, systemFree) : reported;
 
     /// <summary>
     /// The name llama.cpp and LLamaSharp give the device of a card now (<c>Vulkan0</c>), for work the application runs itself; null: the card is

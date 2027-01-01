@@ -239,47 +239,65 @@ public sealed partial class ModelInstaller : IEmbeddingModelSource
     /// <summary>
     /// The models in the folder that have a readable record, sorted by id; also those of other applications and those that are not in the
     /// catalog. It reads no model file: <see cref="GetStatusAsync"/> says whether one can be used. A model whose record cannot be read now
-    /// (no access, or in use) is left out.
+    /// (no access, or in use) is left out without being named: <see cref="ListModelsAsync(bool, CancellationToken)"/> also names it.
     /// </summary>
-    public ValueTask<IReadOnlyList<InstalledModelEntry>> ListModelsAsync(CancellationToken cancellationToken = default) =>
-        GuardAsync<IReadOnlyList<InstalledModelEntry>>(
-            async () =>
+    public ValueTask<IReadOnlyList<InstalledModelEntry>> ListModelsAsync(CancellationToken cancellationToken) =>
+        GuardAsync<IReadOnlyList<InstalledModelEntry>>(async () => (await ScanModelsAsync(cancellationToken)).Models, requiredBytes: 0);
+
+    /// <summary>
+    /// As <see cref="ListModelsAsync(CancellationToken)"/>, and also <see cref="ModelListing.UnreadableIds"/>: the id of a model whose record
+    /// could not be read just now, for example because another program has it open or is writing it right then, instead of silently leaving
+    /// it out as the other overload does. Neither overload has a folder with model files and no readable record at all, for example one
+    /// copied there by hand: <see cref="ListUnrecordedModelsAsync"/> is for those, since nothing here pins their content.
+    /// </summary>
+    /// <param name="reportUnreadable">Only to choose this overload: always true.</param>
+    /// <param name="cancellationToken">Cancels the scan.</param>
+    public ValueTask<ModelListing> ListModelsAsync(bool reportUnreadable, CancellationToken cancellationToken = default)
+    {
+        _ = reportUnreadable;
+        return GuardAsync(() => ScanModelsAsync(cancellationToken), requiredBytes: 0);
+    }
+
+    private async ValueTask<ModelListing> ScanModelsAsync(CancellationToken cancellationToken)
+    {
+        var found = new List<InstalledModelEntry>();
+        var unreadable = new List<string>();
+        foreach (var id in ModelIdsIn(_root))
+        {
+            try
             {
-                var found = new List<InstalledModelEntry>();
-                foreach (var id in ModelIdsIn(_root))
+                using var use = await UseAsync(id, cancellationToken);
+                if (await ReadRecordAsync(id, cancellationToken) is { } record)
                 {
-                    try
-                    {
-                        using var use = await UseAsync(id, cancellationToken);
-                        if (await ReadRecordAsync(id, cancellationToken) is { } record)
-                        {
-                            found.Add(new InstalledModelEntry(record.Model, FolderOf(id)) { InstalledBy = record.InstalledBy, Adopted = record.Found });
-                        }
-                    }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                    {
-                        // Not readable now, for example while another program writes it: the other models are still listed.
-                    }
+                    found.Add(new InstalledModelEntry(record.Model, FolderOf(id)) { InstalledBy = record.InstalledBy, Adopted = record.Found });
                 }
-                var installed = found.Select(entry => entry.Model.Id).ToHashSet(StringComparer.Ordinal);
-                foreach (var id in ReferencedIds().Where(id => !installed.Contains(id)))
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Not readable now, for example while another program writes it: the other models are still listed, and this one is named.
+                unreadable.Add(id);
+            }
+        }
+        var installed = found.Select(entry => entry.Model.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in ReferencedIds().Where(id => !installed.Contains(id)))
+        {
+            try
+            {
+                if (await ReadReferenceAsync(id, cancellationToken) is { Folder: { } folder } reference && Directory.Exists(folder))
                 {
-                    try
-                    {
-                        if (await ReadReferenceAsync(id, cancellationToken) is { Folder: { } folder } reference && Directory.Exists(folder))
-                        {
-                            found.Add(new InstalledModelEntry(reference.Model, folder) { InstalledBy = reference.InstalledBy, Adopted = true, IsReference = true });
-                        }
-                    }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                    {
-                        // As above.
-                    }
+                    found.Add(new InstalledModelEntry(reference.Model, folder) { InstalledBy = reference.InstalledBy, Adopted = true, IsReference = true });
                 }
-                found.Sort((first, second) => string.CompareOrdinal(first.Model.Id, second.Model.Id));
-                return found;
-            },
-            requiredBytes: 0);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // As above.
+                unreadable.Add(id);
+            }
+        }
+        found.Sort((first, second) => string.CompareOrdinal(first.Model.Id, second.Model.Id));
+        unreadable.Sort(StringComparer.Ordinal);
+        return new ModelListing(found, unreadable);
+    }
 
     /// <summary>
     /// Deletes an installed model and its partial download. The folder disappears in one step. Files this application did not install,

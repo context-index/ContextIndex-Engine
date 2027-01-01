@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Security.Cryptography;
@@ -12,7 +12,8 @@ public sealed partial class ModelInstaller
 {
     /// <summary>
     /// The folders in the models folder that have model files (GGUF or ONNX) and no readable record, for example copied there by hand, sorted
-    /// by name; also folders whose names are not ids. <see cref="ListModelsAsync"/> does not have them: nothing pins their content.
+    /// by name; also folders whose names are not ids. <see cref="ListModelsAsync(CancellationToken)"/> does not have them: nothing pins their
+    /// content.
     /// <see cref="InstallAsync"/> or <see cref="AdoptInPlaceAsync"/> takes one over. It reads no more than the first bytes of a file.
     /// A folder that cannot be read, or whose record cannot, is left out.
     /// </summary>
