@@ -100,6 +100,17 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   tensors, which can lie anywhere after the header, are never read. `LlamaCppArchitectures.KnownSupported` and
   `.IsKnownSupported(architecture)` name the GGUF architectures known to load with the pinned llama.cpp build, to warn before a long
   download of one that is not (Edu Index request R7, R3).
+- Models: `HuggingFaceClient.ReadFileHeadAsync(repository, revision, path, maxBytes)` reads the first bytes of a file with a byte-range
+  request, and the whole file's length with it; an application that also depends on `ContextIndex.Engine.Chat.LlamaCpp` passes its
+  `Head` and `Length` straight to `PartialGgufFacts.Read` for a GGUF chat model's architecture, before the file is downloaded. A server
+  that ignores the range still gives the real length, from what it sent (Edu Index request R7).
+- Models: a model manifest can now be signed and checked, the same way as a sealed index edition: `IModelSigner`/`EcdsaModelSigner`/
+  `ModelPublicKey` (a private key the engine never sees, ECDSA P-256 over SHA-256, exactly as `ContextIndex.Engine.Store.Sqlite`'s
+  edition signing), `ModelManifestSigner.SignAsync` makes the signed bytes, `ModelManifestVerifier.Verify` checks them against a trust
+  list the host keeps itself (`TrustedModelKey`, never read from the file) and reports `ModelManifestStatus` (`Valid`, `UnknownKey`,
+  `KeyRevoked`, `Expired`, `SignatureInvalid`, `ContentChanged`, `FormatMismatch`, `Unsigned`). `SignedModelManifest.Format` is the
+  version of the signed structure itself, so it can change later without breaking an older reader's check of an older file (Edu Index
+  request R12a).
 - Embeddings.Onnx: `EmbeddingModelReader` now also recognizes the prompt names `search_query` and `search_document` (nomic's own
   convention) of a model's `config_sentence_transformers.json`, next to the Sentence Transformers names it already read; a model from that
   family installed without an explicit `QueryPrefix`/`PassagePrefix` now gets its real prefixes instead of none (Edu Index request R11m).

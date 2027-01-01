@@ -326,4 +326,6 @@ internal sealed record InstalledModel(ModelManifest Model, bool LicenceAccepted)
 [JsonSerializable(typeof(ModelManifest))]
 [JsonSerializable(typeof(ModelManifest[]))]
 [JsonSerializable(typeof(InstalledModel))]
+[JsonSerializable(typeof(SignedModelManifest))]
+[JsonSerializable(typeof(ModelManifestSeal))]
 internal sealed partial class ModelJson : JsonSerializerContext;
