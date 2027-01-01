@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
@@ -60,6 +60,13 @@ public sealed record SearchQuery(string Text, IReadOnlyList<string> CollectionId
     /// <see cref="Storage.StoreFeature.KeyPrefixSearch"/> (protected document keys) the search throws <see cref="StoreFeatureNotSupportedException"/>.
     /// </summary>
     public string? KeyPrefix { get; init; }
+
+    /// <summary>
+    /// With <see cref="KeyPrefix"/>: true (default) matches every key that begins with it, at any depth. False matches only a key whose
+    /// remainder after the prefix has no further <c>/</c> (a direct child, not a grandchild); ignored when <see cref="KeyPrefix"/> is
+    /// null.
+    /// </summary>
+    public bool KeyPrefixRecursive { get; init; } = true;
 
     /// <summary>The language of <see cref="Text"/>, when the host knows it; passed to the store's keyword search.</summary>
     public string? TextLanguage { get; init; }

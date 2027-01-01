@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
@@ -87,14 +87,16 @@ public sealed class GpuFallbackTests
     {
         _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
         var required = _backend.Memory.BytesFor(25);
-        // The card reports plenty of its own, but the computer itself has less free than the estimate needs.
+        // The card reports plenty of its own, but the computer itself has less free than the estimate needs: not enough anywhere, so
+        // falling back to the processor does not help either.
         _backend.Gpus = [.. _backend.Gpus.Select(gpu => gpu.Id == Inside ? gpu with { FreeMemoryBytes = required + (1 << 20) } : gpu)];
         try
         {
             SystemMemory.Override = required - 1;
             await using var model = await _backend.OpenAsync(OnGpu with { GpuId = Inside, GpuFallback = LlamaCppGpuFallback.Processor });
-            await model.AskAsync();
-            Assert.Equal(["cpu"], _backend.Targets);
+            var failure = await Assert.ThrowsAsync<ChatFailureException>(() => model.AskAsync());
+            Assert.Equal(EngineMessageCodes.ChatModelOutOfMemory, failure.ErrorCode);
+            Assert.Empty(_backend.Targets);
         }
         finally
         {
@@ -114,6 +116,45 @@ public sealed class GpuFallbackTests
             await using var model = await _backend.OpenAsync(OnGpu with { GpuId = Inside });
             await model.AskAsync();
             Assert.Equal([Inside], _backend.Targets);
+        }
+        finally
+        {
+            SystemMemory.Override = null;
+        }
+    }
+
+    [Fact]
+    public async Task A_computer_without_the_free_memory_for_the_whole_model_fails_before_the_native_load()
+    {
+        _backend.Gpus = [];
+        _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
+        var required = _backend.Memory.BytesFor(_backend.Memory.Layers);
+        try
+        {
+            SystemMemory.Override = required - 1;
+            await using var model = await _backend.OpenAsync(Model.Options);
+            var failure = await Assert.ThrowsAsync<ChatFailureException>(() => model.AskAsync());
+            Assert.Equal(EngineMessageCodes.ChatModelOutOfMemory, failure.ErrorCode);
+            Assert.Empty(_backend.Targets);
+        }
+        finally
+        {
+            SystemMemory.Override = null;
+        }
+    }
+
+    [Fact]
+    public async Task A_computer_with_enough_free_memory_for_the_whole_model_loads_it()
+    {
+        _backend.Gpus = [];
+        _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
+        var required = _backend.Memory.BytesFor(_backend.Memory.Layers);
+        try
+        {
+            SystemMemory.Override = required + (1 << 20);
+            await using var model = await _backend.OpenAsync(Model.Options);
+            await model.AskAsync();
+            Assert.Equal(["cpu"], _backend.Targets);
         }
         finally
         {

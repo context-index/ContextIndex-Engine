@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
@@ -326,16 +326,17 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     /// <summary>
     /// The ids of the documents of a collection whose key begins with <paramref name="keyPrefix"/> (<see cref="SearchFilter.KeyPrefix"/>),
-    /// in ascending order. The engine narrows its in-memory vector ranking with them.
+    /// in ascending order. With <paramref name="recursive"/> false (<see cref="SearchFilter.KeyPrefixRecursive"/>), only documents whose
+    /// key has no further <c>/</c> after the prefix. The engine narrows its in-memory vector ranking with them.
     /// </summary>
     public ValueTask<IReadOnlyList<long>> FindDocumentIdsAsync(
-        string collectionId, string keyPrefix, CancellationToken cancellationToken = default)
+        string collectionId, string keyPrefix, bool recursive = true, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
         DocumentKey.ThrowIfInvalid(keyPrefix);
         EnsureCallable(StoreFeature.KeyPrefixSearch);
         EnsureOpen(cancellationToken);
-        return Guard(() => FindDocumentIdsCoreAsync(collectionId, keyPrefix, cancellationToken));
+        return Guard(() => FindDocumentIdsCoreAsync(collectionId, keyPrefix, recursive, cancellationToken));
     }
 
     /// <summary>The chunks with the given ids that exist, in the order of <paramref name="chunkIds"/>.</summary>
@@ -965,7 +966,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// </summary>
     [StoreFeatureMember(StoreFeature.KeyPrefixSearch)]
     protected internal virtual async ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
-        string collectionId, string keyPrefix, CancellationToken cancellationToken)
+        string collectionId, string keyPrefix, bool recursive, CancellationToken cancellationToken)
     {
         var ids = new List<long>();
         long? cursor = null;
@@ -973,7 +974,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         {
             var page = await ListDocumentsCoreAsync(
                 new DocumentListQuery(collectionId) { AfterId = cursor, Limit = MaxListLimit }, cancellationToken);
-            ids.AddRange(page.Items.Where(document => document.Key.StartsWith(keyPrefix, StringComparison.Ordinal)).Select(document => document.Id));
+            ids.AddRange(page.Items.Where(document => DocumentKey.MatchesPrefix(document.Key, keyPrefix, recursive)).Select(document => document.Id));
             cursor = page.NextCursor;
         }
         while (cursor is not null);

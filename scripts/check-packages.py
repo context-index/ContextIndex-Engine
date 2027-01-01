@@ -1,6 +1,6 @@
-# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 # Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 """Checks the packed NuGet packages after make-sbom.py:
 - the expected files and metadata are there and nothing else is;
@@ -65,6 +65,7 @@ def content_problems(package, repository=engine.REPOSITORY):
     names = {name for name in package.files if not PLUMBING.fullmatch(name)}
     meta = package.id in engine.META_PACKAGES
     sdk = package.id in engine.SDK_PACKAGES
+    store_doc = package.id in engine.STORE_DOC_PACKAGES
     library = re.compile(r"lib/net\d+\.0/" + re.escape(package.id) + r"\.(dll|xml)")
     libraries = {name for name in names if library.fullmatch(name)}
     # A meta-package has the empty marker lib/<framework>/_._ instead of an assembly.
@@ -74,7 +75,8 @@ def content_problems(package, repository=engine.REPOSITORY):
     for name in sorted(REQUIRED - names):
         errors.append(f"{file}: {name} is missing")
     sdk_files = engine.SDK_FILES if sdk else set()
-    for name in sorted(names - REQUIRED - libraries - markers - natives - sdk_files - {package.id + ".nuspec", engine.SBOM_PATH, engine.text_of(package.metadata, "icon")}):
+    store_doc_files = engine.STORE_DOC_FILES if store_doc else set()
+    for name in sorted(names - REQUIRED - libraries - markers - natives - sdk_files - store_doc_files - {package.id + ".nuspec", engine.SBOM_PATH, engine.text_of(package.metadata, "icon")}):
         errors.append(f"{file}: unexpected file {name}")
     frameworks = {name.split("/")[1] for name in libraries}
     if meta:

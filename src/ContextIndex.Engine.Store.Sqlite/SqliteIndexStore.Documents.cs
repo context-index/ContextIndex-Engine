@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
@@ -324,11 +324,12 @@ public sealed partial class SqliteIndexStore
 
     /// <inheritdoc/>
     protected override async ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
-        string collectionId, string keyPrefix, CancellationToken cancellationToken)
+        string collectionId, string keyPrefix, bool recursive, CancellationToken cancellationToken)
     {
         await using var lease = await OpenReadAsync(cancellationToken);
         await using var command = Command(lease.Connection,
-            "SELECT id FROM documents WHERE collection_id = @collection AND substr(doc_key, 1, length(@keyPrefix)) = @keyPrefix ORDER BY id;");
+            "SELECT id FROM documents WHERE collection_id = @collection AND substr(doc_key, 1, length(@keyPrefix)) = @keyPrefix" +
+            (recursive ? "" : " AND instr(substr(doc_key, length(@keyPrefix) + 1), '/') = 0") + " ORDER BY id;");
         command.Parameters.AddWithValue("@collection", collectionId);
         command.Parameters.AddWithValue("@keyPrefix", keyPrefix);
         var ids = new List<long>();
@@ -381,6 +382,10 @@ public sealed partial class SqliteIndexStore
         {
             // Not LIKE or GLOB: the prefix is text, not a pattern, and it is case-sensitive.
             sql.Append(" AND substr(d.doc_key, 1, length(@keyPrefix)) = @keyPrefix");
+            if (!query.Filter.KeyPrefixRecursive)
+            {
+                sql.Append(" AND instr(substr(d.doc_key, length(@keyPrefix) + 1), '/') = 0");
+            }
             command.Parameters.AddWithValue("@keyPrefix", keyPrefix);
         }
         if (query.Filter.Languages is { } languages)

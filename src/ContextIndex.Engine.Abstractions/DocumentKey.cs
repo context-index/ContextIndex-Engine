@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine;
@@ -44,6 +44,15 @@ public static class DocumentKey
             throw new EngineValidationException(message);
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="key"/> begins with <paramref name="prefix"/> (<see cref="SearchFilter.KeyPrefix"/>); with
+    /// <paramref name="recursive"/> false (<see cref="SearchFilter.KeyPrefixRecursive"/>), only when the remainder after the prefix has
+    /// no further <c>/</c> (a direct child, not a grandchild).
+    /// </summary>
+    public static bool MatchesPrefix(string key, string prefix, bool recursive = true) =>
+        key.StartsWith(prefix, StringComparison.Ordinal)
+        && (recursive || !key.AsSpan(prefix.Length).Contains('/'));
 }
 
 /// <summary>
