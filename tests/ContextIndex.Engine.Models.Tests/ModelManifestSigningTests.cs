@@ -91,10 +91,17 @@ public sealed class ModelManifestSigningTests
         using var key = Key();
         var signer = new EcdsaModelSigner(key);
         var bytes = await ModelManifestSigner.SignAsync(Manifest(), new ModelSigningOptions("Acme", signer), Ct);
-        // Flipping a byte deep enough in the file lands in the base64 of the signature, not its structure.
-        bytes[^10] ^= 1;
+        // Flip a bit inside the raw signature bytes themselves, then re-seal: this always lands in the signature
+        // and always re-encodes to valid base64, whatever the manifest's serialized length happens to be. A fixed
+        // negative offset from the end of the file was flaky: it sometimes flipped a base64 character whose
+        // bit-flipped counterpart falls outside the base64 alphabet, which breaks JSON decoding of the signature
+        // field itself and reports Unsigned instead of SignatureInvalid.
+        var seal = ModelManifestSigningFormat.ReadSeal(bytes)!;
+        var tamperedSignature = (byte[])seal.Signature.Clone();
+        tamperedSignature[0] ^= 1;
+        var tampered = ModelManifestSigningFormat.WriteSeal(seal with { Signature = tamperedSignature });
 
-        var verification = ModelManifestVerifier.Verify(bytes, [new TrustedModelKey(signer.PublicKey, "Acme")], DateTimeOffset.UtcNow);
+        var verification = ModelManifestVerifier.Verify(tampered, [new TrustedModelKey(signer.PublicKey, "Acme")], DateTimeOffset.UtcNow);
 
         Assert.Equal(ModelManifestStatus.SignatureInvalid, verification.Status);
     }
