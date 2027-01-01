@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Runtime.CompilerServices;
@@ -396,6 +396,26 @@ public abstract class FactStoreContractTests<TFactory> : StoreTestBase<TFactory>
 
     // ---------------------------------------------------------------- queries
 
+    /// <summary>With <see cref="SearchFilter.KeyPrefixRecursive"/> false, facts of a grandchild document are excluded.</summary>
+    [Fact]
+    public async Task A_non_recursive_key_prefix_excludes_facts_of_grandchild_documents()
+    {
+        if (await OpenFactStoreAsync() is not { } store)
+        {
+            return;
+        }
+        var direct = Doc("folder/1", "text");
+        var nested = Doc("folder/sub/2", "text");
+        await WriteAsync(store, direct, nested);
+        await store.ReplaceFactSetsAsync(CollectionA, [Write(direct, Set(Reader, "1", "direct")), Write(nested, Set(Reader, "1", "nested"))], Ct);
+
+        var recursive = new SearchFilter([CollectionA]) { KeyPrefix = "folder/" };
+        Assert.Equal(["direct", "nested"], await KeysAsync(store, recursive));
+
+        var nonRecursive = recursive with { KeyPrefixRecursive = false };
+        Assert.Equal(["direct"], await KeysAsync(store, nonRecursive));
+    }
+
     [Fact]
     public async Task Every_condition_alone_and_in_pairs_returns_what_a_filter_in_memory_returns()
     {
@@ -772,7 +792,7 @@ public abstract class FactStoreContractTests<TFactory> : StoreTestBase<TFactory>
         var asked = query.Name?.ToLowerInvariant();
         var matches = query.Filter.CollectionIds.Contains(stored.CollectionId)
             && In(query.Filter.SourceIds, stored.SourceId)
-            && (query.Filter.KeyPrefix is null || stored.DocumentKey.StartsWith(query.Filter.KeyPrefix, StringComparison.Ordinal))
+            && (query.Filter.KeyPrefix is null || DocumentKey.MatchesPrefix(stored.DocumentKey, query.Filter.KeyPrefix, query.Filter.KeyPrefixRecursive))
             && In(query.Filter.Kinds, document.Kind)
             && (query.Filter.Languages is null || (document.Language is { } language && query.Filter.Languages.Contains(language)))
             && In(query.Kinds, fact.Kind)

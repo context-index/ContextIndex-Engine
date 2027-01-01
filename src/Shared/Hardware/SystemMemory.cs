@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Runtime.InteropServices;
@@ -14,8 +14,13 @@ namespace ContextIndex.Engine.Hardware;
 /// </summary>
 internal static partial class SystemMemory
 {
-    /// <summary>For tests, instead of asking the operating system; null, the default: ask it.</summary>
-    internal static long? Override { private get; set; }
+    /// <summary>For tests, instead of asking the operating system; null, the default: ask it. Backed by an <see cref="AsyncLocal{T}"/>, not a
+    /// plain field, so that a test that sets this is never seen by another test's call chain running at the same time (xUnit runs test
+    /// classes in parallel by default): each async call chain gets its own copy, and a child chain's change never reaches its parent or a
+    /// sibling.</summary>
+    private static readonly AsyncLocal<long?> OverrideValue = new();
+
+    internal static long? Override { private get => OverrideValue.Value; set => OverrideValue.Value = value; }
 
     /// <summary>What is free of the memory of the computer now, in bytes; null: not known, or another operating system.</summary>
     public static long? FreeBytes() => Override ??

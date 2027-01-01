@@ -1,6 +1,6 @@
-# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 # Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 """Reads the packed NuGet packages and everything they bring to an application: the dependencies with their licences and the native files.
 Used by make-sbom.py, make-natives.py and check-packages.py. Works offline: the versions come from the restore results of the projects
@@ -27,6 +27,9 @@ META_PACKAGES = ("ContextIndex.Engine.Starter",)
 # Their files are the SDK files and the one file of the repository they pack (build/ContextIndex.Engine.Natives.props).
 SDK_PACKAGES = ("ContextIndex.Engine.Natives.Sdk",)
 SDK_FILES = {"Sdk/Sdk.props", "Sdk/Sdk.targets", "Sdk/ContextIndex.Engine.Natives.props"}
+# The store packages also carry the store-upgrade cost document, so an application can read it without the repository.
+STORE_DOC_PACKAGES = ("ContextIndex.Engine.Store.Sqlite", "ContextIndex.Engine.Store.PostgreSql")
+STORE_DOC_FILES = {"docs/STORE-MIGRATION-POLICY.md"}
 
 
 class PackageError(Exception):

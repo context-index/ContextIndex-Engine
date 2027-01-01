@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine;
@@ -104,7 +104,7 @@ public abstract class OptionalStoreContractTests<TFactory> : StoreTestBase<TFact
             [StoreFeature.VectorRead] = async () => await store.GetVectorsAsync(CollectionA, Model, [1], Ct),
             [StoreFeature.InstanceId] = async () => await store.RenewInstanceIdAsync(Ct),
             [StoreFeature.Facts] = async () => await store.FindFactsAsync(new Facts.FactQuery(new SearchFilter([CollectionA])), Ct),
-            [StoreFeature.KeyPrefixSearch] = async () => await store.FindDocumentIdsAsync(CollectionA, "a", Ct),
+            [StoreFeature.KeyPrefixSearch] = async () => await store.FindDocumentIdsAsync(CollectionA, "a", cancellationToken: Ct),
             [StoreFeature.CollectionList] = async () => await store.ListCollectionsAsync(Ct),
             [StoreFeature.CollectionEmbeddingPrune] = async () => await store.PruneModelEmbeddingsAsync(CollectionA, Model, Ct),
         };
