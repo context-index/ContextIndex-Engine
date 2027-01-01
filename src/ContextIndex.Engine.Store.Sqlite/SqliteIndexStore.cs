@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Collections.Concurrent;
@@ -64,6 +64,9 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     /// <summary>For tests: runs when an open has converted an older file and not yet committed it.</summary>
     internal Func<Task>? BeforeUpgradeCommit { get; init; }
+
+    /// <summary>For tests: runs after a shrink (conversion or schema upgrade) is committed and before the recovery <c>VACUUM</c> that follows it.</summary>
+    internal Func<Task>? BeforeShrinkVacuum { get; init; }
 
     // ---------------------------------------------------------------- lifecycle
 
@@ -137,10 +140,13 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
         }
         await PrepareKeywordIndexAsync(connection, mode, policy, cancellationToken);
         // A sealed edition is never written; its signature covers the layout it has.
-        if (mode == StoreOpenMode.ReadWrite && _mayUpgrade && !_sealed
-            && await SqliteSchema.TryCompactAsync(connection, BeforeUpgradeCommit, cancellationToken))
+        if (mode == StoreOpenMode.ReadWrite && _mayUpgrade && !_sealed)
         {
-            upgradedFrom ??= SchemaVersion;
+            var compacted = await SqliteSchema.TryCompactAsync(connection, BeforeUpgradeCommit, BeforeShrinkVacuum, cancellationToken);
+            if (compacted is not null)
+            {
+                upgradedFrom ??= (int)compacted;
+            }
         }
         if (mode == StoreOpenMode.ReadWrite)
         {

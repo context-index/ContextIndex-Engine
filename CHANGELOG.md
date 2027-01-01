@@ -1,6 +1,6 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Changelog
 
@@ -91,6 +91,12 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   removed; `purgeVersions: true` deletes that counter too, together with any version it still names (a rebuild in progress, a kept
   previous version, anything a confirm or revert did not yet clean up), for a collection id being retired for good. A store cannot do
   this safely on its own, so `IndexStoreBase.DeleteCollectionAsync` has no such option.
+- Fixed (`ContextIndex.Engine.Store.Sqlite`): a process killed, or cancelled, between the commit of a shrink (the layout compaction of
+  `SqliteSchema.TryCompactAsync`, and the schema upgrade of `ConvertVersion1Async`) and the separate `VACUUM` that reclaims its freed pages
+  left the file converted but still bloated, with `StoreInfo.UpgradedFromSchemaVersion` staying null on the next open and no `VACUUM` ever
+  running again: the freed pages stayed unreclaimed forever. The conversion now marks, inside the same transaction it commits, that a
+  `VACUUM` is still owed; the next writable open finds that marker, finishes the `VACUUM` and still reports the upgrade, instead of
+  silently giving up (Edu Index request R11e).
 
 ## 0.1.0-preview.9 (2026-12-28)
 
