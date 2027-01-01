@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Collections.Concurrent;
@@ -171,7 +171,7 @@ internal static partial class SqliteSchema
         }
         if (await CanConvertAsync(connection, transaction, found))
         {
-            await ConvertVersion1Async(connection, transaction, cancellationToken);
+            await ConvertVersion1Async(connection, transaction, found, cancellationToken);
             await WriteVersionAsync(connection, transaction);
             if (beforeUpgradeCommit is not null)
             {

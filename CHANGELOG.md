@@ -98,6 +98,18 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   removed; `purgeVersions: true` deletes that counter too, together with any version it still names (a rebuild in progress, a kept
   previous version, anything a confirm or revert did not yet clean up), for a collection id being retired for good. A store cannot do
   this safely on its own, so `IndexStoreBase.DeleteCollectionAsync` has no such option.
+- Fixed (`ContextIndex.Engine.Store.Sqlite`): a process killed, or cancelled, between the commit of a shrink (the layout compaction of
+  `SqliteSchema.TryCompactAsync`, and the schema upgrade of `ConvertVersion1Async`) and the separate `VACUUM` that reclaims its freed pages
+  left the file converted but still bloated, with `StoreInfo.UpgradedFromSchemaVersion` staying null on the next open and no `VACUUM` ever
+  running again: the freed pages stayed unreclaimed forever. The conversion now marks, inside the same transaction it commits, that a
+  `VACUUM` is still owed; the next writable open finds that marker, finishes the `VACUUM` and still reports the upgrade, instead of
+  silently giving up (Edu Index request R11e).
+- `ContextIndex.Engine.Natives.Sdk`'s own README, packed into the NuGet package, now fills in its example's version at pack time instead
+  of a literal text that is forgotten at every release (Edu Index request R11g).
+- `ExecutionProviders.ListComputeDevices()` tags a macOS graphics processor found through Metal with `ComputeBackends.CoreMl` too, since
+  the CoreML execution provider ships inside `Microsoft.ML.OnnxRuntime` itself and needs no library or native load of its own to know
+  about. WebGPU stays out of the list, as documented: it is always given by the application itself, by a library path this engine never
+  guesses (Edu Index request R15f).
 - Models: `ChatModelFacts.SupportsReasoning` and `.AlwaysReasons` say whether a model reasons before it answers and whether that can be
   turned off, filled in for every built-in catalog model from its known chat template; `ChatModelInfo.AlwaysReasons` already said this of
   an opened model, but not before. Chat.LlamaCpp: `LlamaCppReasoningFacts.Read(path)` answers the same for a GGUF file on disk, from its

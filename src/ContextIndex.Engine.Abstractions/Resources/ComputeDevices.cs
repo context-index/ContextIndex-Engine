@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Resources;
@@ -22,6 +22,9 @@ public static class ComputeBackends
 
     /// <summary>Metal, on macOS.</summary>
     public const string Metal = "metal";
+
+    /// <summary>CoreML, on macOS: the same GPU as <see cref="Metal"/>, through ONNX Runtime's own CoreML execution provider.</summary>
+    public const string CoreMl = "coreml";
 }
 
 /// <summary>
