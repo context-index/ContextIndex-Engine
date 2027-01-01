@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Numerics.Tensors;
@@ -40,19 +40,24 @@ internal static class PoolingMath
     }
 
     /// <summary>
-    /// Keeps the first <paramref name="dimensions"/> values and normalises them. Null when the result has no direction (all zero) or
-    /// contains a value that is not finite.
+    /// Keeps the first <paramref name="dimensions"/> values and normalises them. Null when the result contains a value that is not finite, or,
+    /// without <paramref name="allowZero"/>, has no direction (all zero): that combination is always a real bug (a driver or a model file that
+    /// fails silently), never a deliberate zero vector, so it is refused whatever <paramref name="allowZero"/> says.
     /// </summary>
-    public static float[]? Finish(float[] vector, int dimensions, EmbeddingNormalization normalization)
+    public static float[]? Finish(float[] vector, int dimensions, EmbeddingNormalization normalization, bool allowZero = false)
     {
         if (dimensions < vector.Length)
         {
             vector = vector[..dimensions];
         }
         var norm = TensorPrimitives.Norm(vector);
-        if (!float.IsFinite(norm) || norm == 0)
+        if (!float.IsFinite(norm))
         {
             return null;
+        }
+        if (norm == 0)
+        {
+            return allowZero ? vector : null;
         }
         if (normalization == EmbeddingNormalization.L2)
         {

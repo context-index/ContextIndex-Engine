@@ -10,6 +10,15 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 
 ## Unreleased
 
+- Embeddings.Onnx: `OnnxEmbeddingOptions.AllowZeroVectors` (default `false`) lets a deliberate test or stub device return all-zero vectors
+  without `EngineMessageCodes.EmbeddingDeviceImplausible` at the load and without `EmbeddingTextFailed` for every text afterwards; a real
+  device's all-zero vectors are still refused by default, and a value that is not finite is always refused, whatever this says (Query
+  Studio T1 follow-up).
+- Store.Sqlite: the per-file gate that serializes a file's version check and shrink recovery (R11e, PR#106) now resolves the path before
+  using it as its key, instead of the raw string a caller passed: two `SqliteIndexStore`s opening the same file under different spellings
+  (a relative path, a path with a `.` segment, a different letter case on Windows or macOS) used to get a semaphore each and could both
+  report the same shrink as `UpgradedFromSchemaVersion`, the exact race R11e closed for two opens of the one path string (Query Studio T2
+  follow-up).
 - Models: `ModelInstallerOptions.TrustChangeJournal` (default `false`): on Windows, `OpenModelAsync` does not read a file again whose last change in
   the change journal of NTFS (USN) is still the one recorded when its checksum was last compared. Without such a number (first time seen, no NTFS,
   no journal, Linux, macOS) the content is compared as before. With `VerifyContentOnOpen = false`, a file whose USN changed is now read again even

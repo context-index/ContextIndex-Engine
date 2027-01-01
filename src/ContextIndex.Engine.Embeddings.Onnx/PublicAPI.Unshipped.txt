@@ -679,3 +679,5 @@ static ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.Read(System.ReadOnly
 static ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.operator !=(ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph? left, ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph.operator ==(ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph? left, ContextIndex.Engine.Embeddings.Onnx.PartialOnnxGraph? right) -> bool
 static ContextIndex.Engine.Embeddings.Onnx.ExecutionProviders.VulkanOrMetalAdapters() -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.GpuAdapter!>!
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.AllowZeroVectors.get -> bool
+ContextIndex.Engine.Embeddings.Onnx.OnnxEmbeddingOptions.AllowZeroVectors.init -> void
