@@ -97,6 +97,12 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
   running again: the freed pages stayed unreclaimed forever. The conversion now marks, inside the same transaction it commits, that a
   `VACUUM` is still owed; the next writable open finds that marker, finishes the `VACUUM` and still reports the upgrade, instead of
   silently giving up (Edu Index request R11e).
+- `ContextIndex.Engine.Natives.Sdk`'s own README, packed into the NuGet package, now fills in its example's version at pack time instead
+  of a literal text that is forgotten at every release (Edu Index request R11g).
+- `ExecutionProviders.ListComputeDevices()` tags a macOS graphics processor found through Metal with `ComputeBackends.CoreMl` too, since
+  the CoreML execution provider ships inside `Microsoft.ML.OnnxRuntime` itself and needs no library or native load of its own to know
+  about. WebGPU stays out of the list, as documented: it is always given by the application itself, by a library path this engine never
+  guesses (Edu Index request R15f).
 
 ## 0.1.0-preview.9 (2026-12-28)
 
