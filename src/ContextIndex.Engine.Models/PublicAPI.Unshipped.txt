@@ -649,3 +649,18 @@ ContextIndex.Engine.Models.ChatModelFacts.SupportsReasoning.get -> bool?
 ContextIndex.Engine.Models.ChatModelFacts.SupportsReasoning.init -> void
 ContextIndex.Engine.Models.ChatModelFacts.AlwaysReasons.get -> bool?
 ContextIndex.Engine.Models.ChatModelFacts.AlwaysReasons.init -> void
+ContextIndex.Engine.Models.HuggingFaceFileHead
+ContextIndex.Engine.Models.HuggingFaceFileHead.Head.get -> byte[]!
+ContextIndex.Engine.Models.HuggingFaceFileHead.Head.init -> void
+ContextIndex.Engine.Models.HuggingFaceFileHead.Length.get -> long
+ContextIndex.Engine.Models.HuggingFaceFileHead.Length.init -> void
+ContextIndex.Engine.Models.HuggingFaceFileHead.HuggingFaceFileHead(byte[]! Head, long Length) -> void
+override ContextIndex.Engine.Models.HuggingFaceFileHead.ToString() -> string!
+static ContextIndex.Engine.Models.HuggingFaceFileHead.operator !=(ContextIndex.Engine.Models.HuggingFaceFileHead? left, ContextIndex.Engine.Models.HuggingFaceFileHead? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceFileHead.operator ==(ContextIndex.Engine.Models.HuggingFaceFileHead? left, ContextIndex.Engine.Models.HuggingFaceFileHead? right) -> bool
+override ContextIndex.Engine.Models.HuggingFaceFileHead.GetHashCode() -> int
+override ContextIndex.Engine.Models.HuggingFaceFileHead.Equals(object? obj) -> bool
+ContextIndex.Engine.Models.HuggingFaceFileHead.Equals(ContextIndex.Engine.Models.HuggingFaceFileHead? other) -> bool
+ContextIndex.Engine.Models.HuggingFaceFileHead.<Clone>$() -> ContextIndex.Engine.Models.HuggingFaceFileHead!
+ContextIndex.Engine.Models.HuggingFaceFileHead.Deconstruct(out byte[]! Head, out long Length) -> void
+ContextIndex.Engine.Models.HuggingFaceClient.ReadFileHeadAsync(string! repository, string! revision, string! path, int maxBytes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Models.HuggingFaceFileHead!>!
