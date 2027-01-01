@@ -86,6 +86,41 @@ public sealed class ModelManifestSigningTests
     }
 
     [Fact]
+    public async Task The_publisher_of_the_key_that_actually_matches_is_returned_not_the_first_trusted_entry()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var key = Key();
+        var signer = new EcdsaModelSigner(key);
+        var bytes = await ModelManifestSigner.SignAsync(Manifest(), new ModelSigningOptions("Acme", signer), Ct);
+
+        // The same physical key is trusted under two entries: the first one's window does not cover this manifest's
+        // CreatedAt, the second one's does. Only the second may ever vouch for it.
+        var wrongWindow = new TrustedModelKey(signer.PublicKey, "WrongCorp") { SignedUntil = now.AddDays(-1) };
+        var rightWindow = new TrustedModelKey(signer.PublicKey, "Acme");
+
+        var verification = ModelManifestVerifier.Verify(bytes, [wrongWindow, rightWindow], now);
+
+        Assert.Equal(ModelManifestStatus.Valid, verification.Status);
+        Assert.Equal("Acme", verification.Publisher);
+    }
+
+    [Fact]
+    public async Task A_manifest_signed_with_a_future_timestamp_is_rejected()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var key = Key();
+        var signer = new EcdsaModelSigner(key);
+        var options = new ModelSigningOptions("Acme", signer) { TimeProvider = new FixedTime(now.AddDays(1)) };
+        var bytes = await ModelManifestSigner.SignAsync(Manifest(), options, Ct);
+
+        // An unrestricted trusted entry: under the old logic nothing stopped a forged future CreatedAt from passing.
+        var verification = ModelManifestVerifier.Verify(bytes, [new TrustedModelKey(signer.PublicKey, "Acme")], now);
+
+        Assert.NotEqual(ModelManifestStatus.Valid, verification.Status);
+        Assert.False(verification.IsValid);
+    }
+
+    [Fact]
     public async Task A_changed_signature_byte_is_invalid()
     {
         using var key = Key();
@@ -179,5 +214,11 @@ public sealed class ModelManifestSigningTests
     {
         using var key = Key();
         Assert.Throws<ArgumentException>(() => new ModelSigningOptions("Acme\u202Ecmd.exe", new EcdsaModelSigner(key)));
+    }
+
+    /// <summary>A clock stuck at one moment, for signing with a chosen <see cref="SignedModelManifest.CreatedAt"/>.</summary>
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 }
