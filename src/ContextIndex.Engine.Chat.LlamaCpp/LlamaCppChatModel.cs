@@ -971,6 +971,10 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
     private long? EstimateFor(LlamaTarget target, LlamaModelMemory? memory) =>
         memory?.BytesFor(Math.Min(target.MaxLayers ?? _options.GpuLayers, memory.Layers));
 
+    /// <summary>What the whole model and its context would take of the memory of the computer, running on its processor; null: the file
+    /// does not say.</summary>
+    private long? FullEstimate() => _backend.Memory(_options, Info.ContextTokens) is { } memory ? memory.BytesFor(memory.Layers) : null;
+
     /// <summary>
     /// What a graphics processor reports as free, kept within what is free of the computer's own memory now when the card is integrated: it has
     /// no memory of its own and a driver that reports its whole shared memory as free does not know what the rest of the computer is using.
@@ -1133,6 +1137,13 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                             // the native allocation itself fails.
                             if (_residency is null && target.Gpu is { FreeMemoryBytes: { } free } && EstimateFor(target) is { } required
                                 && required > UsableFreeMemory(target.Gpu, free))
+                            {
+                                throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
+                            }
+                            // A target without a graphics processor runs every layer, and the context of every parallel answer, on the
+                            // computer itself: the same check, against its free memory, for the whole model instead of only its GPU layers.
+                            if (_residency is null && target.Gpu is null && FullEstimate() is { } whole && SystemMemory.FreeBytes() is { } systemFree
+                                && whole > systemFree)
                             {
                                 throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
                             }
