@@ -27,9 +27,9 @@ copyleft.
 | CommunityToolkit.HighPerformance | 8.4.2 | MIT | .NET Foundation and Contributors | Chat.LlamaCpp |
 | Microsoft.Extensions.AI.Abstractions | 11.1.0 | MIT | Microsoft Corporation | Chat.LlamaCpp |
 | Microsoft.Bcl.AsyncInterfaces, Microsoft.Bcl.Memory | 11.0.1 | MIT | Microsoft Corporation | Chat.LlamaCpp, Testing |
-| Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Chat.LlamaCpp, Testing |
+| Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Testing |
 | System.Numerics.Tensors | 11.0.1 | MIT | .NET Foundation and Contributors | Embeddings.Onnx, Chat.LlamaCpp |
-| System.Numerics.Tensors | 9.0.0 | MIT | .NET Foundation and Contributors | Embeddings.Onnx, Chat.LlamaCpp |
+| System.Numerics.Tensors | 9.0.0 | MIT | .NET Foundation and Contributors | Embeddings.Onnx |
 | System.Linq.Async, System.Interactive.Async | 7.0.1 | MIT | .NET Foundation and Contributors | Chat.LlamaCpp |
 | xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |
 
