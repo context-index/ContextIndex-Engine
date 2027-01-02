@@ -23,14 +23,13 @@ copyleft.
 | Microsoft.CodeAnalysis.Analyzers (used only while building) | 5.9.0 | MIT | Microsoft Corporation | Analyzers.Code |
 | TreeSitter.DotNet | 1.3.0 | MIT | 2025 Marius Greuel | Analyzers.Code |
 | Microsoft.ML.OnnxRuntime.Managed | 1.24.4 | MIT | Microsoft Corporation | Embeddings.Onnx |
-| System.Numerics.Tensors | 9.0.0 | MIT | .NET Foundation and Contributors | Embeddings.Onnx |
 | LLamaSharp | 1.1.2 | MIT | SciSharp STACK 2026 | Chat.LlamaCpp |
 | CommunityToolkit.HighPerformance | 8.4.2 | MIT | .NET Foundation and Contributors | Chat.LlamaCpp |
-| Microsoft.Extensions.AI.Abstractions | 10.11.0 | MIT | Microsoft Corporation | Chat.LlamaCpp |
-| Microsoft.Bcl.AsyncInterfaces, Microsoft.Bcl.Memory, System.Numerics.Tensors | 10.0.13 | MIT | Microsoft Corporation | Chat.LlamaCpp |
+| Microsoft.Extensions.AI.Abstractions | 11.1.0 | MIT | Microsoft Corporation | Chat.LlamaCpp |
+| Microsoft.Bcl.AsyncInterfaces, Microsoft.Bcl.Memory | 11.0.1 | MIT | Microsoft Corporation | Chat.LlamaCpp, Testing |
+| System.Numerics.Tensors | 11.0.1 | MIT | .NET Foundation and Contributors | Embeddings.Onnx, Chat.LlamaCpp |
 | System.Linq.Async, System.Interactive.Async | 7.0.1 | MIT | .NET Foundation and Contributors | Chat.LlamaCpp |
 | xunit.v3.extensibility.core, xunit.v3.common, xunit.v3.assert | 4.0.4 | Apache-2.0 | .NET Foundation | Testing |
-| Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | Microsoft Corporation | Testing |
 
 `ContextIndex.Engine`, `ContextIndex.Engine.Abstractions`, `ContextIndex.Engine.Models`, `ContextIndex.Engine.Chat`,
 `ContextIndex.Engine.Scheduling` and `ContextIndex.Engine.Hosting` have no third-party dependency. The models that
