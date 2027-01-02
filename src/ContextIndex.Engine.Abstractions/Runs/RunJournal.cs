@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
@@ -38,14 +38,23 @@ public sealed record RunCounts
     /// <summary>Documents that had not changed.</summary>
     public long Unchanged { get; init; }
 
-    /// <summary>Documents that were written to the index.</summary>
+    /// <summary>Documents that were written to the index: <see cref="Added"/> plus <see cref="Changed"/>.</summary>
     public long Reindexed { get; init; }
+
+    /// <summary>Of <see cref="Reindexed"/>: documents the source did not have before.</summary>
+    public long Added { get; init; }
+
+    /// <summary>Of <see cref="Reindexed"/>: documents that replaced an earlier version.</summary>
+    public long Changed { get; init; }
 
     /// <summary>Documents removed because they are gone from the source.</summary>
     public long Removed { get; init; }
 
     /// <summary>Documents that could not be indexed; a run with rejected documents still completes.</summary>
     public long Rejected { get; init; }
+
+    /// <summary>Passages written for the documents of <see cref="Reindexed"/>; a renewal that only writes facts and the token writes none.</summary>
+    public long PassagesWritten { get; init; }
 }
 
 /// <summary>The busy time and count of one stage of a run (<see cref="StageMeasured"/>).</summary>

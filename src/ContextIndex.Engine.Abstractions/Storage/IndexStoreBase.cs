@@ -1,10 +1,11 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using ContextIndex.Engine.Facts;
 
 namespace ContextIndex.Engine.Storage;
@@ -29,6 +30,18 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     /// <summary>Meta key of the emulated <see cref="StoreInfo.InstanceId"/>.</summary>
     public const string InstanceIdMetaKey = "engine.instance_id";
+
+    /// <summary>Meta key prefix of the vector space <c>VectorSpaceGuard</c> records for a collection.</summary>
+    public const string VectorSpaceMetaKeyPrefix = "engine.vector-space.";
+
+    /// <summary>Meta key of the sources <c>CollectionSources</c> remembers for a collection.</summary>
+    public static string CollectionSourcesMetaKey(string collectionId) => $"engine.collection.{collectionId}.sources";
+
+    /// <summary>Meta key of the checkpoint <c>RunCheckpoint</c> keeps for one source of a collection.</summary>
+    public static string RunCheckpointMetaKey(string collectionId, Guid sourceId) => $"engine.run.{collectionId}.{sourceId:D}.checkpoint";
+
+    /// <summary>Meta key of the write counter and rebuild state <c>CollectionVersions</c> keeps for a collection.</summary>
+    public static string CollectionVersionsMetaKey(string collectionId) => $"engine.collection.{collectionId}.versions";
 
     /// <summary>Largest limit of a list or page request.</summary>
     public const int MaxListLimit = 10_000;
@@ -313,16 +326,17 @@ public abstract class IndexStoreBase : IAsyncDisposable
 
     /// <summary>
     /// The ids of the documents of a collection whose key begins with <paramref name="keyPrefix"/> (<see cref="SearchFilter.KeyPrefix"/>),
-    /// in ascending order. The engine narrows its in-memory vector ranking with them.
+    /// in ascending order. With <paramref name="recursive"/> false (<see cref="SearchFilter.KeyPrefixRecursive"/>), only documents whose
+    /// key has no further <c>/</c> after the prefix. The engine narrows its in-memory vector ranking with them.
     /// </summary>
     public ValueTask<IReadOnlyList<long>> FindDocumentIdsAsync(
-        string collectionId, string keyPrefix, CancellationToken cancellationToken = default)
+        string collectionId, string keyPrefix, bool recursive = true, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
         DocumentKey.ThrowIfInvalid(keyPrefix);
         EnsureCallable(StoreFeature.KeyPrefixSearch);
         EnsureOpen(cancellationToken);
-        return Guard(() => FindDocumentIdsCoreAsync(collectionId, keyPrefix, cancellationToken));
+        return Guard(() => FindDocumentIdsCoreAsync(collectionId, keyPrefix, recursive, cancellationToken));
     }
 
     /// <summary>The chunks with the given ids that exist, in the order of <paramref name="chunkIds"/>.</summary>
@@ -575,13 +589,46 @@ public abstract class IndexStoreBase : IAsyncDisposable
         return deleted;
     }
 
-    /// <summary>Deletes every document, chunk, vector, fact and graph entry of a collection.</summary>
+    /// <summary>
+    /// Deletes every document, chunk, vector, fact and graph entry of a collection, together with its checkpoint
+    /// (<see cref="RunCheckpointMetaKey"/>, one per source <c>CollectionSources</c> remembers) and its recorded vector space
+    /// (<see cref="VectorSpaceMetaKeyPrefix"/>). The collection's write counters (<c>CollectionVersions</c>, under
+    /// <see cref="CollectionVersionsMetaKey"/>) are a different key and are always left alone here: their number must never go
+    /// backward, so a collection set again under the same id never reuses a stored id of the one just removed. A store cannot
+    /// purge them safely on its own: that record may name other stored ids (a build in progress, a kept previous version) whose
+    /// own content would otherwise be left behind, unreachable; only the engine, which understands the record, may delete it
+    /// (<c>IndexEngine.RemoveCollectionAsync</c>'s <c>purgeVersions</c>). Probe vectors are not collection-scoped (one vector
+    /// space's probes may serve several collections) and are left alone too.
+    /// </summary>
     public async ValueTask DeleteCollectionAsync(string collectionId, CancellationToken cancellationToken = default)
     {
         CollectionId.ThrowIfInvalid(collectionId);
         EnsureWritable(cancellationToken);
         await Guard(() => DeleteCollectionCoreAsync(collectionId, cancellationToken));
+        await DeleteCollectionMetaAsync(collectionId, cancellationToken);
         await AdvanceGenerationAsync([collectionId]);
+    }
+
+    /// <summary>The checkpoint and vector-space keys <see cref="DeleteCollectionAsync"/> deletes by their exact name.</summary>
+    private async ValueTask DeleteCollectionMetaAsync(string collectionId, CancellationToken cancellationToken)
+    {
+        if (await Guard(() => GetMetaCoreAsync(CollectionSourcesMetaKey(collectionId), cancellationToken)) is { } sourcesJson)
+        {
+            Guid[]? sourceIds;
+            try
+            {
+                sourceIds = JsonSerializer.Deserialize<Guid[]>(sourcesJson);
+            }
+            catch (JsonException)
+            {
+                sourceIds = null;
+            }
+            foreach (var sourceId in sourceIds ?? [])
+            {
+                await Guard(() => SetMetaCoreAsync(RunCheckpointMetaKey(collectionId, sourceId), null, cancellationToken));
+            }
+        }
+        await Guard(() => SetMetaCoreAsync(VectorSpaceMetaKeyPrefix + collectionId, null, cancellationToken));
     }
 
     // ---------------------------------------------------------------- collections
@@ -613,6 +660,20 @@ public abstract class IndexStoreBase : IAsyncDisposable
         EnsureWritable(cancellationToken);
         EnsureCallable(StoreFeature.Sweep);
         return Guard(() => BeginRunCoreAsync(collectionId, sourceId, cancellationToken));
+    }
+
+    /// <summary>
+    /// Continues a sweep run <see cref="BeginRunAsync"/> started earlier, by the id it returned (<see cref="SweepRun.RunId"/>): what it
+    /// already marked seen still counts, so a run resumed after a crash need not visit again what an earlier page of it already committed,
+    /// to still remove what neither run offers. Meaningful only with a native sweep (<see cref="StoreCapabilities.Sweep"/>), whose seen marks
+    /// survive the crash; default (not native): begins a new run instead, since this store's sweep keeps nothing between calls.
+    /// </summary>
+    public ValueTask<SweepRun> ContinueRunAsync(string collectionId, Guid sourceId, long runId, CancellationToken cancellationToken = default)
+    {
+        CollectionId.ThrowIfInvalid(collectionId);
+        EnsureWritable(cancellationToken);
+        EnsureCallable(StoreFeature.Sweep);
+        return Guard(() => ContinueRunCoreAsync(collectionId, sourceId, runId, cancellationToken));
     }
 
     /// <summary>Marks documents of a sweep as still existing.</summary>
@@ -905,7 +966,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
     /// </summary>
     [StoreFeatureMember(StoreFeature.KeyPrefixSearch)]
     protected internal virtual async ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
-        string collectionId, string keyPrefix, CancellationToken cancellationToken)
+        string collectionId, string keyPrefix, bool recursive, CancellationToken cancellationToken)
     {
         var ids = new List<long>();
         long? cursor = null;
@@ -913,7 +974,7 @@ public abstract class IndexStoreBase : IAsyncDisposable
         {
             var page = await ListDocumentsCoreAsync(
                 new DocumentListQuery(collectionId) { AfterId = cursor, Limit = MaxListLimit }, cancellationToken);
-            ids.AddRange(page.Items.Where(document => document.Key.StartsWith(keyPrefix, StringComparison.Ordinal)).Select(document => document.Id));
+            ids.AddRange(page.Items.Where(document => DocumentKey.MatchesPrefix(document.Key, keyPrefix, recursive)).Select(document => document.Id));
             cursor = page.NextCursor;
         }
         while (cursor is not null);
@@ -1103,6 +1164,12 @@ public abstract class IndexStoreBase : IAsyncDisposable
         }
         return new SweepRun(collectionId, sourceId, Interlocked.Increment(ref _emulatedRunCounter), sweep);
     }
+
+    /// <summary>Implements <see cref="ContinueRunAsync"/>; the arguments are already validated. Default: begins a new run instead.</summary>
+    [StoreFeatureMember(StoreFeature.Sweep)]
+    protected internal virtual ValueTask<SweepRun> ContinueRunCoreAsync(
+        string collectionId, Guid sourceId, long runId, CancellationToken cancellationToken) =>
+        BeginRunCoreAsync(collectionId, sourceId, cancellationToken);
 
     /// <summary>Implements <see cref="MarkSeenAsync"/>; the arguments are already validated.</summary>
     [StoreFeatureMember(StoreFeature.Sweep)]

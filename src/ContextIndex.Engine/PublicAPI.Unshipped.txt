@@ -166,7 +166,7 @@ ContextIndex.Engine.EngineBuilder.UseEmbeddingScheduler(ContextIndex.Engine.Embe
 ContextIndex.Engine.EngineBuilder.UseEvents(ContextIndex.Engine.Events.IEngineEventSink! events) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseResourceBudget(ContextIndex.Engine.Resources.IResourceBudget! budget) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseRunJournal(ContextIndex.Engine.Runs.IRunJournal! journal) -> ContextIndex.Engine.EngineBuilder!
-ContextIndex.Engine.EngineBuilder.UseStore(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.Storage.StoreOpenMode mode = ContextIndex.Engine.Storage.StoreOpenMode.ReadWrite) -> ContextIndex.Engine.EngineBuilder!
+ContextIndex.Engine.EngineBuilder.UseStore(ContextIndex.Engine.Storage.IndexStoreBase! store, ContextIndex.Engine.Storage.StoreOpenMode mode = ContextIndex.Engine.Storage.StoreOpenMode.ReadWrite, ContextIndex.Engine.Storage.StoreUpgradePolicy policy = ContextIndex.Engine.Storage.StoreUpgradePolicy.AllowUpgrades) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseStores(ContextIndex.Engine.Stores.StoreSet! stores) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineBuilder.UseWriteLease(ContextIndex.Engine.Runs.IWriteLease! lease) -> ContextIndex.Engine.EngineBuilder!
 ContextIndex.Engine.EngineOptions
@@ -1241,3 +1241,12 @@ ContextIndex.Engine.Indexing.SourceRunReport.RemovedMissingAfterResume.get -> bo
 ContextIndex.Engine.Indexing.SourceRunReport.RemovedMissingAfterResume.init -> void
 ContextIndex.Engine.Stores.CollectionCopy
 static ContextIndex.Engine.Stores.CollectionCopy.CopyAsync(ContextIndex.Engine.Storage.IndexStoreBase! source, ContextIndex.Engine.Storage.IndexStoreBase! target, System.Collections.Generic.IReadOnlyList<string!>! collectionIds, System.Collections.Generic.IReadOnlyList<string!>? metaKeys = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Indexing.SourcePageCommit.Reporter.get -> ContextIndex.Engine.Runs.IndexRunReporter?
+ContextIndex.Engine.Indexing.SourcePageCommit.Reporter.init -> void
+ContextIndex.Engine.Indexing.SyncResult.Added.get -> int
+ContextIndex.Engine.Indexing.SyncResult.Added.init -> void
+ContextIndex.Engine.Indexing.SyncResult.Changed.get -> int
+ContextIndex.Engine.Indexing.SyncResult.Changed.init -> void
+ContextIndex.Engine.IndexEngine.RemoveCollectionAsync(string! collectionId, string? storeId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), bool purgeVersions = false) -> System.Threading.Tasks.ValueTask
+ContextIndex.Engine.Indexing.SyncResult.PassagesWritten.get -> int
+ContextIndex.Engine.Indexing.SyncResult.PassagesWritten.init -> void

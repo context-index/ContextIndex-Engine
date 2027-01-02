@@ -236,8 +236,21 @@ internal sealed class PdfAnalyzer(PdfAnalyzerOptions options, PdfHelperCommand h
         return new AnalyzedDocument(text.ToString())
         {
             Title = title.Length is > 0 and <= MaxTitleLength ? title : null,
+            Headings = [.. answer.Headings.Select(heading => HeadingOf(heading, pages))],
+            PageCount = answer.PageCount,
             Pages = pages,
             PagesWithoutTextLayer = answer.PagesWithoutTextLayer,
         };
     }
+
+    /// <summary>
+    /// A heading of the outline as <see cref="TextHeading"/>: its line is that of the first page at or after the one it points to (the
+    /// nearest with text, for one that points to a blank page or past the last page with text), its <see cref="TextHeading.Page"/> the
+    /// one from the outline itself, which the line can miss.
+    /// </summary>
+    private static TextHeading HeadingOf(PdfHeadingInfo heading, List<TextPage> pages) =>
+        new((pages.FirstOrDefault(page => page.Number >= heading.PageNumber) ?? pages.LastOrDefault())?.Line ?? 1, heading.Level, heading.Title)
+        {
+            Page = heading.PageNumber,
+        };
 }

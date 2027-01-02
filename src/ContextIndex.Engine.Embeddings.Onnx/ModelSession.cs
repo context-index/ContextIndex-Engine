@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Resources;
@@ -32,12 +32,14 @@ internal sealed class ModelSession : IDisposable
     private readonly SemaphoreSlim? _exclusive;
     private readonly OnnxEmbeddingModel _model;
     private readonly int _padId;
+    private readonly bool _allowZeroVectors;
     private readonly string[] _inputs;
     private readonly string _output;
     private int _users = 1;
 
     private ModelSession(
-        InferenceSession[] sessions, EmbeddingInputShape[]? shapes, OnnxEmbeddingModel model, int padId, SemaphoreSlim? turn, bool concurrent)
+        InferenceSession[] sessions, EmbeddingInputShape[]? shapes, OnnxEmbeddingModel model, int padId, bool allowZeroVectors, SemaphoreSlim? turn,
+        bool concurrent)
     {
         _sessions = sessions;
         _exclusive = concurrent ? null : new SemaphoreSlim(1, 1);
@@ -45,6 +47,7 @@ internal sealed class ModelSession : IDisposable
         _turn = turn;
         _model = model;
         _padId = padId;
+        _allowZeroVectors = allowZeroVectors;
         // The sessions of all shapes come from one file.
         _inputs = [.. sessions[0].InputMetadata.Keys];
         if (!_inputs.All(name => IsTokenInput(name) || IsPastInput(name)))
@@ -64,10 +67,13 @@ internal sealed class ModelSession : IDisposable
     /// <param name="graph">The graph.</param>
     /// <param name="model">The definition of the model.</param>
     /// <param name="padId">The token for the padding.</param>
+    /// <param name="allowZeroVectors">
+    /// An all-zero vector is kept instead of becoming unusable (<see cref="PoolingMath.Finish"/>); for a deliberate test or stub device.
+    /// </param>
     /// <param name="cancellationToken">Stops between two shapes: a device can need minutes to compile one.</param>
     public static ModelSession Open(
         Func<IExecutionProviderModule, DeviceGraph, InferenceSession> open, IExecutionProviderModule device, EmbeddingInputShape[]? shapes,
-        DeviceGraph graph, OnnxEmbeddingModel model, int padId, CancellationToken cancellationToken)
+        DeviceGraph graph, OnnxEmbeddingModel model, int padId, CancellationToken cancellationToken, bool allowZeroVectors = false)
     {
         var turn = TurnOf(device);
         var sessions = new List<InferenceSession>();
@@ -94,7 +100,7 @@ internal sealed class ModelSession : IDisposable
                     }
                 }
             }
-            return new ModelSession([.. sessions], shapes, model, padId, turn, device.AllowsConcurrentRuns);
+            return new ModelSession([.. sessions], shapes, model, padId, allowZeroVectors, turn, device.AllowsConcurrentRuns);
         }
         catch
         {
@@ -355,7 +361,7 @@ internal sealed class ModelSession : IDisposable
             var pooled = _model.Pooling == EmbeddingPooling.Model
                 ? data.Slice(text * dimensions, dimensions).ToArray()
                 : PoolingMath.Pool(_model.Pooling, data, text, length, texts[text].Length, dimensions);
-            vectors[text] = PoolingMath.Finish(pooled, _model.CutDimensions ?? dimensions, _model.Normalization);
+            vectors[text] = PoolingMath.Finish(pooled, _model.CutDimensions ?? dimensions, _model.Normalization, _allowZeroVectors);
         }
         return vectors;
     }

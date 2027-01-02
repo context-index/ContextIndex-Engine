@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Buffers.Binary;
@@ -55,6 +55,11 @@ internal static class GgufHeader
         CheckVocabulary(Read(stream));
         return true;
     }
+
+    /// <summary>The chat template of the header that starts at the position of <paramref name="stream"/>; null: there is none.</summary>
+    /// <exception cref="ChatFailureException">The content is no GGUF file.</exception>
+    internal static string? ReadChatTemplate(Stream stream) =>
+        Read(stream).GetValueOrDefault("tokenizer.chat_template") is { Type: Kind.Text, Text: { } template } ? template : null;
 
     /// <summary>Checks the header of an image projector (<c>mmproj</c>) file: a GGUF file of the architecture <c>clip</c>.</summary>
     /// <exception cref="ChatFailureException">With <see cref="EngineMessageCodes.ChatProjectorLoadFailed"/>.</exception>

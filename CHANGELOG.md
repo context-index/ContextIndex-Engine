@@ -1,12 +1,205 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Changelog
 
 All packages share one version. An index of an earlier version of a store is upgraded in place when it is opened: nothing is lost and nothing is
 indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine format is listed under "Index rebuild required": the store reports
 `RebuildRequired`.
+
+## Unreleased
+
+- Embeddings.Onnx: `OnnxEmbeddingOptions.AllowZeroVectors` (default `false`) lets a deliberate test or stub device return all-zero vectors
+  without `EngineMessageCodes.EmbeddingDeviceImplausible` at the load and without `EmbeddingTextFailed` for every text afterwards; a real
+  device's all-zero vectors are still refused by default, and a value that is not finite is always refused, whatever this says (Query
+  Studio T1 follow-up).
+- Store.Sqlite: the per-file gate that serializes a file's version check and shrink recovery (R11e, PR#106) now resolves the path before
+  using it as its key, instead of the raw string a caller passed: two `SqliteIndexStore`s opening the same file under different spellings
+  (a relative path, a path with a `.` segment, a different letter case on Windows or macOS) used to get a semaphore each and could both
+  report the same shrink as `UpgradedFromSchemaVersion`, the exact race R11e closed for two opens of the one path string (Query Studio T2
+  follow-up).
+- Chat.LlamaCpp: `LlamaCppGpus.Choose`'s `LlamaCppGpuChoice.FreeMemoryBytes` is now also kept within what is free of the computer's own
+  memory when the card is integrated, the same cap `LlamaCppChatModel`'s own load already applied: a host that calls `Choose` itself to
+  decide what to show before a load now sees the same capped number, not the card's raw, uncapped report. `GpuAdapter.FreeMemoryBytes`
+  itself is unaffected: it already reflects the driver's live value, read again at every listing (Edu Index request B3).
+- Models: `HuggingFaceClient.CreateManifestAsync` has an overload that builds the manifest of an embedding model from an ONNX weight file
+  of a Hugging Face repository (`ModelFormats.OnnxEmbedding`), pinning it the same way as the existing overload pins a chat model's GGUF
+  file; the small files beside the weights that the model also needs, such as `tokenizer.json`, have no checksum from Hugging Face
+  (it does not store small files with Git LFS), so they are read whole and hashed by the engine itself (Edu Index request B8).
+- Models: `ModelInstaller.ListModelsAsync(reportUnreadable: true, cancellationToken)` also returns `ModelListing.UnreadableIds`: the id of
+  a model whose record could not be read just now, for example while another program has it open or is writing it, instead of silently
+  leaving it out as the existing overload still does. Neither overload lists a folder with model files and no readable record at all, for
+  example one copied there by hand: `ListUnrecordedModelsAsync` already covers those, since nothing here pins their content (Edu Index
+  request B10).
+- Models: `HuggingFaceClient.CreateManifestAsync`'s id now also includes 16 hexadecimal digits of a hash of the whole repository, commit
+  and path, never cut to fit the 100-character limit: two different files of the same repository and commit whose unsafe characters
+  sanitize to the same text (for example `a!b.gguf` and `a-b.gguf`) used to collide into the same id, and so could a sanitized name long
+  enough to be cut (Edu Index request B13).
+- Models: `ModelInstallerOptions.TrustChangeJournal` (default `false`): on Windows, `OpenModelAsync` does not read a file again whose last change in
+  the change journal of NTFS (USN) is still the one recorded when its checksum was last compared. Without such a number (first time seen, no NTFS,
+  no journal, Linux, macOS) the content is compared as before. With `VerifyContentOnOpen = false`, a file whose USN changed is now read again even
+  when its times were set back. `model.json` has a new optional value `verifiedUsns`; earlier versions ignore it.
+- Chat.LlamaCpp: `LlamaCppModelOptions.BeforeLoad` is now also awaited before the image projector is loaded, by the first image after a load
+  of the weights; until now the projector was loaded without asking. An application that counts the calls sees one more for such a load. When it
+  throws there, only the answer with the image fails: the weights stay loaded for text, and the next image asks again.
+- Models: `ModelInstaller.VerifyAsync` reports `ModelVerification.State` (`Valid`, `Invalid` or `Unknown`): a projector file in the folder
+  that nothing pins with a checksum (no manifest, no record) now gives `Unknown` instead of `Valid`, and lists the file in
+  `ModelVerification.UnpinnedFiles`. A catalog model's files are always compared with the catalog's own manifest, never with a record (of
+  another application sharing the folder, or an earlier catalog revision).
+- Chat.LlamaCpp: `LlamaCppChatModel.SelfTestAsync` compares a graphics processor with the processor on a short, fixed prompt at temperature 0:
+  the processor answers it freely, the card is given its exact tokens back and scored by teacher forcing (its own prediction at each
+  position, never sampled onward), and `LlamaCppSelfTestResult` carries the measured match rate and both tokens-per-second rates, with
+  `IsWrong` and `IsSlower` as a self-evident reading of them; the host decides what to do with the numbers.
+- Chat.LlamaCpp: `LlamaCppNativeLibrary.StartProcessorBuild()` now reports the build for the processor as started on macOS too, where the only
+  build has Metal compiled in and so always says it can offload to a graphics processor. It previously answered `false` there even when it was
+  the one that decided the build of the process.
+- Chat.LlamaCpp: `LlamaCppModelOptions.MaxGpuMemoryBytes` is public, so a model opened directly (without `LlamaCppModelPool`) can also be limited
+  to a share of the GPU's memory and have `LlamaCppModelStatus.Warning` say `ChatGpuLimited` when fewer layers than asked for fit.
+- Embeddings.Onnx: the very first device tried, when there is nothing stored, imported or lost to compare it with, is still refused with the
+  new `EngineMessageCodes.EmbeddingDeviceImplausible` when every one of its probe vectors is all zero or not finite, instead of silently
+  becoming the reference every later device is measured against. Documented: `DeviceVectorPolicies.RefuseBelow(0.999)` for a model stored at
+  a low precision such as int8.
+- Models: six more built-in chat models (`qwen3-1.7b-q8`, `gemma-3-4b-it-q4km` with a projector, `phi-4-mini-instruct-q4km`,
+  `granite-3.3-2b-instruct-q4km`, `qwen3-vl-2b-instruct-q4km` and `qwen3-vl-8b-instruct-q4km` with a projector), each with sampling
+  defaults, facts and texts. Every built-in chat model now also has French and Italian texts, next to English, Arabic, German and
+  Turkish.
+- Chat.LlamaCpp: `LlamaModelMemory` (its `Layers`, `LayersWithin(bytes)`, `BytesFor`, `FileBytesOnGpu` and static `Read(options,
+  contextTokens)`) is public, so an application can ask how many layers of a file (catalog model or not) fit on a card without opening it
+  (Edu Index request 15b).
+- Chat.LlamaCpp: without a `LlamaCppModelPool`, a card whose own free memory (read again at every load) plainly does not hold the
+  estimate now fails with `ChatModelOutOfMemory` before the native context is created, instead of only after a failed allocation; with
+  `LlamaCppGpuFallback.NextGpu` the next device is tried as before. A target without a graphics processor (running every layer on the
+  computer's own processor, whatever led to it: no card, `GpuLayers = 0`, or a fallback from one that did not fit) is now checked the
+  same way, against the computer's own free memory, for the whole model and its context window at `ContextTokens`: falling back to
+  the processor no longer silently assumes it always has room (Edu Index request 14).
+- Chat: `ChatLimits.MaxReasoningTokens` now also widens `ChatOptions.Limits.MaxOutputTokens` for a model with `ChatModelInfo.AlwaysReasons`;
+  until now only a turn that explicitly turned reasoning on got the extra tokens, so a model with no choice never did.
+- Models: `ModelInstaller.IdentifyFileAsync` can report its progress (`IProgress<double>`), and the new `AdoptFileAsync(modelFile,
+  projectorFile)` installs a model from loose files found outside the models folder (for example downloaded by the host itself), once
+  the two together are every file the model has (Edu Index request B12).
+- Models: `HuggingFaceClient.CreateManifestAsync` builds the manifest of a chat model from one file of a Hugging Face repository (its id
+  made from the repository, the file and the commit, so a later commit of the same file gets its own id and can be installed while the
+  old one is still there), handling a repository with no stated licence instead of failing (Edu Index request 3).
+- Chat.LlamaCpp: `LlamaCppNativeLibrary.DisableVulkanF16()` sets the same native variable as `LlamaCppModelOptions.DisableVulkanF16`, for
+  an application that starts llama.cpp itself instead of through this package (Edu Index request 9b).
+- Chat.LlamaCpp: `LlamaCppGpuGuard.AbortCode` is public, and a start whose process ended before it said whether it succeeded now records
+  the new `EngineMessageCodes.ChatGpuProcessEnded`, distinct from `ChatModelLoadFailed`, which still covers a damaged or unreadable file
+  (Edu Index request 8b).
+- Chat.LlamaCpp: `LlamaCppGpuGuard.AbortedAt` reports when a remembered start last did not end well, for display or diagnostics; it changes
+  nothing about how long the card stays passed over, which is still only `Forget`, `ForgetAll` or a later start that ends well
+  (Edu Index request 8d).
+- Chat.LlamaCpp: the new `LlamaCppModelOptions.DiscreteGpuOnly` (default `false`) keeps automatic selection (neither `GpuId` nor
+  `GpuIndex` set) to discrete graphics processors, never an integrated one; an explicit choice is unaffected and still wins even when it
+  names an integrated card. With it, an automatically chosen card that fails falls back to the processor directly: `GpuFallback.NextGpu`
+  never tries another card, integrated or not (Edu Index request 8c).
+- Chat.LlamaCpp: a candidate graphics processor's free memory is now kept within what is free of the computer's own memory now when the
+  card is integrated, before a model without a `LlamaCppModelPool` is loaded on it: an integrated card shares the computer's memory, and a
+  driver that reports its whole shared memory as free does not know what the rest of the computer is using. A discrete card's own report is
+  unaffected (Edu Index request 15c).
+- Analyzers.Pdf: `PdfAnalyzerOptions.MinTextLettersPerPage` (default 32, as before) is now a setting instead of a fixed number;
+  `AnalyzedDocument.PageCount` is the true number of pages, also counting a blank one the text leaves out; a PDF's own outline (its
+  bookmarks) is now read into `AnalyzedDocument.Headings` too, each with the exact page of `TextHeading.Page` from the outline itself,
+  even when it points to a page with no text of its own nearby.
+- Chat: `ChatPromptBuilder.Build` no longer refuses an empty question when a source stands for a tool's response, so a host can build a
+  prompt of tool results alone to continue a turn after its own tool calls; the question label is left out of the message when there is
+  no question to label (Edu Index request F11).
+- Chat.LlamaCpp: `BusyTimeDevice` (the GPU and processor time-share gate shared by every model on one budget and device) now widens its
+  limit of turns at once for a later model that asks for more of them on the same device, instead of staying at whatever the first
+  caller asked for; it never narrows again for a caller that asks for fewer (Edu Index request Q6b).
+- Models: `HuggingFaceModelHit.HasVision` is true when `config.json` names a vision configuration, so a vision model is recognised even
+  when its repository has no projector (`mmproj`) file of its own (Edu Index request F2).
+- Chat.LlamaCpp: `GgufModelShape.Read(path)` reads a GGUF file's architecture, layers, attention heads and trained context window from its
+  header alone, without opening it as a model (Edu Index request F8).
+- `RunCounts.PassagesWritten` counts the passages written for the documents of `Reindexed`, so a host no longer needs its own wrapper of
+  the store to count them; a renewal that only writes facts and the token (the passages and their vectors stay) writes none (Edu Index
+  request R3).
+- Embeddings.Onnx: `OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace` (default false) opts in to naming `TokenizerIds` in `Space`, so
+  `EmbeddingTokenizerIds.Reference` and `.Preview4` never share a space; an application that does not opt in keeps today's space for
+  either choice, so no stored index changes space under it (Edu Index request F6).
+- Fixed (`ContextIndex.Engine.Embeddings.Onnx`): a pool (`OpenPoolAsync`) that lost a device under `EmbeddingDeviceLoss.UseCpuAtOnce` kept
+  retrying it on the next pool opened, and `EmbeddingPoolDevice.Problem` said nothing about it; both now match a provider that is not a pool
+  (Edu Index request Q9).
+- `EmbeddingDeviceStatus.SanitizedMessage` is the message of a device failure with a local path, a UNC share, a reported host name and an id
+  removed, for more to go on than `Error` alone; it flows into `HardwareProfile.Devices` and `OnnxEmbeddingProvider.Devices` too, since both
+  hold `EmbeddingDeviceStatus`. Still never a path (Edu Index request Q2b).
+- `OnnxEmbeddingOptions.MaxPassageInferenceThreads` caps inference threads across every call and model that shares `Budget`, for passages
+  only: a query is never limited by it, however many run at once. Null, the default: not limited, the same as `MaxProcessThreads` already is
+  for the tokenizer (Edu Index request Q7b).
+- `PartialOnnxGraph.Read(head, tail, length)` reads a graph's declared inputs and outputs from its first and last bytes alone, before the
+  file (which can be gigabytes) is downloaded: weights between them, however large, are never fetched or read, only skipped over by their
+  declared length. `PartialOnnxGraph.Complete` says whether the whole graph was actually reached, not just guessed at from what was given
+  (Edu Index request F3).
+- `ExecutionProviders.VulkanOrMetalAdapters()` lists the GPUs usable with Vulkan (Linux) or Metal (macOS), found with the loader or
+  framework of the system itself, without loading llama.cpp or ONNX Runtime's own native library for either; `ListComputeDevices()` now
+  includes them too. Windows already has this without a library through `DirectMlAdapters`, so both are always empty there
+  (Edu Index request F7).
+- `IndexEngine.RemoveCollectionAsync` takes a new `purgeVersions` parameter (default `false`, so every existing call keeps its old
+  behaviour), with the write lease held for the whole removal so a rebuild step can never race it. The write counter a collection keeps
+  for its rebuilds normally survives a delete, so a collection set again under the same id never reuses a stored id of the one just
+  removed; `purgeVersions: true` deletes that counter too, together with any version it still names (a rebuild in progress, a kept
+  previous version, anything a confirm or revert did not yet clean up), for a collection id being retired for good. A store cannot do
+  this safely on its own, so `IndexStoreBase.DeleteCollectionAsync` has no such option.
+- Fixed (`ContextIndex.Engine.Store.Sqlite`): a process killed, or cancelled, between the commit of a shrink (the layout compaction of
+  `SqliteSchema.TryCompactAsync`, and the schema upgrade of `ConvertVersion1Async`) and the separate `VACUUM` that reclaims its freed pages
+  left the file converted but still bloated, with `StoreInfo.UpgradedFromSchemaVersion` staying null on the next open and no `VACUUM` ever
+  running again: the freed pages stayed unreclaimed forever. The conversion now marks, inside the same transaction it commits, that a
+  `VACUUM` is still owed; the next writable open finds that marker, finishes the `VACUUM` and still reports the upgrade, instead of
+  silently giving up (Edu Index request R11e).
+- `ContextIndex.Engine.Natives.Sdk`'s own README, packed into the NuGet package, now fills in its example's version at pack time instead
+  of a literal text that is forgotten at every release (Edu Index request R11g).
+- `ExecutionProviders.ListComputeDevices()` tags a macOS graphics processor found through Metal with `ComputeBackends.CoreMl` too, since
+  the CoreML execution provider ships inside `Microsoft.ML.OnnxRuntime` itself and needs no library or native load of its own to know
+  about. WebGPU stays out of the list, as documented: it is always given by the application itself, by a library path this engine never
+  guesses (Edu Index request R15f).
+- Models: `ChatModelFacts.SupportsReasoning` and `.AlwaysReasons` say whether a model reasons before it answers and whether that can be
+  turned off, filled in for every built-in catalog model from its known chat template; `ChatModelInfo.AlwaysReasons` already said this of
+  an opened model, but not before. Chat.LlamaCpp: `LlamaCppReasoningFacts.Read(path)` answers the same for a GGUF file on disk, from its
+  chat template alone, without loading the native runtime or the vocabulary (Edu Index request R5).
+- Chat.LlamaCpp: `PartialGgufFacts.Read(head, length)` reads a GGUF file's architecture, context window, layers, attention heads, head
+  size, embedding length and vocabulary from its first bytes alone, such as a byte-range request before the file is downloaded; the
+  tensors, which can lie anywhere after the header, are never read. `LlamaCppArchitectures.KnownSupported` and
+  `.IsKnownSupported(architecture)` name the GGUF architectures known to load with the pinned llama.cpp build, to warn before a long
+  download of one that is not (Edu Index request R7, R3).
+- Models: `HuggingFaceClient.ReadFileHeadAsync(repository, revision, path, maxBytes)` reads the first bytes of a file with a byte-range
+  request, and the whole file's length with it; an application that also depends on `ContextIndex.Engine.Chat.LlamaCpp` passes its
+  `Head` and `Length` straight to `PartialGgufFacts.Read` for a GGUF chat model's architecture, before the file is downloaded. A server
+  that ignores the range still gives the real length, from what it sent (Edu Index request R7).
+- Models: a model manifest can now be signed and checked, the same way as a sealed index edition: `IModelSigner`/`EcdsaModelSigner`/
+  `ModelPublicKey` (a private key the engine never sees, ECDSA P-256 over SHA-256, exactly as `ContextIndex.Engine.Store.Sqlite`'s
+  edition signing), `ModelManifestSigner.SignAsync` makes the signed bytes, `ModelManifestVerifier.Verify` checks them against a trust
+  list the host keeps itself (`TrustedModelKey`, never read from the file) and reports `ModelManifestStatus` (`Valid`, `UnknownKey`,
+  `KeyRevoked`, `Expired`, `SignatureInvalid`, `ContentChanged`, `FormatMismatch`, `Unsigned`). `SignedModelManifest.Format` is the
+  version of the signed structure itself, so it can change later without breaking an older reader's check of an older file (Edu Index
+  request R12a).
+- Embeddings.Onnx: `EmbeddingModelReader` now also recognizes the prompt names `search_query` and `search_document` (nomic's own
+  convention) of a model's `config_sentence_transformers.json`, next to the Sentence Transformers names it already read; a model from that
+  family installed without an explicit `QueryPrefix`/`PassagePrefix` now gets its real prefixes instead of none (Edu Index request R11m).
+- Store.Sqlite, Store.PostgreSql: `SqliteFailuresTests` and `PostgreSqlFailuresTests` exercise `SqliteFailures.Translate` and
+  `PostgreSqlFailures.Translate` directly against a constructed `SqliteException`/`PostgresException` of a given error code, so the
+  mapping to `StoreFull` (a full disk), `StoreBusy`, `StoreDamaged` and `StoreAccessFailed` is now checked without a real full disk or a
+  real server (Edu Index request R11h).
+- `SearchQuery.KeyPrefix` and `SearchFilter.KeyPrefix` have a new `KeyPrefixRecursive` (default `true`, unchanged behaviour): `false`
+  matches only a key whose remainder after the prefix has no further `/` (a direct child of the prefix, not a grandchild), across
+  every store that implements prefix matching (SQLite, in its file and its in-memory keyword index, PostgreSQL, the in-memory test
+  store and the base class's own fallback); `IndexStoreBase.FindDocumentIdsAsync`, which the in-memory vector index uses to narrow a
+  search, takes the same flag. `DocumentKey.MatchesPrefix(key, prefix, recursive)` is the shared check (Edu Index request R11a).
+- `ContextIndex.Engine.Testing`: `FailureInjectingIndexStore` wraps a real, open store; its next write throws a given exception
+  (for example a `Microsoft.Data.Sqlite.SqliteException`/`Npgsql.PostgresException` with the driver's own "disk full" error code)
+  before it reaches the inner store, which still turns it into the same `StoreFailureException` a real failure would, through its own
+  `TranslateFailure`. An application can now exercise its own handling of a full disk, or any other translated failure, against a
+  real `SqliteIndexStore` or `PostgreSqlIndexStore` in its own tests, without filling a real disk (Edu Index request R11h).
+- Embeddings.Onnx: `EmbeddingModelReader` now also recognizes the prompt names `s2p_query` (Stella, for example
+  `dunzhang/stella_en_1.5B_v5`: a sentence-to-passage retrieval query, with no passage prompt of its own) and `retrieval.query`/
+  `retrieval.passage` (Jina Embeddings v3, one of several task prompts it keeps) of a model's `config_sentence_transformers.json`,
+  next to the names already read. Checked against the real files of several other common families (BGE/`bge-*`, `bge-m3`, GTE,
+  `multilingual-e5-large(-instruct)`, `mxbai-embed-large-v1`, `jina-embeddings-v2/v4`): none of them needed a further change, either
+  because they already use a recognized name, need no prefix, or document theirs only as plain text with no machine-readable
+  convention to read (Edu Index request R11m).
+- Disk-space cost of an automatic store schema upgrade (`docs/design/STORE-MIGRATION-POLICY.md`, already linked from
+  `docs/PACKAGES.md`) is now also packed into the `ContextIndex.Engine.Store.Sqlite` and `ContextIndex.Engine.Store.PostgreSql`
+  NuGet packages themselves, at `docs/STORE-MIGRATION-POLICY.md`, and mentioned in each package's own README, so an application can
+  read it from an installed package, not only from the repository (Edu Index request R11f).
 
 ## 0.1.0-preview.9 (2026-12-28)
 

@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ContextIndex.Engine.Chat;
 using Dapper;
+using Microsoft.Data.Sqlite;
 
 namespace ContextIndex.Engine.Store.Sqlite;
 
@@ -40,9 +41,29 @@ public sealed class SqliteConversationStore : IManagedConversationStore, IAsyncD
             question TEXT NOT NULL,
             answer TEXT NOT NULL,
             citations TEXT NOT NULL,
+            reasoning TEXT NULL,
+            reasoning_ticks INTEGER NULL,
             UNIQUE(subject, conversation_id, number));
         CREATE INDEX IF NOT EXISTS chat_turn_1_finished ON chat_turn_1(subject, conversation_id, finished_ticks);
         """;
+
+    /// <summary>A file of an older version of the engine has <c>chat_turn_1</c> without these two columns.</summary>
+    private static async Task AddReasoningColumnsAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        var columns = await connection.QueryAsync<string>(
+            new CommandDefinition("SELECT name FROM pragma_table_info('chat_turn_1');", cancellationToken: cancellationToken));
+        var present = new HashSet<string>(columns, StringComparer.Ordinal);
+        if (!present.Contains("reasoning"))
+        {
+            await connection.ExecuteAsync(
+                new CommandDefinition("ALTER TABLE chat_turn_1 ADD COLUMN reasoning TEXT NULL;", cancellationToken: cancellationToken));
+        }
+        if (!present.Contains("reasoning_ticks"))
+        {
+            await connection.ExecuteAsync(
+                new CommandDefinition("ALTER TABLE chat_turn_1 ADD COLUMN reasoning_ticks INTEGER NULL;", cancellationToken: cancellationToken));
+        }
+    }
 
     /// <summary>What is deleted is overwritten, and does not stay in the write-ahead log.</summary>
     private const string EraseBefore = "PRAGMA secure_delete = ON; ";
@@ -66,7 +87,7 @@ public sealed class SqliteConversationStore : IManagedConversationStore, IAsyncD
     public SqliteConversationStore(string databasePath, string subject)
     {
         CheckId(subject, nameof(subject));
-        _file = new SqliteSideFile(databasePath, CreateTable);
+        _file = new SqliteSideFile(databasePath, CreateTable, AddReasoningColumnsAsync);
         Subject = subject;
     }
 
@@ -86,7 +107,8 @@ public sealed class SqliteConversationStore : IManagedConversationStore, IAsyncD
         {
             var rows = await SqliteFailures.StoredAsync(connection.QueryAsync<Row>(new CommandDefinition(
                 """
-                SELECT question AS Question, answer AS Answer, citations AS Citations, finished_ticks AS FinishedTicks FROM chat_turn_1
+                SELECT question AS Question, answer AS Answer, citations AS Citations, finished_ticks AS FinishedTicks,
+                    reasoning AS Reasoning, reasoning_ticks AS ReasoningTicks FROM chat_turn_1
                 WHERE subject = @Subject AND conversation_id = @conversationId ORDER BY number DESC LIMIT @limit;
                 """,
                 new { Subject, conversationId, limit }, cancellationToken: cancellationToken)));
@@ -100,15 +122,20 @@ public sealed class SqliteConversationStore : IManagedConversationStore, IAsyncD
         CheckId(conversationId, nameof(conversationId));
         ArgumentNullException.ThrowIfNull(turn);
         var citations = JsonSerializer.Serialize(turn.Citations.Select(StoredSource.From), Json);
+        var reasoningTicks = turn.ReasoningTime?.Ticks;
         // One statement, so that two processes cannot give the same number.
         await _file.RunAsync(
             connection => connection.ExecuteAsync(new CommandDefinition(
                 """
-                INSERT INTO chat_turn_1(subject, conversation_id, number, finished_ticks, question, answer, citations)
-                SELECT @Subject, @conversationId, COALESCE(MAX(number), 0) + 1, @ticks, @Question, @Answer, @citations FROM chat_turn_1
-                WHERE subject = @Subject AND conversation_id = @conversationId;
+                INSERT INTO chat_turn_1(subject, conversation_id, number, finished_ticks, question, answer, citations, reasoning, reasoning_ticks)
+                SELECT @Subject, @conversationId, COALESCE(MAX(number), 0) + 1, @ticks, @Question, @Answer, @citations, @reasoning, @reasoningTicks
+                FROM chat_turn_1 WHERE subject = @Subject AND conversation_id = @conversationId;
                 """,
-                new { Subject, conversationId, ticks = turn.FinishedAt.UtcTicks, turn.Question, turn.Answer, citations },
+                new
+                {
+                    Subject, conversationId, ticks = turn.FinishedAt.UtcTicks, turn.Question, turn.Answer, citations,
+                    reasoning = turn.Reasoning, reasoningTicks,
+                },
                 cancellationToken: cancellationToken)),
             cancellationToken);
     }
@@ -245,10 +272,16 @@ public sealed class SqliteConversationStore : IManagedConversationStore, IAsyncD
 
         public long FinishedTicks { get; set; }
 
+        public string? Reasoning { get; set; }
+
+        public long? ReasoningTicks { get; set; }
+
         public ChatTurn ToTurn() => new(Question, Answer)
         {
             Citations = [.. (JsonSerializer.Deserialize<List<StoredSource>>(Citations, Json) ?? throw SqliteFailures.Damaged()).Select(source => source.ToSource())],
             FinishedAt = new DateTimeOffset(FinishedTicks, TimeSpan.Zero),
+            Reasoning = Reasoning,
+            ReasoningTime = ReasoningTicks is { } ticks ? TimeSpan.FromTicks(ticks) : null,
         };
     }
 

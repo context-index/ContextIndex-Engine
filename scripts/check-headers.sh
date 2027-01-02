@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 # Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 #
 # Licence header check: every tracked file carries the four-line licence header or is covered by REUSE.toml. With `reuse` installed

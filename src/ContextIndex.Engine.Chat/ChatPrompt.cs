@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
@@ -355,7 +355,8 @@ internal sealed class ChatPrompt
             Line(blocks.Count == 0 ? _texts.NoPassagesText : _texts.PassagesIntroduction);
         }
         text.AppendJoin(string.Empty, blocks);
-        if (passages is not null || own.Count > 0)
+        // An empty question (tool results alone) takes no label: there is nothing to label.
+        if (question.Length > 0 && (passages is not null || own.Count > 0))
         {
             text.Append(_texts.QuestionLabel);
         }
@@ -363,7 +364,11 @@ internal sealed class ChatPrompt
         var after = responses.Length > 0 || (_sourcesAfterQuestion && sources.Length > 0) || _suffix.Length > 0;
         if (after)
         {
-            text.Append("\n\n");
+            // An empty question (tool results alone) leaves nothing before this to separate from.
+            if (text.Length > 0)
+            {
+                text.Append("\n\n");
+            }
             OwnSources(responses);
             // The trusted text of the application closes the message: after the question, not before it.
             if (_sourcesAfterQuestion)

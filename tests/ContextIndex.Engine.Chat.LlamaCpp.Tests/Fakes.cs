@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
@@ -23,6 +23,22 @@ internal sealed class FakeBackend : ILlamaBackend
 
     /// <summary>The answers of the next generations; when it is empty, <see cref="Answer"/>.</summary>
     public Queue<IReadOnlyList<string>> Rounds { get; set; } = new();
+
+    /// <summary>The tokens of the processor's free self-test answer (<see cref="ILlamaSelfTestRun.Next"/>), in order.</summary>
+    public IReadOnlyList<SelfTestToken> SelfTestAnswer { get; set; } =
+        [new(1, "two"), new(2, "four"), new(3, "six"), new(4, "eight"), new(5, "ten")];
+
+    /// <summary>
+    /// What a card's self-test predicts for a forced token, by its 0-based position (<see cref="ILlamaSelfTestRun.Force"/>); default: the
+    /// forced token itself, a full match.
+    /// </summary>
+    public Func<int, SelfTestToken, SelfTestToken?> SelfTestPredict { get; set; } = (_, forced) => forced;
+
+    /// <summary>Runs before every token of a self-test, free or forced.</summary>
+    public Action<LlamaTarget> OnSelfTestToken { get; set; } = _ => { };
+
+    /// <summary>The threads of every self-test run that was started.</summary>
+    public List<int> SelfTestThreads { get; } = [];
 
     public string? ChatTemplate { get; set; }
 
@@ -166,7 +182,7 @@ internal sealed class FakeBackend : ILlamaBackend
 
     private sealed class Weights(FakeBackend backend, LlamaTarget target, int gpuLayers) : ILlamaWeights, ILlamaVisionWeights
     {
-        private bool _projector;
+        private volatile bool _projector;
 
         public int GpuLayers => gpuLayers;
 
@@ -174,20 +190,25 @@ internal sealed class FakeBackend : ILlamaBackend
 
         public long? GpuMemoryBytes => gpuLayers > 0 ? gpuLayers * 100L : null;
 
+        public bool HasProjector => _projector;
+
+        public void LoadProjector(CancellationToken cancellationToken)
+        {
+            Assert.False(_projector);
+            Interlocked.Increment(ref backend._projectorLoads);
+            backend.OnProjectorLoad();
+            _projector = true;
+            Interlocked.Increment(ref backend._liveProjectors);
+        }
+
         public ILlamaImagePrompt Prepare(string prompt, IReadOnlyList<ChatImage> images, CancellationToken cancellationToken)
         {
-            lock (this)
-            {
-                if (!_projector)
-                {
-                    Interlocked.Increment(ref backend._projectorLoads);
-                    backend.OnProjectorLoad();
-                    _projector = true;
-                    Interlocked.Increment(ref backend._liveProjectors);
-                }
-            }
+            Assert.True(_projector);
             backend.OnPrepare(images);
-            backend.PreparedImages.Add(images);
+            lock (backend.PreparedImages)
+            {
+                backend.PreparedImages.Add(images);
+            }
             var words = prompt.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length + 1;
             return new ImagePromptOf(prompt, words + (images.Count * backend.TokensPerImage));
         }
@@ -210,9 +231,18 @@ internal sealed class FakeBackend : ILlamaBackend
                 throw;
             }
             backend.OnStartOn(target);
-            backend.Prompts.Add(prompt);
+            lock (backend.Prompts)
+            {
+                backend.Prompts.Add(prompt);
+            }
             backend.Settings = settings;
             return new Generation(backend, target, backend.Rounds.Count > 0 ? backend.Rounds.Dequeue() : backend.Answer);
+        }
+
+        public ILlamaSelfTestRun StartSelfTest(string prompt, int threads)
+        {
+            backend.SelfTestThreads.Add(threads);
+            return new SelfTestRun(backend, target);
         }
 
         public void Dispose()
@@ -264,6 +294,29 @@ internal sealed class FakeBackend : ILlamaBackend
         public void Constrain(string? grammar) => backend.Constraints.Add(grammar);
 
         public void Dispose() => Interlocked.Decrement(ref backend._liveGenerations);
+    }
+
+    private sealed class SelfTestRun(FakeBackend backend, LlamaTarget target) : ILlamaSelfTestRun
+    {
+        private int _position;
+
+        public SelfTestToken? Next(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            backend.OnSelfTestToken(target);
+            return _position < backend.SelfTestAnswer.Count ? backend.SelfTestAnswer[_position++] : null;
+        }
+
+        public SelfTestToken? Force(SelfTestToken forced, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            backend.OnSelfTestToken(target);
+            return backend.SelfTestPredict(_position++, forced);
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }
 

@@ -1,9 +1,10 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Security.Cryptography;
+using ContextIndex.Engine.Resources;
 using ContextIndex.Engine.Testing;
 using Microsoft.ML.OnnxRuntime;
 
@@ -202,6 +203,44 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
         Assert.Equal(nameof(OnnxRuntimeExceptionProbe), provider.Devices[0].Error);
     }
 
+    /// <summary>Q2b: the raw message is never persisted, but a sanitized one, with more to go on than <see cref="EmbeddingDeviceStatus.Error"/>
+    /// alone.</summary>
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_failed_device_reports_a_sanitized_message_instead_of_the_raw_one()
+    {
+        const string path = @"C:\Users\someone\AppData\Local\onnxruntime_providers_cuda.dll";
+        await using var provider = Provider(new OnnxEmbeddingOptions
+        {
+            Devices = [new BatchDevice("gpu:0", _ => throw new OnnxRuntimeExceptionProbe($"""LoadLibrary failed for "{path}".""")), ExecutionProviders.Cpu],
+        });
+        AssertVector(TestModel.Expected("red"), (await EmbedAsync(provider, "red"))[0]);
+        var sanitized = provider.Devices[0].SanitizedMessage;
+        Assert.DoesNotContain(path, sanitized ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain("someone", sanitized ?? "", StringComparison.Ordinal);
+        Assert.Contains("LoadLibrary failed", sanitized, StringComparison.Ordinal);
+    }
+
+    /// <summary>Q7b: a process-wide cap on inference threads, for passages only, never for a query.</summary>
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task MaxPassageInferenceThreads_limits_passages_only_across_the_process()
+    {
+        var budget = new ResourceBudget();
+        await using var provider = Provider(new OnnxEmbeddingOptions { Budget = budget, MaxPassageInferenceThreads = 1 });
+        // Held the way a passage call of a different model on the same budget would hold it.
+        var held = ThreadGate.Of(budget, "embedding-passages", 1).Enter(Ct);
+
+        AssertVector(TestModel.Expected("red"), (await provider.EmbedAsync(["red"], EmbeddingPurpose.Query, Ct))[0]);
+
+        var passage = provider.EmbedAsync(["red"], EmbeddingPurpose.Passage, Ct);
+        await Task.Delay(20, Ct);
+        Assert.False(passage.IsCompleted);
+
+        held.Dispose();
+        AssertVector(TestModel.Expected("red"), (await passage)[0]);
+    }
+
     [Fact]
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task No_device_working_reports_the_cause_and_its_message()
@@ -240,6 +279,40 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
             provider.Devices.Select(device => device.State));
         Assert.True(provider.Devices[1].MinCosine > 0.999);
         Assert.True(provider.Devices[2].MinCosine < 0.999);
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_first_device_that_computes_only_zero_vectors_does_not_become_the_reference()
+    {
+        _files.WriteFixedGraph("zero.onnx", new float[TestModel.Dimensions]);
+        await using var provider = Provider(new OnnxEmbeddingOptions
+        {
+            Devices = [new BatchDevice("zero"), new BatchDevice("good")],
+            OpenSession = (module, path) => OnnxEmbeddingProvider.OpenSession(
+                module, module.DeviceId == "zero" ? Path.Combine(Path.GetDirectoryName(path)!, "zero.onnx") : path),
+        });
+
+        var results = await EmbedAsync(provider, "red");
+
+        AssertVector(TestModel.Expected("red"), Assert.Single(results));
+        Assert.Equal([EmbeddingDeviceState.Inconsistent, EmbeddingDeviceState.Active], provider.Devices.Select(device => device.State));
+        Assert.Equal(EngineMessageCodes.EmbeddingDeviceImplausible, provider.Devices[0].Error);
+        Assert.Null(provider.Devices[0].MinCosine);
+    }
+
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task A_device_that_deliberately_returns_only_zero_vectors_works_with_AllowZeroVectors()
+    {
+        _files.WriteFixedGraph("model.onnx", new float[TestModel.Dimensions]);
+        await using var provider = Provider(new OnnxEmbeddingOptions { AllowZeroVectors = true });
+
+        var results = await EmbedAsync(provider, "red", "blue green");
+
+        Assert.All(results, result => AssertVector(new float[TestModel.Dimensions], result));
+        Assert.Equal(EmbeddingDeviceState.Active, Assert.Single(provider.Devices).State);
+        Assert.Null(provider.Devices[0].Error);
     }
 
     [Fact]
@@ -456,6 +529,23 @@ public sealed class OnnxEmbeddingProviderTests : IDisposable
         Assert.Equal(7, OnnxEmbeddingModels.All.Select(model => model.Space.Id).Distinct().Count());
         Assert.Equal(384, OnnxEmbeddingModels.Find("multilingual-e5-small")!.ModelDimensions);
         Assert.Null(OnnxEmbeddingModels.Find("unknown"));
+    }
+
+    /// <summary>The catalog's own Precision must stay the one the real file has, for every built-in model whose folder is given.</summary>
+    [Theory]
+    [InlineData("multilingual-e5-small")]
+    [InlineData("multilingual-e5-small-fp16")]
+    [InlineData("embeddinggemma-300m")]
+    [InlineData("embeddinggemma-300m-fp32")]
+    public async Task The_built_in_precision_is_that_of_the_real_file(string id)
+    {
+        var models = Environment.GetEnvironmentVariable("CONTEXTINDEX_TEST_MODELS_ROOT");
+        Assert.SkipWhen(models is null, "Set CONTEXTINDEX_TEST_MODELS_ROOT to a folder with the built-in models.");
+        var folder = Path.Combine(models, id);
+        Assert.SkipUnless(Directory.Exists(folder), $"{folder} is missing.");
+        var model = OnnxEmbeddingModels.Find(id)!;
+        var reading = await EmbeddingModelReader.ReadAsync(folder, model.Id, model.Revision, cancellationToken: Ct);
+        Assert.Equal(model.Precision, reading.Model!.Precision);
     }
 
     /// <summary>The real model, when a folder with it is given; the check of the whole path with a real tokenizer.</summary>

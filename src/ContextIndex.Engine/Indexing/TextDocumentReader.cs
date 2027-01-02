@@ -238,6 +238,10 @@ internal sealed class TextDocumentReader(
         parse.Dispose();
         using var measured = run.Measure(EngineStage.Chunk);
         var kind = KindOf(entry, null);
+        if (document.Passages is { } passages)
+        {
+            return ChunkPassages(entry, document, passages, kind, measured, cancellationToken);
+        }
         // The headings of source code are its declarations: GetSectionsAsync lists them.
         var chunker = new StreamingTextChunker(
             new StructureClassifier(document, declarations: document.HasSourceLines && kind != DocumentKind.Markdown), _chunking with { LineNumbers = true, SplitLongLines = _chunking.SplitLongLines || !document.HasSourceLines });
@@ -264,7 +268,10 @@ internal sealed class TextDocumentReader(
         {
             attributes[PageNumbers.WithoutTextLayerAttribute] = PageNumbers.Write(document.PagesWithoutTextLayer);
         }
-        AddHeadings(attributes, chunker.Headings);
+        var headings = document.HasSourceLines && _chunking.LineNumbers
+            ? chunker.Headings
+            : [.. chunker.Headings.Select(heading => heading with { Line = 0 })];
+        AddHeadings(attributes, headings);
         return new ExtractedDocument(kind, "", isBlank ? [] : [.. Passages(chunks, document.Title, entry)])
         {
             ContentHash = document.HasSourceLines ? chunker.ContentHash : HashOf(document),
@@ -280,6 +287,38 @@ internal sealed class TextDocumentReader(
                 Places = new PassagePlaces(isBlank ? [] : lines, pages, document.HasSourceLines && _chunking.LineNumbers),
             },
         };
+    }
+
+    /// <summary>
+    /// The passages an analyzer already finished (<see cref="AnalyzedDocument.Passages"/>): stored as given, each with its own search text,
+    /// without a chunker and without the document's facts or headings.
+    /// </summary>
+    private static ExtractedDocument ChunkPassages(
+        SourceEntry entry, AnalyzedDocument document, IReadOnlyList<AnalyzedPassage> passages, string kind, StageMeasurement measured,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var chunks = passages
+            .Select((passage, ordinal) => new DocumentChunk(
+                ordinal, passage.Text, passage.SearchText ?? ChunkSearchText.Build(passage.Text, passage.Title ?? document.Title)))
+            .ToList();
+        measured.Count = chunks.Count;
+        return new ExtractedDocument(kind, "", chunks.All(IsBlank) ? [] : chunks)
+        {
+            ContentHash = HashOfPassages(document, passages),
+            Title = document.Title,
+        };
+    }
+
+    /// <summary>A passage's own title changes its search text but not its text, so a title is part of the content too.</summary>
+    private static string HashOfPassages(AnalyzedDocument document, IReadOnlyList<AnalyzedPassage> passages)
+    {
+        var content = new StringBuilder(document.Title);
+        foreach (var passage in passages)
+        {
+            content.Append('\0').Append(passage.Title).Append('\0').Append(passage.Text);
+        }
+        return ContentHash.Compute(content.ToString());
     }
 
     /// <summary>A paragraph that became a heading changes the passages but not the text, so the structure is a part of the content.</summary>
@@ -341,7 +380,7 @@ internal sealed class TextDocumentReader(
             }
         }
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
-        AddHeadings(attributes, headings);
+        AddHeadings(attributes, _chunking.LineNumbers ? headings : [.. headings.Select(heading => heading with { Line = 0 })]);
         return new ExtractedDocument(kind, "", isBlank ? [] : [.. Passages(chunks, title, entry)])
         {
             ContentHash = contentHash,

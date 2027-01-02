@@ -42,6 +42,7 @@ public sealed class EngineBuilder
     private readonly EngineOptions _options;
     private IndexStoreBase? _store;
     private StoreOpenMode _mode;
+    private StoreUpgradePolicy _policy = StoreUpgradePolicy.AllowUpgrades;
     private StoreSet? _stores;
     private IRunJournal _journal = new InMemoryRunJournal();
     private IWriteLease? _writeLease;
@@ -59,12 +60,18 @@ public sealed class EngineBuilder
     /// <summary>Starts the composition of an engine.</summary>
     public static EngineBuilder Create(EngineOptions? options = null) => new(options ?? new EngineOptions());
 
-    /// <summary>The store of the index, not yet open. The engine opens it and disposes it.</summary>
-    public EngineBuilder UseStore(IndexStoreBase store, StoreOpenMode mode = StoreOpenMode.ReadWrite)
+    /// <summary>
+    /// The store of the index, not yet open. The engine opens it and disposes it.
+    /// </summary>
+    /// <param name="store">The store.</param>
+    /// <param name="mode"><see cref="StoreOpenMode.ReadOnly"/> implies <see cref="StoreUpgradePolicy.NoUpgrades"/>, whatever <paramref name="policy"/> is.</param>
+    /// <param name="policy">Whether the store may create or reset its schema. Default: <see cref="StoreUpgradePolicy.AllowUpgrades"/>.</param>
+    public EngineBuilder UseStore(IndexStoreBase store, StoreOpenMode mode = StoreOpenMode.ReadWrite, StoreUpgradePolicy policy = StoreUpgradePolicy.AllowUpgrades)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
         _mode = mode;
+        _policy = policy;
         return this;
     }
 
@@ -204,7 +211,7 @@ public sealed class EngineBuilder
             var opened = _store is null
                 ? null
                 : await EngineStoreOpener.OpenAsync(
-                    _store, new EngineStoreOpenOptions { Mode = _mode }, options.Indexing.Runner.Events, cancellationToken);
+                    _store, new EngineStoreOpenOptions { Mode = _mode, Policy = _policy }, options.Indexing.Runner.Events, cancellationToken);
             await new IndexRunner(_journal, options.Indexing.Runner).RecoverStaleRunsAsync(cancellationToken);
             return new IndexEngine(options, _store, opened, _stores, _journal, _embeddings, _allowSpaceChange, _scheduler);
         }

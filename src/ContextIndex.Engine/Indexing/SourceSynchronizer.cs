@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
@@ -92,6 +92,12 @@ public sealed record SyncOptions
     /// <summary>The last key an interrupted run of the same kind committed; the items must be ordered by key (ordinal).</summary>
     internal string? ResumeAfterKey { get; init; }
 
+    /// <summary>
+    /// The id of a native sweep run to continue (<see cref="IndexStoreBase.ContinueRunAsync"/>) instead of beginning a new one; what it
+    /// already marked seen still counts towards <see cref="RemoveMissing"/>. Null: begins a new run, as always.
+    /// </summary>
+    internal long? ContinueSweepRunId { get; init; }
+
     /// <summary>Called after every commit.</summary>
     internal Func<SyncCommit, CancellationToken, ValueTask>? Committed { get; init; }
 
@@ -140,6 +146,18 @@ public sealed record SyncResult(
 
     /// <summary>Documents that could not be read and whose older version, if there is one, stays.</summary>
     internal IReadOnlyList<string> Unread { get; init; } = [];
+
+    /// <summary>The id of the native sweep run this synchronisation used, if any; a later run can continue it (<see cref="SyncOptions.ContinueSweepRunId"/>).</summary>
+    internal long? SweepRunId { get; init; }
+
+    /// <summary>Of <see cref="Reindexed"/>: documents the source did not have before.</summary>
+    public int Added { get; init; }
+
+    /// <summary>Of <see cref="Reindexed"/>: documents that replaced an earlier version.</summary>
+    public int Changed { get; init; }
+
+    /// <summary>Passages written for the documents of <see cref="Reindexed"/>; a renewal that only writes facts and the token writes none.</summary>
+    public int PassagesWritten { get; init; }
 }
 
 /// <summary>
@@ -201,12 +219,21 @@ public static class SourceSynchronizer
         {
             StoreFeatureNotices.ReportOnce(store, StoreFeature.Sweep, options.Events);
         }
-        var run = useSweep ? await store.BeginRunAsync(collectionId, sourceId, cancellationToken) : null;
+        var continueId = options.ContinueSweepRunId;
+        var run = useSweep
+            ? continueId is { } id
+                ? await store.ContinueRunAsync(collectionId, sourceId, id, cancellationToken)
+                : await store.BeginRunAsync(collectionId, sourceId, cancellationToken)
+            : null;
+        // A store that cannot truly continue a run is free to begin a new one instead (IndexStoreBase.ContinueRunAsync); that new run
+        // has not seen the pages before the resumed cursor, so removing what it did not see would delete documents this call never
+        // revisited. Only a genuine continuation, confirmed by its id, may still remove what the source no longer offers.
+        var sweepContinued = continueId is null || run?.RunId == continueId;
 
         var offered = new HashSet<string>(StringComparer.Ordinal);
         var kept = new HashSet<string>(StringComparer.Ordinal);
         var pendingKept = new List<string>();
-        var documents = new List<IndexDocument>();
+        var documents = new List<(IndexDocument Document, bool IsNew)>();
         var revisions = new List<RevisionUpdate>();
         // Unchanged documents with new facts. Those of a streamed document are written alone, because its passages are not in memory.
         var renewals = new List<(IndexDocument Document, bool HasNewToken)>();
@@ -215,7 +242,8 @@ public static class SourceSynchronizer
         var factSets = 0;
         var rejected = new List<DocumentRejection>();
         var unread = new List<string>();
-        int skipped = 0, resumed = 0, extracted = 0, unchanged = 0, revisionsUpdated = 0, reindexed = 0, processed = 0, pending = 0;
+        int skipped = 0, resumed = 0, extracted = 0, unchanged = 0, revisionsUpdated = 0, reindexed = 0, added = 0, changed = 0, processed = 0, pending = 0;
+        var passagesWritten = 0;
         long batchCharacters = 0;
         string? lastKey = null;
 
@@ -223,6 +251,7 @@ public static class SourceSynchronizer
             new(skipped, extracted, unchanged, revisionsUpdated, reindexed, removed, rejected)
             {
                 Resumed = resumed, Unread = unread, FactSets = factSets, FactProblems = factProblems,
+                SweepRunId = run?.RunId, Added = added, Changed = changed, PassagesWritten = passagesWritten,
             };
 
         void Keep(string key)
@@ -241,6 +270,23 @@ public static class SourceSynchronizer
             factSets += written.Where(document => !keys.Contains(document.Key)).Sum(document => document.FactSets?.Count ?? 0);
         }
 
+        void CountReindexed(IEnumerable<(IndexDocument Document, bool IsNew, int Passages)> written, IReadOnlyList<DocumentRejection> refused)
+        {
+            var keys = refused.Select(rejection => rejection.Key).ToHashSet(StringComparer.Ordinal);
+            foreach (var (document, isNew, passages) in written.Where(item => !keys.Contains(item.Document.Key)))
+            {
+                if (isNew)
+                {
+                    added++;
+                }
+                else
+                {
+                    changed++;
+                }
+                passagesWritten += passages;
+            }
+        }
+
         async ValueTask FlushAsync()
         {
             if (pending == 0)
@@ -252,14 +298,15 @@ public static class SourceSynchronizer
                 using var write = options.Run?.Measure(EngineStage.Write);
                 if (documents.Count > 0)
                 {
-                    var result = await store.UpsertDocumentsAsync(documents, cancellationToken);
+                    var result = await store.UpsertDocumentsAsync([.. documents.Select(item => item.Document)], cancellationToken);
                     if (write is not null)
                     {
                         write.Count = result.Written;
                     }
                     reindexed += result.Written;
                     rejected.AddRange(result.Rejected);
-                    CountFacts(documents, result.Rejected);
+                    CountFacts(documents.Select(item => item.Document), result.Rejected);
+                    CountReindexed(documents.Select(item => (item.Document, item.IsNew, item.Document.Chunks.Count)), result.Rejected);
                     documents.Clear();
                 }
                 if (renewals.Count > 0)
@@ -303,15 +350,16 @@ public static class SourceSynchronizer
         }
 
         async ValueTask WriteStreamedAsync(
-            IndexDocument document, Func<CancellationToken, IAsyncEnumerable<DocumentChunk>> chunks)
+            IndexDocument document, bool isNew, Func<CancellationToken, IAsyncEnumerable<DocumentChunk>> chunks)
         {
             // The batch first: documents are committed in the order they are offered.
             await FlushAsync();
             using var write = options.Run?.Measure(EngineStage.Write);
             UpsertResult result;
+            var passages = 0;
             if (store.Capabilities.IsCallable(StoreFeature.StreamedWrite))
             {
-                result = await store.UpsertStreamedDocumentAsync(document, chunks(cancellationToken), cancellationToken);
+                result = await store.UpsertStreamedDocumentAsync(document, Counted(), cancellationToken);
             }
             else
             {
@@ -320,6 +368,7 @@ public static class SourceSynchronizer
                 {
                     collected.Add(chunk);
                 }
+                passages = collected.Count;
                 result = await store.UpsertDocumentsAsync([document with { Chunks = collected }], cancellationToken);
             }
             if (write is not null)
@@ -329,6 +378,16 @@ public static class SourceSynchronizer
             reindexed += result.Written;
             rejected.AddRange(result.Rejected);
             CountFacts([document], result.Rejected);
+            CountReindexed([(document, isNew, passages)], result.Rejected);
+
+            async IAsyncEnumerable<DocumentChunk> Counted()
+            {
+                await foreach (var chunk in chunks(cancellationToken).WithCancellation(cancellationToken))
+                {
+                    passages++;
+                    yield return chunk;
+                }
+            }
         }
 
         async ValueTask ProcessAsync(SourceItem item)
@@ -417,7 +476,7 @@ public static class SourceSynchronizer
                 };
                 if (document.StreamedChunks is { } chunks)
                 {
-                    await WriteStreamedAsync(indexed, chunks);
+                    await WriteStreamedAsync(indexed, state is null, chunks);
                     Keep(item.Key);
                     return;
                 }
@@ -427,7 +486,7 @@ public static class SourceSynchronizer
                 }
                 else
                 {
-                    documents.Add(indexed);
+                    documents.Add((indexed, state is null));
                 }
                 Keep(item.Key);
                 foreach (var chunk in indexed.Chunks)
@@ -503,7 +562,7 @@ public static class SourceSynchronizer
         await FlushAsync();
 
         var removed = 0;
-        if (removes && run is not null)
+        if (removes && run is not null && sweepContinued)
         {
             using var write = options.Run?.Measure(EngineStage.Write);
             removed = await store.RemoveUnseenAsync(run, cancellationToken);

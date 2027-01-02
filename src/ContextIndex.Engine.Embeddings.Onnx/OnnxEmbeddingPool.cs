@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Resources;
@@ -41,7 +41,29 @@ internal sealed class PoolLoad(
 
     public int Joined => _devices.Count;
 
+    /// <summary>Reports the load of the devices given to it; set by <see cref="OnnxEmbeddingProvider.LoadForPoolAsync"/> for a load that is
+    /// <see cref="IsFirst"/>, null for any other. See <see cref="ReportBeforeJoin"/>.</summary>
+    public Action<IReadOnlyList<PooledDevice>>? Report { get; set; }
+
+    /// <summary>Whether <see cref="Report"/> has already run.</summary>
+    public bool Reported { get; private set; }
+
     public int? ParallelBatches(IExecutionProviderModule module) => parallelBatches.GetValueOrDefault(module.DeviceId);
+
+    /// <summary>
+    /// Reports the load with <paramref name="model"/> counted among its devices, before <see cref="Join"/> of the device that will not let
+    /// another one join this round any more: told so by the caller, which alone knows whether a further device of <see cref="Modules"/> could
+    /// still be tried. Without this, the pool could tell a waiter the round had settled before the load was reported at all, and an event that
+    /// follows at once on the device that just joined, such as a health check, would then be recorded before it.
+    /// </summary>
+    public void ReportBeforeJoin(LoadedModel model)
+    {
+        if (Report is { } report && !Reported)
+        {
+            Reported = true;
+            report([.. _devices, model.Devices[0]]);
+        }
+    }
 
     /// <summary>Gives a device to the pool, with the reference for the ones after it.</summary>
     public void Join(LoadedModel model, float[]?[]? pooledReference)
@@ -502,6 +524,11 @@ internal sealed class OnnxEmbeddingPool : IEmbeddingPool
             _members.Add(new OnnxPoolExecutor(this, model, use));
             _reference ??= reference;
             _wasReported = true;
+            // Settles here, under the same lock, whether this was the last device this round could still bring in: SetOpen would
+            // work it out too, but only once the supervisor loop gets back to it, which races the waiter that _first.TrySetResult
+            // below unblocks (its continuation runs on the thread pool, asynchronously, so it can get there first). A waiter that
+            // reads _isOpening before the loop catches up would see it still true and wrongly think more could still join.
+            _isOpening = _isOpening && HasMoreToTry();
             Signal();
         }
         foreach (var member in standIns)
@@ -510,6 +537,10 @@ internal sealed class OnnxEmbeddingPool : IEmbeddingPool
         }
         _first.TrySetResult();
     }
+
+    /// <summary>A device of <see cref="_uses"/> that is not a member yet and was not refused could still join this round. Call under the lock.</summary>
+    private bool HasMoreToTry() =>
+        Array.Exists(_uses, use => use.Module is not null && !IsRefused(use.Use.DeviceId) && !_members.Exists(member => member.DeviceId == use.Use.DeviceId));
 
     private void Tried(IReadOnlyList<EmbeddingDeviceStatus> statuses)
     {

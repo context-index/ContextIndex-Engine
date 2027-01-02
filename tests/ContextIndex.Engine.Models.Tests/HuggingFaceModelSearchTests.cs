@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Net;
@@ -41,6 +41,7 @@ public sealed class HuggingFaceModelSearchTests
             Assert.Single(_hub.Requests).Address);
         Assert.Equal(("owner/Model-GGUF", "apache-2.0", "text-generation", true), (hit.Id, hit.Licence, hit.PipelineTag, hit.RequiresAccess));
         Assert.Equal((26895998464, 11673303648, "qwen3", 262144), (hit.ParameterCount, hit.WeightsBytes, hit.Architecture, hit.ContextTokens));
+        Assert.False(hit.HasVision);
         Assert.Equal((42, 7, new DateTimeOffset(2026, 12, 8, 23, 42, 42, TimeSpan.Zero)), (hit.Downloads, hit.Likes, hit.LastModified));
         Assert.Equal(["en", "de"], hit.Languages);
         Assert.Equal(["base/model"], hit.BaseModels);
@@ -81,6 +82,21 @@ public sealed class HuggingFaceModelSearchTests
     }
 
     [Fact]
+    public async Task A_vision_config_is_recognised_without_a_projector_file_of_its_own()
+    {
+        _hub.Answer = _ => """
+            [{ "id": "owner/vision-model", "config": { "model_type": "qwen3_vl", "vision_config": { "depth": 27 } },
+               "siblings": [{ "rfilename": "model.gguf" }] },
+             { "id": "owner/text-model", "config": { "model_type": "qwen3" } },
+             { "id": "owner/no-config" }]
+            """;
+
+        var hits = await Client().SearchModelsAsync("", HuggingFaceModelKind.Chat, cancellationToken: Ct);
+
+        Assert.Equal([true, false, false], hits.Select(hit => hit.HasVision));
+    }
+
+    [Fact]
     public async Task Missing_and_unusable_values_are_empty_and_a_bad_id_is_left_out()
     {
         _hub.Answer = _ => """
@@ -101,6 +117,7 @@ public sealed class HuggingFaceModelSearchTests
             Assert.Null(hit.WeightsBytes);
             Assert.Null(hit.LastModified);
             Assert.Null(hit.Architecture);
+            Assert.False(hit.HasVision);
             Assert.False(hit.RequiresAccess);
             Assert.Equal((0, 0), (hit.Downloads, hit.Likes));
             Assert.Empty(hit.Languages);

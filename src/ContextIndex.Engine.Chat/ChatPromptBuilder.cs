@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Chat;
@@ -124,8 +124,8 @@ public sealed class ChatPromptBuilder
     /// <param name="model">The model the prompt is for: it states its context window and counts the tokens. It generates nothing.</param>
     /// <param name="input">What the prompt is made of.</param>
     /// <exception cref="ArgumentException">
-    /// The question is empty, something in a list is missing, a source has no text, a kind the builder does not know or an invalid or repeated id,
-    /// the language is neither a tag nor an English name, or a limit is out of range.
+    /// The question is empty and no source stands for a tool's response, something in a list is missing, a source has no text, a kind the
+    /// builder does not know or an invalid or repeated id, the language is neither a tag nor an English name, or a limit is out of range.
     /// </exception>
     /// <exception cref="InvalidOperationException">Two sections have the same name, or an attribute of a source is invalid or repeated.</exception>
     /// <exception cref="ChatFailureException">
@@ -135,7 +135,7 @@ public sealed class ChatPromptBuilder
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(input);
-        if (string.IsNullOrWhiteSpace(input.Question))
+        if (string.IsNullOrWhiteSpace(input.Question) && !input.Sources.Any(entry => entry is { } given && given.Kind.AsToolResponse))
         {
             throw new ArgumentException("The question is empty.", nameof(input));
         }

@@ -46,14 +46,36 @@ public sealed record OnnxEmbeddingModel
     /// <summary>The name of the model file in the folder of the model.</summary>
     public string ModelFile { get; init; } = "model.onnx";
 
+    /// <summary>
+    /// The numeric precision of the graph's weights (<see cref="OnnxGraphFile.Precision"/>): <c>int8</c> or another block size for a
+    /// quantized graph, otherwise its floating-point type, for example <c>fp32</c> or <c>fp16</c>. Null: not known (a definition from
+    /// before this member existed; <see cref="EmbeddingModelReader"/> sets it when it reads the file). A host that picks a device by the
+    /// precision of the graph can read this instead of opening the file first.
+    /// </summary>
+    public string? Precision { get; init; }
+
     /// <summary>The name of the tokenizer file (Hugging Face <c>tokenizer.json</c>) in the folder of the model.</summary>
     public string TokenizerFile { get; init; } = "tokenizer.json";
 
     /// <summary>
-    /// Which ids the tokenizer gives where a correction has changed them. It is not part of the <see cref="Space"/>: the engine cannot tell vectors
-    /// of both kinds apart. Set <see cref="EmbeddingTokenizerIds.Preview4"/> to keep the vectors of an affected model, or embed the passages again.
+    /// Which ids the tokenizer gives where a correction has changed them. By default it is not part of the <see cref="Space"/>: the engine
+    /// cannot tell vectors of both kinds apart. Set <see cref="EmbeddingTokenizerIds.Preview4"/> to keep the vectors of an affected model, or
+    /// embed the passages again; or set <see cref="DistinguishTokenizerIdsInSpace"/> so the engine never has to guess.
     /// </summary>
     public EmbeddingTokenizerIds TokenizerIds { get; init; } = EmbeddingTokenizerIds.Reference;
+
+    /// <summary>
+    /// Opt-in: names <see cref="TokenizerIds"/> in <see cref="Space"/>, so that <see cref="EmbeddingTokenizerIds.Reference"/> and
+    /// <see cref="EmbeddingTokenizerIds.Preview4"/> never share a space and a mismatched choice is caught as a stored-vector mismatch instead of
+    /// silently comparing vectors made with other ids.
+    /// </summary>
+    /// <remarks>
+    /// False (the default) keeps the <see cref="Space"/> exactly as it was before this member existed: an application that has not opted in keeps
+    /// its stored vectors under the same id whichever <see cref="TokenizerIds"/> it chose. Turning it on changes the <see cref="Space"/> of a
+    /// definition that used <see cref="EmbeddingTokenizerIds.Preview4"/>, which an application must treat like any other model change: its stored
+    /// vectors become pending under the new id, the same as recording a model change against the store that keeps a collection's space.
+    /// </remarks>
+    public bool DistinguishTokenizerIdsInSpace { get; init; }
 
     /// <summary>
     /// The names of the files next to <see cref="ModelFile"/> that hold weights of the graph; empty when it has all of them itself. Each one must
@@ -72,13 +94,13 @@ public sealed record OnnxEmbeddingModel
 
     /// <summary>
     /// The space of the vectors. The passage prefix and the token limit are part of it, because they change the vectors, and so is the
-    /// <see cref="SpaceVariant"/>.
+    /// <see cref="SpaceVariant"/>; the <see cref="TokenizerIds"/> only when <see cref="DistinguishTokenizerIdsInSpace"/> opts in.
     /// </summary>
     /// <exception cref="ArgumentException">A name or the <see cref="SpaceVariant"/> is not valid.</exception>
     public VectorSpace Space => new(
         Id, Revision, CutDimensions ?? ModelDimensions, Pooling, Normalization,
         string.Create(CultureInfo.InvariantCulture,
-            $"t{MaxInputTokens}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(PassagePrefix)))[..8]}{VariantSuffix()}"));
+            $"t{MaxInputTokens}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(PassagePrefix)))[..8]}{VariantSuffix()}{TokenizerIdsSuffix()}"));
 
     /// <summary>
     /// The definition as JSON, for an application that keeps it next to the model of an index: read again from the files of the model, by a later
@@ -101,6 +123,12 @@ public sealed record OnnxEmbeddingModel
         { Length: > 0 and <= 64 } variant when variant.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') => $"-{variant}",
         _ => throw new ArgumentException("A space variant has 1 to 64 letters, digits, '.', '-' or '_'."),
     };
+
+    /// <summary>
+    /// What <see cref="TokenizerIds"/> adds to the id. Nothing unless <see cref="DistinguishTokenizerIdsInSpace"/> opted in: applications that
+    /// have not opted in have stored the id without it.
+    /// </summary>
+    private string TokenizerIdsSuffix() => DistinguishTokenizerIdsInSpace ? $"-ids{(int)TokenizerIds}" : "";
 
     internal void Validate()
     {
@@ -137,10 +165,10 @@ public static class OnnxEmbeddingModels
     /// <summary>All models, the small default model first.</summary>
     public static IReadOnlyList<OnnxEmbeddingModel> All { get; } =
     [
-        E5("multilingual-e5-small"),
-        E5("multilingual-e5-small-fp16"),
-        Gemma("embeddinggemma-300m"),
-        Gemma("embeddinggemma-300m-fp32"),
+        E5("multilingual-e5-small", "int8"),
+        E5("multilingual-e5-small-fp16", "float16"),
+        Gemma("embeddinggemma-300m", "int4"),
+        Gemma("embeddinggemma-300m-fp32", "float32"),
         new()
         {
             Id = "qwen3-embedding-0.6b",
@@ -174,7 +202,7 @@ public static class OnnxEmbeddingModels
     /// <summary>The model with this id, or null.</summary>
     public static OnnxEmbeddingModel? Find(string id) => All.FirstOrDefault(model => model.Id == id);
 
-    private static OnnxEmbeddingModel E5(string id) => new()
+    private static OnnxEmbeddingModel E5(string id, string? precision = null) => new()
     {
         Id = id,
         Revision = E5Revision,
@@ -182,9 +210,10 @@ public static class OnnxEmbeddingModels
         Pooling = EmbeddingPooling.Mean,
         QueryPrefix = "query: ",
         PassagePrefix = "passage: ",
+        Precision = precision,
     };
 
-    private static OnnxEmbeddingModel Gemma(string id) => new()
+    private static OnnxEmbeddingModel Gemma(string id, string? precision = null) => new()
     {
         Id = id,
         Revision = GemmaRevision,
@@ -194,6 +223,7 @@ public static class OnnxEmbeddingModels
         QueryPrefix = "task: search result | query: ",
         PassagePrefix = "title: none | text: ",
         ShorterDimensions = [512, 256, 128],
+        Precision = precision,
     };
 }
 

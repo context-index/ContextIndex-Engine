@@ -125,7 +125,14 @@ public sealed record RevisionUpdate(Guid SourceId, string Key, string? ChangeTok
 /// <param name="Level">The depth the format gives the heading: the number of <c>#</c> in Markdown, the level of the Word heading style; 1 is the top.</param>
 /// <param name="Title">The text of the heading.</param>
 /// <param name="ChunkOrdinal">The <see cref="DocumentChunk.Ordinal"/> of the passage in which the heading line begins.</param>
-public sealed record DocumentHeading(int Order, int Level, string Title, int ChunkOrdinal);
+public sealed record DocumentHeading(int Order, int Level, string Title, int ChunkOrdinal)
+{
+    /// <summary>
+    /// 1-based line of the source where the heading begins, as <see cref="DocumentChunk.Lines"/>; 0 when it is not known (a document
+    /// indexed before this field existed, read again only when it changes).
+    /// </summary>
+    public int Line { get; init; }
+}
 
 /// <summary>A document as a store returns it. <see cref="Id"/> is store-internal and changes on every rebuild.</summary>
 public sealed record StoredDocument
@@ -176,8 +183,9 @@ public sealed record StoredDocument
     /// <summary>
     /// Every heading of the document, in document order, however the text was cut into passages: for the
     /// headings of Markdown (<c>#</c>; underlined ones with the Markdown analyzer), of Word documents (heading styles and outline levels) and
-    /// of every other analyzer whose text is not the source text, such as HTML. Declarations in source code are no headings here
-    /// (<c>GetSectionsAsync</c> lists them); PDF documents have none. At most 20,000 per document, titles up to 300 characters.
+    /// of PDF documents (bookmarks that point into the document), and of every other analyzer whose text is not the source text, such as
+    /// HTML. Declarations in source code are no headings here (<c>GetSectionsAsync</c> lists them). At most 20,000 per document, titles up
+    /// to 300 characters.
     /// Empty also for a document that was indexed before the engine recorded headings: it gets them when it is read again, for example by a
     /// rebuild. Read from <see cref="Attributes"/>.
     /// </summary>

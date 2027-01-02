@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Buffers.Binary;
@@ -33,12 +33,16 @@ internal static class FileIdentity
     }
 
     /// <summary>The identity of the file at a path; null when it cannot be opened.</summary>
-    public static string? Of(string path)
+    public static string? Of(string path) => Of(path, Of);
+
+    /// <summary>What <paramref name="read"/> says about the file at a path; null when it cannot be opened.</summary>
+    public static T? Of<T>(string path, Func<SafeFileHandle, T?> read)
+        where T : class
     {
         try
         {
             using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return Of(file);
+            return read(file);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

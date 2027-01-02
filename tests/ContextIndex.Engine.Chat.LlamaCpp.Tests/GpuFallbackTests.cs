@@ -1,9 +1,10 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Hardware;
 using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
@@ -54,6 +55,134 @@ public sealed class GpuFallbackTests
     }
 
     [Fact]
+    public async Task MaxGpuMemoryBytes_limits_the_layers_of_a_model_opened_without_a_pool()
+    {
+        _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
+        var expected = _backend.Memory.LayersWithin(1_100);
+        Assert.InRange(expected, 1, 24);
+
+        await using var model = await _backend.OpenAsync(OnGpu with { MaxGpuMemoryBytes = 1_100 });
+        await model.AskAsync();
+
+        Assert.Equal(expected, model.Status.GpuLayers);
+        Assert.Equal(EngineMessageCodes.ChatGpuLimited, model.Status.Warning?.Code);
+    }
+
+    [Fact]
+    public async Task A_card_without_the_free_memory_for_the_estimate_is_skipped_before_the_native_load()
+    {
+        _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
+        var required = _backend.Memory.BytesFor(25);
+        _backend.Gpus = [.. _backend.Gpus.Select(gpu => gpu.Id == Card ? gpu with { FreeMemoryBytes = required - 1 } : gpu)];
+
+        await using var model = await _backend.OpenAsync(OnGpu with { GpuFallback = LlamaCppGpuFallback.NextGpu });
+        await model.AskAsync();
+
+        // The card was never asked to load the weights: only the next one, without its own free memory reported, was.
+        Assert.Equal([Second], _backend.Targets);
+    }
+
+    [Fact]
+    public async Task An_integrated_cards_free_memory_is_kept_within_what_is_free_of_the_computer()
+    {
+        _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
+        var required = _backend.Memory.BytesFor(25);
+        // The card reports plenty of its own, but the computer itself has less free than the estimate needs: not enough anywhere, so
+        // falling back to the processor does not help either.
+        _backend.Gpus = [.. _backend.Gpus.Select(gpu => gpu.Id == Inside ? gpu with { FreeMemoryBytes = required + (1 << 20) } : gpu)];
+        try
+        {
+            SystemMemory.Override = required - 1;
+            await using var model = await _backend.OpenAsync(OnGpu with { GpuId = Inside, GpuFallback = LlamaCppGpuFallback.Processor });
+            var failure = await Assert.ThrowsAsync<ChatFailureException>(() => model.AskAsync());
+            Assert.Equal(EngineMessageCodes.ChatModelOutOfMemory, failure.ErrorCode);
+            Assert.Empty(_backend.Targets);
+        }
+        finally
+        {
+            SystemMemory.Override = null;
+        }
+    }
+
+    [Fact]
+    public async Task An_integrated_cards_own_report_still_counts_when_the_computer_has_enough_free()
+    {
+        _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
+        var required = _backend.Memory.BytesFor(25);
+        _backend.Gpus = [.. _backend.Gpus.Select(gpu => gpu.Id == Inside ? gpu with { FreeMemoryBytes = required + (1 << 20) } : gpu)];
+        try
+        {
+            SystemMemory.Override = required + (1 << 20);
+            await using var model = await _backend.OpenAsync(OnGpu with { GpuId = Inside });
+            await model.AskAsync();
+            Assert.Equal([Inside], _backend.Targets);
+        }
+        finally
+        {
+            SystemMemory.Override = null;
+        }
+    }
+
+    [Fact]
+    public async Task A_computer_without_the_free_memory_for_the_whole_model_fails_before_the_native_load()
+    {
+        _backend.Gpus = [];
+        _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
+        var required = _backend.Memory.BytesFor(_backend.Memory.Layers);
+        try
+        {
+            SystemMemory.Override = required - 1;
+            await using var model = await _backend.OpenAsync(Model.Options);
+            var failure = await Assert.ThrowsAsync<ChatFailureException>(() => model.AskAsync());
+            Assert.Equal(EngineMessageCodes.ChatModelOutOfMemory, failure.ErrorCode);
+            Assert.Empty(_backend.Targets);
+        }
+        finally
+        {
+            SystemMemory.Override = null;
+        }
+    }
+
+    [Fact]
+    public async Task A_computer_with_enough_free_memory_for_the_whole_model_loads_it()
+    {
+        _backend.Gpus = [];
+        _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
+        var required = _backend.Memory.BytesFor(_backend.Memory.Layers);
+        try
+        {
+            SystemMemory.Override = required + (1 << 20);
+            await using var model = await _backend.OpenAsync(Model.Options);
+            await model.AskAsync();
+            Assert.Equal(["cpu"], _backend.Targets);
+        }
+        finally
+        {
+            SystemMemory.Override = null;
+        }
+    }
+
+    [Fact]
+    public async Task A_discrete_cards_free_memory_is_not_capped_by_the_computers_memory()
+    {
+        _backend.Memory = new LlamaModelMemory([.. Enumerable.Repeat(80L, 24)], 100, 20, 50);
+        var required = _backend.Memory.BytesFor(25);
+        _backend.Gpus = [.. _backend.Gpus.Select(gpu => gpu.Id == Card ? gpu with { FreeMemoryBytes = required + (1 << 20) } : gpu)];
+        try
+        {
+            // The computer itself has almost no free memory left, but a discrete card has memory of its own.
+            SystemMemory.Override = 1;
+            await using var model = await _backend.OpenAsync(OnGpu with { GpuId = Card });
+            await model.AskAsync();
+            Assert.Equal([Card], _backend.Targets);
+        }
+        finally
+        {
+            SystemMemory.Override = null;
+        }
+    }
+
+    [Fact]
     public async Task A_part_of_the_layers_is_reported_as_such()
     {
         await using var model = await _backend.OpenAsync(OnGpu with { GpuLayers = 10 });
@@ -97,6 +226,46 @@ public sealed class GpuFallbackTests
         Assert.Equal(expected, plan.Targets.Select(target => target.IsGpu ? target.Key : "cpu"));
         Assert.Null(plan.Warning);
         Assert.Equal([LlamaTarget.Processor], GpuChoice.Plan(Model.Options with { GpuFallback = fallback }, _backend.Gpus, []).Targets);
+    }
+
+    [Theory]
+    [InlineData(LlamaCppGpuFallback.None, new[] { Card })]
+    [InlineData(LlamaCppGpuFallback.Processor, new[] { Card, "cpu" })]
+    // Discrete only, chosen automatically: straight to the processor, never another card (not even another discrete one).
+    [InlineData(LlamaCppGpuFallback.NextGpu, new[] { Card, "cpu" })]
+    public void Discrete_only_automatic_selection_never_falls_back_to_another_card(LlamaCppGpuFallback fallback, string[] expected)
+    {
+        var plan = GpuChoice.Plan(OnGpu with { GpuFallback = fallback, DiscreteGpuOnly = true }, _backend.Gpus, []);
+        Assert.Equal(expected, plan.Targets.Select(target => target.IsGpu ? target.Key : "cpu"));
+    }
+
+    [Fact]
+    public void Discrete_only_automatic_selection_skips_an_integrated_card_entirely()
+    {
+        GpuAdapter[] onlyIntegrated = [.. _backend.Gpus.Where(gpu => gpu.Kind == GpuKind.Integrated)];
+        var plan = GpuChoice.Plan(OnGpu with { DiscreteGpuOnly = true }, onlyIntegrated, []);
+        Assert.Equal([LlamaTarget.Processor], plan.Targets);
+        Assert.Equal(EngineMessageCodes.ChatGpuUnavailable, plan.Warning);
+    }
+
+    [Fact]
+    public void Discrete_only_has_no_effect_on_an_explicit_choice_even_an_integrated_one()
+    {
+        var plan = GpuChoice.Plan(OnGpu with { GpuId = Inside, DiscreteGpuOnly = true, GpuFallback = LlamaCppGpuFallback.NextGpu }, _backend.Gpus, []);
+        Assert.Equal((Inside, true), (plan.Targets[0].Key, plan.Targets[0].IsGpu));
+        // An explicit choice still falls back to the other cards, integrated ones included: DiscreteGpuOnly has no effect on it.
+        Assert.Equal([Inside, Card, Second, "cpu"], plan.Targets.Select(target => target.IsGpu ? target.Key : "cpu"));
+    }
+
+    [Fact]
+    public async Task Discrete_only_automatic_selection_falls_back_to_the_processor_when_the_discrete_card_fails()
+    {
+        Lose(Card);
+        await using var model = await _backend.OpenAsync(OnGpu with { GpuFallback = LlamaCppGpuFallback.NextGpu, DiscreteGpuOnly = true });
+        var (text, _) = await model.AskAsync();
+        Assert.Equal("Hello world", text);
+        // Never the other discrete card, and never the integrated one.
+        Assert.Equal([Card, "cpu"], _backend.Targets);
     }
 
     [Fact]

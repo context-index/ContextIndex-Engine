@@ -264,13 +264,14 @@ public static class LlamaCppNativeLibrary
     /// </summary>
     /// <returns>
     /// Whether the library of this process has no graphics processors. False: it was loaded with them before, or it is one of those above; models
-    /// with <see cref="LlamaCppModelOptions.GpuLayers"/> 0 still run on the processor.
+    /// with <see cref="LlamaCppModelOptions.GpuLayers"/> 0 still run on the processor. True on macOS when this call (or an earlier one) is what
+    /// decided the build, even though the only build there has Metal compiled in too.
     /// </returns>
     /// <exception cref="ChatFailureException"><see cref="EngineMessageCodes.ChatRuntimeMissing"/>.</exception>
     public static bool StartProcessorBuild()
     {
         LlamaNative.EnsureLoaded(gpu: false, configure: true);
-        return !NativeApi.llama_supports_gpu_offload();
+        return !NativeApi.llama_supports_gpu_offload() || (OperatingSystem.IsMacOS() && LlamaNative.LoadedProcessorOnly());
     }
 
     /// <summary>
@@ -296,9 +297,27 @@ public static class LlamaCppNativeLibrary
 
     /// <summary>
     /// The build for graphics processors this process has loaded; null: none was loaded yet, or the one for the processor. Always null on macOS,
-    /// where the only build has Metal.
+    /// where the only build has Metal. Tell the two apart with <see cref="IsStarted"/>.
     /// </summary>
     public static LlamaCppBuild? LoadedGpuBuild => LlamaNative.LoadedGpuBuild();
+
+    /// <summary>Whether llama.cpp has loaded a build in this process, the processor's or one for graphics processors.</summary>
+    public static bool IsStarted => LlamaNative.HasLoaded();
+
+    /// <summary>
+    /// Sets the native library's own variable for <see cref="LlamaCppModelOptions.DisableVulkanF16"/>, for an application that starts llama.cpp
+    /// itself instead of through this package (for example with <see cref="LlamaCppModelOptions.ConfigureNativeLibrary"/> false, or a native
+    /// library this package never loads): call it before that, so the variable is set before llama.cpp reads it once for the process. Does
+    /// nothing when the variable is already set, by this or by the application. As <see cref="StartProcessorBuild"/> it has an effect only once,
+    /// before anything of this process loaded the library with graphics processors.
+    /// </summary>
+    public static void DisableVulkanF16()
+    {
+        if (Environment.GetEnvironmentVariable(LlamaNative.VulkanDisableF16) is null)
+        {
+            Environment.SetEnvironmentVariable(LlamaNative.VulkanDisableF16, "1");
+        }
+    }
 
     /// <summary>What the application chose, or null when it did not ask to choose. Called under <see cref="LlamaNative.Setup"/>.</summary>
     internal static IReadOnlyList<LlamaCppBuild>? ChosenGpuBuilds() => _choose is { } choose ? Checked(choose(GpuBuilds())) : null;

@@ -1,8 +1,9 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Globalization;
 using Dapper;
 using Microsoft.Data.Sqlite;
 
@@ -24,6 +25,15 @@ internal static partial class SqliteSchema
     // Names that no engine table has, for a table that is being replaced.
     private const string ReplacedChunks = "contextindex_upgrade_chunks";
     private const string ReplacedEmbeddings = "contextindex_upgrade_embeddings";
+
+    /// <summary>
+    /// Property of <c>store_props</c> written inside the same transaction as a conversion that frees pages (the layout compaction below, and
+    /// the schema upgrade of <see cref="SqliteSchema.ConvertVersion1Async"/>), so it commits atomically with it, and cleared only once the
+    /// <c>VACUUM</c> that reclaims those pages has itself succeeded. Its value is the version to report as <c>UpgradedFromSchemaVersion</c>.
+    /// A kill between the commit and the <c>VACUUM</c> leaves the marker set, so the next writable open finds it, still reports the upgrade
+    /// and finishes the shrink, instead of leaving the freed pages unreclaimed forever.
+    /// </summary>
+    private const string ShrinkPendingProperty = "shrink_pending";
 
     private const string ChunkColumns =
         "id, document_id, ordinal, text, search_text, text_hash, line_start, line_end, heading_path, page";
@@ -51,51 +61,100 @@ internal static partial class SqliteSchema
     /// that is exactly a schema of the engine. The earlier layout works as it is, so when this does not succeed (another writer, a full
     /// disk) the file stays as it was and a later open tries again. Returns whether this call converted the file.
     /// </summary>
-    public static async Task<bool> TryCompactAsync(
-        SqliteConnection connection, Func<Task>? beforeCommit, CancellationToken cancellationToken)
+    /// <returns>The version to report as <c>UpgradedFromSchemaVersion</c>, or null when there was nothing to shrink.</returns>
+    public static async Task<long?> TryCompactAsync(
+        SqliteConnection connection, Func<Task>? beforeCommit, Func<Task>? beforeShrinkVacuum, CancellationToken cancellationToken)
     {
+        long? reported;
         try
         {
             var (vectors, keywords) = await ReadEarlierLayoutAsync(connection, null);
-            if (!vectors && !keywords)
+            // Not only a conversion run now: a schema upgrade, or an earlier call here, may have committed one and left the marker set
+            // because the process died, or the VACUUM below failed, before it could be cleared.
+            reported = !vectors && !keywords ? await ReadPendingShrinkVersionAsync(connection, null) : null;
+            if (!vectors && !keywords && reported is null)
             {
-                return false;
+                return null;
             }
-            await using var transaction = connection.BeginTransaction(deferred: false);
-            // Another store may have done it since the look above.
-            (vectors, keywords) = await ReadEarlierLayoutAsync(connection, transaction);
-            if ((!vectors && !keywords) || !await IsUnchangedAsync(connection, cancellationToken, transaction))
+            if (vectors || keywords)
             {
-                return false;
+                await using var transaction = connection.BeginTransaction(deferred: false);
+                // Another store may have done it since the look above.
+                (vectors, keywords) = await ReadEarlierLayoutAsync(connection, transaction);
+                if (vectors || keywords)
+                {
+                    if (!await IsUnchangedAsync(connection, cancellationToken, transaction))
+                    {
+                        return null;
+                    }
+                    if (keywords)
+                    {
+                        await ReplaceKeywordIndexAsync(connection, transaction, cancellationToken);
+                    }
+                    if (vectors)
+                    {
+                        await ReplaceEmbeddingsAsync(connection, transaction, cancellationToken);
+                    }
+                    // Committed atomically with the conversion itself, so a kill right after leaves it for the next open to find.
+                    await MarkShrinkPendingAsync(connection, transaction, SqliteIndexStore.SchemaVersion);
+                    if (beforeCommit is not null)
+                    {
+                        await beforeCommit();
+                    }
+                    await transaction.CommitAsync(cancellationToken);
+                    reported = SqliteIndexStore.SchemaVersion;
+                }
+                else
+                {
+                    // Another store already converted it; only shrink if that store (or an earlier kill) left the marker set.
+                    reported = await ReadPendingShrinkVersionAsync(connection, transaction);
+                }
             }
-            if (keywords)
+            if (reported is null)
             {
-                await ReplaceKeywordIndexAsync(connection, transaction, cancellationToken);
+                return null;
             }
-            if (vectors)
-            {
-                await ReplaceEmbeddingsAsync(connection, transaction, cancellationToken);
-            }
-            if (beforeCommit is not null)
-            {
-                await beforeCommit();
-            }
-            await transaction.CommitAsync(cancellationToken);
         }
         catch (SqliteException)
         {
-            return false;
+            return null;
+        }
+        if (beforeShrinkVacuum is not null)
+        {
+            await beforeShrinkVacuum();
         }
         try
         {
             await connection.ExecuteAsync(new CommandDefinition("VACUUM;", commandTimeout: 0, cancellationToken: cancellationToken));
+            await ClearShrinkPendingAsync(connection, cancellationToken);
         }
         catch (SqliteException)
         {
-            // The file is converted; the freed pages are used by later writes.
+            // The freed pages stay unreclaimed and the marker stays set; the next writable open tries the shrink again.
         }
-        return true;
+        return reported;
     }
+
+    /// <summary>
+    /// Marks, inside the transaction that is about to commit a conversion, that its freed pages still need a <c>VACUUM</c>, with
+    /// <paramref name="version"/> to report as <c>UpgradedFromSchemaVersion</c> once that <c>VACUUM</c> runs.
+    /// </summary>
+    private static Task MarkShrinkPendingAsync(SqliteConnection connection, SqliteTransaction transaction, long version) =>
+        connection.ExecuteAsync(
+            "INSERT INTO store_props(name, value) VALUES(@name, @value) ON CONFLICT(name) DO UPDATE SET value = @value;",
+            new { name = ShrinkPendingProperty, value = version.ToString(CultureInfo.InvariantCulture) }, transaction);
+
+    /// <summary>The version to report once the pending shrink's <c>VACUUM</c> runs, or null when nothing is pending.</summary>
+    private static async Task<long?> ReadPendingShrinkVersionAsync(SqliteConnection connection, SqliteTransaction? transaction) =>
+        await connection.QuerySingleOrDefaultAsync<string?>(
+            "SELECT value FROM store_props WHERE name = @name;", new { name = ShrinkPendingProperty }, transaction) is { } value
+            ? long.Parse(value, CultureInfo.InvariantCulture)
+            : null;
+
+    /// <summary>Clears the marker once the <c>VACUUM</c> that reclaims the freed pages has itself succeeded.</summary>
+    private static Task ClearShrinkPendingAsync(SqliteConnection connection, CancellationToken cancellationToken) =>
+        connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM store_props WHERE name = @name;", new { name = ShrinkPendingProperty }, cancellationToken: cancellationToken));
 
     /// <summary>Whether this engine can convert the content of <paramref name="version"/>.</summary>
     private static async Task<bool> CanConvertAsync(SqliteConnection connection, SqliteTransaction transaction, long version)
@@ -118,7 +177,7 @@ internal static partial class SqliteSchema
 
     /// <summary>Version 1: the ids of the passages could be used again, and the layout of the vectors and keywords was the earlier one.</summary>
     private static async Task ConvertVersion1Async(
-        SqliteConnection connection, SqliteTransaction transaction, CancellationToken cancellationToken)
+        SqliteConnection connection, SqliteTransaction transaction, long found, CancellationToken cancellationToken)
     {
         // The keyword index first: a view of it would follow the table that is renamed.
         var secureDelete = await DropKeywordIndexAsync(connection, transaction);
@@ -129,6 +188,9 @@ internal static partial class SqliteSchema
             cancellationToken);
         await ReplaceEmbeddingsAsync(connection, transaction, cancellationToken);
         await BuildKeywordIndexAsync(connection, transaction, secureDelete, cancellationToken);
+        // The renamed tables this dropped leave freed pages that only a VACUUM returns to the OS; TryCompactAsync (run on every
+        // writable open right after this) finds the marker and runs it, even across a kill before that VACUUM ever got the chance to.
+        await MarkShrinkPendingAsync(connection, transaction, found);
     }
 
     /// <summary>Which parts of the file have the earlier layout.</summary>

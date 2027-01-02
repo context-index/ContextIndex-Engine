@@ -66,12 +66,17 @@ public abstract class ConversationStoreContractTests
         var plain = new ChatSource("P2", new Citation(new PassageRef("notes", Guid.Empty, "b.pdf", 0, "h2"), "pdf") { Page = 4 }, "") { DocumentId = 8, ChunkId = 80 };
         var turn = new ChatTurn("How high?\nReally?", "93 metres [P1, P2]. '); DROP TABLE x; --")
         {
-            Citations = [source, plain], FinishedAt = new DateTimeOffset(2026, 12, 24, 10, 30, 0, TimeSpan.Zero).AddTicks(1),
+            Citations = [source, plain],
+            FinishedAt = new DateTimeOffset(2026, 12, 24, 10, 30, 0, TimeSpan.Zero).AddTicks(1),
+            Reasoning = "The question asks for a height in metres.",
+            ReasoningTime = TimeSpan.FromMilliseconds(842),
         };
         await store.AppendAsync("c", turn, Ct);
 
         var loaded = Assert.Single(await store.LoadAsync("c", 1, Ct));
-        Assert.Equal((turn.Question, turn.Answer, turn.FinishedAt), (loaded.Question, loaded.Answer, loaded.FinishedAt));
+        Assert.Equal(
+            (turn.Question, turn.Answer, turn.FinishedAt, turn.Reasoning, turn.ReasoningTime),
+            (loaded.Question, loaded.Answer, loaded.FinishedAt, loaded.Reasoning, loaded.ReasoningTime));
         Assert.Equal(source.Citation.HeadingPath, loaded.Citations[0].Citation.HeadingPath);
         Assert.Null(loaded.Citations[1].Citation.HeadingPath);
         Assert.Equal(turn.Citations.Select(Comparable), loaded.Citations.Select(Comparable));

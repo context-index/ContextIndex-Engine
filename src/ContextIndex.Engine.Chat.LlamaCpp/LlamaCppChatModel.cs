@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Buffers;
@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using ContextIndex.Engine.Events;
+using ContextIndex.Engine.Hardware;
 using ContextIndex.Engine.Resources;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
@@ -28,6 +29,15 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
 {
     private const string ReasoningStart = "<think>";
     private const string ReasoningEnd = "</think>";
+
+    /// <summary>
+    /// The fixed prompt of <see cref="SelfTestAsync"/>: always the very same text, so that the processor's answer to it is comparable across
+    /// runs and across the graphics processors a host tests one after another.
+    /// </summary>
+    private const string SelfTestPrompt = "List the first five positive even numbers, one per line, with nothing else before or after them.";
+
+    /// <summary>About how many tokens <see cref="SelfTestAsync"/> asks the processor to answer with.</summary>
+    private const int SelfTestTokens = 64;
 
     private readonly LlamaCppModelOptions _options;
     private readonly ILlamaBackend _backend;
@@ -540,7 +550,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         try
         {
             // The images are counted once the projector has read them; a failure leaves the weights loaded and usable for text.
-            using var imagePrompt = images.Count == 0 ? null : await RunAsync(() => Vision(weights).Prepare(prompt, images, token), cancellationToken, token);
+            using var imagePrompt = images.Count == 0 ? null : await PrepareAsync(loaded, prompt, images, cancellationToken, token);
             if (imagePrompt is not null)
             {
                 promptTokens = imagePrompt.Tokens;
@@ -552,7 +562,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                 }
             }
             var started = _options.TimeProvider.GetTimestamp();
-            var settings = new GenerationSettings(promptTokens + maxTokens, ThreadsWithin(limits), request.Temperature)
+            var settings = new GenerationSettings(promptTokens + maxTokens, ThreadsWithin(limits, loaded.Target.IsGpu), request.Temperature)
             {
                 TopP = request.TopP, TopK = request.TopK, MinP = request.MinP, RepeatPenalty = request.RepeatPenalty,
                 Seed = request.Seed,
@@ -733,6 +743,39 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Reads the images of a prompt. The first image of loaded weights loads the projector, after the application was asked
+    /// (<see cref="LlamaCppModelOptions.BeforeLoad"/>), as before the weights themselves. When the application refuses it or the load fails, the
+    /// weights stay loaded for text, and the next image tries again. The caller is a user of the weights, so they are not released meanwhile.
+    /// </summary>
+    private async Task<ILlamaImagePrompt> PrepareAsync(
+        LoadedModel loaded, string prompt, IReadOnlyList<ChatImage> images, CancellationToken caller, CancellationToken token)
+    {
+        var vision = Vision(loaded.Weights);
+        if (!vision.HasProjector)
+        {
+            // Not under _gate: answers to text go on while the application checks the file.
+            await UnlessDisposedAsync(loaded.ProjectorGate.WaitAsync(token), caller);
+            try
+            {
+                // Another answer may have loaded it meanwhile.
+                if (!vision.HasProjector)
+                {
+                    if (_options.BeforeLoad is { } beforeLoad)
+                    {
+                        await UnlessDisposedAsync(beforeLoad(token).AsTask(), caller);
+                    }
+                    await RunAsync(() => { vision.LoadProjector(token); return true; }, caller, token);
+                }
+            }
+            finally
+            {
+                loaded.ProjectorGate.Release();
+            }
+        }
+        return await RunAsync(() => vision.Prepare(prompt, images, token), caller, token);
+    }
+
     private static ILlamaVisionWeights Vision(ILlamaWeights weights) =>
         weights as ILlamaVisionWeights ?? throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatImageUnsupported));
 
@@ -762,7 +805,7 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         return _options.Budget.GetLimits(WorkKind.Chat);
     }
 
-    private int ThreadsWithin(ResourceLimits limits) => Math.Min(_options.EffectiveThreads, limits.MaxThreads ?? int.MaxValue);
+    private int ThreadsWithin(ResourceLimits limits, bool isGpu) => Math.Min(_options.EffectiveThreads(isGpu), limits.MaxThreads ?? int.MaxValue);
 
     /// <summary>Chooses the devices of a load. Called while <see cref="_gate"/> is held.</summary>
     private Task<GpuPlan> PlanAsync(ResourceLimits limits, CancellationToken caller, CancellationToken token) =>
@@ -836,11 +879,102 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Compares a graphics processor with the processor: a fixed prompt, at temperature 0, is answered freely by the processor
+    /// (<see cref="SelfTestTokens"/> tokens); the card is then given the very tokens the processor chose and, at every position, only its own
+    /// prediction is read (teacher forcing), never sampled onward. The result carries the measured numbers, not a verdict: the host decides
+    /// what counts as wrong or as slower (<see cref="LlamaCppSelfTestResult"/>).
+    /// <para>
+    /// Loads its own weights on the processor and on <paramref name="gpu"/>, independently of weights the model already has loaded for
+    /// answers, and releases them again before it returns; unaffected by <see cref="LoadAsync"/>, <see cref="UnloadAsync(CancellationToken)"/>
+    /// or the resource budget.
+    /// </para>
+    /// </summary>
+    /// <param name="gpu">The graphics processor to test.</param>
+    /// <param name="cancellationToken">Ends the test.</param>
+    /// <exception cref="ChatFailureException">
+    /// The model could not be loaded or answered, on the processor or on the card: one of the codes of
+    /// <see cref="OpenAsync(LlamaCppModelOptions, CancellationToken)"/>.
+    /// </exception>
+    public async Task<LlamaCppSelfTestResult> SelfTestAsync(GpuAdapter gpu, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(gpu);
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposing.Token);
+        var token = linked.Token;
+        var (processorTokens, processorRate, _) = await RunSelfTestAsync(LlamaTarget.Processor, forced: null, cancellationToken, token);
+        var (_, cardRate, matched) = await RunSelfTestAsync(new LlamaTarget(gpu), processorTokens, cancellationToken, token);
+        var matchRate = processorTokens.Count == 0 ? 0.0 : (double)matched / processorTokens.Count;
+        return new LlamaCppSelfTestResult(gpu, matchRate, processorRate, cardRate) { TokensCompared = processorTokens.Count };
+    }
+
+    /// <summary>
+    /// Loads the weights on <paramref name="target"/> and runs one side of a self-test: without <paramref name="forced"/>, generates freely
+    /// (<see cref="SelfTestTokens"/> tokens at most); with it, scores every one of its tokens by teacher forcing. Releases the weights again
+    /// before it returns.
+    /// </summary>
+    /// <returns>Its own tokens (equal to <paramref name="forced"/> when given), how many it generated or scored per second, and, with
+    /// <paramref name="forced"/>, how many of its own predictions matched one of them.</returns>
+    private async Task<(IReadOnlyList<SelfTestToken> Tokens, double TokensPerSecond, int Matched)> RunSelfTestAsync(
+        LlamaTarget target, IReadOnlyList<SelfTestToken>? forced, CancellationToken caller, CancellationToken token)
+    {
+        var weights = await RunAsync(() => _backend.LoadWeights(_options, target, _ => { }, token), caller, token);
+        try
+        {
+            var threads = _options.EffectiveThreads(target.IsGpu);
+            var run = await RunAsync(() => weights.StartSelfTest(SelfTestPrompt, threads), caller, token);
+            try
+            {
+                var tokens = new List<SelfTestToken>(forced?.Count ?? SelfTestTokens);
+                var matched = 0;
+                var started = _options.TimeProvider.GetTimestamp();
+                if (forced is null)
+                {
+                    for (var count = 0; count < SelfTestTokens; count++)
+                    {
+                        if (await RunAsync(() => run.Next(token), caller, token) is not { } next)
+                        {
+                            break;
+                        }
+                        tokens.Add(next);
+                    }
+                }
+                else
+                {
+                    foreach (var next in forced)
+                    {
+                        if (await RunAsync(() => run.Force(next, token), caller, token) is { } predicted && predicted.Id == next.Id)
+                        {
+                            matched++;
+                        }
+                        tokens.Add(next);
+                    }
+                }
+                var elapsed = _options.TimeProvider.GetElapsedTime(started);
+                var rate = tokens.Count == 0 ? 0.0 : tokens.Count / elapsed.TotalSeconds;
+                return (tokens, rate, matched);
+            }
+            finally
+            {
+                run.Dispose();
+            }
+        }
+        finally
+        {
+            weights.Dispose();
+        }
+    }
+
     /// <summary>What the weights and contexts would take on the graphics processor of a target; null: the file does not say.</summary>
     private long? EstimateFor(LlamaTarget target) => EstimateFor(target, _backend.Memory(_options, Info.ContextTokens));
 
     private long? EstimateFor(LlamaTarget target, LlamaModelMemory? memory) =>
         memory?.BytesFor(Math.Min(target.MaxLayers ?? _options.GpuLayers, memory.Layers));
+
+    /// <summary>What the whole model and its context would take of the memory of the computer, running on its processor; null: the file
+    /// does not say.</summary>
+    private long? FullEstimate() => _backend.Memory(_options, Info.ContextTokens) is { } memory ? memory.BytesFor(memory.Layers) : null;
+
 
     /// <summary>The devices the first try of a plan can go to: the pool chooses when the application asked for none in particular.</summary>
     private IReadOnlyList<LlamaTarget> Choices(GpuPlan plan) => _residency is not null && plan.Choices.Count > 0 ? plan.Choices : [plan.Targets[0]];
@@ -992,6 +1126,24 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
                     weights = await RunAsync(
                         () =>
                         {
+                            // Without a pool to ask for room, a card whose own free memory (read again now, and for an integrated one kept
+                            // within what is free of the computer besides) plainly does not hold the estimate fails here, instead of after
+                            // the native allocation itself fails.
+                            if (_residency is null && target.Gpu is { FreeMemoryBytes: { } free } && EstimateFor(target) is { } required
+                                && required > LlamaCppGpus.UsableFreeMemory(target.Gpu, free))
+                            {
+                                throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
+                            }
+                            // A target without a graphics processor runs every layer, and the context of every parallel answer, on the
+                            // computer itself: the same check, against its free memory, for the whole model instead of only its GPU layers.
+                            // Skipped for a made-up backend (the test runtime of an application): its estimate is a number the test chose,
+                            // not a real model's, so holding it against the real free memory of the machine running the tests would fail a
+                            // load for a reason that has nothing to do with it.
+                            if (_residency is null && target.Gpu is null && !_backend.IsMadeUp && FullEstimate() is { } whole
+                                && SystemMemory.FreeBytes() is { } systemFree && whole > systemFree)
+                            {
+                                throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
+                            }
                             reservation ??= Reserve(target, null);
                             // Before the native code: it can end the process.
                             start = target.Gpu is { } gpu ? _options.GpuGuard?.Begin(gpu.Id) : null;
@@ -1204,6 +1356,9 @@ public sealed class LlamaCppChatModel : IChatModel, IAsyncDisposable
         private LlamaCppGpuStart? _start = start;
 
         public ILlamaWeights Weights => weights;
+
+        /// <summary>Held while the projector of the weights is loaded: one load for all answers that need it.</summary>
+        public SemaphoreSlim ProjectorGate { get; } = new(1, 1);
 
         /// <summary>Says once how the start on the card of the weights ended.</summary>
         public void EndStart(Action<LlamaCppGpuStart> end)

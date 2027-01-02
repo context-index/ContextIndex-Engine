@@ -1,6 +1,6 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # ContextIndex.Engine.Store.PostgreSql
 
@@ -48,6 +48,10 @@ How words, languages and vectors are searched: [docs/PACKAGES.md](https://github
 
 - The .NET 11 SDK or runtime and `ContextIndex.Engine` to use the store with.
 - A PostgreSQL server with the `vector` extension (pgvector); see "What the server needs" below. No native file in the package.
+
+An older index is upgraded in place automatically on open, without loss, but needs extra free disk space while it runs; measured figures
+are in `docs/STORE-MIGRATION-POLICY.md` of this package (also at
+[Store schema changes](https://github.com/context-index/ContextIndex-Engine/blob/main/docs/design/STORE-MIGRATION-POLICY.md)).
 
 ## Related packages
 

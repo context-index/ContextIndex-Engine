@@ -92,7 +92,7 @@ public sealed record EditionVerifyOptions
     public bool ComputeFileHash { get; init; }
 
     /// <summary>For tests: runs after the file is opened and its header read, before its content is read.</summary>
-    internal Func<Task>? AfterFileOpened { get; init; }
+    public Func<Task>? AfterFileOpened { get; init; }
 }
 
 /// <summary>The result of a check.</summary>

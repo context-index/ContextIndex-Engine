@@ -166,6 +166,32 @@ public sealed class EngineEventTests
         Chunks = [new DocumentChunk(0, key)],
     };
 
+    [Fact]
+    public async Task UseStore_passes_its_upgrade_policy_to_the_store()
+    {
+        // A fresh store has no schema to create: NoUpgrades correctly refuses it, proof the policy reached the store.
+        var recording = new PolicyRecordingStore();
+        await Assert.ThrowsAsync<StoreUnavailableException>(
+            async () => await EngineBuilder.Create().UseStore(recording, policy: StoreUpgradePolicy.NoUpgrades).OpenAsync(Ct));
+        Assert.Equal(StoreUpgradePolicy.NoUpgrades, recording.Opened);
+
+        var defaulted = new PolicyRecordingStore();
+        await using var withDefault = await EngineBuilder.Create().UseStore(defaulted).OpenAsync(Ct);
+        Assert.Equal(StoreUpgradePolicy.AllowUpgrades, defaulted.Opened);
+    }
+
+    /// <summary>Remembers the policy its last open was called with.</summary>
+    private sealed class PolicyRecordingStore : InMemoryIndexStore
+    {
+        public StoreUpgradePolicy Opened { get; private set; }
+
+        protected override ValueTask<StoreInfo> OpenCoreAsync(StoreOpenMode mode, StoreUpgradePolicy policy, CancellationToken cancellationToken)
+        {
+            Opened = policy;
+            return base.OpenCoreAsync(mode, policy, cancellationToken);
+        }
+    }
+
     /// <summary>The in-memory store declaring other capability levels (the members still run the defaults where callable).</summary>
     private sealed class LimitedStore(StoreCapabilities capabilities) : InMemoryIndexStore
     {

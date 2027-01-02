@@ -209,11 +209,11 @@ public sealed class SqliteConversationStoreTests : IAsyncDisposable
         Assert.DoesNotContain(secret, content, StringComparison.Ordinal);
     }
 
-    /// <summary>The statements of 0.1.0-preview.5, written out: the table of a file from then is used as it is, and a new file gets the same one.</summary>
+    /// <summary>The statements of 0.1.0-preview.5, written out: a file from then keeps its rows and gains the reasoning columns, once, in place.</summary>
     [Fact]
-    public async Task A_file_of_the_first_release_is_used_without_a_change_of_its_schema()
+    public async Task A_file_of_the_first_release_gains_the_reasoning_columns_once()
     {
-        const string schema = "SELECT group_concat(sql, ';') FROM (SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name);";
+        const string columnNames = "SELECT group_concat(name, ',') FROM pragma_table_info('chat_turn_1') ORDER BY name;";
         await ExecuteAsync(_path, """
             CREATE TABLE IF NOT EXISTS chat_turn_1(
                 id INTEGER PRIMARY KEY,
@@ -228,20 +228,28 @@ public sealed class SqliteConversationStoreTests : IAsyncDisposable
             CREATE INDEX IF NOT EXISTS chat_turn_1_finished ON chat_turn_1(subject, conversation_id, finished_ticks);
             INSERT INTO chat_turn_1(subject, conversation_id, number, finished_ticks, question, answer, citations) VALUES('u', 'c', 1, 5, 'q', 'a', '[]');
             """);
-        var before = await ScalarAsync(_path, schema);
 
-        await using var store = new SqliteConversationStore(_path, "u");
-        Assert.Equal(new ConversationSummary("c", 1, new DateTimeOffset(5, TimeSpan.Zero)), Assert.Single(await store.ListPageAsync(10, cancellationToken: Ct)));
-        await store.AppendAsync("c", Turn("second"), Ct);
-        Assert.Equal(["q", "second"], (await store.LoadAsync("c", 10, Ct)).Select(turn => turn.Question));
-        Assert.Equal(before, await ScalarAsync(_path, schema));
+        await using (var store = new SqliteConversationStore(_path, "u"))
+        {
+            Assert.Equal(new ConversationSummary("c", 1, new DateTimeOffset(5, TimeSpan.Zero)), Assert.Single(await store.ListPageAsync(10, cancellationToken: Ct)));
+            // A row of the old file reads back with no reasoning: the column did not exist when it was written.
+            Assert.Null(Assert.Single(await store.LoadAsync("c", 10, Ct)).Reasoning);
+            await store.AppendAsync("c", Turn("second") with { Reasoning = "thought about it", ReasoningTime = TimeSpan.FromSeconds(2) }, Ct);
+        }
+        var migratedColumns = await ScalarAsync(_path, columnNames);
+
+        // Reopening the same file does not try to add the columns again (that would fail: they are already there).
+        await using var reopened = new SqliteConversationStore(_path, "u");
+        var turns = await reopened.LoadAsync("c", 10, Ct);
+        Assert.Equal(["q", "second"], turns.Select(turn => turn.Question));
+        Assert.Equal((null, null), (turns[0].Reasoning, turns[0].ReasoningTime));
+        Assert.Equal(("thought about it", TimeSpan.FromSeconds(2)), (turns[1].Reasoning, turns[1].ReasoningTime));
+        Assert.Equal(migratedColumns, await ScalarAsync(_path, columnNames));
 
         var fresh = _files.PathOf("fresh");
         await using var created = new SqliteConversationStore(fresh, "u");
         Assert.Equal(0, await created.CountAsync(Ct));
-        Assert.Equal(Normalized(before), Normalized(await ScalarAsync(fresh, schema)));
-
-        static string Normalized(string sql) => string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(migratedColumns, await ScalarAsync(fresh, columnNames));
     }
 
     private static async Task ExecuteAsync(string path, string sql) => await ScalarAsync(path, sql + " SELECT '';");

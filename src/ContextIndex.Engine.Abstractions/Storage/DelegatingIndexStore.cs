@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Facts;
@@ -128,8 +128,8 @@ public abstract class DelegatingIndexStore : IndexStoreBase
 
     /// <inheritdoc/>
     protected internal override ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
-        string collectionId, string keyPrefix, CancellationToken cancellationToken) =>
-        Inner.FindDocumentIdsCoreAsync(collectionId, keyPrefix, cancellationToken);
+        string collectionId, string keyPrefix, bool recursive, CancellationToken cancellationToken) =>
+        Inner.FindDocumentIdsCoreAsync(collectionId, keyPrefix, recursive, cancellationToken);
 
     /// <inheritdoc/>
     protected internal override ValueTask<IReadOnlyList<KeywordHit>> KeywordSearchCoreAsync(
@@ -215,6 +215,11 @@ public abstract class DelegatingIndexStore : IndexStoreBase
     /// <inheritdoc/>
     protected internal override ValueTask<SweepRun> BeginRunCoreAsync(string collectionId, Guid sourceId, CancellationToken cancellationToken) =>
         Inner.BeginRunCoreAsync(collectionId, sourceId, cancellationToken);
+
+    /// <inheritdoc/>
+    protected internal override ValueTask<SweepRun> ContinueRunCoreAsync(
+        string collectionId, Guid sourceId, long runId, CancellationToken cancellationToken) =>
+        Inner.ContinueRunCoreAsync(collectionId, sourceId, runId, cancellationToken);
 
     /// <inheritdoc/>
     protected internal override ValueTask MarkSeenCoreAsync(SweepRun run, IReadOnlyCollection<string> keys, CancellationToken cancellationToken) =>

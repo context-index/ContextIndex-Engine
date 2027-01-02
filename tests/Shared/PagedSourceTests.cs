@@ -85,7 +85,7 @@ public sealed class PagedConnector : IPagedSourceConnector
 public abstract class PagedSourceTests<TFactory> : StoreTestBase<TFactory>
     where TFactory : IStoreFactory, new()
 {
-    private static readonly string CheckpointKey = $"engine.run.{SourceA:D}.checkpoint";
+    private static readonly string CheckpointKey = IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA);
     private static readonly EngineMessage Unreadable = new(EngineMessageCodes.SourceUnavailable);
 
     private readonly PagedConnector _connector = new();
@@ -156,6 +156,36 @@ public abstract class PagedSourceTests<TFactory> : StoreTestBase<TFactory>
     }
 
     [Fact]
+    public async Task A_host_s_embedding_stage_reports_into_the_run_s_own_reporter()
+    {
+        _connector.With("a b", "c d");
+        var store = CreateStore();
+        var pipeline = await PipelineAsync(store);
+        var monitor = new IndexRunMonitor();
+        var reporters = new List<IndexRunReporter?>();
+        var run = new IndexRunOptions
+        {
+            Monitor = monitor,
+            PageCommitted = (page, _) =>
+            {
+                reporters.Add(page.Reporter);
+                // A host's own embedding stage reports into the same reporter the rest of the run uses, not an overlay of its own.
+                page.Reporter!.Enter(EngineStage.Embed);
+                page.Reporter!.Advance(EngineStage.Embed, 2);
+                page.Reporter!.Leave(EngineStage.Embed);
+                return ValueTask.CompletedTask;
+            },
+        };
+        Completed(await RunAsync(pipeline, run));
+        Assert.Equal(2, reporters.Count);
+        Assert.NotNull(reporters[0]);
+        Assert.Same(reporters[0], reporters[1]);
+        var embed = monitor.GetSnapshot().Find(EngineStage.Embed);
+        Assert.NotNull(embed);
+        Assert.Equal(4, embed!.Done);
+    }
+
+    [Fact]
     public async Task Documents_with_the_stored_token_are_not_read()
     {
         _connector.With("a b", "c").Token = "1";
@@ -209,8 +239,14 @@ public abstract class PagedSourceTests<TFactory> : StoreTestBase<TFactory>
     [Fact]
     public async Task A_resumed_run_removes_what_is_gone_when_asked()
     {
-        _connector.With("a b", "c d", "e f").Token = "1";
         var store = CreateStore();
+        if (store.Capabilities.Sweep == CapabilityLevel.Native)
+        {
+            // A native sweep has a run to continue instead (see the test below): it does not list the source again, and so does not
+            // see a page before the cursor deleted since.
+            return;
+        }
+        _connector.With("a b", "c d", "e f").Token = "1";
         var pipeline = await PipelineAsync(store);
         Completed(await RunAsync(pipeline));
         _connector.Token = "2";
@@ -226,6 +262,117 @@ public abstract class PagedSourceTests<TFactory> : StoreTestBase<TFactory>
         Assert.Equal(["at:2", null, "at:1", "at:2"], _connector.Cursors);
         Assert.Equal(["e", "f"], _connector.Reads);
         Assert.Equal("b c d e f", await KeysAsync(store));
+    }
+
+    [Fact]
+    public async Task A_native_store_continues_its_own_sweep_on_resume_instead_of_listing_the_source_again()
+    {
+        var store = CreateStore();
+        if (store.Capabilities.Sweep != CapabilityLevel.Native)
+        {
+            // Without a native sweep the seen marks of the interrupted run do not survive: only a full listing can tell what is gone.
+            return;
+        }
+        _connector.With("a b", "c d", "e f").Token = "1";
+        var pipeline = await PipelineAsync(store);
+        Completed(await RunAsync(pipeline));
+        _connector.Token = "2";
+        FailAtPage(2);
+        Assert.Equal(IndexRunState.Failed, (await RunAsync(pipeline)).Run.State);
+
+        // "f" is gone from the page the interrupted run never reached; "a" is gone from one it already committed.
+        _connector.With("b", "c d", "e");
+        _connector.BeforePage = null;
+        _connector.Clear();
+        var resumed = Completed(await RunAsync(pipeline, new IndexRunOptions { RemoveMissingAfterResume = true }));
+        Assert.True(resumed.ResumedAtCursor);
+        // Only the page after the cursor is listed again: the store's own sweep already has what the earlier pages had.
+        Assert.Equal(["at:2"], _connector.Cursors);
+        Assert.Equal(["e"], _connector.Reads);
+        // "f" (missing from a page this run re-lists) is removed; "a" (missing from a page it does not revisit) waits for the next full run.
+        Assert.Equal(1, resumed.Documents.Removed);
+        Assert.Equal("a b c d e", await KeysAsync(store));
+
+        // The next run starts from the first page and catches what the resumed one could not.
+        _connector.Clear();
+        var complete = Completed(await RunAsync(pipeline));
+        Assert.Equal([null, "at:1", "at:2"], _connector.Cursors);
+        Assert.Equal(1, complete.Documents.Removed);
+        Assert.Equal("b c d e", await KeysAsync(store));
+    }
+
+    [Fact]
+    public async Task A_resumed_run_falls_back_to_a_full_listing_when_its_sweep_run_is_no_longer_the_latest()
+    {
+        var store = CreateStore();
+        if (store.Capabilities.Sweep != CapabilityLevel.Native)
+        {
+            // Only a native sweep has a run to continue (or to have moved on from) at all.
+            return;
+        }
+        _connector.With("a b", "c d", "e f").Token = "1";
+        var pipeline = await PipelineAsync(store);
+        Completed(await RunAsync(pipeline));
+        _connector.Token = "2";
+        FailAtPage(2);
+        Assert.Equal(IndexRunState.Failed, (await RunAsync(pipeline)).Run.State);
+
+        // Something else begins its own sweep run of the same source before we resume: the checkpoint's run is no longer the latest, so
+        // the store cannot truly continue it and begins yet another one instead (IndexStoreBase.ContinueRunAsync).
+        await store.BeginRunAsync(CollectionA, SourceA, Ct);
+
+        // "f" is gone from the page the interrupted run never reached; "a" is gone from one it already committed, under a run the
+        // store can no longer continue. A sweep that trusted this new, unrelated run would see neither "a" nor "f" as seen and delete
+        // every document it did not itself revisit -- including "b", "c" and "d", which are not gone at all.
+        _connector.With("b", "c d", "e");
+        _connector.BeforePage = null;
+        _connector.Clear();
+        var resumed = Completed(await RunAsync(pipeline, new IndexRunOptions { RemoveMissingAfterResume = true }));
+        Assert.True(resumed.ResumedAtCursor);
+        // The resumed pass only re-lists the page after the cursor; unable to trust the new run's sweep, a full listing follows to
+        // find what is truly gone, instead of deleting by what this pass alone did not see.
+        Assert.Equal(["at:2", null, "at:1", "at:2"], _connector.Cursors);
+        Assert.Equal(["e"], _connector.Reads);
+        // Both "a" and "f" are removed, correctly, by the full listing; "b", "c", "d" and "e" are not touched.
+        Assert.Equal(2, resumed.Documents.Removed);
+        Assert.Equal("b c d e", await KeysAsync(store));
+    }
+
+    [Fact]
+    public async Task A_resumed_run_falls_back_to_a_full_listing_when_an_earlier_resume_of_the_same_run_had_a_problem()
+    {
+        var store = CreateStore();
+        if (store.Capabilities.Sweep != CapabilityLevel.Native)
+        {
+            // Only a native sweep has a run to continue across resumes at all; without one only a full listing can ever tell what is gone.
+            return;
+        }
+        _connector.With("a b", "x/1 x/2", "e f");
+        var pipeline = await PipelineAsync(store);
+        Completed(await RunAsync(pipeline));
+
+        // The second page cannot be read this time; the run goes on and commits it with an unread part, but it is itself interrupted
+        // before it reaches the last page.
+        _connector.Shape = (index, page) => index == 1
+            ? new SourcePage([], page.NextCursor) { UnreadParts = [new UnreadSourcePart("x/", Unreadable)] }
+            : page;
+        FailAtPage(2);
+        Assert.Equal(IndexRunState.Failed, (await RunAsync(pipeline, new IndexRunOptions { RemoveMissingAfterResume = true })).Run.State);
+
+        // The source is healthy again on this resume, and nothing is actually missing. This resume does not revisit the page that had
+        // the unread part -- it goes on after it -- so a resume that trusted its own, problem-free view of what it does see would delete
+        // "x/1" and "x/2": neither this resume nor the interrupted one before it ever marked them seen.
+        _connector.Shape = null;
+        _connector.BeforePage = null;
+        _connector.With("a b", "x/1 x/2", "e f");
+        _connector.Clear();
+        var resumed = Completed(await RunAsync(pipeline, new IndexRunOptions { RemoveMissingAfterResume = true }));
+        Assert.True(resumed.ResumedAtCursor);
+        // Unable to trust the continued sweep after an earlier page's unread part, a full listing follows instead of deleting by what
+        // this resume alone did not see.
+        Assert.Equal(["at:2", null, "at:1", "at:2"], _connector.Cursors);
+        Assert.Equal(0, resumed.Documents.Removed);
+        Assert.Equal("a b e f x/1 x/2", await KeysAsync(store));
     }
 
     [Fact]

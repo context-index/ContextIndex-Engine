@@ -36,7 +36,9 @@ public sealed class ModelDefinitionTests
           "weightFiles": [
             "model_q4.onnx_data"
           ],
-          "spaceVariant": "q4"
+          "spaceVariant": "q4",
+          "precision": null,
+          "distinguishTokenizerIdsInSpace": false
         }
         """;
 
@@ -60,6 +62,54 @@ public sealed class ModelDefinitionTests
         Assert.Equal(Full.ShorterDimensions, read.ShorterDimensions);
         Assert.Equal(Full.WeightFiles, read.WeightFiles);
         Assert.Equal(Full, read with { ShorterDimensions = Full.ShorterDimensions, WeightFiles = Full.WeightFiles });
+    }
+
+    /// <summary>
+    /// Precision carries no information a space depends on, so a definition written before it existed is read without it, not refused: it
+    /// is not one of the values "overlooked" that could give the vectors another space.
+    /// </summary>
+    [Fact]
+    public void A_definition_without_a_precision_is_read_as_not_known()
+    {
+        var read = Parse(Text.Replace(",\n          \"precision\": null", "", StringComparison.Ordinal));
+        Assert.Null(read.Precision);
+        Assert.Equal(Full.Space, read.Space);
+
+        var withPrecision = Parse(Text.Replace("\"precision\": null", "\"precision\": \"int8\"", StringComparison.Ordinal));
+        Assert.Equal("int8", withPrecision.Precision);
+    }
+
+    /// <summary>
+    /// Opting in to naming the token ids in the space changes nothing for a definition written before the option existed: it is read as not
+    /// opted in, the same space as always.
+    /// </summary>
+    [Fact]
+    public void A_definition_without_the_tokenizer_ids_opt_in_is_read_as_not_opted_in()
+    {
+        var read = Parse(Text.Replace(",\n          \"distinguishTokenizerIdsInSpace\": false", "", StringComparison.Ordinal));
+        Assert.False(read.DistinguishTokenizerIdsInSpace);
+        Assert.Equal(Full.Space, read.Space);
+    }
+
+    /// <summary>
+    /// Opting in separates the space of <see cref="EmbeddingTokenizerIds.Reference"/> from <see cref="EmbeddingTokenizerIds.Preview4"/>; not
+    /// opting in keeps them the same, whichever ids are chosen, so a stored index never changes space under an application that did not ask for it.
+    /// </summary>
+    [Fact]
+    public void Opting_in_names_the_tokenizer_ids_in_the_space()
+    {
+        var reference = Full with { TokenizerIds = EmbeddingTokenizerIds.Reference, DistinguishTokenizerIdsInSpace = false };
+        var preview4 = Full with { TokenizerIds = EmbeddingTokenizerIds.Preview4, DistinguishTokenizerIdsInSpace = false };
+        Assert.Equal(reference.Space.Id, preview4.Space.Id);
+
+        var referenceOptedIn = reference with { DistinguishTokenizerIdsInSpace = true };
+        var preview4OptedIn = preview4 with { DistinguishTokenizerIdsInSpace = true };
+        Assert.NotEqual(referenceOptedIn.Space.Id, preview4OptedIn.Space.Id);
+        Assert.NotEqual(reference.Space.Id, referenceOptedIn.Space.Id);
+
+        // Round-trips through the definition file.
+        Assert.Equal(referenceOptedIn.Space.Id, Parse(referenceOptedIn.ToJson()).Space.Id);
+        Assert.Equal(preview4OptedIn.Space.Id, Parse(preview4OptedIn.ToJson()).Space.Id);
     }
 
     [Fact]

@@ -1,6 +1,6 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Packages
 
@@ -194,7 +194,7 @@ backend is 150 MB and each Vulkan backend 70 MB; the CUDA ones are larger still)
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="0.1.0-preview.7" />
+  <Sdk Name="ContextIndex.Engine.Natives.Sdk" Version="0.1.0-preview.9" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
@@ -202,8 +202,8 @@ backend is 150 MB and each Vulkan backend 70 MB; the CUDA ones are larger still)
     <ContextIndexLlama>Cpu;Vulkan</ContextIndexLlama>  <!-- None (default) or a list of Cpu, Vulkan, Cuda12, Cuda13 -->
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ContextIndex.Engine.Embeddings.Onnx" Version="0.1.0-preview.7" />
-    <PackageReference Include="ContextIndex.Engine.Chat.LlamaCpp" Version="0.1.0-preview.7" />
+    <PackageReference Include="ContextIndex.Engine.Embeddings.Onnx" Version="0.1.0-preview.9" />
+    <PackageReference Include="ContextIndex.Engine.Chat.LlamaCpp" Version="0.1.0-preview.9" />
   </ItemGroup>
 </Project>
 ```
@@ -211,7 +211,7 @@ backend is 150 MB and each Vulkan backend 70 MB; the CUDA ones are larger still)
 1. Add the `<Sdk>` line and the two settings as above. The version is the version of the engine packages (lockstep). It is a line of the project
    file, not a `PackageReference`: there is nothing to `dotnet add package`. To keep the version in one place for several projects, name it in
    the `global.json` of the solution instead and write `<Sdk Name="ContextIndex.Engine.Natives.Sdk" />` in the projects (tested):
-   `{ "msbuild-sdks": { "ContextIndex.Engine.Natives.Sdk": "0.1.0-preview.7" } }`.
+   `{ "msbuild-sdks": { "ContextIndex.Engine.Natives.Sdk": "0.1.0-preview.9" } }`.
 2. The SDK is restored from the package sources of the project's `nuget.config`, like any package, so it needs the same source as the engine
    packages (nuget.org). With package source mapping, map `ContextIndex.Engine.*` to that source.
 3. To update, change the version in the `<Sdk>` line (or in `global.json`) together with the engine packages. Nothing is copied by hand, so there is
@@ -731,7 +731,12 @@ With `OnnxEmbeddingOptions.ProbeVectors = new StoreProbeVectors(store)`, the fir
 the index. Every later load compares each device it tries with them. By default a device below cosine 0.99 is refused with
 `EmbeddingDeviceMismatch` and the next one is tried, so a fallback never mixes unlike vectors in one index. To embed an index again with a refused device, call
 `StoreProbeVectors.RemoveAsync(provider.ProbeKey)` and remove the old vectors. A provider for several stores needs one `IProbeVectorStore`
-of the host. Without the option, devices are compared with each other only.
+of the host. Without the option, devices are compared with each other only; the very first device still fails with
+`EmbeddingDeviceImplausible` when every one of its probe vectors is all zero or not finite.
+
+0.99 is a default for every kind of model. A model stored at a low precision (int8, for example) computes closer to the processor than that
+on a device that works correctly, so an application that only uses such a model can ask for a stricter limit, for example
+`DeviceVectorPolicies.RefuseBelow(0.999)`, and refuse a device sooner.
 
 **A device that does not fit.** `OnnxEmbeddingOptions.DeviceVectors` changes that rule:
 
@@ -817,8 +822,11 @@ the two choices can give other ids for it. An application with models outside it
 true does it embed again or set `Preview4`. The answer is about the file: for a file with true, some texts get other ids (for the BPE rules above
 nearly all of them), for a file with false none does. A file the old version refused, and a WordPiece file, give false. One case is called true
 without being sure: a file with a normalizer and an added token with `normalized`, where the old version normalized the pieces between the tokens
-one by one. The answer is not part of `VectorSpace.Id` (it would change the id of every model, also of the unaffected ones), and a missing, damaged
-or unsupported file fails as `EmbeddingTokenizer.Load` does.
+one by one. By default the answer is not part of `VectorSpace.Id` (it would change the id of every model, also of the unaffected ones), and a
+missing, damaged or unsupported file fails as `EmbeddingTokenizer.Load` does. An application that would rather have a mismatched `TokenizerIds`
+choice fail as a stored-vector mismatch than rely on its own bookkeeping sets `OnnxEmbeddingModel.DistinguishTokenizerIdsInSpace = true`: then
+`Reference` and `Preview4` never share a space. Opting in changes the space of a definition that already used `Preview4`, the same as any other
+change to the model (`docs/DESIGN-DECISIONS.md`, "naming the token ids in `VectorSpace.Id` after all").
 
 **Changing the devices.** `OnnxEmbeddingProvider.ChangeDevices(devices)` replaces `OnnxEmbeddingOptions.Devices` for the next call; the provider,
 its `Space` and everything that holds it stay. Running calls finish on the old devices, so for a short time both can be in memory. A load that is still
@@ -873,6 +881,18 @@ With `DeviceLoss = EmbeddingDeviceLoss.UseCpuAtOnce` the processor takes over at
 This was tested with stand-ins for GPUs, not yet with the loss of a real one.
 
 A call that hangs in a driver is not recognised, and a text that needs more memory than the GPU has fails alone, without the device being lost.
+
+**Why the probe text is not skipped, even for `Fail` or `UseCpuAtOnce`.** A text that fails alone is not, by itself, told apart from a text
+that genuinely needs more memory than the device has; the short probe text is what tells the two apart. Skipping it for `Fail` or
+`UseCpuAtOnce` would make an oversized text alone enough to fail the whole call (`Fail`) or evacuate every GPU to the processor
+(`UseCpuAtOnce`), for a device that was never actually lost. The one extra inference this costs is bounded (at most once per failed batch,
+"when a batch fails" above), so there is nothing to gain by skipping it for these two options that would not also weaken `UseNextDevice`.
+
+**Why a lost device does not get new sessions of its own right after `Fail`.** `Fail` already lets the call end and gives the failed
+passages back as pending; nothing in the call needs the device again. A session opened again immediately, before the application has even
+decided what to do with the loss (`ChangeDevices`, or leaving the GPU out and trying again later), would often be thrown away unused. The
+next call that actually needs the device opens it the normal way, the same as after `Unload` or an idle timeout: from the first device of
+the list onward, trying the next one only when the previous one fails to open.
 
 **Memory.** The model is loaded by the first call and unloaded after `UnloadAfter` (10 minutes) without use. `MemoryBudgetBytes` limits the
 working memory of the inferences that run at the same time. It works with an estimate, not with measured memory, and does not include the
@@ -1253,6 +1273,10 @@ column of the second table says so. With `GpuFallback = NextGpu` a chat model ma
 `List()`, so an application can show a stored choice, or find the card for an id of its own by vendor, device and PCI address, at its start. It
 says what is built in, not what llama.cpp can use. On Linux it has neither names nor memory sizes, and on macOS it is empty.
 
+`ExecutionProviders.VulkanOrMetalAdapters()` is the complementary check: without loading llama.cpp or ONNX Runtime's own library for either, it finds whether
+Vulkan (Linux, through the system's own loader) or Metal (macOS, through its framework) can actually use a card, with its name and memory where
+the API reports them. Always empty on Windows, where `DirectMlAdapters` already does this without a library.
+
 | What happens | The id |
 |---|---|
 | restart, driver update, another name from the driver, another order, another card switched off | stays |
@@ -1306,7 +1330,7 @@ in `Abstractions` has them; each package that computes lists its own devices:
 
 | List | Devices | Notes |
 |---|---|---|
-| `ExecutionProviders.ListComputeDevices()` (ONNX embeddings) | the processor; on Windows the adapters of DirectML | loads no library. CUDA, WebGPU and provider libraries are not listed: the application knows them from what it ships |
+| `ExecutionProviders.ListComputeDevices()` (ONNX embeddings) | the processor; on Windows the adapters of DirectML; on Linux or macOS those of `VulkanOrMetalAdapters` | loads no library. CUDA, WebGPU and provider libraries are not listed: the application knows them from what it ships |
 | `LlamaCppGpus.ListComputeDevices()` (local chat models) | the processor and the GPUs of the shipped llama.cpp backend (`vulkan`, `cuda`, `metal`) | loads the native library, as `LlamaCppGpus.List` does |
 
 `ComputePlacements.Merge` makes one list: a card appears once, with the backends of both.
@@ -1551,6 +1575,13 @@ set `QueryPrefix` and `PassagePrefix`. A value in the options always wins over t
 `tokenizer_config.json` and the `config.json` of the pooling (`1_Pooling/`) are read where they exist. All lie in the folder as in the repository,
 except the graph and its weights, which repositories often keep in `onnx/`: put them beside `tokenizer.json`. A graph with its weights in other files is small, so an
 application can fetch it with the settings first, read it, and then download what `WeightFiles` lists. The reader does not check that these files exist.
+
+**Before any download.** A graph with its weights inline in one file is not small, so fetching it first to decide whether it is worth downloading at all costs the
+download it is meant to avoid. `PartialOnnxGraph.Read(head, tail, length)` reads only the declared inputs and outputs, from the first and last bytes of the file
+(a couple of byte-range requests, not the whole file): the weights between them, however large, are never fetched or read, only skipped over by the length they
+declare. `PartialOnnxGraph.Complete` says whether the whole graph was actually reached this way; false does not mean `Inputs` or `Outputs` are wrong, only that a
+declaration between `head` and `tail` could still add to either. This is not `EmbeddingModelReader`: it says nothing about pooling, prefixes or the vector space,
+only what the graph itself declares, for an application that wants to show or filter models before downloading them.
 
 **Store the definition.** It decides about `VectorSpace.Id`. A later version of the reader may read a file better, and that must not turn an index into one of
 another space. Keep `ToJson()` as long as the index. `Parse` takes only what `ToJson` has written: an unknown or missing value is an error
@@ -2012,6 +2043,18 @@ else is read and compared again and then recorded, so a replaced file and a file
 was set back. This is no protection against an attacker: who can write into the folder can also change the record, or set the change time of
 NTFS with system calls. Leave it `true` when somebody untrusted can write there.
 
+With `ModelInstallerOptions.TrustChangeJournal = true` and `VerifyContentOnOpen` left `true`, only the change journal of NTFS can spare the
+reading: a file is trusted when the number of its last change (USN) and all of the values above are the ones recorded when its checksum was last
+compared. Every other file is read and compared as without the option: one seen for the first time or changed since, every file on a drive
+without NTFS or without a journal, and every file on Linux and macOS. No administrator is needed. The numbers are recorded in `model.json`
+(`verifiedUsns`), so the limits of the paragraph above hold here too. `VerifyAsync` and `GetStatusAsync` with `verifyContent` always read the files.
+
+| `VerifyContentOnOpen` | `TrustChangeJournal` | A file is not read when |
+|---|---|---|
+| `true` (default) | `false` (default) | never |
+| `true` | `true` | its identity and its USN are the recorded ones |
+| `false` | any | its identity is the recorded one, and its USN too where both are known |
+
 **Models that are there already.** `ListModelsAsync` lists models with a record. `ListUnrecordedModelsAsync` lists the other folders with GGUF or
 ONNX files, for example copied by hand; a folder it cannot read at that moment is left out. `VerifyAsync` returns the SHA-256 of every file of a model and compares it with the catalog or the
 record; `IdentifyFileAsync` says which catalog file a loose file is. `InstallAsync` takes over a complete folder in place without transferring it.
@@ -2458,6 +2501,12 @@ graphics processor, later ones get none from Vulkan or CUDA either.
 
 - Without a choice the first **discrete** one is used, and an integrated one only when there is no other. `GpuIndex` counts in the current order of
   llama.cpp; to store a choice, use `GpuId` ([Choosing a graphics adapter](#choosing-a-graphics-adapter)).
+- `DiscreteGpuOnly` (default `false`) keeps that automatic choice to discrete cards, never an integrated one; `GpuId` or `GpuIndex` still wins
+  even when it names an integrated card, so this has no effect on an explicit choice. With it, a card the automatic choice took that then fails
+  falls back to the processor directly: `GpuFallback = NextGpu` never tries another card, integrated or not.
+- An integrated card shares the memory of the computer: before a model without a `LlamaCppModelPool` is loaded on it, its own report of what is
+  free (`GpuAdapter.FreeMemoryBytes`) is kept within what is free of the computer's own memory now, so a load does not starve the rest of the
+  computer. A discrete card's own report is used as it is.
 - `Status` says what the loaded model really uses: `Gpu` (the adapter, with `Kind` discrete or integrated), `GpuLayers` of `ModelLayers` (counted as
   llama.cpp does, the output is one more layer), and `GpuMemoryBytes`, what the weights take of its memory as llama.cpp reports it. Each running
   answer needs memory for its context besides. `GpuMemoryBytes` is null with `ConfigureNativeLibrary = false`: it is read from the native log.
@@ -2505,7 +2554,8 @@ var card = LlamaCppGpus.Choose(estimatedBytes, guard);                // passes 
 - Without `GpuId` or `GpuIndex` the model takes the best of the other cards, as `Choose` does. A remembered card that was asked for is passed
   over also with `GpuFallback = None`; the model then runs on the processor, or on another card with `NextGpu`. `Status.Warning` has
   `ChatGpuFailed`.
-- `Forget(gpuId)` or `ForgetAll()` let the person try again. `UnloadAsync` does not.
+- `Forget(gpuId)` or `ForgetAll()` let the person try again. `UnloadAsync` does not. `AbortedAt(gpuId)` reports when the remembered start last
+  did not end well, for display or diagnostics only; it changes nothing about how long the card stays passed over.
 - Give every part of the application the same folder; several processes can share it. For work of its own the application marks the start itself:
   `using var start = guard.Begin(card.Gpu.Id);`, then `start.Succeeded()` or `start.Aborted()`.
 
@@ -2660,7 +2710,9 @@ unloads idle models that are not kept until the new limits hold.
 
 **Checking the file.** The pool loads the weights again by itself after an idle unload. `LlamaCppModelOptions.BeforeLoad` is awaited before every
 load, the first one and every later one, also for a model without a pool; when it throws, nothing is loaded and the exception reaches the caller.
-Opening the model reads the vocabulary and does not call it, and an image projector is read by the first image of a load.
+Opening the model reads the vocabulary and does not call it. The image projector is a load of its own: `BeforeLoad` is awaited again before the
+first image after a load of the weights loads it. When it throws there, the answer with the image fails, the weights stay loaded for text, and the
+next image asks again.
 
 ## Chat models on a server
 

@@ -103,6 +103,25 @@ public sealed class RealGpuShareTests
         Assert.Empty(gone);
     }
 
+    /// <summary>15e: a real card is scored against the real processor on the fixed self-test prompt.</summary>
+    [Fact]
+    public async Task A_real_cards_self_test_agrees_closely_with_the_processor()
+    {
+        var paths = Setting("GGUF");
+        Assert.SkipWhen(string.IsNullOrEmpty(paths) || string.IsNullOrEmpty(Setting("NATIVE")), "No models or no native folder for the graphics processor are named.");
+        LlamaCppNativeLibrary.ChooseGpuBuild(Build);
+        var gpus = LlamaCppGpus.List();
+        Assert.NotNull(LlamaCppNativeLibrary.LoadedGpuBuild);
+        var gpu = gpus.First(adapter => adapter.Kind == GpuKind.Discrete);
+        var options = new LlamaCppModelOptions(paths!.Split(';')[0]) { GpuLayers = LlamaCppModelOptions.AllGpuLayers, GpuId = gpu.Id };
+        await using var model = await LlamaCppChatModel.OpenAsync(options, Model.Ct);
+
+        var result = await model.SelfTestAsync(gpu, Model.Ct);
+
+        Write($"self-test of {gpu.Name}: match {result.MatchRate:0.00}, processor {result.ProcessorTokensPerSecond:0.0} tok/s, card {result.GpuTokensPerSecond:0.0} tok/s");
+        Assert.False(result.IsWrong);
+    }
+
     private static void Write(string line) => TestContext.Current.TestOutputHelper?.WriteLine(line);
 
     /// <summary>What this process has of the memory of all graphics processors.</summary>

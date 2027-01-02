@@ -244,6 +244,7 @@ public sealed class PoolSessionTests : PoolTestBase
     [Theory]
     [InlineData(EmbeddingDeviceLoss.Fail)]
     [InlineData(EmbeddingDeviceLoss.UseNextDevice)]
+    [InlineData(EmbeddingDeviceLoss.UseCpuAtOnce)]
     [RequiresNative(NativeRuntimeTests.Package)]
     public async Task A_lost_device_leaves_the_pool_and_frees_its_session(EmbeddingDeviceLoss loss)
     {
@@ -284,6 +285,40 @@ public sealed class PoolSessionTests : PoolTestBase
         provider.Unload();
         Assert.Equal(gpu.Opened, gpu.Freed);
         Assert.Null((await provider.ListPoolDevicesAsync(Ct))[0].Problem);
+    }
+
+    /// <summary>Q9: the pool path used to call <c>DeviceChoice.Lose</c> only for <see cref="EmbeddingDeviceLoss.UseNextDevice"/>, never for
+    /// <see cref="EmbeddingDeviceLoss.UseCpuAtOnce"/>, so a pool kept retrying a GPU known to be lost, and <see cref="EmbeddingPoolDevice.Problem"/>
+    /// never said so, unlike a provider that is not a pool.</summary>
+    [Fact]
+    [RequiresNative(NativeRuntimeTests.Package)]
+    public async Task With_UseCpuAtOnce_a_lost_device_in_a_pool_leaves_every_GPU_out_of_the_next_pool_too()
+    {
+        var gpu = Device("gpu:0");
+        var other = Device("gpu:1");
+        await using var provider = Provider(
+            new OnnxEmbeddingOptions { Devices = [gpu, other, ExecutionProviders.Cpu], DeviceLoss = EmbeddingDeviceLoss.UseCpuAtOnce });
+        var pool = await OpenAsync(provider, "gpu:0", "gpu:1", "cpu");
+        await SettledAsync(pool);
+        var lost = On(pool, "gpu:0");
+        gpu.Broken = true;
+
+        await LostAsync(() => EmbedAsync(lost, Texts(20)));
+        await pool.DisposeAsync();
+
+        gpu.Broken = false;
+        var devices = (await provider.ListPoolDevicesAsync(Ct)).ToDictionary(device => device.DeviceId, StringComparer.Ordinal);
+        Assert.Equal(EngineMessageCodes.EmbeddingDeviceLost, devices["gpu:0"].Problem?.Code);
+        Assert.Equal(EngineMessageCodes.EmbeddingDeviceLost, devices["gpu:1"].Problem?.Code);
+        Assert.Null(devices["cpu"].Problem);
+
+        var openedBefore = other.Opened;
+        await using (var next = await OpenAsync(provider, "gpu:0", "gpu:1", "cpu"))
+        {
+            await SettledAsync(next);
+            Assert.Equal(["cpu"], next.Executors.Select(executor => executor.DeviceId));
+        }
+        Assert.Equal(openedBefore, other.Opened);
     }
 
     [Fact]

@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
@@ -235,6 +235,45 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
         await CheckUpgradesAsync(path, version, rows, words);
     }
 
+    /// <summary>
+    /// A process killed, or cancelled, after a shrink's conversion is committed but before the VACUUM that reclaims its freed pages leaves
+    /// the file exactly that way: converted, and still bloated. The marker written inside that same commit is what the next writable open
+    /// finds, so it still reports the upgrade and finishes the VACUUM, instead of the freed pages staying unreclaimed forever (R11e):
+    /// "preview1" exercises the layout compaction of <c>TryCompactAsync</c>, "v1" the schema upgrade of <c>ConvertVersion1Async</c>, whose own
+    /// VACUUM runs through the same recovery because <c>TryCompactAsync</c> always follows it on a writable open.
+    /// </summary>
+    [Theory]
+    [InlineData("preview1", 2)]
+    [InlineData("v1", 1)]
+    public async Task A_kill_between_the_commit_and_the_VACUUM_still_shrinks_on_the_next_open(string fixture, int version)
+    {
+        var path = Copy(fixture);
+        await GrowAsync(path);
+        var rows = await RowsAsync(path);
+        var words = await KeywordIndexAsync(path);
+
+        await using (var store = new SqliteIndexStore(path) { BeforeShrinkVacuum = () => throw new OperationCanceledException("interrupted") })
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await store.OpenAsync(cancellationToken: Ct));
+        }
+
+        // The conversion committed; only the VACUUM is missing, so the freed pages are still there.
+        Assert.True(await FreelistCountAsync(path) > 50);
+
+        await using var again = new SqliteIndexStore(path);
+        var info = await again.OpenAsync(cancellationToken: Ct);
+
+        Assert.Equal(version, info.UpgradedFromSchemaVersion);
+        Assert.False(info.WasReset);
+        static bool Kept(string row) => !row.StartsWith("sqlite_sequence:", StringComparison.Ordinal)
+            && !row.StartsWith("store_props: instance_id|", StringComparison.Ordinal)
+            && !row.StartsWith("store_props: shrink_pending|", StringComparison.Ordinal);
+        Assert.Equal(rows.Where(Kept), (await RowsAsync(path)).Where(Kept));
+        Assert.Equal(words, await KeywordIndexAsync(path));
+        Assert.True(await FreelistCountAsync(path) <= 1);
+        await CheckIntegrityAsync(path, words.Count > 0);
+    }
+
     [Theory]
     [InlineData("v1", 1)]
     [InlineData("preview6", 2)]
@@ -257,6 +296,89 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
                 await store.DisposeAsync();
             }
         }
+    }
+
+    /// <summary>
+    /// The same race as <see cref="Of_several_stores_that_open_at_once_one_upgrades"/>, triggered the same way but through differently
+    /// spelled paths of the one file (the gate must see through that): the per-file gate used to key on the raw, unresolved path, so these
+    /// opens got a semaphore each instead of sharing one, and raced exactly as before R11e.
+    /// </summary>
+    [Theory]
+    [InlineData("v1", 1)]
+    [InlineData("preview6", 2)]
+    public async Task Of_several_stores_that_open_the_same_file_under_different_spellings_one_upgrades(string fixture, int version)
+    {
+        var path = Copy(fixture);
+        var directory = Path.GetDirectoryName(path)!;
+        var fileName = Path.GetFileName(path);
+        string[] paths =
+        [
+            path,
+            Path.Combine(directory, ".", fileName),
+            Path.Combine(directory, ".", ".", fileName),
+            Path.Combine(directory, "..", Path.GetFileName(directory), fileName),
+        ];
+        // Four spellings of the one file, confirmed here independently of the gate this test exercises.
+        Assert.Single(paths.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal));
+        var stores = paths.Select(p => new SqliteIndexStore(p)).ToArray();
+        try
+        {
+            var infos = await Task.WhenAll(stores.Select(store => Task.Run(async () => await store.OpenAsync(cancellationToken: Ct), Ct)));
+
+            Assert.Equal(version, Assert.Single(infos, info => info.UpgradedFromSchemaVersion is not null).UpgradedFromSchemaVersion);
+            Assert.DoesNotContain(infos, info => info.WasReset);
+            Assert.Equal(9, (await RowsAsync(path)).Count(row => row.StartsWith("chunks:", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            foreach (var store in stores)
+            {
+                await store.DisposeAsync();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The window <see cref="A_kill_between_the_commit_and_the_VACUUM_still_shrinks_on_the_next_open"/> shows for one path string: a second
+    /// open that starts between a shrink's commit and its VACUUM must not see the still-set marker and also report the shrink, the exact
+    /// double-report R11e's chained fix closed. Opening the same file under a different spelling must be refused the same window: the gate
+    /// has to key on the resolved path, not the raw one, or this second open is not waiting for the gate at all and races the marker.
+    /// </summary>
+    [Theory]
+    [InlineData("preview1", 2)]
+    [InlineData("v1", 1)]
+    public async Task A_second_spelling_of_the_same_file_waits_out_the_shrink_window_too(string fixture, int version)
+    {
+        var path = Copy(fixture);
+        await GrowAsync(path);
+        var otherPath = Path.Combine(Path.GetDirectoryName(path)!, ".", Path.GetFileName(path));
+        Assert.Equal(Path.GetFullPath(path), Path.GetFullPath(otherPath));
+
+        var reachedVacuum = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseVacuum = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var first = new SqliteIndexStore(path)
+        {
+            BeforeShrinkVacuum = async () =>
+            {
+                reachedVacuum.SetResult();
+                await releaseVacuum.Task;
+            },
+        };
+        await using var second = new SqliteIndexStore(otherPath);
+
+        var firstOpen = Task.Run(async () => await first.OpenAsync(cancellationToken: Ct), Ct);
+        await reachedVacuum.Task;
+        // "first" committed the conversion and is paused right before the VACUUM that clears the shrink marker: a gate shared with
+        // "second"'s differently spelled path must still make it wait here, instead of reading the still-set marker and also reporting the shrink.
+        var secondOpen = Task.Run(async () => await second.OpenAsync(cancellationToken: Ct), Ct);
+        var secondFinishedEarly = await Task.WhenAny(secondOpen, Task.Delay(TimeSpan.FromMilliseconds(300), Ct)) == secondOpen;
+
+        releaseVacuum.SetResult();
+        var infos = await Task.WhenAll(firstOpen, secondOpen);
+
+        Assert.False(secondFinishedEarly, "The second open of the same file, under a different spelling, finished before the first released the shrink gate.");
+        Assert.Equal(version, Assert.Single(infos, info => info.UpgradedFromSchemaVersion is not null).UpgradedFromSchemaVersion);
+        Assert.DoesNotContain(infos, info => info.WasReset);
     }
 
     [Theory]
@@ -404,6 +526,9 @@ public sealed class SqliteUpgradeTests : IAsyncDisposable
         }
         return rows;
     }
+
+    /// <summary>The pages a <c>VACUUM</c> of the file would reclaim: near 0 once one has actually run.</summary>
+    private static async Task<long> FreelistCountAsync(string path) => long.Parse(Assert.Single(await QueryAsync(path, "PRAGMA freelist_count")));
 
     /// <summary>Every word of the keyword index in the file, with its passage and position.</summary>
     private static async Task<List<string>> KeywordIndexAsync(string path)

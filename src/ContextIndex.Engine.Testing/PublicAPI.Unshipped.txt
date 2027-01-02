@@ -12,6 +12,9 @@ ContextIndex.Engine.Testing.EventTextKind
 ContextIndex.Engine.Testing.EventTextKind.EngineCode = 0 -> ContextIndex.Engine.Testing.EventTextKind
 ContextIndex.Engine.Testing.EventTextKind.EngineId = 1 -> ContextIndex.Engine.Testing.EventTextKind
 ContextIndex.Engine.Testing.EventTextKind.HostId = 2 -> ContextIndex.Engine.Testing.EventTextKind
+ContextIndex.Engine.Testing.FailureInjectingIndexStore
+ContextIndex.Engine.Testing.FailureInjectingIndexStore.FailNextWriteWith(System.Exception! exception) -> void
+ContextIndex.Engine.Testing.FailureInjectingIndexStore.FailureInjectingIndexStore(ContextIndex.Engine.Storage.IndexStoreBase! inner, bool leaveInnerOpen = false) -> void
 ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>
 ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_cancelled_write_leaves_nothing() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_link_outside_the_scope_is_hidden_and_matches_nothing() -> System.Threading.Tasks.Task!
@@ -19,6 +22,7 @@ ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_new_extractor_ver
 ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_producer_replaces_only_its_own_set() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_snapshot_keeps_its_facts() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_store_without_facts_answers_with_none() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.A_non_recursive_key_prefix_excludes_facts_of_grandchild_documents() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Every_condition_alone_and_in_pairs_returns_what_a_filter_in_memory_returns() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.Export_and_import_carry_the_facts() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.FactStoreContractTests<TFactory>.FactStoreContractTests() -> void
@@ -112,6 +116,7 @@ ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Concurrent_read
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Construction_and_open_succeed_whatever_the_capabilities() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Current_storage_opens_with_NoUpgrades_and_keeps_its_content() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Delete_source_removes_only_that_source() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Deleting_a_collection_clears_its_checkpoint_and_vector_space_but_keeps_its_write_counters_and_the_other_collections() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Document_lists_page_without_gaps_and_filter_by_source_kind_and_language() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Documents_without_lines_headings_pages_or_paths_work() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Duplicate_keys_in_one_write_are_rejected() -> System.Threading.Tasks.Task!
@@ -302,8 +307,10 @@ ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.A_page_continu
 ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.Conversations_are_counted_and_deleted_one_by_one() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.ManagedConversationStoreContractTests.A_delete_by_age_takes_whole_conversations_by_their_newest_answer() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.A_key_prefix_narrows_keyword_and_vector_hits_before_the_limit() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.A_non_recursive_key_prefix_matches_only_direct_children() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.A_collection_with_only_a_graph_is_listed_and_a_read_only_store_lists() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.A_search_does_not_find_a_pruned_vector_and_the_next_embedding_brings_it_back() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Collections_with_documents_are_listed_once_in_ordinal_order() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Listing_and_pruning_check_their_arguments_and_cancellation() -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Testing.OptionalStoreContractTests<TFactory>.Pruning_a_model_of_a_collection_removes_only_those_vectors() -> System.Threading.Tasks.Task!
+ContextIndex.Engine.Testing.RequiredStoreContractTests<TFactory>.Reindexed_documents_are_split_into_added_and_changed() -> System.Threading.Tasks.Task!

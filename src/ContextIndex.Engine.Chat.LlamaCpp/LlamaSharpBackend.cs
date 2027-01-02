@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Diagnostics;
@@ -42,6 +42,10 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
     }
 
     public LlamaModelMemory? Memory(LlamaCppModelOptions options, int contextTokens) => LlamaModelMemory.Read(options, contextTokens);
+
+    /// <summary>llama.cpp asks it during a computation; not 0 ends the computation.</summary>
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate byte AbortCallback(IntPtr data);
 
     public ILlamaWeights LoadWeights(LlamaCppModelOptions options, LlamaTarget target, Action<double> progress, CancellationToken cancellationToken)
     {
@@ -86,7 +90,8 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
         // Before llama.cpp sees the file: some damage makes it end the process instead of reporting a failure.
         LlamaNative.Run(() => GgufHeader.Check(options.ModelPath), EngineMessageCodes.ChatModelLoadFailed, cancellationToken);
         LlamaNative.EnsureLoaded(
-            options.GpuLayers > 0, options.ConfigureNativeLibrary, options.Budget.GetLimits(WorkKind.Chat).MaxCpuTimePercent is < 100);
+            options.GpuLayers > 0, options.ConfigureNativeLibrary, options.Budget.GetLimits(WorkKind.Chat).MaxCpuTimePercent is < 100,
+            options.DisableVulkanF16);
         var usesGpu = target is { IsGpu: true };
         var device = target is { Gpu: { } gpu }
             ? LlamaNative.Run(() => LlamaCppGpus.DeviceName(gpu.Id, options.ConfigureNativeLibrary), EngineMessageCodes.ChatModelLoadFailed, cancellationToken)
@@ -123,6 +128,54 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             },
             EngineMessageCodes.ChatModelLoadFailed,
             cancellationToken), device);
+    }
+
+    private static SafeLLamaContextHandle CreateContext(SafeLlamaModelHandle model, bool usesGpu, GenerationSettings settings, AbortCallback abort)
+    {
+        var parameters = new ModelParams(string.Empty)
+        {
+            ContextSize = (uint)settings.ContextTokens,
+            BatchSize = BatchTokens,
+            UBatchSize = BatchTokens,
+            Threads = settings.Threads,
+            BatchThreads = settings.Threads,
+            NoKqvOffload = !usesGpu,
+            OpOffload = usesGpu,
+        };
+        parameters.ToLlamaContextParams(out var native);
+        native.abort_callback = Marshal.GetFunctionPointerForDelegate(abort);
+        var context = SafeLLamaContextHandle.Create(model, native);
+        if (context.IsInvalid)
+        {
+            // LLamaSharp does not notice the failure, and an invalid handle never gives back its reference to the model.
+            model.DangerousRelease();
+            throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
+        }
+        return context;
+    }
+
+    /// <summary>Decodes tokens at <paramref name="position"/> on, with logits only for the last one.</summary>
+    private static void Decode(
+        SafeLLamaContextHandle context, LLamaBatch batch, ref int position, ReadOnlySpan<LLamaToken> tokens, CancellationToken running)
+    {
+        running.ThrowIfCancellationRequested();
+        batch.Clear();
+        for (var index = 0; index < tokens.Length; index++)
+        {
+            batch.Add(tokens[index], position++, LLamaSeqId.Zero, logits: index == tokens.Length - 1);
+        }
+        var result = context.Decode(batch);
+        running.ThrowIfCancellationRequested();
+        if (result != DecodeResult.Ok)
+        {
+            Fail(result);
+        }
+    }
+
+    private static void Fail(DecodeResult result)
+    {
+        var error = new LLamaDecodeError(result);
+        throw new ChatFailureException(LlamaNative.Describe(error, allocationFailed: false, EngineMessageCodes.ChatModelFailed), error);
     }
 
     private sealed class Vocabulary(SafeLlamaModelHandle model) : ILlamaVocabulary
@@ -186,8 +239,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
     private sealed class Weights(SafeLlamaModelHandle model, bool usesGpu, long? gpuBytes, LlamaCppModelOptions options)
         : ILlamaWeights, ILlamaVisionWeights
     {
-        private readonly Lock _projectorLock = new();
-        private LlamaSharpProjector? _projector;
+        private volatile LlamaSharpProjector? _projector;
 
         public int GpuLayers => usesGpu ? Math.Min(options.GpuLayers, Layers) : 0;
 
@@ -197,16 +249,16 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
 
         public ILlamaGeneration Start(string prompt, GenerationSettings settings) => new Generation(model, usesGpu, prompt, settings);
 
-        /// <summary>The projector is loaded by the first image and kept with the weights; a failed load is tried again by the next image.</summary>
-        public ILlamaImagePrompt Prepare(string prompt, IReadOnlyList<ChatImage> images, CancellationToken cancellationToken)
-        {
-            LlamaSharpProjector projector;
-            lock (_projectorLock)
-            {
-                projector = _projector ??= LlamaSharpProjector.Load(model, options, usesGpu, cancellationToken);
-            }
-            return projector.Prepare(prompt, images, cancellationToken);
-        }
+        public ILlamaSelfTestRun StartSelfTest(string prompt, int threads) => new SelfTestRun(model, usesGpu, prompt, threads);
+
+        public bool HasProjector => _projector is not null;
+
+        /// <summary>The projector is kept with the weights.</summary>
+        public void LoadProjector(CancellationToken cancellationToken) =>
+            _projector = LlamaSharpProjector.Load(model, options, usesGpu, cancellationToken);
+
+        public ILlamaImagePrompt Prepare(string prompt, IReadOnlyList<ChatImage> images, CancellationToken cancellationToken) =>
+            (_projector ?? throw new InvalidOperationException("The projector is not loaded.")).Prepare(prompt, images, cancellationToken);
 
         public ILlamaGeneration Start(ILlamaImagePrompt prompt, GenerationSettings settings) =>
             new Generation(model, usesGpu, string.Empty, settings) { Images = (LlamaSharpImagePrompt)prompt };
@@ -253,10 +305,6 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             _sampler = CreateSampler(settings, null);
         }
 
-        /// <summary>llama.cpp asks it during a computation; not 0 ends the computation.</summary>
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate byte AbortCallback(IntPtr data);
-
         public TimeSpan? DeviceTime { get; private set; }
 
         /// <summary>The last part stays for <see cref="Next"/>, which needs its result. A prompt with images is read as a whole.</summary>
@@ -269,7 +317,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                 () =>
                 {
                     var started = Stopwatch.GetTimestamp();
-                    Decode(_prompt.AsSpan(_promptRead, BatchTokens));
+                    Decode(_context, _batch, ref _position, _prompt.AsSpan(_promptRead, BatchTokens), _running);
                     EndOfComputing(started);
                     _promptRead += BatchTokens;
                     return true;
@@ -287,7 +335,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                     var started = Stopwatch.GetTimestamp();
                     if (_last is { } last)
                     {
-                        Decode([last]);
+                        Decode(_context, _batch, ref _position, [last], _running);
                     }
                     else if (Images is not null)
                     {
@@ -297,7 +345,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                             {
                                 foreach (var part in tokens.Chunk(BatchTokens))
                                 {
-                                    Decode(part);
+                                    Decode(_context, _batch, ref _position, part, _running);
                                 }
                             },
                             BatchTokens, cancellationToken);
@@ -306,7 +354,7 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
                     {
                         foreach (var part in _prompt.Skip(_promptRead).Chunk(BatchTokens))
                         {
-                            Decode(part);
+                            Decode(_context, _batch, ref _position, part, _running);
                         }
                     }
                     EndOfComputing(started);
@@ -346,51 +394,91 @@ internal sealed class LlamaSharpBackend : ILlamaBackend
             _context.Dispose();
             GC.KeepAlive(_abort);
         }
+    }
 
-        private static SafeLLamaContextHandle CreateContext(SafeLlamaModelHandle model, bool usesGpu, GenerationSettings settings, AbortCallback abort)
+    /// <summary>A self-test run (<see cref="ILlamaSelfTestRun"/>): free generation or teacher forcing, both at temperature 0.</summary>
+    private sealed class SelfTestRun : ILlamaSelfTestRun
+    {
+        private readonly SafeLlamaModelHandle _model;
+        private readonly SafeLLamaContextHandle _context;
+        private readonly AbortCallback _abort;
+        private readonly ISamplingPipeline _sampler = new GreedySamplingPipeline();
+        private readonly StreamingTokenDecoder _decoder;
+        private readonly LLamaBatch _batch = new();
+        private readonly LLamaToken[] _prompt;
+        private CancellationToken _running;
+        private int _position;
+        private int _promptRead;
+
+        /// <summary>The token to decode at the beginning of the next step; null while the prompt itself is still to be read.</summary>
+        private LLamaToken? _pending;
+
+        public SelfTestRun(SafeLlamaModelHandle model, bool usesGpu, string prompt, int threads)
         {
-            var parameters = new ModelParams(string.Empty)
-            {
-                ContextSize = (uint)settings.ContextTokens,
-                BatchSize = BatchTokens,
-                UBatchSize = BatchTokens,
-                Threads = settings.Threads,
-                BatchThreads = settings.Threads,
-                NoKqvOffload = !usesGpu,
-                OpOffload = usesGpu,
-            };
-            parameters.ToLlamaContextParams(out var native);
-            native.abort_callback = Marshal.GetFunctionPointerForDelegate(abort);
-            var context = SafeLLamaContextHandle.Create(model, native);
-            if (context.IsInvalid)
-            {
-                // LLamaSharp does not notice the failure, and an invalid handle never gives back its reference to the model.
-                model.DangerousRelease();
-                throw new ChatFailureException(new EngineMessage(EngineMessageCodes.ChatModelOutOfMemory));
-            }
-            return context;
+            _model = model;
+            _prompt = LlamaNative.Run(() => model.Tokenize(prompt, addBos: true, special: true, Encoding.UTF8), EngineMessageCodes.ChatModelFailed);
+            // At least 64 tokens, the smallest context the runtime allows; the prompt plus a margin over the 64 tokens of a self-test.
+            var settings = new GenerationSettings(Math.Max(64, _prompt.Length + 65), threads, Temperature: 0);
+            _abort = _ => _running.IsCancellationRequested ? (byte)1 : (byte)0;
+            _context = LlamaNative.Run(() => CreateContext(model, usesGpu, settings, _abort), EngineMessageCodes.ChatModelFailed);
+            _decoder = new StreamingTokenDecoder(Encoding.UTF8, model);
         }
 
-        private void Decode(ReadOnlySpan<LLamaToken> tokens)
+        public SelfTestToken? Next(CancellationToken cancellationToken)
         {
-            _running.ThrowIfCancellationRequested();
-            _batch.Clear();
-            for (var index = 0; index < tokens.Length; index++)
+            var (token, text, isEnd) = Predict(cancellationToken);
+            if (isEnd)
             {
-                _batch.Add(tokens[index], _position++, LLamaSeqId.Zero, logits: index == tokens.Length - 1);
+                return null;
             }
-            var result = _context.Decode(_batch);
-            _running.ThrowIfCancellationRequested();
-            if (result != DecodeResult.Ok)
-            {
-                Fail(result);
-            }
+            _pending = token;
+            return new SelfTestToken((int)token, text);
         }
 
-        private static void Fail(DecodeResult result)
+        public SelfTestToken? Force(SelfTestToken forced, CancellationToken cancellationToken)
         {
-            var error = new LLamaDecodeError(result);
-            throw new ChatFailureException(LlamaNative.Describe(error, allocationFailed: false, EngineMessageCodes.ChatModelFailed), error);
+            var (token, text, isEnd) = Predict(cancellationToken);
+            _pending = (LLamaToken)forced.Id;
+            return isEnd ? null : new SelfTestToken((int)token, text);
+        }
+
+        /// <summary>Decodes what is pending (the rest of the prompt, or the last token fed by <see cref="Next"/> or <see cref="Force"/>), then
+        /// reads the token these weights would generate next, without feeding it anywhere.</summary>
+        private (LLamaToken Token, string Text, bool IsEnd) Predict(CancellationToken cancellationToken)
+        {
+            _running = cancellationToken;
+            return LlamaNative.Run(
+                () =>
+                {
+                    if (_pending is { } last)
+                    {
+                        Decode(_context, _batch, ref _position, [last], _running);
+                    }
+                    else
+                    {
+                        foreach (var part in _prompt.Skip(_promptRead).Chunk(BatchTokens))
+                        {
+                            Decode(_context, _batch, ref _position, part, _running);
+                        }
+                        _promptRead = _prompt.Length;
+                    }
+                    var token = _sampler.Sample(_context, _batch.TokenCount - 1);
+                    if (token.IsEndOfGeneration(_model))
+                    {
+                        return (token, string.Empty, true);
+                    }
+                    _decoder.Add(token);
+                    return (token, _decoder.Read(), false);
+                },
+                EngineMessageCodes.ChatModelFailed,
+                cancellationToken);
+        }
+
+        public void Dispose()
+        {
+            _sampler.Dispose();
+            _context.Dispose();
+            GC.KeepAlive(_abort);
         }
     }
 }

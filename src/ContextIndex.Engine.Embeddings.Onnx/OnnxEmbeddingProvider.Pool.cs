@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
@@ -24,8 +24,9 @@ public sealed partial class OnnxEmbeddingProvider
 
     /// <summary>
     /// The devices of <see cref="OnnxEmbeddingOptions.Devices"/> or <see cref="ChangeDevices"/>, in their order. Opens none and reads no model file. A
-    /// device has a <see cref="EmbeddingPoolDevice.Problem"/> when it was lost and is not tried again (<see cref="EmbeddingDeviceLoss.UseNextDevice"/>),
-    /// or when its fixed shapes are too short for the model. One that the <see cref="OnnxEmbeddingOptions.Budget"/> forbids now has none: a pool
+    /// device has a <see cref="EmbeddingPoolDevice.Problem"/> when it was lost and is not tried again (<see cref="EmbeddingDeviceLoss.UseNextDevice"/>
+    /// or <see cref="EmbeddingDeviceLoss.UseCpuAtOnce"/>), or when its fixed shapes are too short for the model. One that the
+    /// <see cref="OnnxEmbeddingOptions.Budget"/> forbids now has none: a pool
     /// opens it when it is allowed. The speed is that of <see cref="OnnxEmbeddingOptions.SpeedSamples"/>, for the number of parallel inferences the
     /// device has now, or else the newest one.
     /// </summary>
@@ -138,6 +139,12 @@ public sealed partial class OnnxEmbeddingProvider
         var started = Time.GetTimestamp();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, chosen.Replaced);
         Exception? failure = null;
+        if (load.IsFirst)
+        {
+            // Told to the load itself, so that it can report before it lets a waiter see the round as settled: otherwise an
+            // event that follows at once, such as a health check of the device that just joined, could be recorded before this one.
+            load.Report = devices => PublishLoad(started, devices, null);
+        }
         try
         {
             await Task.Run(() => LoadModelAsync(chosen, default, load, stop.Token), stop.Token);
@@ -149,9 +156,10 @@ public sealed partial class OnnxEmbeddingProvider
         }
         finally
         {
-            if (load.IsFirst)
+            if (load.IsFirst && !load.Reported)
             {
-                // Once a device works the model is loaded, also when the run ended before the others were there.
+                // Once a device works the model is loaded, also when the run ended before the others were there. When a device
+                // joined, load.Report has already reported it, before the round could settle.
                 PublishLoad(started, load.Devices, load.Joined > 0 ? null : failure);
             }
         }

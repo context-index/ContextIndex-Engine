@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using ContextIndex.Engine.Testing;
 
 namespace ContextIndex.Engine.Chat.LlamaCpp.Tests;
@@ -45,6 +46,28 @@ public sealed class NativeFolderTests : IDisposable
         Assert.Equal([Ok, EngineMessageCodes.ChatRuntimeMissing], await RunAsync("no-folder", "open"));
     }
 
+    /// <summary><see cref="LlamaCppModelOptions.DisableVulkanF16"/> sets the native library's own environment variable, once, before the
+    /// first model of this process is loaded.</summary>
+    [Fact]
+    public async Task Disabling_vulkan_f16_sets_the_native_variable_once()
+    {
+        CopyPack();
+        Assert.Equal(
+            [Ok, "vk16-env unset", Ok, Ok, "vk16-env 1", Ok],
+            (await RunAsync("folder=" + Pack, "vk16-env", "open-gpu-no-vk16", "vk16-env")).Take(6));
+    }
+
+    /// <summary><see cref="LlamaCppNativeLibrary.DisableVulkanF16"/> sets the same variable for an application that starts llama.cpp itself,
+    /// without <see cref="LlamaCppModelOptions.DisableVulkanF16"/> (Edu Index 9b).</summary>
+    [Fact]
+    public async Task An_application_that_starts_llama_cpp_itself_can_set_the_native_variable_too()
+    {
+        CopyPack();
+        Assert.Equal(
+            [Ok, "vk16-env unset", Ok, Ok, "vk16-env 1", Ok],
+            (await RunAsync("folder=" + Pack, "vk16-env", "disable-vk16", "vk16-env")).Take(6));
+    }
+
     [Fact]
     public async Task The_libraries_of_the_folder_are_used()
     {
@@ -65,11 +88,25 @@ public sealed class NativeFolderTests : IDisposable
     [Fact]
     public async Task The_build_for_the_processor_can_be_started_by_name_and_a_build_without_a_card_says_so()
     {
+        Assert.SkipWhen(
+            OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64,
+            "On Apple Silicon every build has Metal, a usable graphics processor: there is no build without a card.");
         CopyPack();
         Assert.Equal(
             [Ok, "processor True", Ok, "card False", Ok, Ok],
             (await RunAsync("folder=" + Pack, "processor-build", "gpu-build", "open")).Take(6));
         Assert.Equal([Ok, "card False", Ok], (await RunAsync("folder=" + Pack, "gpu-build")).Take(3));
+    }
+
+    /// <summary><see cref="LlamaCppNativeLibrary.LoadedGpuBuild"/> alone cannot tell "not started" from "started with the processor build":
+    /// both are null. <see cref="LlamaCppNativeLibrary.IsStarted"/> tells them apart.</summary>
+    [Fact]
+    public async Task Whether_the_library_has_started_is_told_apart_from_which_build_it_loaded()
+    {
+        CopyPack();
+        Assert.Equal(
+            [Ok, "started False", Ok, "processor True", Ok, "started True", Ok, "no build", Ok],
+            (await RunAsync("folder=" + Pack, "started", "processor-build", "started", "build")).Take(9));
     }
 
     [Fact]

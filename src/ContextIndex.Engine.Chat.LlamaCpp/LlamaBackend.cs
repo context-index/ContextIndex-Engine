@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 namespace ContextIndex.Engine.Chat.LlamaCpp;
@@ -44,6 +44,15 @@ internal interface ILlamaBackend
     /// <param name="contextTokens">The context window of an answer.</param>
     LlamaModelMemory? Memory(LlamaCppModelOptions options, int contextTokens);
 
+    /// <summary>
+    /// True for a backend that never touches real memory, graphics processor or computer (the test runtime of an application): its own
+    /// <see cref="Memory"/> is a number the test chose, not a real model's, so comparing it against the real free memory of the computer
+    /// (<see cref="ContextIndex.Engine.Hardware.SystemMemory"/>) would fail a load for a reason that has nothing to do with it - the real free
+    /// memory of a busy machine, not a real need for that memory. A backend under test for the check itself (a graphics processor's own
+    /// reported free memory, the one case that is not real either way) keeps the default, false.
+    /// </summary>
+    bool IsMadeUp => false;
+
     /// <param name="options">The options of the model, with the layers for this load.</param>
     /// <param name="target">Where the weights go. The backend uses no other device.</param>
     /// <param name="progress">Takes the share that is loaded, from 0 to 1, on the thread of the load. It must not throw.</param>
@@ -84,6 +93,38 @@ internal interface ILlamaWeights : IDisposable
 
     /// <summary>Reserves the memory of a generation. The prompt is read by the first <see cref="ILlamaGeneration.Next"/>.</summary>
     ILlamaGeneration Start(string prompt, GenerationSettings settings);
+
+    /// <summary>
+    /// Starts a self-test run on these weights (<see cref="LlamaCppChatModel.SelfTestAsync"/>): a fixed prompt, read with these weights alone,
+    /// either generated freely (to measure speed) or scored against tokens from another run by teacher forcing (to measure agreement).
+    /// </summary>
+    ILlamaSelfTestRun StartSelfTest(string prompt, int threads);
+}
+
+/// <summary>
+/// One token of a self-test (<see cref="ILlamaSelfTestRun"/>).
+/// </summary>
+/// <param name="Id">Identifies the token only within the same self-test (<see cref="ILlamaSelfTestRun.Force"/> compares two of them); it
+/// means nothing across models, runtimes or ordinary generations.</param>
+/// <param name="Text">The text decoded for display; empty when the token completes no character on its own.</param>
+internal readonly record struct SelfTestToken(int Id, string Text);
+
+/// <summary>
+/// A self-test run (<see cref="ILlamaWeights.StartSelfTest"/>): free generation at temperature 0, or scoring tokens someone else chose by
+/// teacher forcing. Not safe for use from several threads at once.
+/// </summary>
+internal interface ILlamaSelfTestRun : IDisposable
+{
+    /// <summary>Generates the next token at temperature 0 (greedy) and advances the run with it. Null: the answer ended on its own.</summary>
+    SelfTestToken? Next(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The token these weights would generate at the current position, read only and never sampled onward (greedy, as <see cref="Next"/>
+    /// samples); the run then advances as if <paramref name="forced"/> had been generated instead, regardless of what was read. Compare the
+    /// result with <paramref name="forced"/> to score one position of teacher forcing.
+    /// </summary>
+    /// <returns>Null when these weights would have ended the answer at this position; the run still continues with <paramref name="forced"/>.</returns>
+    SelfTestToken? Force(SelfTestToken forced, CancellationToken cancellationToken);
 }
 
 internal interface ILlamaGeneration : IDisposable

@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
@@ -252,7 +252,7 @@ internal sealed class ModelFacts(string folder, OnnxEmbeddingModel draft, Embedd
         var model = draft with
         {
             ModelDimensions = dimensions, Pooling = chosen, MaxInputTokens = limit, QueryPrefix = query, PassagePrefix = passage,
-            WeightFiles = graph.WeightFiles.Count == 0 ? [] : [.. graph.WeightFiles],
+            WeightFiles = graph.WeightFiles.Count == 0 ? [] : [.. graph.WeightFiles], Precision = graph.Precision,
         };
         model.Validate();
         return new EmbeddingModelReading(model, findings);
@@ -366,10 +366,15 @@ internal sealed class ModelFacts(string folder, OnnxEmbeddingModel draft, Embedd
     {
         var file = ReadJson("config_sentence_transformers.json");
         var prompts = file is { } root && root.TryGetProperty("prompts", out var found) && found.ValueKind == JsonValueKind.Object ? found : (JsonElement?)null;
-        // The names Sentence Transformers looks for, then the prompt it uses for every text.
+        // The names Sentence Transformers looks for, then those of other families (nomic: "search_query"/"search_document"; Stella,
+        // for example dunzhang/stella_en_1.5B_v5: "s2p_query", sentence-to-passage retrieval, no passage prompt of its own; Jina
+        // Embeddings v3: "retrieval.query"/"retrieval.passage", one of several task prompts it keeps, the other task prompts of
+        // which do not apply to search), then the prompt it uses for every text.
         var usual = Text(file, "default_prompt_name") is { } name ? Text(prompts, name) : null;
-        var query = options.QueryPrefix ?? Text(prompts, "query") ?? usual ?? "";
-        var passage = options.PassagePrefix ?? Text(prompts, "document") ?? Text(prompts, "passage") ?? Text(prompts, "corpus") ?? usual ?? "";
+        var query = options.QueryPrefix ?? Text(prompts, "query") ?? Text(prompts, "search_query") ?? Text(prompts, "s2p_query")
+            ?? Text(prompts, "retrieval.query") ?? usual ?? "";
+        var passage = options.PassagePrefix ?? Text(prompts, "document") ?? Text(prompts, "passage") ?? Text(prompts, "corpus")
+            ?? Text(prompts, "search_document") ?? Text(prompts, "retrieval.passage") ?? usual ?? "";
         if (Math.Max(query.Length, passage.Length) > MaxPrefixLength)
         {
             Add(EmbeddingModelAspect.Prefixes, EmbeddingFindingLevel.Blocked, "too long");

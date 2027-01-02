@@ -2000,6 +2000,7 @@ const ContextIndex.Engine.EngineMessageCodes.ChangeTokenInvalid = "ChangeTokenIn
 const ContextIndex.Engine.EngineMessageCodes.ChangeTokenTooLong = "ChangeTokenTooLong" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatGpuUnavailable = "ChatGpuUnavailable" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatGpuFailed = "ChatGpuFailed" -> string!
+const ContextIndex.Engine.EngineMessageCodes.ChatGpuProcessEnded = "ChatGpuProcessEnded" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatImageInvalid = "ChatImageInvalid" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatImageTooLarge = "ChatImageTooLarge" -> string!
 const ContextIndex.Engine.EngineMessageCodes.ChatImageUnsupported = "ChatImageUnsupported" -> string!
@@ -2037,6 +2038,7 @@ const ContextIndex.Engine.EngineMessageCodes.DocumentTooLarge = "DocumentTooLarg
 const ContextIndex.Engine.EngineMessageCodes.DuplicateKeyInBatch = "DuplicateKeyInBatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionExists = "EditionExists" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EditionTooLarge = "EditionTooLarge" -> string!
+const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceImplausible = "EmbeddingDeviceImplausible" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceLost = "EmbeddingDeviceLost" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch" -> string!
 const ContextIndex.Engine.EngineMessageCodes.EmbeddingDeviceShapesTooShort = "EmbeddingDeviceShapesTooShort" -> string!
@@ -2130,6 +2132,7 @@ const ContextIndex.Engine.Storage.IndexStoreBase.InstanceIdMetaKey = "engine.ins
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxListLimit = 10000 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.MaxSearchLimit = 1000 -> int
 const ContextIndex.Engine.Storage.IndexStoreBase.SweepSpillThreshold = 100000 -> int
+const ContextIndex.Engine.Storage.IndexStoreBase.VectorSpaceMetaKeyPrefix = "engine.vector-space." -> string!
 const ContextIndex.Engine.Storage.ValueProtectingIndexStore.KeyCheckMetaKey = "engine.value_protection.check" -> string!
 override ContextIndex.Engine.Analysis.AnalyzedDocument.Equals(object? obj) -> bool
 override ContextIndex.Engine.Analysis.AnalyzedDocument.GetHashCode() -> int
@@ -2763,9 +2766,12 @@ static ContextIndex.Engine.Storage.GraphNode.operator ==(ContextIndex.Engine.Sto
 static ContextIndex.Engine.Storage.ImportResult.operator !=(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
 static ContextIndex.Engine.Storage.ImportResult.operator ==(ContextIndex.Engine.Storage.ImportResult? left, ContextIndex.Engine.Storage.ImportResult? right) -> bool
 static ContextIndex.Engine.Storage.IndexStoreBase.CollectSections(System.Collections.Generic.IEnumerable<(int Ordinal, System.Collections.Generic.IReadOnlyList<string!>? HeadingPath, ContextIndex.Engine.LineRange? Lines)>! chunks) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.DocumentSection!>!
+static ContextIndex.Engine.Storage.IndexStoreBase.CollectionSourcesMetaKey(string! collectionId) -> string!
+static ContextIndex.Engine.Storage.IndexStoreBase.CollectionVersionsMetaKey(string! collectionId) -> string!
 static ContextIndex.Engine.Storage.IndexStoreBase.FoldedName(ContextIndex.Engine.Facts.DocumentFact! fact) -> string?
 static ContextIndex.Engine.Storage.IndexStoreBase.FoldedName(ContextIndex.Engine.Facts.FactQuery! query) -> string?
 static ContextIndex.Engine.Storage.IndexStoreBase.NewInstanceId() -> string!
+static ContextIndex.Engine.Storage.IndexStoreBase.RunCheckpointMetaKey(string! collectionId, System.Guid sourceId) -> string!
 static ContextIndex.Engine.Storage.IndexStoreBase.ValidateDocument(ContextIndex.Engine.IndexDocument! document, bool requireNoChunks) -> ContextIndex.Engine.EngineMessage?
 static ContextIndex.Engine.Storage.IndexStoreBase.ValidateNextChunk(int? previousOrdinal, ContextIndex.Engine.DocumentChunk? chunk) -> ContextIndex.Engine.EngineMessage?
 static ContextIndex.Engine.Storage.StoreCapabilities.AllNative.get -> ContextIndex.Engine.Storage.StoreCapabilities!
@@ -3070,15 +3076,20 @@ ContextIndex.Engine.Storage.StoreCapabilities.KeyPrefixSearch.init -> void
 ContextIndex.Engine.Storage.StoreFeature.KeyPrefixSearch = 15 -> ContextIndex.Engine.Storage.StoreFeature
 ContextIndex.Engine.SearchFilter.KeyPrefix.get -> string?
 ContextIndex.Engine.SearchFilter.KeyPrefix.init -> void
+ContextIndex.Engine.SearchFilter.KeyPrefixRecursive.get -> bool
+ContextIndex.Engine.SearchFilter.KeyPrefixRecursive.init -> void
 ContextIndex.Engine.SearchHit.PageLacksTextLayer.get -> bool
 ContextIndex.Engine.SearchHit.PagesWithoutTextLayer.get -> System.Collections.Generic.IReadOnlyList<int>!
 ContextIndex.Engine.SearchHit.PagesWithoutTextLayer.init -> void
 ContextIndex.Engine.SearchQuery.KeyPrefix.get -> string?
 ContextIndex.Engine.SearchQuery.KeyPrefix.init -> void
-ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
+ContextIndex.Engine.SearchQuery.KeyPrefixRecursive.get -> bool
+ContextIndex.Engine.SearchQuery.KeyPrefixRecursive.init -> void
+ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsAsync(string! collectionId, string! keyPrefix, bool recursive = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
 ContextIndex.Engine.StoredDocument.PagesWithoutTextLayer.get -> System.Collections.Generic.IReadOnlyList<int>!
-override ContextIndex.Engine.Storage.DelegatingIndexStore.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
-virtual ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, bool recursive, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
+static ContextIndex.Engine.DocumentKey.MatchesPrefix(string! key, string! prefix, bool recursive = true) -> bool
+virtual ContextIndex.Engine.Storage.IndexStoreBase.FindDocumentIdsCoreAsync(string! collectionId, string! keyPrefix, bool recursive, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<long>!>
 ContextIndex.Engine.DocumentHeading
 ContextIndex.Engine.DocumentHeading.<Clone>$() -> ContextIndex.Engine.DocumentHeading!
 ContextIndex.Engine.DocumentHeading.DocumentHeading(int Order, int Level, string! Title, int ChunkOrdinal) -> void
@@ -3176,6 +3187,7 @@ ContextIndex.Engine.Resources.GpuMemoryUsage.AvailableBytes.get -> long?
 ContextIndex.Engine.Resources.GpuMemoryBudget.GetUsage(ContextIndex.Engine.GpuAdapter! gpu) -> ContextIndex.Engine.Resources.GpuMemoryUsage!
 ContextIndex.Engine.Resources.GpuMemoryBudget.Check(ContextIndex.Engine.GpuAdapter! gpu, long requiredBytes) -> ContextIndex.Engine.Resources.GpuMemoryCheck!
 ContextIndex.Engine.Resources.GpuMemoryBudget.Reserve(ContextIndex.Engine.GpuAdapter! gpu, ContextIndex.Engine.Events.ModelKind kind, string! model, long estimatedBytes) -> ContextIndex.Engine.Resources.GpuMemoryReservation!
+const ContextIndex.Engine.Resources.ComputeBackends.CoreMl = "coreml" -> string!
 const ContextIndex.Engine.Resources.ComputeBackends.Cpu = "cpu" -> string!
 const ContextIndex.Engine.Resources.ComputeBackends.Cuda = "cuda" -> string!
 const ContextIndex.Engine.Resources.ComputeBackends.DirectMl = "directml" -> string!
@@ -3240,3 +3252,42 @@ ContextIndex.Engine.ChatMemoryRules
 ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.get -> long?
 ContextIndex.Engine.GpuAdapter.FreeMemoryBytes.init -> void
 static ContextIndex.Engine.ChatMemoryRules.MemoryOf(ContextIndex.Engine.GpuAdapter? gpu) -> long
+ContextIndex.Engine.Analysis.AnalyzedDocument.Passages.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Analysis.AnalyzedPassage!>?
+ContextIndex.Engine.Analysis.AnalyzedDocument.Passages.init -> void
+ContextIndex.Engine.Analysis.AnalyzedPassage
+ContextIndex.Engine.Analysis.AnalyzedPassage.<Clone>$() -> ContextIndex.Engine.Analysis.AnalyzedPassage!
+ContextIndex.Engine.Analysis.AnalyzedPassage.AnalyzedPassage(string! Text) -> void
+ContextIndex.Engine.Analysis.AnalyzedPassage.Deconstruct(out string! Text) -> void
+ContextIndex.Engine.Analysis.AnalyzedPassage.Equals(ContextIndex.Engine.Analysis.AnalyzedPassage? other) -> bool
+ContextIndex.Engine.Analysis.AnalyzedPassage.SearchText.get -> string?
+ContextIndex.Engine.Analysis.AnalyzedPassage.SearchText.init -> void
+ContextIndex.Engine.Analysis.AnalyzedPassage.Text.get -> string!
+ContextIndex.Engine.Analysis.AnalyzedPassage.Text.init -> void
+ContextIndex.Engine.Analysis.AnalyzedPassage.Title.get -> string?
+ContextIndex.Engine.Analysis.AnalyzedPassage.Title.init -> void
+override ContextIndex.Engine.Analysis.AnalyzedPassage.Equals(object? obj) -> bool
+override ContextIndex.Engine.Analysis.AnalyzedPassage.GetHashCode() -> int
+override ContextIndex.Engine.Analysis.AnalyzedPassage.ToString() -> string!
+static ContextIndex.Engine.Analysis.AnalyzedPassage.operator !=(ContextIndex.Engine.Analysis.AnalyzedPassage? left, ContextIndex.Engine.Analysis.AnalyzedPassage? right) -> bool
+static ContextIndex.Engine.Analysis.AnalyzedPassage.operator ==(ContextIndex.Engine.Analysis.AnalyzedPassage? left, ContextIndex.Engine.Analysis.AnalyzedPassage? right) -> bool
+ContextIndex.Engine.Storage.IndexStoreBase.ContinueRunAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
+override ContextIndex.Engine.Storage.DelegatingIndexStore.ContinueRunCoreAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
+virtual ContextIndex.Engine.Storage.IndexStoreBase.ContinueRunCoreAsync(string! collectionId, System.Guid sourceId, long runId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Storage.SweepRun!>
+ContextIndex.Engine.Runs.RunCounts.Added.get -> long
+ContextIndex.Engine.Runs.RunCounts.Added.init -> void
+ContextIndex.Engine.Runs.RunCounts.Changed.get -> long
+ContextIndex.Engine.Runs.RunCounts.Changed.init -> void
+ContextIndex.Engine.Chat.ChatTurn.Reasoning.get -> string?
+ContextIndex.Engine.Chat.ChatTurn.Reasoning.init -> void
+ContextIndex.Engine.Chat.ChatTurn.ReasoningTime.get -> System.TimeSpan?
+ContextIndex.Engine.Chat.ChatTurn.ReasoningTime.init -> void
+ContextIndex.Engine.DocumentHeading.Line.get -> int
+ContextIndex.Engine.DocumentHeading.Line.init -> void
+ContextIndex.Engine.Text.TextHeading.Page.get -> int?
+ContextIndex.Engine.Text.TextHeading.Page.init -> void
+ContextIndex.Engine.Analysis.AnalyzedDocument.PageCount.get -> int?
+ContextIndex.Engine.Analysis.AnalyzedDocument.PageCount.init -> void
+ContextIndex.Engine.Runs.RunCounts.PassagesWritten.get -> long
+ContextIndex.Engine.Runs.RunCounts.PassagesWritten.init -> void
+ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.SanitizedMessage.get -> string?
+ContextIndex.Engine.Embeddings.EmbeddingDeviceStatus.SanitizedMessage.init -> void

@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Collections.Concurrent;
@@ -33,6 +33,19 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.General);
 
+    /// <summary>
+    /// One gate per open file, so concurrent opens of the same file serialize their version check and shrink recovery. Keyed on the
+    /// resolved path (case-insensitively on Windows and macOS, as <see cref="ContextIndex.Engine.Files.RealPath"/> compares there too), not
+    /// the raw one a caller passed: two opens of the same file under different spellings (relative vs absolute, "." segments, letter case)
+    /// must still share the one gate, or each gets a semaphore of its own and races exactly as before R11e.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> UpgradeGates = new(
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private static SemaphoreSlim UpgradeGate(string path) =>
+        // Empty: an edition read from a stream, which has no file to resolve; every such store already shared the one gate before this.
+        UpgradeGates.GetOrAdd(path.Length == 0 ? path : Path.GetFullPath(path), static _ => new SemaphoreSlim(1, 1));
+
     private readonly string _path;
     private readonly ConcurrentDictionary<(string Collection, string Model), InMemoryVectorIndex> _vectorIndexes = new();
     private string _connectionString = string.Empty;
@@ -64,6 +77,9 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
 
     /// <summary>For tests: runs when an open has converted an older file and not yet committed it.</summary>
     internal Func<Task>? BeforeUpgradeCommit { get; init; }
+
+    /// <summary>For tests: runs after a shrink (conversion or schema upgrade) is committed and before the recovery <c>VACUUM</c> that follows it.</summary>
+    internal Func<Task>? BeforeShrinkVacuum { get; init; }
 
     // ---------------------------------------------------------------- lifecycle
 
@@ -114,33 +130,56 @@ public sealed partial class SqliteIndexStore : IndexStoreBase
                 throw new StoreUnavailableException(new EngineMessage(
                     version == 0 ? EngineMessageCodes.StoreSchemaMissing : EngineMessageCodes.StoreSchemaOutdated));
             }
+            // Outside the gate below: a host may use this to open another store of the same file while this one is still working
+            // out whether to reset it (SqliteIndexStoreTests: stores racing to reset a file together wait for each other here).
             if (BeforeSchemaReset is not null)
             {
                 await BeforeSchemaReset();
             }
-            // Another store may have updated the file since the read above: the version found under the write lock decides.
-            var update = await SqliteSchema.UpdateIfOlderAsync(
-                connection, BeforeReset is null ? null : found => OfferOldContentAsync(found, cancellationToken), BeforeUpgradeCommit,
-                cancellationToken);
-            (version, previousInstanceId) = (update.Found, update.PreviousInstanceId);
-            upgradedFrom = update.Upgraded ? (int)update.Found : null;
-            wasReset = !update.Upgraded && update.Found != 0 && update.Found < SchemaVersion;
         }
-        if (version > SchemaVersion)
+        // Serializes, per file and within this process, the version update through the shrink recovery below. Without it, a store
+        // that only recovers another store's just-committed, not-yet-vacuumed shrink marker (R11e) can see that marker before the
+        // genuine upgrader clears it and wrongly also report UpgradedFromSchemaVersion for the same event, on top of the genuine
+        // upgrader's own, correct report. BeforeSchemaReset above stays outside it, or a store it opens on the same file would
+        // deadlock waiting for this very gate.
+        // ponytail: in-process only; concurrent opens from separate processes can still race on the marker the same way.
+        var upgradeGate = UpgradeGate(_path);
+        await upgradeGate.WaitAsync(cancellationToken);
+        try
         {
-            throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaNewer));
+            if (version < SchemaVersion)
+            {
+                // Another store may have updated the file since the read above: the version found under the write lock decides.
+                var update = await SqliteSchema.UpdateIfOlderAsync(
+                    connection, BeforeReset is null ? null : found => OfferOldContentAsync(found, cancellationToken), BeforeUpgradeCommit,
+                    cancellationToken);
+                (version, previousInstanceId) = (update.Found, update.PreviousInstanceId);
+                upgradedFrom = update.Upgraded ? (int)update.Found : null;
+                wasReset = !update.Upgraded && update.Found != 0 && update.Found < SchemaVersion;
+            }
+            if (version > SchemaVersion)
+            {
+                throw new StoreUnavailableException(new EngineMessage(EngineMessageCodes.StoreSchemaNewer));
+            }
+            // An edition may come from elsewhere; the host may have checked nothing.
+            if (_sealed && !await SqliteSchema.IsUnchangedAsync(connection, cancellationToken))
+            {
+                throw new StoreFailureException(new EngineMessage(EngineMessageCodes.StoreDamaged));
+            }
+            await PrepareKeywordIndexAsync(connection, mode, policy, cancellationToken);
+            // A sealed edition is never written; its signature covers the layout it has.
+            if (mode == StoreOpenMode.ReadWrite && _mayUpgrade && !_sealed)
+            {
+                var compacted = await SqliteSchema.TryCompactAsync(connection, BeforeUpgradeCommit, BeforeShrinkVacuum, cancellationToken);
+                if (compacted is not null)
+                {
+                    upgradedFrom ??= (int)compacted;
+                }
+            }
         }
-        // An edition may come from elsewhere; the host may have checked nothing.
-        if (_sealed && !await SqliteSchema.IsUnchangedAsync(connection, cancellationToken))
+        finally
         {
-            throw new StoreFailureException(new EngineMessage(EngineMessageCodes.StoreDamaged));
-        }
-        await PrepareKeywordIndexAsync(connection, mode, policy, cancellationToken);
-        // A sealed edition is never written; its signature covers the layout it has.
-        if (mode == StoreOpenMode.ReadWrite && _mayUpgrade && !_sealed
-            && await SqliteSchema.TryCompactAsync(connection, BeforeUpgradeCommit, cancellationToken))
-        {
-            upgradedFrom ??= SchemaVersion;
+            upgradeGate.Release();
         }
         if (mode == StoreOpenMode.ReadWrite)
         {

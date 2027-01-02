@@ -14,7 +14,7 @@ namespace ContextIndex.Engine.Embeddings;
 /// </summary>
 public static class VectorSpaceGuard
 {
-    internal static string MetaKey(string collectionId) => $"engine.vector-space.{collectionId}";
+    internal static string MetaKey(string collectionId) => IndexStoreBase.VectorSpaceMetaKeyPrefix + collectionId;
 
     /// <summary>The id of the space of a collection, or null when none is recorded.</summary>
     public static async ValueTask<string?> ReadAsync(

@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Hardware;
@@ -115,6 +115,29 @@ public sealed class GpuAdapterTests
         var listed = ExecutionProviders.ListComputeDevices(() => Detected([Nvidia, Amd]));
         Assert.Equal([.. Ids(Nvidia, Amd), "cpu"], listed.Select(device => device.Id));
         Assert.Equal(["directml", "directml", "cpu"], listed.SelectMany(device => device.Backends));
+    }
+
+    /// <summary>R15f: the CoreML execution provider is part of <c>Microsoft.ML.OnnxRuntime</c> itself, so a GPU found through Metal also
+    /// carries it, beside the Metal backend itself; elsewhere the same adapters are Vulkan only.</summary>
+    [Fact]
+    public void A_macOS_gpu_also_carries_the_coreml_backend()
+    {
+        var macOS = ExecutionProviders.VulkanOrMetalComputeDevices(() => Detected(Nvidia, Amd), isMacOS: true);
+        Assert.Equal(["metal", "coreml"], Assert.Single(macOS, device => device.Id == Ids(Nvidia)[0]).Backends);
+
+        var notMacOS = ExecutionProviders.VulkanOrMetalComputeDevices(() => Detected(Nvidia, Amd), isMacOS: false);
+        Assert.All(notMacOS, device => Assert.Equal(["vulkan"], device.Backends));
+    }
+
+    /// <summary>F7: Windows already has this without a library, through DirectML.</summary>
+    [Fact]
+    public void Vulkan_and_Metal_adapters_are_not_listed_on_Windows()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        Assert.Empty(ExecutionProviders.VulkanOrMetalAdapters());
     }
 
     /// <summary>A software adapter is not listed but has a place in DXGI, so the places of the others have a gap.</summary>

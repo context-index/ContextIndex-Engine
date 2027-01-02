@@ -198,6 +198,7 @@ public sealed class ChatModelTests
         [
             new(" "), Model.Options with { ContextTokens = 0 }, Model.Options with { GpuLayers = -1 }, Model.Options with { GpuIndex = -1 },
             Model.Options with { Threads = -1 }, Model.Options with { MaxParallelGenerations = 0 }, Model.Options with { StopSequences = [""] },
+            Model.Options with { MaxGpuMemoryBytes = -1 },
             Model.Options with { IdleUnloadDelay = TimeSpan.FromSeconds(-5) }, Model.Options with { IdleUnloadDelay = TimeSpan.MaxValue },
         ];
         foreach (var options in invalid)

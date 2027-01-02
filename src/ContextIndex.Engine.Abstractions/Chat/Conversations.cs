@@ -31,6 +31,12 @@ public sealed record ChatTurn(string Question, string Answer)
 
     /// <summary>When the answer was finished.</summary>
     public DateTimeOffset FinishedAt { get; init; }
+
+    /// <summary>What the model reasoned before the answer. Null: it did not reason, or reasoning was left out of this turn.</summary>
+    public string? Reasoning { get; init; }
+
+    /// <summary>How long the model reasoned. Null without <see cref="Reasoning"/>.</summary>
+    public TimeSpan? ReasoningTime { get; init; }
 }
 
 /// <summary>A conversation of a <see cref="IManagedConversationStore"/>, without its turns.</summary>

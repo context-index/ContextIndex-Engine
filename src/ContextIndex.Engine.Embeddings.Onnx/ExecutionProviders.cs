@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
@@ -121,14 +121,33 @@ public static class ExecutionProviders
     public static IReadOnlyList<GpuAdapter> DirectMlAdapters() => [.. DxgiAdapters.List().Select(gpu => gpu.Adapter)];
 
     /// <summary>
-    /// The devices this package can name without loading a library: the processor, and on Windows the GPUs of <see cref="DirectMlAdapters"/>.
-    /// Devices of CUDA, WebGPU and provider libraries are not listed; the application knows them from what it ships. For one list with the devices
-    /// of other packages see <see cref="ComputePlacements.Merge"/>.
+    /// The GPUs usable with Vulkan, found with the Vulkan loader of the system, or on macOS those usable with Metal, found with its
+    /// framework. Neither loads llama.cpp or ONNX Runtime's own library for either. Windows already has
+    /// <see cref="DirectMlAdapters"/> for this without a library, so this is always empty there; empty on Linux or macOS too without a
+    /// usable loader or device.
     /// </summary>
-    public static IReadOnlyList<ComputeDevice> ListComputeDevices() => ListComputeDevices(DxgiAdapters.List);
+    public static IReadOnlyList<GpuAdapter> VulkanOrMetalAdapters() =>
+        [.. VulkanOrMetalDetected().Select(gpu => gpu.Adapter)];
+
+    private static IReadOnlyList<DetectedGpu> VulkanOrMetalDetected() =>
+        OperatingSystem.IsMacOS() ? MetalAdapters.List() : OperatingSystem.IsWindows() ? [] : VulkanAdapters.List();
+
+    /// <summary>
+    /// The devices this package can name without loading a library: the processor, the GPUs of <see cref="DirectMlAdapters"/> on Windows, and
+    /// those of <see cref="VulkanOrMetalAdapters"/> on Linux or macOS. On macOS, a GPU also carries the <see cref="ComputeBackends.CoreMl"/>
+    /// backend: the CoreML execution provider is part of <c>Microsoft.ML.OnnxRuntime</c> itself (<see cref="CoreML"/>), so naming it needs
+    /// nothing beyond the same Metal enumeration. Devices of CUDA, WebGPU and provider libraries are not listed; the application knows them
+    /// from what it ships. For one list with the devices of other packages see <see cref="ComputePlacements.Merge"/>.
+    /// </summary>
+    public static IReadOnlyList<ComputeDevice> ListComputeDevices() => ComputePlacements.Merge(
+        ListComputeDevices(DxgiAdapters.List),
+        VulkanOrMetalComputeDevices(VulkanOrMetalDetected, OperatingSystem.IsMacOS()));
 
     internal static IReadOnlyList<ComputeDevice> ListComputeDevices(Func<IReadOnlyList<DetectedGpu>> list) =>
         ComputePlacements.Merge([.. list().Select(gpu => new ComputeDevice(gpu.Adapter, [ComputeBackends.DirectMl]))]);
+
+    internal static IReadOnlyList<ComputeDevice> VulkanOrMetalComputeDevices(Func<IReadOnlyList<DetectedGpu>> list, bool isMacOS) =>
+        [.. list().Select(gpu => new ComputeDevice(gpu.Adapter, isMacOS ? [ComputeBackends.Metal, ComputeBackends.CoreMl] : [ComputeBackends.Vulkan]))];
 
     /// <summary>
     /// The adapters of <see cref="DirectMlAdapters"/> with their DXGI places, both from one reading of the list. For an application that runs

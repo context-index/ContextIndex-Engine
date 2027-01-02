@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
@@ -76,6 +76,15 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     internal int? ChosenGpuIndex => _gpuIndex;
 
     /// <summary>
+    /// Automatic selection (neither <see cref="GpuId"/> nor <see cref="GpuIndex"/> set, also in <see cref="ResourceLimits.GpuId"/>) considers
+    /// only discrete graphics processors, never an integrated one. A card that was asked for by <see cref="GpuId"/> or <see cref="GpuIndex"/>
+    /// is still used even when it is integrated: this has no effect on it. When the automatic choice fails and <see cref="GpuFallback"/> is
+    /// <see cref="LlamaCppGpuFallback.NextGpu"/>, the model falls back to the processor directly, never to another card, integrated or not.
+    /// Default <c>false</c>: an integrated one is used automatically too, last among the cards.
+    /// </summary>
+    public bool DiscreteGpuOnly { get; init; }
+
+    /// <summary>
     /// The graphics processor to use, by its <see cref="GpuAdapter.Id"/> from <see cref="LlamaCppGpus.List(bool)"/>, instead of
     /// <see cref="GpuIndex"/>. It is looked for at every load of the model. When it is not there, the model runs on the processor, on another
     /// graphics processor only with <see cref="LlamaCppGpuFallback.NextGpu"/>, and <see cref="LlamaCppModelStatus.Warning"/> says so. Without
@@ -107,8 +116,19 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// </summary>
     public LlamaCppGpuGuard? GpuGuard { get; init; }
 
-    /// <summary>The threads of a generation; 0: half of the logical processors, or all of them up to four.</summary>
+    /// <summary>
+    /// The threads of a generation while at least one layer runs on a graphics processor; 0: half of the logical processors, or all of
+    /// them up to four. With <see cref="ThreadsOnProcessor"/> null, this also counts once the model runs on the processor alone: at the
+    /// start, or after a graphics processor failed (<see cref="GpuFallback"/>) and none is tried again.
+    /// </summary>
     public int Threads { get; init; }
+
+    /// <summary>
+    /// The threads of a generation once the model runs on the processor alone, when that differs from <see cref="Threads"/>: a thread
+    /// count chosen to leave room for a graphics processor does not fit once there is none left to help. Null, the default: the same as
+    /// <see cref="Threads"/>, with its own default of 0.
+    /// </summary>
+    public int? ThreadsOnProcessor { get; init; }
 
     /// <summary>Texts that end the answer. They are not part of it.</summary>
     public IReadOnlyList<string> StopSequences { get; init; } = [];
@@ -133,6 +153,16 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     public bool ConfigureNativeLibrary { get; init; } = true;
 
     /// <summary>
+    /// Turns off 16-bit floating-point numbers of the Vulkan backend (the native library's own <c>GGML_VK_DISABLE_F16</c>), for a card
+    /// whose compute in 16 bits is wrong or far slower than in 32 bits (<c>docs/GPU-VULKAN-ORDER.md</c>). As <see cref="ConfigureNativeLibrary"/>
+    /// it has an effect only before anything else loaded the native library for this process: the first model that asks for a graphics
+    /// processor decides, also for a later one that leaves this false. With <see cref="ConfigureNativeLibrary"/> false, or an application that
+    /// starts llama.cpp itself instead of through this package, call <see cref="LlamaCppNativeLibrary.DisableVulkanF16"/> yourself before that:
+    /// this setting then has no effect.
+    /// </summary>
+    public bool DisableVulkanF16 { get; init; }
+
+    /// <summary>
     /// Receives one <see cref="ModelLoadMeasured"/> per load of the weights and one <see cref="ModelUnloaded"/> when they leave the memory
     /// (<see cref="ModelKind.Chat"/>). Null: none.
     /// </summary>
@@ -153,7 +183,10 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// after a failure, after a <see cref="LlamaCppModelPool"/> has found room, and for every replica by itself.
     /// <list type="bullet">
     /// <item>The model waits for it: do not call the model from it, and end when the token is cancelled.</item>
-    /// <item>Opening the model reads its vocabulary and does not call it. The image projector is read later, by the first image of a load.</item>
+    /// <item>The image projector (<see cref="ProjectorPath"/>) is a load of its own, for the first image after a load of the weights: it is
+    /// awaited again before that. When it throws then, the answer with the image fails, the weights stay loaded for text, and the next image
+    /// asks again. Answers to text do not wait for it.</item>
+    /// <item>Opening the model reads its vocabulary and does not call it.</item>
     /// </list>
     /// Null: nothing.
     /// </summary>
@@ -202,8 +235,14 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// </summary>
     public GpuMemoryBudget? GpuMemory { get; init; }
 
-    /// <summary><see cref="LlamaCppPooledModelOptions.MaxGpuMemoryBytes"/>.</summary>
-    internal long? MaxGpuMemoryBytes { get; init; }
+    /// <summary>
+    /// The most memory of a graphics processor this model may take, by estimate, with its contexts and buffers. Only as many layers of
+    /// <see cref="GpuLayers"/> as fit run there, the others on the processor; <see cref="LlamaCppModelStatus.Warning"/> then has
+    /// <see cref="EngineMessageCodes.ChatGpuLimited"/>. Null, the default: as much as the model needs.
+    /// <see cref="LlamaCppModelPool"/> sets this from <see cref="LlamaCppPooledModelOptions.MaxGpuMemoryBytes"/> of its own accord; set it
+    /// directly only when opening a model without a pool.
+    /// </summary>
+    public long? MaxGpuMemoryBytes { get; init; }
 
     /// <summary>
     /// Writes the prompt for a file whose own chat template cannot be applied: it has none, or one llama.cpp does not know. It is not called for
@@ -238,8 +277,12 @@ public sealed record LlamaCppModelOptions(string ModelPath)
     /// </summary>
     public IReadOnlyList<string>? SupportedReplyLanguages { get; init; }
 
-    internal int EffectiveThreads =>
-        Threads > 0 ? Threads : Math.Clamp(Environment.ProcessorCount > 4 ? Environment.ProcessorCount / 2 : Environment.ProcessorCount, 1, 32);
+    /// <param name="isGpu">Whether the model has at least one layer on a graphics processor now.</param>
+    internal int EffectiveThreads(bool isGpu)
+    {
+        var threads = isGpu ? Threads : ThreadsOnProcessor ?? Threads;
+        return threads > 0 ? threads : Math.Clamp(Environment.ProcessorCount > 4 ? Environment.ProcessorCount / 2 : Environment.ProcessorCount, 1, 32);
+    }
 
     /// <summary>The rule of <see cref="IdleUnloadDelay"/>: the longest time a timer accepts.</summary>
     internal static void ValidateIdleUnloadDelay(TimeSpan delay, string name)
@@ -262,6 +305,10 @@ public sealed record LlamaCppModelOptions(string ModelPath)
         }
         ArgumentOutOfRangeException.ThrowIfNegative(Threads);
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxParallelGenerations, 1);
+        if (MaxGpuMemoryBytes is { } maxGpuMemoryBytes)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(maxGpuMemoryBytes, nameof(MaxGpuMemoryBytes));
+        }
         ArgumentNullException.ThrowIfNull(Budget);
         ArgumentNullException.ThrowIfNull(TimeProvider);
         ArgumentNullException.ThrowIfNull(StopSequences);
@@ -315,4 +362,32 @@ public sealed record LlamaCppModelStatus(bool IsLoaded, bool UsesGpu, TimeSpan L
     /// limit, or all layers run on the graphics processor.
     /// </summary>
     public int? MaxCpuTimePercent { get; init; }
+}
+
+/// <summary>
+/// What <see cref="LlamaCppChatModel.SelfTestAsync"/> measured, comparing a graphics processor with the processor. These are the raw
+/// numbers, not a verdict: the derived properties are the self-evident reading of them, but what counts as acceptable for an application is
+/// its own decision.
+/// </summary>
+/// <param name="Gpu">The graphics processor that was tested.</param>
+/// <param name="MatchRate">
+/// The share of positions, from 0 to 1, where the card's own prediction (teacher forcing, read only, never sampled onward) was the token the
+/// processor had chosen there. 0, not undefined, when the processor generated no token at all (<see cref="TokensCompared"/> 0).
+/// </param>
+/// <param name="ProcessorTokensPerSecond">How many tokens a second the processor generated its own answer with.</param>
+/// <param name="GpuTokensPerSecond">How many tokens a second the card scored the processor's tokens with.</param>
+public sealed record LlamaCppSelfTestResult(GpuAdapter Gpu, double MatchRate, double ProcessorTokensPerSecond, double GpuTokensPerSecond)
+{
+    /// <summary>The tokens <see cref="MatchRate"/> was measured over; 0 only when the processor generated no token at all.</summary>
+    public int TokensCompared { get; init; }
+
+    /// <summary>
+    /// True when any of the numbers is not finite (the load or the run came back with nothing to measure) or <see cref="MatchRate"/> is below
+    /// 0.95.
+    /// </summary>
+    public bool IsWrong =>
+        !double.IsFinite(MatchRate) || !double.IsFinite(ProcessorTokensPerSecond) || !double.IsFinite(GpuTokensPerSecond) || MatchRate < 0.95;
+
+    /// <summary>The card generated more slowly than the processor.</summary>
+    public bool IsSlower => GpuTokensPerSecond < ProcessorTokensPerSecond;
 }

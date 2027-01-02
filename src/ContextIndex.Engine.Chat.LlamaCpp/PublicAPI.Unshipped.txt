@@ -241,6 +241,8 @@ static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.operator !=(Con
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppTemplateMessage? right) -> bool
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuMemory.get -> ContextIndex.Engine.Resources.GpuMemoryBudget?
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.GpuMemory.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.MaxGpuMemoryBytes.get -> long?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.MaxGpuMemoryBytes.init -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.CheckGpuMemoryAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Resources.GpuMemoryCheck?>!
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpus.ListComputeDevices(bool configureNativeLibrary = true) -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Resources.ComputeDevice!>!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice
@@ -260,6 +262,7 @@ override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.ToString() -> strin
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? right) -> bool
 static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuChoice? right) -> bool
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.AbortCode(string! gpuId) -> string?
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.Begin(string! gpuId) -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuStart!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.Forget(string! gpuId) -> void
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.ForgetAll() -> void
@@ -363,3 +366,124 @@ ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.Limits.get -> ContextIndex.E
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelPool.SetLimitsAsync(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppPoolLimits! limits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.RamBytes.get -> long
 ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReplicaInfo.RamBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DisableVulkanF16.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DisableVulkanF16.init -> void
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.IsStarted.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ThreadsOnProcessor.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.ThreadsOnProcessor.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.BytesFor(int layers) -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.ContextBytesPerLayer.get -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.ContextBytesPerLayer.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.CopiedBytes.get -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.CopiedBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.Deconstruct(out System.Collections.Generic.IReadOnlyList<long>! LayerBytes, out long OutputBytes, out long ContextBytesPerLayer, out long FixedBytes) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.FileBytesOnGpu(int layers) -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.FixedBytes.get -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.FixedBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.LayerBytes.get -> System.Collections.Generic.IReadOnlyList<long>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.LayerBytes.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.Layers.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.LayersWithin(long bytes) -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.LlamaModelMemory(System.Collections.Generic.IReadOnlyList<long>! LayerBytes, long OutputBytes, long ContextBytesPerLayer, long FixedBytes) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.OutputBytes.get -> long
+ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.OutputBytes.init -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.Read(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions! options, int contextTokens) -> ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory?
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaModelMemory? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppNativeLibrary.DisableVulkanF16() -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppChatModel.SelfTestAsync(ContextIndex.Engine.GpuAdapter! gpu, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult!>!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.Deconstruct(out ContextIndex.Engine.GpuAdapter! Gpu, out double MatchRate, out double ProcessorTokensPerSecond, out double GpuTokensPerSecond) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.Gpu.get -> ContextIndex.Engine.GpuAdapter!
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.Gpu.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.GpuTokensPerSecond.get -> double
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.GpuTokensPerSecond.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.IsSlower.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.IsWrong.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.LlamaCppSelfTestResult(ContextIndex.Engine.GpuAdapter! Gpu, double MatchRate, double ProcessorTokensPerSecond, double GpuTokensPerSecond) -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.MatchRate.get -> double
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.MatchRate.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.ProcessorTokensPerSecond.get -> double
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.ProcessorTokensPerSecond.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.TokensCompared.get -> int
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.TokensCompared.init -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppSelfTestResult? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape!
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Architecture.get -> string!
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Architecture.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.ContextTokens.get -> long?
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.ContextTokens.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Deconstruct(out string! Architecture, out long? Layers, out long? Heads, out long? ContextTokens) -> void
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Equals(ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.GgufModelShape(string! Architecture, long? Layers, long? Heads, long? ContextTokens) -> void
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Heads.get -> long?
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Heads.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Layers.get -> long?
+ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Layers.init -> void
+static ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Read(string! path) -> ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape!
+override ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.Equals(object? obj) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.operator !=(ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? left, ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape.operator ==(ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? left, ContextIndex.Engine.Chat.LlamaCpp.GgufModelShape? right) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppGpuGuard.AbortedAt(string! gpuId) -> System.DateTimeOffset?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DiscreteGpuOnly.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppModelOptions.DiscreteGpuOnly.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.SupportsReasoning.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.AlwaysReasons.get -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.LlamaCppReasoningFacts(bool SupportsReasoning, bool AlwaysReasons) -> void
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.operator !=(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.operator ==(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts? left, ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts? right) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.Equals(object? obj) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.Equals(ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.Deconstruct(out bool SupportsReasoning, out bool AlwaysReasons) -> void
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.Read(string! path) -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.SupportsReasoning.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.AlwaysReasons.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.LlamaCppReasoningFacts!
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Architecture.get -> string!
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Architecture.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.ContextTokens.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.ContextTokens.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Layers.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Layers.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.KeyValueHeads.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.KeyValueHeads.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.HeadSize.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.HeadSize.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.AttentionHeads.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.AttentionHeads.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.EmbeddingLength.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.EmbeddingLength.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.VocabularyTokens.get -> int?
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.VocabularyTokens.init -> void
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.PartialGgufFacts(string! Architecture, int? ContextTokens, int? Layers, int? KeyValueHeads, int? HeadSize, int? AttentionHeads, int? EmbeddingLength, int? VocabularyTokens) -> void
+override ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.ToString() -> string!
+static ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.operator !=(ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts? left, ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts? right) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.operator ==(ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts? left, ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts? right) -> bool
+override ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.GetHashCode() -> int
+override ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Equals(object? obj) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Equals(ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts? other) -> bool
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.<Clone>$() -> ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts!
+ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Deconstruct(out string! Architecture, out int? ContextTokens, out int? Layers, out int? KeyValueHeads, out int? HeadSize, out int? AttentionHeads, out int? EmbeddingLength, out int? VocabularyTokens) -> void
+static ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Read(System.ReadOnlyMemory<byte> head, long length) -> ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts?
+ContextIndex.Engine.Chat.LlamaCpp.LlamaCppArchitectures
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppArchitectures.IsKnownSupported(string? architecture) -> bool
+static ContextIndex.Engine.Chat.LlamaCpp.LlamaCppArchitectures.KnownSupported.get -> System.Collections.Generic.IReadOnlySet<string!>!

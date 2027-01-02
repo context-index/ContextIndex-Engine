@@ -217,9 +217,12 @@ public static class EngineMessageCodes
     public const string ModelDiskFull = "ModelDiskFull";
     /// <summary>The models folder cannot be read or written, or a model in it is in use.</summary>
     public const string ModelFolderAccessFailed = "ModelFolderAccessFailed";
-    /// <summary>Another program uses the model, so it was not replaced. Try again later; a download is kept.</summary>
+    /// <summary>
+    /// Another program uses the model, so nothing was done: an installation did not replace it, a removal did not remove it. Try again
+    /// later; a download is kept.
+    /// </summary>
     public const string ModelInUse = "ModelInUse";
-    /// <summary>The place of the model has files of another application. They were not replaced.</summary>
+    /// <summary>The place of the model has files of another application, so nothing was done: it was neither removed nor replaced.</summary>
     public const string ModelFolderHasOtherFiles = "ModelFolderHasOtherFiles";
     /// <summary>The embedding model is not installed.</summary>
     public const string EmbeddingModelMissing = "EmbeddingModelMissing";
@@ -233,6 +236,11 @@ public static class EngineMessageCodes
     public const string EmbeddingDeviceUnavailable = "EmbeddingDeviceUnavailable";
     /// <summary>The device computes other vectors than the ones the index was built with, so it is not used.</summary>
     public const string EmbeddingDeviceMismatch = "EmbeddingDeviceMismatch";
+    /// <summary>
+    /// The device has nothing stored, imported or lost to be compared with, and its own vectors are all zero, or hold a number that is not
+    /// finite; it would otherwise become the reference every later device is measured against, unchecked.
+    /// </summary>
+    public const string EmbeddingDeviceImplausible = "EmbeddingDeviceImplausible";
     /// <summary>The device stopped working after the model was loaded, for example because its driver was reset or the card was removed.</summary>
     public const string EmbeddingDeviceLost = "EmbeddingDeviceLost";
 
@@ -302,6 +310,12 @@ public static class EngineMessageCodes
     public const string ChatGpuUnavailable = "ChatGpuUnavailable";
     /// <summary>A graphics processor of the chat model failed while loading or computing; the model runs on another device.</summary>
     public const string ChatGpuFailed = "ChatGpuFailed";
+    /// <summary>
+    /// The process ended while a model started on a graphics processor, before it said whether the start succeeded; distinct from
+    /// <see cref="ChatModelLoadFailed"/> so that a support text can tell the two apart (<see cref="ChatModelLoadFailed"/> also covers a
+    /// damaged or unreadable file).
+    /// </summary>
+    public const string ChatGpuProcessEnded = "ChatGpuProcessEnded";
     /// <summary>The resource budget keeps layers of the chat model, or all of them, off the graphics processor.</summary>
     public const string ChatGpuLimited = "ChatGpuLimited";
     /// <summary>The chat model asked for more tool calls than allowed; they did not run.</summary>
@@ -437,8 +451,9 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ModelDownloadHostRefused] = "The download led to the host {Host}, which is not allowed.",
         [EngineMessageCodes.ModelDiskFull] = "The disk has not enough space for the model; {RequiredBytes} bytes are needed.",
         [EngineMessageCodes.ModelFolderAccessFailed] = "The models folder cannot be read or written, or a model in it is in use.",
-        [EngineMessageCodes.ModelInUse] = "Another program uses the model, so it was not replaced.",
-        [EngineMessageCodes.ModelFolderHasOtherFiles] = "The folder of the model has files of another application, so it was not replaced.",
+        [EngineMessageCodes.ModelInUse] = "Another program uses the model, so nothing was done: it was neither removed nor replaced.",
+        [EngineMessageCodes.ModelFolderHasOtherFiles] =
+            "The folder of the model has files of another application, so nothing was done: it was neither removed nor replaced.",
         [EngineMessageCodes.EmbeddingModelMissing] = "The embedding model is not installed.",
         [EngineMessageCodes.EmbeddingModelInvalid] = "The files of the embedding model cannot be used ({Reason}).",
         [EngineMessageCodes.EmbeddingRuntimeMissing] = "The native inference runtime is missing or does not fit; the application has to ship it.",
@@ -447,6 +462,8 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.EmbeddingDeviceUnavailable] = "No chosen device can run the embedding model ({Error}).",
         [EngineMessageCodes.GpuAdapterMissing] = "The chosen graphics adapter is not available.",
         [EngineMessageCodes.EmbeddingDeviceMismatch] = "The device {Device} computes other vectors than the ones the index was built with (cosine {Cosine}).",
+        [EngineMessageCodes.EmbeddingDeviceImplausible] =
+            "The device computes vectors that are all zero or not a number, and there is nothing else to compare them with.",
         [EngineMessageCodes.EmbeddingDeviceLost] = "The device that computes the vectors stopped working.",
         [EngineMessageCodes.EmbeddingProbeTextsFailed] = "The tokenizer of the model cannot encode {Failed} of the {Total} test texts for devices.",
         [EngineMessageCodes.EmbeddingSchedulerFailed] = "The scheduler of the embedding devices made a mistake; the run went on without its answer.",
@@ -476,6 +493,7 @@ internal static class EngineMessageTexts
         [EngineMessageCodes.ChatTemplateUnsupported] = "The chat model has no chat template that its runtime knows.",
         [EngineMessageCodes.ChatGpuUnavailable] = "No graphics processor is available to the chat model; it runs on the processor.",
         [EngineMessageCodes.ChatGpuFailed] = "A graphics processor of the chat model failed ({Error}); the model runs on another device.",
+        [EngineMessageCodes.ChatGpuProcessEnded] = "The process ended while the chat model started on a graphics processor.",
         [EngineMessageCodes.ChatGpuLimited] = "The resource budget leaves the chat model too little memory of the graphics processor; the rest of it, or all of it, runs on the processor.",
         [EngineMessageCodes.ChatToolLimitReached] = "The chat model asked for more tool calls than allowed; {Count} did not run.",
         [EngineMessageCodes.ChatToolAuditFailed] = "The audit of a tool call failed ({Error}).",

@@ -35,6 +35,67 @@ Other programs worked on the same computer and the same disk during the measurem
 spread between repetitions is large for that reason. `other_processor_load_before` in the CSV files is how busy the processors were just
 before each measurement.
 
+## Indexing
+
+A first run over generated files into a new SQLite index, without vectors, and then a run with nothing changed. Text files are English,
+Arabic and German, one language per file.
+
+| Files | Kind | Source (MB) | Passages | Time (s) | Files per second | Passages per second | Peak of the process (MB) | Index (MB) | Unchanged run (s) |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | text | 5.9 | 3,455 | 4.1 (3.9-4.1) | 247 (242-258) | 853 (835-890) | 90 (86-96) | 28 | 0.19 (0.19-0.19) |
+| 10,000 | text | 59 | 34,473 | 49.9 (49.6-49.9) | 200 (200-202) | 691 (691-695) | 96 (95-103) | 269 | 0.40 (0.39-0.43) |
+| 100,000 | text | 591 | 344,459 | 622 (621-793) | 161 (126-161) | 554 (434-555) | 136 (135-163) | 2,675 | 5.2 (5.2-5.2) |
+| 1,000 | C# | 11 | 9,166 | 10.9 (10.6-12.6) | 92 (79-94) | 845 (725-865) | 161 (159-167) | 58 | 0.24 (0.22-0.24) |
+| 10,000 | C# | 110 | 91,217 | 131 (128-133) | 77 (75-78) | 699 (684-710) | 214 (213-230) | 569 | 0.69 (0.65-0.76) |
+| 100,000 | C# | 1,101 | 912,178 | 1,713 (1,626-1,934) | 58 (52-61) | 532 (472-561) | 269 (263-285) | 5,667 | 5.6 (5.4-5.6) |
+| 100 | PDF | 0.8 | 800 | 56.8 (56.6-58.0) | 1.8 (1.7-1.8) | 14.1 (13.8-14.1) | 90 (89-93) | 8.9 | 0.02 (0.02-0.02) |
+| 300 | PDF | 2.4 | 2,400 | 173 (172-177) | 1.7 (1.7-1.8) | 13.9 (13.6-14.0) | 96 (93-101) | 27 | 0.02 (0.02-0.03) |
+
+Writing to the index takes most of the time for text and C# (573 of 622 s for 100,000 text files, 1,172 of 1,713 s for 100,000 C# files),
+so the slow disk is in these numbers. Throughput falls as the index grows.
+
+**PDF files are slow: about 0.57 s per file**, almost all of it reading the file, although the files are small (8 KB each). Each file is read
+in a new helper process; the helper's peak was 67 MB.
+
+## Search
+
+One search at a time, 200 per kind after 20 that are not counted, 10 hits each. "3 words" are three words of medium frequency; a "question"
+has nine words as frequent as in the text, so some are in almost every passage. Vector search is exact (in memory, int8 with a float32
+re-rank) and found the same 10 passages as an exact float32 comparison in every case (recall 1.0). SQLite store, random vectors; the
+clustered set gives the same picture (CSV file).
+
+| Passages | Kind | p50 (ms) | p95 (ms) | p99 (ms) |
+|---:|---|---:|---:|---:|
+| 10,000 | keyword, 3 words | 3.0 (2.7-3.1) | 5.4 (5.2-5.8) | 7.7 (7.3-8.2) |
+| 10,000 | keyword, question | 31.3 (31.1-31.3) | 37.9 (37.6-38.3) | 40.9 (40.8-41.1) |
+| 10,000 | vector | 28.4 (28.3-29.2) | 32.9 (32.4-33.3) | 33.6 (33.6-34.5) |
+| 10,000 | hybrid, 3 words | 29.1 (29.0-29.2) | 32.5 (32.3-33.0) | 33.9 (33.9-34.1) |
+| 10,000 | hybrid, question | 39.7 (39.3-39.9) | 44.9 (43.4-45.4) | 49.0 (47.3-49.1) |
+| 100,000 | keyword, 3 words | 21.5 (20.3-21.9) | 45.5 (43.5-46.6) | 55.0 (54.0-55.6) |
+| 100,000 | keyword, question | 291 (287-302) | 355 (333-364) | 397 (359-418) |
+| 100,000 | vector | 44.2 (43.2-46.6) | 50.4 (48.5-50.6) | 51.5 (51.1-58.3) |
+| 100,000 | hybrid, 3 words | 50.9 (50.8-51.7) | 60.3 (59.7-61.3) | 66.2 (66.0-70.5) |
+| 100,000 | hybrid, question | 307 (304-313) | 348 (348-357) | 383 (381-398) |
+| 500,000 | keyword, 3 words | 94.3 (93.6-97.3) | 207 (206-212) | 266 (265-267) |
+| 500,000 | keyword, question | 1,456 (1,444-1,460) | 1,639 (1,606-1,648) | 1,742 (1,683-1,747) |
+| 500,000 | vector | 64.7 (64.1-65.3) | 72.1 (71.0-72.8) | 74.4 (73.1-74.8) |
+| 500,000 | hybrid, 3 words | 112 (112-115) | 226 (223-228) | 281 (265-288) |
+| 500,000 | hybrid, question | 1,475 (1,465-1,499) | 1,641 (1,613-1,662) | 1,737 (1,692-1,764) |
+
+A slow kind of search stops after 60 seconds: the questions at 500,000 passages are 45 searches, not 200.
+
+| Passages | First vector search after opening (s) | Vector index (MB) | Peak of the process (MB) |
+|---:|---:|---:|---:|
+| 10,000 | 1.8 (1.7-1.8) | 4 | 91 (91-92) |
+| 100,000 | 21.2 (21.2-21.4) | 42 | 183 (182-183) |
+| 500,000 | 114 (114-115) | 208 | 654 (654-672) |
+
+**The first vector search after opening an index waits until all vectors are loaded: almost two minutes at 500,000 passages.** Even a
+small index has a floor of about 28 ms per vector search; the in-memory part alone takes about 1 ms at this size
+([MEASUREMENTS.md](MEASUREMENTS.md)), so the rest is probably the re-rank reading the float32 vectors of the candidates from the file (not
+measured separately).
+**Keyword questions with frequent words take 1.5 s at 500,000 passages.**
+
 ## Giving passages their vectors
 
 The engine gives every passage of a SQLite index a vector that costs almost nothing to compute (under 1 second in total for 50,000), so this
@@ -120,18 +181,15 @@ PDF files are read in a helper process, which is limited to 1 GB. Its peak is sa
 
 ## Size on disk
 
-100,000 passages of about 1,350 characters (159 MB of text in UTF-8), SQLite store, 384 dimensions, a new file (the compact layout). Measured
-once on 2026-12-24 on another computer than the rest of this file (AMD Ryzen AI 9 HX 370); the sizes do not depend on it.
+100,000 passages of about 1,350 characters (159 MB of text in UTF-8), SQLite store, 384 dimensions. All three repetitions gave the same sizes.
 
 | File | Without vectors | With vectors |
 |---|---:|---:|
-| Index | 482 MB | 689 MB |
-| Sealed edition | 480 MB | 686 MB |
+| Index | 751 MB | 1,204 MB |
+| Sealed edition | 750 MB | 1,195 MB |
 
-The index without vectors is 3.0 times as large as its text, because a passage is stored as text and as search text, and its words in the
-full-text index. The vectors add 207 MB, of which their numbers are 146 MB. An index of 0.1.0-preview.6 or earlier keeps its layout: 751 MB
-and 1,204 MB for the same passages (`docs/MEASUREMENTS.md`, "Size of a SQLite index"). The disk sizes under "Rebuild and swap" were measured
-with that layout.
+The index without vectors is 4.7 times as large as its text, because a passage is stored as text, as search text and again in the full-text
+index. The vectors add 452 MB, although their numbers alone are 146 MB.
 
 ## Size of an application
 

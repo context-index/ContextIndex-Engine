@@ -88,3 +88,5 @@ static ContextIndex.Engine.Analyzers.Pdf.PdfHelperEnded.operator !=(ContextIndex
 static ContextIndex.Engine.Analyzers.Pdf.PdfHelperEnded.operator ==(ContextIndex.Engine.Analyzers.Pdf.PdfHelperEnded? left, ContextIndex.Engine.Analyzers.Pdf.PdfHelperEnded? right) -> bool
 static ContextIndex.Engine.Analyzers.Pdf.PdfHelperStarted.operator !=(ContextIndex.Engine.Analyzers.Pdf.PdfHelperStarted? left, ContextIndex.Engine.Analyzers.Pdf.PdfHelperStarted? right) -> bool
 static ContextIndex.Engine.Analyzers.Pdf.PdfHelperStarted.operator ==(ContextIndex.Engine.Analyzers.Pdf.PdfHelperStarted? left, ContextIndex.Engine.Analyzers.Pdf.PdfHelperStarted? right) -> bool
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MinTextLettersPerPage.get -> int
+ContextIndex.Engine.Analyzers.Pdf.PdfAnalyzerOptions.MinTextLettersPerPage.init -> void

@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
@@ -508,7 +508,7 @@ public class InMemoryIndexStore(InMemoryStorage storage) : IndexStoreBase
     private static bool Matches(StoredDocument document, SearchFilter filter) =>
         filter.CollectionIds.Contains(document.CollectionId, StringComparer.Ordinal)
         && (filter.SourceIds is null || filter.SourceIds.Contains(document.SourceId))
-        && (filter.KeyPrefix is null || document.Key.StartsWith(filter.KeyPrefix, StringComparison.Ordinal))
+        && (filter.KeyPrefix is null || DocumentKey.MatchesPrefix(document.Key, filter.KeyPrefix, filter.KeyPrefixRecursive))
         && (filter.Kinds is null || filter.Kinds.Contains(document.Kind, StringComparer.Ordinal))
         && (filter.Languages is null || (document.Language is { } language && filter.Languages.Contains(language, StringComparer.Ordinal)));
 

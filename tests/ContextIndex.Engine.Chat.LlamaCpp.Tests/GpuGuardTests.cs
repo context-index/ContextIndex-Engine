@@ -68,6 +68,22 @@ public sealed class GpuGuardTests : IDisposable
     }
 
     [Fact]
+    public void The_abort_is_timestamped_for_as_long_as_it_is_remembered()
+    {
+        Assert.Null(Guard.AbortedAt(Card));
+        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+        Guard.Begin(Card).Aborted();
+        var after = DateTimeOffset.UtcNow.AddSeconds(1);
+        var at = Guard.AbortedAt(Card);
+        Assert.NotNull(at);
+        Assert.InRange(at.Value, before, after);
+        // Purely for display: it says nothing about when, or whether, the card is tried again.
+        Assert.True(Guard.IsAborted(Card));
+        Guard.Forget(Card);
+        Assert.Null(Guard.AbortedAt(Card));
+    }
+
+    [Fact]
     public void A_start_that_runs_or_was_given_up_is_not_an_aborted_one()
     {
         using (var running = Guard.Begin(Card))
@@ -97,7 +113,8 @@ public sealed class GpuGuardTests : IDisposable
         }
         File.WriteAllText(mark, "r");
         Assert.True(Guard.IsAborted(Card));
-        Assert.Equal(EngineMessageCodes.ChatModelLoadFailed, Guard.AbortCode(Card));
+        // Distinct from a damaged file (ChatModelLoadFailed): the process ended during the start itself.
+        Assert.Equal(EngineMessageCodes.ChatGpuProcessEnded, Guard.AbortCode(Card));
         Assert.Equal(Second, await NextStartAsync(LlamaCppGpuFallback.NextGpu));
         // A file that is being made, and one of a start that ended well, say nothing.
         Guard.ForgetAll();

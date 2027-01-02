@@ -1,7 +1,9 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
+
+using Microsoft.Win32.SafeHandles;
 
 namespace ContextIndex.Engine.Models.Tests;
 
@@ -143,6 +145,31 @@ public sealed class ModelInstallerTests : ModelFixture
         var installer = await OpenAsync(Options() with { ModelsFolder = afterCrash });
         Assert.Equal(ModelState.Usable, (await installer.GetStatusAsync(Id, true, Ct)).State);
         Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(afterCrash, ".replaced")));
+    }
+
+    [Fact]
+    public async Task A_full_disk_during_the_second_rename_of_a_replacement_keeps_the_previous_version()
+    {
+        await InstallAsync(await OpenAsync());
+        var newer = Model with { Files = [FileOf("data/tokenizer.json", Tokenizer)] };
+        var disk = new TestDisk
+        {
+            BeforeMove = (from, _) =>
+            {
+                if (from.Contains(".engine-staging", StringComparison.Ordinal))
+                {
+                    throw new IOException("full", OperatingSystem.IsWindows() ? unchecked((int)0x80070070) : 28);
+                }
+            },
+        };
+        var options = Options() with { Catalog = new ModelCatalog([newer]) };
+        var installer = await OpenAsync(options, disk);
+
+        await FailsAsync(EngineMessageCodes.ModelDiskFull, () => installer.InstallFromDirectoryAsync(SourceFolder, newer, cancellationToken: Ct));
+
+        Assert.Equal(Weights, File.ReadAllBytes(Path.Combine(Installed, "model.onnx")));
+        Assert.Equal(ModelState.Usable, await StateAsync());
+        AssertNoLeftovers();
     }
 
     [Fact]
@@ -389,6 +416,11 @@ internal sealed class TestDisk : ModelDisk
     public int FailWritesAfter { get; init; } = int.MaxValue;
 
     public Action<string, string>? BeforeMove { get; init; }
+
+    /// <summary>The number of the last change of every file in the change journal; null: there is none.</summary>
+    public long? Usn { get; set; }
+
+    public override long? GetUsn(SafeFileHandle file) => Usn;
 
     public override long? GetFreeBytes(string folder) => FreeBytes;
 

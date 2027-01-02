@@ -1,9 +1,11 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
+using System.Text.Json;
 using ContextIndex.Engine;
+using ContextIndex.Engine.Embeddings;
 using ContextIndex.Engine.Indexing;
 using ContextIndex.Engine.Storage;
 using ContextIndex.Engine.Vectors;
@@ -434,6 +436,20 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
     }
 
     [Fact]
+    public async Task Reindexed_documents_are_split_into_added_and_changed()
+    {
+        var store = await OpenStoreAsync();
+        var source = new FakeConnector { ["a"] = ("token-1", "alpha") };
+        var first = await source.SyncAsync(store);
+        Assert.Equal((1, 1, 0), (first.Reindexed, first.Added, first.Changed));
+
+        source["a"] = ("token-2", "alpha, edited");
+        source["b"] = ("token-1", "beta");
+        var second = await source.SyncAsync(store);
+        Assert.Equal((2, 1, 1), (second.Reindexed, second.Added, second.Changed));
+    }
+
+    [Fact]
     public async Task Ignore_change_tokens_forces_extraction_and_analyzer_change_forces_reindex()
     {
         var store = await OpenStoreAsync();
@@ -568,6 +584,37 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
     }
 
     [Fact]
+    public async Task Deleting_a_collection_clears_its_checkpoint_and_vector_space_but_keeps_its_write_counters_and_the_other_collections()
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store, Doc("a", ["apple"], collectionId: CollectionA, sourceId: SourceA));
+        await WriteAsync(store, Doc("b", ["apple"], collectionId: CollectionB, sourceId: SourceA));
+        await store.SetMetaAsync(IndexStoreBase.CollectionSourcesMetaKey(CollectionA), JsonSerializer.Serialize(new[] { SourceA }), Ct);
+        await store.SetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA), "checkpoint-a", Ct);
+        await store.SetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionB, SourceA), "checkpoint-b", Ct);
+        var space = new VectorSpace("model", "1", 4, EmbeddingPooling.Mean, EmbeddingNormalization.L2);
+        await VectorSpaceGuard.RecordAsync(store, CollectionA, space, Ct);
+        await VectorSpaceGuard.RecordAsync(store, CollectionB, space, Ct);
+        // A collection's write counters (CollectionVersions) live under the same "engine.collection.<id>." prefix, with a number that
+        // must never go backward, and must always survive a store-level delete: only the engine may purge it (RemoveCollectionAsync's
+        // purgeVersions), since it alone understands which other stored ids the record may still name.
+        var countersKey = IndexStoreBase.CollectionVersionsMetaKey(CollectionA);
+        var counters = $$"""{"Live":{"StoredId":"{{CollectionA}}","Format":null},"Obsolete":[],"LastNumber":3}""";
+        await store.SetMetaAsync(countersKey, counters, Ct);
+
+        await store.DeleteCollectionAsync(CollectionA, Ct);
+
+        Assert.Null(await store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionA, SourceA), Ct));
+        Assert.Null(await store.GetMetaAsync(IndexStoreBase.VectorSpaceMetaKeyPrefix + CollectionA, Ct));
+        Assert.Null(await VectorSpaceGuard.ReadAsync(store, CollectionA, Ct));
+        Assert.Equal(counters, await store.GetMetaAsync(countersKey, Ct));
+
+        // Collection B shares the source id and the vector space; deleting A must not touch B's.
+        Assert.Equal("checkpoint-b", await store.GetMetaAsync(IndexStoreBase.RunCheckpointMetaKey(CollectionB, SourceA), Ct));
+        Assert.Equal(space.Id, await VectorSpaceGuard.ReadAsync(store, CollectionB, Ct));
+    }
+
+    [Fact]
     public async Task Document_lists_page_without_gaps_and_filter_by_source_kind_and_language()
     {
         var store = await OpenStoreAsync();
@@ -698,7 +745,8 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
             // A protected key begins with nothing of its plain text: refused, never answered with a part.
             var filter = new SearchFilter([CollectionA]) { KeyPrefix = "books/" };
             await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(async () => await store.KeywordSearchAsync(query with { Filter = filter }, Ct));
-            await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(async () => await store.FindDocumentIdsAsync(CollectionA, "books/", Ct));
+            await Assert.ThrowsAsync<StoreFeatureNotSupportedException>(
+                async () => await store.FindDocumentIdsAsync(CollectionA, "books/", cancellationToken: Ct));
             return;
         }
 
@@ -719,7 +767,7 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
             var hits = await store.KeywordSearchAsync(query with { Filter = filter }, Ct);
             Assert.Equal(keys, hits.Select(hit => hit.DocumentKey).Order(StringComparer.Ordinal));
             var vectorHits = await VectorSearchAsync(store, Vector(1), filter);
-            var ids = await store.FindDocumentIdsAsync(CollectionA, prefix, Ct);
+            var ids = await store.FindDocumentIdsAsync(CollectionA, prefix, cancellationToken: Ct);
             Assert.Equal(keys.Length, ids.Count);
             Assert.Equal(ids.Order(), vectorHits.Select(hit => hit.DocumentId).Order());
         }
@@ -729,6 +777,42 @@ public abstract class RequiredStoreContractTests<TFactory> : StoreTestBase<TFact
         Assert.Single(await VectorSearchAsync(store, Vector(1), both));
         await Assert.ThrowsAsync<EngineValidationException>(
             async () => await store.KeywordSearchAsync(query with { Filter = new SearchFilter([CollectionA]) { KeyPrefix = "" } }, Ct));
+    }
+
+    /// <summary>
+    /// With <see cref="SearchFilter.KeyPrefixRecursive"/> false, only a direct child of the prefix matches: a key with a further
+    /// <c>/</c> after the prefix (a grandchild) is excluded, whatever the store.
+    /// </summary>
+    [Fact]
+    public async Task A_non_recursive_key_prefix_matches_only_direct_children()
+    {
+        var store = await OpenStoreAsync();
+        await WriteAsync(store,
+            Doc("folder/1", ["apple"]),
+            Doc("folder/2", ["apple"]),
+            Doc("folder/sub/3", ["apple"]),
+            Doc("folder/sub/deeper/4", ["apple"]),
+            Doc("folder", ["apple"]));
+        await EmbedAllAsync(store);
+        if (!store.Capabilities.IsCallable(StoreFeature.KeyPrefixSearch))
+        {
+            return;
+        }
+        var query = new KeywordQuery("apple", ["apple"], new SearchFilter([CollectionA])) { Limit = 10 };
+        var filter = new SearchFilter([CollectionA]) { KeyPrefix = "folder/", KeyPrefixRecursive = false };
+        var hits = await store.KeywordSearchAsync(query with { Filter = filter }, Ct);
+        Assert.Equal(["folder/1", "folder/2"], hits.Select(hit => hit.DocumentKey).Order(StringComparer.Ordinal));
+        var vectorHits = await VectorSearchAsync(store, Vector(1), filter);
+        var ids = await store.FindDocumentIdsAsync(CollectionA, "folder/", recursive: false, Ct);
+        Assert.Equal(2, ids.Count);
+        Assert.Equal(ids.Order(), vectorHits.Select(hit => hit.DocumentId).Order());
+
+        // Recursive (the default) still finds every descendant.
+        var recursiveFilter = new SearchFilter([CollectionA]) { KeyPrefix = "folder/" };
+        var recursiveHits = await store.KeywordSearchAsync(query with { Filter = recursiveFilter }, Ct);
+        Assert.Equal(
+            ["folder/1", "folder/2", "folder/sub/3", "folder/sub/deeper/4"],
+            recursiveHits.Select(hit => hit.DocumentKey).Order(StringComparer.Ordinal));
     }
 
     [Fact]

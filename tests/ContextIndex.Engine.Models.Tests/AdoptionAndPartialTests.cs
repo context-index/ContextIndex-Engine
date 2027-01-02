@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Text.Json.Nodes;
@@ -28,10 +28,13 @@ public sealed class AdoptionAndPartialTests : ModelFixture
         File.SetLastWriteTimeUtc(file, written);
         await Assert.ThrowsAsync<ModelException>(async () => await installer.OpenModelAsync(Id, Ct));
 
-        // Recorded as verified with the identity it has now, the wrong content opens: the file is not read.
+        // Recorded as verified with the identity it has now, the wrong content opens: the file is not read. Its number in the change
+        // journal, taken for the file as it was before, no longer applies to the identity now recorded for it; without one, the
+        // identity alone is trusted, as it would be from an earlier version that never recorded one.
         var path = Path.Combine(Installed, "model.json");
         var record = JsonNode.Parse(File.ReadAllText(path))!;
         record["verified"]!["model.onnx"] = FileIdentity.Of(file);
+        (record["verifiedUsns"] as JsonObject)?.Remove("model.onnx");
         File.WriteAllText(path, record.ToJsonString());
         using var lease = await installer.OpenModelAsync(Id, Ct);
         Assert.NotNull(lease);
@@ -89,9 +92,64 @@ public sealed class AdoptionAndPartialTests : ModelFixture
         Assert.Null(verification.Files[1].ActualSha256);
         var copy = Path.Combine(Root, "renamed.bin");
         File.WriteAllBytes(copy, Weights);
-        var identified = await installer.IdentifyFileAsync(copy, Ct);
+        var identified = await installer.IdentifyFileAsync(copy, cancellationToken: Ct);
         Assert.Equal((Id, "model.onnx", Model.Files[0].Sha256), (identified.Model?.Id, identified.File?.Path, identified.Sha256));
-        Assert.Null((await installer.IdentifyFileAsync(Path.Combine(Installed, "model.onnx"), Ct)).Model);
+        Assert.Null((await installer.IdentifyFileAsync(Path.Combine(Installed, "model.onnx"), cancellationToken: Ct)).Model);
+    }
+
+    [Fact]
+    public async Task Loose_files_found_outside_the_models_folder_are_adopted_by_their_content_without_being_touched()
+    {
+        var installer = await OpenAsync();
+        var modelCopy = Path.Combine(Root, "found.onnx");
+        var secondCopy = Path.Combine(Root, "found.json");
+        File.WriteAllBytes(modelCopy, Weights);
+        File.Copy(Path.Combine(SourceFolder, "data", "tokenizer.json"), secondCopy);
+
+        // The model has another file of its own (the tokenizer): adopting the weights alone is not enough.
+        Assert.Null(await installer.AdoptFileAsync(modelCopy, cancellationToken: Ct));
+        var unknown = Path.Combine(Root, "unknown.bin");
+        File.WriteAllBytes(unknown, [1, 2, 3]);
+        Assert.Null(await installer.AdoptFileAsync(unknown, cancellationToken: Ct));
+
+        var result = await installer.AdoptFileAsync(modelCopy, secondCopy, cancellationToken: Ct);
+
+        Assert.Equal(Id, result?.Model.Id);
+        Assert.Equal(ModelState.Usable, (await installer.GetStatusAsync(Id, verifyContent: true, Ct)).State);
+        Assert.Equal(Weights, File.ReadAllBytes(Path.Combine(Installed, "model.onnx")));
+        Assert.True(File.Exists(modelCopy));
+        Assert.True(File.Exists(secondCopy));
+    }
+
+    [Fact]
+    public async Task An_unpinned_projector_file_in_the_folder_makes_verification_unknown_not_valid()
+    {
+        var installer = await OpenAsync();
+        await InstallAsync(installer);
+        File.WriteAllBytes(Path.Combine(Installed, "mmproj-model-f16.gguf"), Gguf("clip"));
+
+        var verification = await installer.VerifyAsync(Id, Ct);
+
+        Assert.Equal(["mmproj-model-f16.gguf"], verification!.UnpinnedFiles);
+        Assert.Equal(ModelVerificationState.Unknown, verification.State);
+        Assert.False(verification.IsValid);
+    }
+
+    [Fact]
+    public async Task A_catalog_models_folder_is_judged_by_the_catalog_manifest_never_by_a_stale_record()
+    {
+        var installer = await OpenAsync();
+        await InstallAsync(installer);
+        var path = Path.Combine(Installed, "model.json");
+        var record = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        // As another application sharing the folder, or an earlier catalog revision, could have left behind.
+        record["model"]!["files"]![0]!["sha256"] = new string('0', 64);
+        File.WriteAllText(path, record.ToJsonString());
+
+        var verification = await installer.VerifyAsync(Id, Ct);
+
+        Assert.Equal(Model.Files.Select(file => file.Sha256), verification!.Files.Select(file => file.ExpectedSha256));
+        Assert.True(verification.IsValid);
     }
 
     [Theory]

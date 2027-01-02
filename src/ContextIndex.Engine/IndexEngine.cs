@@ -117,6 +117,41 @@ public sealed class IndexEngine : IAsyncDisposable
     }
 
     /// <summary>
+    /// Deletes a collection's documents and chunks from the store (<see cref="IndexStoreBase.DeleteCollectionAsync"/>) and forgets its
+    /// sources, so neither <see cref="Collections"/> nor the next <see cref="SyncAsync"/> see it again; set it again with
+    /// <see cref="SetCollection"/> to bring it back. A rebuilt collection is deleted under its current stored id
+    /// (<see cref="GetStoredCollectionIdAsync"/>); its write counter is not reset, so a collection set again under the same id never
+    /// reuses a stored id of the one just removed, unless <paramref name="purgeVersions"/> is true. Fails with
+    /// <see cref="EngineMessageCodes.IndexingElsewhere"/> while a run writes to the collection.
+    /// </summary>
+    /// <param name="collectionId">A collection of <see cref="SetCollection"/>.</param>
+    /// <param name="storeId">Its store, with a <see cref="StoreSet"/>.</param>
+    /// <param name="cancellationToken">Cancels the removal.</param>
+    /// <param name="purgeVersions">
+    /// True: also deletes any version this collection's write counter still names (a rebuild in progress, a kept previous version,
+    /// anything a confirm or revert did not yet clean up) and the counter itself, so a collection set again under this id may reuse
+    /// a stored id this one used. Only for a collection id being retired for good.
+    /// </param>
+    /// <exception cref="ArgumentException">The collection is not set.</exception>
+    public async ValueTask RemoveCollectionAsync(
+        string collectionId, string? storeId = null, CancellationToken cancellationToken = default, bool purgeVersions = false)
+    {
+        _ = Find(collectionId, storeId);
+        await WithStoreAsync<object?>(
+            storeId,
+            async (store, opened, token) =>
+            {
+                await Rebuilder(store, opened).RemoveAsync(collectionId, purgeVersions, token);
+                lock (_gate)
+                {
+                    _collections.Remove((storeId, collectionId));
+                }
+                return null;
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
     /// Brings a collection up to date with its sources (<see cref="IndexPipeline"/>). The run always ends Completed, Failed or Cancelled;
     /// only a store of a set that cannot be opened throws, before the run starts.
     /// <list type="bullet">

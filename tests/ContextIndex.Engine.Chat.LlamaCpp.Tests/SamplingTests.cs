@@ -33,6 +33,28 @@ public sealed class SamplingTests
     }
 
     [Fact]
+    public async Task Threads_on_the_processor_alone_can_differ_from_threads_beside_a_graphics_processor()
+    {
+        var onProcessor = new FakeBackend();
+        await using var processorOnly =
+            await onProcessor.OpenAsync(Model.Options with { Threads = 5, ThreadsOnProcessor = 2, GpuLayers = 0 });
+        await processorOnly.AskAsync(Model.Question);
+        Assert.Equal(2, onProcessor.Settings!.Threads);
+
+        var onGpu = new FakeBackend { HasGpu = true, Layers = 4 };
+        await using var besideGpu =
+            await onGpu.OpenAsync(Model.Options with { Threads = 5, ThreadsOnProcessor = 2, GpuLayers = LlamaCppModelOptions.AllGpuLayers });
+        await besideGpu.AskAsync(Model.Question);
+        Assert.Equal(5, onGpu.Settings!.Threads);
+
+        // Null: the same as Threads, on the processor too.
+        var sameAsThreads = new FakeBackend();
+        await using var withoutOverride = await sameAsThreads.OpenAsync(Model.Options with { Threads = 5, GpuLayers = 0 });
+        await withoutOverride.AskAsync(Model.Question);
+        Assert.Equal(5, sameAsThreads.Settings!.Threads);
+    }
+
+    [Fact]
     public async Task Sampling_values_reach_the_sampler_of_llama_cpp()
     {
         var backend = new FakeBackend();

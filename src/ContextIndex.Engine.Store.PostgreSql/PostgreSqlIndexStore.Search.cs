@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Globalization;
@@ -21,11 +21,12 @@ public sealed partial class PostgreSqlIndexStore
 
     /// <inheritdoc/>
     protected override async ValueTask<IReadOnlyList<long>> FindDocumentIdsCoreAsync(
-        string collectionId, string keyPrefix, CancellationToken cancellationToken)
+        string collectionId, string keyPrefix, bool recursive, CancellationToken cancellationToken)
     {
         await using var read = await OpenReadAsync(cancellationToken);
         await using var command = read.Connection.Command(string.Empty, collectionId, keyPrefix);
-        command.CommandText = $"SELECT id FROM {_t.Documents} WHERE collection_id = $1 AND starts_with(doc_key, $2) ORDER BY id";
+        command.CommandText = $"SELECT id FROM {_t.Documents} WHERE collection_id = $1 AND starts_with(doc_key, $2)" +
+            (recursive ? "" : " AND strpos(substring(doc_key from (length($2) + 1)), '/') = 0") + " ORDER BY id";
         return await ReadListAsync(command, static reader => reader.GetInt64(0), cancellationToken);
     }
 
@@ -169,8 +170,14 @@ public sealed partial class PostgreSqlIndexStore
         {
             // Not LIKE: the prefix is text, not a pattern.
             command.Parameters.Add([filter.KeyPrefix]);
+            var parameter = command.Parameters.Count;
             conditions.Append(CultureInfo.InvariantCulture,
-                $"{(conditions.Length > 0 ? " AND " : "")}starts_with(d.doc_key, ${command.Parameters.Count})");
+                $"{(conditions.Length > 0 ? " AND " : "")}starts_with(d.doc_key, ${parameter})");
+            if (!filter.KeyPrefixRecursive)
+            {
+                conditions.Append(CultureInfo.InvariantCulture,
+                    $" AND strpos(substring(d.doc_key from (length(${parameter}) + 1)), '/') = 0");
+            }
         }
         return conditions.ToString();
     }

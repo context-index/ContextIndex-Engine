@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using ContextIndex.Engine.Events;
@@ -73,15 +73,30 @@ public sealed record ModelInstallerOptions
     /// else is read and compared again, also a file on a system that does not tell these values. So a replaced file and a file written in
     /// place are noticed, also when its time of writing was set back. This is no protection against somebody who attacks: who can write into
     /// the folder can also change the record, or set the change time of NTFS with system calls. Leave it true when somebody untrusted can
-    /// write there. Default: true.
+    /// write there. Where NTFS has a change journal, the number of the last change of the file must be the recorded one too. Default: true.
     /// </summary>
     public bool VerifyContentOnOpen { get; init; } = true;
+
+    /// <summary>
+    /// True: on Windows, <see cref="ModelInstaller.OpenModelAsync"/> trusts a file without reading it when the change journal of NTFS says that
+    /// it was not changed since its checksum was last compared: the number of its last change (USN) is the recorded one, and so is all that
+    /// <see cref="VerifyContentOnOpen"/> names. Every other file is read and compared, and then recorded: one seen for the first time or changed
+    /// since, every file on a drive without NTFS or without a journal, and every file on Linux and macOS.
+    /// <see cref="ModelInstaller.VerifyAsync"/> and <see cref="ModelInstaller.GetStatusAsync"/> with <c>verifyContent</c> always read the files.
+    /// The recorded numbers are in <c>model.json</c>, so this too is no protection against somebody who can write into the folder. Without
+    /// effect when <see cref="VerifyContentOnOpen"/> is false. Default: false.
+    /// </summary>
+    public bool TrustChangeJournal { get; init; }
 
     /// <summary>The clock.</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
-    /// <summary>How long an installation waits for applications that use the model; replaced in tests.</summary>
-    internal TimeSpan InUseTimeout { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// How long <see cref="ModelInstaller.RemoveAsync"/> and an installation that replaces a model wait for applications that use it
+    /// before they fail with <see cref="EngineMessageCodes.ModelInUse"/>. Lower it to fail sooner than the default; a cancellation token
+    /// also ends the wait early, with <see cref="OperationCanceledException"/> instead. Default: 30 seconds.
+    /// </summary>
+    public TimeSpan InUseTimeout { get; init; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>What an installation would delete (<see cref="ModelInstallerOptions.ConfirmReplaceAsync"/>).</summary>
@@ -124,7 +139,7 @@ public sealed record ModelStatus(string ModelId, ModelState State)
     internal bool NeedsLicence { get; init; }
 }
 
-/// <summary>A model in the models folder (<see cref="ModelInstaller.ListModelsAsync"/>).</summary>
+/// <summary>A model in the models folder (<see cref="ModelInstaller.ListModelsAsync(CancellationToken)"/>).</summary>
 /// <param name="Model">What its record says it is.</param>
 /// <param name="Folder">The folder with its files.</param>
 public sealed record InstalledModelEntry(ModelManifest Model, string Folder)
@@ -138,6 +153,14 @@ public sealed record InstalledModelEntry(ModelManifest Model, string Folder)
     /// <summary>The files lie outside of the control of the installer (<see cref="ModelInstaller.AdoptInPlaceAsync"/>); it never changes them.</summary>
     public bool IsReference { get; init; }
 }
+
+/// <summary>What <see cref="ModelInstaller.ListModelsAsync(bool, CancellationToken)"/> found.</summary>
+/// <param name="Models">As <see cref="ModelInstaller.ListModelsAsync(CancellationToken)"/>.</param>
+/// <param name="UnreadableIds">
+/// The id of a model whose record exists but could not be read just now, for example because another program has it open or is writing it
+/// right then, sorted; empty when every record could be read. It does not mean the record is damaged: ask again later.
+/// </param>
+public sealed record ModelListing(IReadOnlyList<InstalledModelEntry> Models, IReadOnlyList<string> UnreadableIds);
 
 /// <summary>A download that did not finish (<see cref="ModelInstaller.ListPartialDownloadsAsync"/>).</summary>
 /// <param name="ModelId">The model.</param>
@@ -211,17 +234,45 @@ public sealed record VerifiedModelFile(string Path, string ExpectedSha256, strin
     public bool IsValid => SizeBytes == ExpectedSizeBytes && string.Equals(ActualSha256, ExpectedSha256, StringComparison.OrdinalIgnoreCase);
 }
 
+/// <summary>Whether <see cref="ModelInstaller.VerifyAsync"/> found the model to be trustworthy.</summary>
+public enum ModelVerificationState
+{
+    /// <summary>Every file of the manifest is there with its size and checksum, and nothing else in the folder is unpinned.</summary>
+    Valid,
+
+    /// <summary>A file of the manifest is missing, or its size or checksum does not match.</summary>
+    Invalid,
+
+    /// <summary>
+    /// Every file of the manifest matches, but the folder also has a file that nothing pins (<see cref="ModelVerification.UnpinnedFiles"/>):
+    /// no checksum in the manifest or the record says what it should be, so a host that loads it cannot be told it is the right one.
+    /// </summary>
+    Unknown,
+}
+
 /// <summary>What <see cref="ModelInstaller.VerifyAsync"/> found.</summary>
-/// <param name="Model">The manifest the files were compared with.</param>
+/// <param name="Model">The manifest the files were compared with: the catalog's, when the id is one of its models, never a record's.</param>
 /// <param name="Folder">The folder that was read.</param>
 /// <param name="Files">Every file of the manifest.</param>
 public sealed record ModelVerification(ModelManifest Model, string Folder, IReadOnlyList<VerifiedModelFile> Files)
 {
-    /// <summary>Every file is there with its size and checksum.</summary>
-    public bool IsValid => Files.All(file => file.IsValid);
+    /// <summary>
+    /// Files in the folder that a host loads beside the model but that <see cref="Model"/> does not pin, for example a projector dropped
+    /// in by hand without a manifest of its own; relative with <c>/</c>, as <see cref="VerifiedModelFile.Path"/>. They were not read.
+    /// </summary>
+    public IReadOnlyList<string> UnpinnedFiles { get; init; } = [];
+
+    /// <summary>Whether the model can be used as is, needs a repair, or cannot be judged because of <see cref="UnpinnedFiles"/>.</summary>
+    public ModelVerificationState State =>
+        !Files.All(file => file.IsValid) ? ModelVerificationState.Invalid
+        : UnpinnedFiles.Count > 0 ? ModelVerificationState.Unknown
+        : ModelVerificationState.Valid;
+
+    /// <summary>Every file is there with its size and checksum, and nothing is unpinned.</summary>
+    public bool IsValid => State == ModelVerificationState.Valid;
 }
 
-/// <summary>What a file is (<see cref="ModelInstaller.IdentifyFileAsync"/>).</summary>
+/// <summary>What a file is (<see cref="ModelInstaller.IdentifyFileAsync(string, System.Threading.CancellationToken, System.IProgress{double}?)"/>).</summary>
 /// <param name="Sha256">Its checksum, in lower case.</param>
 /// <param name="SizeBytes">Its size.</param>
 public sealed record ModelFileIdentification(string Sha256, long SizeBytes)

@@ -1,10 +1,12 @@
-// Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+// Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 // Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-// SPDX-FileCopyrightText: 2026 Husam Ebish
+// SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 // SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -47,6 +49,11 @@ public sealed record HuggingFaceOptions
 /// <param name="SizeBytes">The size.</param>
 /// <param name="Sha256">The SHA-256 of the content; null for small files, for which Hugging Face states none.</param>
 public sealed record HuggingFaceFile(string Path, long SizeBytes, string? Sha256);
+
+/// <summary>The first bytes of a file, from <see cref="HuggingFaceClient.ReadFileHeadAsync"/>.</summary>
+/// <param name="Head">The bytes read, at most the count that was asked for.</param>
+/// <param name="Length">The whole file's length: larger than <see cref="Head"/> when there was more to read.</param>
+public sealed record HuggingFaceFileHead(byte[] Head, long Length);
 
 /// <summary>The files of a repository at one commit.</summary>
 /// <param name="Repository">The repository, <c>owner/name</c>.</param>
@@ -170,6 +177,127 @@ public sealed partial class HuggingFaceClient : IModelSource
     }
 
     /// <summary>
+    /// Builds the manifest of a chat model from one file of a Hugging Face repository: a GGUF file of <see cref="ListFilesAsync"/>, stored with
+    /// Git LFS (only such a file has the checksum a manifest is pinned by). The id is made from the repository, the file and the commit: a
+    /// later commit of the same file gets another id, so that the new revision can be installed under its own id while the old one is still
+    /// there, and not for another file of the same repository, such as another quantization. A repository without a
+    /// stated licence gets one that needs <see cref="ModelInstallerOptions.AcceptLicenceAsync"/>, instead of failing.
+    /// </summary>
+    /// <param name="repository">The repository, <c>owner/name</c>.</param>
+    /// <param name="commit">The commit the file comes from, 40 hexadecimal digits (<see cref="HuggingFaceFileList.Revision"/>).</param>
+    /// <param name="file">The file, as <see cref="ListFilesAsync"/>.</param>
+    /// <param name="cancellationToken">Cancels the request for the licence.</param>
+    /// <exception cref="ModelException">
+    /// <paramref name="file"/> has no checksum, or the repository does not exist or the server does not answer (<see cref="GetRepositoryAsync"/>).
+    /// </exception>
+    public async Task<ModelManifest> CreateManifestAsync(string repository, string commit, HuggingFaceFile file, CancellationToken cancellationToken)
+    {
+        CheckRepository(repository, commit);
+        ArgumentNullException.ThrowIfNull(file);
+        if (!ManifestRules.IsCommit(commit))
+        {
+            throw new ArgumentException("A commit is 40 hexadecimal digits.", nameof(commit));
+        }
+        if (file.Sha256 is not { } sha256)
+        {
+            throw ModelException.InvalidManifest(
+                $"'{file.Path}' has no checksum: only a file Hugging Face stores with Git LFS can be pinned");
+        }
+        var repositoryInfo = await GetRepositoryAsync(repository, commit, cancellationToken);
+        return new ModelManifest
+        {
+            Id = SafeId(repository, commit, file.Path),
+            DisplayName = repository,
+            EngineFormat = ModelFormats.GgufChat,
+            Licence = repositoryInfo.Licence is { } licence ? new ModelLicence(licence) : new ModelLicence("unknown") { RequiresAcceptance = true },
+            Repository = repository,
+            Revision = commit,
+            Files = [new ModelFile(file.Path, sha256, file.SizeBytes)],
+        };
+    }
+
+    /// <summary>
+    /// Builds the manifest of an embedding model from an ONNX weight file of a Hugging Face repository (<see cref="ModelFormats.OnnxEmbedding"/>),
+    /// the same way as <see cref="CreateManifestAsync(string, string, HuggingFaceFile, CancellationToken)"/> does for a chat model: the same
+    /// checksum from Git LFS, the same handling of a repository without a stated licence, and an id from the same <see cref="SafeId"/>.
+    /// <para>
+    /// The small files beside the weights that the model also needs, for example <c>tokenizer.json</c> and <c>config.json</c>, have no checksum
+    /// of their own: Hugging Face does not store such small files with Git LFS, so <see cref="ListFilesAsync"/> reports none for them. Each is
+    /// read whole (<see cref="ReadFileAsync"/>) and hashed here instead, to be pinned the same way as the weights.
+    /// </para>
+    /// </summary>
+    /// <param name="repository">The repository, <c>owner/name</c>.</param>
+    /// <param name="commit">The commit the files come from, 40 hexadecimal digits (<see cref="HuggingFaceFileList.Revision"/>).</param>
+    /// <param name="modelFile">The ONNX weight file, as <see cref="ListFilesAsync"/>.</param>
+    /// <param name="smallFiles">The paths of the other files the model needs, for example <c>tokenizer.json</c>; at least one.</param>
+    /// <param name="maxSmallFileBytes">The largest one of <paramref name="smallFiles"/> may be; a larger one fails without being read to its end.</param>
+    /// <param name="cancellationToken">Cancels the requests.</param>
+    /// <exception cref="ArgumentException"><paramref name="smallFiles"/> is empty.</exception>
+    /// <exception cref="ModelException">
+    /// <paramref name="modelFile"/> has no checksum, a file of <paramref name="smallFiles"/> does not exist, needs an account or is too large, or
+    /// the repository does not exist or the server does not answer (<see cref="GetRepositoryAsync"/>).
+    /// </exception>
+    public async Task<ModelManifest> CreateManifestAsync(
+        string repository, string commit, HuggingFaceFile modelFile, IReadOnlyList<string> smallFiles, int maxSmallFileBytes = 1024 * 1024,
+        CancellationToken cancellationToken = default)
+    {
+        CheckRepository(repository, commit);
+        ArgumentNullException.ThrowIfNull(modelFile);
+        ArgumentNullException.ThrowIfNull(smallFiles);
+        if (smallFiles.Count == 0)
+        {
+            throw new ArgumentException("An embedding model needs at least one small file besides its weights.", nameof(smallFiles));
+        }
+        if (!ManifestRules.IsCommit(commit))
+        {
+            throw new ArgumentException("A commit is 40 hexadecimal digits.", nameof(commit));
+        }
+        if (modelFile.Sha256 is not { } sha256)
+        {
+            throw ModelException.InvalidManifest(
+                $"'{modelFile.Path}' has no checksum: only a file Hugging Face stores with Git LFS can be pinned");
+        }
+        var repositoryInfo = await GetRepositoryAsync(repository, commit, cancellationToken);
+        var small = new List<ModelFile>();
+        foreach (var path in smallFiles)
+        {
+            var content = await ReadFileAsync(repository, commit, path, maxSmallFileBytes, cancellationToken);
+            small.Add(new ModelFile(path, Convert.ToHexString(SHA256.HashData(content)), content.LongLength));
+        }
+        return new ModelManifest
+        {
+            Id = SafeId(repository, commit, modelFile.Path),
+            DisplayName = repository,
+            EngineFormat = ModelFormats.OnnxEmbedding,
+            Licence = repositoryInfo.Licence is { } licence ? new ModelLicence(licence) : new ModelLicence("unknown") { RequiresAcceptance = true },
+            Repository = repository,
+            Revision = commit,
+            Files = [new ModelFile(modelFile.Path, sha256, modelFile.SizeBytes) { Role = ModelFileRoles.Model }, .. small],
+        };
+    }
+
+    /// <summary>
+    /// A valid id from a repository, a commit and one of its files: lower case, unsafe characters become <c>-</c>, at most 100 characters. The
+    /// first 8 hexadecimal digits of the commit are appended for a person to read, and 16 more of a hash of the repository, the commit and
+    /// the path for a file to be told apart by: two paths whose unsafe characters sanitize to the same text (for example <c>a!b.gguf</c> and
+    /// <c>a-b.gguf</c>) would otherwise collide, and so would a sanitized name long enough to be cut to fit the 100 characters. The hash
+    /// itself is never cut: it is computed from the inputs before they are sanitized or shortened, so it stays a different 16 digits for a
+    /// different repository, commit or path even when the readable part in front of it is identical.
+    /// </summary>
+    private static string SafeId(string repository, string commit, string path)
+    {
+        var source = (repository + "-" + Path.GetFileNameWithoutExtension(path)).ToLowerInvariant();
+        var id = new string([.. source.Select(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '.' or '_' or '-' ? c : '-')]).Trim('-');
+        id = id.Length > 0 && char.IsAsciiLetterOrDigit(id[0]) ? id : "m-" + id;
+        var suffix = "-" + commit[..8].ToLowerInvariant() + "-" + Distinguisher(repository, commit, path);
+        return (id.Length + suffix.Length <= 100 ? id : id[..(100 - suffix.Length)].TrimEnd('-')) + suffix;
+    }
+
+    /// <summary>16 hexadecimal digits of a hash of the whole repository, commit and path, never cut: see <see cref="SafeId"/>.</summary>
+    private static string Distinguisher(string repository, string commit, string path) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(repository + "\u0000" + commit + "\u0000" + path)))[..16];
+
+    /// <summary>
     /// Reads a small file into the memory, for example <c>config.json</c>, to find out before a download whether a model can work. There is no
     /// checksum to compare it with: treat the content as untrusted. Models are installed with <see cref="ModelInstaller"/>.
     /// </summary>
@@ -196,6 +324,63 @@ public sealed partial class HuggingFaceClient : IModelSource
         ArgumentOutOfRangeException.ThrowIfLessThan(maxBytes, 1);
         var (content, _) = await GetAsync(FileAddress(repository, revision, path), maxBytes, path, paged: false, cancellationToken);
         return content;
+    }
+
+    /// <summary>
+    /// Reads the first bytes of a file, by a byte-range request: for facts a file's own header states near its start, before the rest
+    /// (which can be gigabytes) is downloaded. For example, once an application also depends on the package of the engine format, a GGUF
+    /// chat model's architecture, context window and layers with <c>ContextIndex.Engine.Chat.LlamaCpp.PartialGgufFacts.Read(head,
+    /// length)</c>, passing it <see cref="HuggingFaceFileHead.Head"/> and <see cref="HuggingFaceFileHead.Length"/>.
+    /// </summary>
+    /// <param name="repository">The repository, <c>owner/name</c>.</param>
+    /// <param name="revision">A commit, a branch or a tag.</param>
+    /// <param name="path">The path in the repository, with <c>/</c> between its parts.</param>
+    /// <param name="maxBytes">The most bytes to read, at least 1; a smaller file gives fewer.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <exception cref="ModelException">
+    /// The file does not exist (<see cref="EngineMessageCodes.ModelFileMissing"/>), needs an account
+    /// (<see cref="EngineMessageCodes.ModelDownloadDenied"/>), or the server does not answer (<see cref="EngineMessageCodes.ModelDownloadFailed"/>).
+    /// </exception>
+    public async Task<HuggingFaceFileHead> ReadFileHeadAsync(
+        string repository, string revision, string path, int maxBytes, CancellationToken cancellationToken = default)
+    {
+        CheckRepository(repository, revision);
+        if (!ManifestRules.IsValidPath(path))
+        {
+            throw new ArgumentException("A path is relative, has / between its parts and only names every platform allows.", nameof(path));
+        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBytes, 1);
+        using var time = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        time.CancelAfter(_options.ListTimeout);
+        try
+        {
+            using var response = await SendAsync(FileAddress(repository, revision, path), 0, (long)maxBytes, time.Token);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                throw new ModelException(EngineMessage.Create(EngineMessageCodes.ModelFileMissing, ("File", path)));
+            }
+            EnsureSuccess(response);
+            var length = response.StatusCode == HttpStatusCode.PartialContent ? response.Content.Headers.ContentRange?.Length : null;
+            using var content = new MemoryStream();
+            await using var stream = await response.Content.ReadAsStreamAsync(time.Token);
+            var buffer = new byte[64 * 1024];
+            int read;
+            while (content.Length < maxBytes
+                && (read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, maxBytes - content.Length)), time.Token)) > 0)
+            {
+                content.Write(buffer, 0, read);
+            }
+            var bytes = content.ToArray();
+            return new HuggingFaceFileHead(bytes, length ?? response.Content.Headers.ContentLength ?? bytes.Length);
+        }
+        catch (IOException exception)
+        {
+            throw Failed("connection lost", exception);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw Failed("no answer in time", exception);
+        }
     }
 
     /// <summary>Opens a file of a pinned model for downloading, from <paramref name="offset"/> on if the server can do that.</summary>
@@ -335,7 +520,11 @@ public sealed partial class HuggingFaceClient : IModelSource
     }
 
     /// <summary>Sends a GET request and follows redirects to allowed addresses. The token goes to the base address only.</summary>
-    private async ValueTask<HttpResponseMessage> SendAsync(Uri first, long offset, CancellationToken cancellationToken)
+    private ValueTask<HttpResponseMessage> SendAsync(Uri first, long offset, CancellationToken cancellationToken) =>
+        SendAsync(first, offset, null, cancellationToken);
+
+    /// <summary>As the other overload, with a byte range that also has an end (<paramref name="maxBytes"/> from <paramref name="offset"/>).</summary>
+    private async ValueTask<HttpResponseMessage> SendAsync(Uri first, long offset, long? maxBytes, CancellationToken cancellationToken)
     {
         var address = first;
         for (var redirects = 0; redirects <= MaxRedirects; redirects++)
@@ -345,9 +534,9 @@ public sealed partial class HuggingFaceClient : IModelSource
             request.Headers.UserAgent.ParseAdd("ContextIndex-Engine");
             // A compressed answer would have other lengths and ranges than the file.
             request.Headers.AcceptEncoding.ParseAdd("identity");
-            if (offset > 0)
+            if (offset > 0 || maxBytes is not null)
             {
-                request.Headers.Range = new RangeHeaderValue(offset, null);
+                request.Headers.Range = new RangeHeaderValue(offset, maxBytes is { } max ? offset + max - 1 : null);
             }
             if (IsBase(address) && MayReceiveToken && _options.GetAccessTokenAsync is { } getToken
                 && await getToken(cancellationToken) is { Length: > 0 } token)

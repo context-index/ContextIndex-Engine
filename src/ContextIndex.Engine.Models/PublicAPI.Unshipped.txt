@@ -372,9 +372,11 @@ ContextIndex.Engine.Models.InstalledModelEntry.InstalledModelEntry(ContextIndex.
 ContextIndex.Engine.Models.InstalledModelEntry.Model.get -> ContextIndex.Engine.Models.ModelManifest!
 ContextIndex.Engine.Models.InstalledModelEntry.Model.init -> void
 ContextIndex.Engine.Models.ModelInstaller.DiscardPartialDownloadAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-ContextIndex.Engine.Models.ModelInstaller.ListModelsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.InstalledModelEntry!>!>
+ContextIndex.Engine.Models.ModelInstaller.ListModelsAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.InstalledModelEntry!>!>
 ContextIndex.Engine.Models.ModelInstaller.ListPartialDownloadsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.PartialModelDownload!>!>
 ContextIndex.Engine.Models.ModelInstaller.RemoveAsync(string! modelId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+ContextIndex.Engine.Models.ModelInstallerOptions.TrustChangeJournal.get -> bool
+ContextIndex.Engine.Models.ModelInstallerOptions.TrustChangeJournal.init -> void
 ContextIndex.Engine.Models.ModelInstallerOptions.VerifyContentOnOpen.get -> bool
 ContextIndex.Engine.Models.ModelInstallerOptions.VerifyContentOnOpen.init -> void
 ContextIndex.Engine.Models.PartialModelDownload
@@ -488,7 +490,8 @@ ContextIndex.Engine.Models.ModelFileIdentification.Sha256.init -> void
 ContextIndex.Engine.Models.ModelFileIdentification.SizeBytes.get -> long
 ContextIndex.Engine.Models.ModelFileIdentification.SizeBytes.init -> void
 ContextIndex.Engine.Models.ModelInstaller.AdoptInPlaceAsync(ContextIndex.Engine.Models.ModelManifest! manifest, string! folder, System.IProgress<ContextIndex.Engine.Models.ModelInstallProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult!>
-ContextIndex.Engine.Models.ModelInstaller.IdentifyFileAsync(string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelFileIdentification!>
+ContextIndex.Engine.Models.ModelInstaller.IdentifyFileAsync(string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), System.IProgress<double>? progress = null) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelFileIdentification!>
+ContextIndex.Engine.Models.ModelInstaller.AdoptFileAsync(string! modelFile, string? projectorFile = null, System.IProgress<ContextIndex.Engine.Models.ModelInstallProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult?>
 ContextIndex.Engine.Models.ModelInstaller.ImportPartialDownloadAsync(ContextIndex.Engine.Models.ModelManifest! model, string! filePath, string! partialFile, string! sha256, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.PartialImportResult>
 ContextIndex.Engine.Models.ModelInstaller.InstallManifestAsync(ContextIndex.Engine.Models.ModelManifest! manifest, ContextIndex.Engine.Models.IModelSource! source, System.IProgress<ContextIndex.Engine.Models.ModelInstallProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelInstallResult!>
 ContextIndex.Engine.Models.ModelInstaller.ListUnrecordedModelsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.UnrecordedModelFolder!>!>
@@ -509,6 +512,13 @@ ContextIndex.Engine.Models.ModelVerification.IsValid.get -> bool
 ContextIndex.Engine.Models.ModelVerification.Model.get -> ContextIndex.Engine.Models.ModelManifest!
 ContextIndex.Engine.Models.ModelVerification.Model.init -> void
 ContextIndex.Engine.Models.ModelVerification.ModelVerification(ContextIndex.Engine.Models.ModelManifest! Model, string! Folder, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.VerifiedModelFile!>! Files) -> void
+ContextIndex.Engine.Models.ModelVerification.State.get -> ContextIndex.Engine.Models.ModelVerificationState
+ContextIndex.Engine.Models.ModelVerification.UnpinnedFiles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.ModelVerification.UnpinnedFiles.init -> void
+ContextIndex.Engine.Models.ModelVerificationState
+ContextIndex.Engine.Models.ModelVerificationState.Invalid = 1 -> ContextIndex.Engine.Models.ModelVerificationState
+ContextIndex.Engine.Models.ModelVerificationState.Unknown = 2 -> ContextIndex.Engine.Models.ModelVerificationState
+ContextIndex.Engine.Models.ModelVerificationState.Valid = 0 -> ContextIndex.Engine.Models.ModelVerificationState
 ContextIndex.Engine.Models.PartialImportResult
 ContextIndex.Engine.Models.PartialImportResult.Imported = 0 -> ContextIndex.Engine.Models.PartialImportResult
 ContextIndex.Engine.Models.PartialImportResult.KeptExisting = 1 -> ContextIndex.Engine.Models.PartialImportResult
@@ -634,3 +644,137 @@ ContextIndex.Engine.Models.ModelManifest.Texts.init -> void
 ContextIndex.Engine.Models.ModelManifest.TextsFor(string! language) -> ContextIndex.Engine.Models.ModelTexts?
 ContextIndex.Engine.Models.ChatModelMemory.UsesAssumedValues.get -> bool
 ContextIndex.Engine.Models.ChatModelMemory.UsesAssumedValues.init -> void
+ContextIndex.Engine.Models.ModelInstallerOptions.InUseTimeout.get -> System.TimeSpan
+ContextIndex.Engine.Models.ModelInstallerOptions.InUseTimeout.init -> void
+ContextIndex.Engine.Models.HuggingFaceClient.CreateManifestAsync(string! repository, string! commit, ContextIndex.Engine.Models.HuggingFaceFile! file, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<ContextIndex.Engine.Models.ModelManifest!>!
+ContextIndex.Engine.Models.HuggingFaceModelHit.HasVision.get -> bool
+ContextIndex.Engine.Models.HuggingFaceModelHit.HasVision.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.SupportsReasoning.get -> bool?
+ContextIndex.Engine.Models.ChatModelFacts.SupportsReasoning.init -> void
+ContextIndex.Engine.Models.ChatModelFacts.AlwaysReasons.get -> bool?
+ContextIndex.Engine.Models.ChatModelFacts.AlwaysReasons.init -> void
+ContextIndex.Engine.Models.HuggingFaceFileHead
+ContextIndex.Engine.Models.HuggingFaceFileHead.Head.get -> byte[]!
+ContextIndex.Engine.Models.HuggingFaceFileHead.Head.init -> void
+ContextIndex.Engine.Models.HuggingFaceFileHead.Length.get -> long
+ContextIndex.Engine.Models.HuggingFaceFileHead.Length.init -> void
+ContextIndex.Engine.Models.HuggingFaceFileHead.HuggingFaceFileHead(byte[]! Head, long Length) -> void
+override ContextIndex.Engine.Models.HuggingFaceFileHead.ToString() -> string!
+static ContextIndex.Engine.Models.HuggingFaceFileHead.operator !=(ContextIndex.Engine.Models.HuggingFaceFileHead? left, ContextIndex.Engine.Models.HuggingFaceFileHead? right) -> bool
+static ContextIndex.Engine.Models.HuggingFaceFileHead.operator ==(ContextIndex.Engine.Models.HuggingFaceFileHead? left, ContextIndex.Engine.Models.HuggingFaceFileHead? right) -> bool
+override ContextIndex.Engine.Models.HuggingFaceFileHead.GetHashCode() -> int
+override ContextIndex.Engine.Models.HuggingFaceFileHead.Equals(object? obj) -> bool
+ContextIndex.Engine.Models.HuggingFaceFileHead.Equals(ContextIndex.Engine.Models.HuggingFaceFileHead? other) -> bool
+ContextIndex.Engine.Models.HuggingFaceFileHead.<Clone>$() -> ContextIndex.Engine.Models.HuggingFaceFileHead!
+ContextIndex.Engine.Models.HuggingFaceFileHead.Deconstruct(out byte[]! Head, out long Length) -> void
+ContextIndex.Engine.Models.HuggingFaceClient.ReadFileHeadAsync(string! repository, string! revision, string! path, int maxBytes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Models.HuggingFaceFileHead!>!
+ContextIndex.Engine.Models.EcdsaModelSigner
+ContextIndex.Engine.Models.EcdsaModelSigner.EcdsaModelSigner(System.Security.Cryptography.ECDsa! key) -> void
+ContextIndex.Engine.Models.EcdsaModelSigner.PublicKey.get -> ContextIndex.Engine.Models.ModelPublicKey!
+ContextIndex.Engine.Models.EcdsaModelSigner.SignAsync(System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<byte>>
+ContextIndex.Engine.Models.IModelSigner
+ContextIndex.Engine.Models.IModelSigner.PublicKey.get -> ContextIndex.Engine.Models.ModelPublicKey!
+ContextIndex.Engine.Models.IModelSigner.SignAsync(System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<byte>>
+ContextIndex.Engine.Models.ModelManifestSigner
+ContextIndex.Engine.Models.ModelManifestStatus
+ContextIndex.Engine.Models.ModelManifestStatus.ContentChanged = 2 -> ContextIndex.Engine.Models.ModelManifestStatus
+ContextIndex.Engine.Models.ModelManifestStatus.Expired = 6 -> ContextIndex.Engine.Models.ModelManifestStatus
+ContextIndex.Engine.Models.ModelManifestStatus.FormatMismatch = 7 -> ContextIndex.Engine.Models.ModelManifestStatus
+ContextIndex.Engine.Models.ModelManifestStatus.KeyRevoked = 5 -> ContextIndex.Engine.Models.ModelManifestStatus
+ContextIndex.Engine.Models.ModelManifestStatus.SignatureInvalid = 3 -> ContextIndex.Engine.Models.ModelManifestStatus
+ContextIndex.Engine.Models.ModelManifestStatus.UnknownKey = 4 -> ContextIndex.Engine.Models.ModelManifestStatus
+ContextIndex.Engine.Models.ModelManifestStatus.Unsigned = 0 -> ContextIndex.Engine.Models.ModelManifestStatus
+ContextIndex.Engine.Models.ModelManifestStatus.Valid = 1 -> ContextIndex.Engine.Models.ModelManifestStatus
+ContextIndex.Engine.Models.ModelManifestVerification
+ContextIndex.Engine.Models.ModelManifestVerification.<Clone>$() -> ContextIndex.Engine.Models.ModelManifestVerification!
+ContextIndex.Engine.Models.ModelManifestVerification.Equals(ContextIndex.Engine.Models.ModelManifestVerification? other) -> bool
+ContextIndex.Engine.Models.ModelManifestVerification.IsValid.get -> bool
+ContextIndex.Engine.Models.ModelManifestVerification.Manifest.get -> ContextIndex.Engine.Models.ModelManifest?
+ContextIndex.Engine.Models.ModelManifestVerification.Manifest.init -> void
+ContextIndex.Engine.Models.ModelManifestVerification.ModelManifestVerification() -> void
+ContextIndex.Engine.Models.ModelManifestVerification.Publisher.get -> string?
+ContextIndex.Engine.Models.ModelManifestVerification.Publisher.init -> void
+ContextIndex.Engine.Models.ModelManifestVerification.Status.get -> ContextIndex.Engine.Models.ModelManifestStatus
+ContextIndex.Engine.Models.ModelManifestVerification.Status.init -> void
+ContextIndex.Engine.Models.ModelManifestVerifier
+ContextIndex.Engine.Models.ModelPublicKey
+ContextIndex.Engine.Models.ModelPublicKey.KeyId.get -> string!
+ContextIndex.Engine.Models.ModelPublicKey.ToPem() -> string!
+ContextIndex.Engine.Models.ModelSigningOptions
+ContextIndex.Engine.Models.ModelSigningOptions.<Clone>$() -> ContextIndex.Engine.Models.ModelSigningOptions!
+ContextIndex.Engine.Models.ModelSigningOptions.Equals(ContextIndex.Engine.Models.ModelSigningOptions? other) -> bool
+ContextIndex.Engine.Models.ModelSigningOptions.ModelSigningOptions(string! publisher, ContextIndex.Engine.Models.IModelSigner! signer) -> void
+ContextIndex.Engine.Models.ModelSigningOptions.Publisher.get -> string!
+ContextIndex.Engine.Models.ModelSigningOptions.Signer.get -> ContextIndex.Engine.Models.IModelSigner!
+ContextIndex.Engine.Models.ModelSigningOptions.TimeProvider.get -> System.TimeProvider!
+ContextIndex.Engine.Models.ModelSigningOptions.TimeProvider.init -> void
+ContextIndex.Engine.Models.SignedModelManifest
+ContextIndex.Engine.Models.SignedModelManifest.<Clone>$() -> ContextIndex.Engine.Models.SignedModelManifest!
+ContextIndex.Engine.Models.SignedModelManifest.Algorithm.get -> string!
+ContextIndex.Engine.Models.SignedModelManifest.Algorithm.init -> void
+ContextIndex.Engine.Models.SignedModelManifest.CreatedAt.get -> System.DateTimeOffset
+ContextIndex.Engine.Models.SignedModelManifest.CreatedAt.init -> void
+ContextIndex.Engine.Models.SignedModelManifest.Equals(ContextIndex.Engine.Models.SignedModelManifest? other) -> bool
+ContextIndex.Engine.Models.SignedModelManifest.Format.get -> int
+ContextIndex.Engine.Models.SignedModelManifest.Format.init -> void
+ContextIndex.Engine.Models.SignedModelManifest.KeyId.get -> string!
+ContextIndex.Engine.Models.SignedModelManifest.KeyId.init -> void
+ContextIndex.Engine.Models.SignedModelManifest.Manifest.get -> ContextIndex.Engine.Models.ModelManifest!
+ContextIndex.Engine.Models.SignedModelManifest.Manifest.init -> void
+ContextIndex.Engine.Models.SignedModelManifest.Publisher.get -> string!
+ContextIndex.Engine.Models.SignedModelManifest.Publisher.init -> void
+ContextIndex.Engine.Models.SignedModelManifest.SignedModelManifest() -> void
+ContextIndex.Engine.Models.TrustedModelKey
+ContextIndex.Engine.Models.TrustedModelKey.<Clone>$() -> ContextIndex.Engine.Models.TrustedModelKey!
+ContextIndex.Engine.Models.TrustedModelKey.Equals(ContextIndex.Engine.Models.TrustedModelKey? other) -> bool
+ContextIndex.Engine.Models.TrustedModelKey.IsRevoked.get -> bool
+ContextIndex.Engine.Models.TrustedModelKey.IsRevoked.init -> void
+ContextIndex.Engine.Models.TrustedModelKey.Key.get -> ContextIndex.Engine.Models.ModelPublicKey!
+ContextIndex.Engine.Models.TrustedModelKey.Publisher.get -> string!
+ContextIndex.Engine.Models.TrustedModelKey.SignedFrom.get -> System.DateTimeOffset?
+ContextIndex.Engine.Models.TrustedModelKey.SignedFrom.init -> void
+ContextIndex.Engine.Models.TrustedModelKey.SignedUntil.get -> System.DateTimeOffset?
+ContextIndex.Engine.Models.TrustedModelKey.SignedUntil.init -> void
+ContextIndex.Engine.Models.TrustedModelKey.TrustedModelKey(ContextIndex.Engine.Models.ModelPublicKey! key, string! publisher) -> void
+override ContextIndex.Engine.Models.EcdsaModelSigner.ToString() -> string!
+override ContextIndex.Engine.Models.ModelManifestVerification.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelManifestVerification.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelManifestVerification.ToString() -> string!
+override ContextIndex.Engine.Models.ModelPublicKey.ToString() -> string!
+override ContextIndex.Engine.Models.ModelSigningOptions.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelSigningOptions.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelSigningOptions.ToString() -> string!
+override ContextIndex.Engine.Models.SignedModelManifest.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.SignedModelManifest.GetHashCode() -> int
+override ContextIndex.Engine.Models.SignedModelManifest.ToString() -> string!
+override ContextIndex.Engine.Models.TrustedModelKey.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.TrustedModelKey.GetHashCode() -> int
+override ContextIndex.Engine.Models.TrustedModelKey.ToString() -> string!
+static ContextIndex.Engine.Models.ModelManifestSigner.SignAsync(ContextIndex.Engine.Models.ModelManifest! manifest, ContextIndex.Engine.Models.ModelSigningOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<byte[]!>!
+static ContextIndex.Engine.Models.ModelManifestVerification.operator !=(ContextIndex.Engine.Models.ModelManifestVerification? left, ContextIndex.Engine.Models.ModelManifestVerification? right) -> bool
+static ContextIndex.Engine.Models.ModelManifestVerification.operator ==(ContextIndex.Engine.Models.ModelManifestVerification? left, ContextIndex.Engine.Models.ModelManifestVerification? right) -> bool
+static ContextIndex.Engine.Models.ModelManifestVerifier.Verify(System.ReadOnlySpan<byte> signedBytes, System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.TrustedModelKey!>! trustedKeys, System.DateTimeOffset now) -> ContextIndex.Engine.Models.ModelManifestVerification!
+static ContextIndex.Engine.Models.ModelPublicKey.FromPem(System.ReadOnlySpan<char> pem) -> ContextIndex.Engine.Models.ModelPublicKey!
+static ContextIndex.Engine.Models.ModelPublicKey.FromSubjectPublicKeyInfo(System.ReadOnlySpan<byte> info) -> ContextIndex.Engine.Models.ModelPublicKey!
+static ContextIndex.Engine.Models.ModelSigningOptions.operator !=(ContextIndex.Engine.Models.ModelSigningOptions? left, ContextIndex.Engine.Models.ModelSigningOptions? right) -> bool
+static ContextIndex.Engine.Models.ModelSigningOptions.operator ==(ContextIndex.Engine.Models.ModelSigningOptions? left, ContextIndex.Engine.Models.ModelSigningOptions? right) -> bool
+static ContextIndex.Engine.Models.SignedModelManifest.operator !=(ContextIndex.Engine.Models.SignedModelManifest? left, ContextIndex.Engine.Models.SignedModelManifest? right) -> bool
+static ContextIndex.Engine.Models.SignedModelManifest.operator ==(ContextIndex.Engine.Models.SignedModelManifest? left, ContextIndex.Engine.Models.SignedModelManifest? right) -> bool
+static ContextIndex.Engine.Models.TrustedModelKey.operator !=(ContextIndex.Engine.Models.TrustedModelKey? left, ContextIndex.Engine.Models.TrustedModelKey? right) -> bool
+static ContextIndex.Engine.Models.TrustedModelKey.operator ==(ContextIndex.Engine.Models.TrustedModelKey? left, ContextIndex.Engine.Models.TrustedModelKey? right) -> bool
+ContextIndex.Engine.Models.ModelListing
+ContextIndex.Engine.Models.ModelListing.<Clone>$() -> ContextIndex.Engine.Models.ModelListing!
+ContextIndex.Engine.Models.ModelListing.Deconstruct(out System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.InstalledModelEntry!>! Models, out System.Collections.Generic.IReadOnlyList<string!>! UnreadableIds) -> void
+ContextIndex.Engine.Models.ModelListing.Equals(ContextIndex.Engine.Models.ModelListing? other) -> bool
+ContextIndex.Engine.Models.ModelListing.Models.get -> System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.InstalledModelEntry!>!
+ContextIndex.Engine.Models.ModelListing.Models.init -> void
+ContextIndex.Engine.Models.ModelListing.ModelListing(System.Collections.Generic.IReadOnlyList<ContextIndex.Engine.Models.InstalledModelEntry!>! Models, System.Collections.Generic.IReadOnlyList<string!>! UnreadableIds) -> void
+ContextIndex.Engine.Models.ModelListing.UnreadableIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+ContextIndex.Engine.Models.ModelListing.UnreadableIds.init -> void
+override ContextIndex.Engine.Models.ModelListing.Equals(object? obj) -> bool
+override ContextIndex.Engine.Models.ModelListing.GetHashCode() -> int
+override ContextIndex.Engine.Models.ModelListing.ToString() -> string!
+static ContextIndex.Engine.Models.ModelListing.operator !=(ContextIndex.Engine.Models.ModelListing? left, ContextIndex.Engine.Models.ModelListing? right) -> bool
+static ContextIndex.Engine.Models.ModelListing.operator ==(ContextIndex.Engine.Models.ModelListing? left, ContextIndex.Engine.Models.ModelListing? right) -> bool
+ContextIndex.Engine.Models.HuggingFaceClient.CreateManifestAsync(string! repository, string! commit, ContextIndex.Engine.Models.HuggingFaceFile! modelFile, System.Collections.Generic.IReadOnlyList<string!>! smallFiles, int maxSmallFileBytes = 1048576, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<ContextIndex.Engine.Models.ModelManifest!>!
+ContextIndex.Engine.Models.ModelInstaller.ListModelsAsync(bool reportUnreadable, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ContextIndex.Engine.Models.ModelListing!>
