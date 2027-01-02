@@ -10,6 +10,8 @@ indexed again (`docs/design/STORE-MIGRATION-POLICY.md`). A change of the engine 
 
 ## Unreleased
 
+## 0.1.0-preview.11 (2027-01-02)
+
 - Embeddings.Onnx: `OnnxEmbeddingOptions.AllowZeroVectors` (default `false`) lets a deliberate test or stub device return all-zero vectors
   without `EngineMessageCodes.EmbeddingDeviceImplausible` at the load and without `EmbeddingTextFailed` for every text afterwards; a real
   device's all-zero vectors are still refused by default, and a value that is not finite is always refused, whatever this says (Query

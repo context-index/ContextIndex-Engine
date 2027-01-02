@@ -1,6 +1,6 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project>
   <PropertyGroup>
@@ -21,7 +21,7 @@
     <!-- One version for all packages (lockstep, SemVer). The release workflow takes the version from the tag and checks it against
          this one. -->
     <VersionPrefix>0.1.0</VersionPrefix>
-    <VersionSuffix>preview.9</VersionSuffix>
+    <VersionSuffix>preview.11</VersionSuffix>
     <!-- Only the projects under src are packages (src/Directory.Build.props). -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
