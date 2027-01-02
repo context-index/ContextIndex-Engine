@@ -1,6 +1,6 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # ContextIndex.Engine.Chat.LlamaCpp
 
@@ -14,10 +14,10 @@ dotnet add package ContextIndex.Engine.Chat.LlamaCpp --prerelease
 ```
 
 **The package contains no native library and no model.** Your application adds the LLamaSharp backend it wants, in exactly the version
-0.30.0:
+1.1.2:
 
 ```
-dotnet add package LLamaSharp.Backend.Cpu --version 0.30.0
+dotnet add package LLamaSharp.Backend.Cpu --version 1.1.2
 ```
 
 On Linux the backend also needs the OpenMP runtime of the system, which the .NET container images do not have
@@ -100,7 +100,7 @@ Which backends exist for which platform, graphics processors, error codes and li
 
 ## What it needs
 
-- A LLamaSharp backend in exactly version 0.30.0, added by your application (for example `LLamaSharp.Backend.Cpu`; graphics processors have their own backends). Without it opening the model fails.
+- A LLamaSharp backend in exactly version 1.1.2, added by your application (for example `LLamaSharp.Backend.Cpu`; graphics processors have their own backends). Without it opening the model fails.
 - A chat model as a GGUF file, which you provide. The package contains no model and no native library.
 - `ContextIndex.Engine.Chat` and an index to search.
 

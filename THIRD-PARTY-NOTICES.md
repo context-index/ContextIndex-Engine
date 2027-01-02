@@ -1,6 +1,6 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 # Third-party notices
 
@@ -24,7 +24,7 @@ copyleft.
 | TreeSitter.DotNet | 1.3.0 | MIT | 2025 Marius Greuel | Analyzers.Code |
 | Microsoft.ML.OnnxRuntime.Managed | 1.24.4 | MIT | Microsoft Corporation | Embeddings.Onnx |
 | System.Numerics.Tensors | 9.0.0 | MIT | .NET Foundation and Contributors | Embeddings.Onnx |
-| LLamaSharp | 0.30.0 | MIT | SciSharp STACK 2026 | Chat.LlamaCpp |
+| LLamaSharp | 1.1.2 | MIT | SciSharp STACK 2026 | Chat.LlamaCpp |
 | CommunityToolkit.HighPerformance | 8.4.2 | MIT | .NET Foundation and Contributors | Chat.LlamaCpp |
 | Microsoft.Extensions.AI.Abstractions | 10.11.0 | MIT | Microsoft Corporation | Chat.LlamaCpp |
 | Microsoft.Bcl.AsyncInterfaces, Microsoft.Bcl.Memory, System.Numerics.Tensors | 10.0.13 | MIT | Microsoft Corporation | Chat.LlamaCpp |

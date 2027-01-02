@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine.
+# Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine.
 # Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md.
-# SPDX-FileCopyrightText: 2026 Husam Ebish
+# SPDX-FileCopyrightText: 2026-2027 Husam Ebish
 # SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0
 """Publishes a throwaway application for several platforms and checks the choice of native files, in both ways it is delivered.
 
@@ -63,7 +63,7 @@ def llama_inline(flavours, rid):
         suffix = "Windows" if win else "Linux"
         packages.append(("LLamaSharp.Backend.Vulkan." + suffix, "LLamaSharp_Backend_Vulkan_" + suffix))
     for name, prop in packages:
-        lines.append(f'<PackageReference Include="{name}" Version="0.30.0" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive" />')
+        lines.append(f'<PackageReference Include="{name}" Version="1.1.2" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive" />')
         lines.append(f'<Content Include="$(Pkg{prop})/LLamaSharpRuntimes/{rid}/**/*" Visible="false" CopyToOutputDirectory="PreserveNewest" '
                      f'Link="runtimes/{rid}/%(RecursiveDir)%(Filename)%(Extension)" />')
     return "\n    ".join(lines)
@@ -73,10 +73,10 @@ def naive(flavour, flavours, rid):
     """Every package a host could add, as plain references."""
     refs = ['<PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.32.0" />',
             '<PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />',
-            '<PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />']
+            '<PackageReference Include="LLamaSharp.Backend.Cpu" Version="1.1.2" />']
     if "Vulkan" in flavours:
         suffix = "Windows" if rid.startswith("win") else "Linux"
-        refs.append(f'<PackageReference Include="LLamaSharp.Backend.Vulkan.{suffix}" Version="0.30.0" />')
+        refs.append(f'<PackageReference Include="LLamaSharp.Backend.Vulkan.{suffix}" Version="1.1.2" />')
     return "\n    ".join(refs)
 
 
@@ -129,7 +129,7 @@ def project(kind, case, rid, cpm):
         # Central package management: the versions are in Directory.Packages.props, so a reference carries none.
         # The DirectML package needs the older managed part, which is not the central version.
         body = body.replace('Managed" Version="1.24.4"', 'Managed" VersionOverride="1.24.4"')
-        body = body.replace(' Version="1.32.0"', '').replace(' Version="1.24.4"', '').replace(' Version="0.30.0"', '')
+        body = body.replace(' Version="1.32.0"', '').replace(' Version="1.24.4"', '').replace(' Version="1.1.2"', '')
     return head + refs + body + '</Project>\n'
 
 
@@ -140,9 +140,9 @@ def central_versions():
             '    <PackageVersion Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.32.0" />\n'
             '    <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />\n'
             '    <PackageVersion Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />\n'
-            '    <PackageVersion Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />\n'
-            '    <PackageVersion Include="LLamaSharp.Backend.Vulkan.Windows" Version="0.30.0" />\n'
-            '    <PackageVersion Include="LLamaSharp.Backend.Vulkan.Linux" Version="0.30.0" />\n'
+            '    <PackageVersion Include="LLamaSharp.Backend.Cpu" Version="1.1.2" />\n'
+            '    <PackageVersion Include="LLamaSharp.Backend.Vulkan.Windows" Version="1.1.2" />\n'
+            '    <PackageVersion Include="LLamaSharp.Backend.Vulkan.Linux" Version="1.1.2" />\n'
             '  </ItemGroup>\n</Project>\n')
 
 
