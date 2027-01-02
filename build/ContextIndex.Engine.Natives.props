@@ -1,6 +1,6 @@
-<!-- Copyright (c) 2026 Husam Ebish. Part of ContextIndex Engine. -->
+<!-- Copyright (c) 2026-2027 Husam Ebish. Part of ContextIndex Engine. -->
 <!-- Licensed under the ContextIndex Engine Source Available License 1.0. See LICENSE.md. -->
-<!-- SPDX-FileCopyrightText: 2026 Husam Ebish -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Husam Ebish -->
 <!-- SPDX-License-Identifier: LicenseRef-ContextIndex-Engine-1.0 -->
 <Project>
   <!--
@@ -43,7 +43,7 @@
     <ContextIndexOnnxVersion Condition="'$(ContextIndexOnnxVersion)' == ''">1.32.0</ContextIndexOnnxVersion>
     <!-- The newest DirectML package has an older native library than the CPU package (docs/PACKAGES.md). -->
     <ContextIndexOnnxDirectMlVersion Condition="'$(ContextIndexOnnxDirectMlVersion)' == ''">1.24.4</ContextIndexOnnxDirectMlVersion>
-    <ContextIndexLlamaVersion Condition="'$(ContextIndexLlamaVersion)' == ''">0.30.0</ContextIndexLlamaVersion>
+    <ContextIndexLlamaVersion Condition="'$(ContextIndexLlamaVersion)' == ''">1.1.2</ContextIndexLlamaVersion>
 
     <ContextIndexNativeRid Condition="'$(ContextIndexNativeRid)' == ''">$(RuntimeIdentifier)</ContextIndexNativeRid>
     <ContextIndexNativeRid Condition="'$(ContextIndexNativeRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</ContextIndexNativeRid>

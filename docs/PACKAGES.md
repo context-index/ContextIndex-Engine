@@ -33,7 +33,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Embeddings.Onnx` | search by meaning: local embeddings with ONNX Runtime | `Abstractions` | the native ONNX Runtime (`Microsoft.ML.OnnxRuntime`) and the model files | none | 322 KiB / 1.83 MiB |
 | `ContextIndex.Engine.Models` | installs and verifies model files (download or folder), pinned SHA-256 | `Abstractions` | the user's consent to a download; a models folder | none | 186 KiB / 739 KiB |
 | `ContextIndex.Engine.Chat` | answers from the index with citations; tools that run only after approval | `Engine` | a model behind `IChatModel`, an approval port | none | 184 KiB / 1.12 MiB |
-| `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 0.30.0 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 182 KiB / 7.26 MiB |
+| `ContextIndex.Engine.Chat.LlamaCpp` | a local GGUF chat model as `IChatModel`, run by llama.cpp | `Chat` | the LLamaSharp backend in exactly version 1.1.2 (for example `LLamaSharp.Backend.Cpu`) and a GGUF file | none | 182 KiB / 7.26 MiB |
 | `ContextIndex.Engine.Chat.OpenAICompatible` | a chat model on a server as `IChatModel`: OpenAI-compatible, or Ollama | `Chat` | a server with the model, its address and, if it needs one, an API key | none | 95 KiB / 1.22 MiB |
 | `ContextIndex.Engine.WebSearch` | web search through SearXNG, reads the best pages, marks the text untrusted | `Abstractions` | a SearXNG instance with the `json` format enabled | none | 119 KiB / 4.25 MiB |
 | `ContextIndex.Engine.Testing` | contract tests for your own store or run journal, an in-memory store, a scripted chat model, a virtual clock | `Engine`, `Chat` | an xunit.v3 test runner | none | 250 KiB / 2.25 MiB |
@@ -56,7 +56,7 @@ it needs and all third-party packages for every platform); both come from the ta
 | `ContextIndex.Engine.Models` | net11.0 | `ModelCatalog` (models with pinned files), `ModelInstaller` (downloads and local folders, verified and activated in one step, model states, a folder shared by several applications), `HuggingFaceClient` (model search, data of a repository, file lists and downloads) | none |
 | `ContextIndex.Engine.Embeddings.Onnx` | net11.0 | `OnnxEmbeddingProvider` (local embeddings), `OnnxEmbeddingModels` (the embedding models of ContextIndex), `ExecutionProviders` (devices), `DirectMlLibrary` (which `DirectML.dll` is used), `IModelGraphSource` (a graph per device), `FolderModelSource` and `IModelFileRecords` (model files on the disk), JSON stores for speeds, comparisons of devices and hardware, `EmbeddingTokenizer`, `VectorPooling` and `OnnxEmbeddingSession` (building blocks for an application that runs the model itself) | Microsoft.ML.OnnxRuntime.Managed (the host adds the native package) |
 | `ContextIndex.Engine.Chat` | net11.0 | `ChatOrchestrator` (search, prompt, streamed answer, approved tool calls, citation check), the model contract `IChatModel`, `EngineChatRetriever`, `ChatToolRegistry` and the ports `IToolApproval`, `IToolResultFilter`, `IToolAudit`, `PromptText.Neutralize` for untrusted text in a prompt of the application | none |
-| `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 0.30.0 (managed) |
+| `ContextIndex.Engine.Chat.LlamaCpp` | net11.0 | `LlamaCppChatModel`: a local GGUF model as `IChatModel`, run by llama.cpp; loads on demand, unloads when idle, can ask for tools, reads images with the projector of a vision model. The application adds the native backend | LLamaSharp 1.1.2 (managed) |
 | `ContextIndex.Engine.Chat.OpenAICompatible` | net11.0 | `OpenAICompatibleChatModel` and `OllamaChatModel`: models on a server as `IChatModel`, streamed, with tools, images, time limits and repetitions; reaches only the server the application names, see [Chat models on a server](#chat-models-on-a-server) | none |
 | `ContextIndex.Engine.Scheduling` | net11.0 | `RunScheduler`: when the collections are synchronised (requests, file changes, rescans, retries, after a crash), with the ports `IRunConsent`, `IRunCondition`, `IScheduleStore` and `IChangeWatcher`; `FileSystemChangeWatcher`. The engine does not need it | none |
 | `ContextIndex.Engine.WebSearch` | net11.0 | `SearxngSearchProvider` (`IWebSearchProvider`), `WebPageFetcher` (`IWebPageFetcher`), `WebSearchService` (search, then read the best pages), `WebOperationMeasured`. It references only Abstractions | AngleSharp (only its HTML tokenizer) |
@@ -248,7 +248,7 @@ engine asks for. The llama.cpp backend packages are added with their own build f
 (`LLamaSharpRuntimes/<rid>/...`) are copied to `runtimes/<rid>/...` of the output and the publish folder. So two backends (`Cpu;Vulkan`) never
 bring the files of every platform, which the packages do when no `RuntimeIdentifier` is set. The versions are `ContextIndexOnnxVersion`
 (1.32.0), `ContextIndexOnnxDirectMlVersion` (1.24.4: the newest DirectML package has an older native library) and `ContextIndexLlamaVersion`
-(0.30.0, exactly the version `Chat.LlamaCpp` asks for). In a project with central package management the file uses `VersionOverride`, so the
+(1.1.2, exactly the version `Chat.LlamaCpp` asks for). In a project with central package management the file uses `VersionOverride`, so the
 application's `Directory.Packages.props` needs no entry for these packages.
 
 Limits. Publish with a `RuntimeIdentifier`: without one NuGet itself copies the ONNX Runtime files of every platform (a build without `-r` of the
@@ -2421,7 +2421,7 @@ reply language for a conversation.
 
 `LlamaCppChatModel` (package `ContextIndex.Engine.Chat.LlamaCpp`) runs a GGUF file with llama.cpp through LLamaSharp.
 
-**Native backends.** The package brings none. The application adds one or more of these packages, in exactly the version 0.30.0. Sizes are
+**Native backends.** The package brings none. The application adds one or more of these packages, in exactly the version 1.1.2. Sizes are
 the unpacked native files of one platform.
 
 | Package | win-x64 | win-arm64 | linux-x64 | linux-arm64 | osx-arm64 |
@@ -2471,7 +2471,7 @@ await using var model = await LlamaCppChatModel.OpenAsync(new LlamaCppModelOptio
   `ggml-cuda`, `ggml-metal`, `ggml-blas`) and `mtmd` for images. It is used with and without `GpuLayers`, and before everything else: `UseFolders`,
   `ChooseGpuBuild` and the files of the application have no effect. When it cannot be loaded, `OpenAsync` fails with `ChatRuntimeMissing`; no other
   build is taken. The file keeps its name (`llama.dll`, `libllama.so`, `libllama.dylib`), because the other libraries ask for it by name. It must be
-  the version of llama.cpp that LLamaSharp 0.30.0 was made for.
+  the version of llama.cpp that LLamaSharp 1.1.2 was made for.
 - The call counts for the whole process, also for `NativeLibraryConfig.Mtmd` of LLamaSharp. The last call before the first model wins; without
   folders it takes back an earlier one. A pack installed later is used after a restart.
 - The files run as code in the process. The engine checks that they are there, not what is in them and not their version: verify a download

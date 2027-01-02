@@ -137,7 +137,7 @@ public static class LlamaCppNativeLibrary
     /// <see cref="LlamaCppModelOptions.ConfigureNativeLibrary"/> is <c>false</c>.
     /// </para>
     /// <para>
-    /// The files run as code in this process. Neither their content nor their version is checked: the build must fit LLamaSharp 0.30.0, and the
+    /// The files run as code in this process. Neither their content nor their version is checked: the build must fit LLamaSharp 1.1.2, and the
     /// application must have verified the folder.
     /// </para>
     /// </summary>

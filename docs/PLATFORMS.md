@@ -65,7 +65,7 @@ that prints a document with real Arabic fonts.
 
 | Part | Versions | Tested in CI on |
 |---|---|---|
-| llama.cpp | `LLamaSharp` 0.30.0 (exactly) with `LLamaSharp.Backend.Cpu` 0.30.0: loading only | all six |
+| llama.cpp | `LLamaSharp` 1.1.2 (exactly) with `LLamaSharp.Backend.Cpu` 1.1.2: loading only | all six |
 | ONNX Runtime, processor | managed 1.32.0 with `Microsoft.ML.OnnxRuntime` 1.32.0 | win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64 |
 | | managed 1.24.4 with a native library 1.32.0 | the same five |
 | ONNX Runtime, DirectML build | managed 1.24.4 with `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4, **on the processor only** | win-x64, win-arm64 |
@@ -189,7 +189,7 @@ What the files need from the system:
 
 **Embeddings on Intel Macs.** ONNX Runtime 1.32.0 has no osx-x64 file. A host can supply its own `IEmbeddingProvider`.
 
-**Backends of `ContextIndex.Engine.Chat.LlamaCpp`.** The host adds one. Checked in LLamaSharp 0.30.0 (MIT):
+**Backends of `ContextIndex.Engine.Chat.LlamaCpp`.** The host adds one. Checked in LLamaSharp 1.1.2 (MIT):
 
 | Backend | win-x64 | win-arm64 | linux-x64 | linux-arm64 | osx-arm64 | osx-x64 |
 |---|---|---|---|---|---|---|

@@ -350,7 +350,7 @@ internal static partial class LlamaNative
         }
     }
 
-    /// <summary>ggml_backend_dev_props of the llama.cpp version that LLamaSharp 0.30.0 contains. A new version needs a look at ggml-backend.h.</summary>
+    /// <summary>ggml_backend_dev_props of the llama.cpp version that LLamaSharp 1.1.2 contains. A new version needs a look at ggml-backend.h.</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct DeviceProperties
     {
