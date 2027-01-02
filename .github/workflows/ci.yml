@@ -177,7 +177,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The header years come from the history.
+          # The header years come from the history. On a pull_request event the default checkout is the synthetic merge
+          # with the current base branch, not the PR's own commit; its history changes every time the base branch moves,
+          # so the computed years drift from one run to the next. Pin the checkout to the PR's actual head commit.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - run: bash scripts/check-headers.sh
